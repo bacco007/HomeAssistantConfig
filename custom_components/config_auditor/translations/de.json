@@ -104,7 +104,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant Konfigurationsprüfer",
-    "version": "v1.7.6",
+    "version": "v1.7.7",
     "buttons": {
       "scan_all": "Vollständiger Scan",
       "automations": "Automatisierungen",
@@ -898,6 +898,7 @@
         "compliance_entity_no_area": "Entität ohne Bereich",
         "compliance_helper_no_icon": "Helfer ohne Symbol",
         "compliance_helper_no_area": "Helfer ohne Bereich",
+        "compliance_yaml_file_not_loaded": "YAML-Datei wird nie geladen",
         "compliance_entity_no_area_bulk": "Entitäten ohne Bereich (mehrere)",
         "god_automation": "Übermäßig komplexe Automatisierung",
         "complex_automation": "Komplexe Automatisierung",
@@ -987,7 +988,8 @@
         "compliance_entity_no_area_bulk": "Entitäten ohne Bereich (Sammelbericht)",
         "other": "Sonstige",
         "compliance_helper_no_icon": "Helfer ohne Symbol",
-        "compliance_helper_no_area": "Helfer ohne Bereich"
+        "compliance_helper_no_area": "Helfer ohne Bereich",
+        "compliance_yaml_file_not_loaded": "YAML-Datei wird nie geladen"
       },
       "info": "Die Compliance-Registerkarte überprüft HA-Best-Practices: Helfer-Benennung, Bereichssymbole, Automatisierungs-Beschreibungen, unique_id, Etiketten und mehr.",
       "sort_label": "Sortieren:",
@@ -1101,7 +1103,8 @@
       "automation_no_unique_id": "Automatisierung '{alias}' hat kein 'id:' Feld. Ohne eindeutige ID kann sie nicht in der HA-Oberfläche bearbeitet werden.",
       "script_no_description": "Skript '{alias}' hat keine Beschreibung. Fügen Sie ein 'description:' Feld hinzu, um zu dokumentieren, was es tut.",
       "entity_no_area": "Entität '{name}' ({entity_id}) hat keinen Bereich zugewiesen. Weisen Sie ihn über Einstellungen → Geräte zu.",
-      "entities_no_area_bulk": "{count} physische Entitäten haben keinen Bereich zugewiesen. Weisen Sie Bereiche über Einstellungen → Geräte & Dienste → Geräte zu."
+      "entities_no_area_bulk": "{count} physische Entitäten haben keinen Bereich zugewiesen. Weisen Sie Bereiche über Einstellungen → Geräte & Dienste → Geräte zu.",
+      "yaml_file_not_loaded": "'{file}' liegt in einem Ordner, den '{key}:' zusammenführt, aber Home Assistant führt dort nur '*.yaml'-Dateien zusammen — und keine Datei in diesem Ordner bindet sie ein, sie wird also nie geladen und was sie definiert, existiert nicht. Benennen Sie sie in '.yaml' um, wenn sie geladen werden soll, oder löschen Sie sie, wenn sie ein Überbleibsel ist. Bindet eine Datei außerhalb dieses Ordners sie per '!include' ein, ignorieren Sie diesen Hinweis — das Umbenennen würde diesen Include zerstören."
     },
     "tab_tooltips": {
       "issues": "Audit-Probleme — Automationen, Entitäten, Skripte, Szenen, Blueprints, Sicherheit",

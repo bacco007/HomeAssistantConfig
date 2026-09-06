@@ -104,7 +104,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Auditeur de configuration Home Assistant",
-    "version": "v1.7.6",
+    "version": "v1.7.7",
     "buttons": {
       "scan_all": "Scan Complet",
       "automations": "Automatisations",
@@ -898,6 +898,7 @@
         "compliance_entity_no_area": "Entité sans zone",
         "compliance_helper_no_icon": "Helper sans icône",
         "compliance_helper_no_area": "Helper sans zone",
+        "compliance_yaml_file_not_loaded": "Fichier YAML jamais chargé",
         "compliance_entity_no_area_bulk": "Entités sans area (en masse)",
         "god_automation": "Automation très complexe (god automation)",
         "complex_automation": "Automation complexe",
@@ -992,7 +993,8 @@
         "compliance_entity_no_area_bulk": "Entités sans area (en masse)",
         "other": "Autre",
         "compliance_helper_no_icon": "Helper sans icône",
-        "compliance_helper_no_area": "Helper sans zone"
+        "compliance_helper_no_area": "Helper sans zone",
+        "compliance_yaml_file_not_loaded": "Fichier YAML jamais chargé"
       },
       "info": "L'onglet Conformité analyse les bonnes pratiques d'organisation : nommage des helpers, icônes des areas, descriptions des automations/scripts, entités sans area. Ces issues sont différentes des audits HACA classiques.",
       "sort_label": "Trier :",
@@ -1101,7 +1103,8 @@
       "automation_no_unique_id": "L'automation '{alias}' n'a pas de champ 'id:'. Sans identifiant unique, elle ne peut pas être modifiée dans l'UI HA.",
       "script_no_description": "Le script '{alias}' n'a pas de description. Ajoutez un champ 'description:' pour documenter ce qu'il fait.",
       "entity_no_area": "L'entité '{name}' ({entity_id}) n'a pas d'area assignée. Assignez-la via Paramètres → Appareils.",
-      "entities_no_area_bulk": "{count} entités physiques n'ont pas d'area assignée. Assignez des zones via Paramètres → Appareils & Services → Appareils."
+      "entities_no_area_bulk": "{count} entités physiques n'ont pas d'area assignée. Assignez des zones via Paramètres → Appareils & Services → Appareils.",
+      "yaml_file_not_loaded": "'{file}' se trouve dans un dossier fusionné par '{key}:', mais Home Assistant n'y fusionne que les fichiers '*.yaml' — et aucun fichier de ce dossier ne l'inclut, donc il n'est jamais chargé et ce qu'il définit n'existe pas. Renommez-le en '.yaml' s'il doit être chargé, ou supprimez-le s'il s'agit d'un reliquat. Si un fichier extérieur à ce dossier l'appelle par '!include', ignorez cet avertissement — le renommage casserait cet include."
     },
     "tab_tooltips": {
       "issues": "Issues d'audit — automations, entités, scripts, scènes, blueprints, sécurité",

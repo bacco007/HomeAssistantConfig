@@ -37,6 +37,20 @@ from homeassistant.core import HomeAssistant
 from homeassistant.components.http import HomeAssistantView
 
 from .const import DOMAIN
+from .yaml_sources import (
+    DomainLoad,
+    ListScan,
+    NamedScan,
+    default_write_target,
+    is_within,
+    iter_domain_files,
+    load_list_domain,
+    load_yaml_ha,
+    parse_yaml_ha,
+    read_plain_yaml,
+    scan_list_domain,
+    scan_named_domain,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -605,27 +619,26 @@ async def _tool_get_automation(hass: HomeAssistant, params: dict) -> dict:
 
     # Tenter de lire le YAML depuis les fichiers de config
     import yaml
-    from pathlib import Path
 
     auto_id = attrs.get("id") or target_id.split(".")[-1]
     yaml_content = None
+    source_file = None
 
     try:
-        auto_file = Path(hass.config.config_dir) / "automations.yaml"
         friendly = attrs.get("friendly_name", "")
 
-        def _read_auto_yaml():
-            if not auto_file.exists():
-                return None
-            raw = auto_file.read_text(encoding="utf-8")
-            automations = yaml.safe_load(raw) or []
-            for auto in automations:
-                if str(auto.get("id", "")) == str(auto_id) or \
-                   auto.get("alias", "") == friendly:
-                    return yaml.dump(auto, allow_unicode=True, default_flow_style=False)
-            return None
-
-        yaml_content = await hass.async_add_executor_job(_read_auto_yaml)
+        scan = await _async_scan_list_domain(
+            hass, "automation", "automations.yaml",
+            lambda auto: (
+                str(auto.get("id", "")) == str(auto_id)
+                or auto.get("alias", "") == friendly
+            ),
+        )
+        if scan.index >= 0:
+            yaml_content = yaml.dump(
+                scan.documents[scan.index], allow_unicode=True, default_flow_style=False
+            )
+            source_file = scan.path
     except Exception as exc:
         _LOGGER.debug("[HACA MCP] YAML read error: %s", exc)
 
@@ -634,7 +647,12 @@ async def _tool_get_automation(hass: HomeAssistant, params: dict) -> dict:
         "alias": attrs.get("friendly_name", target_id),
         "state": state.state if state else "unknown",
         "last_triggered": attrs.get("last_triggered"),
-        "yaml": yaml_content or f"# YAML not available for {target_id}\n# Check automations.yaml",
+        "source_file": source_file,
+        "yaml": yaml_content or (
+            f"# YAML not available for {target_id}\n"
+            f"# Not found in any file the 'automation:' key resolves to — "
+            f"UI-managed or blueprint-based automations have no standalone YAML."
+        ),
     }
 
 
@@ -1075,7 +1093,10 @@ HA_CONTROL_TOOLS: list[dict[str, Any]] = [
             "Examples: turn on a light, trigger an automation, set a thermostat. "
             "Use ha_get_entities first to find valid entity_ids. "
             "Common services: light.turn_on, switch.toggle, automation.trigger, "
-            "climate.set_temperature, media_player.play_media, script.turn_on."
+            "climate.set_temperature, media_player.play_media, script.turn_on. "
+            "Response-returning services (weather.get_forecasts, calendar.get_events, "
+            "todo.get_items, conversation.process, …) work too: their payload comes "
+            "back in a 'response' field."
         ),
         "inputSchema": {
             "type": "object",
@@ -1222,7 +1243,7 @@ HA_CONTROL_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "ha_create_script",
-        "description": "Create or update a script in scripts.yaml. ALWAYS call ha_backup_create first. Provide: alias, sequence. Call ha_reload_core after.",
+        "description": "Create or update a script, in whichever file the config `script:` key resolves to. ALWAYS call ha_backup_create first. Provide: alias, sequence. Call ha_reload_core after.",
         "inputSchema": {
             "type": "object",
             "required": ["script_id", "alias", "sequence"],
@@ -1310,6 +1331,37 @@ async def _tool_ha_get_entities(hass: HomeAssistant, params: dict) -> dict:
         return {"error": f"Error listing entities: {exc}"}
 
 
+def _service_wants_response(hass: "HomeAssistant", domain: str, service: str) -> bool:
+    """True when HA requires or allows ``return_response`` for this action.
+
+    Home Assistant tags every action NONE / OPTIONAL / ONLY, and
+    ``ServiceRegistry.async_call`` validates the flag both ways: an ONLY action
+    (``weather.get_forecasts``, ``calendar.get_events``, ``todo.get_items``,
+    ``conversation.process``, …) raises unless ``return_response=True``, and a
+    NONE action raises if it is passed. OPTIONAL runs either way, but the
+    response is dropped when the flag is off — which is what used to happen to
+    every one of them.
+
+    An unregistered action returns False, so the call still goes through and
+    fails in the caller's ``except`` with HA's own "action not found" message,
+    exactly as before. ``async_services_for_domain`` is the cheap single-domain
+    lookup but postdates the 2024.1 floor in ``hacs.json``; the whole-registry
+    copy is the fallback there.
+    """
+    try:
+        from homeassistant.core import SupportsResponse
+
+        for_domain = getattr(hass.services, "async_services_for_domain", None)
+        services = (
+            for_domain(domain) if for_domain is not None
+            else hass.services.async_services().get(domain, {})
+        )
+        svc = services.get(service)
+        return svc is not None and svc.supports_response is not SupportsResponse.NONE
+    except Exception:  # noqa: BLE001 — a probe must never break the call itself
+        return False
+
+
 async def _tool_ha_call_service(hass: HomeAssistant, params: dict) -> dict:
     """Appelle un service HA."""
     domain = params.get("domain", "").strip()
@@ -1319,13 +1371,20 @@ async def _tool_ha_call_service(hass: HomeAssistant, params: dict) -> dict:
     if not domain or not service:
         return {"error": "domain and service are required"}
 
+    wants_response = _service_wants_response(hass, domain, service)
+
     try:
-        await hass.services.async_call(domain, service, data, blocking=True)
-        return {
+        response = await hass.services.async_call(
+            domain, service, data, blocking=True, return_response=wants_response,
+        )
+        result: dict[str, Any] = {
             "success": True,
             "called": f"{domain}.{service}",
             "data": data,
         }
+        if response is not None:
+            result["response"] = response
+        return result
     except Exception as exc:
         return {"error": f"Service call failed: {exc}"}
 
@@ -1370,9 +1429,25 @@ async def _tool_ha_create_automation(hass: HomeAssistant, params: dict) -> dict:
     }
 
     try:
-        auto_file = Path(hass.config.config_dir) / "automations.yaml"
+        # Refuser un doublon d'alias dans N'IMPORTE quel fichier de la config,
+        # pas seulement dans automations.yaml.
+        existing = await _async_scan_list_domain(
+            hass, "automation", "automations.yaml",
+            lambda item: item.get("alias") == alias,
+        )
+        if existing.path is not None:
+            return {"error": f"Automation '{alias}' already exists in {existing.path}. "
+                             "Use ha_update_automation to modify it."}
 
-        # Lire les automations existantes
+        # Cible d'écriture : le fichier plat sur une install classique, un
+        # fichier dédié dans le dossier mergé sur une config splittée — jamais
+        # la racine de config, que HA ne lit plus dans ce cas.
+        auto_file = Path(
+            await _async_write_target(
+                hass, "automation", "automations.yaml", "haca_mcp.yaml"
+            )
+        )
+
         def _read_existing():
             if not auto_file.exists():
                 return []
@@ -1381,14 +1456,11 @@ async def _tool_ha_create_automation(hass: HomeAssistant, params: dict) -> dict:
             return data if isinstance(data, list) else []
 
         existing: list = await hass.async_add_executor_job(_read_existing)
-
-        # Vérifier doublon par alias
-        for a in existing:
-            if isinstance(a, dict) and a.get("alias") == alias:
-                return {"error": f"Automation '{alias}' already exists. Use ha_update_automation to modify it."}
-
         existing.append(new_auto)
         new_yaml = yaml.dump(existing, allow_unicode=True, default_flow_style=False, sort_keys=False)
+        await hass.async_add_executor_job(
+            lambda: auto_file.parent.mkdir(parents=True, exist_ok=True)
+        )
         await hass.async_add_executor_job(
             _atomic_write, auto_file, new_yaml
         )
@@ -1420,40 +1492,33 @@ async def _tool_ha_update_automation(hass: HomeAssistant, params: dict) -> dict:
     await _auto_backup(hass, "_tool_ha_update_automation")
 
     try:
-        auto_file = Path(hass.config.config_dir) / "automations.yaml"
-
-        def _read_auto():
-            if not auto_file.exists():
-                return None
-            return auto_file.read_text(encoding="utf-8")
-
-        raw = await hass.async_add_executor_job(_read_auto)
-        if raw is None:
-            return {"error": "automations.yaml not found"}
-        automations = yaml.safe_load(raw) or []
-        if not isinstance(automations, list):
-            return {"error": "automations.yaml has unexpected format"}
-
-        # Find automation
-        target_idx = None
+        # Chercher l'automation dans TOUS les fichiers que la clé `automation:`
+        # résout, et n'écrire que dans celui qui la contient.
         search_name = entity_id.replace("automation.", "").replace("_", " ")
         state = hass.states.get(entity_id)
         friendly = state.attributes.get("friendly_name", "") if state else ""
 
-        for idx, auto in enumerate(automations):
-            if not isinstance(auto, dict):
-                continue
-            if (auto.get("alias", "").lower() == friendly.lower()
-                    or auto.get("alias", "").lower() == search_name.lower()
-                    or str(auto.get("id", "")) in entity_id):
-                target_idx = idx
-                break
+        def _matches(auto: dict) -> bool:
+            alias = (auto.get("alias") or "").lower()
+            return (
+                (bool(friendly) and alias == friendly.lower())
+                or alias == search_name.lower()
+                or (bool(auto.get("id")) and str(auto["id"]) in entity_id)
+            )
 
-        if target_idx is None:
-            return {"error": f"Automation '{entity_id}' not found in automations.yaml. "
-                             f"Note: only YAML automations can be updated this way."}
+        scan = await _async_scan_list_domain(
+            hass, "automation", "automations.yaml", _matches
+        )
+        if scan.index < 0:
+            return {"error": f"Automation '{entity_id}' not found in any automation YAML file "
+                             f"({len(scan.files)} scanned). "
+                             f"Note: only YAML automations can be updated this way."
+                             + _skipped_note(scan.skipped),
+                    "skipped_files": scan.skipped}
 
-        auto = automations[target_idx]
+        auto_file = Path(scan.path)
+        automations = scan.documents
+        auto = automations[scan.index]
 
         # Apply updates — accept both new format (triggers/actions/conditions) and legacy
         if params.get("alias"):
@@ -1492,14 +1557,15 @@ async def _tool_ha_update_automation(hass: HomeAssistant, params: dict) -> dict:
         if params.get("mode"):
             auto["mode"] = params["mode"]
 
-        automations[target_idx] = auto
+        automations[scan.index] = auto
         new_yaml = yaml.dump(automations, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _safe_write_and_reload(hass, auto_file, new_yaml, "automation")
 
         return {
             "success": True,
             "alias": auto.get("alias"),
-            "message": f"Automation '{auto.get('alias')}' updated and reloaded.",
+            "file": str(auto_file),
+            "message": f"Automation '{auto.get('alias')}' updated in {auto_file} and reloaded.",
         }
     except Exception as exc:
         return {"error": f"Failed to update automation: {exc}"}
@@ -1718,7 +1784,18 @@ async def _tool_ha_create_script(hass: HomeAssistant, params: dict) -> dict:
     }
 
     try:
-        scripts_file = Path(hass.config.config_dir) / "scripts.yaml"
+        # Un script existant est réécrit dans SON fichier ; un nouveau va dans
+        # la cible d'écriture (scripts.yaml à plat, fichier dédié si splitté).
+        owner = await _async_scan_named_domain(
+            hass, "script", "scripts.yaml",
+            lambda key, _entry: key == script_id,
+        )
+        if owner.path is not None:
+            scripts_file = Path(owner.path)
+        else:
+            scripts_file = Path(
+                await _async_write_target(hass, "script", "scripts.yaml", "haca_mcp.yaml")
+            )
 
         def _read_scripts():
             if not scripts_file.exists():
@@ -1732,6 +1809,9 @@ async def _tool_ha_create_script(hass: HomeAssistant, params: dict) -> dict:
         action = "updated" if script_id in existing else "created"
         existing[script_id] = script_def
         new_yaml = yaml.dump(existing, allow_unicode=True, default_flow_style=False, sort_keys=False)
+        await hass.async_add_executor_job(
+            lambda: scripts_file.parent.mkdir(parents=True, exist_ok=True)
+        )
         await _safe_write_and_reload(hass, scripts_file, new_yaml, "script")
 
         return {
@@ -1740,7 +1820,8 @@ async def _tool_ha_create_script(hass: HomeAssistant, params: dict) -> dict:
             "entity_id": f"script.{script_id}",
             "alias": alias,
             "action": action,
-            "message": f"Script '{alias}' {action} and reloaded. Call it with ha_call_service(domain='script', service='{script_id}').",
+            "file": str(scripts_file),
+            "message": f"Script '{alias}' {action} in {scripts_file} and reloaded. Call it with ha_call_service(domain='script', service='{script_id}').",
         }
     except Exception as exc:
         return {"error": f"Failed to create script: {exc}"}
@@ -2093,7 +2174,7 @@ _HA_EXTENDED_TOOLS: list[dict[str, Any]] = [
     {
         "name": "ha_remove_automation",
         "description": (
-            "Permanently delete an automation from automations.yaml. "
+            "Permanently delete an automation from the file that holds it. "
             "The automation is reloaded immediately after deletion. "
             "IMPORTANT: call ha_backup_create first if this is a destructive operation. "
             "Use haca_get_automation to inspect the automation before deleting."
@@ -2248,6 +2329,64 @@ async def _safe_write_and_reload(
             f"Reload failed after writing {path.name} — file restored to original. "
             f"Error: {reload_exc}"
         ) from reload_exc
+
+
+def _read_plain_yaml(path: str):
+    """Plain-PyYAML read for the read-modify-write tools — see yaml_sources."""
+    return read_plain_yaml(path)
+
+
+def _skipped_note(skipped: list[str]) -> str:
+    """One sentence naming the files skipped above, or '' when there are none."""
+    if not skipped:
+        return ""
+    names = ", ".join(Path(p).name for p in skipped)
+    return (
+        f" {len(skipped)} file(s) could not be parsed for editing and were not "
+        f"searched: {names}. Usually a Home Assistant tag (!secret, !include) "
+        f"that cannot be safely rewritten, sometimes a syntax error — an entry "
+        f"defined in one of those is edited by hand."
+    )
+
+
+async def _async_scan_list_domain(
+    hass: "HomeAssistant", key: str, default_filename: str, match
+) -> ListScan:
+    """:func:`yaml_sources.scan_list_domain`, off the event loop."""
+    return await hass.async_add_executor_job(
+        scan_list_domain, hass.config.config_dir, key, default_filename, match
+    )
+
+
+async def _async_scan_named_domain(
+    hass: "HomeAssistant", key: str, default_filename: str, match
+) -> NamedScan:
+    """:func:`yaml_sources.scan_named_domain`, off the event loop."""
+    return await hass.async_add_executor_job(
+        scan_named_domain, hass.config.config_dir, key, default_filename, match
+    )
+
+
+async def _async_load_list_domain(
+    hass: "HomeAssistant", key: str, default_filename: str
+) -> DomainLoad:
+    """:func:`yaml_sources.load_list_domain`, off the event loop."""
+    return await hass.async_add_executor_job(
+        load_list_domain, hass.config.config_dir, key, default_filename
+    )
+
+
+async def _async_write_target(
+    hass: "HomeAssistant", key: str, default_filename: str, split_filename: str
+) -> str:
+    """Where a newly created entry should be written, off the event loop."""
+    return await hass.async_add_executor_job(
+        default_write_target,
+        hass.config.config_dir,
+        key,
+        default_filename,
+        split_filename,
+    )
 
 
 async def _async_read_file(hass: "HomeAssistant", path: str, encoding: str = "utf-8") -> str:
@@ -2483,83 +2622,102 @@ async def _tool_ha_remove_automation(hass: HomeAssistant, params: dict) -> dict:
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_remove_automation")
 
-    # Normalise: "automation.morning_routine" → look by entity_id or alias
-    lookup = identifier.lower()
-    if lookup.startswith("automation."):
-        lookup_field = "entity_id_or_alias"
-    else:
-        lookup_field = "alias"
-
     try:
-        auto_file = Path(hass.config.config_dir) / "automations.yaml"
-
-        def _read_auto():
-            if not auto_file.exists():
-                return None
-            return auto_file.read_text(encoding="utf-8")
-
-        raw = await hass.async_add_executor_job(_read_auto)
-        if raw is None:
-            return {"error": "automations.yaml not found"}
-        automations: list = yaml.safe_load(raw) or []
-        if not isinstance(automations, list):
-            return {"error": "automations.yaml is not a list"}
+        # Toutes les sources de la clé `automation:` — la passe de recherche
+        # doit rester globale (id exact d'abord, tous fichiers confondus).
+        load = await _async_load_list_domain(hass, "automation", "automations.yaml")
+        loaded = load.loaded
+        if not loaded:
+            return {"error": "no automation YAML file found"}
 
         # Find the automation — priority order (most precise first):
         # 1. Exact match on HA numeric id (most reliable — never ambiguous)
-        # 2. Exact match on entity_id slug (automation.xxx)
+        # 2. The entity registry's unique_id for an `automation.<slug>` ref
         # 3. Exact case-sensitive alias match
         # 4. Case-insensitive alias match (last resort — may be ambiguous)
         #
         # The old slugify heuristic (alias.lower().replace(" ","_")) is removed
         # because "Lumière salon" and "Lumiere salon" would both match the same slug.
+        # The registry replaces it without the ambiguity: a YAML automation's
+        # entity slug comes from slugify(alias) and is written nowhere in the
+        # file, but HA stores its `id:` as the entity's unique_id. Without this
+        # pass the full entity_id — the form every other tool reports back —
+        # resolved only when the slug happened to equal the id.
         slug = identifier.removeprefix("automation.") if identifier.startswith("automation.") else None
 
+        unique_id: str | None = None
+        if identifier.startswith("automation."):
+            try:
+                from homeassistant.helpers import entity_registry as er
+
+                entry = er.async_get(hass).async_get(identifier)
+                if entry and entry.unique_id:
+                    unique_id = str(entry.unique_id).strip()
+            except Exception:  # noqa: BLE001 — registry unavailable, fall through
+                unique_id = None
+        wanted_ids = {v for v in (slug or identifier, unique_id) if v}
+
+        found_path = None
+        found_docs: list = []
         found_idx = None
         found_alias = None
 
         # Pass 1 — exact id or exact entity_id slug
-        for i, a in enumerate(automations):
-            if not isinstance(a, dict):
-                continue
-            ha_id = str(a.get("id", "")).strip()
-            if ha_id and ha_id == (slug or identifier):
-                found_idx = i
-                found_alias = str(a.get("alias", "")).strip()
+        for path, automations in loaded:
+            for i, a in enumerate(automations):
+                if not isinstance(a, dict):
+                    continue
+                ha_id = str(a.get("id", "")).strip()
+                if ha_id and ha_id in wanted_ids:
+                    found_path, found_docs, found_idx = path, automations, i
+                    found_alias = str(a.get("alias", "")).strip()
+                    break
+            if found_idx is not None:
                 break
 
         # Pass 2 — exact alias (case-sensitive, then case-insensitive)
         if found_idx is None:
             for sensitive in (True, False):
-                for i, a in enumerate(automations):
-                    if not isinstance(a, dict):
-                        continue
-                    alias_val = str(a.get("alias", "")).strip()
-                    cmp_id  = alias_val if sensitive else alias_val.lower()
-                    cmp_ref = identifier if sensitive else identifier.lower()
-                    if cmp_id == cmp_ref:
-                        found_idx = i
-                        found_alias = alias_val
+                for path, automations in loaded:
+                    for i, a in enumerate(automations):
+                        if not isinstance(a, dict):
+                            continue
+                        alias_val = str(a.get("alias", "")).strip()
+                        cmp_id  = alias_val if sensitive else alias_val.lower()
+                        # `slug` too: the alias never carries the domain prefix.
+                        refs = {identifier, slug} - {None}
+                        if not sensitive:
+                            refs = {r.lower() for r in refs}
+                        if cmp_id in refs:
+                            found_path, found_docs, found_idx = path, automations, i
+                            found_alias = alias_val
+                            break
+                    if found_idx is not None:
                         break
                 if found_idx is not None:
                     break
 
         if found_idx is None:
             return {
-                "error": f"Automation '{identifier}' not found in automations.yaml. "
-                         f"Use ha_get_entities(domain='automation') to list available automations.",
+                "error": f"Automation '{identifier}' not found in any automation YAML file "
+                         f"({len(load.files)} scanned). "
+                         f"Use ha_get_entities(domain='automation') to list available automations."
+                         + _skipped_note(load.skipped),
+                "skipped_files": load.skipped,
             }
 
-        # Remove it
-        removed = automations.pop(found_idx)
-        new_yaml = yaml.dump(automations, allow_unicode=True, default_flow_style=False, sort_keys=False)
+        # Remove it — rewriting only the file that actually holds it
+        auto_file = Path(found_path)
+        removed = found_docs.pop(found_idx)
+        new_yaml = yaml.dump(found_docs, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _safe_write_and_reload(hass, auto_file, new_yaml, "automation")
 
         return {
             "success": True,
             "removed_alias": found_alias,
             "removed_id": removed.get("id", ""),
-            "message": f"Automation '{found_alias}' deleted from automations.yaml and reloaded.",
+            "file": str(auto_file),
+            "message": f"Automation '{found_alias}' deleted from {auto_file} and reloaded.",
         }
 
     except Exception as exc:
@@ -2827,7 +2985,7 @@ _HA_MEDIUM_TOOLS: list[dict[str, Any]] = [
                 "include_orphans_check": {
                     "type": "boolean",
                     "default": True,
-                    "description": "If true, check each helper against automations.yaml and scripts.yaml to flag orphans.",
+                    "description": "If true, check each helper against every automation and script YAML file to flag orphans.",
                 },
             },
         },
@@ -3016,20 +3174,27 @@ async def _tool_ha_deep_search(hass: HomeAssistant, params: dict) -> dict:
 
     def _search_files() -> list[dict]:
         """Lecture + recherche dans le thread executor — avec timeout implicite."""
+        # Tous les fichiers des clés `automation:` / `script:` : sur une config
+        # splittée, chercher uniquement les fichiers plats ne trouvait rien.
         files_to_search: list[tuple[str, Path]] = []
         if scope in ("automations", "all"):
-            auto_file = config_dir / "automations.yaml"
-            if auto_file.exists():
-                files_to_search.append(("automation", auto_file))
+            files_to_search += [
+                ("automation", Path(p))
+                for p in iter_domain_files(str(config_dir), "automation", "automations.yaml")
+            ]
         if scope in ("scripts", "all"):
-            script_file = config_dir / "scripts.yaml"
-            if script_file.exists():
-                files_to_search.append(("script", script_file))
+            files_to_search += [
+                ("script", Path(p))
+                for p in iter_domain_files(str(config_dir), "script", "scripts.yaml")
+            ]
 
         results: list[dict] = []
         for kind, path in files_to_search:
-            raw = path.read_text(encoding="utf-8")
-            data = yaml.safe_load(raw) or {}
+            try:
+                raw = path.read_text(encoding="utf-8")
+                data = yaml.safe_load(raw) or {}
+            except Exception:
+                continue
             items = data if isinstance(data, list) else [
                 {"id": k, "alias": k, **v} for k, v in data.items()
                 if isinstance(v, dict)
@@ -3140,7 +3305,6 @@ _HELPER_DOMAINS = {
 
 async def _tool_ha_config_list_helpers(hass: HomeAssistant, params: dict) -> dict:
     """List helper entities, optionally flagging orphans."""
-    import yaml
     from pathlib import Path
     from homeassistant.helpers import entity_registry as er
 
@@ -3158,11 +3322,19 @@ async def _tool_ha_config_list_helpers(hass: HomeAssistant, params: dict) -> dic
             config_dir = Path(hass.config.config_dir)
 
             def _read_corpus():
+                # Tous les fichiers d'automations et de scripts : avec une
+                # config splittée, un corpus limité aux fichiers plats est vide
+                # et TOUS les helpers ressortent comme orphelins.
                 corpus = ""
-                for fname in ("automations.yaml", "scripts.yaml"):
-                    fpath = config_dir / fname
-                    if fpath.exists():
-                        corpus += fpath.read_text(encoding="utf-8")
+                for key, default in (
+                    ("automation", "automations.yaml"),
+                    ("script", "scripts.yaml"),
+                ):
+                    for fpath in iter_domain_files(str(config_dir), key, default):
+                        try:
+                            corpus += Path(fpath).read_text(encoding="utf-8")
+                        except Exception:
+                            continue
                 return corpus
 
             reference_corpus = await hass.async_add_executor_job(_read_corpus)
@@ -3192,7 +3364,7 @@ async def _tool_ha_config_list_helpers(hass: HomeAssistant, params: dict) -> dic
             "total": len(helpers),
             "orphan_count": orphan_count if include_orphans_check else None,
             "helpers": helpers,
-            "note": f"{orphan_count} helper(s) not referenced in automations.yaml or scripts.yaml." if include_orphans_check and orphan_count else "",
+            "note": f"{orphan_count} helper(s) not referenced in any automation or script YAML file." if include_orphans_check and orphan_count else "",
         }
 
     except Exception as exc:
@@ -3549,6 +3721,17 @@ _RELOADABLE_DOMAINS = {
     "timer", "counter", "template", "customize", "core",
 }
 
+# Domains whose reload is not `<domain>.reload`. `core` and `customize` are not
+# integrations at all — they are sections of `configuration.yaml`, and Home
+# Assistant reloads both through the same homeassistant.reload_core_config
+# action. The tool used to call `core.reload_config_entry` (a service that has
+# never existed under that domain, and whose homeassistant.* namesake reloads
+# one config entry by entry_id, not the core config) and `customize.reload`.
+_RELOAD_ACTIONS = {
+    "core": ("homeassistant", "reload_core_config"),
+    "customize": ("homeassistant", "reload_core_config"),
+}
+
 
 async def _tool_ha_reload_core(hass: HomeAssistant, params: dict) -> dict:
     """Reload a HA domain without restarting."""
@@ -3561,12 +3744,24 @@ async def _tool_ha_reload_core(hass: HomeAssistant, params: dict) -> dict:
                      f"Reloadable domains: {sorted(_RELOADABLE_DOMAINS)}",
         }
 
+    svc_domain, svc_name = _RELOAD_ACTIONS.get(domain, (domain, "reload"))
+
+    # `template.reload`, `timer.reload`, … only exist once the integration is
+    # loaded. Without this check an install with no `template:` section got a
+    # raw "Action template.reload not found" back instead of an explanation.
+    if not hass.services.has_service(svc_domain, svc_name):
+        return {
+            "error": f"Domain '{domain}' has no reload action registered "
+                     f"({svc_domain}.{svc_name}) — the integration is most "
+                     f"likely not loaded on this instance.",
+        }
+
     try:
-        service = "reload" if domain != "core" else "reload_config_entry"
-        await hass.services.async_call(domain, service, blocking=True)
+        await hass.services.async_call(svc_domain, svc_name, blocking=True)
         return {
             "success": True,
             "domain": domain,
+            "action": f"{svc_domain}.{svc_name}",
             "message": f"Domain '{domain}' reloaded successfully.",
         }
     except Exception as exc:
@@ -3904,7 +4099,7 @@ async def _tool_ha_create_blueprint(hass: HomeAssistant, params: dict) -> dict:
     # ── Step 4: write the file ────────────────────────────────────────────────
     slug_name = _slugify(blueprint_name, 60)
     bp_dir = hass.config.path("blueprints", "automation", "haca")
-    await hass.async_add_executor_job(os.makedirs, bp_dir, 0o777, True)
+    await hass.async_add_executor_job(os.makedirs, bp_dir, 0o755, True)
     bp_path = os.path.join(bp_dir, f"{slug_name}.yaml")
 
     try:
@@ -3962,42 +4157,49 @@ async def _tool_ha_get_script(hass: HomeAssistant, params: dict) -> dict:
     if not script_ref:
         return {"error": "entity_id required (e.g. 'script.morning_routine' or alias)"}
 
-    scripts_path = hass.config.path("scripts.yaml")
-    try:
-        _raw = await _async_read_file(hass, scripts_path)
-        all_scripts: dict = _yaml.safe_load(_raw) or {}
-    except FileNotFoundError:
-        return {"error": f"scripts.yaml not found at {scripts_path}"}
-    except Exception as exc:
-        return {"error": f"Failed to read scripts.yaml: {exc}"}
-
     # Normalise ref → slug
     slug = script_ref.replace("script.", "").strip()
-    # Try exact match first, then alias search
-    found_key = None
-    found_data = None
-    for key, val in all_scripts.items():
+
+    def _matches(key: str, val: dict) -> bool:
         if key == slug:
-            found_key, found_data = key, val
-            break
-        if isinstance(val, dict):
-            alias = val.get("alias", "") or val.get("sequence", [{}])[0] if val.get("sequence") else ""
-            if str(alias).lower() == script_ref.lower():
-                found_key, found_data = key, val
-                break
+            return True
+        alias = val.get("alias", "")
+        return bool(alias) and str(alias).lower() == script_ref.lower()
 
-    if found_key is None:
+    # Cherche dans TOUS les fichiers que la clé `script:` résout — un
+    # `!include_dir_merge_named` répartit les scripts sur plusieurs fichiers.
+    scan = await _async_scan_named_domain(hass, "script", "scripts.yaml", _matches)
+
+    if scan.key is None:
+        # The slug hint re-reads only the files the scan could parse; the scan
+        # itself already told us which ones it had to pass over.
+        available: list[str] = []
+        for path in scan.files:
+            if path in scan.skipped:
+                continue
+            try:
+                data = await hass.async_add_executor_job(_read_plain_yaml, path)
+            except Exception:
+                continue
+            if isinstance(data, dict):
+                available.extend(data.keys())
         return {
-            "error": f"Script '{script_ref}' not found in scripts.yaml",
-            "available_slugs": list(all_scripts.keys())[:20],
+            "error": f"Script '{script_ref}' not found in any script YAML file "
+                     f"({len(scan.files)} scanned)" + _skipped_note(scan.skipped),
+            "files_scanned": scan.files,
+            "skipped_files": scan.skipped,
+            "available_slugs": available[:20],
         }
+    found_path, all_scripts, found_key = scan.path, scan.mapping, scan.key
 
+    found_data = all_scripts[found_key]
     return {
         "slug": found_key,
         "entity_id": f"script.{found_key}",
         "alias": found_data.get("alias", found_key) if isinstance(found_data, dict) else found_key,
         "description": found_data.get("description", "") if isinstance(found_data, dict) else "",
         "mode": found_data.get("mode", "single") if isinstance(found_data, dict) else "single",
+        "source_file": found_path,
         "yaml": _yaml.dump({found_key: found_data}, allow_unicode=True, default_flow_style=False),
         "data": found_data,
     }
@@ -4010,20 +4212,21 @@ async def _tool_ha_update_script(hass: HomeAssistant, params: dict) -> dict:
     if not script_ref:
         return {"error": "entity_id required"}
 
-    scripts_path
-
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_update_script")
-    scripts_path = hass.config.path("scripts.yaml")
-    try:
-        _raw_scripts_path = await _async_read_file(hass, scripts_path)
-        all_scripts: dict = _yaml.safe_load(_raw_scripts_path) or {}
-    except Exception as exc:
-        return {"error": f"Failed to read scripts.yaml: {exc}"}
 
     slug = script_ref.replace("script.", "").strip()
-    if slug not in all_scripts:
-        return {"error": f"Script '{slug}' not found", "available": list(all_scripts.keys())[:20]}
+    scan = await _async_scan_named_domain(
+        hass, "script", "scripts.yaml", lambda key, _entry: key == slug,
+    )
+    if scan.key is None:
+        return {
+            "error": f"Script '{slug}' not found in any script YAML file "
+                     f"({len(scan.files)} scanned)" + _skipped_note(scan.skipped),
+            "files_scanned": scan.files,
+            "skipped_files": scan.skipped,
+        }
+    scripts_path, all_scripts = scan.path, scan.mapping
 
     current = all_scripts[slug] if isinstance(all_scripts[slug], dict) else {}
     # Apply updates
@@ -4040,7 +4243,7 @@ async def _tool_ha_update_script(hass: HomeAssistant, params: dict) -> dict:
         _scripts_content = _yaml.dump(all_scripts, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _async_write_file(hass, scripts_path, _scripts_content)
     except Exception as exc:
-        return {"error": f"Failed to write scripts.yaml: {exc}"}
+        return {"error": f"Failed to write {scripts_path}: {exc}"}
 
     try:
         await hass.services.async_call("script", "reload", blocking=True)
@@ -4050,7 +4253,8 @@ async def _tool_ha_update_script(hass: HomeAssistant, params: dict) -> dict:
     return {
         "success": True,
         "entity_id": f"script.{slug}",
-        "message": f"Script '{slug}' updated and reloaded.",
+        "file": scripts_path,
+        "message": f"Script '{slug}' updated in {scripts_path} and reloaded.",
     }
 
 
@@ -4061,27 +4265,28 @@ async def _tool_ha_remove_script(hass: HomeAssistant, params: dict) -> dict:
     if not script_ref:
         return {"error": "entity_id required"}
 
-    scripts_path
-
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_remove_script")
-    scripts_path = hass.config.path("scripts.yaml")
-    try:
-        _raw_scripts_path = await _async_read_file(hass, scripts_path)
-        all_scripts: dict = _yaml.safe_load(_raw_scripts_path) or {}
-    except Exception as exc:
-        return {"error": f"Failed to read scripts.yaml: {exc}"}
 
     slug = script_ref.replace("script.", "").strip()
-    if slug not in all_scripts:
-        return {"error": f"Script '{slug}' not found", "available": list(all_scripts.keys())[:20]}
+    scan = await _async_scan_named_domain(
+        hass, "script", "scripts.yaml", lambda key, _entry: key == slug,
+    )
+    if scan.key is None:
+        return {
+            "error": f"Script '{slug}' not found in any script YAML file "
+                     f"({len(scan.files)} scanned)" + _skipped_note(scan.skipped),
+            "files_scanned": scan.files,
+            "skipped_files": scan.skipped,
+        }
+    scripts_path, all_scripts = scan.path, scan.mapping
 
     removed = all_scripts.pop(slug)
     try:
         _scripts_content = _yaml.dump(all_scripts, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _async_write_file(hass, scripts_path, _scripts_content)
     except Exception as exc:
-        return {"error": f"Failed to write scripts.yaml: {exc}"}
+        return {"error": f"Failed to write {scripts_path}: {exc}"}
 
     try:
         await hass.services.async_call("script", "reload", blocking=True)
@@ -4093,7 +4298,8 @@ async def _tool_ha_remove_script(hass: HomeAssistant, params: dict) -> dict:
         "success": True,
         "deleted": slug,
         "alias": alias,
-        "message": f"Script '{alias}' deleted from scripts.yaml.",
+        "file": scripts_path,
+        "message": f"Script '{alias}' deleted from {scripts_path}.",
     }
 
 
@@ -4106,39 +4312,51 @@ async def _tool_ha_get_scene(hass: HomeAssistant, params: dict) -> dict:
     if not scene_ref:
         return {"error": "entity_id required (e.g. 'scene.soiree' or alias 'Soirée')"}
 
-    scenes_path = hass.config.path("scenes.yaml")
-    try:
-        _raw_scenes_path = await _async_read_file(hass, scenes_path)
-        all_scenes: list = _yaml.safe_load(_raw_scenes_path) or []
-    except FileNotFoundError:
-        return {"error": f"scenes.yaml not found at {scenes_path}"}
-    except Exception as exc:
-        return {"error": f"Failed to read scenes.yaml: {exc}"}
-
     slug = scene_ref.replace("scene.", "").strip().lower()
-    for scene in all_scenes:
-        if not isinstance(scene, dict):
-            continue
+
+    def _matches(scene: dict) -> bool:
         sid = str(scene.get("id", "")).lower()
         sname = str(scene.get("name", "")).lower()
-        if sid == slug or sname == slug or sname == scene_ref.lower():
-            return {
-                "id": scene.get("id"),
-                "name": scene.get("name"),
-                "entity_id": f"scene.{scene.get('id', slug)}",
-                "entities": scene.get("entities", {}),
-                "yaml": _yaml.dump(scene, allow_unicode=True, default_flow_style=False),
-            }
+        return sid == slug or sname == slug or sname == scene_ref.lower()
 
+    scan = await _async_scan_list_domain(hass, "scene", "scenes.yaml", _matches)
+    if scan.index >= 0:
+        scene = scan.documents[scan.index]
+        return {
+            "id": scene.get("id"),
+            "name": scene.get("name"),
+            "entity_id": f"scene.{scene.get('id', slug)}",
+            "entities": scene.get("entities", {}),
+            "source_file": scan.path,
+            "yaml": _yaml.dump(scene, allow_unicode=True, default_flow_style=False),
+        }
+
+    # The name hint re-reads only the files the scan could parse; the scan
+    # itself already told us which ones it had to pass over.
+    available: list = []
+    for path in scan.files:
+        if path in scan.skipped:
+            continue
+        try:
+            data = await hass.async_add_executor_job(_read_plain_yaml, path)
+        except Exception:
+            continue
+        if isinstance(data, list):
+            available.extend(
+                s.get("name") or s.get("id") for s in data if isinstance(s, dict)
+            )
     return {
-        "error": f"Scene '{scene_ref}' not found",
-        "available": [s.get("name") or s.get("id") for s in all_scenes if isinstance(s, dict)][:20],
+        "error": f"Scene '{scene_ref}' not found in any scene YAML file "
+                 f"({len(scan.files)} scanned)" + _skipped_note(scan.skipped),
+        "files_scanned": scan.files,
+        "skipped_files": scan.skipped,
+        "available": available[:20],
     }
 
 
 async def _tool_ha_create_scene(hass: HomeAssistant, params: dict) -> dict:
     """Create a new scene in scenes.yaml."""
-    import yaml as _yaml, re
+    import yaml as _yaml
     name = params.get("name", "").strip()
     entities = params.get("entities")
     if not name:
@@ -4147,19 +4365,27 @@ async def _tool_ha_create_scene(hass: HomeAssistant, params: dict) -> dict:
         return {"error": "entities dict required, e.g. {'light.salon': {'state': 'on', 'brightness': 200}}"}
 
     slug = _slugify(name)
-    scenes_path = hass.config.path("scenes.yaml")
+
+    # Doublon cherché dans toute la config, pas seulement dans scenes.yaml
+    duplicate = await _async_scan_list_domain(
+        hass, "scene", "scenes.yaml", lambda s: s.get("id") == slug
+    )
+    if duplicate.index >= 0:
+        return {"error": f"Scene with id '{slug}' already exists in {duplicate.path}. "
+                         "Use ha_update_scene to modify."}
+
+    scenes_path = await _async_write_target(
+        hass, "scene", "scenes.yaml", "haca_mcp.yaml"
+    )
     try:
         _raw_scenes_path = await _async_read_file(hass, scenes_path)
         all_scenes: list = _yaml.safe_load(_raw_scenes_path) or []
     except FileNotFoundError:
         all_scenes = []
     except Exception as exc:
-        return {"error": f"Failed to read scenes.yaml: {exc}"}
-
-    # Check duplicate
-    for s in all_scenes:
-        if isinstance(s, dict) and s.get("id") == slug:
-            return {"error": f"Scene with id '{slug}' already exists. Use ha_update_scene to modify."}
+        return {"error": f"Failed to read {scenes_path}: {exc}"}
+    if not isinstance(all_scenes, list):
+        return {"error": f"{scenes_path} does not contain a list of scenes"}
 
     new_scene: dict = {"id": slug, "name": name, "entities": entities}
     if params.get("icon"):
@@ -4167,10 +4393,15 @@ async def _tool_ha_create_scene(hass: HomeAssistant, params: dict) -> dict:
     all_scenes.append(new_scene)
 
     try:
+        import os as _os
+
+        await hass.async_add_executor_job(
+            _os.makedirs, _os.path.dirname(scenes_path), 0o755, True
+        )
         _sc = _yaml.dump(all_scenes, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _async_write_file(hass, scenes_path, _sc)
     except Exception as exc:
-        return {"error": f"Failed to write scenes.yaml: {exc}"}
+        return {"error": f"Failed to write {scenes_path}: {exc}"}
 
     try:
         await hass.services.async_call("scene", "reload", blocking=True)
@@ -4181,7 +4412,8 @@ async def _tool_ha_create_scene(hass: HomeAssistant, params: dict) -> dict:
         "success": True,
         "id": slug,
         "entity_id": f"scene.{slug}",
-        "message": f"Scene '{name}' created (scene.{slug}).",
+        "file": scenes_path,
+        "message": f"Scene '{name}' created in {scenes_path} (scene.{slug}).",
     }
 
 
@@ -4192,29 +4424,23 @@ async def _tool_ha_update_scene(hass: HomeAssistant, params: dict) -> dict:
     if not scene_ref:
         return {"error": "entity_id required"}
 
-    scenes_path
-
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_update_scene")
-    scenes_path = hass.config.path("scenes.yaml")
-    try:
-        _raw_scenes_path = await _async_read_file(hass, scenes_path)
-        all_scenes: list = _yaml.safe_load(_raw_scenes_path) or []
-    except Exception as exc:
-        return {"error": f"Failed to read scenes.yaml: {exc}"}
 
     slug = scene_ref.replace("scene.", "").strip().lower()
-    found_idx = None
-    for i, s in enumerate(all_scenes):
-        if isinstance(s, dict) and (
+    scan = await _async_scan_list_domain(
+        hass, "scene", "scenes.yaml",
+        lambda s: (
             str(s.get("id", "")).lower() == slug
             or str(s.get("name", "")).lower() == scene_ref.lower()
-        ):
-            found_idx = i
-            break
-
-    if found_idx is None:
-        return {"error": f"Scene '{scene_ref}' not found"}
+        ),
+    )
+    if scan.index < 0:
+        return {"error": f"Scene '{scene_ref}' not found in any scene YAML file "
+                         f"({len(scan.files)} scanned)" + _skipped_note(scan.skipped),
+                "files_scanned": scan.files,
+                "skipped_files": scan.skipped}
+    scenes_path, all_scenes, found_idx = scan.path, scan.documents, scan.index
 
     scene = all_scenes[found_idx]
     for field in ("name", "icon"):
@@ -4228,7 +4454,7 @@ async def _tool_ha_update_scene(hass: HomeAssistant, params: dict) -> dict:
         _sc = _yaml.dump(all_scenes, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _async_write_file(hass, scenes_path, _sc)
     except Exception as exc:
-        return {"error": f"Failed to write scenes.yaml: {exc}"}
+        return {"error": f"Failed to write {scenes_path}: {exc}"}
 
     try:
         await hass.services.async_call("scene", "reload", blocking=True)
@@ -4238,7 +4464,8 @@ async def _tool_ha_update_scene(hass: HomeAssistant, params: dict) -> dict:
     return {
         "success": True,
         "entity_id": f"scene.{scene.get('id', slug)}",
-        "message": f"Scene '{scene.get('name', slug)}' updated and reloaded.",
+        "file": scenes_path,
+        "message": f"Scene '{scene.get('name', slug)}' updated in {scenes_path} and reloaded.",
     }
 
 
@@ -4249,38 +4476,32 @@ async def _tool_ha_remove_scene(hass: HomeAssistant, params: dict) -> dict:
     if not scene_ref:
         return {"error": "entity_id required"}
 
-    scenes_path
-
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_remove_scene")
-    scenes_path = hass.config.path("scenes.yaml")
-    try:
-        _raw_scenes_path = await _async_read_file(hass, scenes_path)
-        all_scenes: list = _yaml.safe_load(_raw_scenes_path) or []
-    except Exception as exc:
-        return {"error": f"Failed to read scenes.yaml: {exc}"}
 
     slug = scene_ref.replace("scene.", "").strip().lower()
-    original_len = len(all_scenes)
-    removed_name = None
-    new_scenes = []
-    for s in all_scenes:
-        if isinstance(s, dict) and (
+    scan = await _async_scan_list_domain(
+        hass, "scene", "scenes.yaml",
+        lambda s: (
             str(s.get("id", "")).lower() == slug
             or str(s.get("name", "")).lower() == scene_ref.lower()
-        ):
-            removed_name = s.get("name") or s.get("id")
-            continue
-        new_scenes.append(s)
+        ),
+    )
+    if scan.index < 0:
+        return {"error": f"Scene '{scene_ref}' not found in any scene YAML file "
+                         f"({len(scan.files)} scanned)" + _skipped_note(scan.skipped),
+                "files_scanned": scan.files,
+                "skipped_files": scan.skipped}
+    scenes_path, all_scenes, found_idx = scan.path, scan.documents, scan.index
 
-    if len(new_scenes) == original_len:
-        return {"error": f"Scene '{scene_ref}' not found"}
+    removed = all_scenes.pop(found_idx)
+    removed_name = removed.get("name") or removed.get("id")
 
     try:
-        _sc = _yaml.dump(new_scenes, allow_unicode=True, default_flow_style=False, sort_keys=False)
+        _sc = _yaml.dump(all_scenes, allow_unicode=True, default_flow_style=False, sort_keys=False)
         await _async_write_file(hass, scenes_path, _sc)
     except Exception as exc:
-        return {"error": f"Failed to write scenes.yaml: {exc}"}
+        return {"error": f"Failed to write {scenes_path}: {exc}"}
 
     try:
         await hass.services.async_call("scene", "reload", blocking=True)
@@ -4290,15 +4511,34 @@ async def _tool_ha_remove_scene(hass: HomeAssistant, params: dict) -> dict:
     return {
         "success": True,
         "deleted": removed_name or scene_ref,
-        "message": f"Scene '{removed_name or scene_ref}' deleted from scenes.yaml.",
+        "file": scenes_path,
+        "message": f"Scene '{removed_name or scene_ref}' deleted from {scenes_path}.",
     }
 
 
 # ── BLUEPRINTS ────────────────────────────────────────────────────────────────
 
+def _resolve_blueprint_path(hass: "HomeAssistant", path_ref: str) -> tuple[str | None, dict | None]:
+    """Resolve a blueprint path reference and confirm it stays under /config/blueprints/.
+
+    Returns ``(path, None)`` or ``(None, error_dict)``. Both absolute paths and
+    ``..`` segments are rejected once resolved: these tools are driven by an
+    LLM, and an unchecked path turns them into arbitrary file read / write /
+    delete over the whole config directory.
+    """
+    import os
+
+    bp_base = hass.config.path("blueprints")
+    fpath = path_ref if os.path.isabs(path_ref) else os.path.join(bp_base, path_ref)
+
+    if not is_within(fpath, bp_base):
+        return None, {"error": "path must stay inside /config/blueprints/"}
+    return os.path.normpath(fpath), None
+
+
 async def _tool_ha_list_blueprints(hass: HomeAssistant, params: dict) -> dict:
     """List all installed blueprints (automation + script domains)."""
-    import os, yaml as _yaml
+    import os
     domain_filter = params.get("domain", "").strip().lower() or None
     bp_base = hass.config.path("blueprints")
     results: list[dict] = []
@@ -4319,9 +4559,11 @@ async def _tool_ha_list_blueprints(hass: HomeAssistant, params: dict) -> dict:
                 fpath = os.path.join(root, fname)
                 rel_path = os.path.relpath(fpath, bp_base)
                 try:
-                    _raw_bp = await _async_read_file(hass, str(fpath))
-                    data = _yaml.safe_load(_raw_bp) or {}
-                    bp_meta = data.get("blueprint", {})
+                    # HA's loader, not safe_load: !input is a standard HA tag
+                    # and PyYAML has no constructor for it, so every real
+                    # blueprint used to come back as {"path", "error"}.
+                    data = await hass.async_add_executor_job(load_yaml_ha, str(fpath))
+                    bp_meta = data.get("blueprint", {}) if isinstance(data, dict) else {}
                     results.append({
                         "domain": domain,
                         "path": rel_path,
@@ -4341,27 +4583,29 @@ async def _tool_ha_list_blueprints(hass: HomeAssistant, params: dict) -> dict:
 
 async def _tool_ha_get_blueprint(hass: HomeAssistant, params: dict) -> dict:
     """Read the full YAML of an installed blueprint."""
-    import os, yaml as _yaml
+    import os
     path_ref = params.get("path", "").strip()
     if not path_ref:
         return {"error": "path required (relative to /config/blueprints/, e.g. 'automation/haca/my_bp.yaml')"}
 
-    # Accept both absolute and relative paths
-    if os.path.isabs(path_ref):
-        fpath = path_ref
-    else:
-        fpath = hass.config.path("blueprints", path_ref)
+    fpath, err = _resolve_blueprint_path(hass, path_ref)
+    if err:
+        return err
 
     if not os.path.isfile(fpath):
         return {"error": f"Blueprint file not found: {fpath}"}
 
     try:
         content = await _async_read_file(hass, fpath)
-        data = _yaml.safe_load(content) or {}
+        # HA's loader resolves !input; PyYAML's safe_load raises on it.
+        data = await hass.async_add_executor_job(load_yaml_ha, fpath)
     except Exception as exc:
         return {"error": f"Failed to read blueprint: {exc}"}
 
-    bp_meta = data.get("blueprint", {})
+    bp_meta = data.get("blueprint", {}) if isinstance(data, dict) else {}
+    # "parsed" is deliberately not returned: the body holds Input objects,
+    # which are not JSON-serialisable. `yaml` (raw text) is the source of
+    # truth for any edit, and the metadata below is plain and JSON-safe.
     return {
         "path": fpath,
         "name": bp_meta.get("name", ""),
@@ -4369,13 +4613,12 @@ async def _tool_ha_get_blueprint(hass: HomeAssistant, params: dict) -> dict:
         "domain": bp_meta.get("domain", "automation"),
         "inputs": bp_meta.get("input", {}),
         "yaml": content,
-        "parsed": data,
     }
 
 
 async def _tool_ha_update_blueprint(hass: HomeAssistant, params: dict) -> dict:
-    """Update an existing blueprint file (overwrite YAML content or patch metadata)."""
-    import os, yaml as _yaml
+    """Replace an existing blueprint file with new YAML, written verbatim."""
+    import os
     path_ref = params.get("path", "").strip()
     if not path_ref:
         return {"error": "path required (relative to /config/blueprints/)"}
@@ -4383,43 +4626,32 @@ async def _tool_ha_update_blueprint(hass: HomeAssistant, params: dict) -> dict:
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_update_blueprint")
 
-    if os.path.isabs(path_ref):
-        fpath = path_ref
-    else:
-        fpath = hass.config.path("blueprints", path_ref)
+    fpath, err = _resolve_blueprint_path(hass, path_ref)
+    if err:
+        return err
 
     if not os.path.isfile(fpath):
         return {"error": f"Blueprint file not found: {fpath}. Use ha_create_blueprint to create it."}
 
+    # Field-level patching is gone: it round-tripped the file through
+    # yaml.dump(), which cannot represent HA's !input tags — so it only ever
+    # "worked" on blueprints that had no inputs, and silently mangled the rest.
+    new_yaml = params.get("yaml")
+    if not new_yaml:
+        return {"error": "pass the full blueprint as yaml= — field-level patching is "
+                         "unavailable because HA !input tags do not round-trip "
+                         "through a YAML dump. Read the current file with "
+                         "ha_get_blueprint(path), edit the text, send it back."}
+
     try:
-        _raw_fpath = await _async_read_file(hass, fpath)
-        data: dict = _yaml.safe_load(_raw_fpath) or {}
+        parsed = await hass.async_add_executor_job(parse_yaml_ha, new_yaml)
     except Exception as exc:
-        return {"error": f"Failed to read blueprint: {exc}"}
-
-    # If full yaml provided, replace entirely
-    if params.get("yaml"):
-        try:
-            data = _yaml.safe_load(params["yaml"]) or {}
-        except Exception as exc:
-            return {"error": f"Provided YAML is invalid: {exc}"}
-    else:
-        # Patch individual fields
-        bp = data.setdefault("blueprint", {})
-        for field in ("name", "description", "source_url"):
-            if params.get(field) is not None:
-                bp[field] = params[field]
-        if params.get("inputs") is not None:
-            bp["input"] = params["inputs"]
-        # Patch automation body
-        for key in ("triggers", "trigger", "conditions", "condition",
-                     "actions", "action", "mode", "variables"):
-            if params.get(key) is not None:
-                data[key] = params[key]
+        return {"error": f"Provided YAML is invalid: {exc}"}
+    if not isinstance(parsed, dict) or "blueprint" not in parsed:
+        return {"error": "YAML has no top-level 'blueprint:' key"}
 
     try:
-        _bp_out = _yaml.dump(data, allow_unicode=True, default_flow_style=False, sort_keys=False)
-        await _async_write_file(hass, str(fpath), _bp_out)
+        await _async_write_file(hass, str(fpath), new_yaml)  # verbatim
     except Exception as exc:
         return {"error": f"Failed to write blueprint: {exc}"}
 
@@ -4431,7 +4663,7 @@ async def _tool_ha_update_blueprint(hass: HomeAssistant, params: dict) -> dict:
     return {
         "success": True,
         "path": fpath,
-        "name": data.get("blueprint", {}).get("name", ""),
+        "name": parsed["blueprint"].get("name", "") if isinstance(parsed["blueprint"], dict) else "",
         "message": f"Blueprint updated at {fpath}. Reloaded.",
     }
 
@@ -4446,18 +4678,15 @@ async def _tool_ha_remove_blueprint(hass: HomeAssistant, params: dict) -> dict:
     # Backup automatique avant opération destructive
     await _auto_backup(hass, "_tool_ha_remove_blueprint")
 
-    if os.path.isabs(path_ref):
-        fpath = path_ref
-    else:
-        fpath = hass.config.path("blueprints", path_ref)
+    # Safety: must really resolve inside /config/blueprints/. A bare
+    # startswith() on the joined path let "../../secrets.yaml" through, since
+    # the unresolved string still began with the base directory.
+    fpath, err = _resolve_blueprint_path(hass, path_ref)
+    if err:
+        return {"error": "Cannot delete files outside /config/blueprints/"}
 
     if not os.path.isfile(fpath):
         return {"error": f"Blueprint file not found: {fpath}"}
-
-    # Safety: must be inside /config/blueprints/
-    bp_base = hass.config.path("blueprints")
-    if not fpath.startswith(bp_base):
-        return {"error": "Cannot delete files outside /config/blueprints/"}
 
     try:
         await hass.async_add_executor_job(os.remove, fpath)
@@ -4476,45 +4705,167 @@ async def _tool_ha_remove_blueprint(hass: HomeAssistant, params: dict) -> dict:
     }
 
 
+# Blueprints live in one subfolder per domain. The value comes out of the
+# downloaded document, so it is attacker-controlled text on its way into a path.
+_BLUEPRINT_DOMAINS = {"automation", "script", "template"}
+
+# A blueprint is a small YAML document; anything past this is not one, and the
+# body is held in memory before being written.
+_BLUEPRINT_MAX_BYTES = 2 * 1024 * 1024
+
+# Hops followed by hand so every one of them is re-checked: a URL on a public
+# host that 302s to 169.254.169.254 would otherwise walk straight through the
+# check below.
+_BLUEPRINT_MAX_REDIRECTS = 3
+
+
+async def _async_check_public_url(hass: "HomeAssistant", url: str) -> dict | None:
+    """Confirm a URL is http(s) on a public host. Returns an error dict or None.
+
+    These tools are driven by an LLM, and the fetch runs from inside the Home
+    Assistant host: an unchecked URL turns the importer into a GET primitive
+    against everything that host can reach — the supervisor API, a router admin
+    page, a cloud metadata endpoint — with the response body written to disk
+    where the caller can read it back.
+
+    Every address the name resolves to must be public: a hostname resolving to
+    both a public and a private address is refused. This is a resolve-then-fetch
+    check, so a name that changes answer between the two (DNS rebinding) is not
+    covered; blocking that needs the connection itself pinned to the checked
+    address, which aiohttp does not expose here.
+    """
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    try:
+        parsed = urlparse(url)
+    except Exception as exc:  # noqa: BLE001 — malformed input, not a crash
+        return {"error": f"Invalid URL: {exc}"}
+
+    if parsed.scheme not in ("http", "https"):
+        return {"error": "url must be http:// or https:// (raw YAML, "
+                         "e.g. https://raw.githubusercontent.com/...)"}
+    host = parsed.hostname
+    if not host:
+        return {"error": "url has no host"}
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = await hass.async_add_executor_job(
+            socket.getaddrinfo, host, port, 0, socket.SOCK_STREAM
+        )
+    except Exception as exc:  # noqa: BLE001 — DNS failure is a caller error
+        return {"error": f"Cannot resolve '{host}': {exc}"}
+
+    for info in infos:
+        addr = info[4][0]
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            return {"error": f"Cannot validate address '{addr}' for '{host}'"}
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            return {"error": f"Refusing to fetch from '{host}' ({addr}): "
+                             f"blueprints are imported from public URLs only, "
+                             f"not from addresses inside this network."}
+    return None
+
+
 async def _tool_ha_import_blueprint(hass: HomeAssistant, params: dict) -> dict:
-    """Import a community blueprint from a URL (raw YAML) into /config/blueprints/automation/imported/."""
-    import os, re, yaml as _yaml
+    """Import a community blueprint from a URL (raw YAML) into /config/blueprints/<domain>/imported/."""
+    import os
     import aiohttp
     url = params.get("url", "").strip()
     if not url:
         return {"error": "url required (raw YAML URL, e.g. raw.githubusercontent.com/...)"}
 
+    content = None
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
-                if resp.status != 200:
-                    return {"error": f"HTTP {resp.status} fetching blueprint URL"}
-                content = await resp.text()
+            for _hop in range(_BLUEPRINT_MAX_REDIRECTS + 1):
+                err = await _async_check_public_url(hass, url)
+                if err is not None:
+                    return err
+                async with session.get(
+                    url,
+                    timeout=aiohttp.ClientTimeout(total=30),
+                    allow_redirects=False,
+                ) as resp:
+                    if resp.status in (301, 302, 303, 307, 308):
+                        location = resp.headers.get("Location", "")
+                        if not location:
+                            return {"error": f"HTTP {resp.status} with no Location header"}
+                        from urllib.parse import urljoin
+                        url = urljoin(str(resp.url), location)
+                        continue
+                    if resp.status != 200:
+                        return {"error": f"HTTP {resp.status} fetching blueprint URL"}
+                    raw = await resp.content.read(_BLUEPRINT_MAX_BYTES + 1)
+                    if len(raw) > _BLUEPRINT_MAX_BYTES:
+                        return {"error": f"Blueprint exceeds "
+                                         f"{_BLUEPRINT_MAX_BYTES // 1024} KB — not a blueprint."}
+                    try:
+                        encoding = resp.get_encoding() or "utf-8"
+                    except Exception:  # noqa: BLE001 — no charset, assume UTF-8
+                        encoding = "utf-8"
+                    content = raw.decode(encoding, errors="replace")
+                    break
+            else:
+                return {"error": f"More than {_BLUEPRINT_MAX_REDIRECTS} redirects — giving up."}
     except Exception as exc:
         return {"error": f"Failed to fetch URL: {exc}"}
 
+    if content is None:
+        return {"error": "Failed to fetch URL: empty response"}
+
     try:
-        data = _yaml.safe_load(content) or {}
+        # HA's parser: most community blueprints use !input, which safe_load
+        # cannot construct — the import used to fail on them outright.
+        data = await hass.async_add_executor_job(parse_yaml_ha, content)
     except Exception as exc:
         return {"error": f"Downloaded content is not valid YAML: {exc}"}
 
-    if "blueprint" not in data:
+    if not isinstance(data, dict) or "blueprint" not in data:
         return {"error": "Downloaded YAML has no 'blueprint:' key — not a valid HA blueprint"}
 
-    # Build filename from blueprint name
-    bp_name = data["blueprint"].get("name", "imported_blueprint")
+    bp_block = data["blueprint"] if isinstance(data["blueprint"], dict) else {}
+
+    # Build filename from blueprint name. Everything in bp_block comes from the
+    # downloaded document, so nothing here may assume a type.
+    bp_name = bp_block.get("name") or "imported_blueprint"
+    if not isinstance(bp_name, str):
+        bp_name = str(bp_name)
     slug = _slugify(bp_name, 60)
-    domain = data["blueprint"].get("domain", "automation")
 
-    out_dir = hass.config.path("blueprints", domain, "imported")
-    await hass.async_add_executor_job(os.makedirs, out_dir, 0o777, True)
+    # `domain` is a value read out of the *downloaded* document and it used to
+    # go straight into the output path: `domain: ../../` — or an absolute path,
+    # which os.path.join() lets win outright — wrote the fetched body anywhere
+    # the HA process can write. The other three blueprint tools were hardened
+    # in 1.7.7; this one never went through _resolve_blueprint_path at all.
+    domain = bp_block.get("domain", "automation")
+    if not isinstance(domain, str) or domain not in _BLUEPRINT_DOMAINS:
+        return {"error": f"Blueprint declares an unsupported domain "
+                         f"{domain!r} — expected one of {sorted(_BLUEPRINT_DOMAINS)}."}
+    if not slug:
+        return {"error": f"Blueprint name {bp_name!r} yields an empty filename."}
+
+    bp_inputs = bp_block.get("input", {})
+
+    bp_base = hass.config.path("blueprints")
+    out_dir = os.path.join(bp_base, domain, "imported")
     out_path = os.path.join(out_dir, f"{slug}.yaml")
-
-    # Store source_url in blueprint metadata
-    data["blueprint"]["source_url"] = url
+    if not is_within(out_path, bp_base):
+        return {"error": "Refusing to write outside /config/blueprints/"}
+    await hass.async_add_executor_job(os.makedirs, out_dir, 0o755, True)
 
     try:
-        _import_content = f"# Imported by HACA from: {url}\n\n" + _yaml.dump(data, allow_unicode=True, default_flow_style=False, sort_keys=False)
+        # Written verbatim: re-dumping would drop every !input tag. Provenance
+        # goes in a header comment instead of a source_url mutation.
+        # One line, whatever the caller passed: a newline in the URL would
+        # otherwise inject YAML of its own choosing above the document.
+        safe_url = " ".join(url.split())
+        _import_content = f"# Imported by HACA from: {safe_url}\n\n{content}"
         await _async_write_file(hass, out_path, _import_content)
     except Exception as exc:
         return {"error": f"Failed to write blueprint: {exc}"}
@@ -4529,7 +4880,7 @@ async def _tool_ha_import_blueprint(hass: HomeAssistant, params: dict) -> dict:
         "path": out_path,
         "name": bp_name,
         "domain": domain,
-        "inputs": list(data["blueprint"].get("input", {}).keys()),
+        "inputs": list(bp_inputs.keys()) if isinstance(bp_inputs, dict) else [],
         "message": (
             f"Blueprint '{bp_name}' imported to {out_path}. "
             "Visible in Settings → Blueprints."
@@ -5111,13 +5462,6 @@ async def _tool_ha_update_config_file(hass: HomeAssistant, params: dict) -> dict
         "configuration.yaml", "ui-lovelace.yaml",
     }
     basename = os.path.basename(filename)
-    if basename not in _ALLOWED and not basename.startswith("packages/"):
-        return {
-            "error": (
-                f"'{basename}' is not in the allowed write list: {sorted(_ALLOWED)}. "
-                "Use ha_create_automation/ha_create_script for automation changes."
-            )
-        }
 
     if os.path.isabs(filename):
         fpath = filename
@@ -5129,6 +5473,21 @@ async def _tool_ha_update_config_file(hass: HomeAssistant, params: dict) -> dict
     fpath_real  = os.path.realpath(fpath)
     if not fpath_real.startswith(config_root + os.sep) and fpath_real != config_root:
         return {"error": f"Cannot write files outside {config_root} (resolved: {fpath_real})"}
+
+    # A package file is allowed on top of the flat list. The test used to read
+    # `basename.startswith("packages/")` — `os.path.basename()` never returns a
+    # separator, so that branch could never fire and every package write was
+    # refused. It now runs on the RESOLVED path, after the traversal guard, so
+    # `packages/../secrets.yaml` cannot ride in on the prefix.
+    in_packages = is_within(fpath_real, os.path.join(config_root, "packages"))
+    if basename not in _ALLOWED and not in_packages:
+        return {
+            "error": (
+                f"'{basename}' is not in the allowed write list: {sorted(_ALLOWED)}, "
+                f"plus any file under 'packages/'. "
+                "Use ha_create_automation/ha_create_script for automation changes."
+            )
+        }
 
     # Backup automatique avant toute écriture
     await _auto_backup(hass, f"update_config_file:{basename}")
@@ -5271,13 +5630,13 @@ _NEW_TOOLS_V151: list[dict[str, Any]] = [
     {"name": "ha_get_script", "description": "Read a script's full YAML config. Use BEFORE ha_update_script. Accepts entity_id or alias.",
      "inputSchema": {"type": "object", "required": ["entity_id"],
       "properties": {"entity_id": {"type": "string", "description": "script entity_id or alias"}}}},
-    {"name": "ha_update_script", "description": "Update a script in scripts.yaml. ALWAYS call ha_get_script first, then ha_backup_create before modifying.",
+    {"name": "ha_update_script", "description": "Update a script, writing back to the file that holds it. ALWAYS call ha_get_script first, then ha_backup_create before modifying.",
      "inputSchema": {"type": "object", "required": ["entity_id"],
       "properties": {"entity_id": {"type": "string"}, "alias": {"type": "string"},
                      "description": {"type": "string"}, "mode": {"type": "string"},
                      "sequence": {"type": "array"}, "variables": {"type": "object"},
                      "icon": {"type": "string"}}}},
-    {"name": "ha_remove_script", "description": "Delete a script from scripts.yaml. ALWAYS call ha_backup_create first. Ask user confirmation.",
+    {"name": "ha_remove_script", "description": "Delete a script from the file that holds it. ALWAYS call ha_backup_create first. Ask user confirmation.",
      "inputSchema": {"type": "object", "required": ["entity_id"],
       "properties": {"entity_id": {"type": "string"}}}},
     # ── Scenes ─────────────────────────────────────────────────────────────
@@ -5308,14 +5667,14 @@ _NEW_TOOLS_V151: list[dict[str, Any]] = [
         "description": "Relative path from /config/blueprints/, e.g. 'automation/haca/my_bp.yaml'"}}}},
     {"name": "ha_update_blueprint",
      "description": (
-         "Update an existing blueprint file. Provide 'yaml' for full replacement, "
-         "or individual fields (name, description, inputs, triggers, actions) for partial update."
+         "Replace an existing blueprint file with new YAML, written verbatim. "
+         "Read the current text with ha_get_blueprint(path), edit it, send it back as 'yaml'. "
+         "Field-level patching is not available: HA's !input tags do not survive a YAML round-trip."
      ),
-     "inputSchema": {"type": "object", "required": ["path"],
-      "properties": {"path": {"type": "string"}, "yaml": {"type": "string"},
-                     "name": {"type": "string"}, "description": {"type": "string"},
-                     "inputs": {"type": "object"}, "triggers": {"type": "array"},
-                     "actions": {"type": "array"}, "mode": {"type": "string"}}}},
+     "inputSchema": {"type": "object", "required": ["path", "yaml"],
+      "properties": {"path": {"type": "string"},
+                     "yaml": {"type": "string",
+                              "description": "Full blueprint YAML, including the top-level 'blueprint:' key"}}}},
     {"name": "ha_remove_blueprint",
      "description": "Delete a blueprint YAML file from /config/blueprints/. Irreversible — call ha_backup_create first.",
      "inputSchema": {"type": "object", "required": ["path"],
