@@ -444,3 +444,12 @@ tbsmarthome:
           background-color: transparent;
         }
       }
+    hui-sections-view:
+      $: |
+        .container {
+          max-width: none !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+        }
