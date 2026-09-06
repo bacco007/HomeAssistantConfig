@@ -448,7 +448,7 @@ Nord Dark:
   mdc-text-field-focused-fill-color: "#434c5e"
 
   # # Card-Mod
-  # card-mod-theme: "Nord Dark"
+  card-mod-theme: "Nord Dark"
   # card-mod-more-info-yaml: |
   #   $: |
   #     .mdc-dialog .mdc-dialog__scrim {
@@ -465,7 +465,16 @@ Nord Dark:
   #       --ha-card-box-shadow: none;
   #     }
 
-  # card-mod-root-yaml: |
+  card-mod-root-yaml: |
+    hui-sections-view:
+      $: |
+        .container {
+          max-width: none !important;
+          width: 100% !important;
+          margin: 0 !important;
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+        }
   #   .: |
   #     @media (min-width: 768px) {
   #       hui-sections-view {
