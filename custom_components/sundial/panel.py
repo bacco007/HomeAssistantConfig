@@ -8,6 +8,7 @@ coordinator so the running adaptation reflects changes immediately.
 from __future__ import annotations
 
 from datetime import datetime
+from functools import wraps
 import hashlib
 import os
 
@@ -18,7 +19,6 @@ from homeassistant.components.light import (
     ATTR_COLOR_MODE,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
-    ATTR_SUPPORTED_COLOR_MODES,
 )
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
@@ -39,9 +39,9 @@ from .const import (
     PANEL_TITLE,
     PANEL_URL_PATH,
 )
-from .coordinator import SundialCoordinator, get_coordinator, local_hour
+from .coordinator import SundialCoordinator, get_coordinator
 from .engine import Target
-from .models import GlobalSettings, Schema, StoreData
+from .models import GlobalSettings, InvalidStoreData, Schema, StoreData
 
 # The manifest version, resolved once at panel setup (single instance) so the
 # sync payload builder can include it.
@@ -208,11 +208,13 @@ def _group_status(
 ) -> dict:
     """Whether this entity is a light group, and how many members are lit.
 
-    Turning a group on lights every member, so adapting one that is only
-    partly on would switch on lights the user left off — :meth:`_write_targets`
-    narrows the write to the lit ones. Only groups that publish a member list
-    can be recognised (and narrowed); Zigbee groups look like ordinary lights
-    from here, so they are reported as such rather than guessed at.
+    Reported so the panel can warn about groups: turning a group on lights
+    every member, so adapting one that is only partly on switches on lights
+    the user left off. Writes are deliberately *not* narrowed to the lit
+    members — see :meth:`SundialCoordinator.group_members` for why — so the
+    recommendation is to add the individual lights instead. Only groups that
+    publish a member list can be recognised at all; Zigbee groups look like
+    ordinary lights from here, so they are reported as such.
     """
     members = coordinator.group_members(entity_id)
     if members is None:
@@ -231,44 +233,20 @@ def _light_status(
 ) -> dict:
     state = hass.states.get(entity_id)
     rt = coordinator.runtime(entity_id)
-    brightness, color_temp, rgb = coordinator.supported_modes(entity_id)
-    cfg = coordinator.data.active_schema.light_config(entity_id)
-    attrs = state.attributes if state else {}
     return {
         "state": state.state if state else None,
         "manual_control": bool(rt and rt.manual_control),
         "manual_reason": rt.manual_reason if rt else None,
-        "manual_since": _iso(rt.manual_since if rt else None),
         "auto_reset_at": _iso(rt.auto_reset_at if rt else None),
         "target": _target_payload(coordinator.compute_target(entity_id, now)),
         "reported": _reported_payload(state),
-        "last_applied": _target_payload(rt.last_target if rt else None),
-        "last_applied_at": _iso(rt.last_applied_at if rt else None),
         "last_evaluated_at": _iso(rt.last_evaluated_at if rt else None),
         "last_outcome": rt.last_outcome if rt else None,
-        "settling": coordinator.is_settling(entity_id),
         "group": _group_status(hass, coordinator, entity_id),
-        "supports": {
-            "brightness": brightness,
-            "color_temp": color_temp,
-            "rgb": rgb,
-        },
-        "supported_color_modes": list(attrs.get(ATTR_SUPPORTED_COLOR_MODES) or []),
-        "config": {
-            "min_brightness": cfg.min_brightness,
-            "max_brightness": cfg.max_brightness,
-            "min_color_temp": cfg.min_color_temp,
-            "max_color_temp": cfg.max_color_temp,
-            "limit_mode": cfg.limit_mode,
-            "render_mode": cfg.render_mode,
-            "separate_turn_on_commands": cfg.separate_turn_on_commands,
-        },
     }
 
 
-def _sun_status(
-    hass: HomeAssistant, coordinator: SundialCoordinator, now: datetime
-) -> dict:
+def _sun_status(coordinator: SundialCoordinator, now: datetime) -> dict:
     sun = coordinator.data.active_schema.sun
     snap, drive = coordinator.sun_state(sun, now)
     sun_brightness, sun_color_temp = engine.drive_to_values(
@@ -278,26 +256,12 @@ def _sun_status(
         sun.min_color_temp,
         sun.max_color_temp,
     )
-    settings = coordinator.settings
-    custom_coords = (
-        settings.sun_latitude is not None and settings.sun_longitude is not None
-    )
     return {
-        "position": round(snap.position, 4),
         "is_day": snap.is_day,
         "nearest_sunrise": _iso(snap.nearest_sunrise),
         "nearest_sunset": _iso(snap.nearest_sunset),
-        "sunrise_source": "fixed" if sun.sunrise_time else "astral",
-        "sunset_source": "fixed" if sun.sunset_time else "astral",
-        "latitude": settings.sun_latitude if custom_coords else hass.config.latitude,
-        "longitude": settings.sun_longitude if custom_coords else hass.config.longitude,
-        "coordinates_source": "settings" if custom_coords else "home",
-        "drive": {
-            "brightness": round(drive.brightness, 4),
-            "warmth": round(drive.warmth, 4),
-        },
         "values": _values_payload(
-            int(round(sun_brightness)), int(round(sun_color_temp / 5) * 5)
+            int(round(sun_brightness)), engine.round5(sun_color_temp)
         ),
     }
 
@@ -306,26 +270,16 @@ def _status_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> dic
     """A live snapshot of what the integration is doing, for the panel's
     per-item Status section. Read-only and never persisted."""
     now = dt_util.utcnow()
-    schema = coordinator.data.active_schema
     lights = {
         entity_id: _light_status(hass, coordinator, entity_id, now)
         for entity_id in coordinator.controlled_lights
     }
     return {
         "now": now.isoformat(),
-        "local_hour": round(local_hour(now), 4),
-        "sun": _sun_status(hass, coordinator, now),
+        "sun": _sun_status(coordinator, now),
         "lights": lights,
         "global": {
             "enabled": coordinator.enabled,
-            "active_schema_id": schema.id,
-            "active_schema_name": schema.name,
-            "interval": coordinator.settings.interval,
-            "transition": coordinator.settings.transition,
-            "initial_transition": coordinator.settings.initial_transition,
-            "take_over_control": coordinator.settings.take_over_control,
-            "autoreset_control": coordinator.settings.autoreset_control,
-            "last_pass_at": _iso(coordinator.last_pass_at),
             "next_pass_at": _iso(coordinator.next_pass_at),
             "pass_running": coordinator.pass_running,
             "light_count": len(lights),
@@ -339,15 +293,26 @@ def _status_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> dic
     }
 
 
-def _error_if_not_ready(connection, msg) -> SundialCoordinator | None:
-    coordinator = get_coordinator(connection.hass)
-    if coordinator is None:
-        connection.send_error(msg["id"], "not_ready", "Integration not set up")
-        return None
-    return coordinator
+def _with_coordinator(handler):
+    """Pass the coordinator to ``handler``, or answer "not ready" without it."""
+
+    @wraps(handler)
+    async def wrapper(hass, connection, msg) -> None:
+        coordinator = get_coordinator(hass)
+        if coordinator is None:
+            connection.send_error(msg["id"], "not_ready", "Integration not set up")
+            return
+        await handler(hass, connection, msg, coordinator)
+
+    return wrapper
 
 
 # --- WebSocket commands ------------------------------------------------------
+#
+# Every command is admin-only. The sidebar panel is registered with
+# ``require_admin=True``, but that only hides the UI — without
+# ``@websocket_api.require_admin`` on the handlers themselves any logged-in
+# user could still call them straight over the WebSocket connection.
 
 
 def _register_ws_commands(hass: HomeAssistant) -> None:
@@ -368,14 +333,15 @@ def _register_ws_commands(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, handler)
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "sundial/get_config"})
 @websocket_api.async_response
-async def ws_get_config(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is not None:
-        connection.send_result(msg["id"], _config_payload(hass, coordinator))
+@_with_coordinator
+async def ws_get_config(hass, connection, msg, coordinator) -> None:
+    connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/update_settings",
@@ -383,10 +349,8 @@ async def ws_get_config(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_update_settings(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_update_settings(hass, connection, msg, coordinator) -> None:
     merged = coordinator.data.settings.to_dict()
     merged.update(msg["settings"])
     coordinator.data.settings = GlobalSettings.from_dict(merged)
@@ -394,6 +358,7 @@ async def ws_update_settings(hass, connection, msg) -> None:
     connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/save_schema",
@@ -401,19 +366,22 @@ async def ws_update_settings(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_save_schema(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_save_schema(hass, connection, msg, coordinator) -> None:
     if not msg["schema"].get("id"):
         connection.send_error(msg["id"], "invalid_schema", "Schema id is required")
         return
-    schema = Schema.from_dict(msg["schema"])
+    try:
+        schema = Schema.from_dict(msg["schema"])
+    except InvalidStoreData as err:
+        connection.send_error(msg["id"], "invalid_schema", str(err))
+        return
     coordinator.data.schemas[schema.id] = schema
     await coordinator.async_apply_config_change()
     connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/delete_schema",
@@ -421,10 +389,8 @@ async def ws_save_schema(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_delete_schema(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_delete_schema(hass, connection, msg, coordinator) -> None:
     schema_id = msg["schema_id"]
     if schema_id == DEFAULT_SCHEMA_ID:
         connection.send_error(
@@ -438,6 +404,7 @@ async def ws_delete_schema(hass, connection, msg) -> None:
     connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/set_active_schema",
@@ -445,22 +412,28 @@ async def ws_delete_schema(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_set_active_schema(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_set_active_schema(hass, connection, msg, coordinator) -> None:
     coordinator.set_active_schema(msg["schema_id"])
     await coordinator.async_apply_config_change()
     connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
 def _resolve_schema(coordinator: SundialCoordinator, msg) -> Schema | None:
-    """The inline draft ``schema`` if given, else the stored one by id."""
+    """The inline draft ``schema`` if given, else the stored one by id.
+
+    Returns None for a draft that won't parse, which the callers already
+    report as an unknown schema.
+    """
     if msg.get("schema"):
-        return Schema.from_dict(msg["schema"])
+        try:
+            return Schema.from_dict(msg["schema"])
+        except InvalidStoreData:
+            return None
     return coordinator.data.schemas.get(msg.get("schema_id"))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/timeline",
@@ -469,10 +442,8 @@ def _resolve_schema(coordinator: SundialCoordinator, msg) -> Schema | None:
     }
 )
 @websocket_api.async_response
-async def ws_timeline(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_timeline(hass, connection, msg, coordinator) -> None:
     schema = _resolve_schema(coordinator, msg)
     if schema is None:
         connection.send_error(msg["id"], "not_found", "Unknown schema")
@@ -480,6 +451,7 @@ async def ws_timeline(hass, connection, msg) -> None:
     connection.send_result(msg["id"], coordinator.compute_timeline(schema))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/preview",
@@ -490,15 +462,14 @@ async def ws_timeline(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_preview(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_preview(hass, connection, msg, coordinator) -> None:
     schema = _resolve_schema(coordinator, msg) or coordinator.data.active_schema
     targets = await coordinator.async_preview(schema, msg["hour"], msg["apply"])
     connection.send_result(msg["id"], {"targets": targets})
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/apply",
@@ -506,25 +477,24 @@ async def ws_preview(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_apply(hass, connection, msg) -> None:
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
+@_with_coordinator
+async def ws_apply(hass, connection, msg, coordinator) -> None:
     raw = msg.get("entity_id")
     entity_ids = [raw] if isinstance(raw, str) else raw
     await coordinator.async_apply(entity_ids)
     connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "sundial/export"})
 @websocket_api.async_response
-async def ws_export(hass, connection, msg) -> None:
+@_with_coordinator
+async def ws_export(hass, connection, msg, coordinator) -> None:
     """The raw store document, used by the panel's backup download."""
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is not None:
-        connection.send_result(msg["id"], coordinator.data.to_dict())
+    connection.send_result(msg["id"], coordinator.data.to_dict())
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/import",
@@ -532,30 +502,35 @@ async def ws_export(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_import(hass, connection, msg) -> None:
+@_with_coordinator
+async def ws_import(hass, connection, msg, coordinator) -> None:
     """Restore a previously exported configuration.
 
-    ``StoreData.from_dict`` normalises everything (unknown keys are dropped,
-    hour cells coerced, a default schema guaranteed), so a malformed file
-    degrades to defaults rather than corrupting the store.
+    ``StoreData.from_dict`` normalises what it can (unknown keys are dropped,
+    hour cells and numbers coerced, a default schema guaranteed) but rejects a
+    document whose shape is wrong. Parsing happens before the store is
+    reassigned, so a rejected file leaves the running config untouched.
     """
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
+    try:
+        parsed = StoreData.from_dict(msg["data"])
+    except InvalidStoreData as err:
+        connection.send_error(msg["id"], "invalid_data", f"Invalid backup: {err}")
         return
-    coordinator.store.data = StoreData.from_dict(msg["data"])
+    coordinator.store.data = parsed
     await coordinator.async_apply_config_change()
     connection.send_result(msg["id"], _config_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): "sundial/status"})
 @websocket_api.async_response
-async def ws_status(hass, connection, msg) -> None:
+@_with_coordinator
+async def ws_status(hass, connection, msg, coordinator) -> None:
     """Live diagnostics for the panel's Status section (polled while open)."""
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is not None:
-        connection.send_result(msg["id"], _status_payload(hass, coordinator))
+    connection.send_result(msg["id"], _status_payload(hass, coordinator))
 
 
+@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "sundial/set_manual_control",
@@ -564,14 +539,12 @@ async def ws_status(hass, connection, msg) -> None:
     }
 )
 @websocket_api.async_response
-async def ws_set_manual_control(hass, connection, msg) -> None:
+@_with_coordinator
+async def ws_set_manual_control(hass, connection, msg, coordinator) -> None:
     """Hand a light back to the schedule (or take it away) from the panel.
 
     Returns the refreshed status so the section updates immediately instead of
     waiting for the next poll.
     """
-    coordinator = _error_if_not_ready(connection, msg)
-    if coordinator is None:
-        return
     coordinator.set_manual_control(msg["entity_id"], msg["manual"])
     connection.send_result(msg["id"], _status_payload(hass, coordinator))
