@@ -35,9 +35,10 @@ const FIRE_WATCH_RECOVERY_DELAYS = Object.freeze([
   4000,
 ]);
 const FIRE_WATCH_RECOVERY_FLAG = Symbol.for(
-  "australian-fire-watch-card.recovery-scheduled",
+  "australian-fire-watch-card.recovery-scheduled.v2",
 );
-const fireWatchRecoveryAttempts = new WeakSet();
+// A dispatched event is only a request, not proof HA rebuilt the card.
+const fireWatchRecoveryAttempts = new WeakMap();
 
 const WARNING_WEIGHT = Object.freeze({
   emergency_warning: 4,
@@ -290,7 +291,23 @@ const mapMarkerColor = (incident) => {
   return "#64748b";
 };
 
-const normalizeIncident = (raw, index = 0) => {
+const CENTRAL_WATCH_URL = "https://centralwatch.watchtowers.io/au";
+const resolveCameraSites = (matches, catalogue = {}) => asArray(matches).flatMap((match) => {
+  const site = catalogue[match?.site_id];
+  const distanceKm = asNumber(match?.distance_km);
+  if (!site || !site.name || distanceKm === null || distanceKm < 0) return [];
+  const views = asArray(site.views).filter((view) => ["Guard", "Sentry"].includes(view));
+  if (!views.length) return [];
+  return [{
+    name: site.name, region: site.region, distanceKm,
+    views: views.map((view) => ({
+      name: view,
+      url: `${CENTRAL_WATCH_URL}?camera=${encodeURIComponent(encodeURIComponent(`${site.name} - ${view}`))}`,
+    })),
+  }];
+});
+
+const normalizeIncident = (raw, index = 0, cameraCatalogue = {}) => {
   const incident = raw && typeof raw === "object" ? raw : {};
   const id = String(
     firstPresent(
@@ -339,6 +356,7 @@ const normalizeIncident = (raw, index = 0) => {
     acknowledged: asBoolean(incident.acknowledged) === true,
     snoozedUntil: firstPresent(incident.snoozed_until, incident.snooze_until),
     raw: incident,
+    cameras: resolveCameraSites(incident.nearby_cameras, cameraCatalogue),
   };
 };
 
@@ -611,13 +629,15 @@ const normalizeModel = (hass, config = {}) => {
       ...(item && typeof item === "object" ? item : {}),
       is_planned: true,
     })),
-  ].map(normalizeIncident);
+  ].map((item, index) => normalizeIncident(item, index,
+    attributes.camera_network?.enabled === true ? attributes.camera_network.sites : {}));
 
   const deduplicated = [...new Map(allIncidents.map((item) => [item.id, item])).values()];
   const incidents = sortIncidents(deduplicated.filter((item) => !item.isPlanned));
   const plannedBurns = sortIncidents(deduplicated.filter((item) => item.isPlanned));
   const explicitPriority = attributes.highest_priority_incident
-    ? normalizeIncident(attributes.highest_priority_incident)
+    ? normalizeIncident(attributes.highest_priority_incident, 0,
+        attributes.camera_network?.enabled === true ? attributes.camera_network.sites : {})
     : null;
   const priorityIncident = explicitPriority || sortIncidentsByPriority(incidents)[0] || null;
 
@@ -687,6 +707,9 @@ const normalizeModel = (hass, config = {}) => {
     summary,
     entityId: entityIdForState(hass, summary),
     entryId: firstPresent(attributes.entry_id, attributes.config_entry_id),
+    cameraNetwork: attributes.camera_network?.enabled === true ? {
+      nearbySites: resolveCameraSites(attributes.camera_network.nearby_sites, attributes.camera_network.sites),
+    } : null,
     locationName: firstPresent(
       attributes.location_name,
       attributes.zone_name,
@@ -1278,6 +1301,26 @@ const STYLES = `
   .incident-scanline .icon { width: 14px; height: 14px; }
   .incident-detail-drawer { margin-top: 7px; padding-top: 0; border-top: 0; }
   .incident-detail-drawer summary { min-height: 44px; color: var(--fw-link); font-size: .82rem; }
+  .camera-site { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 12px 0; border-bottom: 1px solid var(--fw-border); }
+  .camera-site:last-child { border-bottom: 0; padding-bottom: 0; }
+  .camera-site-copy { flex: 1 1 180px; display: grid; gap: 4px; min-width: 0; }
+  .camera-site small { font-weight: 400; }
+  .camera-site-copy > span, .camera-note { font-size: .8rem; color: var(--fw-muted); }
+  .camera-note { margin: 10px 0 0; line-height: 1.4; }
+  .camera-matches { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--fw-border); }
+  .camera-matches h4 { margin: 0; font-size: .85rem; }
+  .camera-brand { display: block; width: 280px; max-width: 100%; height: auto; background: #fff; padding: 8px; border-radius: 6px; }
+  .camera-view-button { display: block; width: 280px; max-width: 100%; min-height: 44px; overflow: hidden; border-radius: 8px; }
+  .camera-view-button:hover { filter: brightness(.94); }
+  .camera-view-art { display: block; width: 100%; aspect-ratio: 5.2; min-height: 44px; object-fit: cover; object-position: center; }
+  .camera-network-brand { width: 160px; padding: 5px; }
+  .camera-network { padding: 14px 0; border-top: 1px solid var(--fw-border); }
+  .camera-network-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .camera-network-heading h3 { margin: 0; font-size: 1rem; }
+  .camera-network-heading > span { color: var(--fw-muted); font-size: .8rem; white-space: nowrap; }
+  .camera-network-intro { margin: 4px 0 0; font-size: .8rem; color: var(--fw-muted); }
+  .camera-provider-credit { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; color: var(--fw-muted); font-size: .75rem; }
+  .compact-card .camera-network { padding: 14px; }
   .incident-detail-drawer .incident-actions { margin-top: 7px; }
 
   .empty-state { padding: 18px; border: 1px dashed var(--fw-border); border-radius: 13px; color: var(--fw-muted); text-align: center; }
@@ -1431,19 +1474,18 @@ const STYLES = `
 
   .compact-feed-message { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--fw-border); background: rgba(250,204,21,.09); color: var(--primary-text-color, #fff); font-size: .82rem; }
   .compact-bom-attribution {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
     min-height: 44px;
-    padding: 20px;
-    border-bottom: 1px solid var(--fw-border);
+    gap: 6px;
+    font-size: .75rem;
   }
-  .compact-bom-attribution img { display: block; width: 320px; max-width: 100%; height: auto; }
-  .compact-actions { gap: 8px; padding: 11px 12px; }
+  .compact-actions { align-items: stretch; gap: 8px; padding: 11px 12px; }
   .compact-actions .button-link { flex: 1 1 0; padding-inline: 10px; }
   .compact-actions .primary { flex-grow: 1.35; }
   .compact-disclaimer { margin: 0; padding: 0 14px 12px; color: var(--fw-muted); font-size: .75rem; }
-  .compact-attribution { margin: 0; padding: 0 14px 13px; color: var(--fw-muted); font-size: .64rem; line-height: 1.35; }
+  .compact-source-footer { padding: 0 14px 12px; color: var(--fw-muted); }
+  .compact-attribution { margin: 0; font-size: .72rem; line-height: 1.5; }
   .compact-attribution a { color: inherit; }
 
   .compact-setup { padding: 16px; }
@@ -1561,7 +1603,7 @@ const renderBomAttribution = () => `
 
 const renderCompactBomAttribution = () => `
   <a class="compact-bom-attribution" href="${BOM_ATTRIBUTION_URL}" target="_blank" rel="noopener noreferrer" aria-label="Bureau weather-data attribution information">
-    <img src="${BOM_ATTRIBUTION_IMAGE}" width="558" height="22" alt="Weather data sourced from the Bureau of Meteorology" />
+    Weather data: Bureau of Meteorology ${icon("external")}
   </a>
 `;
 
@@ -1663,6 +1705,42 @@ const renderIncidentMeta = (incident) => {
   `;
 };
 
+const renderCameraButton = (url, label) => `
+  <a class="camera-view-button" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
+    <img class="camera-view-art" src="/api/australian_fire_watch/frontend/central-watch-view.png" alt="Watchtowers Central Watch — View" loading="lazy">
+  </a>
+`;
+
+const renderCameraSites = (sites, reference) => asArray(sites).map((site) => `
+  <div class="camera-site">
+    <div class="camera-site-copy">
+      <strong>${escapeHtml(site.name)} <small>${escapeHtml(site.region)}</small></strong>
+      <span>${escapeHtml(site.distanceKm.toFixed(1))} km from ${escapeHtml(reference)}</span>
+    </div>
+    ${renderCameraButton(site.views[0].url, `View ${site.name} ${site.views[0].name} on Central Watch`)}
+  </div>
+`).join("");
+
+const renderIncidentCameras = (incident) => !incident.cameras?.length ? "" : `
+  <section class="camera-matches" aria-label="Cameras near this incident">
+    <h4>Nearby fire cameras</h4>
+    ${renderCameraSites(incident.cameras, "reported fire location")}
+    <p class="camera-note">Central Watch · Visibility and camera direction may vary.</p>
+  </section>
+`;
+
+const renderCameraNetwork = (model) => !model.cameraNetwork ? "" : `
+  <section class="camera-network" aria-label="Watchtowers cameras">
+    <header class="camera-network-heading"><h3>Watchtowers cameras</h3><span>${model.cameraNetwork.nearbySites.length} ${model.cameraNetwork.nearbySites.length === 1 ? "site" : "sites"}</span></header>
+    <p class="camera-network-intro">Central Watch views within your monitoring radius</p>
+    ${model.cameraNetwork.nearbySites.length
+      ? renderCameraSites(model.cameraNetwork.nearbySites, "monitored location")
+      : `<p>No listed camera sites within this monitoring radius. The supplied network currently covers parts of NSW and ACT.</p>${renderCameraButton(CENTRAL_WATCH_URL, "View Central Watch camera network")}`}
+    <p class="camera-note">Proximity only · Visibility and availability may vary.</p>
+    <div class="camera-provider-credit"><img class="camera-brand camera-network-brand" src="/api/australian_fire_watch/frontend/watchtowers-networks.jpg" alt="Watchtowers Networks" loading="lazy" width="1280" height="246"><span>Camera links generously provided by Watchtowers Networks.</span></div>
+  </section>
+`;
+
 const renderIncidentActions = (incident) => {
   const moreInfo = incident.entityId
     ? `<button class="button" type="button" data-action="more-info" data-entity-id="${escapeHtml(
@@ -1702,6 +1780,7 @@ const renderIncident = (incident, priority = false) => {
           ${renderIncidentMeta(incident)}
           ${renderIncidentActions(incident)}
         </details>
+        ${renderIncidentCameras(incident)}
       </article>
     `;
   }
@@ -1715,6 +1794,7 @@ const renderIncident = (incident, priority = false) => {
       ${renderIncidentMeta(incident)}
       <div class="incident-meta">${updated}</div>
       ${renderIncidentActions(incident)}
+      ${renderIncidentCameras(incident)}
     </article>
   `;
 };
@@ -1918,6 +1998,7 @@ const renderCommandBrief = (model, busy) => {
         <div class="brief-priority-meta">
           <span>${escapeHtml(updated)}</span>
         </div>
+        ${renderIncidentCameras(incident)}
       </article>
     `;
   } else {
@@ -2039,6 +2120,7 @@ const renderCompact = (model, title, showMap = false) => {
           <span>${escapeHtml(formatDistance(incident.distanceKm))}</span>
           <span>${escapeHtml(updated)}</span>
         </div>
+        ${renderIncidentCameras(incident)}
       </section>
     `;
   } else {
@@ -2105,16 +2187,10 @@ const renderCompact = (model, title, showMap = false) => {
 
         ${priority}
         ${showMap ? renderCompactMap() : ""}
+        ${renderCameraNetwork(model)}
         ${
           feedMessage
             ? `<p class="compact-feed-message">${escapeHtml(feedMessage)}</p>`
-            : ""
-        }
-        ${
-          isPresent(model.today.fbi) ||
-          isPresent(model.tomorrow.fbi) ||
-          model.fireWeatherWarnings.length > 0
-            ? renderCompactBomAttribution()
             : ""
         }
         <nav class="compact-actions" aria-label="Fire Watch links">
@@ -2126,11 +2202,17 @@ const renderCompact = (model, title, showMap = false) => {
           )}</a>
         </nav>
         <p class="compact-disclaimer">Supplementary only — keep official emergency alerts enabled.</p>
+        <footer class="compact-source-footer">
         <p class="compact-attribution"><a href="${escapeHtml(
           model.feed.officialUrl,
         )}" target="_blank" rel="noopener noreferrer">${escapeHtml(
           model.feed.attribution,
         )}</a></p>
+        ${
+          isPresent(model.today.fbi) || isPresent(model.tomorrow.fbi) || model.fireWeatherWarnings.length > 0
+            ? renderCompactBomAttribution() : ""
+        }
+        </footer>
       </article>
     </main>
   `;
@@ -2608,6 +2690,7 @@ class AustralianFireWatchBase extends HTMLElement {
           ${renderDangerDetails(model)}
           ${showReadiness ? renderReadiness(model) : ""}
           ${renderPlannedBurns(model)}
+          ${renderCameraNetwork(model)}
           ${renderHealth(model, this._busy)}
         </section>
       </main>
@@ -2975,8 +3058,20 @@ const dispatchFireWatchRebuild = (element) => {
 };
 
 const recoverFailedFireWatchCards = (root = document) => {
+  if (!customElements.get(FIRE_WATCH_CARD_TAG)) return 0;
   const elements = composedElements(root);
   let recovered = 0;
+  const requestRebuild = (element) => {
+    if (!element || element.isConnected === false) return false;
+    const lastAttempt = fireWatchRecoveryAttempts.get(element);
+    const now = Date.now();
+    if (lastAttempt !== undefined && now - lastAttempt < 1000) return false;
+    // Rate-limit a stuck wrapper, but allow retry if its listener was not ready.
+    fireWatchRecoveryAttempts.set(element, now);
+    if (dispatchFireWatchRebuild(element)) return true;
+    fireWatchRecoveryAttempts.delete(element);
+    return false;
+  };
   for (const wrapper of elements) {
     if (elementTagName(wrapper) !== "hui-card") continue;
     const config = wrapper.config || wrapper._config || {};
@@ -2984,27 +3079,22 @@ const recoverFailedFireWatchCards = (root = document) => {
     if (
       config.type !== FIRE_WATCH_CARD_TYPE ||
       !isMissingFireWatchElementError(errorElement) ||
-      fireWatchRecoveryAttempts.has(wrapper) ||
-      fireWatchRecoveryAttempts.has(errorElement)
+      wrapper.isConnected === false
     ) {
       continue;
     }
-    if (dispatchFireWatchRebuild(errorElement)) {
-      fireWatchRecoveryAttempts.add(wrapper);
-      fireWatchRecoveryAttempts.add(errorElement);
+    if (requestRebuild(errorElement)) {
       recovered += 1;
     }
   }
   for (const errorElement of elements) {
     if (
       !isMissingFireWatchElementError(errorElement) ||
-      fireWatchRecoveryAttempts.has(errorElement) ||
       errorElement.isConnected === false
     ) {
       continue;
     }
-    if (dispatchFireWatchRebuild(errorElement)) {
-      fireWatchRecoveryAttempts.add(errorElement);
+    if (requestRebuild(errorElement)) {
       recovered += 1;
     }
   }
@@ -3014,9 +3104,23 @@ const recoverFailedFireWatchCards = (root = document) => {
 const scheduleFireWatchCardRecovery = () => {
   if (window[FIRE_WATCH_RECOVERY_FLAG]) return;
   window[FIRE_WATCH_RECOVERY_FLAG] = true;
-  for (const delay of FIRE_WATCH_RECOVERY_DELAYS) {
-    window.setTimeout(() => recoverFailedFireWatchCards(), delay);
+  let scheduled = false;
+  const schedule = () => {
+    if (scheduled || document.visibilityState === "hidden") return;
+    scheduled = true;
+    for (const delay of FIRE_WATCH_RECOVERY_DELAYS) {
+      window.setTimeout(() => {
+        if (document.visibilityState !== "hidden") recoverFailedFireWatchCards();
+        if (delay === FIRE_WATCH_RECOVERY_DELAYS.at(-1)) scheduled = false;
+      }, delay);
+    }
+  };
+  // Mobile sessions can return to Home long after the initial recovery window.
+  for (const event of ["location-changed", "pageshow", "online", "connection-status"]) {
+    window.addEventListener(event, schedule);
   }
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
 };
 
 const defineElement = (name, constructor) => {
