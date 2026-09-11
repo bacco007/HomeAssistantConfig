@@ -1,8 +1,18 @@
-console.log("!!! TEAM TRACKER v2.1.5 !!!");
+console.log("!!! TEAM TRACKER v2.1.6 !!!");
 
 const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace"));
 const html = LitElement.prototype.html;
 const css = LitElement.prototype.css;
+
+// --- HAPTIC FEEDBACK HELPER ---
+function triggerHaptic(element, detail = "light") {
+  const event = new CustomEvent("haptic", {
+    detail,
+    bubbles: true,
+    composed: true,
+  });
+  element.dispatchEvent(event);
+}
 
 // --- AUTO-PRELOAD FÜR LAZY LOADING ---
 async function preloadHAComponents() {
@@ -54,7 +64,9 @@ const LANG = {
     hide_offseason: "Ungeplante Veranstaltungen ausblenden",
     hide_offseason_help: "Versteckt aktuell nicht angesetzte Events.",
     show_sun: "Statistiken (S-U-N) anzeigen",
-    live_details_section: "Live-Details",
+    live_details_section: "Live-Details & Benachrichtigungen",
+    enable_score_alerts: "Visuelle Benachrichtigung bei Tor/Punkten",
+    score_alerts_help: "Lässt das Ergebnis bei einer Spielstandsänderung auffällig blinken.",
     show_last_play: "Letzte Aktion anzeigen",
     last_play_help: "Zeigt bei Live-Events eine Textzusammenfassung der letzten Aktionen an.",
     last_play_marquee: "Lauftext für letzten Spielzug nutzen",
@@ -107,7 +119,9 @@ const LANG = {
     hide_offseason: "Hide unscheduled events",
     hide_offseason_help: "Hides currently unscheduled events.",
     show_sun: "Show statistics (W-D-L)",
-    live_details_section: "Live Details",
+    live_details_section: "Live Details & Alerts",
+    enable_score_alerts: "Visual Score Alert",
+    score_alerts_help: "Flashes the score dynamics whenever a point change occurs.",
     show_last_play: "Show last action",
     last_play_help: "Displays a text summary of the most recent actions during live events.",
     last_play_marquee: "Use marquee for last play",
@@ -401,6 +415,16 @@ class CompactTeamTrackerEditor extends LitElement {
 
         <div class="section-title">${t.live_details_section}</div>
         <div class="config-box">
+        <div class="switch-row">
+        <ha-switch
+        .checked="${this._config.enable_score_alerts === true}"
+        .configValue="${"enable_score_alerts"}"
+        @change="${this._toggleOption}">
+        </ha-switch>
+        <span>${t.enable_score_alerts}</span>
+        </div>
+        <p class="help-text">${t.score_alerts_help}</p>
+
         <div class="switch-row ${isShowLastPlayDisabled ? 'disabled' : ''}">
         <ha-switch
         .checked="${this._config.show_last_play !== false}"
@@ -425,11 +449,12 @@ class CompactTeamTrackerEditor extends LitElement {
         `;
   }
 
-  _toggleLayout(ev) { this._updateConfig({ ...this._config, layout: ev.target.checked ? 'ultra' : 'standard' }); }
-  _toggleOption(ev) { this._updateConfig({ ...this._config, [ev.target.configValue]: ev.target.checked }); }
-  _selectOption(key, val) { this._updateConfig({ ...this._config, [key]: val }); }
+  _toggleLayout(ev) { triggerHaptic(this); this._updateConfig({ ...this._config, layout: ev.target.checked ? 'ultra' : 'standard' }); }
+  _toggleOption(ev) { triggerHaptic(this); this._updateConfig({ ...this._config, [ev.target.configValue]: ev.target.checked }); }
+  _selectOption(key, val) { triggerHaptic(this); this._updateConfig({ ...this._config, [key]: val }); }
 
   _entityChanged(idx, ev) {
+    triggerHaptic(this);
     const oldEnt = this._config.entities[idx];
     const newEntities = [...this._config.entities];
     newEntities[idx] = ev.detail.value;
@@ -456,6 +481,7 @@ class CompactTeamTrackerEditor extends LitElement {
   }
 
   _resetColor(entityId) {
+    triggerHaptic(this);
     if (!entityId) return;
     const teamColors = { ...(this._config.team_colors || {}) };
     delete teamColors[entityId];
@@ -464,12 +490,14 @@ class CompactTeamTrackerEditor extends LitElement {
 
   _addEntity(ev) {
     if (!ev.detail.value) return;
+    triggerHaptic(this);
     const newEnts = this._config.entities ? [...this._config.entities, ev.detail.value] : [ev.detail.value];
     this._updateConfig({ ...this._config, entities: newEnts });
     ev.target.value = "";
   }
 
   _removeEntity(idx) {
+    triggerHaptic(this);
     const entToRemove = this._config.entities[idx];
     const newEntities = this._config.entities.filter((_, i) => i !== idx);
     const teamColors = { ...(this._config.team_colors || {}) };
@@ -477,7 +505,7 @@ class CompactTeamTrackerEditor extends LitElement {
     this._updateConfig({ ...this._config, entities: newEntities, team_colors: teamColors });
   }
 
-  _prioChanged(ev) { this._updateConfig({ ...this._config, priority_entity: ev.detail.value }); }
+  _prioChanged(ev) { triggerHaptic(this); this._updateConfig({ ...this._config, priority_entity: ev.detail.value }); }
 
   _updateConfig(newConfig) {
     this._config = JSON.parse(JSON.stringify(newConfig));
@@ -594,7 +622,10 @@ class CompactTeamTracker extends LitElement {
     return {
       hass: {},
       config: {},
-      _currentSlide: { type: Number }
+      _currentSlide: { type: Number },
+      _now: { type: Object },
+      _activeAlerts: { type: Object },
+      _isPaused: { type: Boolean }
     };
   }
 
@@ -603,6 +634,66 @@ class CompactTeamTracker extends LitElement {
     this._currentSlide = 0;
     this._touchStartX = 0;
     this._touchEndX = 0;
+    this._now = new Date();
+    this._timer = null;
+    this._scoresCache = {};
+    this._activeAlerts = {};
+    this._alertTimeouts = {};
+    this._isPaused = false;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._timer = setInterval(() => {
+      this._now = new Date();
+      this.requestUpdate();
+    }, 1000);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._timer) {
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+    Object.values(this._alertTimeouts).forEach(t => clearTimeout(t));
+    this._alertTimeouts = {};
+  }
+
+  updated(changedProps) {
+    super.updated(changedProps);
+    if (changedProps.has("hass") && this.config?.enable_score_alerts) {
+      this._checkScoreAlerts();
+    }
+  }
+
+  _checkScoreAlerts() {
+    if (!this.hass || !this.config?.entities) return;
+
+    this.config.entities.forEach(entId => {
+      const stateObj = this.hass.states[entId];
+      if (!stateObj || stateObj.state !== "IN") return;
+
+      const a = stateObj.attributes || {};
+      const scoreStr = `${a.team_score ?? 0}-${a.opponent_score ?? 0}`;
+      const prevScore = this._scoresCache[entId];
+
+      if (prevScore !== undefined && prevScore !== scoreStr) {
+        triggerHaptic(this, "warning");
+        this._activeAlerts = { ...this._activeAlerts, [entId]: true };
+        
+        if (this._alertTimeouts[entId]) clearTimeout(this._alertTimeouts[entId]);
+        
+        this._alertTimeouts[entId] = setTimeout(() => {
+          const newAlerts = { ...this._activeAlerts };
+          delete newAlerts[entId];
+          this._activeAlerts = newAlerts;
+          delete this._alertTimeouts[entId];
+          this.requestUpdate();
+        }, 5000);
+      }
+      this._scoresCache[entId] = scoreStr;
+    });
   }
 
   setConfig(config) {
@@ -610,7 +701,7 @@ class CompactTeamTracker extends LitElement {
   }
 
   static getConfigElement() { return document.createElement("compact-team-tracker-editor"); }
-  static getStubConfig() { return { entities: [], layout: "standard", show_league: true, show_event_name: true, only_today: false, hide_offseason: false, slider: false, team_colors: {}, home_team_position: "left", score_delimiter: ":", time_format: "24h", date_format: "DD.MM.YYYY", logo_shadow: false, show_location: true, show_tv_network: true }; }
+  static getStubConfig() { return { entities: [], layout: "standard", show_league: true, show_event_name: true, only_today: false, hide_offseason: false, slider: false, team_colors: {}, home_team_position: "left", score_delimiter: ":", time_format: "24h", date_format: "DD.MM.YYYY", logo_shadow: false, show_location: true, show_tv_network: true, enable_score_alerts: false }; }
 
   get _lang() {
     const l = this.hass?.language || 'de';
@@ -618,27 +709,35 @@ class CompactTeamTracker extends LitElement {
   }
 
   _formatKickoffIn(dateStr, t) {
-    if (!dateStr) return '';
+    if (!dateStr) return { str: '', isLiveTimer: false };
     const kDate = new Date(dateStr);
-    if (isNaN(kDate.getTime())) return '';
+    if (isNaN(kDate.getTime())) return { str: '', isLiveTimer: false };
 
-    const now = new Date();
-    const diffMs = kDate.getTime() - now.getTime();
+    const diffMs = kDate.getTime() - this._now.getTime();
+
+    if (diffMs > 0 && diffMs <= 60 * 60 * 1000) {
+      const totalSec = Math.floor(diffMs / 1000);
+      const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const s = String(totalSec % 60).padStart(2, '0');
+      return { str: `${m}:${s}`, isLiveTimer: true };
+    }
+
     const diffHours = Math.round(diffMs / (1000 * 60 * 60));
     const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
 
     if (diffHours < 1 && diffHours >= 0) {
-      return t.in_less_than_hour || '< 1h';
+      return { str: t.in_less_than_hour || '< 1h', isLiveTimer: false };
     } else if (diffHours < 24 && diffHours >= 1) {
-      return diffHours === 1 
+      const val = diffHours === 1 
         ? (t.in_hour || 'in 1 hour') 
         : (t.in_hours || 'in {hours} hours').replace('{hours}', diffHours);
+      return { str: val, isLiveTimer: false };
     } else if (diffDays === 1) {
-      return t.in_day || 'in 1 day';
+      return { str: t.in_day || 'in 1 day', isLiveTimer: false };
     } else if (diffDays > 1) {
-      return (t.in_days || 'in {days} days').replace('{days}', diffDays);
+      return { str: (t.in_days || 'in {days} days').replace('{days}', diffDays), isLiveTimer: false };
     }
-    return '';
+    return { str: '', isLiveTimer: false };
   }
 
   _formatDateTime(dateStr, t) {
@@ -686,19 +785,24 @@ class CompactTeamTracker extends LitElement {
   }
 
   _prevSlide(max) {
+    triggerHaptic(this);
     this._currentSlide = (this._currentSlide > 0) ? this._currentSlide - 1 : max - 1;
   }
 
   _nextSlide(max) {
+    triggerHaptic(this);
     this._currentSlide = (this._currentSlide < max - 1) ? this._currentSlide + 1 : 0;
   }
 
   _setSlide(idx) {
+    triggerHaptic(this);
     this._currentSlide = idx;
   }
 
   _handleTouchStart(e) {
     this._touchStartX = e.changedTouches[0].screenX;
+    this._isPaused = true;
+    this.requestUpdate();
   }
 
   _handleTouchEnd(e, max) {
@@ -711,6 +815,13 @@ class CompactTeamTracker extends LitElement {
         this._prevSlide(max);
       }
     }
+    this._isPaused = false;
+    this.requestUpdate();
+  }
+
+  _togglePause() {
+    this._isPaused = !this._isPaused;
+    this.requestUpdate();
   }
 
   _resolveBackgroundColor(stateObj) {
@@ -981,10 +1092,13 @@ class CompactTeamTracker extends LitElement {
       return html`
       <ha-card
       class="slider-card"
+      @mouseenter="${() => { this._isPaused = true; this.requestUpdate(); }}"
+      @mouseleave="${() => { this._isPaused = false; this.requestUpdate(); }}"
+      @click="${this._togglePause}"
       @touchstart="${(e) => this._handleTouchStart(e)}"
       @touchend="${(e) => this._handleTouchEnd(e, displayList.length)}">
 
-      <div class="slider-track" style="transform: translateX(-${this._currentSlide * 100}%);">
+      <div class="slider-track ${this._isPaused ? 'paused' : ''}" style="transform: translateX(-${this._currentSlide * 100}%);">
       ${displayList.map(stateObj => {
         const slideBg = this._resolveBackgroundColor(stateObj);
         const slideStyle = slideBg ? `background-color: ${slideBg};` : '';
@@ -998,7 +1112,7 @@ class CompactTeamTracker extends LitElement {
       })}
       </div>
 
-      <div class="slider-nav">
+      <div class="slider-nav" @click="${(e) => e.stopPropagation()}">
       <button class="nav-arrow left" @click="${() => this._prevSlide(displayList.length)}">&#10094;</button>
       <div class="slider-dots">
       ${displayList.map((_, idx) => html`
@@ -1041,7 +1155,6 @@ class CompactTeamTracker extends LitElement {
     : this.renderMatch(stateObj, t, isInsideSlider);
   }
 
-  // --- STANDARD SPIELFREI / OFF-SEASON LAYOUT ---
   renderNoMatch(entityObj, t, isInsideSlider = false) {
     const a = entityObj.attributes || {};
     const s = entityObj.state;
@@ -1061,7 +1174,7 @@ class CompactTeamTracker extends LitElement {
     const teamName = this._cleanName(a.team_abbr, a.team_name, a.friendly_name);
 
     const { formattedDateTime } = this._formatDateTime(a.date, t);
-    const relativeStr = this._formatKickoffIn(a.date, t);
+    const kickoffInfo = this._formatKickoffIn(a.date, t);
 
     return html`
     <div class="card-wrapper off-season-card" style="${customStyle}">
@@ -1090,7 +1203,7 @@ class CompactTeamTracker extends LitElement {
         <div class="no-match-team-name">${teamName}</div>
         <div class="no-match-title">
           ${s === 'BYE' ? t.bye_week : t.no_upcoming_games}
-          ${relativeStr ? html` <span style="font-weight: 400; opacity: 0.85;">(${relativeStr})</span>` : ''}
+          ${kickoffInfo.str ? html` <span style="font-weight: 400; opacity: 0.85;">(${kickoffInfo.str})</span>` : ''}
         </div>
         ${formattedDateTime ? html`
           <div class="no-match-date" style="font-size: 11px; opacity: 0.75; margin-top: 3px; font-weight: 600;">
@@ -1103,7 +1216,6 @@ class CompactTeamTracker extends LitElement {
         `;
   }
   
-  // --- ULTRA-COMPACT SPIELFREI LAYOUT ---
   renderUltraNoMatch(entityObj, t, isInsideSlider = false) {
     const a = entityObj.attributes || {};
     const s = entityObj.state;
@@ -1169,7 +1281,7 @@ class CompactTeamTracker extends LitElement {
     const delim = rawDelim === 'none' ? '\u00A0\u00A0\u00A0\u00A0' : ` ${rawDelim} `;
     
     const { timeStr, fullDateStr } = this._formatDateTime(a.date, t);
-    const kickoffInStr = this._formatKickoffIn(a.date, t);
+    const kickoffInfo = this._formatKickoffIn(a.date, t);
 
     const showLeague = this.config.show_league !== false;
     const showEventName = this.config.show_event_name !== false;
@@ -1178,6 +1290,7 @@ class CompactTeamTracker extends LitElement {
     const showTv = this.config.show_tv_network !== false;
     const marqueeEnabled = this.config.last_play_marquee === true;
     const shadowClass = this.config.logo_shadow ? 'custom-logo-shadow' : '';
+    const hasScoreAlert = this._activeAlerts[entityObj.entity_id] === true;
 
     const customBg = isInsideSlider ? null : this._resolveBackgroundColor(entityObj);
     const customStyle = customBg ? `background-color: ${customBg};` : '';
@@ -1213,8 +1326,8 @@ class CompactTeamTracker extends LitElement {
             </div>
             <div class="score-area">
             ${s === 'PRE'
-              ? html`<div class="kickoff-wrapper"><div class="kickoff-time">${timeStr}</div><div class="kickoff-date">${kickoffInStr}</div>${fullDateStr ? html`<div class="kickoff-exact">(${fullDateStr})</div>` : ''}</div>`
-              : html`<div class="racing-pos-box"><span class="racing-pos-label">${t.pos}</span><span class="score-nums ${s === 'IN' ? 'live-score' : ''}">${sides.team.pos || '-'}</span></div>`
+              ? html`<div class="kickoff-wrapper"><div class="kickoff-time">${timeStr}</div><div class="kickoff-date ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.str}</div>${fullDateStr ? html`<div class="kickoff-exact">(${fullDateStr})</div>` : ''}</div>`
+              : html`<div class="racing-pos-box"><span class="racing-pos-label">${t.pos}</span><span class="score-nums ${s === 'IN' ? 'live-score' : ''} ${hasScoreAlert ? 'score-alert-active' : ''}">${sides.team.pos || '-'}</span></div>`
             }
             </div>
             ` : html`
@@ -1225,8 +1338,8 @@ class CompactTeamTracker extends LitElement {
             </div>
             <div class="score-area">
             ${s === 'PRE'
-              ? html`<div class="kickoff-wrapper"><div class="kickoff-time">${timeStr}</div><div class="kickoff-date">${kickoffInStr}</div>${fullDateStr ? html`<div class="kickoff-exact">(${fullDateStr})</div>` : ''}</div>`
-              : html`<div class="score-nums ${s === 'IN' ? 'live-score' : ''}">${sides.left.score !== undefined ? sides.left.score : 0}${delim}${sides.right.score !== undefined ? sides.right.score : 0}</div>`
+              ? html`<div class="kickoff-wrapper"><div class="kickoff-time">${timeStr}</div><div class="kickoff-date ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.str}</div>${fullDateStr ? html`<div class="kickoff-exact">(${fullDateStr})</div>` : ''}</div>`
+              : html`<div class="score-nums ${s === 'IN' ? 'live-score' : ''} ${hasScoreAlert ? 'score-alert-active' : ''}">${sides.left.score !== undefined ? sides.left.score : 0}${delim}${sides.right.score !== undefined ? sides.right.score : 0}</div>`
             }
             </div>
             <div class="team-box">
@@ -1267,9 +1380,11 @@ class CompactTeamTracker extends LitElement {
     const shadowClass = this.config.logo_shadow ? 'custom-logo-shadow' : '';
 
     const { timeStr, shortDateStr } = this._formatDateTime(a.date, t);
+    const kickoffInfo = this._formatKickoffIn(a.date, t);
 
     const customBg = isInsideSlider ? null : this._resolveBackgroundColor(entityObj);
     const customStyle = customBg ? `background-color: ${customBg};` : '';
+    const hasScoreAlert = this._activeAlerts[entityObj.entity_id] === true;
 
     return html`
     <div class="ultra-wrapper ${s === 'IN' ? 'live-border' : ''}" style="${customStyle}">
@@ -1280,8 +1395,8 @@ class CompactTeamTracker extends LitElement {
       </div>
       <div class="ultra-info">
       ${s === 'PRE'
-        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext">${timeStr}</span>`
-        : html`<span class="ultra-score ${s === 'IN' ? 'live-score' : ''}">${t.pos} ${sides.team.pos || '-'}</span><div class="ultra-subtext"><span>${s === 'IN' ? (a.clock || 'LIVE') : t.finished}</span></div>`
+        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.isLiveTimer ? kickoffInfo.str : timeStr}</span>`
+        : html`<span class="ultra-score ${s === 'IN' ? 'live-score' : ''} ${hasScoreAlert ? 'score-alert-active' : ''}">${t.pos} ${sides.team.pos || '-'}</span><div class="ultra-subtext"><span>${s === 'IN' ? (a.clock || 'LIVE') : t.finished}</span></div>`
       }
       </div>
       <div class="ultra-team right">${a.league_logo ? html`<img src="${a.league_logo}" class="ultra-logo" @error="${e => e.target.style.display='none'}">` : ''}</div>
@@ -1292,8 +1407,8 @@ class CompactTeamTracker extends LitElement {
       </div>
       <div class="ultra-info">
       ${s === 'PRE'
-        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext">${timeStr}</span>`
-        : html`<span class="ultra-score ${s === 'IN' ? 'live-score' : ''}">${sides.left.score !== undefined ? sides.left.score : 0}${delim}${sides.right.score !== undefined ? sides.right.score : 0}</span><div class="ultra-subtext"><span>${s === 'IN' ? (a.clock || 'LIVE') : t.finished}</span></div>`
+        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.isLiveTimer ? kickoffInfo.str : timeStr}</span>`
+        : html`<span class="ultra-score ${s === 'IN' ? 'live-score' : ''} ${hasScoreAlert ? 'score-alert-active' : ''}">${sides.left.score !== undefined ? sides.left.score : 0}${delim}${sides.right.score !== undefined ? sides.right.score : 0}</span><div class="ultra-subtext"><span>${s === 'IN' ? (a.clock || 'LIVE') : t.finished}</span></div>`
       }
       </div>
       <div class="ultra-team right">
@@ -1310,14 +1425,46 @@ class CompactTeamTracker extends LitElement {
     ha-card { overflow: hidden; position: relative; }
     .card-wrapper { width: 100%; max-width: 100%; box-sizing: border-box; overflow: hidden; border-radius: inherit; transition: background-color 0.3s ease; }
     .spacer { height: 1px; background: var(--divider-color); opacity: 0.15; margin: 4px 16px; }
-    .header-bg { background: rgba(255, 255, 255, 0.05); padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+    .header-bg { background: rgba(255, 255, 255, 0.05); padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); transition: background-color 0.4s ease; }
     .header { display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: bold; min-height: 20px; }
     .header.no-league { justify-content: center; }
     .league-box { display: flex; align-items: center; }
-    .league-logo { width: 18px; height: 18px; object-fit: contain; margin-right: 6px; }
+    .league-logo { width: 18px; height: 18px; object-fit: contain; margin-right: 6px; filter: drop-shadow(0px 0px 0px rgba(255, 255, 255, 1)); }
     .live-status { color: #e74c3c; display: flex; align-items: center; }
     .status-post { opacity: 0.7; }
     .dot { height: 6px; width: 6px; background-color: #e74c3c; border-radius: 50%; display: inline-block; margin-right: 4px; animation: blink 1.5s infinite; }
+
+    /* VISUAL SCORE ALERT ANIMATIONS (PULSIERENDER TOR-TEXT) */
+    .score-alert-active {
+      animation: scoreTextFlash 0.5s infinite alternate !important;
+      display: inline-block;
+    }
+
+    @keyframes scoreTextFlash {
+      0% {
+        color: var(--primary-text-color);
+        transform: scale(1);
+        text-shadow: none;
+      }
+      100% {
+        color: #e74c3c;
+        transform: scale(1.18);
+        text-shadow: 0 0 12px rgba(231, 76, 60, 0.9);
+      }
+    }
+
+    /* DYNAMIC COUNTDOWN LIVE TIMER */
+    .live-timer {
+      color: #e74c3c !important;
+      font-weight: 900 !important;
+      font-family: monospace, sans-serif;
+      letter-spacing: 0.5px;
+      animation: pulseTimer 2s infinite ease-in-out;
+    }
+    @keyframes pulseTimer {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
 
     /* EVENT NAME BANNER */
     .event-name-banner {
@@ -1407,7 +1554,7 @@ class CompactTeamTracker extends LitElement {
     .record { font-size: 10px; opacity: 0.6; }
     .score-area { flex: 1.5; display: flex; justify-content: center; align-items: center; }
     .kickoff-wrapper { text-align: center; }
-    .score-nums { font-size: 30px; font-weight: 900; color: var(--primary-text-color); }
+    .score-nums { font-size: 30px; font-weight: 900; color: var(--primary-text-color); transition: transform 0.2s ease; }
     .kickoff-time { font-size: 24px; font-weight: 800; line-height: 1; }
     .kickoff-date { font-size: 12px; font-weight: bold; margin-top: 2px; }
     .kickoff-exact { font-size: 10px; opacity: 0.6; }
@@ -1474,7 +1621,11 @@ class CompactTeamTracker extends LitElement {
     .play-container.marquee { overflow: hidden; white-space: nowrap; }
     .play-container.multiline { white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
     .play { display: inline-block; color: var(--primary-text-color); font-style: normal; max-width: 100%; }
+    
+    /* PAUSE STATE FOR SLIDER CONTINUITY */
+    .slider-track.paused .play { animation-play-state: paused !important; }
     .marquee .play { max-width: none; padding-left: 100%; animation: marquee 15s linear infinite; }
+    
     @keyframes marquee { 0% { transform: translate(0, 0); } 100% { transform: translate(-100%, 0); } }
     .ultra-wrapper { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; width: 100%; box-sizing: border-box; border-radius: inherit; transition: background-color 0.3s ease; position: relative; }
     .ultra-team { display: flex; align-items: center; gap: 8px; flex: 1; }
@@ -1491,9 +1642,8 @@ class CompactTeamTracker extends LitElement {
     .ultra-team.right .ultra-abbr { text-align: right; }
 
     .ultra-info { flex: 1.2; text-align: center; display: flex; flex-direction: column; line-height: 1.2; }
-    .ultra-score, .ultra-main-text { font-size: 18px; font-weight: 900; color: var(--primary-text-color); }
+    .ultra-score, .ultra-main-text { font-size: 18px; font-weight: 900; color: var(--primary-text-color); transition: transform 0.2s ease; }
     
-    /* FARBSTEUERUNG FÜR LIVE-SPIELSTÄNDE IN ALLEN LAYOUTS */
     .live-score { color: #e74c3c !important; font-weight: 900; }
     
     .ultra-subtext { font-size: 10px; opacity: 0.7; font-weight: bold; display: flex; flex-direction: column; }
