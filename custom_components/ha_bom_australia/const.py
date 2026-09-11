@@ -14,6 +14,7 @@ from homeassistant.const import (
     UnitOfTemperature,
     UnitOfLength,
     UnitOfSpeed,
+    UnitOfTime,
 )
 
 ATTRIBUTION: Final = "Data provided by the Australian Bureau of Meteorology"
@@ -33,6 +34,13 @@ CONF_WARNINGS_CREATE: Final = "warnings_create"
 CONF_WARNINGS_MONITORED: Final = "warnings_monitored"
 
 DEFAULT_FORECAST_DAYS: Final = [0, 1, 2, 3, 4]  # Default to 5 days (0-4)
+
+# Chance of rain, in percent, at or above which a 3-hourly forecast block counts
+# as wet for the Hours Until Rain and Next Rain Amount sensors. Dry blocks read
+# 0-10%, so anything lower would leave them reading "rain soon" almost
+# permanently. A constant rather than an option for now; promote it if it earns
+# the config UI.
+RAIN_EXPECTED_THRESHOLD_PERCENT: Final = 20
 
 COORDINATOR: Final = "coordinator"
 DOMAIN: Final = "ha_bom_australia"
@@ -100,6 +108,10 @@ ATTR_API_GUST_SPEED_KILOMETRE: Final = "gust_speed_kilometre"
 ATTR_API_GUST_SPEED_KNOT: Final = "gust_speed_knot"
 ATTR_API_DELTA_T: Final = "delta_t"
 ATTR_API_CONDITION: Final = "condition"
+# Chosen among the observations, but derived from the hourly forecast's
+# 3-hourly rain blocks (see PyBoM.helpers.rain_chunks).
+ATTR_API_HOURS_UNTIL_RAIN: Final = "hours_until_rain"
+ATTR_API_NEXT_RAIN_AMOUNT: Final = "next_rain_amount"
 
 ATTR_API_TEMP_MAX: Final = "temp_max"
 ATTR_API_TEMP_MIN: Final = "temp_min"
@@ -124,6 +136,45 @@ ATTR_API_TEMP_LATER: Final = "temp_later"
 ATTR_API_ASTRONOMICAL_SUNRISE_TIME: Final = "astronomical_sunrise_time"
 ATTR_API_ASTRONOMICAL_SUNSET_TIME: Final = "astronomical_sunset_time"
 ATTR_API_WARNINGS: Final = "warnings"
+
+# Forecast sensors that describe the whole forecast rather than one day of it.
+# They are created once, at day 0, and neither their unique id nor their entity
+# id carries a day number. sensor.py builds them, and async_unload_entry reads
+# the same list when it works out which registry entries survive a reload.
+DAY_INDEPENDENT_FORECAST_SENSORS: Final = (
+    ATTR_API_NOW_LABEL,
+    ATTR_API_TEMP_NOW,
+    ATTR_API_LATER_LABEL,
+    ATTR_API_TEMP_LATER,
+)
+
+# Sensors every entry gets, whatever was selected in the options.
+LAST_UPDATED_SENSOR: Final = "last_updated"
+WARNINGS_SENSOR: Final = ATTR_API_WARNINGS
+
+
+# Unique ids. The entities build theirs with these, and async_unload_entry
+# builds the same ones to decide which registry entries survive a reload, so
+# the two cannot drift apart. The weather entity's unique id is the bare prefix.
+#
+# Pruning goes by unique id because entity ids are no use for it: they are
+# slugified from each entity's name, which carries the weather name rather than
+# the prefix, and the user can rename them. Changing any of these orphans every
+# existing entity built with it.
+def entity_unique_id(entity_prefix: str, key: str) -> str:
+    """Return the unique id of a sensor there is one of per entry."""
+    return f"{entity_prefix}_{key}"
+
+
+def forecast_unique_id(entity_prefix: str, day: int, key: str) -> str:
+    """Return the unique id of one day's forecast sensor."""
+    return f"{entity_prefix}_{day}_{key}"
+
+
+def warning_unique_id(entity_prefix: str, warning_type: str) -> str:
+    """Return the unique id of a warning binary sensor."""
+    return f"{entity_prefix}_warning_{warning_type}"
+
 
 OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
@@ -186,6 +237,21 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfLength.MILLIMETERS,
         device_class=SensorDeviceClass.PRECIPITATION,
         state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_HOURS_UNTIL_RAIN,
+        name="Hours Until Rain",
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        device_class=SensorDeviceClass.DURATION,
+        suggested_display_precision=1,
+        icon="mdi:weather-cloudy-clock",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_NEXT_RAIN_AMOUNT,
+        name="Next Rain Amount",
+        native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        device_class=SensorDeviceClass.PRECIPITATION,
+        icon="mdi:weather-pouring",
     ),
     SensorEntityDescription(
         key=ATTR_API_TEMP,

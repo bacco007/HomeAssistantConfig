@@ -44,6 +44,8 @@ MAP_MDI_ICON = {
     "windy": "mdi:weather-windy",
     None: None,
 }
+
+
 MAP_UV = {
     "extreme": "Extreme",
     "veryhigh": "Very High",
