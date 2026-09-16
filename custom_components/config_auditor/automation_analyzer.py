@@ -7,13 +7,14 @@ import json
 import logging
 import os
 import re
+import yaml
 from datetime import datetime, timedelta, timezone
+from math import ceil
 from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import area_registry as ar
 from homeassistant.util import slugify as ha_slugify
 
@@ -29,8 +30,51 @@ from .yaml_sources import (
 _LOGGER = logging.getLogger(__name__)
 
 
+# Blueprints are written with `!input <name>` throughout, and SafeLoader
+# refuses a tag it does not know. The checks below only need the shape of the
+# file — which inputs exist, which are required, which take an entity — never
+# a resolved value, so every custom tag is read as its own scalar.
+class _AnyTagLoader(yaml.SafeLoader):
+    """SafeLoader that walks straight through a blueprint's !input tags."""
+
+
+_AnyTagLoader.add_multi_constructor(
+    "!", lambda loader, tag, node: loader.construct_scalar(node)
+)
+
+
+def _collect_blueprint_inputs(declared: Any, required: set, entity: set) -> None:
+    """Split a blueprint's declared inputs into the required and entity ones.
+
+    Blueprints nest — ``blueprint.input.<group>.input.<leaf>`` — while the
+    ``use_blueprint.input`` of an automation is always flat, so the groups have
+    to be flattened before the two can be compared.
+    """
+    for key, value in (declared or {}).items():
+        if not isinstance(value, dict):
+            continue
+        if "input" in value:
+            _collect_blueprint_inputs(value["input"], required, entity)
+            continue
+        if "default" not in value:
+            required.add(key)
+        selector = value.get("selector") or {}
+        if isinstance(selector, dict) and ("entity" in selector or "target" in selector):
+            entity.add(key)
+
+
 class AutomationAnalyzer:
     """Analyze automations for best practice violations."""
+
+    # Two automations are called probable duplicates at or above this Jaccard
+    # similarity. It is also what lets most pairs be skipped without being
+    # compared at all — see _probable_duplicate_pairs.
+    SIMILARITY_THRESHOLD = 0.80
+
+    # Under this, the per-step breakdown of one analysis is DEBUG detail. At or
+    # above it the analysis held the event loop long enough to be felt in the
+    # interface, and the line saying where the time went belongs on INFO.
+    SLOW_ANALYSIS_SECONDS = 2.0
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the analyzer."""
@@ -50,6 +94,11 @@ class AutomationAnalyzer:
         self._registered_floor_ids: set[str] = set()
         self._registered_label_ids: set[str] = set()
         self._ignored_entity_ids: set[str] = set()
+        # One entry per blueprint file, kept across scans — see
+        # _read_blueprint. Bounded by the blueprint paths the config refers to.
+        self._blueprint_cache: dict[
+            str, tuple[tuple[int, int], tuple[bool, frozenset, frozenset]]
+        ] = {}
         # complexity_scores: one entry per automation, all of them (score 0 included)
         self.complexity_scores: list[dict] = []
         # script_complexity_scores: one entry per script
@@ -79,148 +128,172 @@ class AutomationAnalyzer:
 
     async def analyze_all(self) -> list[dict[str, Any]]:
         """Analyze all automations."""
+        # Audit 5-3 measured this analyzer at 7.5s of a 22.7s scan, all of it
+        # holding the event loop — but as one block: nothing said which of its
+        # dozen steps the time went to. These stages answer that, and they are
+        # what the duplicate-detection rewrite below is verified against. The
+        # breakdown reaches INFO only when the analysis was slow enough to be
+        # felt; under that it stays DEBUG detail.
+        from . import ScanTimer
+        steps = ScanTimer("automation analysis", quiet_below=self.SLOW_ANALYSIS_SECONDS)
+
         self.issues = []
         self.complexity_scores = []
         self.script_complexity_scores = []
         self.scene_stats = []
         self.blueprint_stats = []
-        
+
         # Load language for translations.
         # Issue messages tagged here surface in coordinator.data and are
         # surfaced via persistent_notification + Repairs as well as the panel,
         # so we use the same resolver as the notification pipeline.
-        from .translation_utils import resolve_notification_language
-        language = resolve_notification_language(self.hass)
-        await self._translator.async_load_language(language)
-        
+        with steps.stage("translations"):
+            from .translation_utils import resolve_notification_language
+            language = resolve_notification_language(self.hass)
+            await self._translator.async_load_language(language)
+
         # P0: pre-load registries for service / area / floor / label checks
-        await self._load_registered_services()
-        await self._load_registered_areas_floors_labels()
-        await self._load_ignored_entities()
-        
+        with steps.stage("registries"):
+            await self._load_registered_services()
+            await self._load_registered_areas_floors_labels()
+            await self._load_ignored_entities()
+
         # Load configurations
-        await self._load_automation_configs()
-        await self._load_script_configs()
-        await self._load_scene_configs()
-        
-        _LOGGER.debug("Analyzing %d automations, %d scripts, %d scenes", 
+        with steps.stage("read config"):
+            await self._load_automation_configs()
+            await self._load_script_configs()
+            await self._load_scene_configs()
+
+        _LOGGER.debug("Analyzing %d automations, %d scripts, %d scenes",
                      len(self._automation_configs), len(self._script_configs), len(self._scene_configs))
-        
+
         # Analyze each automation
-        for idx, (entity_id, config) in enumerate(self._automation_configs.items()):
-            if self._is_ignored(entity_id): continue
-            self._analyze_automation(entity_id, config)
-            if idx % 10 == 0: await asyncio.sleep(0)
-            
+        with steps.stage("automations"):
+            for idx, (entity_id, config) in enumerate(self._automation_configs.items()):
+                if self._is_ignored(entity_id): continue
+                self._analyze_automation(entity_id, config)
+                if idx % 10 == 0: await asyncio.sleep(0)
+
         # Analyze each script
-        for idx, (entity_id, config) in enumerate(self._script_configs.items()):
-            if self._is_ignored(entity_id): continue
-            self._analyze_script(entity_id, config)
-            if idx % 10 == 0: await asyncio.sleep(0)
-            
+        with steps.stage("scripts"):
+            for idx, (entity_id, config) in enumerate(self._script_configs.items()):
+                if self._is_ignored(entity_id): continue
+                self._analyze_script(entity_id, config)
+                if idx % 10 == 0: await asyncio.sleep(0)
+
         # Analyze each scene
-        for idx, (entity_id, config) in enumerate(self._scene_configs.items()):
-            if self._is_ignored(entity_id): continue
-            self._analyze_scene(entity_id, config)
-            if idx % 10 == 0: await asyncio.sleep(0)
-        
-        # Collect scene stats (entity count per scene)
-        for entity_id, config in self._scene_configs.items():
-            entities = config.get("entities", {})
-            n = len(entities) if isinstance(entities, dict) else 0
-            self.scene_stats.append({
-                "entity_id": entity_id,
-                "alias":     config.get("name", entity_id),
-                "entities":  n,
-            })
-        self.scene_stats.sort(key=lambda x: x["entities"], reverse=True)
+        with steps.stage("scenes"):
+            for idx, (entity_id, config) in enumerate(self._scene_configs.items()):
+                if self._is_ignored(entity_id): continue
+                self._analyze_scene(entity_id, config)
+                if idx % 10 == 0: await asyncio.sleep(0)
 
-        # Collect blueprint stats (usage count)
-        bp_usage: dict[str, dict] = {}
-        for entity_id, config in self._automation_configs.items():
-            bp = config.get("use_blueprint", {})
-            if isinstance(bp, dict) and bp.get("path"):
-                path = bp["path"]
-                if path not in bp_usage:
-                    bp_usage[path] = {"path": path, "count": 0, "automations": []}
-                bp_usage[path]["count"] += 1
-                bp_usage[path]["automations"].append(config.get("alias") or entity_id)
-        self.blueprint_stats = sorted(bp_usage.values(), key=lambda x: x["count"], reverse=True)
+        with steps.stage("stats"):
+            # Collect scene stats (entity count per scene)
+            for entity_id, config in self._scene_configs.items():
+                entities = config.get("entities", {})
+                n = len(entities) if isinstance(entities, dict) else 0
+                self.scene_stats.append({
+                    "entity_id": entity_id,
+                    "alias":     config.get("name", entity_id),
+                    "entities":  n,
+                })
+            self.scene_stats.sort(key=lambda x: x["entities"], reverse=True)
 
-        # Collect script complexity scores
-        for entity_id, config in self._script_configs.items():
-            alias = config.get("alias", entity_id)
-            sequence = config.get("sequence", [])
-            if not isinstance(sequence, list):
-                sequence = [sequence] if sequence else []
-            n_actions = self._count_actions_recursive(sequence)
-            template_score = self._count_templates(config)
-            score = round(n_actions * 1.5 + template_score * 3.0)
-            self.script_complexity_scores.append({
-                "entity_id": entity_id,
-                "alias":     alias or entity_id,
-                "score":     score,
-                "actions":   n_actions,
-                "templates": template_score,
-            })
-        self.script_complexity_scores.sort(key=lambda x: x["score"], reverse=True)
+            # Collect blueprint stats (usage count)
+            bp_usage: dict[str, dict] = {}
+            for entity_id, config in self._automation_configs.items():
+                bp = config.get("use_blueprint", {})
+                if isinstance(bp, dict) and bp.get("path"):
+                    path = bp["path"]
+                    if path not in bp_usage:
+                        bp_usage[path] = {"path": path, "count": 0, "automations": []}
+                    bp_usage[path]["count"] += 1
+                    bp_usage[path]["automations"].append(config.get("alias") or entity_id)
+            self.blueprint_stats = sorted(bp_usage.values(), key=lambda x: x["count"], reverse=True)
+
+            # Collect script complexity scores
+            for entity_id, config in self._script_configs.items():
+                alias = config.get("alias", entity_id)
+                sequence = config.get("sequence", [])
+                if not isinstance(sequence, list):
+                    sequence = [sequence] if sequence else []
+                n_actions = self._count_actions_recursive(sequence)
+                template_score = self._count_templates(config)
+                score = round(n_actions * 1.5 + template_score * 3.0)
+                self.script_complexity_scores.append({
+                    "entity_id": entity_id,
+                    "alias":     alias or entity_id,
+                    "score":     score,
+                    "actions":   n_actions,
+                    "templates": template_score,
+                })
+            self.script_complexity_scores.sort(key=lambda x: x["score"], reverse=True)
 
         # Check for never-triggered automations
-        await self._check_never_triggered()
-        
+        with steps.stage("never triggered"):
+            await self._check_never_triggered()
+
         # Check for duplicate automations
-        self._check_duplicate_automations()
-        
+        with steps.stage("duplicates"):
+            self._check_duplicate_automations()
+
         # Check for excessive delays
-        self._check_excessive_delays()
-        
+        with steps.stage("delays"):
+            self._check_excessive_delays()
+
         # Check for malformed blueprints
-        await self._check_blueprint_issues()
+        with steps.stage("blueprints"):
+            await self._check_blueprint_issues()
 
         # v1.3.0 — Script graph analysis (cycles, depth, single-mode-loop, orphans)
-        await self._analyze_script_graph()
+        with steps.stage("script graph"):
+            await self._analyze_script_graph()
 
         # v1.3.0 — Blueprint refactoring candidates
-        self._detect_blueprint_candidates()
+        with steps.stage("blueprint candidates"):
+            self._detect_blueprint_candidates()
 
         # v1.3.0 — Advanced scene analysis (unavailable refs, 90-day ghost, duplicates)
-        await self._analyze_advanced_scenes()
-        
+        with steps.stage("scene analysis"):
+            await self._analyze_advanced_scenes()
+
         # Separate issues by entity_id prefix and issue type
-        self.automation_issues = []
-        self.script_issues = []
-        self.scene_issues = []
-        self.blueprint_issues = []
+        with steps.stage("sorting"):
+            self.automation_issues = []
+            self.script_issues = []
+            self.scene_issues = []
+            self.blueprint_issues = []
 
-        BLUEPRINT_ISSUE_TYPES = {
-            "blueprint_missing_path",
-            "blueprint_file_not_found",
-            "blueprint_no_inputs",
-            "blueprint_empty_input",
-            "blueprint_input_entity_unknown",
-            "blueprint_input_entity_unavailable",
-        }
+            BLUEPRINT_ISSUE_TYPES = {
+                "blueprint_missing_path",
+                "blueprint_file_not_found",
+                "blueprint_no_inputs",
+                "blueprint_empty_input",
+                "blueprint_input_entity_unknown",
+                "blueprint_input_entity_unavailable",
+            }
 
-        for issue in self.issues:
-            entity_id = issue.get("entity_id", "")
-            issue_type = issue.get("type", "")
-            # Propagate source_file from automation config to issue (v1.2.0)
-            if "source_file" not in issue:
-                cfg = self._automation_configs.get(entity_id) or self._script_configs.get(entity_id)
-                if cfg:
-                    sf = cfg.get("_source_file", "")
-                    if sf:
-                        issue["source_file"] = sf
-            if issue_type in BLUEPRINT_ISSUE_TYPES:
-                # Blueprint issues go to their own list regardless of entity_id
-                self.blueprint_issues.append(issue)
-            elif entity_id.startswith("script."):
-                self.script_issues.append(issue)
-            elif entity_id.startswith("scene."):
-                self.scene_issues.append(issue)
-            else:
-                self.automation_issues.append(issue)
-        
+            for issue in self.issues:
+                entity_id = issue.get("entity_id", "")
+                issue_type = issue.get("type", "")
+                # Propagate source_file from automation config to issue (v1.2.0)
+                if "source_file" not in issue:
+                    cfg = self._automation_configs.get(entity_id) or self._script_configs.get(entity_id)
+                    if cfg:
+                        sf = cfg.get("_source_file", "")
+                        if sf:
+                            issue["source_file"] = sf
+                if issue_type in BLUEPRINT_ISSUE_TYPES:
+                    # Blueprint issues go to their own list regardless of entity_id
+                    self.blueprint_issues.append(issue)
+                elif entity_id.startswith("script."):
+                    self.script_issues.append(issue)
+                elif entity_id.startswith("scene."):
+                    self.scene_issues.append(issue)
+                else:
+                    self.automation_issues.append(issue)
+
         _LOGGER.info(
             "Automation analysis complete: %d automations, %d automation issues, %d script issues, %d scene issues",
             len(self._automation_configs),
@@ -228,7 +301,8 @@ class AutomationAnalyzer:
             len(self.script_issues),
             len(self.scene_issues)
         )
-        
+        steps.log()
+
         return self.issues
 
     async def _load_registered_services(self) -> None:
@@ -388,20 +462,25 @@ class AutomationAnalyzer:
 
         # ── 2. .storage/core.automation (UI automations) ──────────────────
         storage_file = config_dir / ".storage" / "core.automation"
-        if storage_file.exists():
-            try:
-                def _read_storage():
+        try:
+            # The existence probe is a stat() like any other: it belongs in the
+            # executor with the read, not on the event loop in front of it.
+            def _read_storage():
+                try:
                     with open(storage_file, "r", encoding="utf-8") as f:
                         return json.load(f)
+                except FileNotFoundError:
+                    return None
 
-                storage_data = await self.hass.async_add_executor_job(_read_storage)
+            storage_data = await self.hass.async_add_executor_job(_read_storage)
+            if storage_data is not None:
                 items = storage_data.get("data", {}).get("items", [])
                 for cfg in items:
                     if isinstance(cfg, dict):
                         _register(cfg, ".storage/core.automation")
                 _LOGGER.debug(".storage/core.automation: loaded %d entries", len(items))
-            except Exception as e:
-                _LOGGER.error("Error loading .storage/core.automation: %s", e, exc_info=True)
+        except Exception as e:
+            _LOGGER.error("Error loading .storage/core.automation: %s", e, exc_info=True)
 
         # ── 3. packages (homeassistant: packages:) ────────────────────────
         #   Routed through the shared resolver like every other domain since
@@ -635,7 +714,7 @@ class AutomationAnalyzer:
         - mode:single scripts called in rapid-trigger automations (medium)
         - Orphan scripts never called by anything (low)
         """
-        from .const import SCRIPT_CALL_DEPTH_THRESHOLD, SCRIPT_BLUEPRINT_MIN_AUTOMATIONS
+        from .const import SCRIPT_CALL_DEPTH_THRESHOLD
         t = self._translator.t
 
         # ── Build call graph ─────────────────────────────────────────────
@@ -1607,13 +1686,16 @@ class AutomationAnalyzer:
         Strategy B — Jaccard similarity ≥ 0.80 on token sets extracted from
         triggers + actions.  Severity: MEDIUM.  Only pairs not already flagged
         by Strategy A are considered.
+
+        Both strategies report one issue per automation naming the others it
+        matches, never one per pair: similar automations come in groups, and a
+        group of ten is forty-five pairs.
         """
         t = self._translator.t
 
         # ── Build fingerprints and token-sets ────────────────────────────────
         exact_sig:    dict[str, list[str]] = {}  # sha1 → [entity_ids]
         token_sets:   dict[str, frozenset] = {}  # entity_id → frozenset of tokens
-        entity_ids_list = list(self._automation_configs.keys())
 
         for entity_id, config in self._automation_configs.items():
             # Exact signature (normalised JSON hash)
@@ -1628,8 +1710,12 @@ class AutomationAnalyzer:
             sig = self._exact_fingerprint(triggers, actions)
             exact_sig.setdefault(sig, []).append(entity_id)
 
-            # Jaccard token set
-            token_sets[entity_id] = self._jaccard_tokens(config)
+            # Jaccard token set. An automation with no tokens can never reach
+            # the threshold, so it is left out here instead of being compared
+            # against every other one and discarded a pair at a time.
+            tokens = self._jaccard_tokens(config)
+            if tokens:
+                token_sets[entity_id] = tokens
 
         # ── Strategy A: exact duplicates ─────────────────────────────────────
         exact_flagged: set[str] = set()
@@ -1656,50 +1742,171 @@ class AutomationAnalyzer:
                 })
                 exact_flagged.add(entity_id)
 
-        # ── Strategy B: probable duplicates via Jaccard ──────────────────────
+        # ── Strategy B: probable duplicates via Jaccard ──────────────────
         # Only compare pairs where neither is already an exact duplicate
-        candidates = [e for e in entity_ids_list if e not in exact_flagged]
-        probable_flagged: set[frozenset] = set()
+        candidates = [e for e in token_sets if e not in exact_flagged]
 
-        for i in range(len(candidates)):
-            for j in range(i + 1, len(candidates)):
-                a, b = candidates[i], candidates[j]
-                pair = frozenset({a, b})
-                if pair in probable_flagged:
-                    continue
+        # One issue per automation, listing what it resembles — the shape
+        # strategy A above already uses. Reporting each pair from both ends
+        # instead made the output quadratic, and similar automations come in
+        # groups where every member resembles every other: ten "motion turns
+        # this light on" automations, one per room, produced ninety findings
+        # that said the same thing nine times over, and a hundred of them
+        # produced 9 900. Grouping is also what lets the scan stay fast on
+        # exactly the configuration that used to be slowest, where building
+        # the issues cost more than finding them.
+        resembles: dict[str, list[str]] = {}
+        closest:   dict[str, int] = {}
+        for a, b, similarity in self._probable_duplicate_pairs(candidates, token_sets):
+            pct = round(similarity * 100)
+            for entity_id, other_id in ((a, b), (b, a)):
+                resembles.setdefault(entity_id, []).append(other_id)
+                closest[entity_id] = max(closest.get(entity_id, 0), pct)
 
-                set_a = token_sets.get(a, frozenset())
-                set_b = token_sets.get(b, frozenset())
-                if not set_a or not set_b:
-                    continue
+        for entity_id in candidates:
+            others = resembles.get(entity_id)
+            if not others:
+                continue
+            alias = self._automation_configs[entity_id].get("alias", entity_id)
+            other_aliases = [
+                self._automation_configs[o].get("alias", o) for o in others[:3]
+            ]
+            self.issues.append({
+                "entity_id":        entity_id,
+                "alias":            alias,
+                "type":             "probable_duplicate_automation",
+                "severity":         "medium",
+                "message":          t("probable_duplicate_automation",
+                                      count=len(others), pct=closest[entity_id]),
+                "location":         "root",
+                "recommendation":   t("review_probable_duplicate",
+                                      others=", ".join(other_aliases)),
+                "fix_available":    False,
+                "similarity_pct":   closest[entity_id],
+                "duplicate_ids":    others,
+            })
 
-                # Jaccard = |A ∩ B| / |A ∪ B|
-                intersection = len(set_a & set_b)
-                union        = len(set_a | set_b)
-                if union == 0:
-                    continue
-                similarity = intersection / union
+    def _probable_duplicate_pairs(
+        self,
+        candidates: list[str],
+        token_sets: dict[str, frozenset],
+    ) -> list[tuple[str, str, float]]:
+        """Every pair of candidates whose Jaccard similarity clears the threshold.
 
-                if similarity >= 0.80:
-                    probable_flagged.add(pair)
-                    pct = round(similarity * 100)
-                    for entity_id, other_id in ((a, b), (b, a)):
-                        alias       = self._automation_configs[entity_id].get("alias", entity_id)
-                        other_alias = self._automation_configs[other_id].get("alias", other_id)
-                        self.issues.append({
-                            "entity_id":        entity_id,
-                            "alias":            alias,
-                            "type":             "probable_duplicate_automation",
-                            "severity":         "medium",
-                            "message":          t("probable_duplicate_automation",
-                                                  pct=pct, other=other_alias),
-                            "location":         "root",
-                            "recommendation":   t("review_probable_duplicate",
-                                                  other=other_alias),
-                            "fix_available":    False,
-                            "similarity_pct":   pct,
-                            "similar_to":       other_id,
-                        })
+        Written out, this is a Jaccard over all n(n−1)/2 pairs — the shape audit
+        5-3 found at the tail of this analyzer, inside a synchronous method that
+        cannot hand the event loop back while it runs. Four exact shortcuts
+        replace it, and none of them can drop a pair the naive scan would have
+        found:
+
+        * **Identical token sets are compared once.** The tokens are structure
+          only — no entity ids, no values — so a house full of "turn this light
+          on at sunset" automations collapses to one signature, and every member
+          of a signature scores the same against every member of another.
+        * **The union is derived, not built:** |A ∪ B| = |A| + |B| − |A ∩ B|,
+          one set allocation per comparison instead of two.
+        * **Size bounds similarity.** |A ∩ B| ≤ min(|A|,|B|) and
+          |A ∪ B| ≥ max(|A|,|B|), so no pair can score above min/max: a
+          signature is never compared to one smaller than threshold × its size.
+        * **Rare tokens decide first.** At 0.80, two sets of fifteen tokens have
+          to share fourteen, so their ``len − ceil(threshold × len) + 1`` rarest
+          tokens — their prefix — cannot be disjoint. Each signature's prefix is
+          indexed, so a signature only ever compares itself to those sharing one
+          of its rare tokens. This is the shortcut that carries a real config,
+          where the automations are all about the same size and the size bound
+          alone prunes nothing.
+
+        Pairs come back in the order the naive scan emitted them, so the issue
+        list keeps the order the panel and its tests have always seen.
+        """
+        threshold = self.SIMILARITY_THRESHOLD
+        rank = {entity_id: i for i, entity_id in enumerate(candidates)}
+
+        # One entry per distinct token set, members in candidate order.
+        by_signature: dict[frozenset, list[str]] = {}
+        for entity_id in candidates:
+            by_signature.setdefault(token_sets[entity_id], []).append(entity_id)
+
+        pairs: list[tuple[str, str, float]] = []
+
+        # Same signature: the similarity is 1.0 by definition, nothing to compute.
+        for members in by_signature.values():
+            for i, a in enumerate(members):
+                for b in members[i + 1:]:
+                    pairs.append((a, b, 1.0))
+
+        # Rarest token first, so a signature's prefix holds what distinguishes
+        # it. Ties are broken on the token itself: the order only has to be
+        # total, and the same for every signature.
+        signature_count: dict[str, int] = {}
+        for signature in by_signature:
+            for token in signature:
+                signature_count[token] = signature_count.get(token, 0) + 1
+        order = {
+            token: i for i, token in enumerate(
+                sorted(signature_count, key=lambda tk: (signature_count[tk], tk))
+            )
+        }
+
+        # Smallest first. The prefix filter is correct either way — the two
+        # prefixes intersect whichever set does the probing — but this makes
+        # the size bound below one-sided: a signature already in the index is
+        # never larger than the one probing, so a single comparison settles it.
+        # Worth 10-20% on a real config, for the cost of one sort.
+        signatures = sorted(by_signature, key=len)
+        prefix_index: dict[str, list[int]] = {}
+
+        for i, signature in enumerate(signatures):
+            size = len(signature)
+            prefix = sorted(signature, key=order.__getitem__)[
+                :self._prefix_length(size)
+            ]
+            # Nudged the same way and for the same reason as the prefix: a
+            # bound a hair too high skips a partner sitting exactly on it.
+            smallest_useful = threshold * size - 1e-9
+
+            examined: set[int] = set()
+            for token in prefix:
+                for j in prefix_index.get(token, ()):
+                    if j in examined:
+                        continue
+                    examined.add(j)
+                    other = signatures[j]
+                    if len(other) < smallest_useful:
+                        continue
+                    overlap    = len(signature & other)
+                    similarity = overlap / (size + len(other) - overlap)
+                    if similarity < threshold:
+                        continue
+                    for a in by_signature[signature]:
+                        for b in by_signature[other]:
+                            pairs.append((a, b, similarity) if rank[a] < rank[b]
+                                         else (b, a, similarity))
+
+            for token in prefix:
+                prefix_index.setdefault(token, []).append(i)
+
+        pairs.sort(key=lambda pair: (rank[pair[0]], rank[pair[1]]))
+        return pairs
+
+    def _prefix_length(self, size: int) -> int:
+        """How many of a signature's rarest tokens have to be indexed.
+
+        Two sets clearing the threshold share at least ceil(threshold × size)
+        tokens, so they cannot differ anywhere in the first
+        size − ceil(threshold × size) + 1 — index that many and no pair can
+        hide from the scan.
+
+        What is wanted is the ceiling of the *arithmetic* product, and
+        ``threshold × size`` is a binary float that does not always land on it.
+        The nudge keeps a product a hair above an integer from rounding up to
+        the next one, which would shorten the prefix by a token and lose the
+        pairs sitting exactly on the threshold; erring long only ever costs a
+        comparison. At 0.80 the raw product happens to be right at every size
+        the test covers — the nudge is what keeps that true of a threshold
+        someone changes later.
+        """
+        return size - ceil(self.SIMILARITY_THRESHOLD * size - 1e-9) + 1
 
     # ── Fingerprint helpers ──────────────────────────────────────────────────
 
@@ -1850,10 +2057,80 @@ class AutomationAnalyzer:
         
         return None
 
+    async def _read_blueprint(self, blueprint_file: Path) -> tuple[bool, frozenset, frozenset]:
+        """Does this blueprint exist, and which inputs does it declare?
+
+        Returns (exists, inputs with no default, inputs behind an entity or
+        target selector). The stat, the read and the parse all run in the
+        executor: parsing a 2 KB blueprint costs about 13 ms on a desktop and
+        closer to a quarter of a second on a Raspberry Pi 3, and audit 5-3
+        measured that parse sitting on the event loop, where it is time Home
+        Assistant answers nothing.
+
+        The parse is then kept across scans, keyed on the file's (mtime, size):
+        this analyzer is built once and captured by the update closure, so it
+        outlives the scan. An unchanged blueprint therefore costs one stat()
+        per scan instead of a full read and parse — 5.8 s of the automation
+        analysis on the user's Raspberry Pi 3, where reading once per file had
+        not moved the wall clock because the house has many distinct
+        blueprints. An edited file changes its signature and is read again; a
+        missing one is stat()ed every scan, which is free and lets it come
+        back on its own.
+
+        A blueprint that cannot be read or parsed reports as present with no
+        declared inputs: the required and entity checks are skipped for the
+        automations using it, rather than the scan failing over one bad file.
+        That verdict is cached like any other — the file has to change before
+        it can parse differently.
+        """
+        cache_key = str(blueprint_file)
+        cached = self._blueprint_cache.get(cache_key)
+
+        def _stat_read_and_parse() -> tuple[
+            tuple[int, int] | None, tuple[bool, frozenset, frozenset]
+        ]:
+            try:
+                stat = blueprint_file.stat()
+            except OSError:
+                return None, (False, frozenset(), frozenset())
+            # Nanoseconds rather than st_mtime: a float loses precision on
+            # recent timestamps, and a blueprint can be saved twice a second.
+            signature = (stat.st_mtime_ns, stat.st_size)
+            if cached is not None and cached[0] == signature:
+                return signature, cached[1]
+            required: set[str] = set()
+            entity: set[str] = set()
+            try:
+                definition = yaml.load(
+                    blueprint_file.read_text(encoding="utf-8"), Loader=_AnyTagLoader
+                ) or {}
+                declared = definition.get("blueprint", {}).get("input", {})
+                if isinstance(declared, dict):
+                    _collect_blueprint_inputs(declared, required, entity)
+            except Exception:
+                pass
+            return signature, (True, frozenset(required), frozenset(entity))
+
+        signature, result = await self.hass.async_add_executor_job(_stat_read_and_parse)
+        if signature is None:
+            self._blueprint_cache.pop(cache_key, None)
+        else:
+            self._blueprint_cache[cache_key] = (signature, result)
+        return result
+
     async def _check_blueprint_issues(self) -> None:
         """Check for malformed or incomplete blueprint configurations."""
         t = self._translator.t
         config_dir = Path(self.hass.config.config_dir)
+
+        # One entry per blueprint path. Reading and parsing the same file once
+        # per automation is what audit 5-3 measured at 5.9s of a 6.3s
+        # automation analysis on a Raspberry Pi 3 — and a blueprint exists to
+        # be reused, so a house has far fewer of them than automations built
+        # on them. This dict lives for one call and holds the whole scan to a
+        # single trip per blueprint; _read_blueprint holds the parse itself
+        # across scans, so that trip is usually just a stat().
+        blueprints: dict[str, tuple[bool, frozenset, frozenset]] = {}
 
         for entity_id, config in self._automation_configs.items():
             # Respect haca_ignore label
@@ -1881,9 +2158,12 @@ class AutomationAnalyzer:
                     })
                     continue
 
-                # Verify blueprint file exists on disk (via executor — non-blocking)
+                # Verify blueprint file exists on disk (read in the executor,
+                # once per blueprint rather than once per automation)
                 blueprint_file = config_dir / "blueprints" / "automation" / blueprint_path
-                _file_exists = await self.hass.async_add_executor_job(blueprint_file.exists)
+                if blueprint_path not in blueprints:
+                    blueprints[blueprint_path] = await self._read_blueprint(blueprint_file)
+                _file_exists, _required_inputs, _entity_inputs = blueprints[blueprint_path]
                 if not _file_exists:
                     self.issues.append({
                         "entity_id": entity_id,
@@ -1901,50 +2181,11 @@ class AutomationAnalyzer:
                 # Original strict logic: flag any null/"" input (medium).
                 # Added: detect unknown entity_id in entity selectors (high),
                 #        flag falsy values [] / False / 0 as low severity.
-                # Blueprint YAML is read via executor to avoid blocking the event loop.
+                # _required_inputs / _entity_inputs came from the cache above:
+                # the leaf inputs with no declared default, and those behind an
+                # entity or target selector.
 
                 inputs = blueprint.get("input", {}) if isinstance(blueprint, dict) else {}
-
-                # Load blueprint definition: resolve nested input groups + detect selectors.
-                # Blueprints use nested groups: blueprint.input.<group>.input.<leaf>
-                # use_blueprint.input is always flat (just leaf key names).
-                # We use a permissive loader that ignores !input tags.
-                _required_inputs: set = set()   # leaf inputs with NO default declared
-                _entity_inputs: set = set()     # leaf inputs with entity/target selector
-
-                def _collect_bp_inputs(d, out_required, out_entity):
-                    for k, v in (d or {}).items():
-                        if not isinstance(v, dict):
-                            continue
-                        if "input" in v:
-                            # input group — recurse into sub-inputs
-                            _collect_bp_inputs(v["input"], out_required, out_entity)
-                        else:
-                            # leaf input
-                            if "default" not in v:
-                                out_required.add(k)
-                            sel = v.get("selector") or {}
-                            if isinstance(sel, dict) and ("entity" in sel or "target" in sel):
-                                out_entity.add(k)
-
-                try:
-                    import yaml as _yaml
-
-                    class _AnyTagLoader(_yaml.SafeLoader):
-                        pass
-                    _AnyTagLoader.add_multi_constructor(
-                        "!", lambda ldr, tag, node: ldr.construct_scalar(node)
-                    )
-
-                    _raw = await self.hass.async_add_executor_job(
-                        lambda: blueprint_file.read_text(encoding="utf-8")
-                    )
-                    _bp_def = _yaml.load(_raw, Loader=_AnyTagLoader) or {}
-                    _bp_inputs_def = _bp_def.get("blueprint", {}).get("input", {})
-                    if isinstance(_bp_inputs_def, dict):
-                        _collect_bp_inputs(_bp_inputs_def, _required_inputs, _entity_inputs)
-                except Exception:
-                    pass  # unreadable — entity/required checks skipped
 
                 if not inputs:
                     self.issues.append({

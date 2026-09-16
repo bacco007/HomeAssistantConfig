@@ -13,200 +13,96 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .const import BACKUP_DIR
-from .yaml_sources import (
-    iter_domain_files,
-    load_list_domain,
-    scan_named_domain,
-    write_yaml_documents,
+from .yaml_sources import iter_domain_files
+from .yaml_writer import (
+    EditScan,
+    create_backup,
+    list_entries,
+    open_domain_for_edit,
+    parse_backup_name,
+    prune_backups,
+    scan_in_passes,
+    scan_named_domain_for_edit,
+    write_back,
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-
-_BACKUP_NAME_RE = re.compile(
-    r"^(?P<stem>.+)_(?P<ts>\d{8}_\d{6})(?:_(?P<seq>\d+))?\.yaml$"
-)
 
 
 def _backup_stem(path: Path) -> str | None:
     """The source file's stem behind a `<stem>_<YYYYmmdd_HHMMSS>.yaml` backup.
 
     Backups are named after the file they copy, so a split config's backups no
-    longer all claim to be `automations_*`. Returns None for anything that is
-    not a HACA backup name, which keeps the listing and the pruning off
-    unrelated files a user may have dropped in the directory.
+    longer all claim to be `automations_*`.
     """
-    match = _BACKUP_NAME_RE.match(path.name)
-    return match.group("stem") if match else None
-
-
-def _build_description_fallback(alias: str, config: dict, is_script: bool) -> str:
-    """Generate a rule-based description when AI is unavailable.
-
-    Uses the alias, triggers and actions to produce a meaningful single sentence.
-    """
-    import re as _re
-
-    # Clean alias → readable name
-    name = alias or ""
-    # Remove leading emoji/icon
-    name = _re.sub(r'^[𐀀-􏿿☀-⛿✀-➿\s]+', '', name).strip()
-    # Replace underscores/hyphens with spaces
-    name = name.replace("_", " ").replace("-", " ").strip()
-
-    if is_script:
-        actions = config.get("sequence", [])
-        if not isinstance(actions, list):
-            actions = []
-        n_actions = len(actions)
-        if n_actions == 0:
-            return f"Script : {name}." if name else "Script sans actions configurées."
-        # Describe first action type
-        first = actions[0] if actions else {}
-        service = first.get("service") or first.get("action", "")
-        if service:
-            domain = service.split(".")[0] if "." in service else service
-            return f"Script exécutant {n_actions} action(s) sur {domain} — {name}." if name else f"Script exécutant {n_actions} action(s) sur {domain}."
-        return f"Script avec {n_actions} action(s) : {name}." if name else f"Script avec {n_actions} action(s)."
-
-    # Automation
-    triggers = config.get("trigger", []) or config.get("triggers", [])
-    if not isinstance(triggers, list):
-        triggers = [triggers] if triggers else []
-    actions = config.get("action", []) or config.get("actions", [])
-    if not isinstance(actions, list):
-        actions = [actions] if actions else []
-
-    n_triggers = len(triggers)
-    n_actions = len(actions)
-
-    # Describe trigger type
-    trigger_desc = ""
-    if triggers:
-        first_t = triggers[0] if isinstance(triggers[0], dict) else {}
-        platform = first_t.get("platform") or first_t.get("trigger", "")
-        if platform == "state":
-            entity = first_t.get("entity_id", "")
-            if isinstance(entity, list):
-                entity = entity[0] if entity else ""
-            trigger_desc = f"quand l'état de {entity} change" if entity else "sur changement d'état"
-        elif platform == "time":
-            at = first_t.get("at", "")
-            trigger_desc = f"à {at}" if at else "à heure fixe"
-        elif platform == "time_pattern":
-            trigger_desc = "selon un motif horaire"
-        elif platform == "sun":
-            event = first_t.get("event", "sunrise")
-            trigger_desc = "au lever du soleil" if event == "sunrise" else "au coucher du soleil"
-        elif platform in ("mqtt", "event"):
-            trigger_desc = f"sur événement {platform}"
-        elif platform == "numeric_state":
-            entity = first_t.get("entity_id", "")
-            trigger_desc = f"quand la valeur de {entity} change" if entity else "sur changement numérique"
-        elif platform == "template":
-            trigger_desc = "sur condition de template"
-        else:
-            trigger_desc = f"sur déclencheur {platform}" if platform else "sur déclenchement"
-
-    # Describe action
-    action_desc = ""
-    if actions:
-        first_a = actions[0] if isinstance(actions[0], dict) else {}
-        service = first_a.get("service") or first_a.get("action", "")
-        if service:
-            domain = service.split(".")[0] if "." in service else service
-            action_desc = f"exécute {service}" if n_actions == 1 else f"exécute {n_actions} actions dont {service}"
-        elif "delay" in first_a:
-            action_desc = "attend puis exécute des actions"
-        elif "choose" in first_a:
-            action_desc = "exécute des actions conditionnelles"
-
-    if name and trigger_desc and action_desc:
-        return f"Automation «{name}» : {trigger_desc}, {action_desc}."
-    elif name and trigger_desc:
-        return f"Automation «{name}» déclenchée {trigger_desc}."
-    elif name and action_desc:
-        return f"Automation «{name}» qui {action_desc}."
-    elif name:
-        return f"Automation : {name}."
-    elif trigger_desc and action_desc:
-        return f"Se déclenche {trigger_desc} et {action_desc}."
-    else:
-        return f"Automation avec {n_triggers} déclencheur(s) et {n_actions} action(s)."
+    parsed = parse_backup_name(path.name)
+    return parsed[0] if parsed else None
 
 
 def _match_automation(
-    loaded: list[tuple[str, list]], automation_id: str, unique_id: str | None
-) -> tuple[Path | None, list, int]:
+    domain, automation_id: str, unique_id: str | None
+) -> EditScan:
     """Locate an automation across every file the `automation:` key resolves to.
 
     Priority, most precise first: the YAML `id`, the registry `unique_id` (which
     HA sets to that same `id`, so an `entity_id` resolves exactly), then the
     alias in its several spellings, then the positional fallback the
-    `automation.unknown_<n>` form relies on. Returns `(file, documents, index)`
-    so the caller can write back to the one file that holds it.
+    `automation.unknown_<n>` form relies on. The match comes back still attached
+    to its round-trip document, so the caller edits it and writes back the one
+    file that holds it, comments and all.
     """
-    def _passes(predicate) -> tuple[Path | None, list, int]:
-        for path, automations in loaded:
-            for index, item in enumerate(automations):
-                if isinstance(item, dict) and predicate(item):
-                    return Path(path), automations, index
-        return None, [], -1
-
     def _slug(value: str) -> str:
         return value.lower().replace(" ", "_").replace("-", "_").replace(".", "_")
 
+    passes = []
+
     # 1. exact YAML id, then the registry's unique_id for an entity_id
     for wanted in (automation_id, unique_id):
-        if not wanted:
-            continue
-        hit = _passes(lambda a, w=wanted: str(a.get("id", "")) == w)
-        if hit[2] >= 0:
-            return hit
+        if wanted:
+            passes.append(lambda k, a, w=wanted: str(a.get("id", "")) == w)
 
     # 2. alias, exact then slugified
-    for predicate in (
-        lambda a: a.get("alias") == automation_id,
-        lambda a: bool(a.get("alias")) and _slug(str(a["alias"])) == automation_id,
-    ):
-        hit = _passes(predicate)
-        if hit[2] >= 0:
-            return hit
+    passes += [
+        lambda k, a: a.get("alias") == automation_id,
+        lambda k, a: bool(a.get("alias")) and _slug(str(a["alias"])) == automation_id,
+    ]
 
     # 3. `automation.<something>` — alias slug or plain alias behind the prefix
     if automation_id.startswith("automation."):
         name = automation_id[len("automation."):]
-        for predicate in (
-            lambda a: bool(a.get("alias")) and _slug(str(a["alias"])) == name,
-            lambda a: bool(a.get("alias")) and str(a["alias"]).lower() == name.lower(),
-            lambda a: str(a.get("id", "")) == name,
-        ):
-            hit = _passes(predicate)
-            if hit[2] >= 0:
-                return hit
+        passes += [
+            lambda k, a: bool(a.get("alias")) and _slug(str(a["alias"])) == name,
+            lambda k, a: bool(a.get("alias")) and str(a["alias"]).lower() == name.lower(),
+            lambda k, a: str(a.get("id", "")) == name,
+        ]
 
     # 4. `automation.unknown_<id|alias|position>` — the entity had no name
+    rest = ""
     if automation_id.startswith("automation.unknown_"):
         rest = automation_id[len("automation.unknown_"):]
-        for predicate in (
-            lambda a: str(a.get("id", "")) == rest,
-            lambda a: bool(a.get("alias")) and _slug(str(a["alias"])) == rest,
-        ):
-            hit = _passes(predicate)
-            if hit[2] >= 0:
-                return hit
-        try:  # positional, counted across the files in merge order
-            wanted_pos = int(rest)
-        except ValueError:
-            return None, [], -1
-        position = 0
-        for path, automations in loaded:
-            for index in range(len(automations)):
-                if position == wanted_pos:
-                    return Path(path), automations, index
-                position += 1
+        passes += [
+            lambda k, a: str(a.get("id", "")) == rest,
+            lambda k, a: bool(a.get("alias")) and _slug(str(a["alias"])) == rest,
+        ]
 
-    return None, [], -1
+    scan = scan_in_passes(domain, list_entries, passes)
+    if scan.found or not rest:
+        return scan
+
+    try:  # positional, counted across the files in merge order
+        wanted_pos = int(rest)
+    except ValueError:
+        return scan
+    position = 0
+    for target in domain.targets:
+        for index in range(len(target.document)):
+            if position == wanted_pos:
+                return EditScan(
+                    target, target.document[index], index, None,
+                    domain.files, domain.skipped,
+                )
+            position += 1
+    return scan
 
 
 class RefactoringAssistant:
@@ -217,7 +113,9 @@ class RefactoringAssistant:
         self.hass = hass
         self._config_dir = str(hass.config.config_dir)
         self._backup_dir = Path(hass.config.config_dir) / BACKUP_DIR
-        self._backup_dir.mkdir(exist_ok=True)
+        # Created lazily, in the executor, the first time a backup is written:
+        # this constructor runs on the event loop during setup, where a mkdir()
+        # is a blocking call Home Assistant logs a warning for.
         # No `_automations_file` / `_scripts_file`: which file holds an entry is
         # a per-target question, not an install-wide constant. With a split
         # config (`automation: !include_dir_merge_list automations/`) the flat
@@ -230,10 +128,8 @@ class RefactoringAssistant:
     #   in, resolved through the shared yaml_sources helpers, so a split
     #   config behaves exactly like a flat one.
 
-    async def _async_locate_automation(
-        self, automation_id: str
-    ) -> tuple[Path | None, list, int]:
-        """``(file, documents, index)`` for an automation, whatever the layout.
+    async def _async_locate_automation(self, automation_id: str) -> EditScan:
+        """The automation, in the file that holds it, open for editing.
 
         ``automation_id`` may be the YAML ``id``, an alias, or an ``entity_id``.
         The entity registry is consulted first for the ``entity_id`` form: HA
@@ -248,22 +144,20 @@ class RefactoringAssistant:
             except Exception:  # noqa: BLE001 — registry unavailable: fall through
                 unique_id = None
 
-        load = await self.hass.async_add_executor_job(
-            load_list_domain, self._config_dir, "automation", "automations.yaml"
+        domain = await self.hass.async_add_executor_job(
+            open_domain_for_edit, self._config_dir, "automation", "automations.yaml", list
         )
-        if load.skipped:
-            # Plain PyYAML on a write path, so a file carrying !secret or
-            # !include is passed over rather than rewritten with the tag lost.
+        if domain.skipped:
+            # A file carrying !secret or !include is passed over rather than
+            # rewritten with the tag lost.
             _LOGGER.debug(
-                "Automation lookup skipped %d unparseable file(s): %s",
-                len(load.skipped), ", ".join(load.skipped),
+                "Automation lookup skipped %d file(s) that must not be rewritten: %s",
+                len(domain.skipped), ", ".join(domain.skipped),
             )
-        return _match_automation(load.loaded, automation_id, unique_id)
+        return _match_automation(domain, automation_id, unique_id)
 
-    async def _async_locate_script(
-        self, entity_id: str
-    ) -> tuple[Path | None, dict, str | None]:
-        """``(file, mapping, key)`` for a script, whatever the layout."""
+    async def _async_locate_script(self, entity_id: str) -> EditScan:
+        """The script, in the file that holds it, open for editing."""
         script_key = entity_id.replace("script.", "").strip()
 
         def _matches(key: str, cfg: dict) -> bool:
@@ -276,14 +170,15 @@ class RefactoringAssistant:
             )
 
         scan = await self.hass.async_add_executor_job(
-            scan_named_domain, self._config_dir, "script", "scripts.yaml", _matches
+            scan_named_domain_for_edit,
+            self._config_dir, "script", "scripts.yaml", _matches,
         )
-        if scan.key is None and scan.skipped:
+        if not scan.found and scan.skipped:
             _LOGGER.debug(
-                "Script lookup skipped %d unparseable file(s): %s",
+                "Script lookup skipped %d file(s) that must not be rewritten: %s",
                 len(scan.skipped), ", ".join(scan.skipped),
             )
-        return (Path(scan.path) if scan.path else None), scan.mapping, scan.key
+        return scan
 
     async def preview_device_id_fix(self, automation_id: str, location: str | None = None) -> dict[str, Any]:
         """Preview device_id to entity_id conversion without applying.
@@ -367,7 +262,7 @@ class RefactoringAssistant:
                     "description": f"Trigger {idx}: {domain}.{trigger_type} → platform: state, entity_id: {resolved_entity}"
                 })
             else:
-                _LOGGER.warning("Cannot resolve entity for trigger %d (device_id=%s)", idx, device_id)
+                _LOGGER.debug("Cannot resolve entity for trigger %d (device_id=%s)", idx, device_id)
         
         # --- CONDITIONS ---
         condition_key = "conditions" if "conditions" in automation_config else "condition"
@@ -427,7 +322,7 @@ class RefactoringAssistant:
                     "description": f"Condition {idx}: {domain}.{cond_type} → {new_condition['condition']}, entity_id: {resolved_entity}"
                 })
             else:
-                _LOGGER.warning("Cannot resolve entity for condition %d (device_id=%s)", idx, device_id)
+                _LOGGER.debug("Cannot resolve entity for condition %d (device_id=%s)", idx, device_id)
         
         # --- ACTIONS ---
         action_key = "actions" if "actions" in automation_config else "action"
@@ -482,7 +377,7 @@ class RefactoringAssistant:
                         "description": f"Action {idx}: {service} → entity_id: {resolved_entity}"
                     })
                 else:
-                    _LOGGER.warning("Cannot resolve entity for action %d (device_id=%s)", idx, device_id)
+                    _LOGGER.debug("Cannot resolve entity for action %d (device_id=%s)", idx, device_id)
 
             # Case 2 : device_id inside action["target"]["device_id"]  (device_id_in_target)
             elif isinstance(action.get("target"), dict) and "device_id" in action["target"]:
@@ -520,7 +415,7 @@ class RefactoringAssistant:
                         "description": f"Action {idx}: target.device_id → target.entity_id: {resolved_entity}"
                     })
                 else:
-                    _LOGGER.warning("Cannot resolve entity for action %d target (device_id=%s)", idx, device_id)
+                    _LOGGER.debug("Cannot resolve entity for action %d target (device_id=%s)", idx, device_id)
         
         # --- Generate YAML previews ---
         import copy
@@ -595,14 +490,15 @@ class RefactoringAssistant:
                 "message": "Dry run complete. No changes applied."
             }
         
-        target, automations, index = await self._async_locate_automation(automation_id)
-        if index < 0:
+        scan = await self._async_locate_automation(automation_id)
+        if not scan.found:
             return {"success": False, "error": f"Automation not found: {automation_id}"}
 
+        target = Path(scan.path)
         backup_path = await self._create_backup(target)
 
         try:
-            automation = automations[index]
+            automation = scan.entry
 
             # Apply changes per section
             for change in preview["changes"]:
@@ -626,9 +522,7 @@ class RefactoringAssistant:
                     items[idx] = change["to"]
                 automation[key] = items
 
-            await self.hass.async_add_executor_job(
-                write_yaml_documents, str(target), automations
-            )
+            await self.hass.async_add_executor_job(write_back, scan.target)
 
             return {
                 "success": True,
@@ -725,21 +619,20 @@ class RefactoringAssistant:
                 "message": "Dry run complete. No changes applied."
             }
         
-        target, automations, index = await self._async_locate_automation(automation_id)
-        if index < 0:
+        scan = await self._async_locate_automation(automation_id)
+        if not scan.found:
             return {"success": False, "error": f"Automation not found: {automation_id}"}
 
+        target = Path(scan.path)
         backup_path = await self._create_backup(target)
 
         try:
-            automation = automations[index]
+            automation = scan.entry
             automation["mode"] = new_mode
             if new_mode in ["queued", "parallel"] and "max" not in automation:
                 automation["max"] = 10
 
-            await self.hass.async_add_executor_job(
-                write_yaml_documents, str(target), automations
-            )
+            await self.hass.async_add_executor_job(write_back, scan.target)
 
             return {
                 "success": True,
@@ -834,14 +727,15 @@ class RefactoringAssistant:
                 "message": "Dry run complete."
             }
             
-        target, automations, index = await self._async_locate_automation(automation_id)
-        if index < 0:
+        scan = await self._async_locate_automation(automation_id)
+        if not scan.found:
             return {"success": False, "error": f"Automation not found: {automation_id}"}
 
+        target = Path(scan.path)
         backup_path = await self._create_backup(target)
 
         try:
-            automation = automations[index]
+            automation = scan.entry
             cond_key = "conditions" if "conditions" in automation else "condition"
             items = automation.get(cond_key, [])
             if not isinstance(items, list):
@@ -853,9 +747,7 @@ class RefactoringAssistant:
                     items[idx] = change["to"]
             automation[cond_key] = items
 
-            await self.hass.async_add_executor_job(
-                write_yaml_documents, str(target), automations
-            )
+            await self.hass.async_add_executor_job(write_back, scan.target)
 
             return {
                 "success": True,
@@ -884,13 +776,15 @@ class RefactoringAssistant:
 
     async def list_backups(self) -> list[dict]:
         """List available backups."""
-        
-        if not self._backup_dir.exists():
-            _LOGGER.debug("Backup directory does not exist: %s", self._backup_dir)
-            return []
-            
+
         def _scan_backups():
             results = []
+            # The directory probe belongs in here with the walk: on the event
+            # loop it is one more blocking stat() for Home Assistant to warn
+            # about.
+            if not self._backup_dir.is_dir():
+                _LOGGER.debug("Backup directory does not exist: %s", self._backup_dir)
+                return results
             try:
                 _LOGGER.debug("Scanning backups in: %s", self._backup_dir)
                 for entry in self._backup_dir.iterdir():
@@ -904,7 +798,7 @@ class RefactoringAssistant:
                             # Plus fiable que st_mtime qui reflète l'heure de copie/restauration
                             created_iso = datetime.fromtimestamp(stat.st_mtime).isoformat()
                             try:
-                                ts_str = _BACKUP_NAME_RE.match(entry.name).group("ts")
+                                ts_str = parse_backup_name(entry.name)[1]
                                 parsed = datetime.strptime(ts_str, "%Y%m%d_%H%M%S")
                                 created_iso = parsed.isoformat()
                             except Exception:
@@ -933,6 +827,21 @@ class RefactoringAssistant:
             _LOGGER.error("Error listing backups: %s", e)
             return []
 
+    def _check_backup_path_sync(self, backup_file: Path) -> str:
+        """Validate one backup path. Returns "ok", "outside" or "missing".
+
+        Both halves touch the filesystem — ``resolve()`` follows symlinks and
+        ``is_file()`` stats — so they run together in the executor rather than
+        four blocking calls deep in an async handler.
+        """
+        try:
+            backup_file.resolve().relative_to(self._backup_dir.resolve())
+        except ValueError:
+            return "outside"
+        except OSError:
+            return "outside"
+        return "ok" if backup_file.is_file() else "missing"
+
     async def restore_backup(self, backup_path: str) -> dict[str, Any]:
         """Restore automations from backup.
 
@@ -944,9 +853,10 @@ class RefactoringAssistant:
         # ── Path-traversal guard ──────────────────────────────────────────────
         # Resolve both paths to their canonical (symlink-free) absolute forms,
         # then assert the backup file is inside _backup_dir.
-        try:
-            backup_file.resolve().relative_to(self._backup_dir.resolve())
-        except ValueError:
+        verdict = await self.hass.async_add_executor_job(
+            self._check_backup_path_sync, backup_file
+        )
+        if verdict == "outside":
             _LOGGER.warning(
                 "restore_backup: rejected path outside backup dir: %s", backup_path
             )
@@ -954,8 +864,7 @@ class RefactoringAssistant:
                 "success": False,
                 "error": "Invalid backup path — file must be inside the HACA backup directory.",
             }
-
-        if not backup_file.exists():
+        if verdict == "missing":
             return {
                 "success": False,
                 "error": "Backup file not found"
@@ -1052,17 +961,17 @@ class RefactoringAssistant:
     async def delete_backup(self, backup_path: str) -> dict[str, Any]:
         """Delete a specific backup file."""
         backup_file = Path(backup_path)
-        
+
         # Security check: ensure file is in backup directory
-        try:
-            backup_file.resolve().relative_to(self._backup_dir.resolve())
-        except ValueError:
+        verdict = await self.hass.async_add_executor_job(
+            self._check_backup_path_sync, backup_file
+        )
+        if verdict == "outside":
             return {
                 "success": False,
                 "error": "Invalid backup path - file must be in backup directory"
             }
-        
-        if not backup_file.exists():
+        if verdict == "missing":
             return {
                 "success": False,
                 "error": "Backup file not found"
@@ -1090,17 +999,14 @@ class RefactoringAssistant:
     async def _create_backup(self, target: Path | str | None = None) -> Path:
         """Back up the file about to be written, before any write.
 
-        Named after the file it copies — `automations_<ts>.yaml` on a flat
-        install, exactly as before, `<name>_<ts>.yaml` for a file inside a
-        merged folder — which is what lets :meth:`restore_backup` put it back
-        where it came from. Falls back to the first file the `automation:` key
-        resolves to when no target is given (a manual backup).
+        Delegates to :func:`yaml_writer.create_backup`, which every write path
+        in HACA shares — the naming and the pruning are the same whether the
+        edit came from this module, the panel or an MCP tool, so
+        :meth:`restore_backup` can put any of them back. Falls back to the first
+        file the `automation:` key resolves to when no target is given (a manual
+        backup).
         """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-
         def _do() -> Path:
-            import shutil
-
             source = Path(target) if target else None
             if source is None:
                 files = iter_domain_files(
@@ -1112,48 +1018,21 @@ class RefactoringAssistant:
                     "no automation YAML file to back up — `automation:` resolves "
                     "to nothing that exists on disk"
                 )
-            # One-second timestamps collide: two operations in the same second
-            # produced the same name, and the second silently overwrote the
-            # first. `restore_backup` takes a pre-restore snapshot, so that
-            # collision could destroy the very backup being restored — the
-            # restore then copied the file onto itself and changed nothing.
-            backup_file = self._backup_dir / f"{source.stem}_{timestamp}.yaml"
-            sequence = 2
-            while backup_file.exists():
-                backup_file = self._backup_dir / f"{source.stem}_{timestamp}_{sequence}.yaml"
-                sequence += 1
-            shutil.copy2(source, backup_file)
-            return backup_file
+            return Path(create_backup(self._config_dir, str(source)))
 
         backup_file = await self.hass.async_add_executor_job(_do)
-
-        # Cleanup old backups (keep last 10)
-        await self._cleanup_old_backups()
-
         _LOGGER.info("Created backup: %s", backup_file)
         return backup_file
 
     async def _cleanup_old_backups(self):
-        """Keep only the last 10 backups (runs in executor to avoid blocking)."""
-        def _do_cleanup():
-            backups = sorted(
-                (p for p in self._backup_dir.glob("*.yaml") if _backup_stem(p)),
-                key=lambda p: p.name, reverse=True,
-            )
-            for old_backup in backups[10:]:
-                try:
-                    old_backup.unlink()
-                    _LOGGER.debug("Deleted old backup: %s", old_backup)
-                except Exception as e:
-                    _LOGGER.warning("Failed to delete old backup %s: %s", old_backup, e)
-
-        await self.hass.async_add_executor_job(_do_cleanup)
+        """Prune every source file's backups down to the shared ceiling."""
+        await self.hass.async_add_executor_job(prune_backups, self._config_dir)
 
     async def _load_automation_by_id(self, automation_id: str) -> dict | None:
         """Load an automation configuration by ID, alias, or entity_id."""
         try:
-            _path, documents, index = await self._async_locate_automation(automation_id)
-            return documents[index] if index >= 0 else None
+            scan = await self._async_locate_automation(automation_id)
+            return scan.entry if scan.found else None
         except Exception as e:
             _LOGGER.error("Error loading automation: %s", e)
             return None
@@ -1161,11 +1040,11 @@ class RefactoringAssistant:
     async def _load_script_by_entity_id(self, entity_id: str) -> dict | None:
         """Load a script configuration by entity_id (e.g. 'script.my_script')."""
         try:
-            _path, scripts, key = await self._async_locate_script(entity_id)
-            if key is None:
+            scan = await self._async_locate_script(entity_id)
+            if not scan.found:
                 return None
-            config = scripts[key]
-            config["_script_key"] = key
+            config = scan.entry
+            config["_script_key"] = scan.key
             return config
         except Exception:
             return None
@@ -1205,13 +1084,13 @@ class RefactoringAssistant:
                     _LOGGER.info("Resolved UUID %s → %s", registry_uuid, entity.entity_id)
                     return entity.entity_id
             
-            _LOGGER.warning("UUID %s not found in entity registry", registry_uuid)
+            _LOGGER.debug("UUID %s not found in entity registry", registry_uuid)
         
         # Step 2: Get all entities for this device, filter by domain
         all_entities = await self._get_entities_for_device(device_id)
         
         if not all_entities:
-            _LOGGER.warning("No entities found for device_id %s", device_id)
+            _LOGGER.debug("No entities found for device_id %s", device_id)
             return None
         
         if domain:
@@ -1253,23 +1132,21 @@ class RefactoringAssistant:
             Replacement entity. Empty string = remove the reference.
         """
         try:
-            target, automations, index = await self._async_locate_automation(automation_id)
-            if index < 0:
+            scan = await self._async_locate_automation(automation_id)
+            if not scan.found:
                 return {"success": False, "error": f"Automation not found: {automation_id}"}
-            config = automations[index]
+            config = scan.entry
 
-            backup_path = await self._create_backup(target)
+            backup_path = await self._create_backup(Path(scan.path))
             _LOGGER.info("Backup created before zombie fix: %s", backup_path)
 
             changed = self._replace_entity_in_config(config, old_entity_id, new_entity_id)
             if not changed:
                 return {"success": False, "error": f"{old_entity_id} not found in automation config"}
 
-            # The entry was mutated in place inside the documents of the file
+            # The entry was mutated in place inside the document of the file
             # that holds it — no second lookup, no risk of matching a namesake.
-            await self.hass.async_add_executor_job(
-                write_yaml_documents, str(target), automations
-            )
+            await self.hass.async_add_executor_job(write_back, scan.target)
 
             # Reload automations so the change takes effect in HA
             await self.hass.services.async_call(
@@ -1377,18 +1254,14 @@ class RefactoringAssistant:
         
         # Prepare content for prompt
         if is_script:
-            triggers_part = "Actions (Script) :"
             triggers_yaml = yaml.dump(config.get("sequence", []), default_flow_style=False, allow_unicode=True)
-            actions_part = ""
             actions_yaml = ""
         else:
-            triggers_part = "Déclencheurs (YAML) :"
             triggers_yaml = yaml.dump(config.get("trigger", []) or config.get("triggers", []), default_flow_style=False, allow_unicode=True)
-            actions_part = "Actions (YAML) :"
             actions_yaml = yaml.dump(config.get("action", []) or config.get("actions", []), default_flow_style=False, allow_unicode=True)
 
         # Build the full YAML block from triggers + actions parts
-        yaml_block = (triggers_yaml + "\n" + actions_yaml).strip()[:4000] or "(YAML non disponible)"
+        yaml_block = (triggers_yaml + "\n" + actions_yaml).strip()[:4000] or "(YAML unavailable)"
 
         # Read the AI-prompt section from the in-memory translation cache —
         # never block the event loop with file I/O.
@@ -1413,7 +1286,7 @@ class RefactoringAssistant:
                 m = _re.search(r"```suggestion\s*(.*?)\s*```", raw, _re.DOTALL)
                 suggestion = m.group(1).strip() if m else raw.strip()
         except Exception as ai_err:
-            _LOGGER.warning("suggest_description_ai AI call failed: %s", ai_err)
+            _LOGGER.debug("suggest_description_ai AI call failed: %s", ai_err)
 
         if not suggestion:
             # Fallback: use alias as base suggestion
@@ -1434,33 +1307,25 @@ class RefactoringAssistant:
         is_script = entity_id.startswith("script.")
 
         if is_script:
-            target, scripts, key = await self._async_locate_script(entity_id)
-            if key is None:
+            scan = await self._async_locate_script(entity_id)
+            if not scan.found:
                 return {
                     "success": False,
                     "error": f"Script '{entity_id}' not found in any script YAML file",
                 }
         else:
-            target, automations, index = await self._async_locate_automation(entity_id)
-            if index < 0:
+            scan = await self._async_locate_automation(entity_id)
+            if not scan.found:
                 return {
                     "success": False,
                     "error": f"Automation '{entity_id}' not found in any automation YAML file",
                 }
 
-        backup_path = await self._create_backup(target)
+        backup_path = await self._create_backup(Path(scan.path))
 
         try:
-            if is_script:
-                scripts[key]["description"] = description
-                documents = scripts
-            else:
-                automations[index]["description"] = description
-                documents = automations
-
-            await self.hass.async_add_executor_job(
-                write_yaml_documents, str(target), documents
-            )
+            scan.entry["description"] = description
+            await self.hass.async_add_executor_job(write_back, scan.target)
 
             return {
                 "success": True,

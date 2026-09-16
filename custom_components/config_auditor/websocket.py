@@ -2,22 +2,72 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
-import json
 from pathlib import Path
+from time import monotonic as _monotonic
 from typing import Any
 
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.translation import async_get_translations
+from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
+from .const import (
+    DOMAIN,
+    OPT_MCP_SERVER_ENABLED,
+    OPT_PROACTIVE_AGENT_ENABLED,
+    OPT_LLM_API_ENABLED,
+)
+from .yaml_sources import skipped_note
+from .yaml_writer import (
+    EditScan,
+    list_entries,
+    named_entries,
+    open_domain_for_edit,
+    scan_in_passes,
+    write_back,
+)
 
-def _ts(hass, section: str, key: str, **kwargs) -> str:
-    """Get a translation string from the in-memory cache (websocket-local copy)."""
-    lang = hass.data.get("config_auditor", {}).get("user_language") or hass.config.language or "en"
+# Issue categories the panel can ask for, and the coordinator key each one holds.
+# Used both to validate `category` and to build the response, so the two can
+# never drift apart again.
+ISSUE_CATEGORY_MAP: dict[str, str] = {
+    "automation":  "automation_issue_list",
+    "script":      "script_issue_list",
+    "scene":       "scene_issue_list",
+    "blueprint":   "blueprint_issue_list",
+    "entity":      "entity_issue_list",
+    "helper":      "helper_issue_list",
+    "performance": "performance_issue_list",
+    "security":    "security_issue_list",
+    "dashboard":   "dashboard_issue_list",
+    "compliance":  "compliance_issue_list",
+}
+
+# A manual scan that has been "in progress" for longer than this is treated as
+# dead: the lock is taken again rather than left blocking every further scan.
+SCAN_LOCK_TIMEOUT = 600  # seconds
+
+# How many issues per category one `haca/get_data` call returns by default.
+# Deliberately larger than any realistic category on a real installation: the
+# panel filters and paginates client-side, so a low ceiling silently hid issues.
+DEFAULT_ISSUE_LIMIT = 2000
+
+
+def _ts(hass, section: str, key: str, connection=None, **kwargs) -> str:
+    """Get a translation string from the in-memory cache (websocket-local copy).
+
+    When the caller has the connection in hand, the answer follows *that*
+    user's profile language. Without it, the last language seen by
+    ``haca/get_translations`` is the best guess available.
+    """
+    store = hass.data.get("config_auditor", {})
+    lang = None
+    user_id = getattr(getattr(connection, "user", None), "id", None)
+    if user_id:
+        lang = (store.get("user_languages") or {}).get(user_id)
+    lang = lang or store.get("user_language") or hass.config.language or "en"
     # Import cache lazily to avoid circular import at module load time
     try:
         from . import _TS_CACHE  # noqa: PLC0415
@@ -31,6 +81,34 @@ def _ts(hass, section: str, key: str, **kwargs) -> str:
         return val
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _safe_language(requested: str | None, fallback: str | None) -> str:
+    """Return a language code that is safe to interpolate into a file path.
+
+    ``language`` arrives straight from the browser and used to be pasted into
+    ``translations/<language>.json`` without a check, so a value such as
+    ``../../../../secrets`` walked out of the folder — and the ``exists()``
+    probe alone was already a file-presence oracle.
+
+    Only codes HACA actually ships are accepted. The allow-list is the set of
+    translation files loaded into ``_TS_CACHE`` at setup, so adding a language
+    needs no change here; anything else falls back to English.
+    """
+    try:
+        from . import _TS_CACHE  # noqa: PLC0415
+        known = set(_TS_CACHE)
+    except Exception:
+        known = set()
+    known = known or {"en"}
+
+    for candidate in (requested, fallback):
+        if candidate and candidate in known:
+            return candidate
+    if requested:
+        _LOGGER.debug("HACA: unsupported language %r — falling back to English", requested)
+    return "en"
+
 
 # ── Simple per-command rate limiter for write-sensitive handlers ────────────
 # Prevents spam on save_options and apply_field_fix (YAML writes).
@@ -92,14 +170,12 @@ def async_register_websocket_handlers(hass: HomeAssistant) -> None:
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "haca/get_data",
-        vol.Optional("limit", default=200): int,
+        vol.Optional("limit", default=DEFAULT_ISSUE_LIMIT): int,
         vol.Optional("offset", default=0): int,
-        vol.Optional("category"): vol.In([
-            "automation", "script", "scene", "blueprint",
-            "entity", "performance", "security", "dashboard", "compliance"
-        ]),
+        vol.Optional("category"): vol.In(list(ISSUE_CATEGORY_MAP)),
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_get_data(
     hass: HomeAssistant,
@@ -119,102 +195,80 @@ async def handle_get_data(
         coordinator = data["coordinator"]
         cdata = coordinator.data or {}
 
-        limit  = msg.get("limit", 200)
+        limit  = msg.get("limit", DEFAULT_ISSUE_LIMIT)
         offset = msg.get("offset", 0)
         category = msg.get("category")
 
-        def _paginate(lst: list) -> list:
-            return lst[offset: offset + limit]
-
-        # If a category filter is requested, only return that list
-        category_map = {
-            "automation":  "automation_issue_list",
-            "script":      "script_issue_list",
-            "scene":       "scene_issue_list",
-            "blueprint":   "blueprint_issue_list",
-            "entity":      "entity_issue_list",
-            "performance": "performance_issue_list",
-            "security":    "security_issue_list",
-            "dashboard":   "dashboard_issue_list",
-            "compliance":  "compliance_issue_list",
+        # Full lists, straight from the coordinator, before any slicing.
+        full: dict[str, list] = {
+            key: (cdata.get(key) or []) for key in ISSUE_CATEGORY_MAP.values()
         }
 
         def _get_list(key: str) -> list:
-            lst = cdata.get(key, [])
-            if category and category_map.get(category) == key:
-                return _paginate(lst)
-            if not category:
-                return _paginate(lst)
-            return lst if category_map.get(category) != key else []
+            """The slice of one issue list to send back.
 
-        auto_list  = cdata.get("automation_issue_list", [])
-        script_list = cdata.get("script_issue_list", [])
-        scene_list  = cdata.get("scene_issue_list", [])
-        bp_list     = cdata.get("blueprint_issue_list", [])
-        ent_list    = cdata.get("entity_issue_list", [])
-        perf_list   = cdata.get("performance_issue_list", [])
-        sec_list    = cdata.get("security_issue_list", [])
-        dash_list   = cdata.get("dashboard_issue_list", [])
-        comp_list   = cdata.get("compliance_issue_list", [])
+            Asking for a category narrows the answer to that category — every
+            other list comes back empty. Without a category, every list is sent,
+            each one sliced to the same window.
+            """
+            if category and ISSUE_CATEGORY_MAP[category] != key:
+                return []
+            return full[key][offset: offset + limit]
 
-        connection.send_result(
-            msg["id"],
-            {
-                "health_score":         cdata.get("health_score", 0),
-                "automation_issues":    cdata.get("automation_issues", 0),
-                "script_issues":        cdata.get("script_issues", 0),
-                "scene_issues":         cdata.get("scene_issues", 0),
-                "blueprint_issues":     cdata.get("blueprint_issues", 0),
-                "entity_issues":        cdata.get("entity_issues", 0),
-                "performance_issues":   cdata.get("performance_issues", 0),
-                "security_issues":      cdata.get("security_issues", 0),
-                "dashboard_issues":     cdata.get("dashboard_issues", 0),
-                "compliance_issues":    cdata.get("compliance_issues", 0),
-                "total_issues":         cdata.get("total_issues", 0),
-                "last_scan":            cdata.get("last_scan"),
-                # Paginated lists
-                "automation_issue_list":    _paginate(auto_list)   if not category or category == "automation"  else auto_list,
-                "script_issue_list":        _paginate(script_list) if not category or category == "script"      else script_list,
-                "scene_issue_list":         _paginate(scene_list)  if not category or category == "scene"       else scene_list,
-                "blueprint_issue_list":     _paginate(bp_list)     if not category or category == "blueprint"   else bp_list,
-                "entity_issue_list":        _paginate(ent_list)    if not category or category == "entity"      else ent_list,
-                "performance_issue_list":   _paginate(perf_list)   if not category or category == "performance" else perf_list,
-                "security_issue_list":      _paginate(sec_list)    if not category or category == "security"    else sec_list,
-                "dashboard_issue_list":     _paginate(dash_list)   if not category or category == "dashboard"   else dash_list,
-                "compliance_issue_list":   _paginate(comp_list)   if not category or category == "compliance"   else comp_list,
-                # Dependency graph
-                "dependency_graph": cdata.get("dependency_graph", {"nodes": [], "edges": []}),
-                # Battery monitor
-                "battery_list":   cdata.get("battery_list", []),
-                "battery_count":  cdata.get("battery_count", 0),
-                "battery_alerts": cdata.get("battery_alerts", 0),
-                # Complexity / stats tables
-                "complexity_scores":         cdata.get("complexity_scores", []),
-                "script_complexity_scores":  cdata.get("script_complexity_scores", []),
-                "scene_stats":               cdata.get("scene_stats", []),
-                "blueprint_stats":           cdata.get("blueprint_stats", []),
-                # Recorder orphan data (not paginated, usually small)
-                "recorder_orphans":          cdata.get("recorder_orphans", []),
-                "recorder_orphan_count":      cdata.get("recorder_orphan_count", 0),
-                "recorder_wasted_mb":         cdata.get("recorder_wasted_mb", 0.0),
-                "recorder_db_available":      cdata.get("recorder_db_available", False),
-                # Pagination metadata
-                "pagination": {
-                    "limit":  limit,
-                    "offset": offset,
-                    "category": category,
-                    "total_automation":  len(auto_list),
-                    "total_script":      len(script_list),
-                    "total_scene":       len(scene_list),
-                    "total_blueprint":   len(bp_list),
-                    "total_entity":      len(ent_list),
-                    "total_performance": len(perf_list),
-                    "total_security":    len(sec_list),
-                    "total_dashboard":   len(dash_list),
-                    "total_compliance":  len(comp_list),
+        # Per-category truncation flags, so the panel can say "200 of 247 shown"
+        # instead of quietly dropping the rest.
+        truncated = {
+            name: len(_get_list(key)) < len(full[key])
+            for name, key in ISSUE_CATEGORY_MAP.items()
+            if not category or name == category
+        }
+
+        payload = {
+            "health_score":         cdata.get("health_score", 0),
+            "automation_issues":    cdata.get("automation_issues", 0),
+            "script_issues":        cdata.get("script_issues", 0),
+            "scene_issues":         cdata.get("scene_issues", 0),
+            "blueprint_issues":     cdata.get("blueprint_issues", 0),
+            "entity_issues":        cdata.get("entity_issues", 0),
+            "helper_issues":        cdata.get("helper_issues", 0),
+            "performance_issues":   cdata.get("performance_issues", 0),
+            "security_issues":      cdata.get("security_issues", 0),
+            "dashboard_issues":     cdata.get("dashboard_issues", 0),
+            "compliance_issues":    cdata.get("compliance_issues", 0),
+            "total_issues":         cdata.get("total_issues", 0),
+            "last_scan":            cdata.get("last_scan"),
+            # Dependency graph
+            "dependency_graph": cdata.get("dependency_graph", {"nodes": [], "edges": []}),
+            # Battery monitor
+            "battery_list":   cdata.get("battery_list", []),
+            "battery_count":  cdata.get("battery_count", 0),
+            "battery_alerts": cdata.get("battery_alerts", 0),
+            # Complexity / stats tables
+            "complexity_scores":         cdata.get("complexity_scores", []),
+            "script_complexity_scores":  cdata.get("script_complexity_scores", []),
+            "scene_stats":               cdata.get("scene_stats", []),
+            "blueprint_stats":           cdata.get("blueprint_stats", []),
+            # Recorder orphan data (not paginated, usually small)
+            "recorder_orphans":          cdata.get("recorder_orphans", []),
+            "recorder_orphan_count":      cdata.get("recorder_orphan_count", 0),
+            "recorder_wasted_mb":         cdata.get("recorder_wasted_mb", 0.0),
+            "recorder_db_available":      cdata.get("recorder_db_available", False),
+            # Pagination metadata
+            "pagination": {
+                "limit":  limit,
+                "offset": offset,
+                "category": category,
+                "truncated": truncated,
+                **{
+                    f"total_{name}": len(full[key])
+                    for name, key in ISSUE_CATEGORY_MAP.items()
                 },
             },
-        )
+        }
+        # Paginated lists
+        payload.update({key: _get_list(key) for key in ISSUE_CATEGORY_MAP.values()})
+
+        connection.send_result(msg["id"], payload)
     except Exception as e:
         _LOGGER.error("Error getting data: %s", e, exc_info=True)
         connection.send_error(msg["id"], "error", str(e))
@@ -248,17 +302,31 @@ async def handle_scan_all(
             connection.send_error(msg["id"], "no_data", "No H.A.C.A data found")
             return
 
-        # Guard anti-spam : si un scan est déjà en cours, on rejette sans bloquer
+        # Guard anti-spam : si un scan est déjà en cours, on rejette sans bloquer.
+        # Le drapeau est daté : un scan qui dépasse SCAN_LOCK_TIMEOUT est de toute
+        # façon anormal, et un verrou resté coincé ne doit pas condamner tous les
+        # scans manuels jusqu'au rechargement de l'intégration.
+        started_at = data.get("_scan_started_at")
         if data.get("_scan_in_progress"):
-            connection.send_result(msg["id"], {"accepted": False, "reason": "scan_in_progress"})
-            _LOGGER.warning("[HACA WS] Scan already in progress — request ignored")
-            return
+            age = _monotonic() - started_at if started_at else None
+            if age is None or age < SCAN_LOCK_TIMEOUT:
+                connection.send_result(msg["id"], {"accepted": False, "reason": "scan_in_progress"})
+                _LOGGER.debug("[HACA WS] Scan already in progress — request ignored")
+                return
+            _LOGGER.warning(
+                "[HACA WS] Stale scan lock (%.0fs old) — starting a new scan anyway", age
+            )
 
         coordinator = data["coordinator"]
-        data["_scan_in_progress"] = True
 
-        # Répondre IMMÉDIATEMENT — le scan tourne en tâche de fond
+        # Répondre IMMÉDIATEMENT — le scan tourne en tâche de fond.
+        # send_result peut lever si l'utilisateur a fermé l'onglet entre-temps ;
+        # le drapeau n'est posé qu'ensuite, juste avant de lancer la tâche, pour
+        # qu'un échec d'envoi ne laisse pas le verrou fermé à vie.
         connection.send_result(msg["id"], {"accepted": True})
+
+        data["_scan_in_progress"] = True
+        data["_scan_started_at"] = _monotonic()
 
         async def _run_scan() -> None:
             try:
@@ -268,13 +336,20 @@ async def handle_scan_all(
                 _LOGGER.error("[HACA WS] Background scan error: %s", scan_err, exc_info=True)
             finally:
                 data["_scan_in_progress"] = False
+                data["_scan_started_at"] = None
                 # Notifier le frontend via l'event bus HA
                 hass.bus.async_fire("haca_scan_complete", {
                     "entry_id": entry.entry_id,
                     "success": True,
                 })
 
-        hass.async_create_task(_run_scan())
+        try:
+            hass.async_create_task(_run_scan())
+        except Exception:
+            # The task never started, so nothing will ever clear the flag.
+            data["_scan_in_progress"] = False
+            data["_scan_started_at"] = None
+            raise
 
     except Exception as e:
         _LOGGER.error("Error starting scan: %s", e, exc_info=True)
@@ -380,6 +455,7 @@ async def handle_apply_fix(
         vol.Required("type"): "haca/list_backups",
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_list_backups(
     hass: HomeAssistant,
@@ -673,7 +749,7 @@ async def _purge_await_states(instance, states_meta: dict[str, int]) -> list[str
         if not pending:
             return []
         if time.monotonic() >= deadline:
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "[HACA Purge] %d entity(ies) still pending after %.0fs — the "
                 "recorder will finish them in the background",
                 len(pending), _PURGE_STATES_TIMEOUT,
@@ -862,6 +938,7 @@ async def handle_purge_recorder_orphans(
         vol.Optional("limit", default=90): int,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_get_history(
     hass: HomeAssistant,
@@ -902,12 +979,15 @@ async def handle_delete_history(
     msg: dict,
 ) -> None:
     """Supprime des entrées de l'historique par timestamp."""
-    domain_data = hass.data.get(DOMAIN, {})
-    if not domain_data:
+    # `hass.data[DOMAIN]` is not a dict of entries only: it also carries the
+    # panel language slots and the per-scan caches. Taking `next(iter(...))`
+    # as the entry id worked while the entry happened to be inserted first,
+    # but a reload pops the entry and puts it back *after* those keys — the
+    # handler then read a string where it expected the entry dict.
+    _entry, data = _get_entry_data(hass)
+    if not data:
         connection.send_error(msg["id"], "not_ready", "HACA not initialized")
         return
-    entry_id = next(iter(domain_data), None)
-    data = domain_data.get(entry_id, {}) if entry_id else {}
     history_manager = data.get("history_manager")
     if not history_manager:
         connection.send_error(msg["id"], "no_history", "History manager unavailable")
@@ -921,75 +1001,105 @@ async def handle_delete_history(
         connection.send_error(msg["id"], "delete_error", str(exc))
 
 
+# Server-emitted text (persistent notifications, Repairs, scan messages) follows
+# the panel user's profile language through the ``notification_language_auto``
+# entry option. Persisting it wrote to `.storage/core.config_entries` every time
+# the value changed, so two admins in two languages opening the panel in turn
+# produced one disk write each. At most one write per hour is enough: the option
+# only decides the language of background notifications.
+_AUTO_LANG_MIN_INTERVAL = 3600.0
+_AUTO_LANG_LAST_WRITE_KEY = "_auto_language_last_write"
+
+
+def _track_auto_notification_language(hass: HomeAssistant, language: str) -> None:
+    """Persist the panel profile language for server-side notifications.
+
+    Skipped when the entry already carries this language, and rate-limited to
+    one write per hour so that alternating users cannot turn every panel open
+    into a config-entry write. An explicit ``notification_language`` set from
+    the Configuration tab always wins and is never overwritten — see
+    ``translation_utils.resolve_notification_language``.
+    """
+    try:
+        entries = hass.config_entries.async_entries(DOMAIN)
+        if not entries:
+            return
+        entry = entries[0]
+        if (entry.options or {}).get("notification_language_auto") == language:
+            return
+
+        store = hass.data.setdefault(DOMAIN, {})
+        last = store.get(_AUTO_LANG_LAST_WRITE_KEY)
+        now = _monotonic()
+        if last is not None and now - last < _AUTO_LANG_MIN_INTERVAL:
+            _LOGGER.debug(
+                "HACA: auto-tracked language %s not persisted yet (last write %.0fs ago)",
+                language, now - last,
+            )
+            return
+
+        new_options = dict(entry.options or {})
+        new_options["notification_language_auto"] = language
+        hass.config_entries.async_update_entry(entry, options=new_options)
+        store[_AUTO_LANG_LAST_WRITE_KEY] = now
+        _LOGGER.info(
+            "[HACA] Tracked panel profile language for notifications: %s", language
+        )
+    except Exception as exc:  # noqa: BLE001 — never break the panel over this
+        _LOGGER.debug("HACA: could not persist auto-tracked language: %s", exc)
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "haca/get_translations",
         vol.Optional("language"): str,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_get_translations(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Handle get translations request for the panel."""
+    """Handle get translations request for the panel.
+
+    Served entirely from ``_TS_PANEL_CACHE``, which ``_async_preload_ts_cache``
+    fills with all 13 files at setup. This used to re-read and re-parse a
+    ~130 KB JSON from disk on every panel open, next to a copy of the same
+    file already sitting in memory.
+    """
     try:
-        # Language comes from the frontend (= user profile language, not system language)
-        language = msg.get("language") or hass.config.language or "en"
-        # Store so panel-targeted WebSocket responses can stay in this user's
-        # language for the duration of the connection.
-        hass.data.setdefault(DOMAIN, {})["user_language"] = language
+        # Language comes from the frontend (= user profile language, not system
+        # language). Only the codes HACA actually ships are accepted — see
+        # _safe_language().
+        language = _safe_language(msg.get("language"), hass.config.language)
+        store = hass.data.setdefault(DOMAIN, {})
+        # Remembered per user: a single shared slot meant that the last admin
+        # to open the panel decided the language of everyone else's websocket
+        # answers. The shared slot is kept as a fallback for callers that have
+        # no connection in hand.
+        user_id = getattr(getattr(connection, "user", None), "id", None)
+        if user_id:
+            store.setdefault("user_languages", {})[user_id] = language
+        store["user_language"] = language
         _LOGGER.debug("HACA: user language = %s", language)
 
-        # Persist the panel user's profile language to the entry options under
-        # ``notification_language_auto``. This makes server-emitted text
-        # (persistent notifications, HA Repairs, scan messages) follow the
-        # frontend profile language WITHOUT relying on the volatile per-panel
-        # slot. The auto-tracked value is used by ``resolve_notification_language``
-        # only when no explicit ``notification_language`` override is set, so a
-        # user who pinned a notification language via the Configuration tab
-        # is never overwritten.
-        # Updated only when the value changes to avoid spamming entry writes.
-        try:
-            entries = hass.config_entries.async_entries(DOMAIN)
-            if entries:
-                entry = entries[0]
-                current_auto = (entry.options or {}).get("notification_language_auto")
-                if current_auto != language:
-                    new_options = dict(entry.options or {})
-                    new_options["notification_language_auto"] = language
-                    hass.config_entries.async_update_entry(entry, options=new_options)
-                    _LOGGER.info(
-                        "[HACA] Tracked panel profile language for notifications: %s",
-                        language,
-                    )
-        except Exception as exc:
-            _LOGGER.debug("HACA: could not persist auto-tracked language: %s", exc)
-        
-        # Build path to translations file
-        integration_path = Path(__file__).parent
-        translations_file = integration_path / "translations" / f"{language}.json"
-        
-        # Fallback to English if the language file doesn't exist
-        if not translations_file.exists():
-            translations_file = integration_path / "translations" / "en.json"
-            _LOGGER.debug("Translation file for %s not found, falling back to English", language)
-        
-        # Load translations (in executor to avoid blocking the event loop)
-        translations = {}
-        if translations_file.exists():
-            try:
-                def _read_translations():
-                    with open(translations_file, 'r', encoding='utf-8') as f:
-                        return json.load(f)
-                translations = await hass.async_add_executor_job(_read_translations)
-            except Exception as e:
-                _LOGGER.error("Error loading translations: %s", e)
-        
-        # Return the panel translations section (the JS navigates from panel.* root)
-        panel_translations = translations.get("panel", {})
-        
+        _track_auto_notification_language(hass, language)
+
+        # The panel navigates from `panel.*`, so it gets the raw subtree — not
+        # the merged tree the server-side helpers read.
+        from . import _TS_PANEL_CACHE  # noqa: PLC0415
+        panel_translations = (
+            _TS_PANEL_CACHE.get(language)
+            or _TS_PANEL_CACHE.get("en")
+            or {}
+        )
+        if not panel_translations:
+            _LOGGER.warning(
+                "HACA: translation cache is empty — panel will show raw keys"
+            )
+
         connection.send_result(
             msg["id"],
             {
@@ -997,7 +1107,7 @@ async def handle_get_translations(
                 "translations": panel_translations,
             },
         )
-        
+
     except Exception as e:
         _LOGGER.error("Error getting translations: %s", e, exc_info=True)
         connection.send_error(msg["id"], "error", str(e))
@@ -1009,6 +1119,7 @@ async def handle_get_translations(
         vol.Required("issue"): dict,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_explain_issue(
     hass: HomeAssistant,
@@ -1024,6 +1135,59 @@ async def handle_explain_issue(
     except Exception as e:
         _LOGGER.error("Error in haca/explain_issue: %s", e, exc_info=True)
         connection.send_error(msg["id"], "error", str(e))
+
+
+def _find_entry_sync(config_dir: str, entity_id: str, alias: str) -> EditScan:
+    """Locate an automation or script across the config HA actually loads.
+
+    A split config (`automation: !include_dir_merge_list automations/`) keeps its
+    entries in several files; the flat `<config>/automations.yaml` this used to
+    read may not even exist. Every candidate file is opened through
+    `yaml_writer`, so the caller can edit the entry without flattening the
+    comments and formatting around it, and a file that must not be rewritten is
+    reported rather than touched.
+
+    Matching runs in priority passes over *all* files, so an exact `id` always
+    wins over an alias that happens to collide in another file.
+    """
+    is_script = entity_id.startswith("script.")
+    key, default_filename = ("script", "scripts.yaml") if is_script else ("automation", "automations.yaml")
+    slug = entity_id.split(".", 1)[-1]
+    alias = (alias or "").strip()
+    alias_lower = alias.lower()
+
+    def _slugified(entry) -> str:
+        return str(entry.get("alias", "")).strip().lower().replace(" ", "_")
+
+    if is_script:
+        passes = [
+            lambda k, e: k == slug,
+            lambda k, e: bool(alias) and str(e.get("alias", "")).strip() == alias,
+            lambda k, e: bool(alias) and str(e.get("alias", "")).strip().lower() == alias_lower,
+        ]
+    else:
+        passes = [
+            lambda k, e: bool(str(e.get("id", "")).strip()) and str(e.get("id", "")).strip() == slug,
+            lambda k, e: bool(alias) and str(e.get("alias", "")).strip() == alias,
+            lambda k, e: bool(alias) and str(e.get("alias", "")).strip().lower() == alias_lower,
+            lambda k, e: _slugified(e) == slug,
+        ]
+
+    domain = open_domain_for_edit(
+        config_dir, key, default_filename, dict if is_script else list
+    )
+    return scan_in_passes(
+        domain, named_entries if is_script else list_entries, passes
+    )
+
+
+def _entry_not_found_message(entity_id: str, alias: str, match: EditScan) -> str:
+    """Miss message that says what was searched — same wording as the MCP tools."""
+    return (
+        f"'{entity_id}' (alias={alias!r}) was not found in any YAML file for its "
+        f"domain ({len(match.files)} scanned). Only YAML entries can be edited "
+        f"this way." + skipped_note(match.skipped)
+    )
 
 
 @websocket_api.websocket_command(
@@ -1044,8 +1208,6 @@ async def handle_ai_suggest_fix(
     Retourne {field, suggestion, entity_id} — pas de modification effectuée.
     L'utilisateur peut éditer la suggestion dans la modale avant d'appliquer.
     """
-    from pathlib import Path as _Path
-    import yaml as _yaml
     from .conversation import _async_call_ai
 
     issue      = msg.get("issue", {})
@@ -1060,31 +1222,30 @@ async def handle_ai_suggest_fix(
     }
     field = FIELD_MAP.get(issue_type)
     if not field:
-        connection.send_error(msg["id"], "unsupported_type",
-                              f"Issue type '{issue_type}' n'est pas une correction simple")
+        connection.send_error(
+            msg["id"], "unsupported_type",
+            _ts(hass, "websocket", "unsupported_type", connection=connection, issue_type=issue_type),
+        )
         return
 
     # ── Lire le YAML de l'automation/script ─────────────────────────────
+    # Passe par le résolveur partagé : sur une config éclatée, l'entrée ne vit
+    # pas dans <config>/automations.yaml, et la suggestion sortait sans contexte.
     yaml_snippet = ""
     try:
-        is_script = entity_id.startswith("script.")
-        target = _Path(hass.config.config_dir) / ("scripts.yaml" if is_script else "automations.yaml")
-        slug   = entity_id.split(".", 1)[-1]
+        def _read_snippet() -> str:
+            match = _find_entry_sync(hass.config.config_dir, entity_id, alias)
+            if match.entry is None:
+                _LOGGER.debug(
+                    "[HACA suggest] %s not found in %d file(s)%s",
+                    entity_id, len(match.files), skipped_note(match.skipped),
+                )
+                return ""
+            buffer = io.StringIO()
+            match.yaml.dump(match.entry, buffer)
+            return buffer.getvalue()
 
-        def _read_yaml():
-            data = _yaml.safe_load(target.read_text(encoding="utf-8")) or []
-            if not isinstance(data, list):
-                data = [data]
-            for item in data:
-                if not isinstance(item, dict):
-                    continue
-                if (item.get("alias") == alias
-                        or str(item.get("id", "")) == slug
-                        or item.get("alias", "").lower().replace(" ", "_") == slug):
-                    return _yaml.dump(item, allow_unicode=True, default_flow_style=False)
-            return ""
-
-        yaml_snippet = await hass.async_add_executor_job(_read_yaml)
+        yaml_snippet = await hass.async_add_executor_job(_read_snippet)
     except Exception as exc:
         _LOGGER.debug("[HACA suggest] Could not read YAML for %s: %s", entity_id, exc)
 
@@ -1121,7 +1282,10 @@ async def handle_ai_suggest_fix(
         suggestion = await _async_call_ai(hass, prompt, "HACA Simple Fix")
         suggestion = suggestion.strip().strip('"').strip("'")
         if not suggestion:
-            connection.send_error(msg["id"], "no_suggestion", "L'IA n'a pas retourné de suggestion")
+            connection.send_error(
+                msg["id"], "no_suggestion",
+                _ts(hass, "websocket", "no_suggestion", connection=connection),
+            )
             return
         connection.send_result(msg["id"], {
             "field":     field,
@@ -1150,7 +1314,10 @@ async def handle_apply_field_fix(
 ) -> None:
     """Applique une correction simple (description, alias) directement dans le YAML.
 
-    Pas de sauvegarde — l'opération est non-destructive (on ajoute/modifie un champ texte).
+    L'écriture est en round-trip ruamel : commentaires, ordre des clés, styles de
+    guillemets et ancres du fichier survivent à l'édition. Une sauvegarde est
+    prise avant toute écriture, dans le même dossier que celles du module de
+    refactoring — donc restaurable depuis le panneau.
     Recharge les automations/scripts après modification.
     """
     # Rate-limit: prevent spamming YAML writes
@@ -1159,87 +1326,48 @@ async def handle_apply_field_fix(
         connection.send_error(msg["id"], "rate_limited", "Too many requests — please wait a moment")
         return
 
-    from pathlib import Path as _Path
-    import yaml as _yaml
-
     entity_id = msg["entity_id"]
     field     = msg["field"]
     value     = msg["value"].strip()
+    alias     = msg.get("alias", "").strip()
 
     if field not in ("description", "alias"):
-        connection.send_error(msg["id"], "unsupported_field", f"Champ '{field}' non supporté")
+        connection.send_error(
+            msg["id"], "unsupported_field",
+            _ts(hass, "websocket", "unsupported_field", connection=connection, field=field),
+        )
         return
 
-    is_script  = entity_id.startswith("script.")
-    target     = _Path(hass.config.config_dir) / ("scripts.yaml" if is_script else "automations.yaml")
-    slug       = entity_id.split(".", 1)[-1]
-    domain     = "script" if is_script else "automation"
-
-    def _apply():
-        raw  = target.read_text(encoding="utf-8")
-        data = _yaml.safe_load(raw) or []
-        if not isinstance(data, list):
-            data = [data]
-
-        # Matching par priorité décroissante (même logique que les outils MCP) :
-        # 1. id HA numérique exact
-        # 2. entity_id slug exact  (ex: "automation.lumiere_salon" → slug "lumiere_salon")
-        # 3. alias exact (case-sensitive, puis case-insensitive)
-        #
-        # Le fallback msg.get("alias", item_alias) était supprimé car il matchait
-        # systématiquement le premier élément quand l'alias n'était pas fourni.
-        alias_provided = msg.get("alias", "").strip()
-
-        found_item = None
-        # Pass 1 — id numérique exact
-        for item in data:
-            if not isinstance(item, dict):
-                continue
-            if str(item.get("id", "")).strip() == slug:
-                found_item = item
-                break
-
-        # Pass 2 — alias exact (case-sensitive puis insensitive)
-        if found_item is None and alias_provided:
-            for sensitive in (True, False):
-                for item in data:
-                    if not isinstance(item, dict):
-                        continue
-                    a = item.get("alias", "")
-                    if (a if sensitive else a.lower()) == \
-                       (alias_provided if sensitive else alias_provided.lower()):
-                        found_item = item
-                        break
-                if found_item is not None:
-                    break
-
-        if found_item is None:
-            raise ValueError(
-                f"Automation/script '{entity_id}' (alias={alias_provided!r}) "
-                f"introuvable dans {target.name}. "
-                f"Check that entity_id and alias are correct."
-            )
-
-        found_item[field] = value
-        matched = True  # noqa: F841 — kept for clarity
-
-        # Écriture atomique — évite la corruption si HA crashe pendant l'écriture
-        import os as _os
-        _tmp = str(target) + ".tmp"
-        try:
-            with open(_tmp, "w", encoding="utf-8") as _fh:
-                _fh.write(_yaml.dump(data, allow_unicode=True, default_flow_style=False, sort_keys=False))
-            _os.replace(_tmp, str(target))
-        except Exception:
-            try: _os.unlink(_tmp)
-            except OSError: pass
-            raise
+    domain = "script" if entity_id.startswith("script.") else "automation"
 
     try:
-        await hass.async_add_executor_job(_apply)
+        match = await hass.async_add_executor_job(
+            _find_entry_sync, hass.config.config_dir, entity_id, alias
+        )
+        if match.entry is None:
+            connection.send_error(
+                msg["id"], "not_found", _entry_not_found_message(entity_id, alias, match)
+            )
+            return
+
+        # `write_back` snapshots the file into .haca_backups before it writes —
+        # this rewrites a file the user maintains by hand — under the same
+        # naming the panel's restore list reads.
+        def _write() -> str:
+            match.entry[field] = value
+            return write_back(match.target, hass.config.config_dir)
+
+        backup_path = await hass.async_add_executor_job(_write)
+
         # Recharger pour que HA prenne en compte
         await hass.services.async_call(domain, "reload", {}, blocking=True)
-        connection.send_result(msg["id"], {"success": True, "field": field, "value": value})
+        connection.send_result(msg["id"], {
+            "success": True,
+            "field": field,
+            "value": value,
+            "file": Path(match.path).name,
+            "backup": Path(backup_path).name,
+        })
     except Exception as exc:
         _LOGGER.error("[HACA apply_field_fix] %s: %s", entity_id, exc)
         connection.send_error(msg["id"], "apply_error", str(exc))
@@ -1285,7 +1413,11 @@ async def handle_chat(
     if not agents:
         connection.send_result(
             msg["id"],
-            {"reply": _ts(hass, "misc", "no_ai_model"), "conversation_id": conv_id, "agent_id": None},
+            {
+                "reply": _ts(hass, "misc", "no_ai_model", connection=connection),
+                "conversation_id": conv_id,
+                "agent_id": None,
+            },
         )
         return
 
@@ -1325,11 +1457,11 @@ async def handle_chat(
             reply  = _extract_reply(result)
 
             if not reply:
-                _LOGGER.warning("[HACA Chat] %s: empty reply → trying next", agent_id)
+                _LOGGER.debug("[HACA Chat] %s: empty reply → trying next", agent_id)
                 continue
 
             if _is_llm_error_reply(reply):
-                _LOGGER.warning("[HACA Chat] %s: error reply (%.80s) → trying next", agent_id, reply)
+                _LOGGER.debug("[HACA Chat] %s: error reply (%.80s) → trying next", agent_id, reply)
                 last_error = reply
                 continue
 
@@ -1349,13 +1481,17 @@ async def handle_chat(
 
         except Exception as exc:
             last_error = str(exc)
-            _LOGGER.warning("[HACA Chat] %s failed: %s → trying next", agent_id, exc)
+            _LOGGER.debug("[HACA Chat] %s failed: %s → trying next", agent_id, exc)
 
     # Tous les agents ont échoué
     _LOGGER.error("[HACA Chat] All agents failed. Last error: %s", last_error)
     connection.send_result(
         msg["id"],
-        {"reply": last_error or _ts(hass, "misc", "ai_error"), "conversation_id": conv_id, "agent_id": None},
+        {
+            "reply": last_error or _ts(hass, "misc", "ai_error", connection=connection),
+            "conversation_id": conv_id,
+            "agent_id": None,
+        },
     )
 
 
@@ -1364,6 +1500,7 @@ async def handle_chat(
         vol.Required("type"): "haca/get_options",
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_get_options(
     hass: HomeAssistant,
@@ -1423,10 +1560,23 @@ async def handle_save_options(
         "notify_low_severity",     # false (default) — persistent notification for LOW issues
         "battery_last_replaced",   # dict {entity_id: ISO datetime} — battery replacement tracking
         "noisy_scan_exclude_patterns",  # list[str] — glob patterns to skip in noisy entity scan
+        "llm_write_enabled",   # false (default) — let conversation agents use HACA write tools
+        # The three surfaces that reach outside the panel. Off on a new install;
+        # an entry created before 1.8.0 was migrated to on. See const.py.
+        OPT_MCP_SERVER_ENABLED,
+        OPT_PROACTIVE_AGENT_ENABLED,
+        OPT_LLM_API_ENABLED,
     }
     for key, value in incoming.items():
         if key in ALLOWED_KEYS and value is not None:  # ignorer les None (token non modifié)
             new_options[key] = value
+
+    # These three are only read while the entry is being set up, so a plain
+    # option write would leave the toggle lying until the next HA restart.
+    exposure_changed = any(
+        key in incoming and bool(entry.options.get(key)) != bool(incoming[key])
+        for key in (OPT_MCP_SERVER_ENABLED, OPT_PROACTIVE_AGENT_ENABLED, OPT_LLM_API_ENABLED)
+    )
 
     hass.config_entries.async_update_entry(entry, options=new_options)
 
@@ -1474,7 +1624,16 @@ async def handle_save_options(
                 _LOGGER.info("[HACA] scan_interval updated: %s", "manual" if val == 0 else f"{val} min")
 
     _LOGGER.info("[HACA] Options saved via panel: %s", list(incoming.keys()))
-    connection.send_result(msg["id"], {"success": True, "options": new_options})
+    connection.send_result(
+        msg["id"],
+        {"success": True, "options": new_options, "reloading": exposure_changed},
+    )
+
+    # Answer first, then reload: the reload tears down and re-runs setup, and
+    # the panel resubscribes on reconnect.
+    if exposure_changed:
+        _LOGGER.info("[HACA] Exposed-feature toggle changed — reloading the entry")
+        hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
 
 
 @websocket_api.websocket_command(
@@ -1558,20 +1717,26 @@ async def handle_get_battery_library_info(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Return absolute path of HACA battery library seed file."""
+    """Return the paths of the HACA battery library — bundled seed and user file."""
     seed_path = ""
+    user_path = ""
     size = 0
+    user_count = 0
     try:
         lib = hass.data.get("haca_battery_library")
         if lib is not None:
             seed_path = lib.seed_path
+            user_path = lib.user_path
             size = lib.size
+            user_count = lib.user_count
     except Exception as exc:
         _LOGGER.debug("[HACA] battery_library_info: %s", exc)
 
     connection.send_result(msg["id"], {
         "seed_path": seed_path,
+        "user_path": user_path,
         "size": size,
+        "user_count": user_count,
     })
 
 
@@ -1623,6 +1788,7 @@ async def handle_set_log_level(
 # ─── v1.4.0 WebSocket Handlers ────────────────────────────────────────────
 
 @websocket_api.websocket_command({"type": "haca/mcp_status"})
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_mcp_status(
     hass: HomeAssistant,
@@ -1632,6 +1798,14 @@ async def handle_mcp_status(
     """Retourne le statut et l'URL du serveur MCP HACA."""
     try:
         import json as _json
+        # `active` used to be hardcoded True. Since 1.8.0 the server only starts
+        # when the option says so, so the panel has to be told the truth — the
+        # endpoint below answers 404 while this is False.
+        entry, _ = _get_entry_data(hass)
+        from .const import DEFAULT_MCP_SERVER_ENABLED as _mcp_default
+        active = bool(
+            entry.options.get(OPT_MCP_SERVER_ENABLED, _mcp_default)
+        ) if entry else _mcp_default
         base_url = hass.config.external_url or hass.config.internal_url or "http://homeassistant.local:8123"
         mcp_url = f"{base_url.rstrip('/')}/api/haca_mcp"
 
@@ -1647,17 +1821,21 @@ async def handle_mcp_status(
                 }
             }
         }
+        # Both lists come from the server itself. `tools` is what tools/list
+        # advertises; the ha_* aliases are callable but never advertised, so the
+        # panel is handed both and counts nothing of its own. This field used to
+        # be seven hardcoded names, and the panel a hardcoded list of 67 — two
+        # tools short and drifting, with no way to notice.
+        from .mcp_server import MCP_TOOLS, TOOL_HANDLERS  # noqa: PLC0415
+
         connection.send_result(msg["id"], {
-            "active": True,
+            "active": active,
             "url": "/api/haca_mcp",
             "full_url": mcp_url,
             "info_url": f"{mcp_url}/info",
             "auth": "Bearer <HA Long-Lived Access Token>",
-            "tools": [
-                "haca_get_score", "haca_get_issues", "haca_get_automation",
-                "haca_fix_suggestion", "haca_apply_fix",
-                "haca_get_batteries", "haca_explain_issue",
-            ],
+            "tools": [tool["name"] for tool in MCP_TOOLS],
+            "callable_tools": sorted(TOOL_HANDLERS),
             "claude_code_snippet": _json.dumps(claude_code_config, indent=2, ensure_ascii=False),
         })
     except Exception as exc:
@@ -1665,6 +1843,7 @@ async def handle_mcp_status(
 
 
 @websocket_api.websocket_command({"type": "haca/agent_status"})
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_agent_status(
     hass: HomeAssistant,
@@ -1902,6 +2081,7 @@ async def handle_get_report_url(
 # ── Area complexity ────────────────────────────────────────────────────────────
 
 @websocket_api.websocket_command({vol.Required("type"): "haca/get_area_complexity"})
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_get_area_complexity(
     hass: HomeAssistant,

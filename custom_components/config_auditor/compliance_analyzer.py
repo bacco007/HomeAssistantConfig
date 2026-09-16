@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -27,7 +26,7 @@ from homeassistant.helpers import area_registry as ar, label_registry as lr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import device_registry as dr
 
-from .const import DOMAIN
+from .registry_utils import iter_devices
 from .yaml_sources import (
     find_unloaded_in_sources,
     find_unloaded_yaml_files,
@@ -37,13 +36,6 @@ from .yaml_sources import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-# Pattern pour friendly_name structuré : "Salon - Lampe principale" ou "salon.lampe.principale"
-_STRUCTURED_NAME_PATTERNS = [
-    re.compile(r"^[A-ZÀ-Ÿa-zà-ÿ0-9]+ [-–] .+$"),      # "Salon - Lampe"
-    re.compile(r"^[a-z][a-z0-9_]+\.[a-z][a-z0-9_]+$"), # "salon.lampe"
-    re.compile(r"^\w+ \w+ \w+"),                          # "Salon Lampe Principale"
-]
 
 # Domaines physiques attendus à avoir une area assignée
 _PHYSICAL_DOMAINS = {
@@ -271,7 +263,7 @@ class ComplianceAnalyzer:
                     used_label_ids.add(label_id)
 
             # 2. Device labels
-            for device in device_reg.devices.values():
+            for device in iter_devices(device_reg):
                 for label_id in (getattr(device, "labels", None) or set()):
                     used_label_ids.add(label_id)
 
@@ -597,7 +589,6 @@ class ComplianceAnalyzer:
         """Détecte les helpers utilisateur sans icône ou sans area."""
         try:
             entity_reg = er.async_get(self._hass)
-            area_reg   = ar.async_get(self._hass)
         except Exception:
             return
 

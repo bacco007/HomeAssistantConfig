@@ -1,13 +1,16 @@
-"""Shared pytest fixtures for H.A.C.A tests.
+"""Shared fixtures and helpers for the H.A.C.A tests.
 
 Run with:
-    pip install pytest pytest-asyncio
-    pytest tests/ -v
+    pip install -r requirements_test.txt
+    pytest custom_components/config_auditor/tests -q
 
-No real HA installation required — all HA dependencies are stubbed here.
+Home Assistant itself is required: MockHass below pre-populates hass.data with
+the real entity/device registry singleton keys, so the analyzers reach our mocks
+instead of building empty registries. Everything else about HA is stubbed here.
 """
 from __future__ import annotations
 
+import re
 import sys
 import json
 from datetime import datetime, timezone
@@ -18,6 +21,64 @@ import pytest
 # ── Make custom_components importable ────────────────────────────────────────
 _ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(_ROOT))
+
+_WWW = Path(__file__).parent.parent / "www"
+_BUNDLE_NAME_RE = re.compile(r"haca-panel\.[0-9a-f]{8}\.js")
+
+
+def panel_bundle_path() -> Path:
+    """The one bundle www/build.sh emits, named after the hash of its contents.
+
+    Resolved the way custom_panel.py resolves it: through haca-panel.hash, then
+    by scanning for a hashed bundle if that file is missing or stale. When there
+    is none, the name that should have been there is returned so the caller's
+    assertion fails with something readable rather than on a bare FileNotFound.
+    """
+    try:
+        cache_bust = (_WWW / "haca-panel.hash").read_text(encoding="utf-8").strip()
+    except OSError:
+        cache_bust = ""
+    if cache_bust and (_WWW / f"haca-panel.{cache_bust}.js").is_file():
+        return _WWW / f"haca-panel.{cache_bust}.js"
+    found = sorted(p for p in _WWW.glob("haca-panel.*.js") if _BUNDLE_NAME_RE.fullmatch(p.name))
+    return found[0] if found else _WWW / f"haca-panel.{cache_bust or '<no hash file>'}.js"
+
+
+_MCP_PKG = Path(__file__).parent.parent / "mcp_server"
+
+# The reading order of the package: plumbing, then data, then the tool modules,
+# then the assembly and the HTTP surface. Several tests slice the source between
+# two landmarks, so this order is part of what they assert.
+_MCP_MODULES = (
+    "common", "schemas",
+    "tools_system", "tools_audit", "tools_history", "tools_registry",
+    "tools_automation", "tools_script_scene", "tools_blueprint", "tools_lovelace",
+    "catalog", "views", "__init__",
+)
+
+
+def mcp_package_files() -> list[Path]:
+    """Every module of the mcp_server package, in reading order.
+
+    Used by the tests that must parse or compile each file on its own — a
+    concatenation is not valid Python, every module opens with __future__.
+    """
+    files = [_MCP_PKG / f"{name}.py" for name in _MCP_MODULES]
+    missing = [p.name for p in files if not p.is_file()]
+    extra = sorted(p.name for p in _MCP_PKG.glob("*.py") if p not in files)
+    assert not missing, f"mcp_server package is missing {missing}"
+    assert not extra, f"mcp_server gained {extra} — add it to conftest._MCP_MODULES"
+    return files
+
+
+def mcp_package_source() -> str:
+    """The whole MCP server as one string, for the source-level guards.
+
+    mcp_server was a single 6 000-line file until the 1.8.0 split; the checks
+    that used to grep it now grep the package, so a handler cannot escape them
+    by moving to another module.
+    """
+    return "\n".join(p.read_text(encoding="utf-8") for p in mcp_package_files())
 
 
 # ═══════════════════════════════════════════════════════════════════════════

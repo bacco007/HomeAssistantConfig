@@ -15,6 +15,10 @@ success. This module resolves it once, so the audit engine and the MCP tools
 always agree on which files hold a domain's entries.
 
 Imported by ``automation_analyzer``, ``automation_optimizer`` and ``mcp_server``.
+
+Read side only. Everything that *rewrites* a config file goes through
+:mod:`yaml_writer`, which round-trips it so the user's comments survive; the
+round-trip helpers that used to live here moved there in 1.8.0.
 """
 from __future__ import annotations
 
@@ -369,14 +373,14 @@ class DomainLoad(NamedTuple):
 
 
 def read_plain_yaml(path: str):
-    """Parse one config file with plain PyYAML, for the read-modify-write paths.
+    """Parse one config file with plain PyYAML, tags unresolved.
 
-    Deliberately NOT HA's loader: these paths dump the parsed data back to
-    disk, and HA's loader expands ``!secret`` / ``!include``, which would
-    inline a secret in clear text or flatten an include into the file. A file
-    carrying HA tags fails to parse here and is skipped — the caller reports
-    "not found" instead of rewriting it wrongly. Use :func:`load_yaml_any` for
-    read-only inspection.
+    Deliberately NOT HA's loader, which expands ``!secret`` / ``!include``: a
+    caller that echoed the result back to the user would print a secret in
+    clear text. A file carrying HA tags fails to parse here and is skipped —
+    the caller reports "not found" rather than answering with a half-resolved
+    file. Use :func:`load_yaml_any` for the audit's read-only inspection, and
+    :mod:`yaml_writer` for anything that writes.
     """
     import yaml
 
@@ -455,15 +459,21 @@ def load_list_domain(config_dir: str, key: str, default_filename: str) -> Domain
     return DomainLoad(loaded, files, skipped)
 
 
-def write_yaml_documents(path: str, documents, sort_keys: bool = False) -> None:
-    """Dump a parsed domain file back to disk, preserving key order by default."""
-    import yaml
+def skipped_note(skipped: list[str]) -> str:
+    """One sentence naming the files a scan had to pass over, or '' when none.
 
-    with open(path, "w", encoding="utf-8") as fh:
-        yaml.dump(
-            documents, fh, allow_unicode=True,
-            default_flow_style=False, sort_keys=sort_keys,
-        )
+    Shared by the MCP write tools and the panel's field-fix handler so a miss
+    always reads the same way, wherever it was reported from.
+    """
+    if not skipped:
+        return ""
+    names = ", ".join(os.path.basename(p) for p in skipped)
+    return (
+        f" {len(skipped)} file(s) could not be parsed for editing and were not "
+        f"searched: {names}. Usually a Home Assistant tag (!secret, !include) "
+        f"that cannot be safely rewritten, sometimes a syntax error — an entry "
+        f"defined in one of those is edited by hand."
+    )
 
 
 def is_split_config(config_dir: str, key: str, default_filename: str) -> bool:

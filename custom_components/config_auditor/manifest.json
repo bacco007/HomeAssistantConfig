@@ -12,11 +12,16 @@
     "fpdf2>=2.7.4",
     "ruamel.yaml>=0.17.21"
   ],
-  "version": "1.7.7",
+  "version": "1.8.0",
   "iot_class": "local_polling",
-  "icon": "mdi:shield-check",
   "dependencies": [
     "frontend",
     "http"
+  ],
+  "after_dependencies": [
+    "assist_pipeline",
+    "backup",
+    "logbook",
+    "recorder"
   ]
 }

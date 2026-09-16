@@ -4,49 +4,29 @@ from __future__ import annotations
 import asyncio
 
 import logging
-import os
+from contextlib import contextmanager, suppress
 import shutil
-import json
 from datetime import timedelta
 from pathlib import Path
 from time import monotonic
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
-from homeassistant.helpers import device_registry as dr, config_validation as cv
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as _dt_util
 from .const import (
     MODULE_9_DASHBOARD_ANALYZER,
     MODULE_10_EVENT_MONITORING,
-    DEFAULT_EVENT_DEBOUNCE_SECONDS,
     MODULE_11_RECORDER_ANALYZER,
     MODULE_12_AUDIT_HISTORY,
     DOMAIN,
     NAME,
     VERSION,
     DEFAULT_SCAN_INTERVAL,
-    SERVICE_SCAN_ALL,
-    SERVICE_SCAN_AUTOMATIONS,
-    SERVICE_SCAN_ENTITIES,
-    SERVICE_GENERATE_REPORT,
-    SERVICE_LIST_REPORTS,
-    SERVICE_GET_REPORT_CONTENT,
-    SERVICE_FIX_DEVICE_ID,
-    SERVICE_PREVIEW_DEVICE_ID,
-    SERVICE_FIX_MODE,
-    SERVICE_PREVIEW_MODE,
-    SERVICE_FIX_TEMPLATE,
-    SERVICE_PREVIEW_TEMPLATE,
-    SERVICE_LIST_BACKUPS,
-    SERVICE_RESTORE_BACKUP,
-    SERVICE_PURGE_GHOSTS,
-    SERVICE_FUZZY_SUGGESTIONS,
     MODULE_4_COMPLIANCE_REPORT,
     MODULE_5_REFACTORING_ASSISTANT,
     BACKUP_DIR,
@@ -56,6 +36,7 @@ from .const import (
     STORAGE_KEY_HISTORY,
     STORAGE_KEY_BATTERY_HISTORY,
     STORAGE_VERSION,
+    DEFAULT_EXCLUDED_ISSUE_TYPES,
 )
 from .automation_analyzer import AutomationAnalyzer
 from .entity_analyzer import EntityAnalyzer
@@ -68,7 +49,7 @@ from .recorder_analyzer import RecorderAnalyzer
 from .history_manager import HistoryManager
 from .custom_panel import async_register_panel, async_unregister_panel, async_register_cards
 from .websocket import async_register_websocket_handlers
-from .conversation import async_setup_conversation, explain_issue_ai, analyze_complexity_ai
+from .conversation import async_setup_conversation
 from .health_score import calculate_health_score
 from .event_monitor import async_setup_event_monitor
 from .repairs import async_update_repairs
@@ -86,6 +67,12 @@ from .const import (
     MODULE_15_MCP_SERVER,
     MODULE_16_PROACTIVE_AGENT,
     MODULE_17_COMPLIANCE_ANALYZER,
+    OPT_MCP_SERVER_ENABLED,
+    OPT_PROACTIVE_AGENT_ENABLED,
+    OPT_LLM_API_ENABLED,
+    DEFAULT_MCP_SERVER_ENABLED,
+    DEFAULT_PROACTIVE_AGENT_ENABLED,
+    DEFAULT_LLM_API_ENABLED,
 )
 
 if MODULE_15_MCP_SERVER:
@@ -131,6 +118,12 @@ from pathlib import Path as _Path
 # Préchargé au démarrage via _async_preload_ts_cache() pour éviter tout I/O
 # bloquant dans l'event loop (violation asyncio détectée par HA Python 3.14).
 _TS_CACHE: dict[str, dict] = {}   # {lang: {section: {key: value}}}
+
+# The same files, kept in their raw "panel" shape. The panel navigates from
+# ``panel.*`` and would not find a key in the merged tree above, so the two
+# forms are cached side by side rather than re-read from disk on every
+# ``haca/get_translations`` — a ~130 KB JSON parse per panel open.
+_TS_PANEL_CACHE: dict[str, dict] = {}   # {lang: raw "panel" subtree}
 
 
 def _ts(hass, section: str, key: str, **kwargs) -> str:
@@ -180,7 +173,7 @@ async def _async_preload_ts_cache(hass: "HomeAssistant") -> None:
                 merged.setdefault(key, {}).update(val)
             else:
                 merged[key] = val
-        return path.stem, merged
+        return path.stem, merged, panel
 
     def _list_translations() -> list[_Path]:
         """Blocking glob — must run in executor."""
@@ -192,8 +185,9 @@ async def _async_preload_ts_cache(hass: "HomeAssistant") -> None:
     results = await asyncio.gather(*tasks, return_exceptions=True)
     for res in results:
         if isinstance(res, tuple):
-            lang_code, panel = res
-            _TS_CACHE[lang_code] = panel
+            lang_code, merged, raw_panel = res
+            _TS_CACHE[lang_code] = merged
+            _TS_PANEL_CACHE[lang_code] = raw_panel
     _LOGGER.debug("[HACA] Translation cache loaded: %s languages", len(_TS_CACHE))
 
 
@@ -279,6 +273,195 @@ async def _wait_for_entities_to_settle(
         await asyncio.sleep(SETTLE_POLL_SECONDS)
 
 
+
+# ─── Scan timings ─────────────────────────────────────────────────────────
+# Audit 5-3 asks whether the scan blocks Home Assistant long enough to be
+# worth moving off the event loop. Nothing in the package measured it, so the
+# plan's "10 to 30 seconds" was an estimate. ScanTimer records how long each
+# stage of a scan takes and logs one line per scan, so that decision can be
+# made from the user's own installation instead of from a guess.
+
+
+class ScanTimer:
+    """Wall-clock timings for one scan, and the log line they produce.
+
+    ``stage()`` is for the sequential parts: their durations add up to the
+    total, and whatever is left over is reported as ``other`` — the untimed
+    glue between stages, which is pure Python on the event loop and therefore
+    exactly what 5-3 is about.
+
+    ``overlapping()`` is for the six analyzers inside the ``asyncio.gather``
+    phase. Each one's clock keeps running while its siblings hold the loop, so
+    those numbers must never be summed; the phase as a whole is timed with
+    ``stage()``, and the breakdown goes to DEBUG with the caveat attached.
+
+    Neither of those answers the question 5-3 actually asks. A stage takes
+    wall-clock time both while it holds the loop and while it waits its turn
+    on a busy one, and only the first is a freeze. ``start_loop_probe()``
+    separates them: a task that asks to be woken every 50 ms and records how
+    late it actually was. A wake-up three seconds late means the loop ran
+    nothing for three seconds — that is the freeze, measured directly.
+    """
+
+    # A stage quicker than this is folded into the total and not named: on a
+    # small installation most of them are, and a line of twelve "0.0s" hides
+    # the one entry that matters.
+    MIN_REPORTED_SECONDS = 0.1
+
+    # The probe asks to be woken this often. Frequent enough to catch a short
+    # freeze, rare enough to cost nothing: it can only run when the loop is
+    # already free, which is precisely what it is there to measure.
+    LOOP_PROBE_INTERVAL = 0.05
+
+    # Below this, a late wake-up is scheduler jitter, not a freeze — and a
+    # 50 ms stall is not something anyone sees in the interface.
+    LOOP_STALL_FLOOR = 0.05
+
+    # The probe is cancelled when the scan ends. This is the belt to that
+    # braces: should the scan raise somewhere the analyzers do not already
+    # guard, the task ends by itself instead of waking forever.
+    MAX_PROBE_SECONDS = 600.0
+
+    def __init__(self, subject: str = "scan", *, quiet_below: float = 0.0) -> None:
+        """Time one run of ``subject``.
+
+        ``quiet_below`` sends the summary to DEBUG when the whole run came in
+        under that many seconds. A scan always reports it (0.0): that line is
+        the measurement 5-3 is decided on. A breakdown *inside* one stage only
+        earns an INFO line when that stage was slow enough to be felt —
+        otherwise it is detail, and detail on every scan is noise.
+        """
+        self._subject = subject
+        self._quiet_below = quiet_below
+        self._started = monotonic()
+        self._stages: dict[str, float] = {}
+        self._overlapping: dict[str, float] = {}
+        self._current: str | None = None
+        self._probe: asyncio.Task | None = None
+        self._probe_ran = False
+        self._stalls = 0
+        self._stalled_for = 0.0
+        self._worst_stall = 0.0
+        self._worst_stall_stage = ""
+
+    @contextmanager
+    def stage(self, label: str):
+        """Time one sequential stage, whether it returns or raises."""
+        start = monotonic()
+        previous, self._current = self._current, label
+        try:
+            yield
+        finally:
+            self._current = previous
+            self._stages[label] = self._stages.get(label, 0.0) + (monotonic() - start)
+
+    @contextmanager
+    def overlapping(self, label: str):
+        """Time one analyzer that shares the loop with its siblings."""
+        start = monotonic()
+        try:
+            yield
+        finally:
+            self._overlapping[label] = (
+                self._overlapping.get(label, 0.0) + (monotonic() - start)
+            )
+
+    async def _probe_the_loop(self) -> None:
+        """Ask to be woken every 50 ms and record how late each wake-up is.
+
+        Lateness is the whole measurement. The loop can only run this task
+        when nothing else holds it, so a wake-up that is late by N seconds is
+        N seconds during which Home Assistant answered nothing: no automation
+        fired, no state updated, no page rendered.
+
+        A stall is blamed on the stage that was running when the probe asked
+        to be woken — that stage is the one that failed to wake it. Reading
+        the stage on waking instead would blame the wrong one: the loop runs
+        the task that yielded before it runs this one, so by then the stage
+        has often already ended. The attribution is still approximate at a
+        stage boundary, and exact anywhere inside a stage that yields — which
+        is what the two long ones do, every 20 to 50 items.
+
+        The individual analyzers inside the gather phase are deliberately not
+        named: six coroutines interleave there, so blaming one would be a
+        guess. A stall there belongs to the phase.
+        """
+        give_up_at = monotonic() + self.MAX_PROBE_SECONDS
+        while monotonic() < give_up_at:
+            due = monotonic() + self.LOOP_PROBE_INTERVAL
+            running = self._current
+            await asyncio.sleep(self.LOOP_PROBE_INTERVAL)
+            late_by = monotonic() - due
+            if late_by < self.LOOP_STALL_FLOOR:
+                continue
+            self._stalls += 1
+            self._stalled_for += late_by
+            if late_by > self._worst_stall:
+                self._worst_stall = late_by
+                self._worst_stall_stage = (
+                    running or self._current or "between stages"
+                )
+
+    def start_loop_probe(self) -> None:
+        """Begin watching the loop. Call once, at the top of the scan."""
+        self._probe_ran = True
+        self._probe = asyncio.get_running_loop().create_task(self._probe_the_loop())
+
+    async def stop_loop_probe(self) -> None:
+        """Stop watching. Safe to call whether or not the probe was started."""
+        if self._probe is None:
+            return
+        self._probe.cancel()
+        with suppress(asyncio.CancelledError):
+            await self._probe
+        self._probe = None
+
+    @classmethod
+    def _ranked(cls, durations: dict[str, float]) -> str:
+        """Slowest first — the culprit should be the first thing read."""
+        return " · ".join(
+            f"{label} {secs:.1f}s"
+            for label, secs in sorted(
+                durations.items(), key=lambda kv: kv[1], reverse=True
+            )
+            if secs >= cls.MIN_REPORTED_SECONDS
+        )
+
+    def log(self) -> None:
+        """Emit the timings: one INFO line, the gather breakdown at DEBUG."""
+        total = monotonic() - self._started
+        reported = dict(self._stages)
+        reported["other"] = max(0.0, total - sum(self._stages.values()))
+        _LOGGER.log(
+            logging.DEBUG if total < self._quiet_below else logging.INFO,
+            "HACA: %s finished in %.1fs — %s",
+            self._subject,
+            total,
+            self._ranked(reported) or "every stage under 0.1s",
+        )
+        if self._probe_ran:
+            if self._stalls:
+                _LOGGER.info(
+                    "HACA: the event loop was blocked %.1fs of that scan, over "
+                    "%d stalls — worst single freeze %.1fs, during %s",
+                    self._stalled_for, self._stalls, self._worst_stall,
+                    self._worst_stall_stage,
+                )
+            else:
+                _LOGGER.info(
+                    "HACA: the event loop was never blocked for more than %dms "
+                    "during that scan — the time above was spent waiting, not "
+                    "holding it",
+                    int(self.LOOP_STALL_FLOOR * 1000),
+                )
+        if self._overlapping:
+            _LOGGER.debug(
+                "HACA: parallel phase, per analyzer (wall clock — these overlap "
+                "and do not add up to the phase) — %s",
+                self._ranked(self._overlapping) or "every analyzer under 0.1s",
+            )
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the H.A.C.A component.
 
@@ -307,6 +490,56 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Bring an older config entry up to the current schema.
+
+    minor_version 1 → 2 (1.8.0): the MCP server, the proactive agent and the LLM
+    API became options and now default to off. An entry still at 1 was created
+    before that, when all three ran unconditionally, so it is given an explicit
+    True — upgrading H.A.C.A must not silently switch off a server somebody is
+    talking to.
+
+    minor_version 2 → 3 (1.8.0): the default issue-type exclusions are merged in
+    here, once. ``async_setup_entry`` used to redo that merge on every start, so
+    any of those 14 types re-enabled from Configuration → Analysis types was put
+    back into the exclusion list at the next Home Assistant restart — the change
+    looked saved, then vanished. The list belongs to the user from now on.
+    """
+    if entry.version > 1:
+        # Written by a newer H.A.C.A than the one running: refuse rather than
+        # guess what its data means.
+        return False
+
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        for key in (OPT_MCP_SERVER_ENABLED, OPT_PROACTIVE_AGENT_ENABLED, OPT_LLM_API_ENABLED):
+            options.setdefault(key, True)
+        hass.config_entries.async_update_entry(
+            entry, options=options, version=1, minor_version=2
+        )
+        _LOGGER.info(
+            "[HACA] Config entry migrated to 1.2 — MCP server, proactive agent and "
+            "LLM API kept enabled (they were always on before 1.8.0; new installs "
+            "start with them off)."
+        )
+
+    if entry.minor_version < 3:
+        options = dict(entry.options)
+        excluded = set(options.get("excluded_issue_types") or ())
+        missing = set(DEFAULT_EXCLUDED_ISSUE_TYPES) - excluded
+        if missing:
+            options["excluded_issue_types"] = sorted(excluded | missing)
+        hass.config_entries.async_update_entry(
+            entry, options=options, version=1, minor_version=3
+        )
+        _LOGGER.info(
+            "[HACA] Config entry migrated to 1.3 — default issue-type exclusions "
+            "seeded once (added %s); the list is no longer rewritten at startup.",
+            sorted(missing) or "nothing",
+        )
+
+    return True
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up H.A.C.A from a config entry."""
@@ -316,26 +549,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Pré-charger le cache de traductions (évite tout I/O bloquant dans l'event loop)
     await _async_preload_ts_cache(hass)
-
-    # ── Migrate default excluded_issue_types for existing installations ──
-    # New installs get these defaults via config_flow, but users who
-    # installed before v1.6.3 don't.  Merge missing defaults once.
-    _DEFAULT_EXCLUDED_TYPES = {
-        "no_description", "no_alias",
-        "helper_no_friendly_name", "helper_orphaned_disabled_only",
-        "helper_unused", "unused_input_boolean",
-        "script_orphan", "script_blueprint_candidate",
-        "scene_not_triggered", "timer_orphaned",
-        "template_sensor_no_metadata", "template_missing_availability",
-        "missing_state_class", "group_nested_deep",
-    }
-    current_excluded = set(entry.options.get("excluded_issue_types", []))
-    missing_defaults = _DEFAULT_EXCLUDED_TYPES - current_excluded
-    if missing_defaults:
-        new_excluded = sorted(current_excluded | _DEFAULT_EXCLUDED_TYPES)
-        new_options = {**entry.options, "excluded_issue_types": new_excluded}
-        hass.config_entries.async_update_entry(entry, options=new_options)
-        _LOGGER.info("Migrated excluded_issue_types: added %s", missing_defaults)
 
     # ── Refresh ``notification_language_auto`` from the owner's frontend
     # profile language. The panel handshake also writes this option, but
@@ -361,7 +574,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.debug("[HACA] could not refresh notification language at startup: %s", exc)
 
     if entry.entry_id in hass.data[DOMAIN]:
-        _LOGGER.warning("H.A.C.A already set up for this entry")
+        _LOGGER.debug("H.A.C.A already set up for this entry")
         return True
     
     # Create analyzers
@@ -401,30 +614,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def async_update_data() -> dict[str, Any]:
         """Update data."""
         _LOGGER.debug("Running scheduled scan")
+        timer = ScanTimer()
+        timer.start_loop_probe()
+
+        # Seven analyzers ask for the haca_ignore set. Opening the window here
+        # means one registry walk per scan instead of one per analyzer; the
+        # slot is reset at every refresh, so a label added between two scans is
+        # picked up by the next one.
+        from .translation_utils import begin_haca_ignore_scan
+        begin_haca_ignore_scan(hass)
 
         # Catégories exclues configurées dans le panel HACA
         excluded: set = set(entry.options.get("excluded_categories", []))
 
+        # analyze_all() fills the analyzer's own issue lists, read back below;
+        # its return value is not needed here.
         try:
-            automation_issues = (
-                await automation_analyzer.analyze_all()
-                if "automations" not in excluded else []
-            )
+            if "automations" not in excluded:
+                with timer.stage("automations"):
+                    await automation_analyzer.analyze_all()
         except Exception as _auto_err:
             _LOGGER.error(
                 "HACA: automation_analyzer.analyze_all() CRASHED — %s",
                 _auto_err, exc_info=True,
             )
-            automation_issues = []
 
         try:
-            entity_issues = (
-                await entity_analyzer.analyze_all(
-                    automation_analyzer.automation_configs,
-                    automation_analyzer.script_configs,
+            with timer.stage("entities"):
+                entity_issues = (
+                    await entity_analyzer.analyze_all(
+                        automation_analyzer.automation_configs,
+                        automation_analyzer.script_configs,
+                    )
+                    if "entities" not in excluded else []
                 )
-                if "entities" not in excluded else []
-            )
         except Exception as _ent_err:
             _LOGGER.error(
                 "HACA: entity_analyzer.analyze_all() CRASHED — %s",
@@ -440,51 +663,58 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async def _safe_perf() -> list:
             if "performance" in excluded:
                 return []
-            return await performance_analyzer.analyze_all(
-                automation_analyzer.automation_configs
-            )
+            with timer.overlapping("performance"):
+                return await performance_analyzer.analyze_all(
+                    automation_analyzer.automation_configs
+                )
 
         async def _safe_security() -> list:
             if "security" in excluded:
                 return []
-            return await security_analyzer.analyze_all(
-                automation_analyzer.automation_configs
-            )
+            with timer.overlapping("security"):
+                return await security_analyzer.analyze_all(
+                    automation_analyzer.automation_configs
+                )
 
         async def _safe_dashboard() -> list:
             if not dashboard_analyzer or "dashboards" in excluded:
                 return []
-            return await dashboard_analyzer.analyze_all()
+            with timer.overlapping("dashboards"):
+                return await dashboard_analyzer.analyze_all()
 
         async def _safe_battery() -> list:
             if "batteries" in excluded:
                 return []
-            return await battery_monitor.analyze_all(
-                critical=entry.options.get("battery_critical", 5),
-                low=entry.options.get("battery_low", 15),
-                warning=entry.options.get("battery_warning", 25),
-            )
+            with timer.overlapping("batteries"):
+                return await battery_monitor.analyze_all(
+                    critical=entry.options.get("battery_critical", 5),
+                    low=entry.options.get("battery_low", 15),
+                    warning=entry.options.get("battery_warning", 25),
+                )
 
         async def _safe_recorder() -> tuple[list, float]:
             if not recorder_analyzer or "recorder" in excluded:
                 return [], 0.0
-            orphans = await recorder_analyzer.analyze_all()
+            with timer.overlapping("recorder"):
+                orphans = await recorder_analyzer.analyze_all()
             return orphans, recorder_analyzer.total_wasted_mb
 
         async def _safe_compliance() -> list:
             if not compliance_analyzer or "compliance" in excluded:
                 return []
-            return await compliance_analyzer.async_analyze()
+            with timer.overlapping("compliance"):
+                return await compliance_analyzer.async_analyze()
 
-        results = await asyncio.gather(
-            _safe_perf(),
-            _safe_security(),
-            _safe_dashboard(),
-            _safe_battery(),
-            _safe_recorder(),
-            _safe_compliance(),
-            return_exceptions=True,
-        )
+        with timer.stage("parallel phase"):
+            results = await asyncio.gather(
+                _safe_perf(),
+                _safe_security(),
+                _safe_dashboard(),
+                _safe_battery(),
+                _safe_recorder(),
+                _safe_compliance(),
+                return_exceptions=True,
+            )
 
         # Unpack results with safe fallbacks for exceptions
         performance_issues = results[0] if not isinstance(results[0], BaseException) else []
@@ -574,8 +804,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         battery_predictions: list = []
         if battery_predictor and battery_list:
             try:
-                await battery_predictor.async_save_battery_snapshot(battery_list)
-                battery_predictions = await battery_predictor.async_compute_predictions(battery_list)
+                with timer.stage("battery predictions"):
+                    await battery_predictor.async_save_battery_snapshot(battery_list)
+                    battery_predictions = await battery_predictor.async_compute_predictions(battery_list)
             except Exception as bp_err:
                 _LOGGER.warning("Battery predictor error: %s", bp_err)
 
@@ -583,10 +814,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         area_complexity_data: dict = {}
         if area_complexity_analyzer:
             try:
-                area_complexity_data = await area_complexity_analyzer.async_analyze(
-                    automation_configs=automation_analyzer.automation_configs,
-                    complexity_scores=automation_analyzer.complexity_scores,
-                )
+                with timer.stage("area complexity"):
+                    area_complexity_data = await area_complexity_analyzer.async_analyze(
+                        automation_configs=automation_analyzer.automation_configs,
+                        complexity_scores=automation_analyzer.complexity_scores,
+                    )
             except Exception as ac_err:
                 _LOGGER.warning("Area complexity analyzer error: %s", ac_err)
 
@@ -594,11 +826,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         redundancy_data: dict = {}
         if redundancy_analyzer:
             try:
-                redundancy_data = await redundancy_analyzer.async_analyze(
-                    automation_configs=automation_analyzer.automation_configs,
-                    blueprint_stats=automation_analyzer.blueprint_stats,
-                    complexity_scores=automation_analyzer.complexity_scores,
-                )
+                with timer.stage("redundancy"):
+                    redundancy_data = await redundancy_analyzer.async_analyze(
+                        automation_configs=automation_analyzer.automation_configs,
+                        blueprint_stats=automation_analyzer.blueprint_stats,
+                        complexity_scores=automation_analyzer.complexity_scores,
+                    )
             except Exception as red_err:
                 _LOGGER.warning("Redundancy analyzer error: %s", red_err)
 
@@ -631,10 +864,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         recorder_impact_data: dict = {}
         if recorder_impact_analyzer:
             try:
-                recorder_impact_data = await recorder_impact_analyzer.async_analyze(
-                    automation_configs=automation_analyzer.automation_configs,
-                    complexity_scores=automation_analyzer.complexity_scores,
-                )
+                with timer.stage("recorder impact"):
+                    recorder_impact_data = await recorder_impact_analyzer.async_analyze(
+                        automation_configs=automation_analyzer.automation_configs,
+                        complexity_scores=automation_analyzer.complexity_scores,
+                    )
             except Exception as ri_err:
                 _LOGGER.warning("Recorder impact analyzer error: %s", ri_err)
 
@@ -678,7 +912,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         }
         if history_manager:
             try:
-                await history_manager.async_save_scan(scan_result)
+                with timer.stage("history"):
+                    await history_manager.async_save_scan(scan_result)
             except Exception as hist_err:
                 _LOGGER.warning("HACA History save error: %s", hist_err)
 
@@ -690,16 +925,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 blueprint_issues + entity_issues + helper_issues + performance_issues +
                 security_issues + dashboard_issues
             )
-            dependency_graph = await dependency_mapper.build(
-                automation_configs=automation_analyzer.automation_configs,
-                script_configs=automation_analyzer.script_configs,
-                scene_configs=automation_analyzer.scene_configs,
-                entity_references=dict(entity_analyzer.entity_references),
-                alias_map=entity_analyzer.automation_alias_map,
-                all_issues=all_flat_issues,
-            )
+            with timer.stage("dependency graph"):
+                dependency_graph = await dependency_mapper.build(
+                    automation_configs=automation_analyzer.automation_configs,
+                    script_configs=automation_analyzer.script_configs,
+                    scene_configs=automation_analyzer.scene_configs,
+                    # Explicit `entity_id:` references only. The full map also
+                    # holds the entities reached through an `area_id` /
+                    # `label_id` target, which is right for "is this entity
+                    # used?" but would add one graph edge per entity of the
+                    # area — a rendered graph that grows with the size of the
+                    # house rather than with the config.
+                    entity_references=dict(entity_analyzer.strong_entity_references),
+                    alias_map=entity_analyzer.automation_alias_map,
+                    all_issues=all_flat_issues,
+                )
         except Exception as dep_err:
             _LOGGER.error("Dependency mapper error: %s", dep_err)
+
+        await timer.stop_loop_probe()
+        timer.log()
 
         return {
             "health_score": health_score,
@@ -763,6 +1008,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         update_method=async_update_data,
         update_interval=timedelta(minutes=scan_interval) if scan_interval > 0 else None,
     )
+
+    # ── Tell the panel when a scan lands ──────────────────────────────────
+    # `haca_scan_complete` used to be fired only by the manual scan paths, so
+    # the panel had no way of knowing a scheduled scan had produced new data
+    # and polled `haca/get_data` every 60 seconds — for data that changes once
+    # an hour. Firing it here as well lets the panel refresh on the event and
+    # keep the timer as a mere safety net.
+    @callback
+    def _fire_scan_complete() -> None:
+        hass.bus.async_fire("haca_scan_complete", {
+            "entry_id": entry.entry_id,
+            "success": True,
+            "scheduled": True,
+        })
+
+    unsub_scan_complete = coordinator.async_add_listener(_fire_scan_complete)
     
     # In-memory state-change counter — see noisy_tracker.py for why this
     # exists. Listens to EVENT_STATE_CHANGED so HACA can flag noisy
@@ -784,6 +1045,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = {
         "coordinator": coordinator,
         "entry": entry,
+        "_unsub_scan_complete": unsub_scan_complete,
         "_scan_in_progress": False,
         "automation_analyzer": automation_analyzer,
         "entity_analyzer": entity_analyzer,
@@ -926,20 +1188,29 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # ── End Event-Based Monitoring ────────────────────────────────────────
 
     # ── v1.4.0 : Serveur MCP (MODULE 15) ─────────────────────────────────
-    if MODULE_15_MCP_SERVER:
+    # Trois surfaces sensibles, chacune commandée par une option du panneau et
+    # désactivée sur une installation neuve (voir const.py). Une entrée créée
+    # avant 1.8.0 est passée à True par async_migrate_entry, donc rien ne
+    # s'éteint sur une mise à jour.
+    if MODULE_15_MCP_SERVER and entry.options.get(
+        OPT_MCP_SERVER_ENABLED, DEFAULT_MCP_SERVER_ENABLED
+    ):
         await async_setup_mcp_server(hass)
 
     # ── v1.5.1 : LLM API — expose les outils HACA à Mistral/OpenAI/etc. ──
     # L'utilisateur configure : HA Settings → Voice Assistants → [agent] → LLM API → HACA
-    try:
-        from homeassistant.helpers import llm as _llm
-        _llm.async_register_api(hass, HacaLLMAPI(hass))
-        _LOGGER.info("[HACA] LLM API 'HACA' enregistrée — configurez-la dans Voice Assistants")
-    except Exception as _llm_err:
-        _LOGGER.warning("[HACA] Impossible d'enregistrer le LLM API: %s", _llm_err)
+    if entry.options.get(OPT_LLM_API_ENABLED, DEFAULT_LLM_API_ENABLED):
+        try:
+            from homeassistant.helpers import llm as _llm
+            _llm.async_register_api(hass, HacaLLMAPI(hass))
+            _LOGGER.info("[HACA] LLM API 'HACA' enregistrée — configurez-la dans Voice Assistants")
+        except Exception as _llm_err:
+            _LOGGER.warning("[HACA] Impossible d'enregistrer le LLM API: %s", _llm_err)
 
     # ── v1.4.0 : Agent IA Proactif (MODULE 16) ───────────────────────────
-    if MODULE_16_PROACTIVE_AGENT:
+    if MODULE_16_PROACTIVE_AGENT and entry.options.get(
+        OPT_PROACTIVE_AGENT_ENABLED, DEFAULT_PROACTIVE_AGENT_ENABLED
+    ):
         async_setup_proactive_agent(hass, entry)
 
     # ── Post-scan notification listener ──────────────────────────────────
@@ -1146,8 +1417,17 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception:
         pass
 
-    # Stop the in-memory state-change tracker (releases the bus listener).
     entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id) or {}
+
+    # Release the coordinator listener that fires haca_scan_complete.
+    _unsub = entry_data.get("_unsub_scan_complete")
+    if callable(_unsub):
+        try:
+            _unsub()
+        except Exception:  # noqa: BLE001 — unloading must not fail over this
+            pass
+
+    # Stop the in-memory state-change tracker (releases the bus listener).
     tracker = entry_data.get("noisy_tracker")
     if tracker is not None:
         try:

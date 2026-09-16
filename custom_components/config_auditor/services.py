@@ -9,24 +9,21 @@ which is called once from async_setup_entry.
 from __future__ import annotations
 
 
-from .translation_utils import TranslationHelper
 
 import asyncio
+import functools
 import logging
-from typing import Any
 
 import voluptuous as vol
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import Unauthorized
 from homeassistant.config_entries import ConfigEntry
-from homeassistant import config_entries as ce
 import homeassistant.helpers.config_validation as cv
 
 from .const import (
     DOMAIN,
     MODULE_4_COMPLIANCE_REPORT,
     MODULE_5_REFACTORING_ASSISTANT,
-    MODULE_9_DASHBOARD_ANALYZER,
     SERVICE_SCAN_ALL,
     SERVICE_SCAN_AUTOMATIONS,
     SERVICE_SCAN_ENTITIES,
@@ -107,29 +104,61 @@ def _ts(hass, section: str, key: str, **kwargs) -> str:
     text — so we resolve the language via ``resolve_notification_language``
     instead of the volatile per-panel ``user_language`` slot.
     """
-    from .translation_utils import resolve_notification_language
-    lang = resolve_notification_language(hass)
-    try:
-        from . import _TS_CACHE  # noqa: PLC0415
-        data = _TS_CACHE.get(lang) or _TS_CACHE.get("en") or {}
-    except Exception:
-        data = {}
-    val = data.get(section, {}).get(key, key)
-    try:
-        return val.format(**kwargs) if kwargs else val
-    except Exception:
-        return val
+    from .translation_utils import notification_ts
+    return notification_ts(hass, section, key, **kwargs)
+
+
+def _admin_only(hass: HomeAssistant, handler):
+    """Wrap a service handler so only administrators can invoke it.
+
+    ``hass.services.async_register`` accepts any logged-in user, which left the
+    26 HACA services — including the ones that rewrite configuration files —
+    callable by every household account. Home Assistant reserves that kind of
+    operation for admins.
+
+    HA ships ``async_register_admin_service`` for this, but it takes no
+    ``supports_response`` argument and discards the handler's return value;
+    most HACA services answer the panel with a dict, so the check is done here
+    instead, with the same semantics as HA's own admin handler.
+
+    Calls carrying no ``user_id`` — automations, scripts, HACA's internal
+    calls — pass through: an automation already belongs to the admin who wrote
+    it, and that is the behaviour HA itself applies.
+    """
+
+    @functools.wraps(handler)
+    async def _guarded(call: ServiceCall):
+        user_id = call.context.user_id
+        if user_id is not None:
+            user = await hass.auth.async_get_user(user_id)
+            if user is None or not user.is_admin:
+                _LOGGER.warning(
+                    "Refus de %s.%s — utilisateur %s n'est pas administrateur",
+                    call.domain, call.service, user_id,
+                )
+                raise Unauthorized(context=call.context)
+        return await handler(call)
+
+    return _guarded
 
 
 async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Setup all services."""
+
+    def _register_admin(service: str, handler, **kwargs) -> None:
+        """Register one admin-only HACA service (see :func:`_admin_only`)."""
+        hass.services.async_register(
+            DOMAIN, service, _admin_only(hass, handler), **kwargs
+        )
     
+    from .translation_utils import begin_haca_ignore_scan
+
     _scan_lock = asyncio.Lock()
 
     async def handle_scan_all(call: ServiceCall) -> None:
         """Handle scan_all service."""
         if _scan_lock.locked():
-            _LOGGER.warning("Scan already in progress — ignoring concurrent scan_all request")
+            _LOGGER.debug("Scan already in progress — ignoring concurrent scan_all request")
             return
         _LOGGER.info("Starting full scan in background")
 
@@ -159,6 +188,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         coordinator = data["coordinator"]
         
         async def _run_scan():
+            # Fresh registry walk for this scan — see begin_haca_ignore_scan.
+            begin_haca_ignore_scan(hass)
             await automation_analyzer.analyze_all()
             
             # Mettre à jour le coordinator avec les nouvelles données séparées
@@ -205,7 +236,7 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if not _scan_lock.locked():
             hass.async_create_task(_run_scan())
         else:
-            _LOGGER.warning("Scan in progress — ignoring concurrent scan_automations")
+            _LOGGER.debug("Scan in progress — ignoring concurrent scan_automations")
     
     async def handle_scan_entities(call: ServiceCall) -> None:
         """Handle scan_entities service."""
@@ -217,6 +248,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         coordinator = data["coordinator"]
         
         async def _run_scan():
+            # Fresh registry walk for this scan — see begin_haca_ignore_scan.
+            begin_haca_ignore_scan(hass)
             issues = await entity_analyzer.analyze_all(
                 automation_analyzer.automation_configs,
                 automation_analyzer.script_configs,
@@ -273,7 +306,7 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if not _scan_lock.locked():
             hass.async_create_task(_run_scan())
         else:
-            _LOGGER.warning("Scan in progress — ignoring concurrent scan_entities")
+            _LOGGER.debug("Scan in progress — ignoring concurrent scan_entities")
 
     # Module 4: Report services
     if MODULE_4_COMPLIANCE_REPORT:
@@ -328,16 +361,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
         async def handle_get_report_content(call: ServiceCall) -> dict:
             """Handle get_report_content service."""
-            # Reports mirror the panel, which is admin-only. Plain
-            # async_register leaves a service callable by any logged-in user,
-            # so the check lives here (user_id is None for automations and
-            # for calls the system makes on its own behalf).
-            user_id = call.context.user_id
-            if user_id is not None:
-                user = await hass.auth.async_get_user(user_id)
-                if user is None or not user.is_admin:
-                    raise Unauthorized(context=call.context)
-
+            # The admin check that used to live here is now applied to every
+            # HACA service by _admin_only() at registration time.
             filename = call.data.get("filename")
             data = hass.data[DOMAIN][entry.entry_id]
             report_gen = data["report_generator"]
@@ -350,13 +375,7 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         
         async def handle_delete_report(call: ServiceCall) -> dict:
             """Handle delete_report service."""
-            # Admin-only, same reasoning as handle_get_report_content.
-            user_id = call.context.user_id
-            if user_id is not None:
-                user = await hass.auth.async_get_user(user_id)
-                if user is None or not user.is_admin:
-                    raise Unauthorized(context=call.context)
-
+            # Admin-only via _admin_only(), like every other HACA service.
             session_id = call.data.get("session_id")
             data = hass.data[DOMAIN][entry.entry_id]
             report_gen = data["report_generator"]
@@ -368,7 +387,7 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
                     hass,
                     notification_id="haca_report_deleted",
                     title=_ts(hass, "services_notif", "report_deleted_title"),
-                    summary="Suppression du rapport",
+                    summary=_ts(hass, "services_notif", "report_deleted_summary"),
                     detail=_ts(hass, "services_notif", "report_deleted_detail").format(count=result.get("deleted_count", 0)),
                     status="success",
                 )
@@ -393,9 +412,13 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 title=_ts(hass, "services_notif", "preview_device_id_title"),
                 summary=_ts(hass, "services_notif", "preview_for").format(alias=result.get("alias", automation_id)),
                 detail=(
-                    f"**Modifications détectées :** {result.get('changes_count', 0)}\n\n"
+                    _ts(hass, "services_notif", "preview_changes_detected",
+                        count=result.get("changes_count", 0))
+                    + "\n\n"
                     + "\n".join(f"- {c.get('description', str(c))}" for c in result.get("changes", [])[:10])
-                    if result.get("changes") else f"**Modifications détectées :** {result.get('changes_count', 0)}"
+                    if result.get("changes")
+                    else _ts(hass, "services_notif", "preview_changes_detected",
+                             count=result.get("changes_count", 0))
                 ),
                 status="info",
             )
@@ -440,8 +463,10 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
                 hass,
                 notification_id="haca_preview",
                 title=_ts(hass, "services_notif", "preview_mode_title"),
-                summary=f"Aperçu pour : {result.get('alias', automation_id)}",
-                detail=f"**Nouveau mode :** `{new_mode}`\n\n**Modifications :** {result.get('changes_count', 0)}",
+                summary=_ts(hass, "services_notif", "preview_for",
+                            alias=result.get("alias", automation_id)),
+                detail=_ts(hass, "services_notif", "preview_mode_detail",
+                           mode=new_mode, count=result.get("changes_count", 0)),
                 status="info",
             )
             
@@ -554,7 +579,7 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
                     hass,
                     notification_id="haca_backup_deleted",
                     title=_ts(hass, "services_notif", "backup_deleted_title"),
-                    summary="Suppression de la sauvegarde",
+                    summary=_ts(hass, "services_notif", "backup_deleted_summary"),
                     detail=result.get("message", ""),
                     status="success",
                 )
@@ -603,39 +628,39 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
             )
 
     # Register services
-    hass.services.async_register(DOMAIN, SERVICE_SCAN_ALL, handle_scan_all, schema=vol.Schema({}))
-    hass.services.async_register(DOMAIN, SERVICE_SCAN_AUTOMATIONS, handle_scan_automations, schema=vol.Schema({}))
-    hass.services.async_register(DOMAIN, SERVICE_SCAN_ENTITIES, handle_scan_entities, schema=vol.Schema({}))
+    _register_admin(SERVICE_SCAN_ALL, handle_scan_all, schema=vol.Schema({}))
+    _register_admin(SERVICE_SCAN_AUTOMATIONS, handle_scan_automations, schema=vol.Schema({}))
+    _register_admin(SERVICE_SCAN_ENTITIES, handle_scan_entities, schema=vol.Schema({}))
     
     if MODULE_4_COMPLIANCE_REPORT:
-        hass.services.async_register(DOMAIN, SERVICE_GENERATE_REPORT, handle_generate_report, schema=vol.Schema({}))
-        hass.services.async_register(
-            DOMAIN, SERVICE_LIST_REPORTS, handle_list_reports,
+        _register_admin(SERVICE_GENERATE_REPORT, handle_generate_report, schema=vol.Schema({}))
+        _register_admin(
+            SERVICE_LIST_REPORTS, handle_list_reports,
             schema=vol.Schema({}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_GET_REPORT_CONTENT, handle_get_report_content,
+        _register_admin(
+            SERVICE_GET_REPORT_CONTENT, handle_get_report_content,
             schema=vol.Schema({vol.Required("filename"): cv.string}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, "delete_report", handle_delete_report,
+        _register_admin(
+            "delete_report", handle_delete_report,
             schema=vol.Schema({vol.Required("session_id"): cv.string}),
             supports_response=SupportsResponse.ONLY
         )
     
     if MODULE_5_REFACTORING_ASSISTANT:
-        hass.services.async_register(
-            DOMAIN, SERVICE_PREVIEW_DEVICE_ID, handle_preview_device_id,
+        _register_admin(
+            SERVICE_PREVIEW_DEVICE_ID, handle_preview_device_id,
             schema=vol.Schema({
                 vol.Required("automation_id"): cv.string,
                 vol.Optional("location"): vol.Any(cv.string, None),
             }),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_FIX_DEVICE_ID, handle_fix_device_id,
+        _register_admin(
+            SERVICE_FIX_DEVICE_ID, handle_fix_device_id,
             schema=vol.Schema({
                 vol.Required("automation_id"): cv.string,
                 vol.Optional("location"): vol.Any(cv.string, None),
@@ -643,16 +668,16 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
             }),
             supports_response=SupportsResponse.OPTIONAL
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_PREVIEW_MODE, handle_preview_mode,
+        _register_admin(
+            SERVICE_PREVIEW_MODE, handle_preview_mode,
             schema=vol.Schema({
                 vol.Required("automation_id"): cv.string,
                 vol.Required("mode"): vol.In(["single", "restart", "queued", "parallel"])
             }),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_FIX_MODE, handle_fix_mode,
+        _register_admin(
+            SERVICE_FIX_MODE, handle_fix_mode,
             schema=vol.Schema({
                 vol.Required("automation_id"): cv.string,
                 vol.Required("mode"): vol.In(["single", "restart", "queued", "parallel"]),
@@ -660,64 +685,64 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
             }),
             supports_response=SupportsResponse.OPTIONAL
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_PREVIEW_TEMPLATE, handle_preview_template,
+        _register_admin(
+            SERVICE_PREVIEW_TEMPLATE, handle_preview_template,
             schema=vol.Schema({vol.Required("automation_id"): cv.string}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, "suggest_description_ai", handle_suggest_description_ai,
+        _register_admin(
+            "suggest_description_ai", handle_suggest_description_ai,
             schema=vol.Schema({vol.Required("entity_id"): cv.string}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, "fix_description", handle_fix_description,
+        _register_admin(
+            "fix_description", handle_fix_description,
             schema=vol.Schema({
                 vol.Required("entity_id"): cv.string,
                 vol.Required("description"): cv.string
             }),
             supports_response=SupportsResponse.OPTIONAL
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_FIX_TEMPLATE, handle_fix_template,
+        _register_admin(
+            SERVICE_FIX_TEMPLATE, handle_fix_template,
             schema=vol.Schema({
                 vol.Required("automation_id"): cv.string,
                 vol.Optional("dry_run", default=False): cv.boolean
             }),
             supports_response=SupportsResponse.OPTIONAL
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_LIST_BACKUPS, handle_list_backups,
+        _register_admin(
+            SERVICE_LIST_BACKUPS, handle_list_backups,
             schema=vol.Schema({}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, "create_backup", handle_create_backup,
+        _register_admin(
+            "create_backup", handle_create_backup,
             schema=vol.Schema({}),
             supports_response=SupportsResponse.OPTIONAL
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_RESTORE_BACKUP, handle_restore_backup,
+        _register_admin(
+            SERVICE_RESTORE_BACKUP, handle_restore_backup,
             schema=vol.Schema({vol.Required("backup_path"): cv.string}),
             supports_response=SupportsResponse.OPTIONAL
         )
-        hass.services.async_register(
-            DOMAIN, "delete_backup", handle_delete_backup,
+        _register_admin(
+            "delete_backup", handle_delete_backup,
             schema=vol.Schema({vol.Required("backup_path"): cv.string}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_PURGE_GHOSTS, handle_purge_ghosts,
+        _register_admin(
+            SERVICE_PURGE_GHOSTS, handle_purge_ghosts,
             schema=vol.Schema({vol.Optional("dry_run", default=True): cv.boolean}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, SERVICE_FUZZY_SUGGESTIONS, handle_fuzzy_suggestions,
+        _register_admin(
+            SERVICE_FUZZY_SUGGESTIONS, handle_fuzzy_suggestions,
             schema=vol.Schema({vol.Required("entity_id"): cv.string}),
             supports_response=SupportsResponse.ONLY
         )
-        hass.services.async_register(
-            DOMAIN, "apply_zombie_fix", handle_apply_zombie_fix,
+        _register_admin(
+            "apply_zombie_fix", handle_apply_zombie_fix,
             schema=vol.Schema({
                 vol.Required("automation_id"): cv.string,
                 vol.Required("old_entity_id"): cv.string,
@@ -732,8 +757,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         explanation = await explain_issue_ai(hass, issue_data)
         return {"explanation": explanation}
 
-    hass.services.async_register(
-        DOMAIN, "explain_issue_ai", handle_explain_issue,
+    _register_admin(
+        "explain_issue_ai", handle_explain_issue,
         schema=vol.Schema({vol.Required("issue"): dict}),
         supports_response=SupportsResponse.ONLY
     )
@@ -744,8 +769,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         result = await analyze_complexity_ai(hass, row)
         return result
 
-    hass.services.async_register(
-        DOMAIN, "analyze_complexity_ai", handle_analyze_complexity,
+    _register_admin(
+        "analyze_complexity_ai", handle_analyze_complexity,
         schema=vol.Schema({vol.Required("row"): dict}),
         supports_response=SupportsResponse.ONLY
     )
@@ -759,8 +784,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         result = await optimizer.optimize(entity_id, issues, complexity_scores)
         return result
 
-    hass.services.async_register(
-        DOMAIN, "optimize_automation", handle_optimize_automation,
+    _register_admin(
+        "optimize_automation", handle_optimize_automation,
         schema=vol.Schema({
             vol.Required("entity_id"):          cv.string,
             vol.Optional("issues",             default=[]): list,
@@ -777,8 +802,8 @@ async def async_setup_services(hass: HomeAssistant, entry: ConfigEntry) -> None:
         result    = await optimizer.apply(entity_id, new_yaml)
         return result
 
-    hass.services.async_register(
-        DOMAIN, "apply_optimization", handle_apply_optimization,
+    _register_admin(
+        "apply_optimization", handle_apply_optimization,
         schema=vol.Schema({
             vol.Required("entity_id"): cv.string,
             vol.Required("new_yaml"):  cv.string,

@@ -3,20 +3,24 @@ from __future__ import annotations
 
 import re
 import json
-import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from custom_components.config_auditor.tests.conftest import panel_bundle_path
+
 BASE = Path(__file__).parent.parent
 SRC  = BASE / "www" / "src"
-BUNDLE = BASE / "www" / "haca-panel.js"
 FR_JSON = BASE / "translations" / "fr.json"
+BUNDLE = panel_bundle_path()
 
 
 def get_panel_keys():
     """Flatten all keys under panel.* in fr.json."""
-    data = json.loads(FR_JSON.read_text())
+    data = json.loads(FR_JSON.read_text(encoding="utf-8"))
     panel = data.get("panel", {})
     def flatten(d, prefix=""):
         keys = set()
@@ -38,6 +42,26 @@ class TestBundleFreshness:
     def test_bundle_exists(self):
         assert BUNDLE.exists(), f"Compiled bundle not found: {BUNDLE}"
 
+    def test_only_one_bundle_is_shipped(self):
+        """build.sh emits haca-panel.<hash>.js and nothing else.
+
+        Up to 1.8.0 it also wrote a byte-identical haca-panel.js, which nothing
+        loaded: 656 KB of dead weight in the repository and in every HACS
+        download. The build now deletes it, so a copy reappearing means someone
+        restored the old script or copied a file by hand.
+        """
+        www = BASE / "www"
+        assert not (www / "haca-panel.js").exists(), (
+            "www/haca-panel.js is back. Only the hashed bundle is served — "
+            "run www/build.sh, which deletes this file."
+        )
+        hashed = sorted(p.name for p in www.glob("haca-panel.*.js")
+                        if re.fullmatch(r"haca-panel\.[0-9a-f]{8}\.js", p.name))
+        assert len(hashed) == 1, (
+            f"expected exactly one hashed bundle in www/, found {hashed} — "
+            "build.sh cleans up older ones, so a leftover means a stale copy"
+        )
+
     def test_bundle_has_reasonable_size(self):
         size = BUNDLE.stat().st_size
         assert size > 200_000, f"Bundle seems too small ({size} bytes) — build may have failed"
@@ -45,7 +69,7 @@ class TestBundleFreshness:
 
     def test_bundle_contains_buildactionprompt(self):
         """_buildActionPrompt must be present in compiled bundle."""
-        content = BUNDLE.read_text()
+        content = BUNDLE.read_text(encoding="utf-8")
         assert "_buildActionPrompt" in content, (
             "_buildActionPrompt missing from compiled bundle. "
             "Run build.sh to recompile."
@@ -53,7 +77,7 @@ class TestBundleFreshness:
 
     def test_bundle_contains_redundancy_direct_chat(self):
         """_showRedundancyAI must use _openChatWithMessage directly, not suggestion modal."""
-        content = BUNDLE.read_text()
+        content = BUNDLE.read_text(encoding="utf-8")
         assert "_showRedundancyAI" in content
         # Must NOT contain the old suggestion pattern
         assert "Suggestion IA" not in content, \
@@ -63,7 +87,7 @@ class TestBundleFreshness:
 
     def test_bundle_contains_area_direct_chat(self):
         """_showAreaSuggestionAI must go directly to chat."""
-        content = BUNDLE.read_text()
+        content = BUNDLE.read_text(encoding="utf-8")
         assert "_showAreaSuggestionAI" in content
         # Must NOT call haca/explain_issue
         bundle_area_idx = content.find("_showAreaSuggestionAI")
@@ -73,7 +97,7 @@ class TestBundleFreshness:
 
     def test_no_explainwithai_called_for_blueprint(self):
         """Blueprint button must not call explainWithAI."""
-        content = BUNDLE.read_text()
+        content = BUNDLE.read_text(encoding="utf-8")
         # Find blueprint-ai-btn handler
         idx = content.find("blueprint-ai-btn")
         if idx >= 0:
@@ -104,7 +128,7 @@ class TestNoSuggestionPrompts:
         fpath = SRC / filename
         if not fpath.exists():
             pytest.skip(f"{filename} not found")
-        content = fpath.read_text()
+        content = fpath.read_text(encoding="utf-8")
         for pat in self.BAD_PATTERNS:
             assert not re.search(pat, content, re.IGNORECASE), (
                 f"Suggestion-style pattern '{pat}' found in {filename}. "
@@ -112,7 +136,7 @@ class TestNoSuggestionPrompts:
             )
 
     def test_no_suggestion_pattern_in_bundle(self):
-        content = BUNDLE.read_text()
+        content = BUNDLE.read_text(encoding="utf-8")
         for pat in self.BAD_PATTERNS:
             assert not re.search(pat, content, re.IGNORECASE), (
                 f"Suggestion-style pattern '{pat}' found in compiled bundle."
@@ -128,7 +152,7 @@ class TestTranslationCoverage:
         panel_keys = get_panel_keys()
         js_keys = set()
         for f in SRC.glob("*.js"):
-            content = f.read_text()
+            content = f.read_text(encoding="utf-8")
             for m in re.finditer(r"""this\.t\(['"]([a-z_][a-z0-9_.]+)['"]\)""", content):
                 k = m.group(1)
                 if "." in k:
@@ -149,7 +173,7 @@ class TestTranslationCoverage:
         for f in sorted(trans_dir.glob("*.json")):
             if f.stem == "fr":
                 continue
-            data = json.loads(f.read_text())
+            data = json.loads(f.read_text(encoding="utf-8"))
             panel = data.get("panel", {})
             def flatten(d, prefix=""):
                 keys = set()
@@ -165,7 +189,7 @@ class TestTranslationCoverage:
             extra = lang_keys - fr_keys
             if missing or extra:
                 errors.append(f"{f.stem}: missing={len(missing)}, extra={len(extra)}")
-        assert not errors, f"Translation file key mismatches:\n" + "\n".join(errors)
+        assert not errors, "Translation file key mismatches:\n" + "\n".join(errors)
 
 
 # ── _buildActionPrompt coverage ──────────────────────────────────────────────
@@ -197,18 +221,150 @@ class TestBuildActionPromptCoverage:
 
     def test_actionable_types_handled_in_source(self):
         """Each actionable issue type must have a branch in _buildActionPrompt."""
-        ai_explain = (SRC / "ai_explain.js").read_text()
+        ai_explain = (SRC / "ai_explain.js").read_text(encoding="utf-8")
         missing = []
         for issue_type in self.ACTIONABLE_TYPES:
             if f"'{issue_type}'" not in ai_explain and f'"{issue_type}"' not in ai_explain:
                 missing.append(issue_type)
         assert not missing, (
-            f"Issue types with no action prompt in _buildActionPrompt:\n"
+            "Issue types with no action prompt in _buildActionPrompt:\n"
             + "\n".join(f"  ❌ {t}" for t in missing)
         )
 
     def test_buildactionprompt_returns_null_for_informational(self):
         """Purely informational issues should return null (fall back to explainWithAI)."""
-        ai_explain = (SRC / "ai_explain.js").read_text()
+        ai_explain = (SRC / "ai_explain.js").read_text(encoding="utf-8")
         assert "return null;" in ai_explain, \
             "_buildActionPrompt must return null for informational issues (fallback to explainWithAI)"
+
+
+# ── HTML escaping in the panel ───────────────────────────────────────────────
+
+class TestHtmlEscaping:
+    """Audit data must never reach the panel's HTML unescaped.
+
+    The panel runs in the HA frontend origin, where the auth token lives. Issue
+    fields are not all authored by the admin: an automation alias, a
+    friendly_name or a device name can come from MQTT/Bluetooth/mDNS discovery,
+    so a malicious device name would otherwise execute in that origin.
+
+    This test flags any `${...}` interpolation that (a) sits on a line building
+    HTML and (b) reads one of the fields below without an escaping wrapper.
+    """
+
+    FIELDS = ("entity_id", "message", "alias", "path", "name", "location", "device_id")
+
+    # Wrappers that make an interpolation safe.
+    SAFE_WRAPPERS = (
+        "escapeHtml(", "esc(", "escM(", "encodeURIComponent(", "JSON.stringify(",
+    )
+
+    # Reviewed exceptions: the expression reads a field but its *value* is a
+    # fixed literal, so nothing user-controlled reaches the HTML.
+    ALLOWED = {
+        # Renders ' checked' or '' — the entity_id only feeds a Set lookup.
+        "this._orphanSel.has(o.entity_id) ? ' checked' : ''",
+    }
+
+    INTERP = re.compile(r"\$\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
+    STRING_LITERAL = re.compile(r"'[^']*'|\"[^\"]*\"")
+    # A line is "HTML" if it opens/closes a tag or assigns to an HTML sink.
+    HTML_LINE = re.compile(r"<\s*/?[a-zA-Z]|innerHTML|_updateContent|createModal")
+
+    def _offenders(self, path: Path) -> list[str]:
+        field_re = re.compile(r"\b(" + "|".join(self.FIELDS) + r")\b")
+        found = []
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+            if not self.HTML_LINE.search(line):
+                continue
+            for match in self.INTERP.finditer(line):
+                expr = match.group(1).strip()
+                if expr in self.ALLOWED:
+                    continue
+                # String literals ('name', 'tables.path'…) are not data.
+                if not field_re.search(self.STRING_LITERAL.sub("", expr)):
+                    continue
+                if any(w in expr for w in self.SAFE_WRAPPERS):
+                    continue
+                found.append(f"{path.name}:{lineno}: ${{{expr}}}")
+        return found
+
+    def test_no_unescaped_field_in_html(self):
+        offenders = []
+        for f in sorted(SRC.glob("*.js")):
+            offenders += self._offenders(f)
+        assert not offenders, (
+            f"{len(offenders)} unescaped interpolation(s) of audit data into HTML — "
+            "wrap them in this.escapeHtml(...):\n" + "\n".join(offenders)
+        )
+
+    def test_escapehtml_handles_non_strings(self):
+        """escapeHtml must not blow up on numbers/null — it used to call
+        .replace() on whatever it was given."""
+        utils = (SRC / "utils.js").read_text(encoding="utf-8")
+        assert "String(text)" in utils, (
+            "escapeHtml no longer coerces its argument; a numeric issue field "
+            "would throw and blank the modal it was rendering."
+        )
+
+
+# ── MCP tool list ─────────────────────────────────────────────────────────────
+
+class TestMcpToolCategories:
+    """The panel's tool grouping must cover exactly what the server registers.
+
+    `toolCategories` in mcp_panel.js is hand-kept, for reading order and icons.
+    It silently drifted to 67 of the 69 registered tools — the two missing ones,
+    ha_list_issue_catalog and ha_fix_batch, were exactly the aliases nobody
+    thought to add — while a hardcoded "67 tools" label in all 13 languages said
+    the count was right. The count comes from the server now; this pins the list.
+    """
+
+    @staticmethod
+    def _panel_tools() -> set[str]:
+        js = (SRC / "mcp_panel.js").read_text(encoding="utf-8")
+        block = js.split("var toolCategories = [", 1)[1].split("\n  ];", 1)[0]
+        return set(re.findall(r"'((?:ha|haca)_\w+)'", block))
+
+    def test_no_duplicate_badges(self):
+        js = (SRC / "mcp_panel.js").read_text(encoding="utf-8")
+        block = js.split("var toolCategories = [", 1)[1].split("\n  ];", 1)[0]
+        names = re.findall(r"'((?:ha|haca)_\w+)'", block)
+        dupes = sorted({n for n in names if names.count(n) > 1})
+        assert not dupes, f"tool listed in two categories: {dupes}"
+
+    def test_categories_match_the_registry(self):
+        mcp = pytest.importorskip("custom_components.config_auditor.mcp_server")
+        registered = set(mcp.TOOL_HANDLERS)
+        listed = self._panel_tools()
+        missing = registered - listed
+        unknown = listed - registered
+        assert not missing, (
+            f"{len(missing)} tool(s) the server registers are absent from the panel's "
+            f"categories, so the MCP tab under-reports what an agent can call: "
+            f"{sorted(missing)}"
+        )
+        assert not unknown, (
+            f"the panel advertises tool(s) the server does not register: {sorted(unknown)}"
+        )
+
+    def test_count_is_not_hardcoded(self):
+        """The label used to read "67 tools" in all 13 languages."""
+        label = json.loads(FR_JSON.read_text(encoding="utf-8"))["panel"]["mcp"]["tools_count_label"]
+        assert "{declared}" in label and "{callable}" in label, (
+            "tools_count_label must be filled from the server's own counts, not "
+            "written out as a number that nothing keeps true"
+        )
+        js = (SRC / "mcp_panel.js").read_text(encoding="utf-8")
+        assert "mcpStatus.tools" in js and "mcpStatus.callable_tools" in js, (
+            "the panel must read both counts from haca/mcp_status"
+        )
+
+    def test_status_sends_the_real_lists(self):
+        """haca/mcp_status used to send seven hardcoded names nothing read."""
+        ws = (BASE / "websocket.py").read_text(encoding="utf-8")
+        block = ws.split("async def handle_mcp_status(", 1)[1].split("\nasync def ", 1)[0]
+        assert '"tools": [tool["name"] for tool in MCP_TOOLS]' in block, \
+            "the advertised list must come from MCP_TOOLS"
+        assert '"callable_tools": sorted(TOOL_HANDLERS)' in block, \
+            "the callable list must come from TOOL_HANDLERS"

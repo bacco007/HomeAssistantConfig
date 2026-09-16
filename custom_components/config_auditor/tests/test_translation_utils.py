@@ -10,10 +10,10 @@ Guards against:
 from __future__ import annotations
 
 import json
+import re
 import pytest
 import sys
 from pathlib import Path
-from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -90,7 +90,6 @@ class TestAsyncLoadLanguageSection:
         """async_load_language_section must NOT clobber the analyzer section."""
         h = make_helper()
         h.load_language("en")
-        analyzer_key = list(h._translations.keys())[0]
         # Loading ai_prompts replaces _translations with ai_prompts content
         await h.async_load_language_section("en", "ai_prompts")
         # Now _translations contains ai_prompts, not analyzer
@@ -142,6 +141,17 @@ class TestTranslationT:
         h._translations = {}
         assert h.t("this_key_is_missing") == "this_key_is_missing"
 
+    def test_a_string_whose_placeholder_is_called_key(self):
+        """`key` is the name of t()'s own first parameter, so a translation
+        carrying a {key} placeholder collides with it unless that parameter is
+        positional-only. The blueprint input checks pass exactly that, and the
+        TypeError took the whole automation analysis down with it."""
+        h = make_helper()
+        h._translations = {"blueprint_empty_input": "Blueprint input '{key}' is empty"}
+        assert h.t("blueprint_empty_input", key="motion_entity") == (
+            "Blueprint input 'motion_entity' is empty"
+        )
+
 
 # ── JSON translation files completeness ────────────────────────────────────────
 
@@ -185,7 +195,7 @@ class TestTranslationFilesCompleteness:
         en_keys = self._flatten(self._load("en"))
         fr_keys = self._flatten(self._load("fr"))
         missing = en_keys - fr_keys
-        assert not missing, f"Keys in en.json missing from fr.json:\n" + "\n".join(sorted(missing))
+        assert not missing, "Keys in en.json missing from fr.json:\n" + "\n".join(sorted(missing))
 
     @pytest.mark.parametrize("lang", _OTHER_LANGUAGES)
     def test_all_en_keys_exist_in_each_language(self, lang):
@@ -342,4 +352,115 @@ class TestSourceCodeKeyReferences:
         assert not missing, (
             f"Source code references {len(missing)} translation key(s) "
             f"that are absent from en.json:\n" + "\n".join(missing)
+        )
+
+
+# ── Dead keys ──────────────────────────────────────────────────────────────────
+
+class TestNoDeadPanelKeys:
+    """The other direction of TestSourceCodeKeyReferences: a key that exists in
+    the language files but that nothing reads any more.
+
+    84 of them had piled up by 1.8.0 — an abandoned MCP-token screen, the old
+    redundancy tab labels, a config screen that had been rewritten — roughly
+    1 100 strings spread over the 13 files, all of them hand-translated and none
+    of them ever displayed. Detection lives in ``scripts/check_translation_keys.py``
+    so the same rules can be run standalone during a cleanup.
+    """
+
+    def test_no_dead_panel_keys(self):
+        root = Path(__file__).parent.parent.parent.parent
+        sys.path.insert(0, str(root / "scripts"))
+        from check_translation_keys import find_dead_keys
+
+        dead, total, scanned = find_dead_keys()
+        assert total > 500, f"Only {total} panel keys found — is en.json being read?"
+        assert scanned > 20, f"Only {scanned} source files scanned"
+        assert not dead, (
+            f"{len(dead)} panel translation key(s) are referenced nowhere in the "
+            f"sources (~{len(dead) * 13} dead strings). Remove them from all 13 "
+            f"language files, or, if one is built at runtime, teach "
+            f"scripts/check_translation_keys.py about the pattern:\n"
+            + "\n".join(f"  panel.{k}" for k in dead)
+        )
+
+
+# ── Untranslated strings ───────────────────────────────────────────────────────
+
+class TestNoUntranslatedStrings:
+    """A key that still carries the English text was never translated.
+
+    The project rule is that every key is hand-translated in all 13 languages,
+    with no English fallback. 1 989 strings had drifted past that by 1.8.0 —
+    whole tabs in English for 11 of the 12 languages. The detection, and the
+    list of strings that are legitimately the same in every language (a product
+    name, a format string with no words, another program's menu path), live in
+    scripts/check_untranslated.py.
+    """
+
+    def test_every_language_is_fully_translated(self):
+        root = Path(__file__).parent.parent.parent.parent
+        sys.path.insert(0, str(root / "scripts"))
+        from check_untranslated import find_untranslated
+
+        stale = find_untranslated()
+        total = sum(len(v) for v in stale.values())
+        assert not stale, (
+            f"{total} string(s) are still identical to English. Translate them, or, "
+            f"if one is the same word in that language, add it to EXPECTED_IDENTICAL "
+            f"in scripts/check_untranslated.py with the reason:\n"
+            + "\n".join(
+                f"  {lang} ({len(keys)}): " + ", ".join(keys[:5])
+                + (" ..." if len(keys) > 5 else "")
+                for lang, keys in stale.items()
+            )
+        )
+
+
+# ── Placeholder parity ─────────────────────────────────────────────────────────
+
+class TestPlaceholderParity:
+    """Every {placeholder} in an English string must survive translation.
+
+    ``_ts()`` ends with ``val.format(**kwargs)``. A placeholder dropped in
+    translation does not raise — the extra keyword is simply ignored — so the
+    string just comes out missing the value it exists to carry. That is how the
+    Danish and Swedish battery notifications lost their ``{entity_id}`` line and
+    named no entity for however long.
+    """
+
+    PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::[^}]*)?\}")
+
+    @staticmethod
+    def _leaves(node, prefix=""):
+        out = {}
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if isinstance(value, dict):
+                out.update(TestPlaceholderParity._leaves(value, path))
+            elif isinstance(value, str):
+                out[path] = value
+        return out
+
+    def test_no_placeholder_is_lost_in_translation(self):
+        directory = Path(__file__).parent.parent / "translations"
+        english = self._leaves(_load_translation_file("en"))
+        problems = []
+        for path in sorted(directory.glob("*.json")):
+            if path.stem == "en":
+                continue
+            for key, value in self._leaves(
+                json.loads(path.read_text(encoding="utf-8"))
+            ).items():
+                if key not in english:
+                    continue
+                want = set(self.PLACEHOLDER.findall(english[key]))
+                got = set(self.PLACEHOLDER.findall(value))
+                if want != got:
+                    problems.append(
+                        f"{path.stem}: {key} — expected {sorted(want)}, got {sorted(got)}"
+                    )
+        assert not problems, (
+            f"{len(problems)} translated string(s) do not carry the same "
+            f"placeholders as en.json:\n" + "\n".join(problems)
         )

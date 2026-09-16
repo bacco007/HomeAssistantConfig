@@ -338,8 +338,7 @@ class TestJsonSerialization:
         ar_mock.async_get.return_value.async_list_areas.return_value = []
         er_mock.async_get.return_value.entities.get.return_value = None
 
-        from custom_components.config_auditor.mcp_server import _tool_ha_get_entities
-        import custom_components.config_auditor.mcp_server as _mcp
+        from custom_components.config_auditor.mcp_server.tools_registry import _tool_ha_get_entities
 
         # Patch the local namespace via the module's helper imports
         with patch("homeassistant.helpers.area_registry.async_get", ar_mock.async_get), \
@@ -438,7 +437,6 @@ class TestSceneEntityIdSlugify:
     @pytest.mark.asyncio
     async def test_scene_key_uses_slugify(self, tmp_path):
         """Scenes with accented names must be keyed with slugified entity_ids."""
-        from homeassistant.util import slugify
         scenes_yaml = tmp_path / "scenes.yaml"
         scenes_yaml.write_text(
             "- id: '111'\n  name: 'Soirée cinéma'\n  entities: {}\n"
@@ -481,7 +479,7 @@ class TestHaCreateAutomationFormat:
     @pytest.mark.asyncio
     async def test_accepts_new_format_triggers_actions(self, tmp_path):
         """ha_create_automation must accept triggers/actions (new HA format)."""
-        from custom_components.config_auditor.mcp_server import _tool_ha_create_automation
+        from custom_components.config_auditor.mcp_server.tools_automation import _tool_ha_create_automation
         hass = MockHass(config_dir=str(tmp_path))
         (tmp_path / "automations.yaml").write_text("[]", encoding="utf-8")
 
@@ -498,7 +496,7 @@ class TestHaCreateAutomationFormat:
     @pytest.mark.asyncio
     async def test_accepts_legacy_format_trigger_action(self, tmp_path):
         """ha_create_automation must still accept legacy trigger/action keys."""
-        from custom_components.config_auditor.mcp_server import _tool_ha_create_automation
+        from custom_components.config_auditor.mcp_server.tools_automation import _tool_ha_create_automation
         hass = MockHass(config_dir=str(tmp_path))
         (tmp_path / "automations.yaml").write_text("[]", encoding="utf-8")
 
@@ -514,7 +512,7 @@ class TestHaCreateAutomationFormat:
     async def test_uses_triggers_key_in_saved_yaml(self, tmp_path):
         """Saved automation must use 'triggers' key (new HA format)."""
         import yaml as _yaml
-        from custom_components.config_auditor.mcp_server import _tool_ha_create_automation
+        from custom_components.config_auditor.mcp_server.tools_automation import _tool_ha_create_automation
         hass = MockHass(config_dir=str(tmp_path))
         (tmp_path / "automations.yaml").write_text("[]", encoding="utf-8")
 
@@ -523,7 +521,7 @@ class TestHaCreateAutomationFormat:
             "triggers": [{"platform": "sun", "event": "sunset"}],
             "actions": [{"service": "light.turn_on", "target": {"entity_id": "light.z"}}],
         })
-        saved = _yaml.safe_load((tmp_path / "automations.yaml").read_text())
+        saved = _yaml.safe_load((tmp_path / "automations.yaml").read_text(encoding="utf-8"))
         assert len(saved) == 1
         auto = saved[0]
         assert "triggers" in auto, "Must use 'triggers' key in YAML"
@@ -636,13 +634,10 @@ class TestSceneNotInEntityIssues:
     @pytest.mark.asyncio
     async def test_stale_scene_produces_issue(self):
         """A stale scene MUST produce an issue in entity_analyzer (routed to Scenes tab by __init__)."""
-        from datetime import timezone
-        from unittest.mock import MagicMock
         import datetime as dt
 
         hass = MockHass()
 
-        import datetime as dt2
         old_dt2 = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=100)
         hass.add_state("scene.vieille_scene", "scening")
         hass._states["scene.vieille_scene"].last_updated = old_dt2
@@ -668,11 +663,14 @@ class TestSceneNotInEntityIssues:
 
         a = _make_entity_analyzer(hass)
         a._ignored_entity_ids = set()
-        # Simulate scene referenced in automation but missing from states
-        a._entity_references = {
+        # Simulate scene referenced in automation but missing from states.
+        # Zombie detection reads the *strong* map (explicit `entity_id:` fields).
+        refs = {
             "scene.missing_scene": ["automation.test_auto"],
             "sensor.missing_sensor": ["automation.test_auto"],
         }
+        a._entity_references = dict(refs)
+        a._strong_entity_references = dict(refs)
         a._automation_alias_map = {"automation.test_auto": "Test Auto"}
         await a._analyze_zombie_entities()
 

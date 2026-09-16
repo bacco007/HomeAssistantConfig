@@ -2,15 +2,16 @@ import asyncio
 from collections import defaultdict
 from datetime import datetime, timedelta
 import logging
+import re
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     entity_registry as er,
     device_registry as dr,
-    area_registry as ar,
 )
 
+from .registry_utils import iter_devices
 from .translation_utils import TranslationHelper
 
 _LOGGER = logging.getLogger(__name__)
@@ -44,23 +45,64 @@ _UNKNOWN_NORMAL_DOMAINS: frozenset[str] = frozenset({
     "device_tracker", "notify", "scene",
 })
 
+# A well-formed entity_id: "<domain>.<object_id>", both slugified by HA.
+# Deliberately strict — it rejects half-templated values such as
+# "sensor.{{ room }}_temperature", which used to be reported as zombie entities.
+_ENTITY_ID_RE = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
+
+# Same shape, matched anywhere inside a Jinja template. Hits are kept only when
+# they name an entity that actually exists (see _build_entity_references).
+_TEMPLATE_ENTITY_RE = re.compile(r"\b([a-z][a-z0-9_]*)\.([a-z0-9_]+)\b")
+
+# `target:` selectors that reach entities indirectly.
+_TARGET_ID_FIELDS: frozenset[str] = frozenset({"device_id", "area_id", "label_id"})
+
+# Depth cap for the config walk — real automations nest a handful of levels;
+# this only guards against a pathological or hand-crafted config.
+_MAX_CONFIG_DEPTH = 30
+
+
+def _iter_entity_tokens(text: str):
+    """Yield every `domain.object_id` token found in a raw config dump."""
+    for domain, object_id in _TEMPLATE_ENTITY_RE.findall(text):
+        yield f"{domain}.{object_id}"
+
 
 class EntityAnalyzer:
     """Analyze entities for issues."""
+
+    # Under this, the per-step breakdown of one analysis is DEBUG detail. At or
+    # above it the analysis held the event loop long enough to be felt in the
+    # interface, and the line saying where the time went belongs on INFO.
+    SLOW_ANALYSIS_SECONDS = 2.0
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the analyzer."""
         self.hass = hass
         self.issues: list[dict[str, Any]] = []
         self._entity_references: dict[str, list[str]] = defaultdict(list)
+        # Explicit `entity_id:` references only — see _build_entity_references.
+        self._strong_entity_references: dict[str, list[str]] = defaultdict(list)
+        # Every `domain.object_id` token that appears anywhere in the raw
+        # automation/script configs — the last-resort net behind the "unused
+        # helper" checks, for ids sitting in a plain string under a key the
+        # reference walk does not read as an entity or a template. Held as a
+        # set rather than as one multi-megabyte blob of text: the check used to
+        # be a substring scan of the whole dump *per helper*.
+        self._all_config_entity_ids: set[str] = set()
         # Maps automation/script entity_id → human-readable alias
         self._automation_alias_map: dict[str, str] = {}
         self._translator = TranslationHelper(hass)
 
     @property
     def entity_references(self) -> dict[str, list[str]]:
-        """Public view of entity → referencing automation map."""
+        """Public view of entity → referencing automation map (strong + weak)."""
         return dict(self._entity_references)
+
+    @property
+    def strong_entity_references(self) -> dict[str, list[str]]:
+        """Same map, restricted to explicit `entity_id:` references."""
+        return dict(self._strong_entity_references)
 
     @property
     def automation_alias_map(self) -> dict[str, str]:
@@ -73,60 +115,84 @@ class EntityAnalyzer:
         script_configs: dict[str, dict] = None,
     ) -> list[dict[str, Any]]:
         """Analyze all entities."""
+        # Audit 5-3 measured this analyzer at 10.4s of an 18.4s scan, in a
+        # single 10.1s stretch that never handed the event loop back — the
+        # largest freeze left in HACA. It was timed as one block, so nothing
+        # said which of its ten steps the time went to. These stages answer
+        # that before anything is refactored, exactly as they did for the
+        # automation analysis, where the answer turned out twice to be work
+        # repeated rather than work that had to be done.
+        from . import ScanTimer
+        steps = ScanTimer("entity analysis", quiet_below=self.SLOW_ANALYSIS_SECONDS)
+
         self.issues = []
-        
+
         # Load language for translations — see automation_analyzer for the rationale.
-        from .translation_utils import resolve_notification_language
-        language = resolve_notification_language(self.hass)
-        await self._translator.async_load_language(language)
-        
+        with steps.stage("translations"):
+            from .translation_utils import resolve_notification_language
+            language = resolve_notification_language(self.hass)
+            await self._translator.async_load_language(language)
+
         # Load ignored entities (haca_ignore label) — MUST be first, before any analysis
-        self._ignored_entity_ids = await self._load_ignored_entity_ids()
+        with steps.stage("haca_ignore"):
+            self._ignored_entity_ids = await self._load_ignored_entity_ids()
 
         # Build entity reference map (automations + scripts)
-        if automation_configs or script_configs:
-            await self._build_entity_references(automation_configs or {}, script_configs or {})
-        
+        with steps.stage("references"):
+            if automation_configs or script_configs:
+                await self._build_entity_references(automation_configs or {}, script_configs or {})
+
         # Analyze entity states
-        await self._analyze_entity_states()
+        with steps.stage("states"):
+            await self._analyze_entity_states()
 
         # Analyze zombie entities
-        await self._analyze_zombie_entities()
-        
+        with steps.stage("zombies"):
+            await self._analyze_zombie_entities()
+
         # Analyze entity registry
-        await self._analyze_entity_registry()
-        
+        with steps.stage("registry"):
+            await self._analyze_entity_registry()
+
         # Analyze ghost registry entries (Spook inspired)
-        await self._analyze_ghost_registry_entries()
-        
+        with steps.stage("ghost registry"):
+            await self._analyze_ghost_registry_entries()
+
         # Analyze broken device references
-        await self._analyze_device_integrity(automation_configs)
-        
+        with steps.stage("device integrity"):
+            await self._analyze_device_integrity(automation_configs)
+
         # v1.2.0 — Extended input_* helper analysis (covers input_boolean too)
-        await self._analyze_input_helpers(automation_configs or {}, script_configs or {})
+        with steps.stage("input helpers"):
+            await self._analyze_input_helpers(automation_configs or {}, script_configs or {})
 
         # v1.2.0 — Timer helper analysis
-        await self._analyze_timer_helpers(automation_configs or {}, script_configs or {})
+        with steps.stage("timer helpers"):
+            await self._analyze_timer_helpers(automation_configs or {}, script_configs or {})
 
         # v1.3.0 — Group analysis
-        await self._analyze_groups()
-        
+        with steps.stage("groups"):
+            await self._analyze_groups()
+
         _LOGGER.info("Entity analysis complete: %d issues found", len(self.issues))
 
         # Separate helper issues (input_*, timer, counter) from pure entity issues
-        _HELPER_DOMAINS = {
-            "input_boolean", "input_number", "input_text",
-            "input_select", "input_datetime", "input_button",
-            "timer", "counter",
-        }
-        self.helper_issues: list[dict] = []
-        pure_entity_issues: list[dict] = []
-        for issue in self.issues:
-            domain = issue.get("entity_id", "").split(".")[0]
-            if domain in _HELPER_DOMAINS or issue.get("type", "").startswith("helper_") or issue.get("type", "") in ("unused_input_boolean",):
-                self.helper_issues.append(issue)
-            else:
-                pure_entity_issues.append(issue)
+        with steps.stage("sorting"):
+            _HELPER_DOMAINS = {
+                "input_boolean", "input_number", "input_text",
+                "input_select", "input_datetime", "input_button",
+                "timer", "counter",
+            }
+            self.helper_issues: list[dict] = []
+            pure_entity_issues: list[dict] = []
+            for issue in self.issues:
+                domain = issue.get("entity_id", "").split(".")[0]
+                if domain in _HELPER_DOMAINS or issue.get("type", "").startswith("helper_") or issue.get("type", "") in ("unused_input_boolean",):
+                    self.helper_issues.append(issue)
+                else:
+                    pure_entity_issues.append(issue)
+
+        steps.log()
 
         return pure_entity_issues
 
@@ -136,29 +202,28 @@ class EntityAnalyzer:
         script_configs: dict[str, dict] = None,
     ) -> None:
         """Build a map of which automations AND scripts reference which entities.
-        
+
+        The walk is fully recursive, so `choose:`, `if / then / else`, `repeat:`,
+        `parallel:`, nested `sequence:`, `default:` and service `data:` blocks are
+        covered, as are Jinja templates and `target.device_id` / `area_id` /
+        `label_id`.
+
+        Two maps come out of it:
+
+        * ``_strong_entity_references`` — entities named explicitly in an
+          ``entity_id`` field. Only those can prove that a *missing* entity is
+          still referenced, so this is what zombie detection reads.
+        * ``_entity_references`` — the strong references plus the "weak" ones
+          inferred from templates and from device / area / label targets. A weak
+          reference proves an entity is *used*; it can never prove a zombie,
+          because a regex hit or a registry lookup may be coincidental.
+
         Supports both legacy (trigger/condition/action) and new HA UI format
         (triggers/conditions/actions).
         """
         self._entity_references.clear()
+        self._strong_entity_references.clear()
         self._automation_alias_map.clear()
-
-        def _is_valid_entity_id(eid: str) -> bool:
-            """Check if a string looks like a valid HA entity_id (domain.object_id)."""
-            if not isinstance(eid, str) or "." not in eid:
-                return False
-            parts = eid.split(".", 1)
-            # domain must be alpha/underscore, object_id must not be empty
-            return len(parts) == 2 and len(parts[0]) > 0 and len(parts[1]) > 0 and parts[0].replace("_", "").isalpha()
-
-        def _add_ref(entity_id, automation_id):
-            """Add entity reference only if entity_id is valid."""
-            if isinstance(entity_id, list):
-                for eid in entity_id:
-                    if _is_valid_entity_id(eid):
-                        self._entity_references[eid].append(automation_id)
-            elif _is_valid_entity_id(entity_id):
-                self._entity_references[entity_id].append(automation_id)
 
         # Build alias map: entity_id → friendly alias for display
         for entity_id, config in automation_configs.items():
@@ -169,70 +234,231 @@ class EntityAnalyzer:
                 alias = config.get("alias") or config.get("id") or script_id
                 self._automation_alias_map[script_id] = alias
 
-        for idx, (automation_id, config) in enumerate(automation_configs.items()):
-            # Support both old and new HA YAML key formats
-            triggers = config.get("triggers") or config.get("trigger", [])
-            if not isinstance(triggers, list):
-                triggers = [triggers] if triggers else []
-            
-            for trigger in triggers:
-                if not isinstance(trigger, dict):
-                    continue
-                entity_id = trigger.get("entity_id")
-                if entity_id:
-                    _add_ref(entity_id, automation_id)
-            
-            # Extract from conditions (support both key formats)
-            conditions = config.get("conditions") or config.get("condition", [])
-            if not isinstance(conditions, list):
-                conditions = [conditions] if conditions else []
-            
-            for condition in conditions:
-                if not isinstance(condition, dict):
-                    continue
-                entity_id = condition.get("entity_id")
-                if entity_id:
-                    _add_ref(entity_id, automation_id)
-            
-            # Extract from actions (support both key formats)
-            actions = config.get("actions") or config.get("action", [])
-            if not isinstance(actions, list):
-                actions = [actions] if actions else []
-            
-            for action in actions:
-                if not isinstance(action, dict):
-                    continue
-                # Check entity_id at action level
-                action_entity = action.get("entity_id")
-                if action_entity:
-                    _add_ref(action_entity, automation_id)
-                # Check entity_id in target
-                target = action.get("target", {})
-                if isinstance(target, dict):
-                    entity_id = target.get("entity_id")
-                    if entity_id:
-                        _add_ref(entity_id, automation_id)
-            
-            if idx % 10 == 0: await asyncio.sleep(0)
-        
-        # Also scan scripts for entity references
+        known_ids = self._collect_known_entity_ids()
+        by_device, by_area, by_label = self._build_target_indexes()
+        indexes = {"device_id": by_device, "area_id": by_area, "label_id": by_label}
+
+        sources: list[tuple[str, dict]] = list(automation_configs.items())
         if script_configs:
-            for idx, (script_id, config) in enumerate(script_configs.items()):
-                sequence = config.get("sequence", [])
-                if not isinstance(sequence, list):
-                    sequence = [sequence] if sequence else []
-                for action in sequence:
-                    if not isinstance(action, dict):
-                        continue
-                    action_entity = action.get("entity_id")
-                    if action_entity:
-                        _add_ref(action_entity, script_id)
-                    target = action.get("target", {})
-                    if isinstance(target, dict):
-                        entity_id = target.get("entity_id")
-                        if entity_id:
-                            _add_ref(entity_id, script_id)
-                if idx % 10 == 0: await asyncio.sleep(0)
+            sources.extend(script_configs.items())
+
+        # Audit 5-3 step 2(b): the walk itself goes to a worker thread in one
+        # trip. It was 9.9s of a 10.0s entity analysis on the user's Raspberry
+        # Pi 3, and the loop-latency probe caught it as a single 9.8s freeze —
+        # the whole of it pure Python on the event loop. What stays here is the
+        # 7ms that reads Home Assistant: the alias map above, the known ids and
+        # the target indexes. The job below touches no hass object, only those
+        # results and the config dicts, which belong to automation_analyzer and
+        # are not written while the scan runs.
+        strong, combined, text_ids = await self.hass.async_add_executor_job(
+            self._resolve_references, sources, known_ids, indexes
+        )
+        self._strong_entity_references.update(strong)
+        self._entity_references.update(combined)
+        self._all_config_entity_ids = text_ids
+
+    def _resolve_references(
+        self,
+        sources: list[tuple[str, dict]],
+        known_ids: set[str],
+        indexes: dict[str, dict[str, set[str]]],
+    ) -> tuple[dict[str, list[str]], dict[str, list[str]], set[str]]:
+        """Resolve every source's references — the executor half of the walk.
+
+        Returns ``(strong, strong + weak, entity-shaped tokens)``. Runs in a
+        worker thread, so it must stay pure: no ``self.hass``, no registry, no
+        state machine, nothing but ``_walk_config`` and the two structures the
+        caller built while it held the loop. There is no ``sleep(0)`` in here
+        either — a thread is preempted by the interpreter every few
+        milliseconds, which is the whole point of moving the work.
+        """
+        strong: dict[str, list[str]] = defaultdict(list)
+        combined: dict[str, list[str]] = defaultdict(list)
+        text_ids: set[str] = set()
+
+        for source_id, config in sources:
+            explicit, templates, targets, tokens = self._walk_config(config)
+
+            weak: set[str] = set()
+            for text in templates:
+                for domain, object_id in _TEMPLATE_ENTITY_RE.findall(text):
+                    candidate = f"{domain}.{object_id}"
+                    # A regex hit only counts when it names an entity that really
+                    # exists — otherwise service names ("light.turn_on") and dotted
+                    # Jinja attributes would masquerade as entity references.
+                    if candidate in known_ids:
+                        weak.add(candidate)
+            for field, value in targets:
+                weak.update(indexes[field].get(value, ()))
+
+            for entity_id in explicit:
+                strong[entity_id].append(source_id)
+            for entity_id in explicit | weak:
+                combined[entity_id].append(source_id)
+
+            # Safety net for the "unused helper" checks: every entity-shaped
+            # token in the config, whatever key it hides under. It used to be a
+            # second pass, json.dumps + regex over the same config the walk had
+            # just visited — 32% of this method, measured. The walk collects it
+            # on the way through now.
+            text_ids.update(tokens)
+
+        return strong, combined, text_ids
+
+    def _collect_known_entity_ids(self) -> set[str]:
+        """Every entity id Home Assistant knows about (state machine + registry)."""
+        known = {state.entity_id for state in self.hass.states.async_all()}
+        try:
+            known.update(er.async_get(self.hass).entities.keys())
+        except Exception:  # noqa: BLE001 — registry not loaded yet
+            pass
+        return known
+
+    def _build_target_indexes(
+        self,
+    ) -> tuple[dict[str, set[str]], dict[str, set[str]], dict[str, set[str]]]:
+        """Index entities by device_id, area_id and label_id.
+
+        Built once per scan so that resolving a `target:` block is a dict lookup.
+        An entity inherits the area and the labels of its device, which is how
+        Home Assistant itself resolves a service call.
+        """
+        by_device: dict[str, set[str]] = defaultdict(set)
+        by_area: dict[str, set[str]] = defaultdict(set)
+        by_label: dict[str, set[str]] = defaultdict(set)
+
+        try:
+            ent_reg = er.async_get(self.hass)
+            dev_reg = dr.async_get(self.hass)
+        except Exception:  # noqa: BLE001 — registries not loaded yet
+            return by_device, by_area, by_label
+
+        # One pass over the registry, keyed by id, and then ordinary dict
+        # lookups. Asking `dev_reg.devices` for one device per entry costs a
+        # full Python stack walk each time — see registry_utils. On the user's
+        # Raspberry Pi 3 that was 10.1s of CPU on the event loop, for 539
+        # entries, and it was invisible in the log because the deprecation
+        # warning behind it is only ever printed once.
+        devices = {
+            device_id: device
+            for device in iter_devices(dev_reg)
+            if (device_id := getattr(device, "id", None))
+        }
+
+        for entry in (getattr(ent_reg, "entities", None) or {}).values():
+            entity_id = getattr(entry, "entity_id", None)
+            if not entity_id:
+                continue
+            device_id = getattr(entry, "device_id", None)
+            device = devices.get(device_id) if device_id else None
+            if device_id:
+                by_device[device_id].add(entity_id)
+
+            area_id = getattr(entry, "area_id", None) or getattr(device, "area_id", None)
+            if area_id:
+                by_area[area_id].add(entity_id)
+
+            labels = set(getattr(entry, "labels", None) or ())
+            labels.update(getattr(device, "labels", None) or ())
+            for label in labels:
+                by_label[label].add(entity_id)
+
+        return by_device, by_area, by_label
+
+    def _walk_config(
+        self, config: Any
+    ) -> tuple[set[str], list[str], list[tuple[str, str]], set[str]]:
+        """Walk one automation/script config and collect every reference it holds.
+
+        Returns ``(entity_ids, template_strings, target_ids, text_tokens)``, where
+        ``target_ids`` is a list of ``(field, value)`` pairs for device_id /
+        area_id / label_id, and ``text_tokens`` is every ``domain.object_id``
+        shaped token found anywhere in the config — the safety net the unused
+        helper checks read.
+
+        That last set used to be built by a second pass, ``json.dumps`` plus the
+        same regex over the config this walk had just visited, and it was 32% of
+        the reference build (audit 5-3, step 2(c)). Collecting it here walks the
+        config once. Three deliberate differences from the dump:
+
+        * the depth cap applies to it now — beyond thirty levels nothing is
+          collected, where the dump had no limit;
+        * a value that cannot be rendered as text costs only itself, where the
+          dump used to fail and take the whole config's tokens with it;
+        * ``json.dumps`` escapes non-ASCII, so it turned "sensor.café" into
+          "sensor.caf\u00e9" and found a "sensor.caf" token in it. Reading the
+          string itself finds nothing there, which is the better answer: an
+          entity id is slugified ASCII, so no real entity is ever spelt that way.
+        """
+        entity_ids: set[str] = set()
+        templates: list[str] = []
+        targets: list[tuple[str, str]] = []
+        text_parts: list[str] = []
+
+        def _add_entity(value: Any) -> None:
+            if isinstance(value, str):
+                if _ENTITY_ID_RE.match(value):
+                    entity_ids.add(value)
+            elif isinstance(value, list):
+                for item in value:
+                    _add_entity(item)
+
+        def _add_target(field: str, value: Any) -> None:
+            if isinstance(value, str):
+                targets.append((field, value))
+            elif isinstance(value, list):
+                for item in value:
+                    _add_target(field, item)
+
+        def _add_tokens(value: Any) -> None:
+            """Keep one scalar for the token pass, as the JSON dump presented it.
+
+            The strings are collected rather than searched one by one: matching
+            a regex 4 000 times costs far more in call overhead than matching it
+            once over the joined text, which is why the dump looked cheap. The
+            dot test throws away most of them for nothing — a token needs one.
+            """
+            if isinstance(value, str):
+                if "." in value:
+                    text_parts.append(value)
+            elif value is None or isinstance(value, (bool, int, float)):
+                # Written as null / true / a number: no token can hide in one.
+                return
+            else:
+                try:  # what `default=str` did for anything else
+                    text_parts.append(str(value))
+                except Exception:  # noqa: BLE001 — unrenderable, so unreadable
+                    pass
+
+        def _walk(node: Any, depth: int) -> None:
+            if depth > _MAX_CONFIG_DEPTH:
+                return
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    if key == "entity_id":
+                        _add_entity(value)
+                    elif key in _TARGET_ID_FIELDS:
+                        _add_target(key, value)
+                    # The dump quoted the keys too, and an entity id does turn
+                    # up as one — `input_boolean.x: {...}` in a package file.
+                    _add_tokens(key)
+                    _walk(value, depth + 1)
+            elif isinstance(node, list):
+                for item in node:
+                    _walk(item, depth + 1)
+            elif isinstance(node, str):
+                if "{{" in node or "{%" in node:
+                    templates.append(node)
+                _add_tokens(node)
+            else:
+                _add_tokens(node)
+
+        _walk(config, 0)
+        # One pass over everything the walk kept. A newline cannot glue two
+        # halves into a token: the regex is anchored on word boundaries, and
+        # the dump separated its values the same way.
+        text_ids = set(_iter_entity_tokens("\n".join(text_parts)))
+        return entity_ids, templates, targets, text_ids
 
     async def _analyze_entity_states(self) -> None:
         """Analyze entity states."""
@@ -309,12 +535,18 @@ class EntityAnalyzer:
         return await async_get_haca_ignored_entity_ids(self.hass)
 
     async def _analyze_zombie_entities(self) -> None:
-        """Detect zombie entities - referenced but don't exist."""
+        """Detect zombie entities - referenced but don't exist.
+
+        Reads the *strong* reference map only: an entity has to be named in an
+        explicit `entity_id:` field to be called a zombie. Template hits and
+        device/area/label targets can never point at an entity that does not
+        exist, so counting them here would only manufacture false positives.
+        """
         all_entities = self.hass.states.async_all()
         existing_entities = {entity.entity_id for entity in all_entities}
         t = self._translator.t
 
-        for idx, (entity_id, automations) in enumerate(self._entity_references.items()):
+        for idx, (entity_id, automations) in enumerate(self._strong_entity_references.items()):
             if entity_id in self._ignored_entity_ids:
                 continue
             # Scenes, automations, scripts etc. are managed by their own analyzers
@@ -470,8 +702,11 @@ class EntityAnalyzer:
                 if idx % 20 == 0: await asyncio.sleep(0)
                 continue
 
-            # Check if this input_boolean is referenced anywhere
-            if entity_id not in self._entity_references or len(self._entity_references[entity_id]) == 0:
+            # Check if this input_boolean is referenced anywhere.
+            # Same safety net as _analyze_input_helpers: a bare substring hit in
+            # the raw configs is enough to consider the helper used.
+            refs = self._entity_references.get(entity_id) or []
+            if not refs and entity_id not in self._all_config_entity_ids:
                 self.issues.append({
                     "entity_id": entity_id,
                     "type": "unused_input_boolean",
@@ -497,14 +732,16 @@ class EntityAnalyzer:
             "input_select", "input_datetime",
         )
 
-        # Build a flat text dump of all configs for fast template scanning
-        all_config_text = ""
-        for cfg in list(automation_configs.values()) + list(script_configs.values()):
-            try:
-                import json as _json
-                all_config_text += _json.dumps(cfg) + " "
-            except Exception:
-                pass
+        # Entity-shaped tokens found in the raw configs. Built once by
+        # _build_entity_references; rebuilt here only when this analyzer is
+        # driven directly (tests, ad-hoc calls) without a reference pass.
+        text_ids = self._all_config_entity_ids
+        if not text_ids and (automation_configs or script_configs):
+            text_ids = set()
+            for cfg in list(automation_configs.values()) + list(script_configs.values()):
+                # The same walk the reference pass uses, so this fallback and
+                # production can never answer differently.
+                text_ids.update(self._walk_config(cfg)[3])
 
         all_states = self.hass.states.async_all()
         helpers = [s for s in all_states if s.entity_id.split(".")[0] in INPUT_DOMAINS]
@@ -520,7 +757,7 @@ class EntityAnalyzer:
 
             # ── Check if referenced in any automation/script ──────────────
             refs = self._entity_references.get(entity_id, [])
-            if not refs and entity_id not in all_config_text:
+            if not refs and entity_id not in text_ids:
                 self.issues.append({
                     "entity_id": entity_id,
                     "type": "helper_unused",

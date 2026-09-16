@@ -216,8 +216,8 @@ class TestGetUnavailableTriggerEntities:
 class TestDetectDeprecated:
     @pytest.fixture(autouse=True)
     def setup(self, tmp_path):
-        (tmp_path / "automations.yaml").write_text("[]")
-        (tmp_path / "scripts.yaml").write_text("{}")
+        (tmp_path / "automations.yaml").write_text("[]", encoding="utf-8")
+        (tmp_path / "scripts.yaml").write_text("{}", encoding="utf-8")
         hass = MockHass(config_dir=str(tmp_path))
         from custom_components.config_auditor.automation_optimizer import AutomationOptimizer
         self.opt = AutomationOptimizer(hass)
@@ -272,7 +272,6 @@ class TestHacaIgnoreInAutomationAnalyzer:
     async def test_is_ignored_returns_true_after_load(self):
         hass = MockHass()
         hass.add_registry_entry(MockRegistryEntry("automation.skip_me", labels={"haca_ignore"}))
-        import custom_components.config_auditor.automation_analyzer as _aa_mod
         with patch("custom_components.config_auditor.automation_analyzer.TranslationHelper") as TH:
             TH.return_value.t = lambda key, **kw: key
             TH.return_value.async_load_language = AsyncMock()

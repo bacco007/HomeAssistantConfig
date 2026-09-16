@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   if (customElements.get('haca-panel')) return; // already loaded, skip entirely
-  const HACA_VERSION = '1.7.7'; // build marker
+  const HACA_VERSION = '1.8.0'; // build marker
 
   // Dans l'iframe (embed_iframe:true), ha-icon n'est pas enregistré.
   // On copie la définition depuis le document parent où HA l'a déjà défini.
@@ -297,6 +297,7 @@
               msg.includes('Connection lost') || msg.includes('Lost connection')) {
             event.preventDefault();
             this._unsubNewIssues = null;
+            this._unsubScanComplete = null;
           }
         };
         window.addEventListener('unhandledrejection', this._rejectionHandler);
@@ -327,6 +328,10 @@
       if (this._unsubNewIssues) {
         try { this._unsubNewIssues(); } catch (_) { }
         this._unsubNewIssues = null;
+      }
+      if (this._unsubScanComplete) {
+        try { this._unsubScanComplete(); } catch (_) { }
+        this._unsubScanComplete = null;
       }
       if (this._bootRetryTimer) {
         clearInterval(this._bootRetryTimer);
@@ -366,9 +371,14 @@
       if (hass?.connection && hass.connection !== this._lastConnection) {
         this._lastConnection = hass.connection;
         this._unsubNewIssues = null;
+        // La souscription à haca_scan_complete est morte avec l'ancienne
+        // connexion : sans ce reset, le panneau ne se rechargerait plus qu'au
+        // filet de sécurité (5 min) après chaque reconnexion.
+        this._unsubScanComplete = null;
         _hlog('WRN', 'set hass(): NEW WebSocket connection — resubscribing');
         if (this._fullyReady) {
           this._subscribeToNewIssues();
+          this._subscribeToScanComplete();
           this.loadData();
         }
       }
@@ -816,14 +826,43 @@
       }
     }
 
+    // Le backend n'a de données neuves qu'à la fin d'un scan, et il émet
+    // haca_scan_complete à ce moment-là : le panneau se recharge sur
+    // l'événement, et le chronomètre n'est plus qu'un filet de sécurité (5 min)
+    // pour un événement manqué pendant une reconnexion WebSocket. Il appelait
+    // get_data toutes les 60 s pour une donnée qui change toutes les 60 min :
+    // 59 réponses sur 60 étaient identiques à la précédente — graphe de
+    // dépendances, liste des batteries et scores de complexité compris.
+    _SAFETY_REFRESH_MS = 5 * 60 * 1000;
+
+    _subscribeToScanComplete() {
+      if (this._unsubScanComplete) return;
+      if (!this.hass?.connection) return;
+
+      this.hass.connection.subscribeEvents(() => {
+        if (!this._connected || !this._hass) return;
+        _hlog('INF', 'haca_scan_complete received — reloading data');
+        this.loadData();
+      }, 'haca_scan_complete').then(unsub => {
+        this._unsubScanComplete = unsub;
+      }).catch(() => {
+        // Peut arriver pendant une reconnexion — le filet de sécurité prend
+        // le relais et _startAutoRefresh réessaiera au prochain boot.
+      });
+    }
+
     _startAutoRefresh() {
       this._stopAutoRefresh(); // annuler tout intervalle existant (et le timer global)
       this._dataErrorCount = 0;
+      this._subscribeToScanComplete();
+
       const timerId = setInterval(() => {
         if (!this._connected || !this._hass) return;
-        // Watchdog : après 5 erreurs consécutives, afficher un bandeau d'erreur récupérable
-        if (this._dataErrorCount >= 5) {
-          if (!this._reconnectOverlayShown) {
+
+        // ── Mode dégradé : le backend ne répond plus ──────────────────────
+        if (this._dataErrorCount > 0) {
+          // Watchdog : après 5 erreurs consécutives, afficher un bandeau d'erreur récupérable
+          if (this._dataErrorCount >= 5 && !this._reconnectOverlayShown) {
             this._reconnectOverlayShown = true;
             _hlog('ERR', '_startAutoRefresh(): 5+ consecutive errors — showing reconnect banner');
             this._showReconnectBanner();
@@ -831,12 +870,16 @@
           this.loadData();
           return;
         }
-        if (this._reconnectOverlayShown && this._dataErrorCount === 0) {
+
+        if (this._reconnectOverlayShown) {
           this._reconnectOverlayShown = false;
           this._hideReconnectBanner();
         }
-        this.loadData();
-      }, 60_000); // 60 secondes
+
+        // ── Régime normal : filet de sécurité uniquement ──────────────────
+        if (Date.now() - (this._lastDataAt || 0) < this._SAFETY_REFRESH_MS) return;
+        this.loadData({ skipIfUnchanged: true });
+      }, 30_000); // tick court pour garder le watchdog réactif
       this._refreshTimer = timerId;
     }
 
@@ -2774,7 +2817,7 @@
         this.renderBackups(backups);
 
       } catch (error) {
-        container.innerHTML = `<div class="empty-state">❌ ${this.t('notifications.error')}: ${error.message}</div>`;
+        container.innerHTML = `<div class="empty-state">❌ ${this.t('notifications.error')}: ${this.escapeHtml(error.message)}</div>`;
       }
     }
 
@@ -2816,10 +2859,10 @@
                 <td><span style="background:var(--secondary-background-color);padding:4px 8px;border-radius:6px;font-size:12px;white-space:nowrap;">${Math.round(b.size / 1024)} KB</span></td>
                 <td>
                   <div style="display:flex;gap:8px;">
-                    <button class="restore-btn" data-path="${b.path}" style="background:var(--warning-color,#ff9800);color:black;">
+                    <button class="restore-btn" data-path="${this.escapeHtml(b.path)}" style="background:var(--warning-color,#ff9800);color:black;">
                       ${_icon("backup-restore")} ${this.t('actions.restore')}
                     </button>
-                    <button class="delete-backup-btn" data-path="${b.path}" data-name="${b.name}" style="background:var(--error-color,#ef5350);color:white;">
+                    <button class="delete-backup-btn" data-path="${this.escapeHtml(b.path)}" data-name="${this.escapeHtml(b.name)}" style="background:var(--error-color,#ef5350);color:white;">
                       ${_icon("delete-outline")}
                     </button>
                   </div>
@@ -2838,10 +2881,10 @@
             </div>
             <div class="m-card-meta">📅 ${new Date(b.created).toLocaleString()} · ${Math.round(b.size / 1024)} KB</div>
             <div class="m-card-btns">
-              <button class="restore-btn" data-path="${b.path}" style="background:var(--warning-color,#ff9800);color:black;">
+              <button class="restore-btn" data-path="${this.escapeHtml(b.path)}" style="background:var(--warning-color,#ff9800);color:black;">
                 ${_icon("backup-restore")} ${this.t('actions.restore')}
               </button>
-              <button class="delete-backup-btn" data-path="${b.path}" data-name="${b.name}" style="background:var(--error-color,#ef5350);color:white;">
+              <button class="delete-backup-btn" data-path="${this.escapeHtml(b.path)}" data-name="${this.escapeHtml(b.name)}" style="background:var(--error-color,#ef5350);color:white;">
                 ${_icon("delete-outline")} ${this.t('actions.delete')}
               </button>
             </div>
@@ -3052,9 +3095,13 @@
     }
 
     _showBatteryLibraryModal(info) {
-      const seedPath = (info && info.seed_path) || '<config>/custom_components/config_auditor/data/battery_library_seed.json';
+      // The user's own file, NOT the bundled seed: HACS replaces the whole
+      // integration folder on update, so anything added to the seed is lost.
+      const seedPath = (info && info.user_path) || '<config>/haca_battery_library_user.json';
       const newEntryExample = JSON.stringify(
-        { manufacturer: "Aqara", model: "Door and Window Sensor", battery_type: "CR1632", battery_quantity: 1 },
+        { devices: [
+          { manufacturer: "Aqara", model: "Door and Window Sensor", battery_type: "CR1632", battery_quantity: 1 },
+        ] },
         null, 2
       );
 
@@ -3194,12 +3241,12 @@
               window._hacaAgentSwitchContainer = tabsContainer;
             }
           } catch (mcpErr) {
-            mcpContainer.innerHTML = `<div style="padding:12px;color:var(--secondary-text-color);font-size:13px;">MCP/Agent: ${mcpErr.message}</div>`;
+            mcpContainer.innerHTML = `<div style="padding:12px;color:var(--secondary-text-color);font-size:13px;">MCP/Agent: ${this.escapeHtml(mcpErr.message)}</div>`;
           }
         }
       } catch (err) {
         el.innerHTML = `<div style="padding:32px;text-align:center;color:var(--error-color);">
-        ❌ Erreur de chargement : ${err.message}
+        ❌ Erreur de chargement : ${this.escapeHtml(err.message)}
       </div>`;
       }
     }
@@ -3221,12 +3268,14 @@
         // Charger seulement si pas encore en cache
         if (!this._complianceAll) {
           el.innerHTML = `<div style="padding:40px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:16px;"><div class="loader"></div><div>${this.t('compliance.scanning')}</div></div>`;
-          const data = await this._hass.callWS({ type: 'haca/get_data', category: 'compliance', limit: 500 });
+          // No explicit limit: the server's default is higher than 500 and the
+          // category filter now really does narrow the answer to this one list.
+          const data = await this._hass.callWS({ type: 'haca/get_data', category: 'compliance' });
           this._complianceAll = data.compliance_issue_list || [];
         }
         this._renderCompliancePage(el, PAG_ID);
       } catch (err) {
-        el.innerHTML = `<div style="padding:32px;text-align:center;color:var(--error-color);">❌ ${err.message}</div>`;
+        el.innerHTML = `<div style="padding:32px;text-align:center;color:var(--error-color);">❌ ${this.escapeHtml(err.message)}</div>`;
       }
     }
 
@@ -3523,7 +3572,11 @@
       await this._hass.callWS({ type: 'haca/save_options', options });
     }
 
-    async loadData() {
+    // `opts.skipIfUnchanged` : ne pas redessiner si le backend renvoie le même
+    // scan que la dernière fois. Réservé au filet de sécurité — un appel
+    // déclenché par une correction doit toujours redessiner, même si le
+    // coordinateur n'a pas encore rescanné.
+    async loadData(opts = {}) {
       if (!this._hass) return;
       if (!this._connected) return; // élément hors DOM — ne rien faire
       // Garde de concurrence : évite d'empiler des appels si le précédent est encore en cours
@@ -3532,10 +3585,19 @@
       try {
         _hlog('INF', 'loadData(): calling haca/get_data');
         const result = await this._hass.callWS({ type: 'haca/get_data' });
+        this._lastDataAt = Date.now();
+        const unchanged = opts.skipIfUnchanged
+          && result?.last_scan
+          && this._cachedData?.last_scan === result.last_scan;
         this._cachedData = result;
         _HC.data = result;           // cache module : survive aux navigations
         this._dataErrorCount = 0;
         window._HACA_STATE.errors = 0;
+        if (unchanged) {
+          _hlog('INF', 'loadData(): same scan (' + result.last_scan + ') — UI left as is');
+          this._hideBootSplash();
+          return;
+        }
         // Invalider le cache conformité (nouvelles données = rescan)
         this._complianceAll = null;
         this._integrationsLoaded = false;
@@ -3724,6 +3786,27 @@
         ['issues-dashboards', dashboardIssues],
       ];
 
+      // The server caps each list. Say so out loud rather than let the tile
+      // claim 247 issues while the list quietly shows 200.
+      const pag = data.pagination || {};
+      const totalFor = (cat) => {
+        const n = pag[`total_${cat}`];
+        return Number.isFinite(n) ? n : null;
+      };
+      const CAT_BY_CONTAINER = {
+        'issues-automations': 'automation',
+        'issues-scripts':     'script',
+        'issues-scenes':      'scene',
+        'issues-entities':    'entity',
+        'issues-helpers':     'helper',
+        'issues-performance': 'performance',
+        'issues-security':    'security',
+        'issues-blueprints':  'blueprint',
+        'issues-dashboards':  'dashboard',
+      };
+      const allTotal = Object.values(CAT_BY_CONTAINER)
+        .reduce((sum, cat) => sum + (totalFor(cat) ?? 0), 0);
+
       for (const [cid, issues] of containers) {
         const activeFilter = getActiveFilter(cid);
         // Always store the full list (needed for future filter changes)
@@ -3733,7 +3816,35 @@
         this.renderIssues(issues, cid, activeFilter === 'all' ? undefined : activeFilter);
         // Restore chip active state (renderIssues doesn't touch chips)
         this._restoreFilterChip(cid, activeFilter);
+        const cat = CAT_BY_CONTAINER[cid];
+        const total = cid === 'issues-all' ? allTotal : totalFor(cat);
+        this._renderTruncationNotice(cid, issues.length, total);
       }
+    }
+
+    /**
+     * Show "X of Y shown" above a list the server had to truncate.
+     * Removes itself as soon as the list is complete again.
+     */
+    _renderTruncationNotice(containerId, shown, total) {
+      const container = this.shadowRoot.querySelector(`#${containerId}`);
+      if (!container) return;
+      const noticeId = `trunc-${containerId}`;
+      let notice = this.shadowRoot.querySelector(`#${noticeId}`);
+
+      if (total === null || total === undefined || shown >= total) {
+        if (notice) notice.remove();
+        return;
+      }
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.id = noticeId;
+        notice.style.cssText =
+          'margin:8px 0;padding:10px 12px;border-radius:8px;font-size:13px;' +
+          'background:var(--warning-color,#ffa726);color:#000;opacity:0.92;';
+        container.parentNode.insertBefore(notice, container);
+      }
+      notice.textContent = this.t('issues.truncated', { shown, total });
     }
 
 

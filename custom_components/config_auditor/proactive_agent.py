@@ -9,8 +9,6 @@ Agent en arrière-plan qui :
 """
 from __future__ import annotations
 
-import asyncio
-import json
 import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -349,7 +347,7 @@ class ProactiveAgent:
 
         # Détecter des patterns anormaux (ex: automation_triggered > 100x/heure)
         if event_type == "automation_triggered" and self._event_counts.get("automation_triggered", 0) > 100:
-            _LOGGER.warning(
+            _LOGGER.info(
                 "[HACA ProactiveAgent] Unusual automation activity: %d triggers recorded",
                 self._event_counts["automation_triggered"]
             )
@@ -435,7 +433,9 @@ class ProactiveAgent:
         try:
             from .const import REPORTS_DIR
             reports_dir = Path(self._hass.config.config_dir) / REPORTS_DIR
-            reports_dir.mkdir(exist_ok=True)
+            await self._hass.async_add_executor_job(
+                lambda: reports_dir.mkdir(exist_ok=True)
+            )
 
             ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
             score = cdata.get("health_score", "?")

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +17,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .const import BACKUP_DIR
+from .yaml_writer import EditTarget, roundtrip_yaml, write_back
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -164,6 +164,12 @@ def _has_yaml_include_tag(node: Any) -> bool:
     ``CommentedMap``/``CommentedSeq`` instances with a ``tag`` attribute.
     We refuse to touch a recorder section loaded from an included file so
     we never silently corrupt the user's split layout.
+
+    Deliberately narrower than :func:`yaml_writer.contains_ha_tag`, which
+    refuses a file carrying a tag *anywhere*: configuration.yaml is exactly the
+    file where ``!secret`` and ``!include`` are expected, and applying the
+    whole-tree rule here would refuse every real installation. Only the three
+    nodes this function is about to touch have to be tag-free.
     """
     if node is None:
         return False
@@ -187,14 +193,11 @@ def _backup_and_modify_sync(
     shutil.copy2(config_file, backup_path)
 
     try:
-        from ruamel.yaml import YAML
+        # The shared round-trip settings: same instance, same indent, same
+        # minimal diff as every other YAML edit HACA makes.
+        yaml = roundtrip_yaml()
     except ImportError:
         return False, False, "ruamel.yaml is not available"
-
-    yaml = YAML()  # default = round-trip preserves comments/order
-    yaml.preserve_quotes = True
-    # Match HA's default 2-space indent so the diff stays minimal
-    yaml.indent(mapping=2, sequence=4, offset=2)
 
     # Read the current file. If it is empty or missing keys we'd expect a
     # real HA configuration to have, refuse to write — an empty load is a
@@ -265,22 +268,12 @@ def _backup_and_modify_sync(
 
     entities.append(entity_id)
 
-    # Atomic write: dump to a sibling tmp file, then os.replace onto the
-    # target. This way a concurrent reader sees either the old file or
-    # the new file fully — never a truncated/partial state. os.replace
-    # is atomic on POSIX and on Windows.
-    tmp_file = config_file.with_suffix(config_file.suffix + ".haca-tmp")
-    try:
-        with open(tmp_file, "w", encoding="utf-8") as f:
-            yaml.dump(data, f)
-        os.replace(tmp_file, config_file)
-    except Exception:
-        if tmp_file.exists():
-            try:
-                tmp_file.unlink()
-            except OSError:
-                pass
-        raise
+    # Atomic round-trip write, through the one writer in the package. The
+    # snapshot above is this path's own: it is named `.bak` and restored by
+    # `_restore_sync` when `check_config` rejects the result, which is a
+    # different lifecycle from the `.haca_backups` automation snapshots the
+    # panel lists — hence `write_back` without a config_dir.
+    write_back(EditTarget(str(config_file), yaml, data))
 
     return True, False, ""
 
@@ -344,7 +337,7 @@ async def async_add_entity_to_recorder_exclude(
         }
 
     config_file = _config_yaml_path(hass)
-    if not config_file.exists():
+    if not await hass.async_add_executor_job(config_file.is_file):
         return {
             "success": False, "already_excluded": False,
             "backup_path": None,
@@ -355,6 +348,19 @@ async def async_add_entity_to_recorder_exclude(
     backups_dir = config_file.parent / BACKUP_DIR
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_path = backups_dir / f"configuration.yaml.{ts}.bak"
+
+    async def _backup_path_if_written() -> str | None:
+        """The backup path, or None when nothing was written there.
+
+        A bare ``backup_path.exists()`` is a stat() on the event loop, which
+        Home Assistant now logs as a blocking call.
+        """
+        try:
+            return str(backup_path) if await hass.async_add_executor_job(
+                backup_path.is_file
+            ) else None
+        except Exception:  # noqa: BLE001 — reporting the path is best-effort
+            return None
 
     # Serialise the whole edit-and-validate sequence: backup, read, mutate,
     # atomic write, check_config, restore-on-failure. Concurrent UI clicks
@@ -368,7 +374,7 @@ async def async_add_entity_to_recorder_exclude(
             _LOGGER.error("[HACA] configuration.yaml edit failed: %s", exc, exc_info=True)
             return {
                 "success": False, "already_excluded": False,
-                "backup_path": str(backup_path) if backup_path.exists() else None,
+                "backup_path": await _backup_path_if_written(),
                 "message": str(exc), "errors": [str(exc)], "code": "io_error",
             }
 
@@ -378,14 +384,14 @@ async def async_add_entity_to_recorder_exclude(
             code = "include_used" if "!include" in error or "included file" in error else "io_error"
             return {
                 "success": False, "already_excluded": False,
-                "backup_path": str(backup_path) if backup_path.exists() else None,
+                "backup_path": await _backup_path_if_written(),
                 "message": error, "errors": [error], "code": code,
             }
 
         if already:
             return {
                 "success": True, "already_excluded": True,
-                "backup_path": str(backup_path) if backup_path.exists() else None,
+                "backup_path": await _backup_path_if_written(),
                 "message": f"{entity_id} is already in recorder.exclude.entities",
                 "errors": [], "code": "already",
             }

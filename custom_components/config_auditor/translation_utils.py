@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,6 +96,27 @@ def resolve_notification_language(hass) -> str:
     except Exception:
         pass
     return hass.config.language or "en"
+
+
+def notification_ts(hass, section: str, key: str, **kwargs) -> str:
+    """Get one server-side string from the in-memory translation cache.
+
+    Same contract as the ``_ts`` helpers in ``services.py`` and
+    ``websocket.py``: the language is the notification language, the lookup
+    never touches the filesystem, and a missing key returns the key itself
+    rather than raising. ``kwargs`` are applied with ``str.format``.
+    """
+    lang = resolve_notification_language(hass)
+    try:
+        from . import _TS_CACHE  # noqa: PLC0415
+        data = _TS_CACHE.get(lang) or _TS_CACHE.get("en") or {}
+    except Exception:
+        data = {}
+    val = data.get(section, {}).get(key, key)
+    try:
+        return val.format(**kwargs) if kwargs else val
+    except Exception:
+        return val
 
 
 class TranslationHelper:
@@ -198,8 +218,17 @@ class TranslationHelper:
             _LOGGER.warning("Error loading translations from %s: %s", translation_file, e)
             self._translations = {}
 
-    def t(self, key: str, **kwargs) -> str:
-        """Get translation with parameter substitution."""
+    def t(self, key: str, /, **kwargs) -> str:
+        """Get translation with parameter substitution.
+
+        ``key`` is positional-only on purpose. Several analyzer strings carry a
+        ``{key}`` placeholder — the blueprint input checks among them — and
+        ``t("blueprint_empty_input", key=input_key)`` reads perfectly well while
+        raising *TypeError: got multiple values for argument 'key'* if the
+        parameter can also be named. That crash took the whole automation
+        analysis down with it, since nothing between here and the coordinator
+        catches it.
+        """
         template = self._translations.get(key, key)
         if kwargs:
             try:
@@ -210,13 +239,53 @@ class TranslationHelper:
         return template
 
 
+# ── haca_ignore: one registry walk per scan ─────────────────────────────────
+# Seven analyzers ask for this set, and each answer used to mean a full walk of
+# the entity registry plus one of the device registry. `begin_haca_ignore_scan`
+# opens a cache window at the top of a coordinator refresh; the first analyzer
+# to ask fills it and the other six read it. Outside that window — a direct
+# call from a test or an ad-hoc tool — nothing is cached and the behaviour is
+# exactly what it was.
+_IGNORE_CACHE_KEY = "_haca_ignore_cache"
+
+
+def begin_haca_ignore_scan(hass) -> None:
+    """Open (and reset) the per-scan cache of haca_ignore entity ids."""
+    try:
+        from .const import DOMAIN
+        hass.data.setdefault(DOMAIN, {})[_IGNORE_CACHE_KEY] = None
+    except Exception:  # noqa: BLE001 — caching is an optimisation, never a requirement
+        _LOGGER.debug("[HACA] could not open the haca_ignore cache window")
+
+
+def _ignore_cache_store(hass) -> dict | None:
+    """The dict holding the cache slot, or None when no window is open."""
+    try:
+        from .const import DOMAIN
+        store = hass.data.get(DOMAIN)
+        if isinstance(store, dict) and _IGNORE_CACHE_KEY in store:
+            return store
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 async def async_get_haca_ignored_entity_ids(hass) -> set[str]:
     """Return the full set of entity_ids that should be ignored by HACA.
 
     Checks both entity_registry (label on the entity itself) and
     device_registry (label on the device — all its entities are then ignored).
+
+    Within a scan window opened by :func:`begin_haca_ignore_scan` the result is
+    computed once and shared. Treat the returned set as read-only.
     """
     from homeassistant.helpers import entity_registry as er, device_registry as dr
+
+    from .registry_utils import iter_devices
+
+    store = _ignore_cache_store(hass)
+    if store is not None and store[_IGNORE_CACHE_KEY] is not None:
+        return store[_IGNORE_CACHE_KEY]
 
     ignored: set[str] = set()
     try:
@@ -229,7 +298,7 @@ async def async_get_haca_ignored_entity_ids(hass) -> set[str]:
                 ignored.add(entry.entity_id)
 
         # 2. Devices labeled → all their entities are ignored
-        for device in dev_reg.devices.values():
+        for device in iter_devices(dev_reg):
             if "haca_ignore" in (getattr(device, "labels", None) or set()):
                 for entry in ent_reg.entities.get_entries_for_device_id(device.id):
                     ignored.add(entry.entity_id)
@@ -237,5 +306,7 @@ async def async_get_haca_ignored_entity_ids(hass) -> set[str]:
     except Exception as exc:
         _LOGGER.warning("[HACA] Error building haca_ignore set: %s", exc)
 
+    if store is not None:
+        store[_IGNORE_CACHE_KEY] = ignored
     _LOGGER.debug("[HACA] haca_ignore: %d entity_ids will be skipped", len(ignored))
     return ignored
