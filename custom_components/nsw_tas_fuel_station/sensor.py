@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -10,8 +9,17 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, PRICE_UNIT
+from .const import (
+    CONF_AU_STATE,
+    CONF_FUEL_TYPE,
+    CONF_STATION_CODE,
+    CONF_STATION_FUEL_TYPES,
+    CONF_STATION_NAME,
+    DOMAIN,
+    PRICE_UNIT,
+)
 from .coordinator import NSWFuelCoordinator
 
 if TYPE_CHECKING:
@@ -131,6 +139,7 @@ class CheapestFuelPriceSensor(CoordinatorEntity[NSWFuelCoordinator], SensorEntit
         coordinator: NSWFuelCoordinator,
         nickname: str,
         rank: int,
+        search_fuel_type: str,
         au_state: str | None = None,
     ) -> None:
         """Initialise cheapest fuel price sensor."""
@@ -139,6 +148,7 @@ class CheapestFuelPriceSensor(CoordinatorEntity[NSWFuelCoordinator], SensorEntit
         self._nickname = nickname
         self._rank = rank
         self._index = rank - 1
+        self._search_fuel_type = search_fuel_type
 
         # Use nickname in unique id & name (therefore entity id) so user can distinguish
         self._attr_unique_id = f"{DOMAIN}_cheapest_{nickname}_{rank}"
@@ -192,18 +202,22 @@ class CheapestFuelPriceSensor(CoordinatorEntity[NSWFuelCoordinator], SensorEntit
         pd = cd.get("cheapest", {}).get(self._nickname, [])
 
         if len(pd) <= self._index:
-            return None
+            return {
+                "rank": self._rank,
+                "search_fuel_type": self._search_fuel_type,
+            }
 
         station_price = pd[self._index]
 
         return {
-            "station_code": station_price["station_code"],
-            "station_name": station_price["station_name"],
+            CONF_STATION_CODE: station_price[CONF_STATION_CODE],
+            CONF_STATION_NAME: station_price[CONF_STATION_NAME],
             "rank": self._rank,
-            "fuel_type": station_price["fuel_type"],
+            CONF_FUEL_TYPE: station_price[CONF_FUEL_TYPE],
+            "search_fuel_type": self._search_fuel_type,
             "price": station_price["price"],
             "price_last_changed": station_price.get("last_updated"),
-            "price_last_checked": datetime.now().strftime("%d %b %H:%M"),
+            "price_last_checked": dt_util.now().strftime("%d %b %H:%M"),
         }
 
 
@@ -216,10 +230,10 @@ def create_favorite_station_sensors(
 
     for nickname, nickname_data in nicknames.items():
         for station in nickname_data.get("stations", []):
-            station_code = station["station_code"]
-            au_state = station["au_state"]
-            station_name = station["station_name"]
-            fuel_types = station.get("fuel_types", [])
+            station_code = station[CONF_STATION_CODE]
+            au_state = station[CONF_AU_STATE]
+            station_name = station[CONF_STATION_NAME]
+            fuel_types = station.get(CONF_STATION_FUEL_TYPES, [])
 
             if not fuel_types:
                 _LOGGER.warning(
@@ -263,18 +277,20 @@ def create_cheapest_fuel_sensors(
 
     for nickname in coordinator.nicknames:
         entries = cd.get("cheapest", {}).get(nickname, [])
+        search_fuel_type = coordinator.get_nickname_cheapest_fuel_type(nickname)
 
         for rank in (1, 2):
             au_state = None
             if len(entries) >= rank:
                 entry = entries[rank - 1]
-                au_state = entry.get("au_state")
+                au_state = entry.get(CONF_AU_STATE)
 
             sensors.append(
                 CheapestFuelPriceSensor(
                     coordinator=coordinator,
                     nickname=nickname,
                     rank=rank,
+                    search_fuel_type=search_fuel_type,
                     au_state=au_state,
                 )
             )

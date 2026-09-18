@@ -2,27 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import copy
 import logging
 import math
 import re
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Self, cast
 
-from nsw_tas_fuel import (
-    NSWFuelApiClient,
-    NSWFuelApiClientAuthError,
-    NSWFuelApiClientError,
-)
+import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_CLIENT_ID, CONF_CLIENT_SECRET, UnitOfLength
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.util.unit_conversion import DistanceConverter
-import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.selector import (
     LocationSelector,
     LocationSelectorConfig,
@@ -34,15 +27,30 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from homeassistant.util.unit_conversion import DistanceConverter
+from nsw_tas_fuel import (
+    NSWFuelApiClient,
+    NSWFuelApiClientAuthError,
+    NSWFuelApiClientError,
+)
 
 from .const import (
     ALL_FUEL_TYPES,
     CONF_AU_STATE,
+    CONF_CHEAPEST_FUEL_TYPE,
+    CONF_EXCLUDE_STRING,
     CONF_FUEL_TYPE,
+    CONF_LATITUDE,
     CONF_LOCATION,
+    CONF_LONGITUDE,
     CONF_NICKNAME,
-    CONF_RADIUS,
+    CONF_RADIUS_KM,
+    CONF_RADIUS_M,
     CONF_SELECTED_STATIONS,
+    CONF_STATION_CODE,
+    CONF_STATION_FUEL_TYPES,
+    CONF_STATION_NAME,
+    DEFAULT_EXCLUDE_STRING,
     DEFAULT_FUEL_TYPE,
     DEFAULT_FUEL_TYPE_NON_E10,
     DEFAULT_NICKNAME,
@@ -125,8 +133,8 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
         nickname = DEFAULT_NICKNAME
 
         location = {
-            "latitude": getattr(self.hass.config, "latitude", None),
-            "longitude": getattr(self.hass.config, "longitude", None),
+            CONF_LATITUDE: getattr(self.hass.config, CONF_LATITUDE, None),
+            CONF_LONGITUDE: getattr(self.hass.config, CONF_LONGITUDE, None),
         }
 
         # Create the API client before validating the location so we can error to advanced path
@@ -174,8 +182,8 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_AU_STATE: au_state,
                 CONF_FUEL_TYPE: fuel_type,
                 CONF_LOCATION: {
-                    "latitude": lat,
-                    "longitude": lon,
+                    CONF_LATITUDE: lat,
+                    CONF_LONGITUDE: lon,
                 },
             }
         )
@@ -220,10 +228,12 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
 
         stations_config_entry = [
             {
-                "station_code": code,
-                "au_state": self._station_lookup[code]["au_state"],
-                "station_name": self._station_lookup[code]["station_name"],
-                "fuel_types": self._station_lookup[code]["fuel_types"],
+                CONF_STATION_CODE: code,
+                CONF_AU_STATE: self._station_lookup[code][CONF_AU_STATE],
+                CONF_STATION_NAME: self._station_lookup[code][CONF_STATION_NAME],
+                CONF_STATION_FUEL_TYPES: self._station_lookup[code][
+                    CONF_STATION_FUEL_TYPES
+                ],
             }
             for code in selected_stations
         ]
@@ -237,19 +247,25 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
                 new_config_entry = _create_nickname_with_stations(
                     existing_config_entry,
                     nickname,
-                    self._flow_data[CONF_LOCATION],
+                    self._flow_data.get(CONF_LOCATION),
                     stations_config_entry,
-                    self._flow_data.get(CONF_RADIUS, DEFAULT_RADIUS_KM),
+                    self._flow_data.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM),
+                    self._flow_data.get(CONF_FUEL_TYPE),
+                    self._flow_data.get(CONF_EXCLUDE_STRING, DEFAULT_EXCLUDE_STRING),
                 )
                 self.hass.config_entries.async_update_entry(
                     self._config_entry, data=new_config_entry
                 )
                 return self.async_abort(reason="nickname_created")
+
             new_config_entry = _add_stations_to_nickname(
                 existing_config_entry,
                 nickname,
+                self._flow_data.get(CONF_LOCATION),
                 stations_config_entry,
-                self._flow_data.get(CONF_RADIUS, DEFAULT_RADIUS_KM),
+                self._flow_data.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM),
+                self._flow_data.get(CONF_FUEL_TYPE),
+                self._flow_data.get(CONF_EXCLUDE_STRING, DEFAULT_EXCLUDE_STRING),
             )
             new_config_entry = _add_fuel_to_stations(
                 new_config_entry, nickname, stations_config_entry
@@ -260,6 +276,7 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
             )
             return self.async_abort(reason="reconfigured")
 
+        # Initial flow, create config entry with default options
         return await self._create_new_config_entry(nickname, selected_stations)
 
     async def async_step_reconfigure(
@@ -283,14 +300,13 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_mismatch()
 
         self._flow_data = dict(self._config_entry.data)
-
-        # If the user has changed the radius, use it.
-        # Not that currently non-default nicknames will always revert to default location & radius
         existing_nicknames = self._flow_data.get("nicknames", {})
-        if existing_nicknames:
-            first_nickname = next(iter(existing_nicknames.values()))
-            self._flow_data[CONF_RADIUS] = first_nickname.get(
-                "radius_km", DEFAULT_RADIUS_KM
+
+        if CONF_NICKNAME not in self._flow_data and existing_nicknames:
+            self._flow_data[CONF_NICKNAME] = (
+                DEFAULT_NICKNAME
+                if DEFAULT_NICKNAME in existing_nicknames
+                else next(iter(existing_nicknames))
             )
 
         if self.api is None:
@@ -308,6 +324,7 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
         """Create a config entry for NSW Fuel Check integration.
 
         Store metadata from API to save coordinator additional API calls.
+        Called from default path, but also advanced if home location invalid.
         """
 
         entry = {
@@ -315,14 +332,27 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_CLIENT_SECRET: self._flow_data[CONF_CLIENT_SECRET],
             "nicknames": {
                 nickname: {
-                    "location": self._flow_data[CONF_LOCATION],
-                    "radius_km": self._flow_data.get(CONF_RADIUS, DEFAULT_RADIUS_KM),
+                    CONF_LOCATION: self._flow_data.get(CONF_LOCATION),
+                    CONF_RADIUS_KM: self._flow_data.get(
+                        CONF_RADIUS_KM, DEFAULT_RADIUS_KM
+                    ),
+                    CONF_CHEAPEST_FUEL_TYPE: self._flow_data.get(
+                        CONF_FUEL_TYPE,
+                        state_default_fuel(self._flow_data.get(CONF_AU_STATE)),
+                    ),
+                    CONF_EXCLUDE_STRING: self._flow_data.get(
+                        CONF_EXCLUDE_STRING, DEFAULT_EXCLUDE_STRING
+                    ),
                     "stations": [
                         {
-                            "station_code": code,
-                            "au_state": self._station_lookup[code]["au_state"],
-                            "station_name": self._station_lookup[code]["station_name"],
-                            "fuel_types": self._station_lookup[code]["fuel_types"],
+                            CONF_STATION_CODE: code,
+                            CONF_AU_STATE: self._station_lookup[code][CONF_AU_STATE],
+                            CONF_STATION_NAME: self._station_lookup[code][
+                                CONF_STATION_NAME
+                            ],
+                            CONF_STATION_FUEL_TYPES: self._station_lookup[code][
+                                CONF_STATION_FUEL_TYPES
+                            ],
                         }
                         for code in selected_stations
                     ],
@@ -402,7 +432,8 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
         """Show reconfigure/advanced options step.
 
         Choose non-default or additional nickname,
-        change location, select non-default fuel.
+        change location, select non-default fuel,
+        exclude stations from cheapest.
         """
 
         errors: dict[str, str] = {}
@@ -428,7 +459,7 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
         fuel_type = cast(str, user_input[CONF_FUEL_TYPE])
 
         radius_meters = user_input[CONF_LOCATION].get(
-            CONF_RADIUS, DEFAULT_RADIUS_KM * 1000
+            CONF_RADIUS_M, DEFAULT_RADIUS_KM * 1000
         )
         radius_km = DistanceConverter.convert(
             radius_meters,
@@ -450,7 +481,10 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_LOCATION: {"latitude": lat, "longitude": lon},
                 CONF_AU_STATE: au_state,
                 CONF_FUEL_TYPE: fuel_type,
-                CONF_RADIUS: radius_km,
+                CONF_RADIUS_KM: radius_km,
+                CONF_EXCLUDE_STRING: user_input.get(
+                    CONF_EXCLUDE_STRING, DEFAULT_EXCLUDE_STRING
+                ),
             }
         )
 
@@ -478,24 +512,32 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> vol.Schema:
         """Build UI schema for advanced options: nickname, location, fuel type."""
 
-        user = user_input or self._flow_data
+        user = user_input or {}
+        existing_nickname: dict[str, Any] = {}
 
         # Set nickname keeping any invalid nicknames for user correction
-        nickname = (
-            (user or {}).get(CONF_NICKNAME)
-            or self._flow_data.get(CONF_NICKNAME)
-            or DEFAULT_NICKNAME
+        nickname = user.get(
+            CONF_NICKNAME,
+            self._flow_data.get(CONF_NICKNAME, DEFAULT_NICKNAME),
         )
 
-        suggested_location = (user or {}).get(CONF_LOCATION) or self._flow_data.get(
-            CONF_LOCATION
-        )
+        if isinstance(nickname, str):
+            existing_nickname = self._flow_data.get("nicknames", {}).get(nickname, {})
 
-        if not suggested_location:
-            suggested_location = {
-                "latitude": getattr(self.hass.config, "latitude", None),
-                "longitude": getattr(self.hass.config, "longitude", None),
-            }
+        default_location = {
+            "latitude": getattr(self.hass.config, "latitude", None),
+            "longitude": getattr(self.hass.config, "longitude", None),
+        }
+        location_source = (
+            user.get(CONF_LOCATION)
+            or existing_nickname.get(CONF_LOCATION)
+            or self._flow_data.get(CONF_LOCATION)
+            or {}
+        )
+        suggested_location = {
+            **default_location,
+            **(location_source if isinstance(location_source, dict) else {}),
+        }
 
         suggested_fuel, fuel_types = _get_state_defaults(suggested_location)
         fuel_options = [
@@ -508,7 +550,8 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
         valid_fuel_codes = {code for code, _name in fuel_types}
 
         selected_fuel = (
-            (user or {}).get(CONF_FUEL_TYPE)
+            user.get(CONF_FUEL_TYPE)
+            or existing_nickname.get(CONF_CHEAPEST_FUEL_TYPE)
             or self._flow_data.get(CONF_FUEL_TYPE)
             or suggested_fuel
         )
@@ -516,17 +559,28 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
             selected_fuel = suggested_fuel
 
         # Get radius in km, convert to meters for LocationSelector display
-        selected_radius_km = (
-            (user or {}).get(CONF_RADIUS)
-            or self._flow_data.get(CONF_RADIUS)
-            or DEFAULT_RADIUS_KM
-        )
+        selected_radius_km = existing_nickname.get(CONF_RADIUS_KM)
+        if selected_radius_km is None:
+            selected_radius_km = self._flow_data.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM)
 
-        # LocationSelector expects radius in meters, so convert km to meters for display
-        if not suggested_location.get(CONF_RADIUS):
+        if user_input is not None and CONF_EXCLUDE_STRING in user_input:
+            exclude_string = user_input[CONF_EXCLUDE_STRING]
+        else:
+            exclude_string = existing_nickname.get(
+                CONF_EXCLUDE_STRING,
+                self._flow_data.get(CONF_EXCLUDE_STRING, DEFAULT_EXCLUDE_STRING),
+            )
+
+        # The selector stores radius inside CONF_LOCATION in meters. If the current
+        # form data does not already include that nested value, derive it from the
+        # saved nickname radius in km for display.
+        if (
+            CONF_RADIUS_M not in suggested_location
+            or suggested_location[CONF_RADIUS_M] is None
+        ):
             suggested_location = {
                 **suggested_location,
-                CONF_RADIUS: DistanceConverter.convert(
+                CONF_RADIUS_M: DistanceConverter.convert(
                     selected_radius_km,
                     UnitOfLength.KILOMETERS,
                     UnitOfLength.METERS,
@@ -559,6 +613,10 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                vol.Optional(
+                    CONF_EXCLUDE_STRING,
+                    description={"suggested_value": exclude_string},
+                ): TextSelector(),
             }
         )
 
@@ -606,11 +664,16 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
                         "station_code": station_code,
                         "station_name": st.name,
                         "au_state": st.au_state,
-                        "fuel_types": [],
+                        CONF_STATION_FUEL_TYPES: [],
                     }
 
-                if fuel not in self._station_lookup[station_code]["fuel_types"]:
-                    self._station_lookup[station_code]["fuel_types"].append(fuel)
+                if (
+                    fuel
+                    not in self._station_lookup[station_code][CONF_STATION_FUEL_TYPES]
+                ):
+                    self._station_lookup[station_code][CONF_STATION_FUEL_TYPES].append(
+                        fuel
+                    )
 
                 # Only keep the first StationPrice per station for display list
                 if station_code not in seen:
@@ -630,10 +693,12 @@ class NSWFuelConfigFlow(ConfigFlow, domain=DOMAIN):
 def _create_nickname_with_stations(
     entry: Mapping[str, Any],
     nickname: str,
-    location: dict,
-    stations: list[dict],
+    location: dict[str, Any] | None,
+    stations: list[dict[str, Any]],
     radius_km: int = DEFAULT_RADIUS_KM,
-) -> dict:
+    cheapest_fuel_type: str = DEFAULT_FUEL_TYPE,
+    exclude_string: str = DEFAULT_EXCLUDE_STRING,
+) -> dict[str, Any]:
     """Create a new nickname config entry block with stations and fuel."""
 
     new_entry = dict(entry)
@@ -643,14 +708,16 @@ def _create_nickname_with_stations(
         raise ValueError("Nickname already exists")
 
     nicknames[nickname] = {
-        "location": location,
-        "radius_km": radius_km,
+        CONF_LOCATION: location,
+        CONF_RADIUS_KM: radius_km,
+        CONF_CHEAPEST_FUEL_TYPE: cheapest_fuel_type,
+        CONF_EXCLUDE_STRING: exclude_string,
         "stations": [
             {
-                "station_code": s["station_code"],
-                "station_name": s["station_name"],
-                "au_state": s["au_state"],
-                "fuel_types": s["fuel_types"],
+                CONF_STATION_CODE: s[CONF_STATION_CODE],
+                CONF_STATION_NAME: s[CONF_STATION_NAME],
+                CONF_AU_STATE: s[CONF_AU_STATE],
+                CONF_STATION_FUEL_TYPES: s[CONF_STATION_FUEL_TYPES],
             }
             for s in stations
         ],
@@ -663,10 +730,13 @@ def _create_nickname_with_stations(
 def _add_stations_to_nickname(
     entry: Mapping[str, Any],
     nickname: str,
-    stations: list[dict],
+    location: dict[str, Any] | None,
+    stations: list[dict[str, Any]],
     radius_km: int | None = None,
-) -> dict:
-    """Add stations to an existing nickname."""
+    cheapest_fuel_type: str | None = None,
+    exclude_string: str | None = None,
+) -> dict[str, Any]:
+    """Add stations to an existing nickname. Update location etc if changed."""
 
     new_entry = dict(entry)
     nicknames = dict(new_entry.get("nicknames", {}))
@@ -678,26 +748,33 @@ def _add_stations_to_nickname(
     existing_stations = list(nickname_block.get("stations", []))
 
     existing_station_index = {
-        (st["station_code"], st["au_state"]): st for st in existing_stations
+        (st[CONF_STATION_CODE], st[CONF_AU_STATE]): st for st in existing_stations
     }
 
     for station in stations:
-        key = (station["station_code"], station["au_state"])
+        key = (station[CONF_STATION_CODE], station[CONF_AU_STATE])
 
         if key not in existing_station_index:
             existing_stations.append(
                 {
-                    "station_code": station["station_code"],
-                    "au_state": station["au_state"],
-                    "station_name": station["station_name"],
-                    "fuel_types": [],
+                    CONF_STATION_CODE: station[CONF_STATION_CODE],
+                    CONF_AU_STATE: station[CONF_AU_STATE],
+                    CONF_STATION_NAME: station[CONF_STATION_NAME],
+                    CONF_STATION_FUEL_TYPES: [],
                 }
             )
 
     nickname_block["stations"] = existing_stations
 
+    if location is not None:
+        nickname_block[CONF_LOCATION] = location
     if radius_km is not None:
-        nickname_block["radius_km"] = radius_km
+        nickname_block[CONF_RADIUS_KM] = radius_km
+    if cheapest_fuel_type is not None:
+        nickname_block[CONF_CHEAPEST_FUEL_TYPE] = cheapest_fuel_type
+    if exclude_string is not None:
+        nickname_block[CONF_EXCLUDE_STRING] = exclude_string
+
     nicknames[nickname] = nickname_block
     new_entry["nicknames"] = nicknames
 
@@ -721,21 +798,21 @@ def _add_fuel_to_stations(
     existing_stations = list(nickname_block.get("stations", []))
 
     existing_station_index = {
-        (st["station_code"], st["au_state"]): st for st in existing_stations
+        (st[CONF_STATION_CODE], st[CONF_AU_STATE]): st for st in existing_stations
     }
 
     for station in stations:
-        key = (station["station_code"], station["au_state"])
+        key = (station[CONF_STATION_CODE], station[CONF_AU_STATE])
 
         if key not in existing_station_index:
             continue
 
         existing = dict(existing_station_index[key])
 
-        fuels = set(existing.get("fuel_types", []))
-        fuels.update(station.get("fuel_types", []))
+        fuels = set(existing.get(CONF_STATION_FUEL_TYPES, []))
+        fuels.update(station.get(CONF_STATION_FUEL_TYPES, []))
 
-        existing["fuel_types"] = sorted(fuels)
+        existing[CONF_STATION_FUEL_TYPES] = sorted(fuels)
 
         existing_station_index[key] = existing
 
@@ -750,15 +827,15 @@ def _validate_location(location: dict[str, Any] | None) -> tuple[float, float, s
     """Return lat, long and state if valid and roughly within NSW/ACT/TAS or raise ValueError.
 
     V2 of API added support for TAS, ACT always treated as NSW.
-    Other states using other APIs so a new state would be a major change.
+    Other states using other APIs so supporting a new state would be a major change.
     """
 
     if location is None or not isinstance(location, dict):
         msg = "invalid_coordinates"
         raise ValueError(msg)
     try:
-        lat = cv.latitude(location["latitude"])
-        lon = cv.longitude(location["longitude"])
+        lat = cv.latitude(location[CONF_LATITUDE])
+        lon = cv.longitude(location[CONF_LONGITUDE])
     except Exception as err:
         msg = "invalid_coordinates"
         raise ValueError(msg) from err
@@ -796,7 +873,7 @@ def _get_state_defaults(
     Returns:
         Tuple of (default_fuel_type, fuel_types_list)
     """
-    latitude = suggested_location.get("latitude")
+    latitude = suggested_location.get(CONF_LATITUDE)
 
     # Since we only support 2 states, just use lat for now
     if latitude is not None and latitude >= LAT_TAS_N_BOUND:

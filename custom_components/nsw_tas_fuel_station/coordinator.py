@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from nsw_tas_fuel import (
     NSWFuelApiClient,
     NSWFuelApiClientAuthError,
@@ -13,11 +15,17 @@ from nsw_tas_fuel import (
     StationPrice,
 )
 
-from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-
 from .const import (
     CHEAPEST_RESULTS_LIMIT,
+    CONF_AU_STATE,
+    CONF_CHEAPEST_FUEL_TYPE,
+    CONF_EXCLUDE_STRING,
+    CONF_LATITUDE,
+    CONF_LOCATION,
+    CONF_LONGITUDE,
+    CONF_RADIUS_KM,
+    CONF_STATION_CODE,
+    CONF_STATION_NAME,
     DEFAULT_FUEL_TYPE,
     DEFAULT_FUEL_TYPE_NON_E10,
     DEFAULT_RADIUS_KM,
@@ -60,24 +68,32 @@ class NSWFuelCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._station_keys: set[StationKey] = set()
         for nickname_data in nicknames.values():
             for station in nickname_data.get("stations", []):
-                self._station_keys.add((station["station_code"], station["au_state"]))
+                self._station_keys.add(
+                    (station[CONF_STATION_CODE], station[CONF_AU_STATE])
+                )
 
         # Build a lookup for nickname, lat, lon, state for cheapest fuel queries
         self._cheapest_lookup: dict[str, dict[str, Any]] = {}
         for nickname, nickname_data in nicknames.items():
-            location = nickname_data.get("location", {})
-            lat = location.get("latitude")
-            lon = location.get("longitude")
-            radius_km = nickname_data.get("radius_km", DEFAULT_RADIUS_KM)
+            location = nickname_data.get(CONF_LOCATION, {})
+            lat = location.get(CONF_LATITUDE)
+            lon = location.get(CONF_LONGITUDE)
+            radius_km = nickname_data.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM)
 
             stations = nickname_data.get("stations", [])
-            au_state = stations[0]["au_state"] if stations else None
-
+            # Use state of first station, as a nickname spanning states illogical/unsupported
+            au_state = stations[0][CONF_AU_STATE] if stations else None
+            exclude_string = nickname_data.get(CONF_EXCLUDE_STRING, "")
+            cheapest_fuel_type = nickname_data.get(
+                CONF_CHEAPEST_FUEL_TYPE
+            ) or state_default_fuel(au_state)
             self._cheapest_lookup[nickname] = {
-                "lat": lat,
-                "lon": lon,
-                "au_state": au_state,
-                "radius_km": radius_km,
+                CONF_LATITUDE: lat,
+                CONF_LONGITUDE: lon,
+                CONF_AU_STATE: au_state,
+                CONF_RADIUS_KM: radius_km,
+                CONF_CHEAPEST_FUEL_TYPE: cheapest_fuel_type,
+                CONF_EXCLUDE_STRING: exclude_string,
             }
 
     async def _async_update_data(self) -> CoordinatorData:
@@ -145,7 +161,7 @@ class NSWFuelCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "price": float,
                         "station_code": int,
                         "station_name": str,
-                        "au_state": str,
+                        CONF_AU_STATE: str,
                         "fuel_type": str,
                         "last_updated": str,
                     },
@@ -157,16 +173,15 @@ class NSWFuelCoordinator(DataUpdateCoordinator[CoordinatorData]):
         cheapest: dict[str, list[dict]] = {}
 
         for nickname, nickname_attr in self._cheapest_lookup.items():
-            lat = nickname_attr["lat"]
-            lon = nickname_attr["lon"]
-            au_state = nickname_attr["au_state"]
-            radius_km = nickname_attr["radius_km"]
+            lat = nickname_attr[CONF_LATITUDE]
+            lon = nickname_attr[CONF_LONGITUDE]
+            radius_km = nickname_attr[CONF_RADIUS_KM]
+            fuel_type = nickname_attr[CONF_CHEAPEST_FUEL_TYPE]
+            exclude_string = nickname_attr[CONF_EXCLUDE_STRING]
 
             if lat is None or lon is None:
                 _LOGGER.warning("Nickname '%s' missing lat/lon, skipping", nickname)
                 continue
-
-            fuel_type = state_default_fuel(au_state)
 
             nearby = await self.api.get_fuel_prices_within_radius(
                 latitude=lat,
@@ -189,17 +204,19 @@ class NSWFuelCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 if existing is None or sp.price.price < existing.price.price:
                     cheapest_per_station[code] = sp
 
-            # Convert only the winners
+            # Convert only the winners, excluding any stations matching the exclude string
             combined: list[dict] = [
                 {
                     "price": sp.price.price,
-                    "station_code": sp.station.code,
-                    "station_name": sp.station.name,
-                    "au_state": sp.station.au_state,
+                    CONF_STATION_CODE: sp.station.code,
+                    CONF_STATION_NAME: sp.station.name,
+                    CONF_AU_STATE: sp.station.au_state,
                     "fuel_type": sp.price.fuel_type,
                     "last_updated": sp.price.last_updated,
                 }
                 for sp in cheapest_per_station.values()
+                if not exclude_string
+                or exclude_string.lower() not in sp.station.name.lower()
             ]
 
             combined.sort(key=lambda x: x["price"])
@@ -221,11 +238,18 @@ class NSWFuelCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Return list of configured nicknames."""
         return list(self._cheapest_lookup.keys())
 
+    def get_nickname_cheapest_fuel_type(self, nickname: str) -> str:
+        """Return the string used to search for cheapest fuel type for a nickname."""
+        return self._cheapest_lookup[nickname][CONF_CHEAPEST_FUEL_TYPE]
+
 
 def state_default_fuel(
     au_state: str | None,
 ) -> str:
-    """Extract default fuel type based on Australian state."""
+    """Extract default fuel type based on Australian state.
+
+    Probably can be removed if we assume there are no users
+    of earlier versions with no cheapest fuel type in their config entry data."""
 
     if not au_state or au_state not in E10_AVAILABLE_STATES:
         return DEFAULT_FUEL_TYPE_NON_E10

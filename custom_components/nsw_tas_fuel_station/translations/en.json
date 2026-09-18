@@ -18,11 +18,12 @@
     "step": {
       "advanced_options": {
         "data": {
-          "fuel_type": "To search for a station with a specific fuel, select from the dropdown.",
+          "fuel_type": "To search for a station with a specific fuel, select from the dropdown. This setting will also determine the fuels searched for the cheapest sensors.",
           "location": "Select a location",
-          "nickname": "Location nickname"
+          "nickname": "Location nickname",
+          "exclude_string": "Optionally enter text to exclude station names containing the text from the cheapest sensors, e.g. \"Members only\"."
         },
-        "description": "Accept the \"Home\" location nickname or choose a new name such as \"Work\" to group fuel stations by location.\n\nYou can create multiple locations by using \"Reconfigure\" on the integration page and choosing a new nickname here. To add stations to an existing nickname/location, just enter the nickname. To create a trip e.g. \"Trip to work\" use the same nickname and multiple locations.",
+        "description": "Accept the \"Home\" location nickname or choose a new name such as \"Work\" to group fuel stations by nickname/location.\n\nYou can create multiple nicknames/locations by using \"Reconfigure\" on the integration page and choosing a new nickname here.\nTo add stations to an existing nickname/location, just enter the nickname.\nTo create a trip e.g. \"Trip to work\" use the same nickname and multiple locations.\nTo add a fuel type to existing stations, select the fuel here and the station on the next screen.\n\nFor each nickname/location two \"cheapest\" sensors will be created. Change the fuel type below to set or change the fuel type searched for each nickname, for example \"Premium Unleaded 95/98\" will find the cheapest U95 or U98 for the radius of the nickname.\nTo exclude stations from the cheapest sensors, enter text to exclude station names containing the text, e.g. \"Members only\".",
         "title": "Advanced Selection"
       },
       "station_select": {
