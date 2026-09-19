@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -13,6 +15,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_VERIFY_SSL
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -20,7 +23,6 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 from pydantic import ValidationError
-import voluptuous as vol
 
 from .api import (
     ApiKeyAuth,
@@ -29,14 +31,24 @@ from .api import (
     UniFiAuthenticationError,
     UniFiConnectionError,
     UniFiNotFoundError,
+    UniFiResponseError,
     UniFiTimeoutError,
 )
 from .api.network import UniFiNetworkClient
 from .api.protect import UniFiProtectClient
+from .console_identity import (
+    DEFAULT_SITE_ID,
+    device_fields,
+    first_non_default_site_id,
+    normalize_mac,
+    resolve_console_identity,
+)
 from .const import (
     CONF_CLIENT_CONTROL,
     CONF_CONNECTION_TYPE,
     CONF_CONSOLE_ID,
+    CONF_CONSOLE_NAME,
+    CONF_SITE_IDS,
     CONF_TRACK_CLIENTS,
     CONF_TRACK_WIFI_CLIENTS,
     CONF_TRACK_WIRED_CLIENTS,
@@ -47,6 +59,14 @@ from .const import (
     DEFAULT_TRACK_CLIENTS,
     DOMAIN,
 )
+from .probe import (
+    ProbeResult,
+    ProbeStatus,
+    async_probe_network,
+    async_probe_protect,
+    async_probe_with_client,
+    is_transient_error,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -55,6 +75,7 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for UniFi Insights."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -142,130 +163,200 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self._extract_remote_console_options(hosts)
 
+    @staticmethod
+    def _flow_error_for_probes(*probes: ProbeResult) -> str:
+        """
+        Pick the form error for a console where no application was usable.
+
+        A temporary failure wins, so a correct key is never reported as
+        invalid while the console is restarting or answering 5xx. Then a
+        rejected key, a response that failed to parse, other unexpected
+        errors, and a 404 or "NVR not found" (api_unsupported). Anything
+        else - no sites, or a web-UI page in place of the API - keeps the
+        historical "invalid_auth": the console commonly answers that way for
+        a key it does not accept.
+        """
+        statuses = {probe.status for probe in probes}
+        if ProbeStatus.UNREACHABLE in statuses:
+            return "cannot_connect"
+        if ProbeStatus.AUTH_FAILED in statuses:
+            return "invalid_auth"
+        errors = [probe.error for probe in probes if probe.status is ProbeStatus.ERROR]
+        if any(isinstance(error, ValidationError) for error in errors):
+            return "site_parse_error"
+        if errors:
+            return "unknown"
+        # 404 from the integration API, or Protect answering without an NVR
+        # record ("NVR not found"), as before this probe refactor.
+        if any(
+            isinstance(probe.error, UniFiNotFoundError)
+            or type(probe.error) is ValueError
+            for probe in probes
+        ):
+            return "api_unsupported"
+        return "invalid_auth"
+
     async def _async_validate_local_connection(
         self,
         host: str,
         api_key: str,
         *,
         verify_ssl: bool = False,
-    ) -> tuple[bool, str | None]:
+    ) -> tuple[bool, str | None, dict[str, str]]:
         """Validate local connection against Network and/or Protect APIs."""
         auth = LocalAuth(api_key=api_key, verify_ssl=verify_ssl)
-        last_auth_error = False
-        last_conn_error = False
-        last_not_found = False
-        last_parse_error = False
-        last_unknown_error = False
+        console_info: dict[str, str] = {}
 
-        # Try Network API
-        try:
-            async with UniFiNetworkClient(
+        # 1. Probe Network API
+        async def _probe_network_and_extract(
+            network_client: UniFiNetworkClient,
+        ) -> ProbeResult:
+            res = await async_probe_network(network_client)
+            if res.status is ProbeStatus.AVAILABLE and res.sites:
+                site_ids = [getattr(site, "id", None) for site in res.sites]
+                # Sites are scanned in API order and the scan stops at the
+                # first console found, so the ordinary single-site console
+                # still costs one request. Only a controller whose gateway
+                # lives outside the first site pays for more - and that is
+                # exactly the case that used to leave the flow with no MAC
+                # while setup found one, producing a duplicate entry.
+                for site_id in site_ids:
+                    # Guarding per site, not around the loop: the client stays
+                    # usable after a failed request, and setup would still find
+                    # the console in a later site. Abandoning the scan here
+                    # would put the two paths back out of step.
+                    try:
+                        devices = await network_client.devices.get_all(
+                            site_id=site_id or DEFAULT_SITE_ID
+                        )
+                    except Exception:
+                        _LOGGER.debug(
+                            "Could not inspect devices for site %s",
+                            site_id,
+                            exc_info=True,
+                        )
+                        continue
+                    mac, name = resolve_console_identity(
+                        device_fields(dev) for dev in devices
+                    )
+                    if name and "name" not in console_info:
+                        console_info["name"] = name
+                    if mac:
+                        console_info["id"] = mac
+                        console_info["mac"] = mac
+                        break
+
+                if "id" not in console_info:
+                    # Same ordering rule setup applies, so both derive the
+                    # same identity instead of drifting apart.
+                    console_info["id"] = (
+                        first_non_default_site_id(site_ids) or host.lower()
+                    )
+                    site_name = getattr(res.sites[0], "name", None)
+                    if type(site_name) is str:
+                        console_info["name"] = site_name
+            return res
+
+        network = await async_probe_with_client(
+            UniFiNetworkClient(
                 auth=auth,
                 base_url=host,
                 connection_type=ConnectionType.LOCAL,
                 timeout=30,
-            ) as network_client:
-                sites = await network_client.sites.get_all()
-                if sites:
-                    return True, None
-        except UniFiAuthenticationError:
-            last_auth_error = True
-        except UniFiConnectionError, UniFiTimeoutError:
-            last_conn_error = True
-        except UniFiNotFoundError:
-            last_not_found = True
-        except ValidationError:
-            last_parse_error = True
-        except Exception:
-            last_unknown_error = True
-            _LOGGER.debug("Network API validation encountered error", exc_info=True)
+            ),
+            _probe_network_and_extract,
+        )
+        if network.status is ProbeStatus.AVAILABLE:
+            return True, None, console_info
 
-        # Try Protect API (e.g. UNVR / UNVR-Instant / Protect-only console)
-        try:
-            async with UniFiProtectClient(
+        # 2. Probe Protect API
+        async def _probe_protect_and_extract(
+            protect_client: UniFiProtectClient,
+        ) -> ProbeResult:
+            res = await async_probe_protect(protect_client)
+            if res.status is ProbeStatus.AVAILABLE:
+                console_info["id"] = host.lower()
+                console_info["name"] = "UniFi Protect"
+                if hasattr(protect_client, "nvr") and hasattr(
+                    protect_client.nvr, "get"
+                ):
+                    nvr_call = protect_client.nvr.get()
+                    if inspect.isawaitable(nvr_call):
+                        try:
+                            nvr = await nvr_call
+                            if nvr:
+                                nvr_mac = normalize_mac(getattr(nvr, "mac", None))
+                                if nvr_mac:
+                                    console_info["id"] = nvr_mac
+                                    console_info["mac"] = nvr_mac
+                                nvr_name = getattr(nvr, "name", None) or getattr(
+                                    nvr, "display_name", None
+                                )
+                                if type(nvr_name) is str:
+                                    console_info["name"] = nvr_name
+                        except Exception:
+                            _LOGGER.debug(
+                                "Could not inspect protect NVR", exc_info=True
+                            )
+            return res
+
+        protect = await async_probe_with_client(
+            UniFiProtectClient(
                 auth=auth,
                 base_url=host,
                 connection_type=ConnectionType.LOCAL,
                 timeout=30,
-            ) as protect_client:
-                cameras = await protect_client.cameras.get_all()
-                if cameras:
-                    return True, None
-                nvr = await protect_client.nvr.get()
-                if nvr:
-                    return True, None
-        except UniFiAuthenticationError:
-            last_auth_error = True
-        except UniFiConnectionError, UniFiTimeoutError:
-            last_conn_error = True
-        except ValidationError:
-            last_parse_error = True
-        except UniFiNotFoundError, ValueError:
-            last_not_found = True
-        except Exception:
-            last_unknown_error = True
-            _LOGGER.debug("Protect API validation encountered error", exc_info=True)
+            ),
+            _probe_protect_and_extract,
+        )
+        if protect.status is ProbeStatus.AVAILABLE:
+            return True, None, console_info
 
-        # If neither succeeded, determine best error code
-        if last_auth_error:
-            return False, "invalid_auth"
-        if last_parse_error:
-            return False, "site_parse_error"
-        if last_conn_error:
-            return False, "cannot_connect"
-        if last_not_found:
-            return False, "api_unsupported"
-        if last_unknown_error:
-            return False, "unknown"
-        return False, "invalid_auth"
+        return False, self._flow_error_for_probes(network, protect), console_info
 
     async def _async_validate_remote_console(
         self,
         api_key: str,
         console_id: str,
     ) -> bool:
-        """Validate remote connectivity for a specific console host ID."""
+        """
+        Validate remote connectivity for a specific console host ID.
+
+        Returns False when neither application is usable with this key and
+        console. A temporary failure (connection, timeout, 5xx, rate limit)
+        raises UniFiConnectionError so the step reports cannot_connect
+        rather than an invalid console.
+        """
         auth = ApiKeyAuth(api_key=api_key)
 
-        # Try Network API first
-        try:
-            async with UniFiNetworkClient(
+        network = await async_probe_with_client(
+            UniFiNetworkClient(
                 auth=auth,
                 connection_type=ConnectionType.REMOTE,
                 console_id=console_id,
                 timeout=30,
-            ) as network_client:
-                sites = await network_client.sites.get_all()
-                if sites:
-                    return True
-        except UniFiConnectionError, UniFiTimeoutError:
-            raise
-        except Exception:
-            _LOGGER.debug(
-                "Remote Network validation failed, checking Protect API",
-                exc_info=True,
-            )
+            ),
+            async_probe_network,
+        )
+        if network.status is ProbeStatus.AVAILABLE:
+            return True
 
-        # Try Protect API (e.g. UNVR / UNVR-Instant)
-        try:
-            async with UniFiProtectClient(
+        protect = await async_probe_with_client(
+            UniFiProtectClient(
                 auth=auth,
                 connection_type=ConnectionType.REMOTE,
                 console_id=console_id,
                 timeout=30,
-            ) as protect_client:
-                cameras = await protect_client.cameras.get_all()
-                if cameras:
-                    return True
-                nvr = await protect_client.nvr.get()
-                if nvr:
-                    return True
+            ),
+            async_probe_protect,
+        )
+        if protect.status is ProbeStatus.AVAILABLE:
+            return True
 
-        except UniFiConnectionError, UniFiTimeoutError:
-            raise
-        except Exception:
-            _LOGGER.debug("Remote Protect validation failed", exc_info=True)
-
+        for probe in (network, protect):
+            if probe.status is ProbeStatus.UNREACHABLE:
+                msg = f"Remote console temporarily unavailable: {probe.error}"
+                raise UniFiConnectionError(msg) from probe.error
         return False
 
     async def async_step_user(
@@ -311,23 +402,34 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             try:
-                is_valid, error_code = await self._async_validate_local_connection(
+                (
+                    is_valid,
+                    error_code,
+                    console_info,
+                ) = await self._async_validate_local_connection(
                     host=user_input[CONF_HOST],
                     api_key=user_input[CONF_API_KEY],
                     verify_ssl=user_input.get(CONF_VERIFY_SSL, False),
                 )
                 if is_valid:
-                    await self.async_set_unique_id(user_input[CONF_API_KEY])
+                    console_id = console_info.get("id") or user_input[CONF_HOST].lower()
+                    await self.async_set_unique_id(console_id)
                     self._abort_if_unique_id_configured()
+
+                    entry_data: dict[str, Any] = {
+                        CONF_CONNECTION_TYPE: CONNECTION_TYPE_LOCAL,
+                        CONF_HOST: user_input[CONF_HOST],
+                        CONF_API_KEY: user_input[CONF_API_KEY],
+                        CONF_VERIFY_SSL: user_input.get(CONF_VERIFY_SSL, False),
+                    }
+                    if console_info.get("mac"):
+                        entry_data[CONF_CONSOLE_ID] = console_info["mac"]
+                    if console_info.get("name") and console_info.get("mac"):
+                        entry_data[CONF_CONSOLE_NAME] = console_info["name"]
 
                     return self.async_create_entry(
                         title="UniFi Insights (Local)",
-                        data={
-                            CONF_CONNECTION_TYPE: CONNECTION_TYPE_LOCAL,
-                            CONF_HOST: user_input[CONF_HOST],
-                            CONF_API_KEY: user_input[CONF_API_KEY],
-                            CONF_VERIFY_SSL: user_input.get(CONF_VERIFY_SSL, False),
-                        },
+                        data=entry_data,
                     )
 
                 if error_code == "invalid_auth":
@@ -335,6 +437,8 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                 else:
                     errors["base"] = error_code or "cannot_connect"
 
+            except AbortFlow:
+                raise
             except Exception:  # pylint: disable=broad-except
                 _LOGGER.exception("Unexpected exception")
                 errors["base"] = "unknown"
@@ -384,6 +488,13 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                     "The Site Manager API may be unavailable for this account."
                 )
                 errors["base"] = "api_unsupported"
+            except UniFiResponseError as err:
+                if is_transient_error(err):
+                    _LOGGER.warning("UniFi API temporarily unavailable: %s", err)
+                    errors["base"] = "cannot_connect"
+                else:
+                    _LOGGER.exception("Unexpected UniFi API response")
+                    errors["base"] = "unknown"
             except Exception:  # pylint: disable=broad-except
                 _LOGGER.exception("Unexpected exception")
                 errors["base"] = "unknown"
@@ -416,11 +527,19 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                     console_id,
                 )
                 if sites_found:
-                    await self.async_set_unique_id(self._remote_api_key)
+                    await self.async_set_unique_id(console_id)
                     self._abort_if_unique_id_configured()
 
+                    label = self._discovered_remote_consoles.get(console_id, "")
+                    console_name = label.rsplit(" (", 1)[0] if " (" in label else label
+                    title = (
+                        f"UniFi - {console_name}"
+                        if console_name and console_name != "Cloud"
+                        else "UniFi Insights (Cloud)"
+                    )
+
                     return self.async_create_entry(
-                        title="UniFi Insights (Cloud)",
+                        title=title,
                         data={
                             CONF_CONNECTION_TYPE: CONNECTION_TYPE_REMOTE,
                             CONF_CONSOLE_ID: console_id,
@@ -429,6 +548,8 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                     )
 
                 errors[CONF_CONSOLE_ID] = "invalid_console_id"
+            except AbortFlow:
+                raise
             except UniFiAuthenticationError:
                 errors[CONF_CONSOLE_ID] = "invalid_console_id"
             except UniFiConnectionError:
@@ -487,7 +608,11 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 if connection_type == CONNECTION_TYPE_LOCAL:
-                    is_valid, error_code = await self._async_validate_local_connection(
+                    (
+                        is_valid,
+                        error_code,
+                        _,
+                    ) = await self._async_validate_local_connection(
                         host=reauth_entry.data.get(CONF_HOST, DEFAULT_API_HOST),
                         api_key=user_input[CONF_API_KEY],
                         verify_ssl=reauth_entry.data.get(CONF_VERIFY_SSL, False),
@@ -549,6 +674,13 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                     "controller may not expose the Network Integration API."
                 )
                 errors["base"] = "api_unsupported"
+            except UniFiResponseError as err:
+                if is_transient_error(err):
+                    _LOGGER.warning("UniFi API temporarily unavailable: %s", err)
+                    errors["base"] = "cannot_connect"
+                else:
+                    _LOGGER.exception("Unexpected UniFi API response")
+                    errors["base"] = "unknown"
             except ValidationError:
                 _LOGGER.exception("Failed to parse site data during reauth")
                 errors["base"] = "site_parse_error"
@@ -572,23 +704,67 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 if connection_type == CONNECTION_TYPE_LOCAL:
-                    is_valid, error_code = await self._async_validate_local_connection(
+                    (
+                        is_valid,
+                        error_code,
+                        console_info,
+                    ) = await self._async_validate_local_connection(
                         host=user_input[CONF_HOST],
                         api_key=user_input[CONF_API_KEY],
                         verify_ssl=user_input.get(CONF_VERIFY_SSL, False),
                     )
                     if is_valid:
-                        await self.async_set_unique_id(user_input[CONF_API_KEY])
-                        self._abort_if_unique_id_mismatch(reason="account_mismatch")
+                        current_id = entry.data.get(CONF_CONSOLE_ID) or entry.unique_id
+                        # Only a discovered hardware MAC may replace the stored
+                        # identity. Device inspection swallows transient errors
+                        # and then falls back to a site id or the host, and
+                        # that fallback would otherwise overwrite a real MAC
+                        # permanently: setup only backfills when console_id is
+                        # falsy, and the ":"-based mismatch guard below can
+                        # never fire again once the id stops looking like a MAC.
+                        new_id = (
+                            console_info.get("mac")
+                            or current_id
+                            or console_info.get("id")
+                        )
+                        if (
+                            new_id
+                            and current_id
+                            and ":" in new_id
+                            and ":" in current_id
+                            and new_id != current_id
+                        ):
+                            return self.async_abort(reason="account_mismatch")
+
+                        # The guard above only fires when both ids look like
+                        # MACs, so a legacy entry still keyed on a site id or
+                        # host slips past it. Setup and the migration both
+                        # check for an existing owner before claiming a
+                        # unique_id; async_update_reload_and_abort does not,
+                        # and Home Assistant will happily let two entries
+                        # share one.
+                        if new_id and new_id != entry.unique_id:
+                            entries = self.hass.config_entries
+                            owner = entries.async_entry_for_domain_unique_id(
+                                DOMAIN, new_id
+                            )
+                            if owner and owner.entry_id != entry.entry_id:
+                                return self.async_abort(reason="already_configured")
+
+                        new_data = {
+                            CONF_CONNECTION_TYPE: CONNECTION_TYPE_LOCAL,
+                            CONF_HOST: user_input[CONF_HOST],
+                            CONF_API_KEY: user_input[CONF_API_KEY],
+                            CONF_VERIFY_SSL: user_input.get(CONF_VERIFY_SSL, False),
+                        }
+                        if new_id:
+                            new_data[CONF_CONSOLE_ID] = new_id
 
                         return self.async_update_reload_and_abort(
                             entry,
-                            data={
-                                CONF_CONNECTION_TYPE: CONNECTION_TYPE_LOCAL,
-                                CONF_HOST: user_input[CONF_HOST],
-                                CONF_API_KEY: user_input[CONF_API_KEY],
-                                CONF_VERIFY_SSL: user_input.get(CONF_VERIFY_SSL, False),
-                            },
+                            data=new_data,
+                            unique_id=new_id or entry.unique_id,
+                            reason="reconfigure_successful",
                         )
                     if error_code == "invalid_auth":
                         errors[CONF_API_KEY] = "invalid_auth"
@@ -615,10 +791,15 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                                     console_id,
                                 )
                                 if sites_found:
-                                    await self.async_set_unique_id(api_key)
-                                    self._abort_if_unique_id_mismatch(
-                                        reason="account_mismatch"
-                                    )
+                                    if (
+                                        console_id != entry.data.get(CONF_CONSOLE_ID)
+                                        and entry.unique_id
+                                        != entry.data.get(CONF_API_KEY)
+                                        and entry.unique_id != console_id
+                                    ):
+                                        return self.async_abort(
+                                            reason="account_mismatch"
+                                        )
 
                                     new_data = {
                                         CONF_CONNECTION_TYPE: CONNECTION_TYPE_REMOTE,
@@ -628,6 +809,8 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                                     return self.async_update_reload_and_abort(
                                         entry,
                                         data=new_data,
+                                        unique_id=console_id,
+                                        reason="reconfigure_successful",
                                     )
                                 errors[CONF_CONSOLE_ID] = "invalid_console_id"
                             except UniFiAuthenticationError:
@@ -646,6 +829,13 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                     "API."
                 )
                 errors["base"] = "api_unsupported"
+            except UniFiResponseError as err:
+                if is_transient_error(err):
+                    _LOGGER.warning("UniFi API temporarily unavailable: %s", err)
+                    errors["base"] = "cannot_connect"
+                else:
+                    _LOGGER.exception("Unexpected UniFi API response")
+                    errors["base"] = "unknown"
             except ValidationError:
                 _LOGGER.exception("Failed to parse site data during reconfiguration")
                 errors["base"] = "site_parse_error"
@@ -697,8 +887,29 @@ class UnifiInsightsOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage the options."""
+        available_sites = self._available_sites()
+        current_site_ids: list[str] = list(
+            self.config_entry.options.get(CONF_SITE_IDS) or []
+        )
+        # Sites are only known while the entry is loaded. Offer the picker for
+        # multi-site consoles, or whenever a filter is already saved so it can
+        # be cleared.
+        show_site_picker = bool(available_sites) and (
+            len(available_sites) > 1 or bool(current_site_ids)
+        )
+
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            options = dict(user_input)
+            if not show_site_picker:
+                # The picker was not shown (entry not loaded, or a single-site
+                # console), so keep whatever filter was saved before.
+                options.pop(CONF_SITE_IDS, None)
+                if current_site_ids:
+                    options[CONF_SITE_IDS] = current_site_ids
+            elif not options.get(CONF_SITE_IDS):
+                # No selection means every site; don't store an empty filter.
+                options.pop(CONF_SITE_IDS, None)
+            return self.async_create_entry(title="", data=options)
 
         # Get current values, migrating from old CONF_TRACK_CLIENTS if needed
         old_track_clients = self.config_entry.options.get(
@@ -714,22 +925,53 @@ class UnifiInsightsOptionsFlow(OptionsFlow):
             CONF_CLIENT_CONTROL, DEFAULT_CLIENT_CONTROL
         )
 
+        schema: dict[Any, Any] = {
+            vol.Optional(
+                CONF_TRACK_WIFI_CLIENTS,
+                default=default_wifi,
+            ): bool,
+            vol.Optional(
+                CONF_TRACK_WIRED_CLIENTS,
+                default=default_wired,
+            ): bool,
+            vol.Optional(
+                CONF_CLIENT_CONTROL,
+                default=default_client_control,
+            ): bool,
+        }
+        if show_site_picker:
+            site_options = [
+                SelectOptionDict(value=site_id, label=name)
+                for site_id, name in available_sites.items()
+            ]
+            # Keep a saved site that has since vanished visible, so it can be
+            # deselected rather than silently lingering in the stored filter.
+            site_options.extend(
+                SelectOptionDict(value=site_id, label=site_id)
+                for site_id in current_site_ids
+                if site_id not in available_sites
+            )
+            # Suggested value, not a default: a default would be re-applied
+            # when the field is submitted empty, so the filter could never
+            # be cleared.
+            schema[vol.Optional(CONF_SITE_IDS)] = SelectSelector(
+                SelectSelectorConfig(
+                    options=site_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_TRACK_WIFI_CLIENTS,
-                        default=default_wifi,
-                    ): bool,
-                    vol.Optional(
-                        CONF_TRACK_WIRED_CLIENTS,
-                        default=default_wired,
-                    ): bool,
-                    vol.Optional(
-                        CONF_CLIENT_CONTROL,
-                        default=default_client_control,
-                    ): bool,
-                }
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(schema), {CONF_SITE_IDS: current_site_ids}
             ),
         )
+
+    def _available_sites(self) -> dict[str, str]:
+        """Return the console's sites (id -> name) when the entry is loaded."""
+        runtime_data = getattr(self.config_entry, "runtime_data", None)
+        config_coordinator = getattr(runtime_data, "config_coordinator", None)
+        sites = getattr(config_coordinator, "available_sites", None)
+        return dict(sites) if isinstance(sites, dict) else {}

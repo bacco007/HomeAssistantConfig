@@ -17,29 +17,243 @@ refresh_data:
 restart_device:
   name: Restart Device
   description: Restart a UniFi device.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     site_id:
       name: Site ID
-      description: The site ID where the device is located.
-      required: true
+      description: The site ID where the device is located (optional when targeting an entity or device).
+      required: false
       selector:
         text:
     device_id:
       name: Device ID
       description: The ID of the device to restart.
-      required: true
+      required: false
       selector:
         text:
+
+# UniFi Protect Camera services
+set_recording_mode:
+  name: Set Recording Mode
+  description: Set the recording mode for a UniFi Protect camera.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: camera
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The ID of the camera
+      required: false
+      selector:
+        text:
+    mode:
+      name: Recording Mode
+      description: The recording mode to set
+      required: true
+      selector:
+        select:
+          options:
+            - "always"
+            - "never"
+            - "detections"
+
+set_hdr_mode:
+  name: Set HDR Mode
+  description: Set the HDR mode for a UniFi Protect camera.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: camera
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The ID of the camera
+      required: false
+      selector:
+        text:
+    mode:
+      name: HDR Mode
+      description: HDR mode (auto, on, off)
+      required: true
+      selector:
+        select:
+          options:
+            - "auto"
+            - "on"
+            - "off"
+
+set_video_mode:
+  name: Set Video Mode
+  description: Set the video mode (FPS) for a UniFi Protect camera.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: camera
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The ID of the camera
+      required: false
+      selector:
+        text:
+    mode:
+      name: Video Mode
+      description: Video mode (default, highFps, sport, slowShutter)
+      required: true
+      selector:
+        select:
+          options:
+            - "default"
+            - "highFps"
+            - "sport"
+            - "slowShutter"
+
+set_mic_volume:
+  name: Set Microphone Volume
+  description: Set the microphone volume level for a UniFi Protect camera.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: camera
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The ID of the camera
+      required: false
+      selector:
+        text:
+    volume:
+      name: Volume
+      description: Microphone volume level (0-100)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+
+ptz_move:
+  name: PTZ Move
+  description: Move a PTZ camera to a preset.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: camera
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The ID of the camera
+      required: false
+      selector:
+        text:
+    preset:
+      name: Preset
+      description: Preset number (0-15)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 15
+          step: 1
+
+ptz_patrol:
+  name: PTZ Patrol
+  description: Control the patrol function on a PTZ camera.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: camera
+  fields:
+    camera_id:
+      name: Camera ID
+      description: The ID of the camera
+      required: false
+      selector:
+        text:
+    action:
+      name: Action
+      description: Patrol action (start, stop)
+      required: true
+      selector:
+        select:
+          options:
+            - "start"
+            - "stop"
+    slot:
+      name: Slot
+      description: Patrol slot number
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 15
+          step: 1
+
+# UniFi Protect Light services
+set_light_mode:
+  name: Set Light Mode
+  description: Set the lighting mode for a UniFi Protect light.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: light
+  fields:
+    light_id:
+      name: Light ID
+      description: The ID of the light
+      required: false
+      selector:
+        text:
+    mode:
+      name: Mode
+      description: Light mode (always, motion, off)
+      required: true
+      selector:
+        select:
+          options:
+            - "always"
+            - "motion"
+            - "off"
+
+set_light_level:
+  name: Set Light Level
+  description: Set the brightness level for a UniFi Protect light.
+  target:
+    entity:
+      integration: unifi_insights
+      domain: light
+  fields:
+    light_id:
+      name: Light ID
+      description: The ID of the light
+      required: false
+      selector:
+        text:
+    level:
+      name: Brightness Level
+      description: Brightness level (0-100)
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
 
 # UniFi Protect Chime services
 set_chime_volume:
   name: Set Chime Volume
   description: Set the volume level for a UniFi Protect chime.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     chime_id:
       name: Chime ID
       description: ID of the chime
-      required: true
+      required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
         text:
@@ -55,7 +269,13 @@ set_chime_volume:
           step: 1
     camera_id:
       name: Camera ID
-      description: Optional camera ID to set volume for specific camera
+      description: >-
+        Optional camera ID, used only to validate that the camera belongs to
+        the same console as the resolved chime. A camera known to belong to
+        another console causes validation to fail and the action is rejected.
+        Cameras absent from cached Protect data are allowed when no other
+        console ownership is known. This integration applies the volume
+        chime-wide.
       required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
@@ -64,11 +284,14 @@ set_chime_volume:
 play_chime_ringtone:
   name: Play Chime Ringtone
   description: Play a ringtone on a UniFi Protect chime.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     chime_id:
       name: Chime ID
       description: ID of the chime
-      required: true
+      required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
         text:
@@ -92,11 +315,14 @@ play_chime_ringtone:
 set_chime_ringtone:
   name: Set Chime Ringtone
   description: Set the ringtone for a UniFi Protect chime.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     chime_id:
       name: Chime ID
       description: ID of the chime
-      required: true
+      required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
         text:
@@ -118,7 +344,12 @@ set_chime_ringtone:
     camera_id:
       name: Camera ID
       description: >-
-        Optional camera ID to set ringtone for specific camera
+        Optional camera ID, used only to validate that the camera belongs to
+        the same console as the resolved chime. A camera known to belong to
+        another console causes validation to fail and the action is rejected.
+        Cameras absent from cached Protect data are allowed when no other
+        console ownership is known. This integration applies the ringtone
+        chime-wide.
       required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
@@ -127,11 +358,14 @@ set_chime_ringtone:
 set_chime_repeat_times:
   name: Set Chime Repeat Times
   description: Set the number of times a chime repeats when triggered.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     chime_id:
       name: Chime ID
       description: ID of the chime
-      required: true
+      required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
         text:
@@ -148,7 +382,12 @@ set_chime_repeat_times:
     camera_id:
       name: Camera ID
       description: >-
-        Optional camera ID to set repeat times for specific camera
+        Optional camera ID, used only to validate that the camera belongs to
+        the same console as the resolved chime. A camera known to belong to
+        another console causes validation to fail and the action is rejected.
+        Cameras absent from cached Protect data are allowed when no other
+        console ownership is known. This integration applies the repeat
+        count chime-wide.
       required: false
       example: "60e9c8c0e3e4b8001a123456"
       selector:
@@ -158,6 +397,9 @@ set_chime_repeat_times:
 authorize_guest:
   name: Authorize Guest
   description: Authorize guest access for a client on the UniFi Network.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     site_id:
       name: Site ID
@@ -168,7 +410,7 @@ authorize_guest:
     client_id:
       name: Client ID
       description: The ID of the client to authorize
-      required: true
+      required: false
       selector:
         text:
     duration_minutes:
@@ -282,8 +524,19 @@ trigger_alarm:
   fields:
     alarm_id:
       name: Alarm ID
-      description: The ID of the alarm to trigger
+      description: >-
+        The user-defined alarm manager trigger ID to fire. This is a webhook
+        trigger, not a device ID.
       required: true
+      selector:
+        text:
+    console_id:
+      name: Console
+      description: >-
+        Which console to use, given as the integration entry title or its entry
+        ID. Only needed when more than one UniFi Protect console is configured,
+        because this action carries no target to route on.
+      required: false
       selector:
         text:
 
@@ -312,15 +565,27 @@ create_liveview:
       default: false
       selector:
         boolean:
+    console_id:
+      name: Console
+      description: >-
+        Which console to use, given as the integration entry title or its entry
+        ID. Only needed when more than one UniFi Protect console is configured,
+        because this action carries no target to route on.
+      required: false
+      selector:
+        text:
 
 set_liveview:
   name: Set Live View
   description: Set the active live view for a viewer.
+  target:
+    entity:
+      integration: unifi_insights
   fields:
     viewer_id:
       name: Viewer ID
       description: The ID of the viewer
-      required: true
+      required: false
       selector:
         text:
     liveview_id:
