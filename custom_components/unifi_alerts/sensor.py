@@ -92,6 +92,7 @@ class UniFiCategoryMessageSensor(CoordinatorEntity[UniFiAlertsCoordinator], Sens
             "device_name": state.last_alert.device_name,
             "alert_key": state.last_alert.key,
             "severity": state.last_alert.severity,
+            "severity_level": state.last_alert.severity_level,
             "site": state.last_alert.site,
         }
 
@@ -199,6 +200,10 @@ class UniFiRollupCountSensor(CoordinatorEntity[UniFiAlertsCoordinator], SensorEn
         return self.coordinator.rollup_open_count
 
     @property
+    def available(self) -> bool:
+        return any(state.enabled for state in self.coordinator.category_states.values())
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         last = self.coordinator.rollup_last_alert
         attrs: dict[str, Any] = {"total_webhook_count": self.coordinator.rollup_alert_count}
@@ -206,4 +211,5 @@ class UniFiRollupCountSensor(CoordinatorEntity[UniFiAlertsCoordinator], SensorEn
             attrs["last_message"] = last.message
             attrs["last_category"] = last.category
             attrs["last_alert_at"] = last.received_at.isoformat()
+            attrs["last_severity_level"] = last.severity_level
         return attrs

@@ -89,6 +89,7 @@ class UniFiCategoryBinarySensor(CoordinatorEntity[UniFiAlertsCoordinator], Binar
             attrs["last_device"] = state.last_alert.device_name
             attrs["last_key"] = state.last_alert.key
             attrs["last_severity"] = state.last_alert.severity
+            attrs["last_severity_level"] = state.last_alert.severity_level
         if state.last_cleared_at:
             attrs["last_cleared_at"] = state.last_cleared_at.isoformat()
         return attrs
@@ -116,6 +117,10 @@ class UniFiRollupBinarySensor(CoordinatorEntity[UniFiAlertsCoordinator], BinaryS
         return self.coordinator.any_alerting
 
     @property
+    def available(self) -> bool:
+        return any(state.enabled for state in self.coordinator.category_states.values())
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         last = self.coordinator.rollup_last_alert
         attrs: dict[str, Any] = {
@@ -127,4 +132,5 @@ class UniFiRollupBinarySensor(CoordinatorEntity[UniFiAlertsCoordinator], BinaryS
             attrs["last_alert_at"] = last.received_at.isoformat()
             attrs["last_category"] = last.category
             attrs["last_severity"] = last.severity
+            attrs["last_severity_level"] = last.severity_level
         return attrs
