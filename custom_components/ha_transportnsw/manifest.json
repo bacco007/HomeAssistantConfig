@@ -8,5 +8,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/andystewart999/ha_transportnsw/issues",
   "requirements": ["pytransportnswv2==3.3.3"],
-  "version": "3.1.1"
+  "version": "3.1.2"
 }

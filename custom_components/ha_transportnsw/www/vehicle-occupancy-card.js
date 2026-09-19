@@ -1,4 +1,4 @@
-const CARD_VERSION = '3.1.1'
+const CARD_VERSION = '3.1.2'
 
 class VehicleOccupancyCard extends HTMLElement {
   constructor() {
