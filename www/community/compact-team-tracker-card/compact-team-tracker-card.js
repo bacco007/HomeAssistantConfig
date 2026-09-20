@@ -1,4 +1,4 @@
-console.log("!!! TEAM TRACKER v2.1.7 !!!");
+console.log("!!! TEAM TRACKER v2.1.8 !!!");
 
 const LitElement = Object.getPrototypeOf(customElements.get("ha-panel-lovelace"));
 const html = LitElement.prototype.html;
@@ -59,6 +59,7 @@ const LANG = {
     time_format_24h: "24-Stunden (24H)",
     date_format_label: "Darstellung des Datums",
     match_info_section: "Event-Informationen",
+    show_day_of_week: "Wochentag statt verbleibender Zeit anzeigen",
     next_only: "Nur das nächste/aktuelle Event anzeigen",
     hide_finished: "Beendete Events ausblenden",
     hide_finished_help: "Versteckt Event vom Vortag automatisch um Mitternacht.",
@@ -115,6 +116,7 @@ const LANG = {
     time_format_24h: "24-Hour (24H)",
     date_format_label: "Date Format",
     match_info_section: "Event Information",
+    show_day_of_week: "Show day of week instead of relative time",
     next_only: "Show only next/current event",
     hide_finished: "Hide finished events",
     hide_finished_help: "Automatically hides events from previous days at midnight.",
@@ -141,6 +143,63 @@ const LANG = {
     in_hours: 'in {hours} hours',
     in_day: 'in 1 day',
     in_days: 'in {days} days',
+    clock_suffix: '',
+    pos: "Pos."
+  },
+  fr: {
+    manage_teams: "Gérer les entités Team Tracker",
+    add_team: "Ajouter une nouvelle ...",
+    blur_result: "Protection anti-spoilers (masquer le résultat)",
+    priority_label: "Priorité / Favori",
+    prio_picker: "Sélectionner le capteur principal",
+    prio_help: "Cette entité est privilégiée en cas d'événements simultanés, et sa couleur personnalisée est toujours prioritaire.",
+    layout_section: "Apparence",
+    ultra_layout: "Disposition ultra-compacte",
+    slider_layout: "Afficher en diaporama",
+    show_league: "Afficher l'en-tête de la carte",
+    show_event_name: "Afficher le nom de l'événement",
+    logo_shadow: "Mettre en valeur le logo/la photo de profil",
+    show_location: "Afficher le lieu de l'événement",
+    show_tv_network: "Afficher la chaîne TV",
+    home_position_label: "Position de l'équipe à domicile",
+    home_left: "Gauche (standard européen)",
+    home_right: "Droite (US / Extérieur @ Domicile)",
+    delimiter_label: "Séparateur",
+    delimiter_colon: "Deux-points ( : )",
+    delimiter_dash: "Tiret ( - )",
+    delimiter_none: "Aucun (   )",
+    time_format_label: "Format de l'heure",
+    time_format_12h: "12 heures (12h AM/PM)",
+    time_format_24h: "24 heures (24H)",
+    date_format_label: "Format de la date",
+    match_info_section: "Informations sur l'événement",
+    show_day_of_week: "Afficher le jour de la semaine au lieu du temps restant",
+    next_only: "Afficher uniquement le prochain événement / l'événement en cours",
+    hide_finished: "Masquer les événements terminés",
+    hide_finished_help: "Masque automatiquement les événements de la veille à minuit.",
+    hide_offseason: "Masquer les événements non planifiés",
+    hide_offseason_help: "Masque les événements actuellement non planifiés.",
+    show_sun: "Afficher les statistiques (V-N-D)",
+    live_details_section: "Détails en direct et alertes",
+    enable_score_alerts: "Alerte visuelle de score",
+    score_alerts_help: "Fait clignoter le score de façon visible lors d'un changement de score.",
+    show_last_play: "Afficher la dernière action",
+    last_play_help: "Affiche un résumé textuel des dernières actions pendant les événements en direct.",
+    last_play_marquee: "Utiliser un texte défilant pour la dernière action",
+    no_entities: "Veuillez ajouter des entités dans la configuration pour voir l'aperçu.",
+    bg_color: "Couleur de fond :",
+    reset: "Réinitialiser",
+    scheduled: "Prévu",
+    finished: "Terminé",
+    live: "EN DIRECT",
+    no_upcoming_games: 'Aucun événement à venir',
+    bye_week: 'Repos',
+    tomorrow: 'demain',
+    in_less_than_hour: '< 1 h',
+    in_hour: 'dans 1 heure',
+    in_hours: 'dans {hours} heures',
+    in_day: 'dans 1 jour',
+    in_days: 'dans {days} jours',
     clock_suffix: '',
     pos: "Pos."
   }
@@ -172,8 +231,19 @@ class CompactTeamTrackerEditor extends LitElement {
   }
 
   get _lang() {
-    const l = this.hass?.language || 'de';
-    return LANG[l] || LANG['en'];
+    const rawLang = this.hass?.locale?.language || this.hass?.language || 'en';
+    const langCode = rawLang.split('-')[0].toLowerCase();
+    const activeDict = LANG[langCode] || LANG['en'];
+    const fallbackDict = LANG['en'];
+
+    return new Proxy(activeDict, {
+      get(target, prop) {
+        if (prop in target && target[prop] !== undefined) {
+          return target[prop];
+        }
+        return fallbackDict[prop] !== undefined ? fallbackDict[prop] : prop;
+      }
+    });
   }
 
   _filterEntity(stateObj) {
@@ -345,6 +415,14 @@ class CompactTeamTrackerEditor extends LitElement {
         @change="${this._toggleOption}">
         </ha-switch>
         <span>${t.show_tv_network}</span>
+        </div>
+        <div class="switch-row">
+        <ha-switch
+        .checked="${this._config.show_day_of_week === true}"
+        .configValue="${"show_day_of_week"}"
+        @change="${this._toggleOption}">
+        </ha-switch>
+        <span>${t.show_day_of_week}</span>
         </div>
 
         <div class="select-row">
@@ -733,11 +811,22 @@ class CompactTeamTracker extends LitElement {
   }
 
   static getConfigElement() { return document.createElement("compact-team-tracker-editor"); }
-  static getStubConfig() { return { entities: [], layout: "standard", show_league: true, show_event_name: true, only_today: false, hide_offseason: false, slider: false, team_colors: {}, blurred_entities: {}, home_team_position: "left", score_delimiter: ":", time_format: "24h", date_format: "DD.MM.YYYY", logo_shadow: false, show_location: true, show_tv_network: true, enable_score_alerts: false }; }
+  static getStubConfig() { return { entities: [], layout: "standard", show_league: true, show_event_name: true, show_day_of_week: false, only_today: false, hide_offseason: false, slider: false, team_colors: {}, blurred_entities: {}, home_team_position: "left", score_delimiter: ":", time_format: "24h", date_format: "DD.MM.YYYY", logo_shadow: false, show_location: true, show_tv_network: true, enable_score_alerts: false }; }
 
   get _lang() {
-    const l = this.hass?.language || 'de';
-    return LANG[l] || LANG['en'];
+    const rawLang = this.hass?.locale?.language || this.hass?.language || 'en';
+    const langCode = rawLang.split('-')[0].toLowerCase();
+    const activeDict = LANG[langCode] || LANG['en'];
+    const fallbackDict = LANG['en'];
+
+    return new Proxy(activeDict, {
+      get(target, prop) {
+        if (prop in target && target[prop] !== undefined) {
+          return target[prop];
+        }
+        return fallbackDict[prop] !== undefined ? fallbackDict[prop] : prop;
+      }
+    });
   }
 
   _formatKickoffIn(dateStr, t) {
@@ -746,6 +835,14 @@ class CompactTeamTracker extends LitElement {
     if (isNaN(kDate.getTime())) return { str: '', isLiveTimer: false };
 
     const diffMs = kDate.getTime() - this._now.getTime();
+
+    // Option: Wochentag statt verbleibender Zeit anzeigen
+    if (this.config?.show_day_of_week && diffMs > 0) {
+      const rawLang = this.hass?.locale?.language || this.hass?.language || 'de';
+      const dayName = kDate.toLocaleDateString(rawLang, { weekday: 'long' });
+      const formattedDay = dayName.charAt(0).toUpperCase() + dayName.slice(1);
+      return { str: formattedDay, isLiveTimer: false };
+    }
 
     if (diffMs > 0 && diffMs <= 60 * 60 * 1000) {
       const totalSec = Math.floor(diffMs / 1000);
@@ -933,7 +1030,7 @@ class CompactTeamTracker extends LitElement {
     let mainLogo = (isIndividualSport && headshot) ? headshot : (rawLogo || headshot);
 
     if (!mainLogo) {
-      mainLogo = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 24 24'><path fill='%23888888' opacity='0.3' d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z'/></svg>";
+      mainLogo = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 24 24'><path fill='%23888888' opacity='0.3' d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8 8z'/></svg>";
     }
 
     let rawName = a[`${prefix}name`] || a.name || a.friendly_name || "";
@@ -1429,7 +1526,7 @@ class CompactTeamTracker extends LitElement {
       </div>
       <div class="ultra-info">
       ${s === 'PRE'
-        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.isLiveTimer ? kickoffInfo.str : timeStr}</span>`
+        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.isLiveTimer ? kickoffInfo.str : (kickoffInfo.str || timeStr)}</span>`
         : html`<span class="ultra-score ${s === 'IN' ? 'live-score' : ''} ${hasScoreAlert ? 'score-alert-active' : ''} ${isBlurred ? 'spoiler-blur' : ''}">${t.pos} ${racingPos}</span><div class="ultra-subtext"><span>${s === 'IN' ? (a.clock || 'LIVE') : t.finished}</span></div>`
       }
       </div>
@@ -1441,7 +1538,7 @@ class CompactTeamTracker extends LitElement {
       </div>
       <div class="ultra-info">
       ${s === 'PRE'
-        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.isLiveTimer ? kickoffInfo.str : timeStr}</span>`
+        ? html`<span class="ultra-main-text">${shortDateStr}</span><span class="ultra-subtext ${kickoffInfo.isLiveTimer ? 'live-timer' : ''}">${kickoffInfo.isLiveTimer ? kickoffInfo.str : (kickoffInfo.str || timeStr)}</span>`
         : html`<span class="ultra-score ${s === 'IN' ? 'live-score' : ''} ${hasScoreAlert ? 'score-alert-active' : ''} ${isBlurred ? 'spoiler-blur' : ''}">${leftScore}${delim}${rightScore}</span><div class="ultra-subtext"><span>${s === 'IN' ? (a.clock || 'LIVE') : t.finished}</span></div>`
       }
       </div>
