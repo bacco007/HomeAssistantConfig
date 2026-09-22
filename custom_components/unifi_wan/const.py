@@ -1,8 +1,13 @@
+"""Constants for the UniFi WAN integration.
+
+Deliberately free of Home Assistant imports, so that this module and the
+parsing in models.py can be exercised by tests and tooling without a
+Home Assistant install. PLATFORMS lives in __init__.py for that reason.
+"""
+
 from __future__ import annotations
 
 from typing import Final
-
-from homeassistant.const import Platform
 
 DOMAIN: Final = "unifi_wan"
 
@@ -13,25 +18,30 @@ CONF_VERIFY_SSL: Final = "verify_ssl"
 
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 DEFAULT_SCAN_INTERVAL: Final = 30
+# The floor is applied at setup as well as in the options dialog: a value
+# stored by an older release, or edited by hand, would otherwise be taken
+# as given - and zero means a poll with no interval at all.
+MIN_SCAN_INTERVAL: Final = 5
+MAX_SCAN_INTERVAL: Final = 3600
 LEGACY_CONF_DEVICE_INTERVAL: Final = "device_interval"
 
 CONF_RATE_INTERVAL: Final = "rate_interval_seconds"
 DEFAULT_RATE_INTERVAL: Final = 5
+# Zero disables the fast poll entirely; anything above it is held to this
+# floor, since a sub-second poll would spend the console's rate limit on
+# nothing a dashboard can render.
+MIN_RATE_INTERVAL: Final = 1
+MAX_RATE_INTERVAL: Final = 600
 
 CONF_AUTO_SPEEDTEST: Final = "auto_speedtest"
 CONF_AUTO_SPEEDTEST_MINUTES: Final = "auto_speedtest_minutes"
 DEFAULT_AUTO_SPEEDTEST: Final = True
 DEFAULT_AUTO_SPEEDTEST_MINUTES: Final = 60
+MIN_AUTO_SPEEDTEST_MINUTES: Final = 1
+MAX_AUTO_SPEEDTEST_MINUTES: Final = 10080
 
 DEFAULT_SITE: Final = "default"
 DEFAULT_VERIFY_SSL: Final = False
-
-PLATFORMS: Final = [
-    Platform.SENSOR,
-    Platform.BINARY_SENSOR,
-    Platform.BUTTON,
-    Platform.SWITCH,
-]
 
 SIGNAL_SPEEDTEST_RUNNING: Final = f"{DOMAIN}_speedtest_running"
 SIGNAL_AUTO_SPEEDTEST_CHANGED: Final = f"{DOMAIN}_auto_speedtest_changed"
@@ -48,6 +58,29 @@ ATTR_KEEP: Final = "keep"
 DUMP_DIR_NAME: Final = "unifi_wan_dumps"
 DEFAULT_DUMP_KEEP: Final = 10
 MAX_DUMP_KEEP: Final = 100
+# A dump past this size is worth a warning rather than an info line: it is
+# mostly the site's device list, several are kept, and they sit in the
+# config directory that gets backed up.
+DUMP_SIZE_WARN_BYTES: Final = 20 * 1024 * 1024
+
+# How long any single request to the console may take. Home Assistant's
+# shared aiohttp session sets no timeout of its own, so without this the
+# library default of five minutes applies and a console that accepts the
+# connection but never answers stalls a poll for that long.
+REQUEST_TIMEOUT_SECONDS: Final = 30
+
+# Statuses that mean "this console does not offer that endpoint", as
+# opposed to a request that simply failed. Only these are evidence worth
+# remembering for the rest of the session; anything else (a refused
+# connection, a 5xx, a rate limit) says nothing about what the console
+# supports and must not disable a feature permanently.
+UNSUPPORTED_STATUSES: Final[frozenset[int]] = frozenset({400, 401, 403, 404, 405})
+
+# The same question for the per-WAN speedtest history, which is answered
+# more strictly: 404/405 are the console saying the endpoint is not there,
+# while 400/401/403 can equally be a key whose permissions changed, which a
+# re-authentication fixes without a restart.
+HISTORY_UNSUPPORTED_STATUSES: Final[frozenset[int]] = frozenset({404, 405})
 
 # How long to wait for a triggered speedtest to finish, and how often to
 # poll the controller for its result while waiting.
@@ -61,7 +94,19 @@ SPEEDTEST_POLL_SECONDS: Final = 15
 # showing a non-active line's throughput.
 GATEWAY_RESULT_MATCH_SECONDS: Final = 120
 
-GATEWAY_DEVICES: Final = ["udm", "ugw", "uxg", "uxg-pro", "ucg-ultra", "ucg"]
+# Known gateway "type" values, most specific first. A console running a
+# model newer than this list is caught by models._looks_like_gateway, which
+# matches on the shape of the payload instead.
+GATEWAY_DEVICES: Final = [
+    "udm",
+    "ugw",
+    "uxg",
+    "uxg-pro",
+    "ucg-ultra",
+    "ucg",
+    "efg",
+    "udr",
+]
 MAX_WAN_INTERFACES: Final = 4
 
 # The gateway's blocks of per-WAN ISP and geolocation details, in the order

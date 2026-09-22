@@ -14,23 +14,27 @@ Every controller response is captured verbatim, alongside what the
 integration parsed out of it, so a wrong sensor can be traced to either the
 data or the parsing without a second round trip.
 """
+
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-import os
 import re
-from dataclasses import asdict
+from copy import deepcopy
+from dataclasses import fields
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, DUMP_DIR_NAME
+from .const import DOMAIN, DUMP_DIR_NAME, DUMP_SIZE_WARN_BYTES
+from .models import UniFiWanData
 
 if TYPE_CHECKING:
-    from . import UniFiWanRuntimeData
+    from .runtime import UniFiWanRuntimeData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,10 +45,12 @@ WITHHELD: str = "**WITHHELD (not controller data)**"
 WARNING: str = (
     "UNREDACTED. This file contains the controller's payloads exactly as "
     "received: public IP addresses, MAC addresses, serial numbers, site and "
-    "device identifiers, DNS servers and the ISP/geolocation lookup for each "
-    "WAN. It is for your own inspection - do not attach it to a GitHub issue "
-    "or post it publicly. Use Download diagnostics for that, which redacts "
-    "all of the above."
+    "device identifiers, DNS servers, the ISP/geolocation lookup for each "
+    "WAN, and the site's forwarding rules - which internal host and port "
+    "each one opens from outside. It is for your own inspection - do not "
+    "attach it to a GitHub issue or post it publicly. Use Download "
+    "diagnostics for that, which redacts the rest and carries no forwarding "
+    "rules at all."
 )
 
 # Endpoints captured, as (name in the dump, path, use the v2 API). The
@@ -57,6 +63,14 @@ BASE_ENDPOINTS: tuple[tuple[str, str, bool], ...] = (
     # here even when it 404s: the status code is the answer to "why are my
     # per-WAN speedtest sensors empty?".
     ("v2_speedtest", "speedtest", True),
+    # The site's forwarding rules. Nothing in the integration reads these
+    # yet; they are captured because the questions behind doing so are all
+    # answered by one real response. Whether a local API key may read them
+    # at all is the status code, and what a rule's "pfwd_interface" holds -
+    # which WAN an inbound rule is bound to, and how that firmware spells
+    # "either one" - is the body. Both differ by console, and neither can
+    # be settled by reasoning about it.
+    ("port_forwards", "rest/portforward", False),
 )
 
 
@@ -65,8 +79,8 @@ def _safe(value: Any) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]", "_", str(value or "unknown"))[:40]
 
 
-def _dump_dir(hass: HomeAssistant) -> str:
-    return hass.config.path(DUMP_DIR_NAME)
+def _dump_dir(hass: HomeAssistant) -> Path:
+    return Path(hass.config.path(DUMP_DIR_NAME))
 
 
 def _prefix(site: Any, entry_id: str) -> str:
@@ -85,35 +99,60 @@ def _filename(prefix: str, moment: datetime) -> str:
     return f"{prefix}{moment.strftime('%Y%m%d-%H%M%S')}.json"
 
 
-def _write_and_prune(path: str, payload: dict[str, Any], prefix: str, keep: int) -> int:
+def _write_and_prune(
+    path: Path, payload: dict[str, Any], prefix: str, keep: int
+) -> int:
     """Write the dump and drop the oldest files past ``keep``.
 
     Runs in the executor: this is blocking file I/O. Pruning matches on the
     entry's own prefix, so two configured gateways do not evict each other's
     dumps. Returns the size written, in bytes.
     """
-    directory = os.path.dirname(path)
-    os.makedirs(directory, exist_ok=True)
+    directory = path.parent
+    directory.mkdir(parents=True, exist_ok=True)
     # default=str so a value the controller sends in a shape json cannot
     # represent still lands in the file rather than failing the whole dump.
     text = json.dumps(payload, indent=2, default=str)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(text)
+    path.write_text(text, encoding="utf-8")
 
-    existing = sorted(
-        name
-        for name in os.listdir(directory)
-        if name.startswith(prefix) and name.endswith(".json")
-    )
     # The timestamp is fixed-width and in the filename, so a lexical sort is
     # a chronological one.
-    for name in existing[: max(0, len(existing) - keep)]:
+    existing = sorted(
+        entry
+        for entry in directory.iterdir()
+        if entry.name.startswith(prefix) and entry.suffix == ".json"
+    )
+    for stale in existing[: max(0, len(existing) - keep)]:
         try:
-            os.remove(os.path.join(directory, name))
+            stale.unlink()
         except OSError as err:  # pragma: no cover - a stale file is not fatal
-            _LOGGER.debug("Could not remove old dump %s: %s", name, err)
+            _LOGGER.debug("Could not remove old dump %s: %s", stale.name, err)
 
     return len(text.encode("utf-8"))
+
+
+def _snapshot(data: UniFiWanData) -> dict[str, Any]:
+    """The parsed data as plain dicts, without the device list.
+
+    Not dataclasses.asdict: that deep-copies every field first and the
+    device list is the largest thing the integration holds - a site with
+    fifty access points is megabytes of dicts, copied on the event loop and
+    then thrown away, because the full list is already in the stat/device
+    capture verbatim. The gateway stays: it is the one device every sensor
+    reads, and having it isolated is worth the repetition.
+
+    The remaining fields are copied rather than referenced. They are small,
+    and the JSON is written in an executor thread while the event loop
+    keeps running - serialising the live objects would race the next poll
+    and the speedtest results the manager writes in place.
+    """
+    snapshot = {
+        field.name: deepcopy(getattr(data, field.name))
+        for field in fields(data)
+        if field.name != "devices"
+    }
+    snapshot["device_count"] = len(data.devices)
+    return snapshot
 
 
 async def _capture(runtime: UniFiWanRuntimeData) -> dict[str, Any]:
@@ -124,15 +163,21 @@ async def _capture(runtime: UniFiWanRuntimeData) -> dict[str, Any]:
     coordinator has stopped asking for.
     """
     client = runtime.client
-    endpoints: dict[str, Any] = {}
-    for name, path, v2 in BASE_ENDPOINTS:
-        endpoints[name] = await client.fetch_raw(path, v2=v2)
+    names = [name for name, _, _ in BASE_ENDPOINTS]
+    requests = [client.fetch_raw(path, v2=v2) for _, path, v2 in BASE_ENDPOINTS]
 
     mac = runtime.dev_meta.get("mac")
     if mac:
         # The cheap gateway-only endpoint behind the live rate sensors.
-        endpoints["stat_device_gateway"] = await client.fetch_raw(f"stat/device/{mac}")
-    else:
+        names.append("stat_device_gateway")
+        requests.append(client.fetch_raw(f"stat/device/{mac}"))
+
+    # Independent endpoints, so they are asked together rather than in
+    # turn. fetch_raw reports its own failures instead of raising, so one
+    # endpoint being unreachable still leaves the others captured.
+    endpoints = dict(zip(names, await asyncio.gather(*requests), strict=True))
+
+    if not mac:
         endpoints["stat_device_gateway"] = {
             "skipped": "the gateway's MAC is not known, so there is no per-device URL to call"
         }
@@ -145,14 +190,9 @@ async def async_dump_entry(
     """Write one entry's dump and return a record of what was written."""
     now = dt_util.now()
     prefix = _prefix(runtime.site, entry_id)
-    path = os.path.join(_dump_dir(hass), _filename(prefix, now))
+    path = _dump_dir(hass) / _filename(prefix, now)
 
     endpoints = await _capture(runtime)
-
-    # Imported here rather than at module scope: these live in __init__,
-    # which is where this module is reached from, so importing them at the
-    # top would be a cycle.
-    from . import UniFiWanData, resolve_active_wan
 
     data: UniFiWanData | None = runtime.device_coordinator.data
     parsed: dict[str, Any] = {}
@@ -160,31 +200,27 @@ async def async_dump_entry(
     if data is None:
         parsed["error"] = "coordinator has no data"
     else:
-        parsed = asdict(data)
-        # Dropped, not redacted: the full list is already in the stat/device
-        # capture above, verbatim, and repeating it doubles the file size on
-        # a site with many APs. The gateway stays - it is the one device
-        # every sensor reads, and having it isolated is worth the repetition.
-        parsed.pop("devices", None)
-        parsed["device_count"] = len(data.devices)
-
-        active_wan, match_reason = resolve_active_wan(data)
+        parsed = _snapshot(data)
+        active_wan, match_reason = data.active_wan
         derived = {
             "wan_numbers": runtime.wan_numbers,
             "active_wan": active_wan,
             "match_reason": match_reason,
-            "latched_speedtest_results": runtime.speedtest_results,
+            "latched_speedtest_results": runtime.speedtest.results,
             "per_wan_api_available": data.speedtest_history_raw is not None,
             "targeted_speedtest_supported": runtime.client.targeted_speedtest_supported,
-            "auto_speedtest_enabled": runtime.auto_enabled,
-            "speedtest_running": runtime.get_speedtest_running(),
+            "per_wan_speedtest_honoured": runtime.speedtest.per_wan_supported,
+            "auto_speedtest_enabled": runtime.speedtest.auto_enabled,
+            "speedtest_running": runtime.speedtest.running,
         }
 
     rates = runtime.rates_coordinator
     rates_parsed: Any = None
     if rates is not None and rates.data is not None:
-        rates_parsed = asdict(rates.data)
-        rates_parsed.pop("devices", None)
+        # The fast poll parses only as far as the rate sensors read, so this
+        # carries the uplink and little else by design. The endpoint's full
+        # response is captured verbatim under controller.stat_device_gateway.
+        rates_parsed = _snapshot(rates.data)
 
     entry = hass.config_entries.async_get_entry(entry_id)
     entry_config: dict[str, Any] = {}
@@ -228,23 +264,47 @@ async def async_dump_entry(
     size = await hass.async_add_executor_job(
         _write_and_prune, path, payload, prefix, keep
     )
-    _LOGGER.info("Wrote unredacted UniFi WAN dump to %s (%s bytes)", path, size)
-    return {"path": path, "bytes": size, "site": runtime.site, "entry_id": entry_id}
+    if size >= DUMP_SIZE_WARN_BYTES:
+        # Worth saying out loud: the file is mostly the site's device list,
+        # it is kept alongside `keep` others, and it lives in the config
+        # directory that gets backed up.
+        _LOGGER.warning(
+            "The UniFi WAN dump at %s is %.1f MB. It holds every device on "
+            "site %r verbatim, and %s of them are kept. Lower the 'keep' "
+            "field, or delete the ones you have finished with.",
+            path,
+            size / (1024 * 1024),
+            runtime.site,
+            keep,
+        )
+    else:
+        _LOGGER.info("Wrote unredacted UniFi WAN dump to %s (%s bytes)", path, size)
+    return {
+        "path": str(path),
+        "bytes": size,
+        "site": runtime.site,
+        "entry_id": entry_id,
+    }
 
 
 async def async_dump_all(hass: HomeAssistant, keep: int) -> dict[str, Any]:
     """Dump every loaded config entry. One file each."""
     files: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
-    for entry_id, runtime in list(hass.data.get(DOMAIN, {}).items()):
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        runtime = getattr(entry, "runtime_data", None)
+        if runtime is None:
+            continue
         try:
-            files.append(await async_dump_entry(hass, entry_id, runtime, keep))
+            files.append(await async_dump_entry(hass, entry.entry_id, runtime, keep))
         except Exception as err:  # noqa: BLE001 - one entry must not sink the rest
-            _LOGGER.error("Could not write UniFi WAN dump for %s: %s", entry_id, err)
-            errors.append({"entry_id": entry_id, "error": str(err)})
+            _LOGGER.error(
+                "Could not write UniFi WAN dump for %s: %s", entry.entry_id, err
+            )
+            errors.append({"entry_id": entry.entry_id, "error": str(err)})
 
     result: dict[str, Any] = {
-        "directory": _dump_dir(hass),
+        "directory": str(_dump_dir(hass)),
         "files": files,
         "warning": WARNING,
     }
