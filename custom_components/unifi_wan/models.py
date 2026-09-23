@@ -14,9 +14,19 @@ from functools import cached_property
 from typing import Any
 
 from .const import (
+    DEFAULT_EXPECTED_SPEED,
+    DEFAULT_SITE,
+    DEFAULT_SPEED_TOLERANCE_PERCENT,
     GATEWAY_DEVICES,
     GATEWAY_RESULT_MATCH_SECONDS,
+    MAX_EXPECTED_SPEED,
+    MAX_SPEED_TOLERANCE_PERCENT,
     MAX_WAN_INTERFACES,
+    MIN_SPEED_TOLERANCE_PERCENT,
+    SPEED_AS_EXPECTED,
+    SPEED_FASTER,
+    SPEED_SLOWER,
+    SPEED_TOLERANCE,
     SPEEDTEST_SERVER_FIELDS,
     WAN_GEO_INFO_BLOCKS,
     WAN_ISP_FIELDS,
@@ -178,6 +188,119 @@ def is_newer(candidate: Any, stored: Any) -> bool:
         return False
     old_ts = speedtest_epoch(stored)
     return old_ts is None or new_ts > old_ts
+
+
+def expected_speed(value: Any) -> float:
+    """An expected-speed option as a plain number of Mbit/s.
+
+    Anything unreadable, negative or absent becomes zero, which the
+    comparison reads as "not configured" rather than as a line sold as
+    zero. Setup and the options dialog both normalise through this, so a
+    value stored by an older release or edited by hand is read the same
+    way as one just typed.
+    """
+    try:
+        speed = float(value)
+    except (TypeError, ValueError):
+        return DEFAULT_EXPECTED_SPEED
+    if speed <= 0:
+        return DEFAULT_EXPECTED_SPEED
+    return min(speed, MAX_EXPECTED_SPEED)
+
+
+def speed_tolerance_percent(value: Any) -> float:
+    """A tolerance option as the percentage it is entered and stored as.
+
+    Clamped to something meaningful: past half the expected figure the
+    comparison stops saying anything. Zero is allowed and means only an
+    exact match counts, which is a real choice rather than a way of
+    switching the comparison off.
+
+    Anything unreadable falls back to the default rather than to zero, so
+    a mangled option does not silently turn every result into Faster or
+    Slower.
+    """
+    try:
+        percent = float(value)
+    except (TypeError, ValueError):
+        percent = DEFAULT_SPEED_TOLERANCE_PERCENT
+    return min(max(percent, MIN_SPEED_TOLERANCE_PERCENT), MAX_SPEED_TOLERANCE_PERCENT)
+
+
+def speed_tolerance(value: Any) -> float:
+    """A tolerance option, as the fraction the comparison uses.
+
+    Stored as a percentage, which is how the band is thought about; see
+    speed_tolerance_percent for how it is read.
+    """
+    return speed_tolerance_percent(value) / 100
+
+
+def normalise_host(host: Any) -> str:
+    """A console address as typed, reduced to the host alone.
+
+    Whitespace and any scheme are dropped, the name is lowercased and a
+    path is cut off, so "https://UDM.local/" and "udm.local" are one
+    console.
+    """
+    host = str(host or "").strip().lower()
+    host = host.removeprefix("https://").removeprefix("http://")
+    return host.split("/", 1)[0]
+
+
+def normalise_site(site: Any) -> str:
+    """A site name as typed, without the whitespace a paste brings along.
+
+    Validation always probed the stripped name, so a padded one passed and
+    then failed every poll; blank means the console's default site.
+    """
+    return str(site or "").strip() or DEFAULT_SITE
+
+
+def config_unique_id(host: Any, site: Any) -> str:
+    """One configured console and site, however its address was typed."""
+    return f"{normalise_host(host)}-{normalise_site(site)}"
+
+
+def same_mac(first: Any, second: Any) -> bool:
+    """Whether two MAC addresses name the same interface, in any spelling."""
+
+    def canonical(mac: Any) -> str:
+        return str(mac or "").strip().lower().replace("-", ":")
+
+    return bool(canonical(first)) and canonical(first) == canonical(second)
+
+
+def speed_comparison(
+    measured: Any, expected: Any, tolerance: float = SPEED_TOLERANCE
+) -> str | None:
+    """How a speedtest result compares with what the line is sold as.
+
+    Returns "Faster" or "Slower" only when the result is outside the
+    tolerance band either way, and "Expected" inside it - a line is never
+    sold as an exact number and a speedtest is not a precise instrument,
+    so anything tighter would flip between states on noise alone. The
+    boundary itself counts as expected: exactly 2% down is still the line
+    delivering what it promised.
+
+    None where there is nothing to compare: no result yet, or no expected
+    figure configured. Zero expected means not configured rather than a
+    line sold as zero, so it answers None rather than "Faster" forever.
+    """
+    try:
+        measured_value = float(measured)
+        expected_value = float(expected)
+    except (TypeError, ValueError):
+        return None
+    if expected_value <= 0:
+        return None
+    limit = expected_value * tolerance
+    difference = measured_value - expected_value
+    if difference > limit:
+        return SPEED_FASTER
+    if difference < -limit:
+        return SPEED_SLOWER
+    return SPEED_AS_EXPECTED
 
 
 def _extract_geo_info(gateway: dict[str, Any] | None) -> dict[int, dict[str, Any]]:
@@ -441,36 +564,99 @@ def _looks_like_gateway(device: dict[str, Any]) -> bool:
     )
 
 
-def find_gateway(devices: list[dict]) -> dict[str, Any] | None:
-    """The site's gateway, by model first and by shape second.
+# device_mode_override values under which a gateway-class console is not
+# routing at all. A UniFi Express set up as a mesh access point for another
+# gateway reports "mesh", and keeps the gateway "type" it reports as a
+# router, so its type alone cannot tell it from the site's real gateway.
+_NOT_ROUTING_MODES: frozenset[str] = frozenset({"mesh", "ap"})
 
-    An adopted device with an uplink wins over one without, so a console
+
+def _in_access_point_mode(device: dict[str, Any]) -> bool:
+    """Whether the device says it is running as an access point."""
+    mode = str(device.get("device_mode_override") or "").strip().lower()
+    return mode in _NOT_ROUTING_MODES
+
+
+def _reports_wan_status(device: dict[str, Any]) -> bool:
+    """Whether the device reports the WAN state a routing gateway keeps.
+
+    A table of its WAN interfaces, or a section for its first WAN. Not any
+    WAN section: an Express in mesh mode reports one for a 5G backup's
+    tunnel ("wan3") while routing nothing itself.
+    """
+    table = device.get("last_wan_interfaces")
+    if isinstance(table, dict) and table:
+        return True
+    return isinstance(device.get("wan1") or device.get("wan"), dict)
+
+
+def _is_downstream(device: dict[str, Any]) -> bool:
+    """Whether the controller places the device behind another one.
+
+    uplink_depth counts the hops back to the gateway, so the gateway itself
+    has none.
+    """
+    depth = device.get("uplink_depth")
+    return isinstance(depth, int) and not isinstance(depth, bool) and depth > 0
+
+
+def _gateway_rank(device: dict[str, Any]) -> tuple[Any, ...]:
+    """How unlikely a device is to be the site's gateway; lowest wins.
+
+    Evidence of routing comes before the model list: the list only says a
+    device is capable of being the gateway, and a site can hold several
+    that are - an Express in mesh mode beside a UDR, say, both "udm".
+    An adopted device with an uplink still beats one without, so a console
     holding a record of a gateway it no longer manages does not displace
     the live one.
     """
+    kind = device.get("type")
+    return (
+        not device.get("adopted", True),
+        _in_access_point_mode(device),
+        not _reports_wan_status(device),
+        _is_downstream(device),
+        GATEWAY_DEVICES.index(kind)
+        if kind in GATEWAY_DEVICES
+        else len(GATEWAY_DEVICES),
+        "uplink" not in device,
+    )
 
-    def best(candidates: list[dict[str, Any]]) -> dict[str, Any]:
-        return sorted(
-            candidates, key=lambda d: (not d.get("adopted", True), "uplink" not in d)
-        )[0]
 
+def find_gateway(devices: list[dict]) -> dict[str, Any] | None:
+    """The site's gateway: a known gateway model routing traffic, or failing
+    that a device shaped like one.
+
+    A known model running as an access point is only taken when nothing
+    else could be the gateway, which keeps a site whose gateway is too new
+    for the model list working when it also has an Express in mesh mode.
+    """
     dicts = [d for d in devices if isinstance(d, dict)]
-    for gateway_type in GATEWAY_DEVICES:
-        candidates = [d for d in dicts if d.get("type") == gateway_type]
-        if candidates:
-            return best(candidates)
+    known = [d for d in dicts if d.get("type") in GATEWAY_DEVICES]
+    best_known = min(known, key=_gateway_rank) if known else None
+    if best_known is not None and not _in_access_point_mode(best_known):
+        return best_known
 
-    shaped = [d for d in dicts if _looks_like_gateway(d)]
+    # By identity: comparing device payloads by value would walk every
+    # field of every device on the site, on every poll.
+    known_ids = {id(d) for d in known}
+    shaped = [
+        d
+        for d in dicts
+        if id(d) not in known_ids
+        and _looks_like_gateway(d)
+        and not _in_access_point_mode(d)
+    ]
     if shaped:
-        gateway = best(shaped)
+        gateway = min(shaped, key=_gateway_rank)
         _LOGGER.debug(
-            "No device matched a known gateway type; using %r (type %r), which "
-            "reports an uplink and WAN interfaces",
+            "No routing device matched a known gateway type; using %r (type %r), "
+            "which reports an uplink and WAN interfaces",
             gateway.get("model"),
             gateway.get("type"),
         )
         return gateway
-    return None
+    return best_known
 
 
 def _wan_numbers_from(
@@ -663,7 +849,9 @@ def interface_to_wan_number(iface: Any, wan: dict[int, dict[str, Any]]) -> int |
     uplinks ("ppp0") resolve as readily as plain ethernet ones. The
     "wan"/"wan2" spellings used by the speedtest command are handled too,
     but only after the section match: a literal interface name is stronger
-    evidence than a naming convention.
+    evidence than a naming convention. The convention only names a WAN
+    this gateway has - "wan3" on a two-WAN gateway identifies nothing, and
+    a result recorded against it would sit on a WAN no sensor shows.
     """
     s = normalise_interface(iface)
     if not s:
@@ -673,7 +861,8 @@ def interface_to_wan_number(iface: Any, wan: dict[int, dict[str, Any]]) -> int |
         for key in ("ifname", "name"):
             if lowered == str(wan_data.get(key) or "").strip().lower():
                 return wan_number
-    return wan_group_to_number(s)
+    number = wan_group_to_number(s)
+    return number if number in wan else None
 
 
 def gateway_speedtest_wan(d: UniFiWanData) -> int | None:

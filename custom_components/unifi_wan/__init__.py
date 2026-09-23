@@ -20,7 +20,7 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -32,17 +32,23 @@ from .const import (
     CONF_API_KEY,
     CONF_AUTO_SPEEDTEST,
     CONF_AUTO_SPEEDTEST_MINUTES,
+    CONF_EXPECTED_DOWNLOAD,
+    CONF_EXPECTED_UPLOAD,
+    CONF_GATEWAY_MAC,
     CONF_HOST,
     CONF_RATE_INTERVAL,
     CONF_SCAN_INTERVAL,
     CONF_SITE,
+    CONF_SPEED_TOLERANCE,
     CONF_VERIFY_SSL,
     DEFAULT_AUTO_SPEEDTEST,
     DEFAULT_AUTO_SPEEDTEST_MINUTES,
     DEFAULT_DUMP_KEEP,
+    DEFAULT_EXPECTED_SPEED,
     DEFAULT_RATE_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SITE,
+    DEFAULT_SPEED_TOLERANCE_PERCENT,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
     LEGACY_CONF_DEVICE_INTERVAL,
@@ -54,6 +60,13 @@ from .const import (
     SERVICE_RUN_SPEEDTEST,
 )
 from .coordinator import UniFiWanCoordinator, UniFiWanRatesCoordinator
+from .models import (
+    config_unique_id,
+    expected_speed,
+    normalise_site,
+    same_mac,
+    speed_tolerance,
+)
 from .runtime import UniFiWanConfigEntry, UniFiWanRuntimeData
 from .speedtest import SpeedtestManager
 
@@ -93,6 +106,12 @@ RELOAD_OPTION_KEYS: Final = (
     CONF_SCAN_INTERVAL,
     CONF_RATE_INTERVAL,
     CONF_AUTO_SPEEDTEST_MINUTES,
+    # The comparison sensors read these once, at setup, so a change has to
+    # rebuild the entry. Cheaper than making every sensor consult the
+    # config entry on each state read for a figure that changes yearly.
+    CONF_EXPECTED_DOWNLOAD,
+    CONF_EXPECTED_UPLOAD,
+    CONF_SPEED_TOLERANCE,
 )
 
 
@@ -124,6 +143,46 @@ def entry_runtimes(hass: HomeAssistant) -> list[UniFiWanRuntimeData]:
     ]
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Bring an entry stored by an older release up to date.
+
+    1.2 stores the site stripped and uses config_unique_id's unique id.
+    Releases before the July 2026 restructure used the host exactly as
+    typed, so the user step never recognised such an entry as the console
+    it is and the same console could be added twice; a site stored with
+    the whitespace a paste brings along failed every poll.
+    """
+    if entry.version > 1:
+        # From a newer release: nothing here knows what it stores.
+        return False
+    if entry.minor_version < 2:
+        data = dict(entry.data)
+        options = dict(entry.options)
+        for stored in (data, options):
+            if CONF_SITE in stored:
+                stored[CONF_SITE] = normalise_site(stored[CONF_SITE])
+        merged = {**data, **options}
+        unique_id = config_unique_id(merged.get(CONF_HOST), merged.get(CONF_SITE))
+        if unique_id != entry.unique_id and any(
+            other.entry_id != entry.entry_id and other.unique_id == unique_id
+            for other in hass.config_entries.async_entries(DOMAIN)
+        ):
+            # Most likely the duplicate this migration exists to prevent,
+            # already made. Two entries cannot share the id, so this one
+            # keeps its old one; removing either entry clears it.
+            _LOGGER.warning(
+                "Another UniFi WAN entry already uses %s; %s keeps the unique id %s",
+                unique_id,
+                entry.title,
+                entry.unique_id,
+            )
+            unique_id = entry.unique_id
+        hass.config_entries.async_update_entry(
+            entry, data=data, options=options, unique_id=unique_id, minor_version=2
+        )
+    return True
+
+
 async def _async_migrate_registry(
     hass: HomeAssistant, entry: ConfigEntry, host: str, site: str
 ) -> None:
@@ -132,14 +191,24 @@ async def _async_migrate_registry(
     """
     old_prefix = f"{host}_{site}_"
     new_prefix = f"{entry.entry_id}_"
+    registry = er.async_get(hass)
 
     @callback
     def _migrate(entity_entry: er.RegistryEntry) -> dict[str, str] | None:
-        if entity_entry.unique_id.startswith(old_prefix):
-            return {
-                "new_unique_id": new_prefix + entity_entry.unique_id[len(old_prefix) :]
-            }
-        return None
+        if not entity_entry.unique_id.startswith(old_prefix):
+            return None
+        new_unique_id = new_prefix + entity_entry.unique_id[len(old_prefix) :]
+        # Checked per entity: the registry refuses a unique id already in
+        # use by raising, which ends the whole migration and would leave
+        # every entity after this one unmigrated.
+        if registry.async_get_entity_id(entity_entry.domain, DOMAIN, new_unique_id):
+            _LOGGER.warning(
+                "Not migrating %s: %s already has its new unique id",
+                entity_entry.entity_id,
+                new_unique_id,
+            )
+            return None
+        return {"new_unique_id": new_unique_id}
 
     try:
         await er.async_migrate_entries(hass, entry.entry_id, _migrate)
@@ -202,6 +271,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: UniFiWanConfigEntry) -> 
         merged_option(entry, CONF_AUTO_SPEEDTEST, DEFAULT_AUTO_SPEEDTEST)
     )
 
+    # Normalised the same way the options dialog stores them, so a value
+    # written by an older release or edited by hand is read identically.
+    expected_download = expected_speed(
+        merged_option(entry, CONF_EXPECTED_DOWNLOAD, DEFAULT_EXPECTED_SPEED)
+    )
+    expected_upload = expected_speed(
+        merged_option(entry, CONF_EXPECTED_UPLOAD, DEFAULT_EXPECTED_SPEED)
+    )
+    tolerance = speed_tolerance(
+        merged_option(entry, CONF_SPEED_TOLERANCE, DEFAULT_SPEED_TOLERANCE_PERCENT)
+    )
+
     await _async_migrate_registry(hass, entry, host, site)
 
     client = UnifiWanClient(hass, host, api_key, site, verify_ssl)
@@ -226,6 +307,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: UniFiWanConfigEntry) -> 
         "mac": gateway.get("mac"),
     }
     wan_numbers = sorted(device_coordinator.data.wan)
+
+    # Recorded so reconfigure can tell this gateway at a new address from a
+    # different one. Written before the update listener is registered, so
+    # it does not trigger a reload of its own. Kept current here: whatever
+    # gateway answers at the configured address is this entry's gateway.
+    if dev_meta["mac"] and not same_mac(
+        entry.data.get(CONF_GATEWAY_MAC), dev_meta["mac"]
+    ):
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_GATEWAY_MAC: dev_meta["mac"]}
+        )
 
     rates_coordinator: UniFiWanRatesCoordinator | None = None
     if dev_meta["mac"] and rate_seconds > 0:
@@ -262,6 +354,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: UniFiWanConfigEntry) -> 
             configuration_url=f"https://{host}/",
         ),
         wan_numbers=wan_numbers,
+        expected_download=expected_download,
+        expected_upload=expected_upload,
+        speed_tolerance=tolerance,
         reload_signature=_reload_signature(entry),
     )
 
@@ -287,7 +382,20 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
         async def handle_run_speedtest(call: ServiceCall) -> None:
             wan_number = call.data.get(ATTR_WAN)
-            for runtime in entry_runtimes(hass):
+            runtimes = entry_runtimes(hass)
+            if wan_number is not None:
+                # Only the gateways that have that WAN. Asking one for an
+                # interface it does not have is refused by the console, and
+                # that refusal reads as the console refusing targeted runs
+                # altogether, switching them off for the session.
+                runtimes = [r for r in runtimes if wan_number in r.wan_numbers]
+                if not runtimes:
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key="unknown_wan",
+                        translation_placeholders={"wan": str(wan_number)},
+                    )
+            for runtime in runtimes:
                 runtime.speedtest.trigger(wan_number)
 
         hass.services.async_register(
@@ -336,6 +444,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: UniFiWanConfigEntry) ->
 async def async_reload_entry(hass: HomeAssistant, entry: UniFiWanConfigEntry) -> None:
     """Apply changed options, reloading only where one demands it."""
     runtime: UniFiWanRuntimeData | None = getattr(entry, "runtime_data", None)
+    if runtime is not None and runtime.reload_pending:
+        # Reauth or reconfigure wrote this change and reloads the entry
+        # itself; reloading here too would set it up twice.
+        return
     if runtime is not None and _reload_signature(entry) == runtime.reload_signature:
         # Nothing that requires a fresh setup changed. The auto-speedtest
         # enable flag is the only live-managed option: the switch entity

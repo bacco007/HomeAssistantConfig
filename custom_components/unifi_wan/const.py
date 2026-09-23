@@ -15,6 +15,9 @@ CONF_HOST: Final = "host"
 CONF_API_KEY: Final = "api_key"
 CONF_SITE: Final = "site"
 CONF_VERIFY_SSL: Final = "verify_ssl"
+# The gateway the entry was set up for, recorded so reconfigure can tell
+# the same gateway at a new address from a different one.
+CONF_GATEWAY_MAC: Final = "gateway_mac"
 
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 DEFAULT_SCAN_INTERVAL: Final = 30
@@ -32,6 +35,43 @@ DEFAULT_RATE_INTERVAL: Final = 5
 # nothing a dashboard can render.
 MIN_RATE_INTERVAL: Final = 1
 MAX_RATE_INTERVAL: Final = 600
+
+# What the line is sold as, in Mbit/s, for comparing a speedtest against.
+# Zero means "not configured": the integration has no way to know a
+# subscriber's plan, so the comparison sensors stay unknown until told.
+CONF_EXPECTED_DOWNLOAD: Final = "expected_download_mbps"
+CONF_EXPECTED_UPLOAD: Final = "expected_upload_mbps"
+DEFAULT_EXPECTED_SPEED: Final = 0.0
+MAX_EXPECTED_SPEED: Final = 10000.0
+
+# How far a result may sit from the expected figure and still count as
+# meeting it. A line is never sold as an exact number and a speedtest is
+# not a precise instrument, so a band is the only honest comparison.
+#
+# Configurable, because the right width depends on the line: a stable
+# fibre service justifies a narrower band than a connection that varies
+# by time of day. Entered as a percentage, which is how anyone thinks
+# about it, and converted to the fraction the comparison uses.
+CONF_SPEED_TOLERANCE: Final = "speed_tolerance_percent"
+DEFAULT_SPEED_TOLERANCE_PERCENT: Final = 2.0
+MIN_SPEED_TOLERANCE_PERCENT: Final = 0.0
+MAX_SPEED_TOLERANCE_PERCENT: Final = 50.0
+
+# The default as the comparison wants it. Zero is a legitimate setting
+# here, unlike the expected speeds: it means only an exact match counts
+# as meeting the figure.
+SPEED_TOLERANCE: Final = DEFAULT_SPEED_TOLERANCE_PERCENT / 100
+
+# The three states the comparison sensors report. Spelled as they are
+# displayed, because they are the sensor's state rather than a key.
+SPEED_AS_EXPECTED: Final = "Expected"
+SPEED_FASTER: Final = "Faster"
+SPEED_SLOWER: Final = "Slower"
+SPEED_COMPARISON_OPTIONS: Final[list[str]] = [
+    SPEED_AS_EXPECTED,
+    SPEED_FASTER,
+    SPEED_SLOWER,
+]
 
 CONF_AUTO_SPEEDTEST: Final = "auto_speedtest"
 CONF_AUTO_SPEEDTEST_MINUTES: Final = "auto_speedtest_minutes"
