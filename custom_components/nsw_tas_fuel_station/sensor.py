@@ -6,7 +6,6 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -14,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_AU_STATE,
     CONF_FUEL_TYPE,
+    CONF_STATION_ADDRESS,
     CONF_STATION_CODE,
     CONF_STATION_FUEL_TYPES,
     CONF_STATION_NAME,
@@ -38,11 +38,6 @@ async def async_setup_entry(
 ) -> None:
     """Set up sensors for NSW Fuel Check from a config entry."""
     coordinator: NSWFuelCoordinator = hass.data[DOMAIN][config_entry.entry_id]
-
-    try:
-        await coordinator.async_config_entry_first_refresh()
-    except Exception as err:
-        raise ConfigEntryNotReady from err
 
     nicknames = config_entry.data.get("nicknames", {})
 
@@ -80,7 +75,9 @@ class FuelPriceSensor(CoordinatorEntity[NSWFuelCoordinator], SensorEntity):
         self._au_state = au_state
         self._station_name = station_name
         self._fuel_type = fuel_type
-        self._attr_unique_id = f"{DOMAIN}_{station_code}_{au_state}_{fuel_type}"
+        self._attr_unique_id = (
+            f"{DOMAIN}_{nickname}_{station_code}_{au_state}_{fuel_type}"
+        )
         self._attr_attribution = _attribution_for_state(au_state)
 
     @property
@@ -150,9 +147,12 @@ class CheapestFuelPriceSensor(CoordinatorEntity[NSWFuelCoordinator], SensorEntit
         self._index = rank - 1
         self._search_fuel_type = search_fuel_type
 
-        # Use nickname in unique id & name (therefore entity id) so user can distinguish
+        # Keep nickname in the stable unique ID, but use a device-relative entity name.
+        # Home Assistant combines the device and entity names for the generated entity ID,
+        # so repeating the nickname here produces duplicated IDs such as
+        # sensor.home_cheapest_home_1.
         self._attr_unique_id = f"{DOMAIN}_cheapest_{nickname}_{rank}"
-        self._attr_name = f"Cheapest {nickname} #{rank}"
+        self._attr_name = f"Cheapest #{rank}"
 
         self._au_state = au_state
         self._attr_attribution = _attribution_for_state(au_state)
@@ -212,6 +212,7 @@ class CheapestFuelPriceSensor(CoordinatorEntity[NSWFuelCoordinator], SensorEntit
         return {
             CONF_STATION_CODE: station_price[CONF_STATION_CODE],
             CONF_STATION_NAME: station_price[CONF_STATION_NAME],
+            CONF_STATION_ADDRESS: station_price[CONF_STATION_ADDRESS],
             "rank": self._rank,
             CONF_FUEL_TYPE: station_price[CONF_FUEL_TYPE],
             "search_fuel_type": self._search_fuel_type,

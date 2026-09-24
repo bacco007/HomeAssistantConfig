@@ -34,6 +34,7 @@ CONF_RADIUS_M = "radius"
 CONF_RADIUS_KM = "radius_km"
 CONF_SELECTED_FUEL_TYPES = "selected_fuel_types"
 CONF_SELECTED_STATIONS = "selected_station_codes"
+CONF_STATION_ADDRESS = "station_address"
 CONF_STATION_CODE = "station_code"
 CONF_STATION_NAME = "station_name"
 DEFAULT_FUEL_TYPE = "E10-U91"  # Some fuel types in TAS return NSW stations!
@@ -46,7 +47,9 @@ DEFAULT_SCAN_INTERVAL = datetime.timedelta(
 )  # It can be days between price changes
 E10_AVAILABLE_STATES: tuple[str, ...] = ("NSW",)
 E10_CODE = "E10"
-LAT_CAMERON_CORNER_BOUND = -27.9 # not actually the corner because border is not straight
+LAT_CAMERON_CORNER_BOUND = (
+    -27.9
+)  # not actually the corner because border is not straight
 LON_CAMERON_CORNER_BOUND = 141.00180
 LAT_SE_BOUND = -50
 LON_SE_BOUND = 154
