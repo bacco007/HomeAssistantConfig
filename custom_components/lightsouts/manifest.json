@@ -1,0 +1,12 @@
+{
+  "domain": "lightsouts",
+  "name": "Lightsouts Motorsport Calendar",
+  "codeowners": ["@mm98"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/mm98/ha-lightsouts-motorsport-calendar",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/mm98/ha-lightsouts-motorsport-calendar/issues",
+  "requirements": [],
+  "version": "0.1.1"
+}

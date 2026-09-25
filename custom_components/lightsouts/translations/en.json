@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lightsouts motorsport calendar",
+        "description": "Pick the series and session types you want in your Home Assistant calendar.",
+        "data": {
+          "series": "Series to include",
+          "session_types": "Session types to include",
+          "update_interval_hours": "Refresh interval (hours)",
+          "title_template": "Event title template",
+          "description_template": "Event description template"
+        },
+        "data_description": {
+          "title_template": "Placeholders: series, series_full, event, session, circuit, country, location, category",
+          "description_template": "Placeholders: series, series_full, series_slug, event, event_slug, session, circuit, country, location, category. One line per field; lines with no value are hidden automatically."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Lightsouts is already configured.",
+      "cannot_connect": "Could not reach api.lightsouts.com. Check your internet connection and try again."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Lightsouts options",
+        "description": "Change which series and session types are included, or how often the calendar refreshes.",
+        "data": {
+          "series": "Series to include",
+          "session_types": "Session types to include",
+          "update_interval_hours": "Refresh interval (hours)",
+          "title_template": "Event title template",
+          "description_template": "Event description template"
+        },
+        "data_description": {
+          "title_template": "Placeholders: series, series_full, event, session, circuit, country, location, category",
+          "description_template": "Placeholders: series, series_full, series_slug, event, event_slug, session, circuit, country, location, category. One line per field; lines with no value are hidden automatically."
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Could not reach api.lightsouts.com. Check your internet connection and try again."
+    }
+  },
+  "selector": {
+    "session_types": {
+      "options": {
+        "practice": "Practice & warm-up",
+        "qualifying": "Qualifying (incl. Superpole, Shootouts, Sprint Qualifying)",
+        "sprint": "Sprint races",
+        "race": "Race / Feature Race / Rally",
+        "other": "Other"
+      }
+    }
+  }
+}
