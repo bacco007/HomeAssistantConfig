@@ -246,6 +246,14 @@
       "outlet_voltage": {
         "name": "{outlet_name} Voltage"
       },
+      "innerspace_placement": {
+        "name": "InnerSpace Placement",
+        "state": {
+          "placed": "Placed",
+          "unplaced": "Unplaced",
+          "unknown": "Unknown"
+        }
+      },
       "outlet_current": {
         "name": "{outlet_name} Current"
       },
@@ -296,6 +304,9 @@
       },
       "sensor_leak": {
         "name": "Leak Detection"
+      },
+      "sensor_leak_external": {
+        "name": "External Leak Detection"
       },
       "motion": {
         "name": "Motion"
