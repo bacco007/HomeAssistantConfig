@@ -1,0 +1,11 @@
+{
+  "domain": "hazardwatch",
+  "name": "NSW Hazard Watch",
+  "version": "1.0.1",
+  "config_flow": true,
+  "documentation": "https://www.hazardwatch.gov.au/",
+  "codeowners": [],
+  "iot_class": "cloud_polling",
+  "integration_type": "service",
+  "requirements": []
+}

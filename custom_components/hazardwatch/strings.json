@@ -1,0 +1,33 @@
+{
+  "title": "NSW Hazard Watch",
+  "config": {
+    "step": {
+      "user": {
+        "title": "NSW Hazard Watch",
+        "description": "Monitor hazards within this radius of the configured location. Defaults match your PyScript. Filtering uses the published map point, not the warning polygon.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "radius_km": "Search radius (km)",
+          "scan_interval": "Update interval (minutes)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "NSW Hazard Watch is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Traffic monitoring settings",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "radius_km": "Search radius (km)",
+          "scan_interval": "Update interval (minutes)"
+        }
+      }
+    }
+  }
+}
