@@ -1,0 +1,33 @@
+{
+  "title": "Essential Energy Outages",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Essential Energy Outages",
+        "description": "Monitor current, future and cancelled outages near this location. Defaults match your original PyScript. Feed failures are retried automatically.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "radius_km": "Search radius (km)",
+          "scan_interval": "Update interval (minutes)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Essential Energy Outages is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Outage monitoring settings",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "radius_km": "Search radius (km)",
+          "scan_interval": "Update interval (minutes)"
+        }
+      }
+    }
+  }
+}

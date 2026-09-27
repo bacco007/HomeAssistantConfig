@@ -1,0 +1,14 @@
+{
+  "domain": "essential_energy_outages",
+  "name": "Essential Energy Outages",
+  "version": "1.0.0",
+  "config_flow": true,
+  "documentation": "https://www.essentialenergy.com.au/outages-and-faults/power-outages",
+  "codeowners": [],
+  "iot_class": "cloud_polling",
+  "integration_type": "service",
+  "requirements": [
+    "beautifulsoup4==4.13.5",
+    "defusedxml==0.7.1"
+  ]
+}
