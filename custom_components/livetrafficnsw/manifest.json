@@ -1,0 +1,11 @@
+{
+  "domain": "livetrafficnsw",
+  "name": "Live Traffic NSW",
+  "version": "1.0.1",
+  "config_flow": true,
+  "documentation": "https://www.livetraffic.com/",
+  "codeowners": [],
+  "iot_class": "cloud_polling",
+  "integration_type": "service",
+  "requirements": []
+}

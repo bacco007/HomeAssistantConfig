@@ -1,0 +1,33 @@
+{
+  "title": "Live Traffic NSW",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Live Traffic NSW",
+        "description": "Monitor all seven feeds near this location. Defaults match your PyScript: 100 km around -31.081265, 150.941741. Ended incidents are excluded.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "radius_km": "Search radius (km)",
+          "scan_interval": "Update interval (minutes)"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Live Traffic NSW is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Traffic monitoring settings",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "radius_km": "Search radius (km)",
+          "scan_interval": "Update interval (minutes)"
+        }
+      }
+    }
+  }
+}
