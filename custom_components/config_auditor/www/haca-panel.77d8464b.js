@@ -1,4 +1,4 @@
-// HACA-BUILD: df124198  2026-09-08T12:49:28Z
+// HACA-BUILD: 77d8464b  2026-09-23T18:50:00Z
 // ── config_tab.js ──────────────────────────────────────────
 // ── config_tab.js ─────────────────────────────────────────────────────────
 // Onglet Configuration du panel HACA
@@ -273,10 +273,6 @@ function renderConfigTab(options, lang, t) {
     '<input type="number" id="cfg-history-retention" class="cfg-input" min="30" max="730" value="' + (options.history_retention_days || 365) + '">' +
     '</div>' +
     '<div class="cfg-row">' +
-    '<div class="cfg-row-label"><span>' + t('config.auto_backup') + '</span><span class="cfg-row-hint">' + t('config.recommended') + '</span></div>' +
-    '<label class="cfg-toggle"><input type="checkbox" id="cfg-backup-enabled"' + (options.backup_enabled !== false ? ' checked' : '') + '><span class="cfg-toggle-slider"></span></label>' +
-    '</div>' +
-    '<div class="cfg-row">' +
     '<div class="cfg-row-label"><span>' + t('config.ha_repairs') + '</span><span class="cfg-row-hint">' + t('config.ha_repairs_hint') + '</span></div>' +
     '<label class="cfg-toggle"><input type="checkbox" id="cfg-repairs-enabled"' + (options.repairs_enabled !== false ? ' checked' : '') + '><span class="cfg-toggle-slider"></span></label>' +
     '</div>' +
@@ -373,6 +369,27 @@ function renderConfigTab(options, lang, t) {
       <div class="cfg-row-hint" style="margin-top:8px;line-height:1.6;">${t('config.haca_ignore_info')}</div>
       <div class="cfg-row-hint" style="margin-top:6px;">
         <code style="background:var(--code-background-color,rgba(0,0,0,0.1));padding:2px 6px;border-radius:4px;">haca_ignore</code>
+      </div>
+    </div>` +
+
+    // ── Global ignore patterns section ──
+    // The label above cannot reach an entity that has no registry entry — a
+    // dashboard card pointing at a deleted entity, an integration that never
+    // set up because its device is unplugged on purpose. A glob is tested on
+    // the entity_id itself, so it can.
+    `<div class="cfg-section" style="padding:16px 20px;">
+      <div class="cfg-section-title">${_icon("eye-off", 18)}${t('config.ignore_patterns_title')}</div>
+      <div class="cfg-row-hint" style="margin-top:8px;line-height:1.6;">${t('config.ignore_patterns_info')}</div>
+      <div class="cfg-row-hint" style="margin-top:6px;font-size:0.78em;">${t('config.ignore_patterns_examples')}</div>
+      <textarea id="cfg-ignore-patterns" class="cfg-textarea" rows="6" cols="100" spellcheck="false"
+        placeholder="${t('config.ignore_patterns_placeholder')}">${(options.haca_ignore_patterns || []).join('\n')}</textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="cfg-ignore-patterns-test" class="cfg-input" style="flex:1;min-width:180px;text-align:left;width:auto;"
+          placeholder="${t('config.ignore_patterns_test_placeholder')}">
+        <button class="cfg-btn cfg-btn-secondary" id="cfg-ignore-patterns-test-btn" style="height:38px;">
+          ${_icon("flask-outline", 16)} ${t('config.ignore_patterns_test')}
+        </button>
+        <span id="cfg-ignore-patterns-test-result" class="cfg-row-hint" style="margin-left:6px;font-weight:600;"></span>
       </div>
     </div>` +
 
@@ -494,13 +511,13 @@ var DEFAULT_OPTIONS = {
   battery_low: 15,
   battery_warning: 25,
   history_retention_days: 365,
-  backup_enabled: true,
   repairs_enabled: true,
   battery_notifications_enabled: true,
   notify_high_severity: true,
   notify_medium_severity: false,
   notify_low_severity: false,
   noisy_scan_exclude_patterns: [],
+  haca_ignore_patterns: [],
   llm_write_enabled: false,
   mcp_server_enabled: false,
   proactive_agent_enabled: false,
@@ -532,7 +549,6 @@ function collectFormOptions(root) {
     battery_low: num('#cfg-battery-low', 15),
     battery_warning: num('#cfg-battery-warning', 25),
     history_retention_days: num('#cfg-history-retention', 365),
-    backup_enabled: bool('#cfg-backup-enabled', true),
     repairs_enabled: bool('#cfg-repairs-enabled', true),
     battery_notifications_enabled: bool('#cfg-battery-notif', true),
     notify_high_severity: bool('#cfg-notify-high', true),
@@ -545,6 +561,11 @@ function collectFormOptions(root) {
     llm_api_enabled: bool('#cfg-llm-api', false),
     noisy_scan_exclude_patterns: (function () {
       var el = q('#cfg-noisy-exclude-patterns');
+      if (!el) return [];
+      return el.value.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
+    })(),
+    haca_ignore_patterns: (function () {
+      var el = q('#cfg-ignore-patterns');
       if (!el) return [];
       return el.value.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
     })(),
@@ -569,7 +590,7 @@ function _updateTypeCounts(el) {
 (function () {
   'use strict';
   if (customElements.get('haca-panel')) return; // already loaded, skip entirely
-  const HACA_VERSION = '1.8.0'; // build marker
+  const HACA_VERSION = '1.8.1'; // build marker
 
   // Dans l'iframe (embed_iframe:true), ha-icon n'est pas enregistré.
   // On copie la définition depuis le document parent où HA l'a déjà défini.
@@ -698,6 +719,23 @@ function _updateTypeCounts(el) {
   }
   // Exposer globalement pour config_tab.js, battery.js et autres modules
   window._icon = _icon;
+
+  // ── fnmatch glob → RegExp ───────────────────────────────────────────
+  // The panel tests patterns in three places (the two Configuration test
+  // buttons and the per-issue Ignore buttons) and Python tests the same
+  // strings with fnmatch.fnmatchcase. One converter, so the panel can never
+  // tell the user something the scan then disagrees with.
+  window._hacaGlobToRegex = function (pat) {
+    let re = '';
+    for (let i = 0; i < pat.length; i++) {
+      const c = pat[i];
+      if (c === '*') re += '.*';
+      else if (c === '?') re += '.';
+      else if ('\\^$+()|{}.'.indexOf(c) !== -1) re += '\\' + c;
+      else re += c;
+    }
+    return new RegExp('^' + re + '$');
+  };
 
   // ── HACA ID utilities (shared across issues, compliance, redundancy) ───
   window._hacaHash6 = function(str) {
@@ -3497,8 +3535,23 @@ function _updateTypeCounts(el) {
     async restoreBackup(path) {
       if (!confirm(this.t('backup.confirm_restore'))) return;
       try {
-        await this.hass.callService('config_auditor', 'restore_backup', { backup_path: path });
-        this.showHANotification(this.t('notifications.report_generated'), this.t('notifications.backup_restored_success'), 'haca_restore');
+        // The service answers a restore it could not do with success: false,
+        // which a bare callService never reads, and showed as restored.
+        const result = await this.hass.callWS({
+          type: 'call_service',
+          domain: 'config_auditor',
+          service: 'restore_backup',
+          service_data: { backup_path: path },
+          return_response: true
+        });
+        const response = result.response || result;
+        if (response.success) {
+          this.showHANotification(this.t('notifications.report_generated'), this.t('notifications.backup_restored_success'), 'haca_restore');
+          // The snapshot of what the restore replaced is in the list now.
+          this.loadBackups();
+        } else {
+          this.showHANotification(this.t('notifications.error'), response.error || this.t('fix.error_unknown'), 'haca_error');
+        }
       } catch (error) {
         this.showHANotification(this.t('notifications.error'), error.message, 'haca_error');
       }
@@ -4026,41 +4079,37 @@ function _updateTypeCounts(el) {
         window.__haca_debug_mode = debugToggle.checked;
       }
 
-      // Noisy-scan exclude-patterns: live test button (no save needed)
-      el.querySelector('#cfg-noisy-exclude-test-btn')?.addEventListener('click', () => {
-        const input = el.querySelector('#cfg-noisy-exclude-test');
-        const ta = el.querySelector('#cfg-noisy-exclude-patterns');
-        const out = el.querySelector('#cfg-noisy-exclude-test-result');
-        if (!input || !ta || !out) return;
-        const entityId = (input.value || '').trim();
-        if (!entityId) {
-          out.textContent = '';
-          return;
-        }
-        const patterns = ta.value.split('\n').map(s => s.trim()).filter(s => s.length > 0);
-        // fnmatch-style: * matches anything, ? matches one char, [...] charset
-        const toRegex = (pat) => {
-          let re = '';
-          for (let i = 0; i < pat.length; i++) {
-            const c = pat[i];
-            if (c === '*') re += '.*';
-            else if (c === '?') re += '.';
-            else if ('\\^$+()|{}.'.indexOf(c) !== -1) re += '\\' + c;
-            else re += c;
+      // The two pattern lists (noisy-scan, global ignore) each get a live
+      // test button: type an entity_id, see whether the list covers it,
+      // without saving first.
+      const wirePatternTest = (taId, testId, matchKey, noMatchKey) => {
+        el.querySelector(`#${testId}-btn`)?.addEventListener('click', () => {
+          const input = el.querySelector(`#${testId}`);
+          const ta = el.querySelector(`#${taId}`);
+          const out = el.querySelector(`#${testId}-result`);
+          if (!input || !ta || !out) return;
+          const entityId = (input.value || '').trim();
+          if (!entityId) {
+            out.textContent = '';
+            return;
           }
-          return new RegExp('^' + re + '$');
-        };
-        const matched = patterns.find(p => {
-          try { return toRegex(p).test(entityId); } catch (e) { return false; }
+          const patterns = ta.value.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+          const matched = patterns.find(p => {
+            try { return window._hacaGlobToRegex(p).test(entityId); } catch (e) { return false; }
+          });
+          if (matched) {
+            out.textContent = '✓ ' + this.t(matchKey).replace('{pattern}', matched);
+            out.style.color = 'var(--success-color, #15803d)';
+          } else {
+            out.textContent = '✗ ' + this.t(noMatchKey);
+            out.style.color = 'var(--error-color, #dc2626)';
+          }
         });
-        if (matched) {
-          out.textContent = '✓ ' + this.t('config.noisy_exclude_test_match').replace('{pattern}', matched);
-          out.style.color = 'var(--success-color, #15803d)';
-        } else {
-          out.textContent = '✗ ' + this.t('config.noisy_exclude_test_no_match');
-          out.style.color = 'var(--error-color, #dc2626)';
-        }
-      });
+      };
+      wirePatternTest('cfg-noisy-exclude-patterns', 'cfg-noisy-exclude-test',
+        'config.noisy_exclude_test_match', 'config.noisy_exclude_test_no_match');
+      wirePatternTest('cfg-ignore-patterns', 'cfg-ignore-patterns-test',
+        'config.ignore_patterns_test_match', 'config.ignore_patterns_test_no_match');
 
       // Dashboard creation button (in config tab)
       el.querySelector('#cfg-create-dashboard-btn')?.addEventListener('click', async () => {
@@ -6341,7 +6390,7 @@ function _updateTypeCounts(el) {
             <div style="padding:48px 32px;text-align:center;">
               <div style="font-size:52px;margin-bottom:16px;">✅</div>
               <h2 style="margin-bottom:10px;">${this.t('misc.applied')}</h2>
-              <p style="color:var(--secondary-text-color);">${fieldLabel} mis à jour avec succès.</p>
+              <p style="color:var(--secondary-text-color);">${this.t(field === 'description' ? 'misc.description_updated' : 'misc.alias_updated')}</p>
               <button onclick="this.closest('.haca-modal').remove()"
                 style="margin-top:20px;background:var(--primary-color);color:white;padding:10px 28px;border-radius:10px;border:none;cursor:pointer;font-size:14px;">
                 ${this.t('actions.close')}
@@ -6360,7 +6409,7 @@ function _updateTypeCounts(el) {
       card._updateContent(`
         <div style="padding:32px;text-align:center;color:var(--error-color);">
           <div style="font-size:40px;margin-bottom:12px;">❌</div>
-          <div>${this.escapeHtml(err.message || 'Erreur inconnue')}</div>
+          <div>${this.escapeHtml(err.message || this.t('misc.error_unknown'))}</div>
           <button onclick="this.closest('.haca-modal').remove()"
             style="margin-top:16px;background:var(--primary-color);color:white;padding:8px 20px;border-radius:8px;border:none;cursor:pointer;">
             ${this.t('actions.close')}
@@ -7999,7 +8048,8 @@ function _updateTypeCounts(el) {
 
       if (response.success) {
         if (!response.changes_count) {
-          // Entity could not be resolved — show informative message instead of empty diff
+          // Nothing the backend can rewrite so it behaves the same — say why, per
+          // item, instead of an empty diff (a ZHA button event, an unknown type…)
           modal._updateContent(`
             <div style="padding:24px;">
               <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;border-bottom:1px solid var(--divider-color);padding-bottom:16px;">
@@ -8010,7 +8060,8 @@ function _updateTypeCounts(el) {
                 </div>
               </div>
               <div style="background:rgba(255,167,38,0.1);padding:16px;border-radius:10px;border-left:4px solid var(--warning-color,#ffa726);margin-bottom:20px;font-size:14px;line-height:1.6;">
-                ${this.t('fix.cannot_resolve_entity')}
+                ${this.t('fix.not_convertible')}
+                ${this._skippedList(response.skipped)}
               </div>
               <div style="display:flex;justify-content:flex-end;gap:12px;">
                 <button style="background:var(--secondary-background-color);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 18px;cursor:pointer;"
@@ -8188,7 +8239,10 @@ function _updateTypeCounts(el) {
       if (errors.length === 0) {
         this.showToastNotification({ title: this.t('zombie.fix_success_title'), message: this.t('zombie.fix_success_msg', {entity: zombieId, count: successCount}), type: 'success' });
       } else {
-        this.showToastNotification({ title: this.t('zombie.errors_partial_title'), message: this.t('misc.errors_partial', {ok: successCount, errors: errors.length}), type: 'warning' });
+        // The reasons, not just a count: a fix Home Assistant would refuse —
+        // removing the only entity of a trigger — comes back with its message.
+        const reasons = [...new Set(errors)].join(' · ');
+        this.showToastNotification({ title: this.t('zombie.errors_partial_title'), message: `${this.t('misc.errors_partial', {ok: successCount, errors: errors.length})} — ${reasons}`, type: 'warning', autoDismiss: 15000 });
       }
       setTimeout(() => this.loadData(), 1500);
     };
@@ -8259,10 +8313,17 @@ function _updateTypeCounts(el) {
                 </div>`);
 
         try {
-          await this.hass.callService('config_auditor', 'fix_description', {
-            entity_id: issue.entity_id || issue.alias,
-            description: desc
+          // A refusal comes back as a result, not as an error: callService
+          // dropped it, and the modal closed as if the description was saved.
+          const resp = await this.hass.callWS({
+            type: 'call_service',
+            domain: 'config_auditor',
+            service: 'fix_description',
+            service_data: { entity_id: issue.entity_id || issue.alias, description: desc },
+            return_response: true
           });
+          const result = resp?.response || resp;
+          if (!result?.success) throw new Error(result?.error || this.t('fix.error_unknown'));
 
           // Trigger a new scan so the issue disappears from the list
           await this.hass.callService('config_auditor', 'scan_automations');
@@ -8296,6 +8357,14 @@ function _updateTypeCounts(el) {
         `);
       card.querySelector('.close-btn')?.addEventListener('click', () => { if (card._closeModal) card._closeModal(); else card.parentElement?.remove(); });
     }
+  }
+
+  // What the device_id fix leaves as it is, one line per item with the reason.
+  _skippedList(skipped) {
+    if (!skipped?.length) return '';
+    return `<ul style="margin: 8px 0 0; padding-left: 24px; line-height: 1.6; font-size: 13px;">
+        ${skipped.map(s => `<li style="margin-bottom: 4px;">${this.escapeHtml(s.reason)}</li>`).join('')}
+      </ul>`;
   }
 
   renderDiffModal(card, result, issue, previewService, serviceData) {
@@ -8341,6 +8410,14 @@ function _updateTypeCounts(el) {
                     ${result.changes.map(c => `<li style="margin-bottom: 4px;">${this.escapeHtml(c.description)}</li>`).join('')}
                 </ul>
             </div>
+            ${result.skipped?.length ? `
+            <div style="margin-top: 16px; background: rgba(255,167,38,0.08); padding: 20px; border-radius: 12px; border: 1px solid var(--divider-color);">
+                <div style="font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 10px;">
+                    ${_icon("alert-circle-outline")}
+                    ${this.t('modals.left_unchanged')} (${result.skipped.length}):
+                </div>
+                ${this._skippedList(result.skipped)}
+            </div>` : ''}
         </div>
         <div style="padding: 20px 24px; border-top: 1px solid var(--divider-color); display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; background: var(--secondary-background-color); flex-shrink: 0;">
             <div id="edit-btn-container"></div>
@@ -9071,6 +9148,7 @@ function _updateTypeCounts(el) {
                 ${isBlueprintCandidate ? `<button class="blueprint-ai-btn" data-idx="${idx}" style="background:linear-gradient(135deg,#0ea5e9,#6366f1);color:white;border:none;display:flex;align-items:center;gap:4px;" title="${this.t('actions.generate_blueprint')}">${_icon("robot", 15)} ${this.t('actions.generate_blueprint')}</button>` : ''}
                 ${i.type === 'noisy_entity' && i.entity_id ? `<button class="recorder-exclude-btn" data-entity-id="${this.escapeHtml(i.entity_id)}" title="${this.t('actions.recorder_exclude_title')}" style="background:linear-gradient(135deg,#16a34a,#15803d);color:white;border:none;display:flex;align-items:center;gap:4px;">${_icon('database-off-outline', 15)} ${this.t('actions.recorder_exclude')}</button>` : ''}
                 ${i.type === 'noisy_entity' && i.entity_id ? `<button class="noisy-ignore-btn" data-entity-id="${this.escapeHtml(i.entity_id)}" title="${this.t('actions.noisy_ignore_title')}" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:white;border:none;display:flex;align-items:center;gap:4px;">${_icon('volume-mute', 15)} ${this.t('actions.noisy_ignore')}</button>` : ''}
+                ${['dashboard_missing_entity', 'unavailable_entity', 'zombie_entity'].includes(i.type) && i.entity_id ? `<button class="entity-ignore-btn" data-entity-id="${this.escapeHtml(i.entity_id)}" title="${this.t('actions.entity_ignore_title')}" style="background:linear-gradient(135deg,#64748b,#475569);color:white;border:none;display:flex;align-items:center;gap:4px;">${_icon('eye-off', 15)} ${this.t('actions.entity_ignore')}</button>` : ''}
             </div>
         </div>
         <div class="issue-message">${this.escapeHtml(i.message || '')}</div>
@@ -9200,67 +9278,72 @@ function _updateTypeCounts(el) {
       });
     });
 
-    // ── Noisy-scan ignore button (noisy_entity issues only) ─────────────
-    // Adds the literal entity_id to options.noisy_scan_exclude_patterns.
-    // Dedup: if any existing pattern already matches the entity_id (literal
-    // or fnmatch glob), we no-op and tell the user which pattern covered it.
-    container.querySelectorAll('.noisy-ignore-btn').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const entityId = e.currentTarget.dataset.entityId;
-        if (!entityId) return;
-        btn.disabled = true;
-        const orig = btn.innerHTML;
-        btn.innerHTML = `${_icon('loading', 14)} ...`;
-        // fnmatch-style glob → JS regex (same converter as the config tab test button)
-        const toRegex = (pat) => {
-          let re = '';
-          for (let i2 = 0; i2 < pat.length; i2++) {
-            const c = pat[i2];
-            if (c === '*') re += '.*';
-            else if (c === '?') re += '.';
-            else if ('\\^$+()|{}.'.indexOf(c) !== -1) re += '\\' + c;
-            else re += c;
+    // ── Pattern-ignore buttons ──────────────────────────────────────────
+    // Both add the literal entity_id to a pattern list in the options:
+    //   .noisy-ignore-btn  → noisy_scan_exclude_patterns (noisy scan only)
+    //   .entity-ignore-btn → haca_ignore_patterns        (every scan)
+    // Dedup: if a pattern in the list already matches the entity_id (literal
+    // or glob), we no-op and name the pattern that covered it.
+    const wireIgnoreButton = (selector, optionKey, keys) => {
+      container.querySelectorAll(selector).forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const entityId = e.currentTarget.dataset.entityId;
+          if (!entityId) return;
+          btn.disabled = true;
+          const orig = btn.innerHTML;
+          btn.innerHTML = `${_icon('loading', 14)} ...`;
+          try {
+            const opts = await this.hass.callWS({ type: 'haca/get_options' });
+            const current = (opts?.options?.[optionKey]) || [];
+            const list = Array.isArray(current) ? current.slice() : [];
+            const matched = list.find(p => {
+              try { return window._hacaGlobToRegex(p).test(entityId); } catch (_) { return false; }
+            });
+            if (matched) {
+              this._showToast?.(
+                this.t(keys.already, {entity: entityId, pattern: matched}),
+                'info',
+              );
+              this._markIssueExcluded?.(btn);
+              return;
+            }
+            list.push(entityId);
+            const save = await this.hass.callWS({
+              type: 'haca/save_options',
+              options: { [optionKey]: list },
+            });
+            if (save?.success) {
+              this._showToast?.(
+                this.t(keys.success, {entity: entityId}),
+                'success',
+              );
+              this._markIssueExcluded?.(btn);
+            } else {
+              this._showToast?.(this.t(keys.error), 'error');
+            }
+          } catch (err) {
+            const msg = (err && (err.message || err.code || JSON.stringify(err))) || 'unknown';
+            this._showToast?.(this.t(keys.error) + ': ' + msg, 'error');
+          } finally {
+            btn.disabled = false;
+            btn.innerHTML = orig;
           }
-          return new RegExp('^' + re + '$');
-        };
-        try {
-          const opts = await this.hass.callWS({ type: 'haca/get_options' });
-          const current = (opts?.options?.noisy_scan_exclude_patterns) || [];
-          const list = Array.isArray(current) ? current.slice() : [];
-          const matched = list.find(p => {
-            try { return toRegex(p).test(entityId); } catch (_) { return false; }
-          });
-          if (matched) {
-            this._showToast?.(
-              this.t('actions.noisy_ignore_already', {entity: entityId, pattern: matched}),
-              'info',
-            );
-            this._markIssueExcluded?.(btn);
-            return;
-          }
-          list.push(entityId);
-          const save = await this.hass.callWS({
-            type: 'haca/save_options',
-            options: { noisy_scan_exclude_patterns: list },
-          });
-          if (save?.success) {
-            this._showToast?.(
-              this.t('actions.noisy_ignore_success', {entity: entityId}),
-              'success',
-            );
-            this._markIssueExcluded?.(btn);
-          } else {
-            this._showToast?.(this.t('actions.noisy_ignore_error'), 'error');
-          }
-        } catch (err) {
-          const msg = (err && (err.message || err.code || JSON.stringify(err))) || 'unknown';
-          this._showToast?.(this.t('actions.noisy_ignore_error') + ': ' + msg, 'error');
-        } finally {
-          btn.disabled = false;
-          btn.innerHTML = orig;
-        }
+        });
       });
+    };
+    // The key names are spelled out rather than built from a prefix: a key
+    // assembled at runtime leaves no literal trace, and scripts/check_translation_keys.py
+    // would report all six as dead and fail the build.
+    wireIgnoreButton('.noisy-ignore-btn', 'noisy_scan_exclude_patterns', {
+      already: 'actions.noisy_ignore_already',
+      success: 'actions.noisy_ignore_success',
+      error:   'actions.noisy_ignore_error',
+    });
+    wireIgnoreButton('.entity-ignore-btn', 'haca_ignore_patterns', {
+      already: 'actions.entity_ignore_already',
+      success: 'actions.entity_ignore_success',
+      error:   'actions.entity_ignore_error',
     });
 
     // Click-to-copy for HACA issue IDs

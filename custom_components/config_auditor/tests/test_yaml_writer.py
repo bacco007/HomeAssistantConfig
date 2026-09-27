@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -189,14 +189,69 @@ class TestWriteBack:
 # ═══════════════════════════════════════════════════════════════════════════
 
 class TestBackups:
-    def test_named_after_the_file_it_copies(self, tmp_path):
+    def test_kept_in_a_folder_at_the_path_of_the_file_it_copies(self, tmp_path):
         source = tmp_path / "automations" / "clima.yaml"
         _write(tmp_path, {"automations/clima.yaml": COMMENTED})
 
         backup = Path(yw.create_backup(str(tmp_path), str(source)))
-        assert backup.parent.name == ".haca_backups"
-        assert backup.name.startswith("clima_")
-        assert yw.backup_stem(backup.name) == "clima"
+        assert backup.parent == tmp_path / ".haca_backups" / "files" / "automations" / "clima.yaml"
+        assert yw.backup_source(str(tmp_path), str(backup)) == str(source)
+
+    def test_two_files_of_one_name_keep_apart(self, tmp_path):
+        """Named by stem, a script file's backup read as the automation file's."""
+        _write(tmp_path, {"automations/lights.yaml": "- id: a\n", "scripts/lights.yaml": "s: {}\n"})
+        auto = yw.create_backup(str(tmp_path), str(tmp_path / "automations/lights.yaml"))
+        script = yw.create_backup(str(tmp_path), str(tmp_path / "scripts/lights.yaml"))
+
+        assert yw.backup_source(str(tmp_path), auto) == str(tmp_path / "automations" / "lights.yaml")
+        assert yw.backup_source(str(tmp_path), script) == str(tmp_path / "scripts" / "lights.yaml")
+
+    def test_pruning_orders_the_sequence_as_a_number(self, tmp_path):
+        """Twelve in one second: by name `_10` sorted before `_2`, so the newest
+        snapshots were the ones pruned."""
+        folder = tmp_path / ".haca_backups" / "files" / "automations.yaml"
+        folder.mkdir(parents=True)
+        names = ["20260901_000000.yaml"] + [f"20260901_000000_{n}.yaml" for n in range(2, 13)]
+        for name in names:
+            (folder / name).write_text("x", encoding="utf-8")
+
+        yw.prune_backups(str(tmp_path))
+
+        kept = {p.name for p in folder.iterdir()}
+        assert kept == set(names[-yw.BACKUP_KEEP:])
+
+    def test_restoring_the_oldest_survives_the_pruning_it_triggers(self, tmp_path):
+        """The restore snapshots the current file first, which prunes -- and the
+        snapshot being restored is the first one to go."""
+        _write(tmp_path, {"automations.yaml": "- id: oldest\n"})
+        source = str(tmp_path / "automations.yaml")
+        oldest = yw.create_backup(str(tmp_path), source)
+        for n in range(yw.BACKUP_KEEP - 1):
+            Path(source).write_text(f"- id: v{n}\n", encoding="utf-8")
+            yw.create_backup(str(tmp_path), source)
+
+        replaced = yw.restore_snapshot(str(tmp_path), oldest, source)
+
+        assert Path(source).read_text(encoding="utf-8") == "- id: oldest\n"
+        assert Path(replaced).read_text(encoding="utf-8") == f"- id: v{yw.BACKUP_KEEP - 2}\n"
+
+    def test_a_folder_that_restores_outside_the_config_is_not_a_snapshot(self, tmp_path):
+        files = tmp_path / ".haca_backups" / "files"
+        for folder in (".storage/core.yaml", "custom_components/x/__init__.py", "automations.yaml"):
+            (files / folder).mkdir(parents=True)
+            (files / folder / "20260101_000000.yaml").write_text("x", encoding="utf-8")
+
+        sources = {b.source for b in yw.list_backup_files(str(tmp_path))}
+        assert sources == {"automations.yaml"}
+
+    def test_a_flat_backup_from_before_1_8_1_is_still_listed(self, tmp_path):
+        backups = tmp_path / ".haca_backups"
+        backups.mkdir()
+        (backups / "clima_20260101_000000.yaml").write_text("x", encoding="utf-8")
+
+        [flat] = yw.list_backup_files(str(tmp_path))
+        assert (flat.source, flat.stem) == (None, "clima")
+        assert yw.backup_source(str(tmp_path), flat.path) is None
 
     def test_same_second_does_not_overwrite_the_previous_backup(self, tmp_path):
         _write(tmp_path, {"automations.yaml": COMMENTED})
@@ -307,6 +362,14 @@ FLAT = {
     "configuration.yaml": "automation: !include automations.yaml\n",
     "automations.yaml": COMMENTED,
 }
+
+
+def _home_assistant_accepts():
+    """Validation is test_write_validation.py's subject; here, only the file matters."""
+    return patch(
+        "homeassistant.components.automation.config.async_validate_config_item",
+        AsyncMock(return_value=None),
+    )
 
 
 class TestEveryWritePathPreservesComments:
@@ -453,11 +516,12 @@ class TestEveryWritePathPreservesComments:
 
         _write(tmp_path, FLAT)
         optimizer = AutomationOptimizer(MockHass(config_dir=str(tmp_path)))
-        await optimizer.hass.async_add_executor_job(
-            optimizer._write_automations, "automation.a1",
-            [{"id": "a1", "alias": "Clima split", "triggers": [], "actions": []}],
-        )
+        with _home_assistant_accepts():
+            result = await optimizer.apply(
+                "automation.a1", "id: a1\nalias: Clima split\ntriggers: []\nactions: []\n"
+            )
 
+        assert result["success"] is True, result
         written = (tmp_path / "automations.yaml").read_text(encoding="utf-8")
         assert "alias: Clima split" in written
         assert "alias: General" in written, "the sibling entry must survive"
@@ -472,6 +536,359 @@ class TestEveryWritePathPreservesComments:
 
         _write(tmp_path, FLAT)
         optimizer = AutomationOptimizer(MockHass(config_dir=str(tmp_path)))
-        backup = await optimizer._create_backup("automation.a1")
+        with _home_assistant_accepts():
+            result = await optimizer.apply(
+                "automation.a1", "id: a1\nalias: Clima split\ntriggers: []\nactions: []\n"
+            )
 
-        assert yw.backup_stem(backup.name) == "automations"
+        assert yw.backup_source(str(tmp_path), result["backup_path"]) == \
+            str(tmp_path / "automations.yaml")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Home Assistant reads back what HACA meant to write
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# ruamel writes YAML 1.2 and Home Assistant reads YAML 1.1, so a string ruamel
+# left bare could come back as something else: a trigger `to: off` read as
+# False got the automation disabled on reload. Every assertion below reads the
+# file through HA's own loader, not through PyYAML or ruamel.
+
+def _ha_reads(path):
+    loader = pytest.importorskip("homeassistant.util.yaml.loader")
+    return loader.load_yaml(str(path))
+
+
+# Strings ruamel used to write bare and HA read back as a bool or a base-60 int.
+MISREAD = ["on", "off", "yes", "no", "On", "OFF", "22:00:00", "12:00", "7:30", "1:20.5"]
+
+# Bare values a user wrote by hand. HA reads `flag` as False and `at` as 37800;
+# that is theirs to change, not a side effect of editing the entry below.
+HAND_WRITTEN = """\
+- id: 'a1'
+  alias: Hand-written
+  variables:
+    flag: off
+  triggers:
+    - trigger: state
+      entity_id: light.x
+      to: 'on'
+      from: "off"
+    - trigger: time
+      at: 10:30:00
+  actions: []
+- id: 'a2'
+  alias: Sibling
+  triggers: []
+  actions: []
+"""
+
+
+class TestHomeAssistantReadsBackAString:
+    @pytest.mark.parametrize("value", MISREAD)
+    def test_a_new_value_comes_back_a_string(self, tmp_path, value):
+        path = tmp_path / "automations.yaml"
+        path.write_text(COMMENTED, encoding="utf-8")
+
+        target = yw.read_for_edit(str(path), list)
+        target.document[1]["value"] = value
+        yw.write_back(target)
+
+        assert _ha_reads(path)[1]["value"] == value
+
+    def test_a_new_key_comes_back_a_string(self, tmp_path):
+        path = tmp_path / "scripts.yaml"
+        target = yw.open_or_create(str(path), dict)
+        target.document["s"] = {"data": {"on": "heat"}}
+        yw.write_back(target)
+
+        assert _ha_reads(path)["s"]["data"] == {"on": "heat"}
+
+    @pytest.mark.parametrize(
+        "value", ["light.kitchen", "heat", "y", "n", "07:30", "00:05:00"]
+    )
+    def test_an_ordinary_string_stays_bare(self, tmp_path, value):
+        path = tmp_path / "scripts.yaml"
+        target = yw.open_or_create(str(path), dict)
+        target.document["s"] = {"value": value}
+        yw.write_back(target)
+
+        assert f"value: {value}\n" in path.read_text(encoding="utf-8")
+
+    def test_what_the_file_already_holds_keeps_its_bytes_and_its_meaning(self, tmp_path):
+        """Quoting the bare `off` would hand a template the truthy string "off"."""
+        path = tmp_path / "automations.yaml"
+        path.write_text(HAND_WRITTEN, encoding="utf-8")
+        before = _ha_reads(path)[0]
+
+        target = yw.read_for_edit(str(path), list)
+        target.document[1]["alias"] = "Edited"
+        yw.write_back(target)
+
+        written = path.read_text(encoding="utf-8")
+        for line in ("flag: off\n", "at: 10:30:00\n", "to: 'on'\n", 'from: "off"\n'):
+            assert line in written
+        assert _ha_reads(path)[0] == before
+
+    def test_a_preview_shows_what_will_be_written(self, tmp_path):
+        """The panel and the optimizer dump an entry to show it before writing."""
+        import io
+
+        path = tmp_path / "automations.yaml"
+        path.write_text(COMMENTED, encoding="utf-8")
+        target = yw.read_for_edit(str(path), list)
+        target.document[0]["triggers"] = [{"trigger": "state", "to": "off"}]
+
+        buffer = io.StringIO()
+        target.yaml.dump(target.document[0], buffer)
+        assert "to: 'off'" in buffer.getvalue()
+
+
+class TestMcpWritesReadBackAsSent:
+    """The three repros of the report, through the real tools."""
+
+    @pytest.mark.asyncio
+    async def test_update_automation(self, tmp_path):
+        tools_automation = pytest.importorskip("custom_components.config_auditor.mcp_server.tools_automation")
+        hass = _hass(tmp_path, FLAT)
+        triggers = [
+            {"trigger": "state", "entity_id": "binary_sensor.presence",
+             "from": "on", "to": "off", "for": {"minutes": 2}},
+            {"trigger": "time", "at": "22:00:00"},
+        ]
+        actions = [{
+            "action": "climate.set_hvac_mode",
+            "data": {"hvac_mode": "off"},
+            "target": {"entity_id": "climate.living"},
+        }]
+
+        result = await tools_automation._tool_ha_update_automation(hass, {
+            "entity_id": "automation.clima", "triggers": triggers, "actions": actions,
+        })
+
+        assert result.get("success") is True, result
+        clima = _ha_reads(tmp_path / "automations.yaml")[0]
+        assert clima["triggers"] == triggers
+        assert clima["actions"] == actions
+
+    @pytest.mark.asyncio
+    async def test_create_automation(self, tmp_path):
+        tools_automation = pytest.importorskip("custom_components.config_auditor.mcp_server.tools_automation")
+        hass = _hass(tmp_path, FLAT)
+        conditions = [{"condition": "state", "entity_id": "input_boolean.away", "state": "off"}]
+
+        result = await tools_automation._tool_ha_create_automation(hass, {
+            "alias": "Brand new",
+            "triggers": [{"trigger": "state", "entity_id": "light.x", "to": "on"}],
+            "conditions": conditions,
+            "actions": [{"action": "light.turn_off"}],
+        })
+
+        assert result.get("success") is True, result
+        new = next(
+            a for a in _ha_reads(tmp_path / "automations.yaml") if a["alias"] == "Brand new"
+        )
+        assert new["conditions"] == conditions
+        assert new["triggers"][0]["to"] == "on"
+
+    @pytest.mark.asyncio
+    async def test_update_script(self, tmp_path):
+        tools_script_scene = pytest.importorskip("custom_components.config_auditor.mcp_server.tools_script_scene")
+        hass = _hass(tmp_path, {
+            "configuration.yaml": "script: !include scripts.yaml\n",
+            "scripts.yaml": "morning:\n  alias: Morning\n  sequence: []\n",
+        })
+        variables = {"heating": "off", "wake_at": "7:30"}
+
+        result = await tools_script_scene._tool_ha_update_script(
+            hass, {"entity_id": "script.morning", "variables": variables}
+        )
+
+        assert result.get("success") is True, result
+        assert _ha_reads(tmp_path / "scripts.yaml")["morning"]["variables"] == variables
+
+    @pytest.mark.asyncio
+    async def test_create_scene(self, tmp_path):
+        tools_script_scene = pytest.importorskip("custom_components.config_auditor.mcp_server.tools_script_scene")
+        hass = _hass(tmp_path, {
+            "configuration.yaml": "scene: !include scenes.yaml\n",
+            "scenes.yaml": "- id: soir\n  name: Evening\n  entities: {}\n",
+        })
+        entities = {"light.kitchen": "off", "switch.fan": {"state": "on"}}
+
+        result = await tools_script_scene._tool_ha_create_scene(
+            hass, {"name": "Night", "entities": entities}
+        )
+
+        assert result.get("success") is True, result
+        night = next(s for s in _ha_reads(tmp_path / "scenes.yaml") if s["name"] == "Night")
+        assert night["entities"] == entities
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# A file is written back in its own layout
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# The indent used to be one setting for every file: a file from Home
+# Assistant's editor (lists flush with their key) came back in the docs style,
+# a root list came back indented by two, and a long value was re-wrapped -- the
+# diff of a one-line edit was the whole file.
+
+def _ha_dump(data) -> str:
+    """What Home Assistant's own editor writes."""
+    return pytest.importorskip("homeassistant.util.yaml").dump(data)
+
+
+LONG_TEXT = (
+    "Turns the hall light on when the door opens after sunset, unless somebody "
+    "already switched it on by hand in the last ten minutes"
+)
+
+
+def _ha_editor_files() -> dict:
+    automation = {
+        "id": "1700000000000",
+        "alias": "Entrée",
+        "description": LONG_TEXT,
+        "triggers": [{"trigger": "state", "entity_id": ["binary_sensor.door"], "to": "on"}],
+        "conditions": [{"condition": "template", "value_template": "{{ " + LONG_TEXT + " }}"}],
+        "actions": [
+            {"choose": [{
+                "conditions": [{"condition": "state", "entity_id": "sun.sun", "state": "below_horizon"}],
+                "sequence": [{"action": "notify.phone", "data": {"message": "Line one\nLine two\n"}}],
+            }]},
+        ],
+        "mode": "single",
+    }
+    return {
+        "automations.yaml": _ha_dump([automation, {**automation, "id": "1700000000001", "alias": "Hall"}]),
+        "scripts.yaml": _ha_dump({"morning": {"alias": "Morning", "sequence": [
+            {"action": "light.turn_on", "target": {"entity_id": ["light.a", "light.b"]}},
+        ]}}),
+        # No nested list to measure: the default layout, so the root list is
+        # shifted while written. A space at column 80 tells whether the wrap
+        # width was widened by as much.
+        "scenes.yaml": _ha_dump([{"id": "1", "name": LONG_TEXT.replace("somebody", "someone"), "entities": {
+            "light.a": {"state": "on", "brightness": 120},
+        }}]),
+    }
+
+
+DOCS_STYLE = {
+    "automations.yaml": """\
+# Hand-written, docs style
+- id: kitchen
+  alias: Kitchen light   # aligned comment
+  # comment inside the entry
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.motion   # the PIR
+      to: 'on'
+  actions:
+    - action: notify.phone
+      data:
+        message: |
+          Two lines
+            and an indented one
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: sun.sun
+              state: below_horizon
+          sequence: []
+
+# Second one
+- id: hall
+  alias: Hall
+  triggers: []
+  actions: []
+""",
+    "scripts.yaml": """\
+morning:
+  alias: Morning
+  sequence:
+    - action: light.turn_on
+      target:
+        entity_id:
+          - light.a
+          - light.b
+""",
+    "configuration.yaml": """\
+homeassistant:
+  name: Home
+recorder:
+  purge_keep_days: 5
+  exclude:
+    entities:
+      - sensor.a   # noisy
+      - sensor.b
+""",
+}
+
+
+def _rewrite(path, edit=None) -> str:
+    target = yw.read_for_edit(str(path))
+    if edit:
+        edit(target.document)
+    yw.write_back(target)
+    return path.read_text(encoding="utf-8")
+
+
+def _changed_lines(before: str, after: str) -> list[str]:
+    import difflib
+
+    return [
+        line for line in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="")
+        if line[:1] in "+-" and not line.startswith(("+++", "---"))
+    ]
+
+
+class TestAFileKeepsItsLayout:
+    @pytest.mark.parametrize("name", ["automations.yaml", "scripts.yaml", "scenes.yaml"])
+    def test_a_file_from_the_ha_editor_comes_back_byte_for_byte(self, tmp_path, name):
+        text = _ha_editor_files()[name]
+        path = tmp_path / name
+        path.write_text(text, encoding="utf-8")
+
+        assert _rewrite(path) == text
+
+    @pytest.mark.parametrize("name", list(DOCS_STYLE))
+    def test_a_hand_written_file_comes_back_byte_for_byte(self, tmp_path, name):
+        path = tmp_path / name
+        path.write_text(DOCS_STYLE[name], encoding="utf-8")
+
+        assert _rewrite(path) == DOCS_STYLE[name]
+
+    @pytest.mark.parametrize("files, nested_list", [
+        (_ha_editor_files, "  triggers:\n  - trigger: state\n"),
+        (lambda: DOCS_STYLE, "  triggers:\n    - trigger: state\n"),
+    ])
+    def test_an_added_entry_follows_the_file_and_nothing_else_moves(self, tmp_path, files, nested_list):
+        text = files()["automations.yaml"]
+        path = tmp_path / "automations.yaml"
+        path.write_text(text, encoding="utf-8")
+
+        written = _rewrite(path, lambda doc: doc.append(
+            {"id": "new", "alias": "New", "triggers": [{"trigger": "state", "entity_id": "light.x"}]}
+        ))
+
+        changed = _changed_lines(text, written)
+        assert all(line.startswith("+") for line in changed), changed
+        assert "- id: new\n  alias: New\n" + nested_list in written
+
+    def test_long_lines_written_by_hand_are_not_wrapped(self, tmp_path):
+        text = f"- id: a\n  description: {LONG_TEXT}\n  triggers:\n    - trigger: state\n"
+        path = tmp_path / "automations.yaml"
+        path.write_text(text, encoding="utf-8")
+
+        assert _rewrite(path, lambda doc: doc[0].update(alias="A")).endswith(
+            f"  description: {LONG_TEXT}\n  triggers:\n    - trigger: state\n  alias: A\n"
+        )
+
+    def test_a_new_file_starts_its_list_at_column_zero(self, tmp_path):
+        path = tmp_path / "automations.yaml"
+        target = yw.open_or_create(str(path), list)
+        target.document.append({"id": "a", "triggers": [{"trigger": "state"}]})
+        yw.write_back(target)
+
+        assert path.read_text(encoding="utf-8") == "- id: a\n  triggers:\n    - trigger: state\n"

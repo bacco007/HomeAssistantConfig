@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "スキャン間隔（分）",
           "auto_fix_enabled": "自動修正を有効にする",
-          "backup_enabled": "自動バックアップを有効にする",
           "startup_delay_seconds": "起動時スキャン：最大待機時間（秒）",
           "event_monitoring_enabled": "継続的監視（イベント発生時に自動スキャン）",
           "event_debounce_seconds": "イベント監視のディバウンス遅延（秒）"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant 設定監査ツール",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "完全スキャン",
       "automations": "オートメーション",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "エンティティを除外できませんでした",
       "noisy_ignore": "無視（ノイズ）",
       "noisy_ignore_title": "「ノイズの多いエンティティ」スキャンでこのエンティティのフラグ付けを停止（Recorder の完全な履歴は保持されます）",
+      "entity_ignore": "エンティティを無視",
+      "entity_ignore_title": "このエンティティをすべての HACA スキャンでスキップ（entity_id を無視パターンに追加します）",
+      "entity_ignore_success": "{entity} を HACA の無視リストに追加しました",
+      "entity_ignore_already": "{entity} はすでにパターンでカバーされています：{pattern}",
+      "entity_ignore_error": "無視リストへの追加に失敗しました",
       "noisy_ignore_success": "{entity} をノイズ・スキャン除外リストに追加しました",
       "noisy_ignore_already": "{entity} はすでにパターンでカバーされています：{pattern}",
       "noisy_ignore_error": "除外リストへの追加に失敗しました"
@@ -256,7 +260,8 @@
       "open_editor": "エディターを開く",
       "automation": "オートメーション",
       "problem": "問題",
-      "unknown_device_id": "不明な device_id"
+      "unknown_device_id": "不明な device_id",
+      "left_unchanged": "変更せずに残した項目"
     },
     "notifications": {
       "copy_failed": "コピーに失敗しました",
@@ -334,7 +339,7 @@
       "success": "修正が正常に適用されました！",
       "error_unknown": "不明なエラー",
       "cannot_find_automation": "オートメーションIDが見つかりません",
-      "cannot_resolve_entity": "このデバイスが参照するエンティティを自動的に解決できませんでした。デバイスが新しいIDで再追加された可能性があります。エディターを使用して手動で修正してください。"
+      "not_convertible": "ここにあるデバイス参照には、まったく同じように動作するエンティティベースの代替がないため、それぞれそのまま残します。理由は下に表示しています。必要に応じてオートメーションを手動で編集してください。"
     },
     "instructions": {
       "open_yaml_editor": "YAMLエディターでオートメーションを開く",
@@ -601,6 +606,8 @@
       "ai_suggestion": "AI提案",
       "apply_ai": "AIで適用",
       "applied": "適用済み！",
+      "description_updated": "説明を更新しました。",
+      "alias_updated": "エイリアスを更新しました。",
       "last_scan": "最終スキャン"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "アクティブ監視",
-      "auto_backup": "修正前の自動バックアップ",
       "auto_fixable": "✓ 自動修正可能",
       "auto_rescan_after_changes": "変更後の自動再スキャン",
       "automatic_scan": "自動スキャン",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "ラベルで無視",
       "history_backups": "履歴とバックアップ",
       "history_retention": "履歴保存期間（日）",
+      "ignore_patterns_examples": "<b>例</b> — <code>sensor.bbq_*</code> はバーベキューのセンサーをすべて非表示 · <code>*_ipx800</code> は <code>_ipx800</code> で終わるものすべてを非表示 · <code>climate.garage?</code> は <code>climate.garage1</code> と <code>climate.garage2</code> を非表示 · <code>media_player.*</code> はすべてのメディアプレーヤーを非表示。",
+      "ignore_patterns_info": "<b>用途：</b> 上の <code>haca_ignore</code> ラベルは、Home Assistant が認識しているものにしか付けられません。削除済みのエンティティを指しているダッシュボードのカードや、意図的に電源を切っている機器（バーベキュー用温度プローブ、夏だけ使うポンプなど）で統合が起動しない場合、レジストリのエントリ自体が存在しません — ラベルを付ける対象がなく、HACA は報告し続けます。<br><br><b>使い方：</b> 下に <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">glob パターン</a>を 1 行ずつ追加してください。<code>entity_id</code> が一致するエンティティは、ラベルが付いている場合とまったく同じように<em>すべての</em> HACA スキャンでスキップされます — しかもラベルと違い、存在しないエンティティにも効きます。パターンは大文字・小文字を区別し、<code>*</code>（任意の文字列）と <code>?</code>（1 文字）が使えます。<br><br><b>ショートカット：</b> <em>存在しない</em>・<em>利用不可</em>・<em>ゾンビ</em>エンティティの問題カードで <b>エンティティを無視</b> をクリックすると、その entity_id が下のリストに追加されます。まとめて扱いたい場合はパターンを使ってください。",
+      "ignore_patterns_placeholder": "1 行に 1 パターン、例：\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "テスト",
+      "ignore_patterns_test_match": "パターンに一致：{pattern}",
+      "ignore_patterns_test_no_match": "一致するパターンなし — このエンティティは引き続きスキャンされます",
+      "ignore_patterns_test_placeholder": "entity_id を試す、例：sensor.bbq_probe_1",
+      "ignore_patterns_title": "パターンでエンティティを無視",
       "issue_types": "検出する問題のタイプ",
       "issue_types_hint": "ダッシュボードに表示したくないタイプのチェックを外してください。",
       "llm_api_enabled": "H.A.C.A LLM API",
@@ -702,7 +716,6 @@
       "persist_hint": "再起動後も持続させるには以下に追加してください",
       "proactive_agent_enabled": "能動型 AI エージェント",
       "proactive_agent_enabled_hint": "設定を自動的に分析し、毎週レポートを送ります。Home Assistant で設定した AI サービスを呼び出します。",
-      "recommended": "推奨",
       "reset": "リセット",
       "resetting": "リセット中…",
       "save": "保存",
@@ -1760,7 +1773,7 @@
     "no_issues": "問題は検出されませんでした。",
     "context_unavailable": "（コンテキストは利用できません）",
     "rules_title": "重要な規則:",
-    "rule_backup": "変更（作成・編集・削除）を行う前に、必ず ha_backup_create を呼び出してください。",
+    "rule_backup": "ファイルを変更するツールは、まずそのファイルを /config/.haca_backups/ にコピーし、コピーのパスを 'backup' として返します。そのパスをユーザーに伝えてください。ha_backup_create（Home Assistant の完全バックアップ）は、ユーザーが求めた場合、または多数のファイルにまたがる変更や、ファイルのコピーでは戻せない削除（ヘルパー、エンティティ）の前にのみ呼び出してください。",
     "rule_explain": "実行する前に、何をするのかを説明してください。",
     "rule_confirm": "取り消せない操作については、ユーザーに確認を求めてください。",
     "rule_use_tools": "利用できるツールを使って HA の設定を読み取り、分析し、変更してください。",

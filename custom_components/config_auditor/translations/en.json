@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "Scan interval (minutes)",
           "auto_fix_enabled": "Enable automatic fixes",
-          "backup_enabled": "Enable automatic backups",
           "startup_delay_seconds": "Startup scan: max wait (seconds)",
           "event_monitoring_enabled": "Continuous monitoring (auto-scan on events)",
           "event_debounce_seconds": "Event monitoring debounce delay (seconds)"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant Config Auditor",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "Full Scan",
       "automations": "Automations",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "Could not exclude entity",
       "noisy_ignore": "Ignore (noisy)",
       "noisy_ignore_title": "Stop flagging this entity in the Noisy Entity scan (keeps full Recorder history)",
+      "entity_ignore": "Ignore entity",
+      "entity_ignore_title": "Skip this entity in every HACA scan (adds its entity_id to the ignore patterns)",
+      "entity_ignore_success": "{entity} added to the HACA ignore list",
+      "entity_ignore_already": "{entity} is already covered by pattern: {pattern}",
+      "entity_ignore_error": "Could not add to the ignore list",
       "noisy_ignore_success": "{entity} added to Noisy-scan exclusion list",
       "noisy_ignore_already": "{entity} is already covered by pattern: {pattern}",
       "noisy_ignore_error": "Could not add to exclusion list"
@@ -256,7 +260,8 @@
       "open_editor": "Open Editor",
       "automation": "Automation",
       "problem": "Problem",
-      "unknown_device_id": "unknown device_id"
+      "unknown_device_id": "unknown device_id",
+      "left_unchanged": "Left as they are"
     },
     "notifications": {
       "copy_failed": "Copy failed",
@@ -334,7 +339,7 @@
       "success": "Fix Applied Successfully!",
       "error_unknown": "Unknown error",
       "cannot_find_automation": "Cannot find automation ID",
-      "cannot_resolve_entity": "The entity referenced by this device could not be resolved automatically. The device may have been re-added with a new ID. Please fix this manually using the editor."
+      "not_convertible": "None of the device references here has an entity-based equivalent that behaves exactly the same, so each one stays as it is. The reason is given below; edit the automation by hand if needed."
     },
     "instructions": {
       "open_yaml_editor": "Open the automation in the YAML editor",
@@ -601,6 +606,8 @@
       "ai_suggestion": "AI Suggestion",
       "apply_ai": "Apply with AI",
       "applied": "Applied!",
+      "description_updated": "Description updated successfully.",
+      "alias_updated": "Alias updated successfully.",
       "last_scan": "Last scan"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "Active monitoring",
-      "auto_backup": "Auto-backup before fix",
       "auto_fixable": "✓ Auto-fixable",
       "auto_rescan_after_changes": "Auto-rescan after changes",
       "automatic_scan": "Automatic scan",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "Ignore with label",
       "history_backups": "History & Backups",
       "history_retention": "History retention (days)",
+      "ignore_patterns_examples": "<b>Examples</b> — <code>sensor.bbq_*</code> hides every BBQ sensor · <code>*_ipx800</code> hides anything ending in <code>_ipx800</code> · <code>climate.garage?</code> hides <code>climate.garage1</code> and <code>climate.garage2</code> · <code>media_player.*</code> hides every media player.",
+      "ignore_patterns_info": "<b>What this does:</b> the <code>haca_ignore</code> label above can only be put on something Home Assistant knows about. A dashboard card pointing at an entity you deleted, or a device you power down on purpose (a BBQ probe, a summer-only pump) whose integration therefore never starts, has no registry entry at all — there is nothing to label, and HACA keeps reporting it.<br><br><b>What to do:</b> add one <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">glob pattern</a> per line below. Any entity whose <code>entity_id</code> matches is skipped by <em>every</em> HACA scan, exactly as if it carried the label — and unlike the label, a pattern also works on an entity that does not exist. Patterns are case-sensitive and use <code>*</code> (any characters) and <code>?</code> (one character).<br><br><b>Shortcut:</b> on a <em>missing</em>, <em>unavailable</em> or <em>zombie entity</em> issue card, click <b>Ignore entity</b> — it adds that entity_id to the list below. Use patterns for whole families at once.",
+      "ignore_patterns_placeholder": "One pattern per line, e.g.\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "Test",
+      "ignore_patterns_test_match": "matches pattern: {pattern}",
+      "ignore_patterns_test_no_match": "no pattern matches — this entity is still scanned",
+      "ignore_patterns_test_placeholder": "Try an entity_id, e.g. sensor.bbq_probe_1",
+      "ignore_patterns_title": "Ignore entities with a pattern",
       "issue_types": "Issue types to detect",
       "issue_types_hint": "Uncheck types you do not want to see in the dashboard.",
       "llm_api_enabled": "H.A.C.A LLM API",
@@ -702,7 +716,6 @@
       "persist_hint": "To persist across restarts, add to",
       "proactive_agent_enabled": "Proactive AI agent",
       "proactive_agent_enabled_hint": "Analyses your configuration on its own and sends you a weekly report. Calls the AI service configured in Home Assistant.",
-      "recommended": "Recommended",
       "reset": "Reset",
       "resetting": "Resetting…",
       "save": "Save",
@@ -1760,7 +1773,7 @@
     "no_issues": "No issues detected.",
     "context_unavailable": "(context unavailable)",
     "rules_title": "Important rules:",
-    "rule_backup": "Before any modification (create, edit, delete), call ha_backup_create.",
+    "rule_backup": "Tools that change a file first copy it into /config/.haca_backups/ and return that copy's path as 'backup': tell the user. Call ha_backup_create (a full Home Assistant backup) only when the user asks for one, or before a change across many files or a deletion no file copy covers (helper, entity).",
     "rule_explain": "Explain what you will do BEFORE doing it.",
     "rule_confirm": "For destructive operations, ask user confirmation.",
     "rule_use_tools": "Use available tools to read, analyze, and modify the HA configuration.",

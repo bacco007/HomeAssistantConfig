@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "扫描间隔（分钟）",
           "auto_fix_enabled": "启用自动修复",
-          "backup_enabled": "启用自动备份",
           "startup_delay_seconds": "启动扫描：最长等待（秒）",
           "event_monitoring_enabled": "持续监控（事件自动扫描）",
           "event_debounce_seconds": "事件监控防抖延迟（秒）"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant 配置审计器",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "全面扫描",
       "automations": "自动化",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "无法排除实体",
       "noisy_ignore": "忽略（嘈杂）",
       "noisy_ignore_title": "停止在「嘈杂实体」扫描中标记此实体（保留完整的 Recorder 历史记录）",
+      "entity_ignore": "忽略实体",
+      "entity_ignore_title": "在所有 HACA 扫描中跳过此实体（将其 entity_id 加入忽略模式）",
+      "entity_ignore_success": "{entity} 已添加到 HACA 忽略列表",
+      "entity_ignore_already": "{entity} 已被模式覆盖：{pattern}",
+      "entity_ignore_error": "无法添加到忽略列表",
       "noisy_ignore_success": "{entity} 已添加到嘈杂扫描排除列表",
       "noisy_ignore_already": "{entity} 已被模式覆盖：{pattern}",
       "noisy_ignore_error": "无法添加到排除列表"
@@ -256,7 +260,8 @@
       "open_editor": "打开编辑器",
       "automation": "自动化",
       "problem": "问题",
-      "unknown_device_id": "未知设备ID"
+      "unknown_device_id": "未知设备ID",
+      "left_unchanged": "保持不变"
     },
     "notifications": {
       "copy_failed": "复制失败",
@@ -334,7 +339,7 @@
       "success": "修复成功应用！",
       "error_unknown": "未知错误",
       "cannot_find_automation": "找不到自动化 ID",
-      "cannot_resolve_entity": "无法自动解析此设备引用的实体。设备可能已以新ID重新添加。请使用编辑器手动修复。"
+      "not_convertible": "这里的设备引用都没有行为完全相同的基于实体的等效写法，因此每一项都保持不变。原因见下方；如有需要，请手动编辑此自动化。"
     },
     "instructions": {
       "open_yaml_editor": "在 YAML 编辑器中打开自动化",
@@ -601,6 +606,8 @@
       "ai_suggestion": "AI 建议",
       "apply_ai": "用 AI 应用",
       "applied": "已应用！",
+      "description_updated": "描述已成功更新。",
+      "alias_updated": "别名已成功更新。",
       "last_scan": "上次扫描"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "主动监控",
-      "auto_backup": "修复前自动备份",
       "auto_fixable": "✓ 可自动修复",
       "auto_rescan_after_changes": "更改后自动重新扫描",
       "automatic_scan": "自动扫描",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "通过标签忽略",
       "history_backups": "历史与备份",
       "history_retention": "历史保留天数",
+      "ignore_patterns_examples": "<b>示例</b> — <code>sensor.bbq_*</code> 隐藏所有烧烤传感器 · <code>*_ipx800</code> 隐藏所有以 <code>_ipx800</code> 结尾的实体 · <code>climate.garage?</code> 隐藏 <code>climate.garage1</code> 和 <code>climate.garage2</code> · <code>media_player.*</code> 隐藏所有媒体播放器。",
+      "ignore_patterns_info": "<b>用途：</b> 上面的 <code>haca_ignore</code> 标签只能贴在 Home Assistant 认识的东西上。指向已删除实体的仪表板卡片，或你有意断电的设备（烧烤温度探针、只在夏天用的水泵）——它的集成因此从不启动——在注册表中根本没有条目，没有东西可以贴标签，于是 HACA 会一直报告它。<br><br><b>操作方法：</b> 在下方每行添加一个 <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">glob 模式</a>。<code>entity_id</code> 匹配的实体会被<em>所有</em> HACA 扫描跳过，效果与贴上标签完全相同 — 而且与标签不同，模式对并不存在的实体同样有效。模式区分大小写，支持 <code>*</code>（任意字符）和 <code>?</code>（单个字符）。<br><br><b>快捷方式：</b> 在<em>缺失</em>、<em>不可用</em>或<em>僵尸实体</em>的问题卡片上点击 <b>忽略实体</b>，该 entity_id 就会加入下面的列表。要一次处理整个系列，请使用模式。",
+      "ignore_patterns_placeholder": "每行一个模式，例如：\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "测试",
+      "ignore_patterns_test_match": "匹配模式：{pattern}",
+      "ignore_patterns_test_no_match": "没有匹配的模式 — 此实体仍会被扫描",
+      "ignore_patterns_test_placeholder": "试一个 entity_id，例如：sensor.bbq_probe_1",
+      "ignore_patterns_title": "用模式忽略实体",
       "issue_types": "检测的问题类型",
       "issue_types_hint": "取消选中您不想在仪表板看到的类型。",
       "llm_api_enabled": "H.A.C.A LLM API",
@@ -702,7 +716,6 @@
       "persist_hint": "重启后持续生效，请加入到",
       "proactive_agent_enabled": "主动式 AI 智能体",
       "proactive_agent_enabled_hint": "自行分析你的配置并每周发送一份报告。会调用你在 Home Assistant 中配置的 AI 服务。",
-      "recommended": "推荐",
       "reset": "重置",
       "resetting": "重置中…",
       "save": "保存",
@@ -1760,7 +1773,7 @@
     "no_issues": "未检测到问题。",
     "context_unavailable": "（无法获取上下文）",
     "rules_title": "重要规则：",
-    "rule_backup": "在任何修改（创建、编辑、删除）之前，先调用 ha_backup_create。",
+    "rule_backup": "修改文件的工具会先把文件复制到 /config/.haca_backups/，并在 'backup' 中返回该副本的路径：请告知用户。仅在用户要求时，或在涉及多个文件的修改、或文件副本无法覆盖的删除（辅助元素、实体）之前，才调用 ha_backup_create（Home Assistant 完整备份）。",
     "rule_explain": "在动手之前，先说明你将要做什么。",
     "rule_confirm": "涉及破坏性操作时，请先征求用户确认。",
     "rule_use_tools": "使用可用的工具读取、分析和修改 HA 配置。",

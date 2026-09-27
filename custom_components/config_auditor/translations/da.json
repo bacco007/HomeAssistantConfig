@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "Skanningsinterval (minutter)",
           "auto_fix_enabled": "Aktivér automatiske rettelser",
-          "backup_enabled": "Aktivér automatiske sikkerhedskopier",
           "startup_delay_seconds": "Opstartsskanning: maksimal ventetid (sekunder)",
           "event_monitoring_enabled": "Kontinuerlig overvågning (automatisk skanning ved hændelser)",
           "event_debounce_seconds": "Debounce-forsinkelse for hændelsesovervågning (sekunder)"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant konfigurations-auditor",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "Fuld skanning",
       "automations": "Automatiseringer",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "Kunne ikke ekskludere entiteten",
       "noisy_ignore": "Ignorér (støj)",
       "noisy_ignore_title": "Stop med at markere denne entitet i scanningen «Støjende entiteter» (fuld Recorder-historik bevares)",
+      "entity_ignore": "Ignorér entitet",
+      "entity_ignore_title": "Spring denne entitet over i alle HACA-scanninger (tilføjer dens entity_id til ignorér-mønstrene)",
+      "entity_ignore_success": "{entity} tilføjet til HACAs ignorér-liste",
+      "entity_ignore_already": "{entity} er allerede dækket af mønsteret: {pattern}",
+      "entity_ignore_error": "Kunne ikke tilføje til ignorér-listen",
       "noisy_ignore_success": "{entity} tilføjet til ekskluderingslisten for støj-scanning",
       "noisy_ignore_already": "{entity} er allerede dækket af mønsteret: {pattern}",
       "noisy_ignore_error": "Kunne ikke tilføje til ekskluderingslisten"
@@ -256,7 +260,8 @@
       "open_editor": "Åbn editor",
       "automation": "Automatisering",
       "problem": "Problem",
-      "unknown_device_id": "ukendt device_id"
+      "unknown_device_id": "ukendt device_id",
+      "left_unchanged": "Efterladt uændret"
     },
     "notifications": {
       "copy_failed": "Kopiering mislykkedes",
@@ -334,7 +339,7 @@
       "success": "Rettelse anvendt succesfuldt!",
       "error_unknown": "Ukendt fejl",
       "cannot_find_automation": "Kan ikke finde automatiserings-ID",
-      "cannot_resolve_entity": "Den enhed, der refereres til af denne enhed, kunne ikke løses automatisk. Enheden er muligvis blevet tilføjet igen med et nyt ID. Ret dette manuelt ved hjælp af editoren."
+      "not_convertible": "Ingen af enhedsreferencerne her har en entitetsbaseret modpart, der opfører sig nøjagtigt ens, så hver af dem forbliver som den er. Årsagen står nedenfor; rediger automatiseringen manuelt om nødvendigt."
     },
     "instructions": {
       "open_yaml_editor": "Åbn automatiseringen i YAML-editoren",
@@ -601,6 +606,8 @@
       "ai_suggestion": "AI-forslag",
       "apply_ai": "Anvend med AI",
       "applied": "Anvendt!",
+      "description_updated": "Beskrivelsen er opdateret.",
+      "alias_updated": "Aliaset er opdateret.",
       "last_scan": "Sidste scanning"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "Aktiv overvågning",
-      "auto_backup": "Automatisk sikkerhedskopi inden rettelse",
       "auto_fixable": "✓ Automatisk rettelig",
       "auto_rescan_after_changes": "Automatisk genskanning efter ændringer",
       "automatic_scan": "Automatisk skanning",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "Ignorer med etiket",
       "history_backups": "Historik og sikkerhedskopier",
       "history_retention": "Historikopbevaring (dage)",
+      "ignore_patterns_examples": "<b>Eksempler</b> — <code>sensor.bbq_*</code> skjuler alle grillsensorer · <code>*_ipx800</code> skjuler alt, der ender på <code>_ipx800</code> · <code>climate.garage?</code> skjuler <code>climate.garage1</code> og <code>climate.garage2</code> · <code>media_player.*</code> skjuler alle medieafspillere.",
+      "ignore_patterns_info": "<b>Hvad bruges det til:</b> labelen <code>haca_ignore</code> ovenfor kan kun sættes på noget, Home Assistant kender. Et dashboardkort, der peger på en entitet, du har slettet, eller en enhed, du med vilje slukker for (et grilltermometer, en pumpe kun til sommeren), og hvis integration derfor aldrig starter, har slet ingen post i registret — der er intet at labele, og HACA bliver ved med at rapportere det.<br><br><b>Sådan gør du:</b> tilføj ét <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">glob-mønster</a> per linje nedenfor. Enhver entitet, hvis <code>entity_id</code> matcher, springes over af <em>alle</em> HACA-scanninger, præcis som om den havde labelen — og i modsætning til labelen virker et mønster også på en entitet, der ikke findes. Mønstre skelner mellem store og små bogstaver og bruger <code>*</code> (vilkårlige tegn) og <code>?</code> (ét tegn).<br><br><b>Genvej:</b> klik på <b>Ignorér entitet</b> på en melding om en <em>manglende</em>, <em>utilgængelig</em> eller <em>zombie</em>-entitet — så ryger entity_id i listen nedenfor. Brug mønstre til hele familier på én gang.",
+      "ignore_patterns_placeholder": "Ét mønster per linje, fx\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "Test",
+      "ignore_patterns_test_match": "matcher mønster: {pattern}",
+      "ignore_patterns_test_no_match": "intet mønster matcher — denne entitet bliver stadig scannet",
+      "ignore_patterns_test_placeholder": "Prøv en entity_id, fx sensor.bbq_foeler_1",
+      "ignore_patterns_title": "Ignorér entiteter med et mønster",
       "issue_types": "Problemtyper der skal opdages",
       "issue_types_hint": "Fravælg typer du ikke ønsker at se i dashboardet.",
       "llm_api_enabled": "H.A.C.A LLM-API",
@@ -702,7 +716,6 @@
       "persist_hint": "For at bevare ved genstart, tilføj til",
       "proactive_agent_enabled": "Proaktiv AI-agent",
       "proactive_agent_enabled_hint": "Analyserer din konfiguration af sig selv og sender dig en ugentlig rapport. Kalder den AI-tjeneste, der er sat op i Home Assistant.",
-      "recommended": "Anbefalet",
       "reset": "Nulstil",
       "resetting": "Nulstiller…",
       "save": "Gem",
@@ -1760,7 +1773,7 @@
     "no_issues": "Ingen problemer fundet.",
     "context_unavailable": "(kontekst ikke tilgængelig)",
     "rules_title": "Vigtige regler:",
-    "rule_backup": "Kald ha_backup_create før enhver ændring (oprettelse, redigering, sletning).",
+    "rule_backup": "Værktøjer, der ændrer en fil, kopierer den først til /config/.haca_backups/ og returnerer stien til kopien som 'backup': fortæl brugeren det. Kald kun ha_backup_create (fuld Home Assistant-backup), når brugeren beder om det, eller før en ændring på tværs af mange filer eller en sletning, som ingen filkopi dækker (hjælper, entitet).",
     "rule_explain": "Forklar, hvad du vil gøre, FØR du gør det.",
     "rule_confirm": "Bed brugeren om bekræftelse ved destruktive handlinger.",
     "rule_use_tools": "Brug de tilgængelige værktøjer til at læse, analysere og ændre HA-konfigurationen.",

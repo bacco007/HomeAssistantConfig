@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "Scanintervall (Minuten)",
           "auto_fix_enabled": "Automatische Korrekturen aktivieren",
-          "backup_enabled": "Automatische Backups aktivieren",
           "startup_delay_seconds": "Start-Scan: maximale Wartezeit (Sekunden)",
           "event_monitoring_enabled": "Kontinuierliche Überwachung (Autoscan bei Ereignissen)",
           "event_debounce_seconds": "Entprellverzögerung für Ereignisüberwachung (Sekunden)"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant Konfigurationsprüfer",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "Vollständiger Scan",
       "automations": "Automatisierungen",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "Entität konnte nicht ausgeschlossen werden",
       "noisy_ignore": "Ignorieren (Lärm)",
       "noisy_ignore_title": "Diese Entität nicht mehr im Scan „Lärmende Entitäten“ melden (vollständige Recorder-Historie bleibt erhalten)",
+      "entity_ignore": "Entität ignorieren",
+      "entity_ignore_title": "Diese Entität in jedem HACA-Scan überspringen (fügt ihre entity_id den Ignorier-Mustern hinzu)",
+      "entity_ignore_success": "{entity} zur HACA-Ignorierliste hinzugefügt",
+      "entity_ignore_already": "{entity} ist bereits vom Muster abgedeckt: {pattern}",
+      "entity_ignore_error": "Hinzufügen zur Ignorierliste fehlgeschlagen",
       "noisy_ignore_success": "{entity} zur Lärm-Scan-Ausschlussliste hinzugefügt",
       "noisy_ignore_already": "{entity} ist bereits vom Muster abgedeckt: {pattern}",
       "noisy_ignore_error": "Hinzufügen zur Ausschlussliste fehlgeschlagen"
@@ -256,7 +260,8 @@
       "open_editor": "Editor öffnen",
       "automation": "Automatisierung",
       "problem": "Problem",
-      "unknown_device_id": "unbekannte device_id"
+      "unknown_device_id": "unbekannte device_id",
+      "left_unchanged": "Unverändert gelassen"
     },
     "notifications": {
       "copy_failed": "Kopieren fehlgeschlagen",
@@ -334,7 +339,7 @@
       "success": "Korrektur erfolgreich angewendet!",
       "error_unknown": "Unbekannter Fehler",
       "cannot_find_automation": "Automatisierungs-ID kann nicht gefunden werden",
-      "cannot_resolve_entity": "Die von diesem Gerät referenzierte Entität konnte nicht automatisch aufgelöst werden. Das Gerät wurde möglicherweise mit einer neuen ID erneut hinzugefügt. Bitte korrigieren Sie dies manuell mit dem Editor."
+      "not_convertible": "Keiner der Gerätebezüge hier hat eine entitätsbasierte Entsprechung, die sich genau gleich verhält, daher bleibt jeder unverändert. Der Grund steht unten; bearbeite die Automatisierung bei Bedarf von Hand."
     },
     "instructions": {
       "open_yaml_editor": "Öffne die Automatisierung im YAML-Editor",
@@ -601,6 +606,8 @@
       "ai_suggestion": "KI-Vorschlag",
       "apply_ai": "Per KI anwenden",
       "applied": "Angewendet!",
+      "description_updated": "Beschreibung erfolgreich aktualisiert.",
+      "alias_updated": "Alias erfolgreich aktualisiert.",
       "last_scan": "Letzter Scan"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "Aktive Überwachung",
-      "auto_backup": "Automatisches Backup vor Korrektur",
       "auto_fixable": "✓ Automatisch behebbar",
       "auto_rescan_after_changes": "Autoscan nach Änderungen",
       "automatic_scan": "Automatischer Scan",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "Mit Label ignorieren",
       "history_backups": "Verlauf & Backups",
       "history_retention": "Verlaufsaufbewahrung (Tage)",
+      "ignore_patterns_examples": "<b>Beispiele</b> — <code>sensor.bbq_*</code> blendet alle Grill-Sensoren aus · <code>*_ipx800</code> blendet alles aus, das auf <code>_ipx800</code> endet · <code>climate.garage?</code> blendet <code>climate.garage1</code> und <code>climate.garage2</code> aus · <code>media_player.*</code> blendet alle Medienplayer aus.",
+      "ignore_patterns_info": "<b>Zweck:</b> Das Label <code>haca_ignore</code> oben lässt sich nur an etwas anhängen, das Home Assistant kennt. Eine Dashboard-Karte, die auf eine gelöschte Entität zeigt, oder ein Gerät, das du absichtlich ausschaltest (ein Grillthermometer, eine Pumpe nur für den Sommer) und dessen Integration deshalb nie startet, hat überhaupt keinen Registry-Eintrag — es gibt nichts zu labeln, und HACA meldet es weiter.<br><br><b>Vorgehen:</b> Füge unten ein <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">Glob-Muster</a> pro Zeile hinzu. Jede Entität, deren <code>entity_id</code> passt, wird von <em>jedem</em> HACA-Scan übersprungen, genau wie mit dem Label — und anders als das Label wirkt ein Muster auch auf eine Entität, die es gar nicht gibt. Muster beachten Groß-/Kleinschreibung und verwenden <code>*</code> (beliebige Zeichen) und <code>?</code> (ein Zeichen).<br><br><b>Abkürzung:</b> Klicke bei einer Meldung zu einer <em>fehlenden</em>, <em>nicht verfügbaren</em> oder <em>Zombie-Entität</em> auf <b>Entität ignorieren</b> — die entity_id landet in der Liste unten. Für ganze Familien auf einmal nimmst du Muster.",
+      "ignore_patterns_placeholder": "Ein Muster pro Zeile, z. B.\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "Testen",
+      "ignore_patterns_test_match": "passt zum Muster: {pattern}",
+      "ignore_patterns_test_no_match": "kein Muster passt — diese Entität wird weiterhin geprüft",
+      "ignore_patterns_test_placeholder": "Eine entity_id testen, z. B. sensor.bbq_fuehler_1",
+      "ignore_patterns_title": "Entitäten per Muster ignorieren",
       "issue_types": "Zu erkennende Problemtypen",
       "issue_types_hint": "Deaktiviere Typen, die du nicht im Dashboard sehen möchtest.",
       "llm_api_enabled": "H.A.C.A LLM-API",
@@ -702,7 +716,6 @@
       "persist_hint": "Zum dauerhaften Aktivieren beim Neustart hinzufügen zu",
       "proactive_agent_enabled": "Proaktiver KI-Agent",
       "proactive_agent_enabled_hint": "Analysiert Ihre Konfiguration von sich aus und schickt Ihnen einen Wochenbericht. Ruft den in Home Assistant eingerichteten KI-Dienst auf.",
-      "recommended": "Empfohlen",
       "reset": "Zurücksetzen",
       "resetting": "Wird zurückgesetzt…",
       "save": "Speichern",
@@ -1760,7 +1773,7 @@
     "no_issues": "Keine Probleme erkannt.",
     "context_unavailable": "(Kontext nicht verfügbar)",
     "rules_title": "Wichtige Regeln:",
-    "rule_backup": "Vor jeder Änderung (Erstellen, Bearbeiten, Löschen) ha_backup_create aufrufen.",
+    "rule_backup": "Werkzeuge, die eine Datei ändern, kopieren sie zuerst nach /config/.haca_backups/ und geben den Pfad dieser Kopie als 'backup' zurück: dem Benutzer mitteilen. ha_backup_create (vollständiges Home-Assistant-Backup) nur aufrufen, wenn der Benutzer darum bittet, oder vor einer Änderung über viele Dateien hinweg bzw. einer Löschung, die keine Dateikopie abdeckt (Helfer, Entität).",
     "rule_explain": "Erkläre, was du tun wirst, BEVOR du es tust.",
     "rule_confirm": "Bei zerstörenden Operationen den Benutzer um Bestätigung bitten.",
     "rule_use_tools": "Nutze die verfügbaren Werkzeuge zum Lesen, Analysieren und Ändern der HA-Konfiguration.",

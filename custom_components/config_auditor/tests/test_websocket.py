@@ -189,16 +189,16 @@ class TestApplyFieldFix:
         """YAML must be written atomically (tmp file + os.replace).
 
         The write itself lives in yaml_writer.write_back, which is what
-        apply_field_fix calls.
+        apply_field_fix reaches through async_write_and_reload.
         """
-        assert "write_back(" in CONTENT, \
-            "apply_field_fix must write through yaml_writer.write_back"
+        assert "async_write_and_reload(" in CONTENT, \
+            "apply_field_fix must write through yaml_writer.async_write_and_reload"
         assert "os.replace(tmp, target.path)" in YAML_WRITER_CONTENT, \
             "write_back must use atomic write (os.replace)"
 
     def test_roundtrip_write_preserves_comments(self):
         """The field fix must not flatten the user's file (ruamel round-trip)."""
-        assert "yaml.preserve_quotes = True" in YAML_WRITER_CONTENT, \
+        assert "preserve_quotes = True" in YAML_WRITER_CONTENT, \
             "write path must use ruamel round-trip, not yaml.safe_load/dump"
         assert "_yaml.dump(data" not in CONTENT, \
             "apply_field_fix must no longer re-dump the whole file with PyYAML"
@@ -207,8 +207,10 @@ class TestApplyFieldFix:
         """A backup must be taken before the YAML is rewritten."""
         fn_start = CONTENT.find("async def handle_apply_field_fix(")
         body = CONTENT[fn_start:fn_start + 3000]
-        assert "write_back(match.target, hass.config.config_dir)" in body, \
-            "apply_field_fix must write through the backup-taking form of write_back"
+        assert "async_write_and_reload(" in body, \
+            "apply_field_fix must write through async_write_and_reload"
+        assert "write_back, target, hass.config.config_dir" in YAML_WRITER_CONTENT, \
+            "async_write_checked must use the backup-taking form of write_back"
         # …and that form must be the one that snapshots. What it actually does
         # with the snapshot is pinned by test_yaml_writer.py.
         assert "create_backup(config_dir, target.path)" in YAML_WRITER_CONTENT, \
@@ -241,41 +243,15 @@ class TestApplyFieldFix:
             "apply_field_fix must match an automation by its numeric id first"
 
 
-# ── MCP tools: backup before destructive ops ─────────────────────────────────
+# ── MCP tools: atomic writes ─────────────────────────────────────────────────
+# The snapshot each write takes first is exercised in test_mcp_backups.py.
 
-class TestAutoBackup:
-    """Destructive MCP tools must trigger automatic backup."""
-
-    DESTRUCTIVE_TOOLS = [
-        "_tool_ha_remove_automation",
-        "_tool_ha_update_automation",
-        "_tool_ha_create_automation",
-        "_tool_ha_remove_script",
-        "_tool_ha_update_script",
-        "_tool_ha_remove_scene",
-        "_tool_ha_update_scene",
-    ]
-
-    def test_auto_backup_helper_exists(self):
-        assert "async def _auto_backup(" in MCP_CONTENT, \
-            "_auto_backup helper function missing from mcp_server.py"
+class TestMcpAtomicWrites:
+    """MCP tools write through the atomic helper."""
 
     def test_atomic_write_helper_exists(self):
         assert "def _atomic_write(" in MCP_CONTENT, \
             "_atomic_write helper function missing from mcp_server.py"
-
-    def test_destructive_tools_call_auto_backup(self):
-        missing = []
-        for tool in self.DESTRUCTIVE_TOOLS:
-            fn_start = MCP_CONTENT.find(f"async def {tool}(")
-            if fn_start == -1:
-                missing.append(f"{tool} (not found)")
-                continue
-            # Check within next 3000 chars
-            fn_body = MCP_CONTENT[fn_start:fn_start + 3000]
-            if "_auto_backup" not in fn_body:
-                missing.append(tool)
-        assert not missing, f"Missing _auto_backup call in: {missing}"
 
     def test_no_unsafe_write_text(self):
         """No direct write_text() on YAML files — must use _atomic_write."""
@@ -305,3 +281,30 @@ class TestPathTraversal:
         )
         assert not vulnerable, \
             "Vulnerable fpath.startswith(config_root) without realpath() found"
+
+
+# ── Options: the retired backup switch ───────────────────────────────────────
+
+class TestRetiredBackupOption:
+    """`backup_enabled` was never read; a save drops it from the entry."""
+
+    @pytest.mark.asyncio
+    async def test_save_drops_it(self, tmp_path):
+        import inspect
+        from unittest.mock import MagicMock, patch
+
+        ws = pytest.importorskip("custom_components.config_auditor.websocket")
+        entry = MagicMock()
+        entry.options = {"backup_enabled": True, "scan_interval": 60}
+        hass = MagicMock()
+        hass.data = {}
+        connection = MagicMock()
+        connection.user.id = f"user-{tmp_path.name}"
+        msg = {"id": 1, "type": "haca/save_options",
+               "options": {"scan_interval": 30, "backup_enabled": False}}
+
+        with patch.object(ws, "_get_entry_data", return_value=(entry, {})):
+            await inspect.unwrap(ws.handle_save_options)(hass, connection, msg)
+
+        saved = hass.config_entries.async_update_entry.call_args.kwargs["options"]
+        assert saved == {"scan_interval": 30}

@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "Scaninterval (minuten)",
           "auto_fix_enabled": "Automatische correcties inschakelen",
-          "backup_enabled": "Automatische back-ups inschakelen",
           "startup_delay_seconds": "Scan bij opstarten: maximale wachttijd (seconden)",
           "event_monitoring_enabled": "Continue monitoring (auto-scan bij gebeurtenissen)",
           "event_debounce_seconds": "Debounce vertraging gebeurtenismonitoring (seconden)"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Home Assistant configuratie-auditor",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "Volledige scan",
       "automations": "Automatiseringen",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "Kan entiteit niet uitsluiten",
       "noisy_ignore": "Negeren (lawaai)",
       "noisy_ignore_title": "Deze entiteit niet meer markeren in de scan «Lawaaierige entiteiten» (volledige Recorder-geschiedenis blijft behouden)",
+      "entity_ignore": "Entiteit negeren",
+      "entity_ignore_title": "Deze entiteit in elke HACA-scan overslaan (voegt de entity_id toe aan de negeerpatronen)",
+      "entity_ignore_success": "{entity} toegevoegd aan de HACA-negeerlijst",
+      "entity_ignore_already": "{entity} valt al onder patroon: {pattern}",
+      "entity_ignore_error": "Toevoegen aan de negeerlijst mislukt",
       "noisy_ignore_success": "{entity} toegevoegd aan uitsluitingslijst voor lawaai-scan",
       "noisy_ignore_already": "{entity} valt al onder patroon: {pattern}",
       "noisy_ignore_error": "Toevoegen aan uitsluitingslijst mislukt"
@@ -256,7 +260,8 @@
       "open_editor": "Open editor",
       "automation": "Automatisering",
       "problem": "Probleem",
-      "unknown_device_id": "onbekend device_id"
+      "unknown_device_id": "onbekend device_id",
+      "left_unchanged": "Ongewijzigd gelaten"
     },
     "notifications": {
       "copy_failed": "Kopiëren mislukt",
@@ -334,7 +339,7 @@
       "success": "Oplossing succesvol toegepast!",
       "error_unknown": "Onbekende fout",
       "cannot_find_automation": "Automatiserings-ID niet gevonden",
-      "cannot_resolve_entity": "De entiteit waarnaar dit apparaat verwijst, kon niet automatisch worden omgezet. Het apparaat is mogelijk opnieuw toegevoegd met een nieuw ID. Herstel dit handmatig via de editor."
+      "not_convertible": "Geen van de apparaatverwijzingen hier heeft een op entiteiten gebaseerd equivalent dat zich precies hetzelfde gedraagt, dus elke verwijzing blijft zoals ze is. De reden staat hieronder; bewerk de automatisering zo nodig met de hand."
     },
     "instructions": {
       "open_yaml_editor": "Open de automatisering in de YAML-editor",
@@ -601,6 +606,8 @@
       "ai_suggestion": "AI-suggestie",
       "apply_ai": "Toepassen met AI",
       "applied": "Toegepast!",
+      "description_updated": "Beschrijving succesvol bijgewerkt.",
+      "alias_updated": "Alias succesvol bijgewerkt.",
       "last_scan": "Laatste scan"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "Actieve bewaking",
-      "auto_backup": "Automatische back-up vóór oplossing",
       "auto_fixable": "✓ Automatisch oplosbaar",
       "auto_rescan_after_changes": "Automatisch opnieuw scannen na wijzigingen",
       "automatic_scan": "Automatische scan",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "Negeer met label",
       "history_backups": "Geschiedenis & Back-ups",
       "history_retention": "Bewaartermijn geschiedenis (dagen)",
+      "ignore_patterns_examples": "<b>Voorbeelden</b> — <code>sensor.bbq_*</code> verbergt alle barbecuesensoren · <code>*_ipx800</code> verbergt alles dat eindigt op <code>_ipx800</code> · <code>climate.garage?</code> verbergt <code>climate.garage1</code> en <code>climate.garage2</code> · <code>media_player.*</code> verbergt alle mediaspelers.",
+      "ignore_patterns_info": "<b>Waar dient dit voor:</b> het label <code>haca_ignore</code> hierboven kun je alleen plakken op iets dat Home Assistant kent. Een dashboardkaart die naar een verwijderde entiteit wijst, of een apparaat dat je bewust uitzet (een barbecuethermometer, een pomp die je alleen in de zomer gebruikt) waarvan de integratie daardoor nooit start, heeft helemaal geen registervermelding — er is niets om te labelen, en HACA blijft het melden.<br><br><b>Wat te doen:</b> voeg hieronder één <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">glob-patroon</a> per regel toe. Elke entiteit waarvan de <code>entity_id</code> overeenkomt, wordt door <em>elke</em> HACA-scan overgeslagen, precies alsof ze het label droeg — en anders dan het label werkt een patroon ook op een entiteit die niet bestaat. Patronen zijn hoofdlettergevoelig en gebruiken <code>*</code> (willekeurige tekens) en <code>?</code> (één teken).<br><br><b>Snelkoppeling:</b> klik bij een melding over een <em>ontbrekende</em>, <em>niet-beschikbare</em> of <em>zombie</em>-entiteit op <b>Entiteit negeren</b> — de entity_id komt in de lijst hieronder. Gebruik patronen voor hele families tegelijk.",
+      "ignore_patterns_placeholder": "Eén patroon per regel, bijv.\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "Testen",
+      "ignore_patterns_test_match": "komt overeen met patroon: {pattern}",
+      "ignore_patterns_test_no_match": "geen patroon komt overeen — deze entiteit wordt nog steeds gescand",
+      "ignore_patterns_test_placeholder": "Probeer een entity_id, bijv. sensor.bbq_sonde_1",
+      "ignore_patterns_title": "Entiteiten negeren met een patroon",
       "issue_types": "Te detecteren probleemtypes",
       "issue_types_hint": "Klik vinkjes uit voor types die je niet in het dashboard wilt zien.",
       "llm_api_enabled": "H.A.C.A LLM-API",
@@ -702,7 +716,6 @@
       "persist_hint": "Om te behouden na herstart, voeg toe aan",
       "proactive_agent_enabled": "Proactieve AI-agent",
       "proactive_agent_enabled_hint": "Analyseert uw configuratie uit zichzelf en stuurt u een wekelijks rapport. Roept de in Home Assistant ingestelde AI-dienst aan.",
-      "recommended": "Aanbevolen",
       "reset": "Standaard",
       "resetting": "Bezig met resetten…",
       "save": "Opslaan",
@@ -1760,7 +1773,7 @@
     "no_issues": "Geen problemen gevonden.",
     "context_unavailable": "(context niet beschikbaar)",
     "rules_title": "Belangrijke regels:",
-    "rule_backup": "Roep vóór elke wijziging (aanmaken, bewerken, verwijderen) ha_backup_create aan.",
+    "rule_backup": "Tools die een bestand wijzigen, kopiëren het eerst naar /config/.haca_backups/ en geven het pad van die kopie terug als 'backup': meld dit aan de gebruiker. Roep ha_backup_create (volledige Home Assistant-back-up) alleen aan als de gebruiker erom vraagt, of vóór een wijziging over veel bestanden of een verwijdering die geen bestandskopie dekt (helper, entiteit).",
     "rule_explain": "Leg uit wat je gaat doen VOORDAT je het doet.",
     "rule_confirm": "Vraag de gebruiker om bevestiging bij destructieve handelingen.",
     "rule_use_tools": "Gebruik de beschikbare tools om de HA-configuratie te lezen, te analyseren en te wijzigen.",

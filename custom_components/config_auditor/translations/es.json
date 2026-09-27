@@ -24,7 +24,6 @@
         "data": {
           "scan_interval": "Intervalo de escaneo (minutos)",
           "auto_fix_enabled": "Habilitar correcciones automáticas",
-          "backup_enabled": "Habilitar copias de seguridad automáticas",
           "startup_delay_seconds": "Escaneo al inicio: espera máxima (segundos)",
           "event_monitoring_enabled": "Monitoreo continuo (escaneo automático en eventos)",
           "event_debounce_seconds": "Retraso de debounce en monitoreo de eventos (segundos)"
@@ -104,7 +103,7 @@
   "panel": {
     "title": "H.A.C.A",
     "subtitle": "Auditor de Configuración de Home Assistant",
-    "version": "v1.8.0",
+    "version": "v1.8.1",
     "buttons": {
       "scan_all": "Escaneo Completo",
       "automations": "Automatizaciones",
@@ -225,6 +224,11 @@
       "recorder_exclude_error": "No se pudo excluir la entidad",
       "noisy_ignore": "Ignorar (ruido)",
       "noisy_ignore_title": "Dejar de marcar esta entidad en el escaneo «Entidades ruidosas» (se conserva el historial Recorder completo)",
+      "entity_ignore": "Ignorar entidad",
+      "entity_ignore_title": "Omitir esta entidad en todos los escaneos de HACA (añade su entity_id a los patrones de exclusión)",
+      "entity_ignore_success": "{entity} añadido a la lista de exclusión de HACA",
+      "entity_ignore_already": "{entity} ya está cubierto por el patrón: {pattern}",
+      "entity_ignore_error": "No se pudo añadir a la lista de exclusión",
       "noisy_ignore_success": "{entity} añadido a la lista de exclusión del escaneo «ruidosas»",
       "noisy_ignore_already": "{entity} ya está cubierto por el patrón: {pattern}",
       "noisy_ignore_error": "No se pudo añadir a la lista de exclusión"
@@ -256,7 +260,8 @@
       "open_editor": "Abrir Editor",
       "automation": "Automatización",
       "problem": "Problema",
-      "unknown_device_id": "device_id desconocido"
+      "unknown_device_id": "device_id desconocido",
+      "left_unchanged": "Se dejan como están"
     },
     "notifications": {
       "copy_failed": "Error al copiar",
@@ -334,7 +339,7 @@
       "success": "¡Corrección aplicada con éxito!",
       "error_unknown": "Error desconocido",
       "cannot_find_automation": "No se puede encontrar el ID de la automatización",
-      "cannot_resolve_entity": "La entidad referenciada por este dispositivo no pudo resolverse automáticamente. Es posible que el dispositivo se haya vuelto a agregar con un nuevo ID. Corrija esto manualmente usando el editor."
+      "not_convertible": "Ninguna de las referencias a dispositivos de aquí tiene un equivalente basado en entidades que se comporte exactamente igual, así que cada una se queda como está. El motivo se indica abajo; edita la automatización a mano si hace falta."
     },
     "instructions": {
       "open_yaml_editor": "Abra la automatización en el editor YAML",
@@ -601,6 +606,8 @@
       "ai_suggestion": "Sugerencia IA",
       "apply_ai": "Aplicar con IA",
       "applied": "¡Aplicado!",
+      "description_updated": "Descripción actualizada correctamente.",
+      "alias_updated": "Alias actualizado correctamente.",
       "last_scan": "Último escaneo"
     },
     "history": {
@@ -649,7 +656,6 @@
     },
     "config": {
       "active_monitoring": "Monitoreo activo",
-      "auto_backup": "Copia de seguridad automática antes de la corrección",
       "auto_fixable": "✓ Autocorregible",
       "auto_rescan_after_changes": "Reescanear automáticamente después de cambios",
       "automatic_scan": "Escaneo automático",
@@ -680,6 +686,14 @@
       "haca_ignore_title": "Ignorar con etiqueta",
       "history_backups": "Historial y Copias de Seguridad",
       "history_retention": "Retención de historial (días)",
+      "ignore_patterns_examples": "<b>Ejemplos</b> — <code>sensor.bbq_*</code> oculta todos los sensores de la barbacoa · <code>*_ipx800</code> oculta todo lo que acaba en <code>_ipx800</code> · <code>climate.garage?</code> oculta <code>climate.garage1</code> y <code>climate.garage2</code> · <code>media_player.*</code> oculta todos los reproductores.",
+      "ignore_patterns_info": "<b>Para qué sirve:</b> la etiqueta <code>haca_ignore</code> de arriba solo se puede poner sobre algo que Home Assistant conoce. Una tarjeta del panel que apunta a una entidad que borraste, o un dispositivo que apagas a propósito (una sonda de barbacoa, una bomba que solo usas en verano) cuya integración por tanto nunca arranca, no tiene ninguna entrada en el registro — no hay nada que etiquetar, y HACA sigue avisando.<br><br><b>Qué hacer:</b> añade abajo un <a href=\"https://docs.python.org/3/library/fnmatch.html\" target=\"_blank\">patrón glob</a> por línea. Toda entidad cuyo <code>entity_id</code> coincida se omite en <em>todos</em> los escaneos de HACA, igual que si llevara la etiqueta — y, a diferencia de la etiqueta, un patrón también funciona sobre una entidad que no existe. Los patrones distinguen mayúsculas y usan <code>*</code> (cualquier carácter) y <code>?</code> (un solo carácter).<br><br><b>Atajo:</b> en una incidencia de entidad <em>ausente</em>, <em>no disponible</em> o <em>zombi</em>, pulsa <b>Ignorar entidad</b> — añade ese entity_id a la lista de abajo. Usa patrones para familias enteras de una vez.",
+      "ignore_patterns_placeholder": "Un patrón por línea, p. ej.\nsensor.bbq_*\nbinary_sensor.pool_*\nclimate.garage?",
+      "ignore_patterns_test": "Probar",
+      "ignore_patterns_test_match": "coincide con el patrón: {pattern}",
+      "ignore_patterns_test_no_match": "ningún patrón coincide — esta entidad se sigue analizando",
+      "ignore_patterns_test_placeholder": "Prueba un entity_id, p. ej. sensor.bbq_sonda_1",
+      "ignore_patterns_title": "Ignorar entidades con un patrón",
       "issue_types": "Tipos de problemas a detectar",
       "issue_types_hint": "Desmarque los tipos que no desea ver en el panel.",
       "llm_api_enabled": "API LLM de H.A.C.A",
@@ -702,7 +716,6 @@
       "persist_hint": "Para persistir tras reinicios, añádalo a",
       "proactive_agent_enabled": "Agente de IA proactivo",
       "proactive_agent_enabled_hint": "Analiza su configuración por su cuenta y le envía un informe semanal. Llama al servicio de IA configurado en Home Assistant.",
-      "recommended": "Recomendado",
       "reset": "Restablecer",
       "resetting": "Restableciendo…",
       "save": "Guardar",
@@ -1760,7 +1773,7 @@
     "no_issues": "No se detectaron problemas.",
     "context_unavailable": "(contexto no disponible)",
     "rules_title": "Reglas importantes:",
-    "rule_backup": "Antes de cualquier modificación, llama ha_backup_create.",
+    "rule_backup": "Las herramientas que modifican un archivo lo copian primero en /config/.haca_backups/ y devuelven la ruta de esa copia en 'backup': díselo al usuario. Llama a ha_backup_create (copia de seguridad completa de Home Assistant) solo si el usuario lo pide, o antes de un cambio que afecte a muchos archivos o de una eliminación que ninguna copia de archivo cubra (ayudante, entidad).",
     "rule_explain": "Explica lo que vas a hacer ANTES de hacerlo.",
     "rule_confirm": "Para operaciones destructivas, pide confirmación al usuario.",
     "rule_use_tools": "Usa las herramientas disponibles para leer, analizar y modificar la configuración HA.",

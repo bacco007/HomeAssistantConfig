@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import os
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -28,6 +29,7 @@ from ..yaml_sources import (
     skipped_note,
 )
 from ..yaml_writer import (
+    async_write_and_reload,
     atomic_write,
     DomainEdit,
     EditScan,
@@ -35,7 +37,7 @@ from ..yaml_writer import (
     open_domain_for_edit,
     scan_list_domain_for_edit,
     scan_named_domain_for_edit,
-    write_back,
+    snapshot_file,
 )
 
 
@@ -153,50 +155,25 @@ def _atomic_write(path, content: str, encoding: str = "utf-8") -> None:
 
 
 async def _safe_edit_and_reload(
-    hass: "HomeAssistant", target: EditTarget, reload_domain: str
-) -> str:
-    """Round-trip write + reload, rolling the file back if the reload fails.
+    hass: "HomeAssistant",
+    target: EditTarget,
+    reload_domain: str,
+    *,
+    entry: Any = None,
+    key: str | None = None,
+) -> str | None:
+    """Validate, round-trip write, reload -- rolling the file back if the reload fails.
 
-    For the paths that edit a file the user maintains: the tree goes back through
-    ``yaml_writer.write_back``, so the comments and formatting around the entry
-    survive, and the snapshot it takes in ``.haca_backups`` is what the rollback
-    restores — the same snapshot the panel offers to restore by hand.
+    :func:`yaml_writer.async_write_and_reload`, with the reloads attributed to
+    the MCP caller. An *entry* Home Assistant's own editor would reject raises
+    :class:`yaml_writer.RejectedByHomeAssistant` before anything is written; a
+    removal passes no entry.
 
-    Returns the backup path.
+    Returns the backup path, None when the write created the file.
     """
-    backup = await hass.async_add_executor_job(
-        write_back, target, hass.config.config_dir
+    return await async_write_and_reload(
+        hass, target, reload_domain, entry=entry, key=key, context=_caller_context()
     )
-    try:
-        await hass.services.async_call(
-            reload_domain, "reload", blocking=True, context=_caller_context()
-        )
-    except Exception as reload_exc:
-        if backup is None:
-            # The file did not exist before this call, so there is no earlier
-            # state to put back. It is left on disk for the user to inspect —
-            # deleting it would throw away what they asked to create.
-            raise RuntimeError(
-                f"Reload failed after creating {Path(target.path).name}, which "
-                f"was left in place for inspection. Error: {reload_exc}"
-            ) from reload_exc
-
-        def _rollback() -> None:
-            with open(backup, encoding="utf-8") as fh:
-                _atomic_write(target.path, fh.read())
-
-        await hass.async_add_executor_job(_rollback)
-        try:
-            await hass.services.async_call(
-                reload_domain, "reload", blocking=True, context=_caller_context()
-            )
-        except Exception:
-            pass  # Best-effort rollback reload
-        raise RuntimeError(
-            f"Reload failed after writing {Path(target.path).name} — file "
-            f"restored to original. Error: {reload_exc}"
-        ) from reload_exc
-    return backup
 
 
 def _read_plain_yaml(path: str):
@@ -276,6 +253,28 @@ async def _async_read_file(hass: "HomeAssistant", path: str, encoding: str = "ut
     )
 
 
-async def _async_write_file(hass: "HomeAssistant", path: str, content: str, encoding: str = "utf-8") -> None:
-    """Écrire un fichier de façon non-bloquante via executor (atomique)."""
-    await hass.async_add_executor_job(_atomic_write, path, content, encoding)
+async def _async_write_file(
+    hass: "HomeAssistant", path: str, content: str, encoding: str = "utf-8"
+) -> str | None:
+    """Write a file atomically, snapshotting the one it replaces first.
+
+    Returns the snapshot's path (:func:`yaml_writer.snapshot_file`), None for a
+    new file. No snapshot, no write: a failed copy raises before the file is
+    touched.
+    """
+    def _work() -> str | None:
+        backup = snapshot_file(hass.config.config_dir, path)
+        _atomic_write(path, content, encoding)
+        return backup
+
+    return await hass.async_add_executor_job(_work)
+
+
+async def _async_remove_file(hass: "HomeAssistant", path: str) -> str | None:
+    """Delete a file after snapshotting it; returns the snapshot's path."""
+    def _work() -> str | None:
+        backup = snapshot_file(hass.config.config_dir, path)
+        os.remove(path)
+        return backup
+
+    return await hass.async_add_executor_job(_work)

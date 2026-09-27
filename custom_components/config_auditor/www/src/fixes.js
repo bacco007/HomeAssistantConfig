@@ -145,7 +145,8 @@
 
       if (response.success) {
         if (!response.changes_count) {
-          // Entity could not be resolved — show informative message instead of empty diff
+          // Nothing the backend can rewrite so it behaves the same — say why, per
+          // item, instead of an empty diff (a ZHA button event, an unknown type…)
           modal._updateContent(`
             <div style="padding:24px;">
               <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;border-bottom:1px solid var(--divider-color);padding-bottom:16px;">
@@ -156,7 +157,8 @@
                 </div>
               </div>
               <div style="background:rgba(255,167,38,0.1);padding:16px;border-radius:10px;border-left:4px solid var(--warning-color,#ffa726);margin-bottom:20px;font-size:14px;line-height:1.6;">
-                ${this.t('fix.cannot_resolve_entity')}
+                ${this.t('fix.not_convertible')}
+                ${this._skippedList(response.skipped)}
               </div>
               <div style="display:flex;justify-content:flex-end;gap:12px;">
                 <button style="background:var(--secondary-background-color);color:var(--primary-text-color);border:1px solid var(--divider-color);border-radius:8px;padding:8px 18px;cursor:pointer;"
@@ -334,7 +336,10 @@
       if (errors.length === 0) {
         this.showToastNotification({ title: this.t('zombie.fix_success_title'), message: this.t('zombie.fix_success_msg', {entity: zombieId, count: successCount}), type: 'success' });
       } else {
-        this.showToastNotification({ title: this.t('zombie.errors_partial_title'), message: this.t('misc.errors_partial', {ok: successCount, errors: errors.length}), type: 'warning' });
+        // The reasons, not just a count: a fix Home Assistant would refuse —
+        // removing the only entity of a trigger — comes back with its message.
+        const reasons = [...new Set(errors)].join(' · ');
+        this.showToastNotification({ title: this.t('zombie.errors_partial_title'), message: `${this.t('misc.errors_partial', {ok: successCount, errors: errors.length})} — ${reasons}`, type: 'warning', autoDismiss: 15000 });
       }
       setTimeout(() => this.loadData(), 1500);
     };
@@ -405,10 +410,17 @@
                 </div>`);
 
         try {
-          await this.hass.callService('config_auditor', 'fix_description', {
-            entity_id: issue.entity_id || issue.alias,
-            description: desc
+          // A refusal comes back as a result, not as an error: callService
+          // dropped it, and the modal closed as if the description was saved.
+          const resp = await this.hass.callWS({
+            type: 'call_service',
+            domain: 'config_auditor',
+            service: 'fix_description',
+            service_data: { entity_id: issue.entity_id || issue.alias, description: desc },
+            return_response: true
           });
+          const result = resp?.response || resp;
+          if (!result?.success) throw new Error(result?.error || this.t('fix.error_unknown'));
 
           // Trigger a new scan so the issue disappears from the list
           await this.hass.callService('config_auditor', 'scan_automations');
@@ -442,6 +454,14 @@
         `);
       card.querySelector('.close-btn')?.addEventListener('click', () => { if (card._closeModal) card._closeModal(); else card.parentElement?.remove(); });
     }
+  }
+
+  // What the device_id fix leaves as it is, one line per item with the reason.
+  _skippedList(skipped) {
+    if (!skipped?.length) return '';
+    return `<ul style="margin: 8px 0 0; padding-left: 24px; line-height: 1.6; font-size: 13px;">
+        ${skipped.map(s => `<li style="margin-bottom: 4px;">${this.escapeHtml(s.reason)}</li>`).join('')}
+      </ul>`;
   }
 
   renderDiffModal(card, result, issue, previewService, serviceData) {
@@ -487,6 +507,14 @@
                     ${result.changes.map(c => `<li style="margin-bottom: 4px;">${this.escapeHtml(c.description)}</li>`).join('')}
                 </ul>
             </div>
+            ${result.skipped?.length ? `
+            <div style="margin-top: 16px; background: rgba(255,167,38,0.08); padding: 20px; border-radius: 12px; border: 1px solid var(--divider-color);">
+                <div style="font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 10px;">
+                    ${_icon("alert-circle-outline")}
+                    ${this.t('modals.left_unchanged')} (${result.skipped.length}):
+                </div>
+                ${this._skippedList(result.skipped)}
+            </div>` : ''}
         </div>
         <div style="padding: 20px 24px; border-top: 1px solid var(--divider-color); display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; background: var(--secondary-background-color); flex-shrink: 0;">
             <div id="edit-btn-container"></div>

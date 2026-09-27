@@ -271,10 +271,6 @@ function renderConfigTab(options, lang, t) {
     '<input type="number" id="cfg-history-retention" class="cfg-input" min="30" max="730" value="' + (options.history_retention_days || 365) + '">' +
     '</div>' +
     '<div class="cfg-row">' +
-    '<div class="cfg-row-label"><span>' + t('config.auto_backup') + '</span><span class="cfg-row-hint">' + t('config.recommended') + '</span></div>' +
-    '<label class="cfg-toggle"><input type="checkbox" id="cfg-backup-enabled"' + (options.backup_enabled !== false ? ' checked' : '') + '><span class="cfg-toggle-slider"></span></label>' +
-    '</div>' +
-    '<div class="cfg-row">' +
     '<div class="cfg-row-label"><span>' + t('config.ha_repairs') + '</span><span class="cfg-row-hint">' + t('config.ha_repairs_hint') + '</span></div>' +
     '<label class="cfg-toggle"><input type="checkbox" id="cfg-repairs-enabled"' + (options.repairs_enabled !== false ? ' checked' : '') + '><span class="cfg-toggle-slider"></span></label>' +
     '</div>' +
@@ -371,6 +367,27 @@ function renderConfigTab(options, lang, t) {
       <div class="cfg-row-hint" style="margin-top:8px;line-height:1.6;">${t('config.haca_ignore_info')}</div>
       <div class="cfg-row-hint" style="margin-top:6px;">
         <code style="background:var(--code-background-color,rgba(0,0,0,0.1));padding:2px 6px;border-radius:4px;">haca_ignore</code>
+      </div>
+    </div>` +
+
+    // ── Global ignore patterns section ──
+    // The label above cannot reach an entity that has no registry entry — a
+    // dashboard card pointing at a deleted entity, an integration that never
+    // set up because its device is unplugged on purpose. A glob is tested on
+    // the entity_id itself, so it can.
+    `<div class="cfg-section" style="padding:16px 20px;">
+      <div class="cfg-section-title">${_icon("eye-off", 18)}${t('config.ignore_patterns_title')}</div>
+      <div class="cfg-row-hint" style="margin-top:8px;line-height:1.6;">${t('config.ignore_patterns_info')}</div>
+      <div class="cfg-row-hint" style="margin-top:6px;font-size:0.78em;">${t('config.ignore_patterns_examples')}</div>
+      <textarea id="cfg-ignore-patterns" class="cfg-textarea" rows="6" cols="100" spellcheck="false"
+        placeholder="${t('config.ignore_patterns_placeholder')}">${(options.haca_ignore_patterns || []).join('\n')}</textarea>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="cfg-ignore-patterns-test" class="cfg-input" style="flex:1;min-width:180px;text-align:left;width:auto;"
+          placeholder="${t('config.ignore_patterns_test_placeholder')}">
+        <button class="cfg-btn cfg-btn-secondary" id="cfg-ignore-patterns-test-btn" style="height:38px;">
+          ${_icon("flask-outline", 16)} ${t('config.ignore_patterns_test')}
+        </button>
+        <span id="cfg-ignore-patterns-test-result" class="cfg-row-hint" style="margin-left:6px;font-weight:600;"></span>
       </div>
     </div>` +
 
@@ -492,13 +509,13 @@ var DEFAULT_OPTIONS = {
   battery_low: 15,
   battery_warning: 25,
   history_retention_days: 365,
-  backup_enabled: true,
   repairs_enabled: true,
   battery_notifications_enabled: true,
   notify_high_severity: true,
   notify_medium_severity: false,
   notify_low_severity: false,
   noisy_scan_exclude_patterns: [],
+  haca_ignore_patterns: [],
   llm_write_enabled: false,
   mcp_server_enabled: false,
   proactive_agent_enabled: false,
@@ -530,7 +547,6 @@ function collectFormOptions(root) {
     battery_low: num('#cfg-battery-low', 15),
     battery_warning: num('#cfg-battery-warning', 25),
     history_retention_days: num('#cfg-history-retention', 365),
-    backup_enabled: bool('#cfg-backup-enabled', true),
     repairs_enabled: bool('#cfg-repairs-enabled', true),
     battery_notifications_enabled: bool('#cfg-battery-notif', true),
     notify_high_severity: bool('#cfg-notify-high', true),
@@ -543,6 +559,11 @@ function collectFormOptions(root) {
     llm_api_enabled: bool('#cfg-llm-api', false),
     noisy_scan_exclude_patterns: (function () {
       var el = q('#cfg-noisy-exclude-patterns');
+      if (!el) return [];
+      return el.value.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
+    })(),
+    haca_ignore_patterns: (function () {
+      var el = q('#cfg-ignore-patterns');
       if (!el) return [];
       return el.value.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 0; });
     })(),

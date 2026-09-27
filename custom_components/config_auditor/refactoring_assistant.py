@@ -3,40 +3,60 @@ from __future__ import annotations
 
 from datetime import datetime
 import difflib
+import io
 import logging
 import re
 from pathlib import Path
 from typing import Any
-import yaml
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from . import device_conversion
 from .const import BACKUP_DIR
 from .yaml_sources import iter_domain_files
 from .yaml_writer import (
     EditScan,
+    RejectedByHomeAssistant,
+    async_write_and_reload,
+    async_write_checked,
+    backup_source,
     create_backup,
+    list_backup_files,
     list_entries,
     open_domain_for_edit,
     parse_backup_name,
     prune_backups,
+    restore_snapshot,
+    roundtrip_yaml,
     scan_in_passes,
     scan_named_domain_for_edit,
-    write_back,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def _backup_stem(path: Path) -> str | None:
-    """The source file's stem behind a `<stem>_<YYYYmmdd_HHMMSS>.yaml` backup.
+    """The source file's stem behind a flat `<stem>_<YYYYmmdd_HHMMSS>.yaml` backup.
 
-    Backups are named after the file they copy, so a split config's backups no
-    longer all claim to be `automations_*`.
+    The layout written up to 1.8.0; snapshots now sit in a folder named after
+    their file's path instead (:func:`yaml_writer.backup_source`).
     """
     parsed = parse_backup_name(path.name)
     return parsed[0] if parsed else None
+
+
+def _as_yaml(node: Any) -> str:
+    """An entry, or part of one, in YAML -- dumped by ruamel, as HACA writes it.
+
+    The entries come off the round-trip reader as ruamel nodes, which PyYAML's
+    `yaml.dump` cannot represent: the preview's before/after panes, and the
+    prompt of the AI description, showed
+    `!!python/object/apply:ruamel.yaml.comments.CommentedMap` instead.
+    """
+    buffer = io.StringIO()
+    roundtrip_yaml().dump(node, buffer)
+    return buffer.getvalue()
 
 
 def _match_automation(
@@ -183,275 +203,74 @@ class RefactoringAssistant:
     async def preview_device_id_fix(self, automation_id: str, location: str | None = None) -> dict[str, Any]:
         """Preview device_id to entity_id conversion without applying.
 
-        When *location* is provided (e.g. ``"action[0]"`` or ``"trigger[2]"``),
-        only the matching section/index is inspected so the preview stays
-        scoped to the single reported issue instead of fixing the whole automation.
-        """
-        import re as _re
+        When *location* is provided (e.g. ``"action[0]"``, or
+        ``"action[2].choose[0].conditions[1]"`` for a nested block), only the
+        blocks at or under it are inspected, so the preview stays scoped to the
+        single reported issue instead of fixing the whole automation.
 
-        # Parse optional location filter → (section, index)
-        _loc_section: str | None = None
-        _loc_index: int | None = None
-        if location:
-            m = _re.match(r'^(trigger|condition|action)\[(\d+)\]', location)
-            if m:
-                _loc_section = m.group(1)
-                _loc_index = int(m.group(2))
-        
-        # Load automation config
+        Device blocks are found at any depth -- in a ``choose:`` option, an
+        ``if:``, a ``repeat:``, a ``parallel:`` branch -- and each change carries
+        the ``location`` it is written back to.
+
+        Only what :mod:`device_conversion` can rewrite the way Home Assistant
+        runs it is changed. The rest -- an integration's own trigger, an unknown
+        type, an entity gone from the registry -- is listed in ``skipped`` with
+        the reason, rather than guessed.
+        """
         automation_config = await self._load_automation_by_id(automation_id)
-        
+
         if not automation_config:
             return {
                 "success": False,
                 "error": f"Automation {automation_id} not found"
             }
-        
-        changes = []
-        
-        # --- TRIGGERS ---
-        trigger_key = "triggers" if "triggers" in automation_config else "trigger"
-        triggers = automation_config.get(trigger_key, [])
-        if not isinstance(triggers, list):
-            triggers = [triggers] if triggers else []
-        
-        for idx, trigger in enumerate(triggers):
-            if not isinstance(trigger, dict):
-                continue
-            # Location filter: skip if we're scoped to a different section/index
-            if _loc_section and _loc_section != 'trigger':
-                continue
-            if _loc_index is not None and idx != _loc_index:
-                continue
-            if "device_id" not in trigger:
-                continue
-                
-            device_id = trigger["device_id"]
-            domain = trigger.get("domain", "")
-            trigger_type = trigger.get("type", "")
-            _LOGGER.info("Trigger %d: device_id=%s, domain=%s, type=%s", idx, device_id, domain, trigger_type)
-            
-            # Resolve entity_id (HA stores UUID registry IDs, not actual entity_id strings)
-            resolved_entity = await self._resolve_entity_id(
-                device_id, trigger.get("entity_id"), domain
-            )
-            
-            if resolved_entity:
-                # Build native state trigger
-                new_trigger = {
-                    "platform": "state",
-                    "entity_id": resolved_entity,
-                }
-                
-                # Map device trigger types to state values
-                type_to_state = {
-                    "turned_on": "on", "turned on": "on",
-                    "turned_off": "off", "turned off": "off",
-                    "motion": "on", "occupied": "on", "not_occupied": "off",
-                    "opened": "on", "closed": "off",
-                    "detected": "on", "not_detected": "off",
-                    "connected": "on", "disconnected": "off",
-                }
-                if trigger_type in type_to_state:
-                    new_trigger["to"] = type_to_state[trigger_type]
-                
-                changes.append({
-                    "section": "trigger",
-                    "index": idx,
-                    "to": new_trigger,
-                    "description": f"Trigger {idx}: {domain}.{trigger_type} → platform: state, entity_id: {resolved_entity}"
-                })
+
+        # A location naming no trigger, condition or action ("root") scopes nothing.
+        scope = device_conversion.parse_location(location) if location else None
+
+        # `action:` names the service since HA 2024.8; `service:` loads everywhere.
+        actions = automation_config.get("actions", automation_config.get("action")) or []
+        uses_action = "actions" in automation_config or any(
+            isinstance(a, dict) and "action" in a for a in (actions if isinstance(actions, list) else [actions])
+        )
+        service_key = "action" if uses_action else "service"
+
+        # Each device block is rewritten the way HA runs it (device_conversion);
+        # one that cannot be rewritten faithfully stays, with the reason.
+        changes: list[dict] = []
+        skipped: list[dict] = []
+        replacements: list[tuple[tuple, dict]] = []
+        for block, conversion in device_conversion.find(
+            self.hass, automation_config, service_key=service_key, scope=scope
+        ):
+            where = {
+                "section": block.path[0], "index": block.path[1],
+                "location": device_conversion.location(block.path),
+            }
+            note = f"{device_conversion.label(block.path)}: {conversion.note}"
+            if conversion.new is None:
+                skipped.append({**where, "reason": note})
             else:
-                _LOGGER.debug("Cannot resolve entity for trigger %d (device_id=%s)", idx, device_id)
-        
-        # --- CONDITIONS ---
-        condition_key = "conditions" if "conditions" in automation_config else "condition"
-        conditions = automation_config.get(condition_key, [])
-        if not isinstance(conditions, list):
-            conditions = [conditions] if conditions else []
-        
-        for idx, condition in enumerate(conditions):
-            if not isinstance(condition, dict):
-                continue
-            # Location filter
-            if _loc_section and _loc_section != 'condition':
-                continue
-            if _loc_index is not None and idx != _loc_index:
-                continue
-            if "device_id" not in condition:
-                continue
-                
-            device_id = condition["device_id"]
-            domain = condition.get("domain", "")
-            cond_type = condition.get("type", "")
-            _LOGGER.info("Condition %d: device_id=%s, domain=%s, type=%s", idx, device_id, domain, cond_type)
-            
-            resolved_entity = await self._resolve_entity_id(
-                device_id, condition.get("entity_id"), domain
-            )
-            
-            if resolved_entity:
-                # Map device condition types to native conditions
-                if cond_type.startswith("is_") and domain == "sensor":
-                    # is_illuminance, is_temperature, is_humidity → numeric_state
-                    new_condition = {
-                        "condition": "numeric_state",
-                        "entity_id": resolved_entity,
-                    }
-                    # Preserve threshold values
-                    if "below" in condition:
-                        new_condition["below"] = condition["below"]
-                    if "above" in condition:
-                        new_condition["above"] = condition["above"]
-                else:
-                    # Generic device condition → state condition
-                    new_condition = {
-                        "condition": "state",
-                        "entity_id": resolved_entity,
-                    }
-                    # Map type to expected state
-                    if cond_type in ("is_on",):
-                        new_condition["state"] = "on"
-                    elif cond_type in ("is_off",):
-                        new_condition["state"] = "off"
-                
-                changes.append({
-                    "section": "condition",
-                    "index": idx,
-                    "to": new_condition,
-                    "description": f"Condition {idx}: {domain}.{cond_type} → {new_condition['condition']}, entity_id: {resolved_entity}"
-                })
-            else:
-                _LOGGER.debug("Cannot resolve entity for condition %d (device_id=%s)", idx, device_id)
-        
-        # --- ACTIONS ---
-        action_key = "actions" if "actions" in automation_config else "action"
-        actions = automation_config.get(action_key, [])
-        if not isinstance(actions, list):
-            actions = [actions] if actions else []
-        
-        for idx, action in enumerate(actions):
-            if not isinstance(action, dict):
-                continue
-            # Location filter
-            if _loc_section and _loc_section != 'action':
-                continue
-            if _loc_index is not None and idx != _loc_index:
-                continue
+                changes.append({**where, "to": conversion.new, "description": note})
+                replacements.append((block.path, conversion.new))
 
-            # Case 1 : device_id directly on the action (device_action platform)
-            if "device_id" in action:
-                device_id = action["device_id"]
-                domain = action.get("domain", "homeassistant")
-                action_type = action.get("type", "toggle")
-                _LOGGER.info("Action %d: device_id=%s, domain=%s, type=%s", idx, device_id, domain, action_type)
-                
-                resolved_entity = await self._resolve_entity_id(
-                    device_id, action.get("entity_id"), domain
-                )
-                
-                if resolved_entity:
-                    service = f"{domain}.{action_type}"
-                    new_action = {
-                        "action": service,
-                        "target": {"entity_id": resolved_entity}
-                    }
-                    # Merge explicit data dict + any extra top-level fields that are not
-                    # device-action metadata (device_id, domain, entity_id UUID, type, id)
-                    _DEVICE_META = {"device_id", "domain", "entity_id", "type", "id"}
-                    _CONTROL_FIELDS = {"continue_on_error", "enabled", "alias"}
-                    extra_data = {k: v for k, v in action.items()
-                                  if k not in _DEVICE_META and k not in _CONTROL_FIELDS and k != "data"}
-                    merged_data = {**(action.get("data") or {}), **extra_data}
-                    if merged_data:
-                        new_action["data"] = merged_data
-                    # Preserve action-level control fields
-                    for _field in _CONTROL_FIELDS:
-                        if _field in action:
-                            new_action[_field] = action[_field]
-
-                    changes.append({
-                        "section": "action",
-                        "index": idx,
-                        "to": new_action,
-                        "description": f"Action {idx}: {service} → entity_id: {resolved_entity}"
-                    })
-                else:
-                    _LOGGER.debug("Cannot resolve entity for action %d (device_id=%s)", idx, device_id)
-
-            # Case 2 : device_id inside action["target"]["device_id"]  (device_id_in_target)
-            elif isinstance(action.get("target"), dict) and "device_id" in action["target"]:
-                device_id = action["target"]["device_id"]
-                # Infer domain from the service/action field if available
-                svc = action.get("service") or action.get("action", "")
-                domain = svc.split(".")[0] if "." in svc else ""
-                _LOGGER.info("Action %d target: device_id=%s, service=%s", idx, device_id, svc)
-                
-                resolved_entity = await self._resolve_entity_id(
-                    device_id, action["target"].get("entity_id"), domain
-                )
-                
-                if resolved_entity:
-                    # Replace target.device_id with target.entity_id, keep everything else
-                    import copy as _copy
-                    new_action = _copy.deepcopy(action)
-                    new_target = dict(new_action["target"])
-                    del new_target["device_id"]
-                    # Merge with existing entity_id if any (can be list or str)
-                    existing = new_target.get("entity_id")
-                    if existing:
-                        if isinstance(existing, list):
-                            new_target["entity_id"] = existing + [resolved_entity]
-                        else:
-                            new_target["entity_id"] = [existing, resolved_entity]
-                    else:
-                        new_target["entity_id"] = resolved_entity
-                    new_action["target"] = new_target
-                    
-                    changes.append({
-                        "section": "action",
-                        "index": idx,
-                        "to": new_action,
-                        "description": f"Action {idx}: target.device_id → target.entity_id: {resolved_entity}"
-                    })
-                else:
-                    _LOGGER.debug("Cannot resolve entity for action %d target (device_id=%s)", idx, device_id)
-        
         # --- Generate YAML previews ---
         import copy
-        current_yaml = yaml.dump(automation_config, default_flow_style=False, allow_unicode=True)
-        
+        current_yaml = _as_yaml(automation_config)
+
         new_config = copy.deepcopy(automation_config)
-        
-        # Apply all changes to the deep copy
-        for change in changes:
-            section = change["section"]
-            idx = change["index"]
-            
-            if section == "trigger":
-                key = trigger_key
-            elif section == "condition":
-                key = condition_key
-            elif section == "action":
-                key = action_key
-            else:
-                continue
-            
-            items = new_config.get(key, [])
-            if not isinstance(items, list):
-                items = [items] if items else []
-            if idx < len(items):
-                items[idx] = change["to"]
-            new_config[key] = items
-        
-        new_yaml = yaml.dump(new_config, default_flow_style=False, allow_unicode=True)
-        
+        for path, new in replacements:
+            device_conversion.replace(new_config, path, new)
+
+        new_yaml = _as_yaml(new_config)
+
         return {
             "success": True,
             "automation_id": automation_id,
             "alias": automation_config.get("alias", ""),
             "changes": changes,
             "changes_count": len(changes),
+            "skipped": skipped,
             "current_yaml": current_yaml,
             "new_yaml": new_yaml
         }
@@ -494,35 +313,26 @@ class RefactoringAssistant:
         if not scan.found:
             return {"success": False, "error": f"Automation not found: {automation_id}"}
 
-        target = Path(scan.path)
-        backup_path = await self._create_backup(target)
-
         try:
             automation = scan.entry
 
-            # Apply changes per section
+            # Each change goes back where the preview found its block, nested
+            # or not. One that no longer leads to a device block means the
+            # file changed since: nothing is written.
             for change in preview["changes"]:
-                section = change["section"]
-                idx = change["index"]
+                path = device_conversion.parse_location(change.get("location", ""))
+                if path is None or not device_conversion.replace(automation, path, change["to"]):
+                    return {
+                        "success": False,
+                        "error": f"Automation {automation_id} changed since the preview; nothing was written",
+                    }
 
-                # Detect correct key for each section
-                if section == "trigger":
-                    key = "triggers" if "triggers" in automation else "trigger"
-                elif section == "condition":
-                    key = "conditions" if "conditions" in automation else "condition"
-                elif section == "action":
-                    key = "actions" if "actions" in automation else "action"
-                else:
-                    continue
-
-                items = automation.get(key, [])
-                if not isinstance(items, list):
-                    items = [items] if items else []
-                if idx < len(items):
-                    items[idx] = change["to"]
-                automation[key] = items
-
-            await self.hass.async_add_executor_job(write_back, scan.target)
+            # No reload here, so HA would only disable a broken conversion at
+            # the user's next one — a device condition with no state mapping
+            # becomes a state condition without `state:`.
+            backup_path = await async_write_checked(
+                self.hass, scan.target, "automation", entry=automation, key=automation.get("id")
+            )
 
             return {
                 "success": True,
@@ -531,14 +341,13 @@ class RefactoringAssistant:
                 "backup_path": str(backup_path),
                 "message": "Changes applied successfully. Restart Home Assistant to apply."
             }
-            
+
+        except RejectedByHomeAssistant as e:
+            _LOGGER.info("device_id fix on %s not applied: %s", automation_id, e)
+            return {"success": False, "error": str(e)}
         except Exception as e:
             _LOGGER.error("Error applying fixes: %s", e)
-            return {
-                "success": False,
-                "error": str(e),
-                "backup_path": str(backup_path)
-            }
+            return {"success": False, "error": str(e)}
 
     async def preview_mode_fix(self, automation_id: str, new_mode: str) -> dict[str, Any]:
         """Preview automation mode change."""
@@ -579,7 +388,7 @@ class RefactoringAssistant:
         
         # Generate YAML previews
         import copy
-        current_yaml = yaml.dump(automation_config, default_flow_style=False, allow_unicode=True)
+        current_yaml = _as_yaml(automation_config)
         
         # Create a deep copy to apply changes for preview
         new_config = copy.deepcopy(automation_config)
@@ -589,7 +398,7 @@ class RefactoringAssistant:
             if "max" not in new_config:
                 new_config["max"] = 10
                 
-        new_yaml = yaml.dump(new_config, default_flow_style=False, allow_unicode=True)
+        new_yaml = _as_yaml(new_config)
         
         return {
             "success": True,
@@ -623,16 +432,15 @@ class RefactoringAssistant:
         if not scan.found:
             return {"success": False, "error": f"Automation not found: {automation_id}"}
 
-        target = Path(scan.path)
-        backup_path = await self._create_backup(target)
-
         try:
             automation = scan.entry
             automation["mode"] = new_mode
             if new_mode in ["queued", "parallel"] and "max" not in automation:
                 automation["max"] = 10
 
-            await self.hass.async_add_executor_job(write_back, scan.target)
+            backup_path = await async_write_checked(
+                self.hass, scan.target, "automation", entry=automation, key=automation.get("id")
+            )
 
             return {
                 "success": True,
@@ -641,14 +449,13 @@ class RefactoringAssistant:
                 "backup_path": str(backup_path),
                 "message": "Mode changed successfully. Restart Home Assistant to apply."
             }
-            
+
+        except RejectedByHomeAssistant as e:
+            _LOGGER.info("Mode fix on %s not applied: %s", automation_id, e)
+            return {"success": False, "error": str(e)}
         except Exception as e:
             _LOGGER.error("Error changing mode: %s", e)
-            return {
-                "success": False,
-                "error": str(e),
-                "backup_path": str(backup_path)
-            }
+            return {"success": False, "error": str(e)}
 
     async def preview_template_fix(self, automation_id: str) -> dict[str, Any]:
         """Preview template to native condition conversion."""
@@ -691,7 +498,7 @@ class RefactoringAssistant:
 
         # Generate YAML previews
         import copy
-        current_yaml = yaml.dump(automation_config, default_flow_style=False, allow_unicode=True)
+        current_yaml = _as_yaml(automation_config)
         new_config = copy.deepcopy(automation_config)
         
         for change in changes:
@@ -700,7 +507,7 @@ class RefactoringAssistant:
             if idx < len(items):
                 items[idx] = change["to"]
                 
-        new_yaml = yaml.dump(new_config, default_flow_style=False, allow_unicode=True)
+        new_yaml = _as_yaml(new_config)
         
         return {
             "success": True,
@@ -731,9 +538,6 @@ class RefactoringAssistant:
         if not scan.found:
             return {"success": False, "error": f"Automation not found: {automation_id}"}
 
-        target = Path(scan.path)
-        backup_path = await self._create_backup(target)
-
         try:
             automation = scan.entry
             cond_key = "conditions" if "conditions" in automation else "condition"
@@ -747,7 +551,9 @@ class RefactoringAssistant:
                     items[idx] = change["to"]
             automation[cond_key] = items
 
-            await self.hass.async_add_executor_job(write_back, scan.target)
+            backup_path = await async_write_checked(
+                self.hass, scan.target, "automation", entry=automation, key=automation.get("id")
+            )
 
             return {
                 "success": True,
@@ -756,9 +562,12 @@ class RefactoringAssistant:
                 "backup_path": str(backup_path),
                 "message": "Template fix applied successfully."
             }
+        except RejectedByHomeAssistant as e:
+            _LOGGER.info("Template fix on %s not applied: %s", automation_id, e)
+            return {"success": False, "error": str(e)}
         except Exception as e:
             _LOGGER.error("Error applying template fix: %s", e)
-            return {"success": False, "error": str(e), "backup_path": str(backup_path)}
+            return {"success": False, "error": str(e)}
 
     def _parse_is_state_template(self, template: str) -> dict[str, str] | None:
         """Parse is_state('entity', 'state') from template string."""
@@ -775,51 +584,33 @@ class RefactoringAssistant:
         return None
 
     async def list_backups(self) -> list[dict]:
-        """List available backups."""
+        """List every snapshot HACA holds, newest first.
+
+        Each is named by its path under ``.haca_backups`` -- a snapshot's own
+        name is only its timestamp -- so two files of one name read apart.
+        ``source`` is the file a restore writes; for a flat backup from 1.8.0
+        or earlier it is only the stem the restore will look up.
+        """
 
         def _scan_backups():
             results = []
-            # The directory probe belongs in here with the walk: on the event
-            # loop it is one more blocking stat() for Home Assistant to warn
-            # about.
-            if not self._backup_dir.is_dir():
-                _LOGGER.debug("Backup directory does not exist: %s", self._backup_dir)
-                return results
-            try:
-                _LOGGER.debug("Scanning backups in: %s", self._backup_dir)
-                for entry in self._backup_dir.iterdir():
-                    # Any `<source stem>_<timestamp>.yaml`, not just
-                    # `automations_*`: a split config backs up the file that
-                    # holds the entry, which is rarely named automations.yaml.
-                    if entry.is_file() and _backup_stem(entry):
-                        try:
-                            stat = entry.stat()
-                            # Parser la date depuis le nom de fichier (automations_YYYYMMDD_HHMMSS.yaml)
-                            # Plus fiable que st_mtime qui reflète l'heure de copie/restauration
-                            created_iso = datetime.fromtimestamp(stat.st_mtime).isoformat()
-                            try:
-                                ts_str = parse_backup_name(entry.name)[1]
-                                parsed = datetime.strptime(ts_str, "%Y%m%d_%H%M%S")
-                                created_iso = parsed.isoformat()
-                            except Exception:
-                                pass  # garder st_mtime si parsing impossible
-                            results.append({
-                                "path": str(entry.absolute()),
-                                "name": entry.name,
-                                "size": stat.st_size,
-                                "created": created_iso,
-                                "source": _backup_stem(entry) + ".yaml",
-                            })
-                        except Exception as err:
-                            _LOGGER.warning("Error reading backup file %s: %s", entry.name, err)
-                            
-                # Sort by reverse chronological order (newest first) based on created timestamp
-                results.sort(key=lambda x: (x["created"], x["name"]), reverse=True)
-                return results[:10]
-                
-            except Exception as err:
-                _LOGGER.error("Error scanning backup directory: %s", err)
-                return []
+            for backup in list_backup_files(self._config_dir):
+                try:
+                    size = Path(backup.path).stat().st_size
+                except OSError as err:
+                    _LOGGER.warning("Error reading backup file %s: %s", backup.path, err)
+                    continue
+                # The creation time is the one in the name: st_mtime shows
+                # when the file was last copied or restored.
+                created = datetime.strptime(backup.timestamp, "%Y%m%d_%H%M%S")
+                results.append({
+                    "path": str(Path(backup.path).absolute()),
+                    "name": Path(backup.path).relative_to(self._backup_dir).as_posix(),
+                    "size": size,
+                    "created": created.isoformat(),
+                    "source": backup.source or f"{backup.stem}.yaml",
+                })
+            return results
 
         try:
             return await self.hass.async_add_executor_job(_scan_backups)
@@ -843,7 +634,7 @@ class RefactoringAssistant:
         return "ok" if backup_file.is_file() else "missing"
 
     async def restore_backup(self, backup_path: str) -> dict[str, Any]:
-        """Restore automations from backup.
+        """Put a snapshot back over the file it was taken from.
 
         Security: backup_path is validated to be inside the designated backup
         directory before any file operation, preventing path-traversal attacks.
@@ -871,39 +662,37 @@ class RefactoringAssistant:
             }
         
         # ── Which file does this backup belong to? ────────────────────────
-        # The backup is named after its source (`<stem>_<timestamp>.yaml`), so
-        # the destination is the automation file with that stem. Restoring
-        # blindly to `<config>/automations.yaml` — what this did before — wrote
-        # a file HA does not read on a split config, silently restoring nothing.
+        # A snapshot's folder is the path of its file. A flat backup from
+        # 1.8.0 or earlier only carries a stem, looked up among the automation
+        # files. Restoring blindly to `<config>/automations.yaml`, as this once
+        # did, wrote a file HA does not read on a split config.
         destination = await self.hass.async_add_executor_job(
             self._resolve_restore_target, backup_file
         )
         if destination is None:
-            stem = _backup_stem(backup_file) or "?"
+            stem = _backup_stem(backup_file)
             return {
                 "success": False,
                 "error": (
                     f"Cannot tell which file '{backup_file.name}' belongs to: no "
                     f"automation file named '{stem}.yaml' is loaded by 'automation:' "
                     f"any more. Restore it by hand."
+                ) if stem and backup_file.parent == self._backup_dir else (
+                    f"'{backup_file.name}' is not a snapshot HACA took. Restore it by hand."
                 ),
             }
 
         try:
-            # Create backup of current state before restore
-            pre_restore_backup = await self._create_backup(destination)
-
-            def restore():
-                import shutil
-                shutil.copy2(backup_file, destination)
-
-            await self.hass.async_add_executor_job(restore)
+            # Snapshots the current state first, and returns that snapshot.
+            pre_restore_backup = await self.hass.async_add_executor_job(
+                restore_snapshot, self._config_dir, str(backup_file), str(destination)
+            )
 
             return {
                 "success": True,
                 "restored_from": str(backup_file),
                 "restored_to": str(destination),
-                "backup_before_restore": str(pre_restore_backup),
+                "backup_before_restore": pre_restore_backup,
                 "message": "Backup restored. Restart Home Assistant to apply."
             }
             
@@ -915,14 +704,18 @@ class RefactoringAssistant:
             }
 
     def _resolve_restore_target(self, backup_file: Path) -> Path | None:
-        """The automation file a backup came from, or None when it is gone.
+        """The file a backup came from, or None when that cannot be told.
 
-        Matches on the stem the backup name carries. Refuses an ambiguous match
-        — two files of that name in different sub-folders of a merged directory
-        — rather than picking one and overwriting the wrong config.
+        A snapshot answers with the path its folder records. A flat backup
+        from 1.8.0 or earlier is matched on its stem among the automation
+        files, and an ambiguous match — two files of that name in different
+        sub-folders of a merged directory — is refused rather than guessed.
         """
+        source = backup_source(self._config_dir, str(backup_file))
+        if source is not None:
+            return Path(source)
         stem = _backup_stem(backup_file)
-        if not stem:
+        if not stem or backup_file.parent.resolve() != self._backup_dir.resolve():
             return None
         candidates = [
             Path(p)
@@ -1049,61 +842,6 @@ class RefactoringAssistant:
         except Exception:
             return None
 
-    async def _get_entities_for_device(self, device_id: str) -> list[str]:
-        """Get entity IDs for a device."""
-        entity_reg = er.async_get(self.hass)
-        
-        entities = []
-        for entity in entity_reg.entities.values():
-            if entity.device_id == device_id:
-                entities.append(entity.entity_id)
-        
-        return entities
-
-    async def _resolve_entity_id(self, device_id: str, registry_uuid: str | None, domain: str = "") -> str | None:
-        """Resolve an entity from device_id + registry UUID + domain.
-        
-        HA device automations store entity references as UUID registry entry IDs,
-        not as human-readable entity_id strings. This method resolves to the actual
-        entity_id string using a 3-step approach:
-        1. Try to find the entity by its UUID in the entity registry
-        2. Filter device entities by domain to pick the correct one
-        3. Fallback to any entity for the device
-        """
-        entity_reg = er.async_get(self.hass)
-        
-        # Step 1: Try to resolve UUID → entity_id
-        if registry_uuid:
-            # Check if it's already a real entity_id (contains a dot like "binary_sensor.xxx")
-            if "." in registry_uuid:
-                return registry_uuid
-            
-            # It's a UUID — look it up in the registry
-            for entity in entity_reg.entities.values():
-                if entity.id == registry_uuid:
-                    _LOGGER.info("Resolved UUID %s → %s", registry_uuid, entity.entity_id)
-                    return entity.entity_id
-            
-            _LOGGER.debug("UUID %s not found in entity registry", registry_uuid)
-        
-        # Step 2: Get all entities for this device, filter by domain
-        all_entities = await self._get_entities_for_device(device_id)
-        
-        if not all_entities:
-            _LOGGER.debug("No entities found for device_id %s", device_id)
-            return None
-        
-        if domain:
-            # Filter by domain (e.g., "binary_sensor", "sensor", "light")
-            domain_entities = [e for e in all_entities if e.startswith(f"{domain}.")]
-            if domain_entities:
-                _LOGGER.info("Resolved device %s + domain %s → %s", device_id, domain, domain_entities[0])
-                return domain_entities[0]
-        
-        # Step 3: Fallback to first entity
-        _LOGGER.info("Fallback: using first entity for device %s → %s", device_id, all_entities[0])
-        return all_entities[0]
-
     async def get_fuzzy_suggestions(self, broken_entity_id: str) -> list[str]:
         """Get similar entity IDs for a broken reference."""
         all_entities = [e.entity_id for e in self.hass.states.async_all()]
@@ -1130,6 +868,11 @@ class RefactoringAssistant:
             The non-existent entity to remove/replace (e.g. "light.evier").
         new_entity_id:
             Replacement entity. Empty string = remove the reference.
+
+        The edited automation is checked the way Home Assistant's editor checks
+        it before anything is written: removing the only entity of a state
+        trigger leaves a trigger HA disables on reload, and the reload itself
+        succeeds. A reload that fails puts the file back.
         """
         try:
             scan = await self._async_locate_automation(automation_id)
@@ -1137,21 +880,16 @@ class RefactoringAssistant:
                 return {"success": False, "error": f"Automation not found: {automation_id}"}
             config = scan.entry
 
-            backup_path = await self._create_backup(Path(scan.path))
-            _LOGGER.info("Backup created before zombie fix: %s", backup_path)
-
             changed = self._replace_entity_in_config(config, old_entity_id, new_entity_id)
             if not changed:
                 return {"success": False, "error": f"{old_entity_id} not found in automation config"}
 
             # The entry was mutated in place inside the document of the file
             # that holds it — no second lookup, no risk of matching a namesake.
-            await self.hass.async_add_executor_job(write_back, scan.target)
-
-            # Reload automations so the change takes effect in HA
-            await self.hass.services.async_call(
-                "automation", "reload", blocking=True
+            backup_path = await async_write_and_reload(
+                self.hass, scan.target, "automation", entry=config, key=config.get("id")
             )
+            _LOGGER.info("Backup created before zombie fix: %s", backup_path)
 
             action = f"replaced with {new_entity_id}" if new_entity_id else "removed"
             return {
@@ -1160,6 +898,10 @@ class RefactoringAssistant:
                 "backup_path": str(backup_path),
             }
 
+        except RejectedByHomeAssistant as exc:
+            # Nothing was written: Home Assistant's own verdict, not a fault here.
+            _LOGGER.info("Zombie fix on %s not applied: %s", automation_id, exc)
+            return {"success": False, "error": str(exc)}
         except Exception as exc:
             _LOGGER.error("apply_zombie_entity_fix error: %s", exc)
             return {"success": False, "error": str(exc)}
@@ -1254,11 +996,11 @@ class RefactoringAssistant:
         
         # Prepare content for prompt
         if is_script:
-            triggers_yaml = yaml.dump(config.get("sequence", []), default_flow_style=False, allow_unicode=True)
+            triggers_yaml = _as_yaml(config.get("sequence", []))
             actions_yaml = ""
         else:
-            triggers_yaml = yaml.dump(config.get("trigger", []) or config.get("triggers", []), default_flow_style=False, allow_unicode=True)
-            actions_yaml = yaml.dump(config.get("action", []) or config.get("actions", []), default_flow_style=False, allow_unicode=True)
+            triggers_yaml = _as_yaml(config.get("trigger", []) or config.get("triggers", []))
+            actions_yaml = _as_yaml(config.get("action", []) or config.get("actions", []))
 
         # Build the full YAML block from triggers + actions parts
         yaml_block = (triggers_yaml + "\n" + actions_yaml).strip()[:4000] or "(YAML unavailable)"
@@ -1321,11 +1063,15 @@ class RefactoringAssistant:
                     "error": f"Automation '{entity_id}' not found in any automation YAML file",
                 }
 
-        backup_path = await self._create_backup(Path(scan.path))
-
         try:
             scan.entry["description"] = description
-            await self.hass.async_add_executor_job(write_back, scan.target)
+            # A script is validated under its key, an automation under its `id`.
+            backup_path = await async_write_checked(
+                self.hass, scan.target,
+                "script" if is_script else "automation",
+                entry=scan.entry,
+                key=scan.key if is_script else scan.entry.get("id"),
+            )
 
             return {
                 "success": True,
@@ -1335,6 +1081,9 @@ class RefactoringAssistant:
                 "message": "Description saved. Reload automations/scripts to apply.",
             }
 
+        except RejectedByHomeAssistant as exc:
+            _LOGGER.info("Description fix on %s not applied: %s", entity_id, exc)
+            return {"success": False, "error": str(exc)}
         except Exception as exc:
             _LOGGER.error("apply_description_fix error: %s", exc)
-            return {"success": False, "error": str(exc), "backup_path": str(backup_path)}
+            return {"success": False, "error": str(exc)}
