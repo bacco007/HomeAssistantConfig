@@ -1,13 +1,19 @@
 {
   "domain": "sports_ticker",
   "name": "Sports Ticker",
-  "codeowners": ["@LiquidFXX"],
+  "codeowners": [
+    "@LiquidFXX"
+  ],
   "config_flow": true,
-  "dependencies": ["frontend", "http"],
+  "dependencies": [
+    "frontend",
+    "http",
+    "lovelace"
+  ],
   "documentation": "https://github.com/LiquidFXX/sports-ticker",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/LiquidFXX/sports-ticker/issues",
   "requirements": [],
-  "version": "0.20.4.2"
+  "version": "0.20.5"
 }
