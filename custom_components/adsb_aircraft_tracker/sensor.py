@@ -11,7 +11,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, INTEGRATION_VERSION
+from .const import DOMAIN, INTEGRATION_VERSION, SUGGESTED_OBJECT_IDS
 from .coordinator import ADSBDataUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,6 +52,10 @@ class ADSBSensorBase(CoordinatorEntity, SensorEntity):
         
         # Entity attributes
         self._attr_unique_id = f"{config_entry.entry_id}_{sensor_type}"
+        # Stable key the dashboard card uses to find this entity
+        self._attr_translation_key = sensor_type
+        # Only used when the entity is first registered (see const.py)
+        self.entity_id = f"sensor.{SUGGESTED_OBJECT_IDS[sensor_type]}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, config_entry.entry_id)},
             name=f"ADSB Tracker ({coordinator.adsb_host})",
@@ -107,6 +111,8 @@ class ADSBClosestAircraftSensor(ADSBSensorBase):
             "altitude_ft": aircraft.get("altitude_ft"),
             "speed_kts": aircraft.get("speed_kts"),
             "heading": aircraft.get("heading"),
+            "vertical_rate_fpm": aircraft.get("vertical_rate_fpm", 0),
+            "on_ground": aircraft.get("on_ground", False),
             "aircraft_type": aircraft.get("aircraft_type"),
             "description": aircraft.get("description"),
             "operator": aircraft.get("operator"),
@@ -123,8 +129,8 @@ class ADSBClosestAircraftSensor(ADSBSensorBase):
         if not self.coordinator.data or not self.coordinator.data.get("aircraft"):
             return None
         
-        aircraft_list = self.coordinator.data["aircraft"]
-        return aircraft_list[0] if aircraft_list else None
+        nearest = self.coordinator.nearest_aircraft(1)
+        return nearest[0] if nearest else None
 
 
 class ADSBTopAircraftSensor(ADSBSensorBase):
@@ -146,7 +152,7 @@ class ADSBTopAircraftSensor(ADSBSensorBase):
         if not self.coordinator.data or not self.coordinator.data.get("aircraft"):
             return "No aircraft detected"
 
-        aircraft_list = self.coordinator.data["aircraft"][:5]
+        aircraft_list = self.coordinator.nearest_aircraft(5)
         count = len(aircraft_list)
 
         if count == 0:
@@ -162,7 +168,7 @@ class ADSBTopAircraftSensor(ADSBSensorBase):
         if not self.coordinator.data or not self.coordinator.data.get("aircraft"):
             return {"status": "No aircraft detected"}
 
-        aircraft_list = self.coordinator.data["aircraft"][:5]
+        aircraft_list = self.coordinator.nearest_aircraft(5)
         attributes = {}
 
         for i, aircraft in enumerate(aircraft_list, 1):
