@@ -1,20 +1,250 @@
 {
-    "config": {
-        "abort": {
-            "already_configured": "O dispositivo já está configurado"
+  "config": {
+    "step": {
+      "user": {
+        "description": "Faça login com sua conta MyJDownloader. Os JDownloaders conectados a esta conta são adicionados como dispositivos.",
+        "data": {
+          "email": "E-mail",
+          "password": "Senha"
         },
-        "error": {
-            "cannot_connect": "Falhou ao se conectar",
-            "invalid_auth": "Autenticação inválida",
-            "unknown": "Erro inesperado"
-        },
-        "step": {
-            "user": {
-                "data": {
-                    "email": "E-mail",
-                    "password": "Senha"
-                }
-            }
+        "data_description": {
+          "email": "O endereço de e-mail da sua conta MyJDownloader.",
+          "password": "A senha da sua conta MyJDownloader."
         }
+      },
+      "reauth_confirm": {
+        "title": "Autenticação expirada para {name}",
+        "description": "A senha da conta MyJDownloader {email} não é mais válida. Insira a senha atual.",
+        "data": {
+          "password": "Senha"
+        },
+        "data_description": {
+          "password": "A senha da sua conta MyJDownloader."
+        }
+      },
+      "reconfigure": {
+        "description": "Atualize as credenciais da sua conta MyJDownloader.",
+        "data": {
+          "email": "E-mail",
+          "password": "Senha"
+        },
+        "data_description": {
+          "email": "O endereço de e-mail da sua conta MyJDownloader.",
+          "password": "A senha da sua conta MyJDownloader."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Falhou ao se conectar",
+      "invalid_auth": "Autenticação inválida",
+      "unknown": "Erro inesperado"
+    },
+    "abort": {
+      "already_configured": "A conta já está configurada",
+      "reauth_successful": "A reautenticação foi bem-sucedida",
+      "reconfigure_successful": "A reconfiguração foi bem-sucedida",
+      "wrong_account": "As credenciais pertencem a outra conta MyJDownloader. Adicione-a como uma nova entrada."
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "Conectado"
+      }
+    },
+    "button": {
+      "start_downloads": {
+        "name": "Iniciar downloads"
+      },
+      "stop_downloads": {
+        "name": "Parar downloads"
+      },
+      "run_update_check": {
+        "name": "Verificar atualizações"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "idle": "Ocioso",
+          "running": "Em execução",
+          "paused": "Pausado",
+          "stopping": "Parando",
+          "stopped": "Parado"
+        }
+      },
+      "download_speed": {
+        "name": "Velocidade de download"
+      },
+      "packages": {
+        "name": "Pacotes"
+      },
+      "links": {
+        "name": "Links"
+      },
+      "online_count": {
+        "name": "JDownloaders online"
+      }
+    },
+    "switch": {
+      "pause": {
+        "name": "Pausa"
+      },
+      "limit": {
+        "name": "Limite"
+      }
+    },
+    "update": {
+      "update": {
+        "name": "Atualização"
+      }
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "A autenticação com o MyJDownloader falhou, faça login novamente."
+    },
+    "cannot_connect": {
+      "message": "Falha ao conectar ao MyJDownloader: {error}"
+    },
+    "latest_version_failed": {
+      "message": "Falha ao obter a última versão do JDownloader: {error}"
+    },
+    "action_failed": {
+      "message": "A ação no JDownloader {device} falhou."
+    },
+    "device_not_found": {
+      "message": "O dispositivo {device_id} não é um JDownloader da integração MyJDownloader."
+    },
+    "entity_not_found": {
+      "message": "A entidade {entity_id} não pertence a um JDownloader da integração MyJDownloader."
+    },
+    "entry_not_loaded": {
+      "message": "A conta MyJDownloader de {device} não está carregada."
+    },
+    "device_offline": {
+      "message": "O JDownloader {device} não está conectado ao MyJDownloader."
+    },
+    "duplicate_account": {
+      "message": "Outra entrada já usa esta conta do MyJDownloader. Exclua esta entrada."
+    },
+    "rate_limited": {
+      "message": "O MyJDownloader pede menos solicitações; a próxima atualização ocorrerá em {minutes} minutos."
+    },
+    "rate_limited_action": {
+      "message": "O MyJDownloader pede menos solicitações; tente novamente em alguns minutos."
+    }
+  },
+  "issues": {
+    "deprecated_service": {
+      "title": "A ação {service} está obsoleta",
+      "description": "A ação `{service}` será removida na versão 3.2 da integração MyJDownloader. Use {replacement} no lugar e atualize suas automações e scripts."
+    },
+    "deprecated_entity_target": {
+      "title": "O uso de entidades como alvo em {service} está obsoleto",
+      "description": "A ação `{service}` foi chamada com uma entidade como alvo. Selecione o JDownloader com o campo `device_id` no lugar; os alvos de entidade deixarão de funcionar na versão 3.2."
+    }
+  },
+  "selector": {
+    "priority": {
+      "options": {
+        "default": "Padrão",
+        "high": "Alta",
+        "higher": "Mais alta",
+        "highest": "Muito alta",
+        "low": "Baixa",
+        "lower": "Mais baixa",
+        "lowest": "Muito baixa"
+      }
+    }
+  },
+  "services": {
+    "add_links": {
+      "description": "Adiciona links ao LinkGrabber.",
+      "fields": {
+        "device_id": {
+          "name": "JDownloader",
+          "description": "O JDownloader no qual executar a ação."
+        },
+        "auto_extract": {
+          "description": "Extrair arquivos baixados automaticamente?",
+          "name": "Extração automática de arquivos"
+        },
+        "autostart": {
+          "description": "Iniciar downloads automaticamente após adicionar?",
+          "name": "Início automático"
+        },
+        "destination_folder": {
+          "description": "A pasta de destino.",
+          "name": "Pasta de destino"
+        },
+        "download_password": {
+          "description": "A senha do link.",
+          "name": "Senha de download"
+        },
+        "extract_password": {
+          "description": "A senha para extração de arquivos.",
+          "name": "Senha de extração"
+        },
+        "links": {
+          "description": "Os links a adicionar: http(s), magnet, ftp, links de contêiner ou texto com links.",
+          "name": "Links"
+        },
+        "overwrite_packagizer_rules": {
+          "description": "Substituir as regras do packagizer?",
+          "name": "Substituir regras do packagizer"
+        },
+        "package_name": {
+          "description": "O nome do pacote.",
+          "name": "Nome do pacote"
+        },
+        "priority": {
+          "description": "A prioridade do(s) link(s).",
+          "name": "Prioridade"
+        }
+      },
+      "name": "Adicionar links"
+    },
+    "restart_and_update": {
+      "name": "Reiniciar e atualizar (obsoleto)",
+      "description": "Reinicia e atualiza o JDownloader. Obsoleto, será removido na versão 3.2. Use a ação de instalação da entidade de atualização no lugar.",
+      "fields": {
+        "device_id": {
+          "name": "JDownloader",
+          "description": "O JDownloader no qual executar a ação."
+        }
+      }
+    },
+    "run_update_check": {
+      "name": "Verificar atualizações (obsoleto)",
+      "description": "Verifica se há atualizações. Obsoleto, será removido na versão 3.2. Use o botão Verificar atualizações no lugar.",
+      "fields": {
+        "device_id": {
+          "name": "JDownloader",
+          "description": "O JDownloader no qual executar a ação."
+        }
+      }
+    },
+    "start_downloads": {
+      "name": "Iniciar downloads (obsoleto)",
+      "description": "Inicia os downloads. Obsoleto, será removido na versão 3.2. Use o botão Iniciar downloads no lugar.",
+      "fields": {
+        "device_id": {
+          "name": "JDownloader",
+          "description": "O JDownloader no qual executar a ação."
+        }
+      }
+    },
+    "stop_downloads": {
+      "name": "Parar downloads (obsoleto)",
+      "description": "Para os downloads. Obsoleto, será removido na versão 3.2. Use o botão Parar downloads no lugar.",
+      "fields": {
+        "device_id": {
+          "name": "JDownloader",
+          "description": "O JDownloader no qual executar a ação."
+        }
+      }
+    }
+  }
 }
