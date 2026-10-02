@@ -1,0 +1,16 @@
+{
+  "domain": "awtrix_ng",
+  "name": "Awtrix NG",
+  "codeowners": [
+    "@10der"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/10der/awtrix-ng-hass-integration/blob/main/README.md",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/10der/awtrix-ng-hass-integration/issues",
+  "quality_scale": "bronze",
+  "requirements": [],
+  "version": "0.2.3"
+}
