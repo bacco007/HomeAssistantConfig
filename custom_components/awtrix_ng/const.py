@@ -1,5 +1,7 @@
 """Constants for Awtrix time."""
 
+from typing import Any
+
 import voluptuous as vol
 
 from homeassistant.const import Platform
@@ -46,6 +48,15 @@ SERVICE_APP_NAME = "name"
 CONF_DEVICE_ID = "device_id"
 
 # Schemas
+APP_NAME_SCHEMA = vol.All(
+    str,
+    vol.Length(min=1, max=32),
+    vol.Match(
+        r"^[A-Za-z0-9_-]+$",
+        msg="Application name may contain only letters, digits, '_' and '-'",
+    ),
+)
+
 SERVICE_BASE_SCHEMA = vol.Schema(
     {
         # vol.Optional(CONF_DEVICE_ID): cv.string,
@@ -58,7 +69,7 @@ SERVICE_BASE_SCHEMA = vol.Schema(
 
 SERVICE_PUSH_APP_DATA_SCHEMA = SERVICE_BASE_SCHEMA.extend(
     {
-        vol.Required(SERVICE_APP_NAME): str,
+        vol.Required(SERVICE_APP_NAME): APP_NAME_SCHEMA,
         vol.Required(SERVICE_DATA, default={}): dict
     },
 )
@@ -69,7 +80,7 @@ SERVICE_SWITCH_APP_SCHEMA = SERVICE_BASE_SCHEMA.extend(
     },
 )
 
-SERVICE_NOTIFY_SCHEMA = {
+SERVICE_NOTIFY_SCHEMA: dict[str | vol.Marker, Any] = {
     vol.Required("message"): str,
     vol.Optional("data", default={}): dict,
     vol.Optional("title"): str,
@@ -191,9 +202,9 @@ SERVICE_SETTINGS_FIELDS = {
     }
 }
 
-SERVICE_GET_SETTINGS_FIELDS = {}
+SERVICE_GET_SETTINGS_FIELDS: dict[str, Any] = {}
 
-SERVICE_GET_DEVICE_FIELDS = {}
+SERVICE_GET_DEVICE_FIELDS: dict[str, Any] = {}
 
 SERVICE_NOTIFY_FIELDS = {
     "message": {

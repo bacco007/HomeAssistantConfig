@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.notify import (  # type: ignore
+from homeassistant.components.notify import (
     NotifyEntity,
     NotifyEntityFeature,
 )
@@ -35,16 +35,13 @@ async def _async_send_to_api(
     hass: HomeAssistant,
     api: Any,
     message: str,
-    title: str | None = None,
+    title: str | None = None, # not used for now, but could be used in the future for more advanced notifications
     data: dict[str, Any] | None = None,
 ) -> None:
     """Send a notification payload to a single API instance."""
 
     payload = (data or {}).copy()
     payload.pop(ATTR_DEVICE_ID, None)
-
-    if title:
-        payload["title"] = title
 
     if "icon" in payload and str(payload["icon"]).startswith(("http://", "https://")):
         icon = await hass.async_add_executor_job(getIcon, str(payload["icon"]))
@@ -82,6 +79,7 @@ class AwtrixNotifyEntity(NotifyEntity):
             configuration_url=f"http://{coordinator.data.get('ipAddress')}",
             suggested_area="Work Room",
         )
+        self.default_notification_settings = coordinator.options.get("default_alert_settings", {})
 
     @property
     def available(self) -> bool:
@@ -95,16 +93,21 @@ class AwtrixNotifyEntity(NotifyEntity):
             self.coordinator.async_add_listener(self.async_write_ha_state)
         )
 
-    async def async_send_message(
-        self, message: str, title: str | None = None
-    ) -> None:
+    async def async_send_message(self, message: str, title: str | None = None, data: dict[str, Any] | None = None) -> None:
         """Send a standard notify message."""
+
+        data = data or {}
+        if not data:
+            data |= self.default_notification_settings
+
         await _async_send_to_api(
             self.coordinator.hass,
             self.coordinator.api,
             message,
             title=title,
+            data=data,
         )
+        self._async_record_notification()
 
     async def async_publish_message(
         self,
