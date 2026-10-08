@@ -1,7 +1,9 @@
 // Entity Manager Panel - Updated UI v2.0
 // Loads external CSS for cleaner code organization
 
-const EM_VERSION = '3.5.0';
+const EM_VERSION = '3.7.1';
+// The backend rejects a bulk call over 500 entities (MAX_BULK_ENTITIES in const.py).
+const EM_BULK_CHUNK = 500;
 
 // Determine base URL for loading external resources
 const _emScripts = document.querySelectorAll('script[src*="entity-manager-panel"]');
@@ -282,8 +284,8 @@ class EntityManagerPanel extends HTMLElement {
     this.expandedCatCards = new Set(); // `${deviceId}::${bucketLabel}` — survives re-renders
     this.selectedEntities = new Set();
     this.selectedUpdates = new Set();
-    this._searchTerm = localStorage.getItem('em-search-term') || '';
-    this._viewState = localStorage.getItem('em-view-state') || 'all';
+    this._searchTerm = this._readPref('em-search-term');
+    this._viewState = this._readPref('em-view-state') || 'all';
     this.viewMode = 'integrations'; // 'integrations' | 'devices'
     this._viewingSelected = false;
     this._bulkRenameMode = false;
@@ -292,7 +294,7 @@ class EntityManagerPanel extends HTMLElement {
     // Persistent: suggestion keys (`<type>:<id>`) the user dismissed in the Suggestions view
     this._ignoredSugKeys = new Set(this._loadFromStorage('em-ignored-suggestions', []));
     this._migrateLegacyIgnoreData();
-    this._selectedDomain = localStorage.getItem('em-selected-domain') || 'all';
+    this._selectedDomain = this._readPref('em-selected-domain') || 'all';
     this.selectedIntegrationFilter = null; // Filter to show only one integration
     this.integrationViewFilter = {};       // Per-integration entity state filter: 'enabled' | 'disabled' | undefined
     this.deviceViewFilter = {};            // Per-device entity state filter: 'enabled' | 'disabled' | undefined
@@ -347,14 +349,13 @@ class EntityManagerPanel extends HTMLElement {
     this._brandsToken = '';
     
     // Sidebar state
-    this.sidebarCollapsed = localStorage.getItem('em-sidebar-collapsed') === 'true';
+    this.sidebarCollapsed = this._readPref('em-sidebar-collapsed') === 'true';
     // Which sidebar sections are open — stored as array of IDs; default all closed
-    const _ssSaved = localStorage.getItem('em-sidebar-sections');
-    this.sidebarOpenSections = new Set(_ssSaved ? JSON.parse(_ssSaved) : []);
+    this.sidebarOpenSections = new Set(this._loadFromStorage('em-sidebar-sections', []));
     
     // Undo/Redo state — persisted to localStorage so panel re-creations don't lose the stack
-    try { this.undoStack = JSON.parse(localStorage.getItem('em_undoStack') || '[]'); } catch { this.undoStack = []; }
-    try { this.redoStack = JSON.parse(localStorage.getItem('em_redoStack') || '[]'); } catch { this.redoStack = []; }
+    this.undoStack = this._loadFromStorage('em_undoStack', []);
+    this.redoStack = this._loadFromStorage('em_redoStack', []);
     this.maxUndoSteps = 50;
     
     // Saved filter presets
@@ -370,10 +371,10 @@ class EntityManagerPanel extends HTMLElement {
     this.integrationColors = this._loadFromStorage('em-integration-colors', {});
     
     // Groups state
-    this.smartGroupMode = localStorage.getItem('em-smart-group-mode') || 'integration'; // integration, room, type, device-name, custom
-    this.deviceNameFilter = localStorage.getItem('em-device-name-filter') || ''; // active keyword for device-name mode
-    this.savedDeviceFilters = JSON.parse(localStorage.getItem('em-saved-device-filters') || '[]'); // [{label, pattern}]
-    this.customGroups = JSON.parse(localStorage.getItem('em-custom-groups') || '[]'); // [{id, name, entityIds[]}]
+    this.smartGroupMode = this._readPref('em-smart-group-mode') || 'integration'; // integration, room, type, device-name, custom
+    this.deviceNameFilter = this._readPref('em-device-name-filter'); // active keyword for device-name mode
+    this.savedDeviceFilters = this._loadFromStorage('em-saved-device-filters', []); // [{label, pattern}]
+    this.customGroups = this._loadFromStorage('em-custom-groups', []); // [{id, name, entityIds[]}]
     this.presets = this._loadFromStorage('em-presets', []); // sidebar PRESETS: [{id, name, entityIds[]}] — distinct from filterPresets/Saved Views
     this.floorsData = null; // Lazy-loaded from entity_manager/get_areas_and_floors
     this._renderedSmartGroups = null; // Cached filtered groups from last smart-group render
@@ -432,10 +433,27 @@ class EntityManagerPanel extends HTMLElement {
   _loadFromStorage(key, defaultValue) {
     try {
       const saved = localStorage.getItem(key);
-      return saved ? JSON.parse(saved) : defaultValue;
+      if (!saved) return defaultValue;
+      const parsed = JSON.parse(saved);
+      // A value of the wrong shape (hand-edited, or from another version) would throw
+      // later in a .filter() or new Set(); fall back to the default instead.
+      const wantsArray = Array.isArray(defaultValue);
+      const wantsObject = !wantsArray && defaultValue !== null && typeof defaultValue === 'object';
+      if (wantsArray && !Array.isArray(parsed)) return defaultValue;
+      if (wantsObject && (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))) return defaultValue;
+      return parsed;
     } catch {
       return defaultValue;
     }
+  }
+
+  // Plain string preferences. localStorage can throw (blocked, private mode) or be empty.
+  _readPref(key, fallback = '') {
+    try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+  }
+
+  _writePref(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* blocked or full: the preference just is not kept */ }
   }
 
   _saveToStorage(key, value) {
@@ -726,9 +744,9 @@ class EntityManagerPanel extends HTMLElement {
   /** Mini entity card used in stat dialogs — matches the visual style of main view entity cards.
    *  Cards whose id is a real entity_id are click-to-open Entity Details (see the
    *  document-level delegate in connectedCallback); ghost-device cards etc. stay inert. */
-  _renderMiniEntityCard({ entity_id, name, state, stateColor, timeAgo, infoLine, actionsHtml, contentHtml, checkboxHtml = '', extraClass = '', navigatePath = null, compact = false, superLabel = null, extraChip = null }) {
+  _renderMiniEntityCard({ entity_id, name, state, stateColor, timeAgo, infoLine, actionsHtml, contentHtml, checkboxHtml = '', extraClass = '', navigatePath = null, compact = false, superLabel = null, extraChip = null, notClickable = false }) {
     const eid = this._escapeAttr(entity_id);
-    const isEntity = typeof entity_id === 'string' && entity_id.includes('.');
+    const isEntity = typeof entity_id === 'string' && entity_id.includes('.') && !notClickable;
     const linkAttr = navigatePath
       ? `data-open-path="${this._escapeAttr(navigatePath)}"`
       : `data-open-entity="${eid}"`;
@@ -1096,19 +1114,19 @@ class EntityManagerPanel extends HTMLElement {
   get searchTerm() { return this._searchTerm; }
   set searchTerm(value) {
     this._searchTerm = value;
-    localStorage.setItem('em-search-term', value);
+    this._writePref('em-search-term', value);
   }
 
   get viewState() { return this._viewState; }
   set viewState(value) {
     this._viewState = value;
-    localStorage.setItem('em-view-state', value);
+    this._writePref('em-view-state', value);
   }
 
   get selectedDomain() { return this._selectedDomain; }
   set selectedDomain(value) {
     this._selectedDomain = value;
-    localStorage.setItem('em-selected-domain', value);
+    this._writePref('em-selected-domain', value);
   }
 
   connectedCallback() {
@@ -1154,7 +1172,13 @@ class EntityManagerPanel extends HTMLElement {
   disconnectedCallback() {
     if (this._themeObserver) this._themeObserver.disconnect();
     if (this._themeOutsideHandler) document.removeEventListener('click', this._themeOutsideHandler);
-    if (this._domainOutsideHandler) document.removeEventListener('click', this._domainOutsideHandler);
+    if (this._notifOutsideHandler) document.removeEventListener('click', this._notifOutsideHandler);
+    if (this._intMenuClickHandler) document.removeEventListener('click', this._intMenuClickHandler);
+    if (this._intMenuKeyHandler) document.removeEventListener('keydown', this._intMenuKeyHandler);
+    // Forget them, so a re-attached element arms its handlers again
+    this._themeOutsideHandler = this._notifOutsideHandler = null;
+    this._intMenuClickHandler = this._intMenuKeyHandler = null;
+    this._intMenuCloserAttached = false;
     if (this._locationChangedHandler) window.removeEventListener('location-changed', this._locationChangedHandler);
     if (this._miniCardDetailsHandler) {
       this.removeEventListener('click', this._miniCardDetailsHandler);
@@ -1361,26 +1385,21 @@ class EntityManagerPanel extends HTMLElement {
   
   _handleLocalImageUpload() {
     return new Promise((resolve) => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.onchange = async (e) => {
-        const file = e.target.files[0];
-        if (!file) {
+      this._pickFile((file) => {
+        if (!file.type.startsWith('image/')) {
+          this._showToast('Choose an image file', 'warning');
           resolve(null);
           return;
         }
-        
         // Convert to base64 for storage
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => resolve(null);
         reader.readAsDataURL(file);
-      };
-      input.click();
+      }, () => resolve(null));
     });
   }
-  
+
   _loadSavedThemes() {
     return this._loadFromStorage('em-custom-themes', {});
   }
@@ -1690,7 +1709,6 @@ class EntityManagerPanel extends HTMLElement {
     const preview = this.querySelector('#theme-preview');
     if (!preview) return;
     
-    const isDark = this.querySelector('#theme-mode-dark')?.checked;
     const primary = this.querySelector('#te-primary')?.value || '#2196f3';
     const success = this.querySelector('#te-success')?.value || '#2e9e4f';
     const danger = this.querySelector('#te-danger')?.value || '#e0473a';
@@ -2082,31 +2100,7 @@ class EntityManagerPanel extends HTMLElement {
     this._prevHassStates = Object.fromEntries(Object.entries(newStates).map(([k, v]) => [k, v.state]));
   }
 
-  _selectAllVisible() {
-    const checkboxes = this.querySelectorAll('.entity-checkbox:not(:checked)');
-    checkboxes.forEach(cb => {
-      cb.checked = true;
-      this.selectedEntities.add(cb.dataset.entityId);
-    });
-    this.querySelectorAll('.integration-select-checkbox').forEach(cb => {
-      cb.checked = true;
-      cb.indeterminate = false;
-    });
-    this._updateSelectionUI();
-    this._showToast(`Selected ${checkboxes.length} entities`, 'success');
-  }
   
-  _deselectAll() {
-    this.selectedEntities.clear();
-    this.querySelectorAll('.entity-checkbox:checked').forEach(cb => cb.checked = false);
-    this.querySelectorAll('.integration-select-checkbox').forEach(cb => {
-      cb.checked = false;
-      cb.indeterminate = false;
-    });
-    this._updateSelectionUI();
-    this._showToast('Selection cleared', 'info');
-  }
-
   _updateIntegrationCheckboxState(integrationId) {
     if (!integrationId) return;
     const integrationCb = this.content && this.content.querySelector(`.integration-select-checkbox[data-integration="${integrationId}"]`);
@@ -2231,16 +2225,6 @@ class EntityManagerPanel extends HTMLElement {
     return result;
   }
 
-  _closeAllDropdowns() {
-    this.querySelectorAll('.theme-dropdown-menu.active, .domain-menu.open').forEach(el => {
-      el.classList.remove('active', 'open');
-    });
-    // Close any overlay dialogs
-    const overlay = document.querySelector('.confirm-dialog-overlay, .theme-editor-overlay.active');
-    if (overlay) {
-      overlay.remove();
-    }
-  }
   
   _updateSelectionUI() {
     const count = this.selectedEntities.size;
@@ -2267,7 +2251,7 @@ class EntityManagerPanel extends HTMLElement {
     this.querySelector('#main-content')?.classList.add('em-bulk-rename-active');
     try {
       this._bulkRenameData = await this._hass.callWS({ type: 'entity_manager/get_disabled_entities', state: 'all' });
-    } catch (_) {
+    } catch {
       this._bulkRenameData = this.data || [];
     }
     this.updateView();
@@ -2289,6 +2273,65 @@ class EntityManagerPanel extends HTMLElement {
     const contentEl = this.content.querySelector('#content');
     if (contentEl) contentEl.innerHTML = '';
     this._renderActiveView();
+  }
+
+  // Suggestions rebuilds from fresh data after every assign, which would otherwise
+  // collapse every group the user had opened. Snapshot the open/closed state, scroll
+  // position and search text first, then put them back on the new render.
+  static get _SUG_TOGGLES() { return '.em-collapsible, .em-naming-device-toggle, .em-label-dev-toggle'; }
+
+  _suggestionsToggleKey(toggle) {
+    const label = (el) => (el.textContent || '').replace(/\(\d+[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+    const keys = [label(toggle)];
+    for (let el = toggle.parentElement; el; el = el.parentElement) {
+      const prev = el.previousElementSibling;
+      if (prev && prev.matches(EntityManagerPanel._SUG_TOGGLES)) keys.push(label(prev));
+    }
+    return keys.reverse().join(' > ');
+  }
+
+  async _refreshSuggestionsKeepingState() {
+    const viewSel = '.em-inline-view[data-view="suggestions"]';
+    const contentEl = this.content.querySelector('#content');
+    const view = contentEl?.querySelector(viewSel);
+    if (!view) { this._refreshView(); return; }
+
+    const open = new Map();
+    view.querySelectorAll(EntityManagerPanel._SUG_TOGGLES).forEach(t => {
+      const body = t.nextElementSibling;
+      if (body) open.set(this._suggestionsToggleKey(t), body.style.display !== 'none');
+    });
+    const search = view.querySelector('.em-inline-search')?.value || '';
+    const scrolls = [];
+    for (let el = view.querySelector('.em-inline-view-body'); el; el = el.parentElement) {
+      if (el.scrollTop > 0) scrolls.push([el, el.scrollTop]);
+    }
+
+    contentEl.innerHTML = '';
+    await this._showSuggestionsDialog();
+
+    const fresh = contentEl.querySelector(viewSel);
+    if (!fresh) return;
+    fresh.querySelectorAll(EntityManagerPanel._SUG_TOGGLES).forEach(t => {
+      const body = t.nextElementSibling;
+      const want = open.get(this._suggestionsToggleKey(t));
+      if (!body || want === undefined) return;
+      body.style.display = want ? '' : 'none';
+      const arrow = t.querySelector('.em-collapse-arrow, .em-collapsible-icon, .em-naming-arrow, .em-label-dev-arrow');
+      if (arrow) arrow.style.transform = want ? '' : 'rotate(-90deg)';
+    });
+    const input = fresh.querySelector('.em-inline-search');
+    if (input && search) {
+      input.value = search;
+      input.dispatchEvent(new Event('input'));
+    }
+    const freshBody = fresh.querySelector('.em-inline-view-body');
+    requestAnimationFrame(() => {
+      scrolls.forEach(([el, top]) => {
+        const target = el.isConnected ? el : freshBody;
+        if (target) target.scrollTop = top;
+      });
+    });
   }
 
   // Expand a named section in the suggestions inline view body and scroll it into view.
@@ -2389,7 +2432,7 @@ class EntityManagerPanel extends HTMLElement {
       </div>`;
     contentEl.querySelector('.em-inline-back-btn').addEventListener('click', () => this._closeView());
     contentEl.querySelector('.em-inline-refresh-btn').addEventListener('click', () => this._refreshView());
-    await this._renderMergedEntitySections(['cleanup', 'duplicate-names', 'config-health', 'unavailable'], contentEl.querySelector('#em-health-cleanup-body'));
+    await this._renderMergedEntitySections(['cleanup', 'duplicate-names', 'broken-references', 'config-health', 'unavailable'], contentEl.querySelector('#em-health-cleanup-body'));
     this._attachDialogSearch(contentEl);
   }
 
@@ -2402,8 +2445,9 @@ class EntityManagerPanel extends HTMLElement {
       'unavailable':   'Unavailable Entities',
       'cleanup':       'Cleanup',
       'duplicate-names': 'Duplicate Names',
+      'broken-references': 'Broken References',
     };
-    const sectionEmojis = { automation: EM_ICONS.automation, script: EM_ICONS.script, helper: EM_ICONS.helper, 'config-health': EM_ICONS.configHealth, unavailable: EM_ICONS.warning, cleanup: EM_ICONS.cleanup, 'duplicate-names': 'mdi:content-duplicate' };
+    const sectionEmojis = { automation: EM_ICONS.automation, script: EM_ICONS.script, helper: EM_ICONS.helper, 'config-health': EM_ICONS.configHealth, unavailable: EM_ICONS.warning, cleanup: EM_ICONS.cleanup, 'duplicate-names': 'mdi:content-duplicate', 'broken-references': 'mdi:link-off' };
 
     // Build all section shells upfront as collapsible groups with a loading placeholder
     let html = '';
@@ -2423,7 +2467,7 @@ class EntityManagerPanel extends HTMLElement {
       const sectionEl = bodyEl.querySelector(`#em-section-${t}`);
       const groupBody = sectionEl.querySelector('.em-group-body');
       try {
-        if (t === 'config-health' || t === 'cleanup' || t === 'unavailable' || t === 'automation' || t === 'script' || t === 'helper' || t === 'duplicate-names') {
+        if (t === 'config-health' || t === 'cleanup' || t === 'unavailable' || t === 'automation' || t === 'script' || t === 'helper' || t === 'duplicate-names' || t === 'broken-references') {
           // These dialogs attach all button listeners to their container element via delegation.
           // Pass groupBody directly so listeners (and the bulk-action bar) remain live; skip the
           // temp+move pattern, which silently dropped the bulk bar and tint wrapper for
@@ -2435,6 +2479,8 @@ class EntityManagerPanel extends HTMLElement {
             await this._showCleanupDialog({ inline: true, container: groupBody });
           } else if (t === 'duplicate-names') {
             await this._showDuplicateNamesSection(groupBody);
+          } else if (t === 'broken-references') {
+            await this._showBrokenReferencesSection(groupBody);
           } else if (t === 'automation' || t === 'script' || t === 'helper') {
             // skipOuterGroup avoids a duplicate section header, since this section
             // shell already provides one (built above via _collGroup).
@@ -2943,7 +2989,7 @@ class EntityManagerPanel extends HTMLElement {
 
     // Entities from hass.states not in renameData — group by domain
     const extraByDomain = {};
-    for (const [id, s] of Object.entries(hassStates).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [id] of Object.entries(hassStates).sort(([a], [b]) => a.localeCompare(b))) {
       if (coveredIds.has(id)) continue;
       if (filterToSelected && !preSelected.has(id)) continue;
       const domain = id.split('.')[0];
@@ -3159,7 +3205,7 @@ class EntityManagerPanel extends HTMLElement {
           findPattern = useRegex
             ? new RegExp(findVal, flags)
             : new RegExp(findVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
-        } catch (_) { /* invalid regex — ignore */ }
+        } catch { /* invalid regex — ignore */ }
       }
 
       const onlyDoubled = view.querySelector('#brp-only-doubled')?.checked;
@@ -3391,7 +3437,7 @@ class EntityManagerPanel extends HTMLElement {
       let pattern;
       try {
         pattern = useRegex ? new RegExp(findVal, flags) : new RegExp(findVal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
-      } catch (_) {
+      } catch {
         this._showToast('Invalid regex pattern', 'error');
         return;
       }
@@ -3993,7 +4039,7 @@ class EntityManagerPanel extends HTMLElement {
         if (ph) ph.outerHTML = impactContent;
         const badge = overlay.querySelector('#em-edd-impact-badge');
         if (badge && affected.length) { badge.textContent = affected.length; badge.style.display = ''; }
-      } catch (err) {
+      } catch {
         const ph = overlay.querySelector('#em-impact-placeholder');
         if (ph) ph.textContent = 'Failed to load automation impact';
       }
@@ -4124,6 +4170,7 @@ class EntityManagerPanel extends HTMLElement {
   _showHelpGuide(targetId = null) {
     const sections = [
       { id: 'search',      icon: EM_ICONS.search,      title: 'Search & Filter' },
+      { id: 'pills',       icon: EM_ICONS.labels,      title: 'Header Filter Pills' },
       { id: 'enable',      icon: EM_ICONS.enable,      title: 'Enable / Disable Entities' },
       { id: 'rename',      icon: EM_ICONS.rename,      title: 'Rename Entities' },
       { id: 'bulk',        icon: EM_ICONS.deselect,    title: 'Bulk Operations' },
@@ -4137,6 +4184,9 @@ class EntityManagerPanel extends HTMLElement {
       { id: 'statcards',   icon: EM_ICONS.dashboard,   title: 'Stat Card Dialogs' },
       { id: 'unavailable', icon: EM_ICONS.warning,      title: 'Unavailable Entities' },
       { id: 'cleanup',     icon: EM_ICONS.cleanup,     title: 'Cleanup' },
+      { id: 'dupnames', icon: 'mdi:content-duplicate', title: 'Duplicate Names' },
+      { id: 'broken-refs',  icon: 'mdi:link-off',        title: 'Broken References' },
+      { id: 'voice',       icon: EM_ICONS.voice,       title: 'Voice' },
       { id: 'updates',     icon: EM_ICONS.update,      title: 'Updates' },
       { id: 'undo',        icon: EM_ICONS.undo,        title: 'Undo / Redo' },
       { id: 'export',      icon: EM_ICONS.export,      title: 'Export / Import' },
@@ -4188,6 +4238,18 @@ class EntityManagerPanel extends HTMLElement {
               </ul>
             </div>
 
+            <div class="help-section" id="help-pills">
+              <h3>${this._icon(EM_ICONS.labels, '16px')} Header Filter Pills</h3>
+              <ul>
+                <li>The <strong>Categories / Hardware / Areas / Labels</strong> counts in an integration or device header are buttons — click one to narrow that header to the entities it names, click again to clear</li>
+                <li>Pills of the <strong>same kind widen</strong> the filter (Stofa <em>or</em> Eldhús); pills of <strong>different kinds narrow</strong> it (Diagnostic <em>and</em> Stofa)</li>
+                <li>Areas and Labels show six pills and a <strong>+N</strong> to reveal the rest</li>
+                <li>With pills active, the <strong>⋯ menu</strong> can Select, Enable or Disable exactly the entities shown</li>
+                <li>Filters are remembered per browser. A banner above the list says how many are active, with one button to clear them all</li>
+                <li>A device's <strong>Hardware</strong> pill assigns the type instead of filtering, since a device only has one</li>
+              </ul>
+            </div>
+
             <div class="help-section" id="help-enable">
               <h3>${this._icon(EM_ICONS.enable, '16px')} Enable / Disable Entities</h3>
               <ul>
@@ -4205,6 +4267,7 @@ class EntityManagerPanel extends HTMLElement {
                 <li>Lowercase letters, numbers, and underscores only</li>
                 <li>References in automations and scripts update automatically</li>
                 <li>Right-click → Rename for the same dialog</li>
+                <li>Every rename path (single, bulk, undo/redo) also rewrites references in YAML, storage dashboards, helpers, persons, Assist pipelines and the Energy dashboard, writing a backup first. A YAML file is saved as <code>&lt;file&gt;.em-bak</code>; a later edit to the same file leaves that one alone and adds a timestamped copy, so the original stays available</li>
               </ul>
             </div>
 
@@ -4213,7 +4276,11 @@ class EntityManagerPanel extends HTMLElement {
               <ul>
                 <li>Check entity checkboxes to select multiple entities</li>
                 <li>A floating action bar appears with Enable / Disable / Rename options</li>
-                <li><strong>Bulk Rename:</strong> apply prefix, suffix, regex replacements to all selected</li>
+                <li><strong>Bulk Rename:</strong> apply prefix, suffix, regex replacements to all selected. A preview shows which references will be updated before anything is written</li>
+                <li><strong>Import CSV / Export CSV:</strong> plan a rename in a spreadsheet (<code>old_entity_id,new_entity_id,display_name</code>) and load it into the queue. Rows targeting an ID already in use are rejected. Excel's plain "CSV" is read correctly, but Excel workbooks (.xlsx) are refused — use Save As → CSV</li>
+                <li><strong>Device button:</strong> rename a device and its entities follow — the entity changes go into the same queue, so they keep the reference update and undo</li>
+                <li>Enable / Disable go to Home Assistant in batches of 500, so a selection, preset or group of any size works. If a batch fails, the rest still apply and the toast says how many did not. Undo and redo use the same batches</li>
+                <li>In an exported CSV, a name that starts with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code> gets a leading apostrophe so a spreadsheet does not run it as a formula; import removes it again</li>
                 <li>Use the integration-level checkbox to select an entire integration at once</li>
                 <li>Sidebar → Actions → Deselect All to clear selection</li>
               </ul>
@@ -4231,9 +4298,9 @@ class EntityManagerPanel extends HTMLElement {
             <div class="help-section" id="help-aliases">
               <h3>${this._icon(EM_ICONS.alias, '16px')} Aliases</h3>
               <ul>
-                <li>Right-click an entity → <strong>Set Alias</strong> to give it an alternative display name</li>
-                <li>Aliases are searchable and shown above the entity ID in the card</li>
-                <li>Stored in HA entity registry — shared across browsers</li>
+                <li>Right-click an entity → <strong>Set Alias</strong> to give it a <strong>display nickname</strong>, searchable and shown above the entity ID in the card</li>
+                <li>Nicknames are stored in this browser only — they do not affect Home Assistant or voice</li>
+                <li>Voice aliases are a different thing: they live in the HA entity registry and are managed in <strong>Voice → Aliases</strong></li>
               </ul>
             </div>
 
@@ -4255,10 +4322,10 @@ class EntityManagerPanel extends HTMLElement {
                 <li>Click the <strong>Suggestions</strong> stat card to analyse your entities</li>
                 <li>🟣 <strong>Health Issues</strong> — entities unavailable 7+ days → suggested for disable (reversible; stops HA tracking dead entities)</li>
                 <li>⬜ <strong>Disable Candidates</strong> — diagnostic entities unchanged 30+ days; disabling reduces database noise, re-enable anytime</li>
-                <li>🟠 <strong>Naming Improvements</strong> — auto-generated hashes or generic names; Rename changes the entity ID and propagates it across automations, scripts, and YAML</li>
-                <li>🔴 <strong>Area Suggestions</strong> — devices with no area, matched by device name (✨) and your mapping rules (📐); Apply sets the area on the device and its entities</li>
+                <li>🟠 <strong>Naming Improvements</strong> — auto-generated hashes or generic names; Rename changes the entity ID and propagates it across automations, scripts, and YAML. Tick entities (or <strong>Select all</strong>) and use <strong>Ignore Selected</strong> to hide the ones you want to keep as they are</li>
+                <li>🔴 <strong>Area Suggestions</strong> — devices with no area, matched by device name (✨) and your mapping rules (📐); Apply sets the area on the device and its entities. Devices that belong to no room (integrations, template helpers) can be ignored: tick them, or use <strong>Select all</strong>, then <strong>Ignore Selected</strong></li>
                 <li>🟠 <strong>Area Mismatch</strong> — the entity's own area differs from its device's area; Sync adopts the device's area, Choose Area picks another</li>
-                <li>🟡 <strong>Label Suggestions</strong> — smart HA label recommendations — click <em>Apply to N</em> to create &amp; assign instantly</li>
+                <li>🟡 <strong>Label Suggestions</strong> — smart HA label recommendations — click <em>Apply to N</em> to create &amp; assign instantly; tick the box at the left of a suggestion (or <strong>Select all</strong>) and use <strong>Ignore Selected</strong> to hide the ones you do not want</li>
                 <li>Every suggestion row has an <strong>Ignore</strong> button (permanent, this browser); restore anything via the <strong>View ignored</strong> bar at the top</li>
                 <li>Each section is colour-tinted for quick scanning</li>
               </ul>
@@ -4343,8 +4410,45 @@ class EntityManagerPanel extends HTMLElement {
                 <li><strong>View ignored (N)</strong> bar appears in the Orphaned section once any are ignored</li>
                 <li><strong>Not Loaded</strong> nuance: entities of temporarily-absent providers (an offline network client, a sleeping sensor after restart) may appear — removing those is recoverable, since an integration re-creates any entity it still provides. <strong>Remove All</strong> always skips entities you've ignored</li>
                 <li><strong>Stale entities</strong> — no state change in 30+ days — Keep (hide for 30 d), Disable (with confirm), or Remove (with confirm)</li>
+                <li><strong>Duplicate Names</strong>, <strong>Broken References</strong> and <strong>Config Errors</strong> sit in the same view — see their own sections</li>
                 <li><strong>Ghost devices</strong> — devices registered in HA but with zero entities — Open in HA to manage</li>
                 <li><strong>Never Triggered</strong> — automations and scripts that have never run — click ↗ to open the editor</li>
+              </ul>
+            </div>
+
+            <div class="help-section" id="help-dupnames">
+              <h3>${this._icon('mdi:content-duplicate', '16px')} Duplicate Names</h3>
+              <ul>
+                <li>Finds entities whose displayed name repeats their device name, e.g. "Tafla B Uppþvottavél Tafla B Uppþvottavél power" — Home Assistant puts the device name in front, and some integrations already include it</li>
+                <li>Grouped by device, showing what each name would become. Fix one at a time or in bulk, with undo</li>
+                <li>The fix <strong>sets</strong> the whole intended name as a display name; Home Assistant uses a display name exactly as written, so setting only the leftover piece would drop the device name</li>
+                <li>Entities whose own name <em>is</em> the device name, and devices carrying another device's name, are listed for you to name by hand</li>
+                <li>A third section lists <strong>integration entries</strong> still titled after an old device name; the device name is offered as the title when the entry owns a single device</li>
+              </ul>
+            </div>
+
+            <div class="help-section" id="help-broken-refs">
+              <h3>${this._icon('mdi:link-off', '16px')} Broken References</h3>
+              <ul>
+                <li>Scans YAML, storage dashboards, config entries, persons, Assist pipelines and the Energy dashboard for entity IDs that exist neither in the registry nor as a state. The scan itself writes nothing</li>
+                <li>When HA still remembers the removal, the row says whether the whole integration or just that entity went away</li>
+                <li><strong>Open…</strong> jumps to where the reference sits (a dashboard, integration entry, person, Energy page or Assist pipelines list). On a dashboard it then scrolls to and pulses the missing entity's placeholder after the page settles. YAML has no Open button</li>
+                <li><strong>Remove</strong> deletes the reference only where that is unambiguous — a list entry, or a card or Energy flow that held only that entity. Elsewhere it explains why it won't guess. It refuses an entity that exists again, and only edits <code>.yaml</code> files. A backup is written first</li>
+                <li><strong>Update…</strong> repoints <em>every</em> reference to that ID at a replacement you pick (the likeliest match is suggested), like a rename</li>
+                <li>Click a row to see every place that ID is broken</li>
+                <li>Not reported: service-call targets, trigger platforms and glob filters like <code>sensor.shelly*cloud</code>. A domain with no surviving entities at all can't be detected</li>
+              </ul>
+            </div>
+
+            <div class="help-section" id="help-voice">
+              <h3>${this._icon(EM_ICONS.voice, '16px')} Voice</h3>
+              <ul>
+                <li>Sidebar → Actions → <strong>Voice</strong>. Entity Manager's voice commands change an entity's enabled/disabled state in the registry (say "disable entity desk lamp") — they do not switch a light on or off. They need an admin user, so a voice satellite can't use them</li>
+                <li><strong>Test a phrase:</strong> type what you would say and see what it matches, without changing anything. Routing (does the wording reach Entity Manager — "entity" is the word that does) and matching (which entity) are reported separately. A miss lists the closest names and the share of your words each matched, against the 60% needed. When you speak a command and only part of your words matched a name, Entity Manager says the closest entity and changes nothing — say the entity ID to confirm</li>
+                <li><strong>Aliases:</strong> add a second name Assist answers to, in bulk, with an English suggestion built from the Icelandic name. Stored in the HA registry, so shared across browsers and with Assist's own commands</li>
+                <li><strong>Status:</strong> the sentence file (where it is, whether you edited it, a button to reinstall it) and every pipeline, with warnings when one can't work — e.g. speech-to-phrase can't fill the free-text slot, and an English sentence file won't match another language</li>
+                <li><strong>Exposure:</strong> shows Assist and Google status; the bulk buttons change Assist exposure only, up to 500 at a time</li>
+                <li>Alias and exposure changes can be undone</li>
               </ul>
             </div>
 
@@ -4363,7 +4467,8 @@ class EntityManagerPanel extends HTMLElement {
               <h3>${this._icon(EM_ICONS.undo, '16px')} Undo / Redo</h3>
               <ul>
                 <li>Sidebar → Actions → Undo / Redo buttons</li>
-                <li>Up to 50 undo steps — works for enable, disable, and rename</li>
+                <li>Up to 50 undo steps — works for enable, disable, rename, display names and voice aliases/exposure</li>
+                <li>Removing an entity cannot be undone</li>
               </ul>
             </div>
 
@@ -4567,12 +4672,11 @@ class EntityManagerPanel extends HTMLElement {
     overlay.querySelector('#em-act-export-btn').addEventListener('click', () => {
       const rows = [['timestamp', 'action', 'details']];
       this.activityLog.forEach(e => rows.push([e.timestamp, e.action, JSON.stringify(e.details || {})]));
-      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-      const a = Object.assign(document.createElement('a'), {
-        href: 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv),
-        download: `em-action-log-${new Date().toISOString().split('T')[0]}.csv`,
-      });
-      a.click();
+      const csv = rows.map(r => r.map(c => this._csvCell(c)).join(',')).join('\r\n');
+      this._downloadFile(
+        new Blob(['\ufeff' + csv + '\r\n'], { type: 'text/csv' }),
+        `em-action-log-${new Date().toISOString().split('T')[0]}.csv`,
+      );
     });
   }
   
@@ -4611,20 +4715,30 @@ class EntityManagerPanel extends HTMLElement {
         break;
       }
       case 'bulk_enable':
-        for (const id of action.entityIds) await (isUndo ? this.disableEntity : this.enableEntity).call(this, id, true);
-        this._showToast(`${verb} bulk enable (${action.entityIds.length})`, 'info');
+      case 'bulk_disable': {
+        const enable = (action.type === 'bulk_enable') !== isUndo;
+        const res = await this._bulkSetEnabled(action.entityIds, enable);
+        this._suppressEntityNotif(res.success, !enable);
+        const label = action.type === 'bulk_enable' ? 'bulk enable' : 'bulk disable';
+        if (res.failed.length) {
+          this._showToast(`${verb} ${label} (${res.success.length}), failed ${res.failed.length}`, 'warning');
+        } else {
+          this._showToast(`${verb} ${label} (${res.success.length})`, 'info');
+        }
         break;
-      case 'bulk_disable':
-        for (const id of action.entityIds) await (isUndo ? this.enableEntity : this.disableEntity).call(this, id, true);
-        this._showToast(`${verb} bulk disable (${action.entityIds.length})`, 'info');
-        break;
+      }
       case 'states_import': {
         // Import applied both directions at once — reverse each list on undo
         const toEnable  = isUndo ? action.disabledIds : action.enabledIds;
         const toDisable = isUndo ? action.enabledIds  : action.disabledIds;
-        for (const id of toEnable)  await this.enableEntity(id, true);
-        for (const id of toDisable) await this.disableEntity(id, true);
-        this._showToast(`${verb} import (${toEnable.length + toDisable.length} entities)`, 'info');
+        let failedCount = 0;
+        if (toEnable.length)  failedCount += (await this._bulkSetEnabled(toEnable, true)).failed.length;
+        if (toDisable.length) failedCount += (await this._bulkSetEnabled(toDisable, false)).failed.length;
+        this._showToast(
+          `${verb} import (${toEnable.length + toDisable.length - failedCount} entities)` +
+            (failedCount ? `, failed ${failedCount}` : ''),
+          failedCount ? 'warning' : 'info',
+        );
         break;
       }
       case 'assign_entity_area':
@@ -4976,17 +5090,6 @@ class EntityManagerPanel extends HTMLElement {
     this._showToast('View deleted', 'info');
   }
   
-  _updateFilterPresetsUI() {
-    const container = this.querySelector('#filter-presets-list');
-    if (!container) return;
-    
-    container.innerHTML = this.filterPresets.map(preset => `
-      <div class="filter-preset-item" data-preset-id="${this._escapeAttr(String(preset.id))}">
-        <span class="preset-name">${this._escapeHtml(preset.name)}</span>
-        <button class="preset-delete" data-delete="${this._escapeAttr(String(preset.id))}">&times;</button>
-      </div>
-    `).join('');
-  }
   
   // ===== CUSTOM COLUMNS =====
   
@@ -5227,7 +5330,7 @@ class EntityManagerPanel extends HTMLElement {
       this._renderLabelsList(labelsList, this.labeledEntitiesCache, this.labeledDevicesCache, this.labeledAreasCache);
     } catch (e) {
       console.error('Error displaying labels:', e);
-      labelsList.innerHTML = `<div class="sidebar-item" style="color: var(--em-error);"><span class="icon">${this._icon(EM_ICONS.warning)}</span><span class="label">Error loading labels</span></div>`;
+      labelsList.innerHTML = `<div class="sidebar-item" style="color: var(--em-danger);"><span class="icon">${this._icon(EM_ICONS.warning)}</span><span class="label">Error loading labels</span></div>`;
     }
   }
 
@@ -5570,7 +5673,7 @@ class EntityManagerPanel extends HTMLElement {
         this.labeledAreasCache = null;
         closeDialog();
         this._loadAndDisplayLabels();
-      } catch (e) {
+      } catch {
         this._showToast('Error updating label', 'error');
       }
     });
@@ -5587,7 +5690,7 @@ class EntityManagerPanel extends HTMLElement {
         this.labeledAreasCache = null;
         closeDialog();
         this._loadAndDisplayLabels();
-      } catch (e) {
+      } catch {
         this._showToast('Error deleting label', 'error');
       }
     });
@@ -5798,9 +5901,9 @@ class EntityManagerPanel extends HTMLElement {
             ${allLabels.length === 0 ? '<p style="color: var(--em-text-secondary);">No labels defined yet.</p>' :
               allLabels.map(label => `
                 <label class="label-checkbox">
-                  <input type="checkbox" data-label-id="${label.label_id}">
+                  <input type="checkbox" data-label-id="${this._escapeAttr(label.label_id)}">
                   <span style="width:20px;height:20px;border-radius:50%;background:${this._labelColorCss(label.color)};display:inline-block;flex-shrink:0;border:1px solid rgba(0,0,0,0.15)"></span>
-                  <span>${label.name}</span>
+                  <span>${this._escapeHtml(label.name)}</span>
                 </label>
               `).join('')}
           </div>
@@ -5864,7 +5967,7 @@ class EntityManagerPanel extends HTMLElement {
             <span>${this._escapeHtml(label.name)}</span>
           </label>
         `).join('');
-      } catch (e) {
+      } catch {
         this._showToast('Error creating label', 'error');
       }
     });
@@ -6187,7 +6290,6 @@ class EntityManagerPanel extends HTMLElement {
       // Update order
       const order = this.entityOrder[integrationId];
       const draggedIdx = order.indexOf(this.draggedEntity);
-      const targetIdx = order.indexOf(targetId);
       
       // Remove dragged from current position if exists
       if (draggedIdx > -1) {
@@ -6380,13 +6482,32 @@ class EntityManagerPanel extends HTMLElement {
           return current && Boolean(current.is_disabled) !== Boolean(is_disabled);
         });
 
+        if (!toApply.length) {
+          // The backend rejects an empty list, and there is nothing to confirm
+          this._showToast(
+            `Nothing to change — all ${entities.length} already match current state` +
+              (localMsg ? `;${localMsg.replace(/,$/, '')}` : ''),
+            'info',
+          );
+          if (localMsg) this.updateView();
+          return;
+        }
+
         if (!(await this._confirmAsync('Import entity states', `Apply ${toApply.length} enable/disable changes from this export?\n\n` +
                      `(${entities.length - toApply.length} already match current state)`))) return;
 
-        const result = await this._hass.callWS({
-          type: 'entity_manager/import_entity_states',
-          entities: toApply.map(({ entity_id, is_disabled }) => ({ entity_id, is_disabled: Boolean(is_disabled) })),
-        });
+        // One call is capped at 500 entities, so large exports go in batches
+        const result = { success: 0, failed: 0 };
+        for (let i = 0; i < toApply.length; i += EM_BULK_CHUNK) {
+          const part = await this._hass.callWS({
+            type: 'entity_manager/import_entity_states',
+            entities: toApply
+              .slice(i, i + EM_BULK_CHUNK)
+              .map(({ entity_id, is_disabled }) => ({ entity_id, is_disabled: Boolean(is_disabled) })),
+          });
+          result.success += part.success || 0;
+          result.failed += part.failed || 0;
+        }
 
         // Undo support — every toApply entry flipped state, so undo flips them back.
         // (Items the backend failed to apply kept their old state; "undoing" them just
@@ -6427,53 +6548,6 @@ class EntityManagerPanel extends HTMLElement {
     if (months < 24) return `${months} month${months !== 1 ? 's' : ''}`;
     const years = Math.floor(days / 365);
     return `${years} year${years !== 1 ? 's' : ''}`;
-  }
-
-  // ===== BATCH PREVIEW =====
-  
-  _showBatchPreview(action, entityIds) {
-    const entities = entityIds.map(id => ({
-      id,
-      name: this._findEntityById(id)?.original_name || id,
-      state: this._hass.states[id]?.state || 'unknown',
-      isDisabled: this._findEntityById(id)?.is_disabled
-    }));
-    
-    const { overlay, closeDialog } = this.createDialog({
-      title: `Preview: ${action === 'enable' ? 'Enable' : 'Disable'} ${entities.length} Entities`,
-      color: action === 'enable' ? 'var(--em-success)' : 'var(--em-danger)',
-      contentHtml: `
-        <div class="batch-preview">
-          <p style="margin-bottom: 12px;">The following entities will be ${action}d:</p>
-          <div class="batch-list" style="max-height: 300px; overflow-y: auto;">
-            ${entities.map(e => `
-              <div class="batch-item">
-                <span class="batch-name">${e.name || e.id}</span>
-                <span class="batch-id">${e.id}</span>
-                <span class="batch-state">${e.state}</span>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `,
-      actionsHtml: `
-        <button class="btn btn-secondary cancel-btn">Cancel</button>
-        <button class="btn ${action === 'enable' ? 'btn-success' : 'btn-danger'} confirm-btn">
-          ${action === 'enable' ? 'Enable' : 'Disable'} All
-        </button>
-      `
-    });
-    
-    return new Promise(resolve => {
-      overlay.querySelector('.cancel-btn').addEventListener('click', () => {
-        closeDialog();
-        resolve(false);
-      });
-      overlay.querySelector('.confirm-btn').addEventListener('click', () => {
-        closeDialog();
-        resolve(true);
-      });
-    });
   }
 
   // ===== SIDEBAR =====
@@ -6717,8 +6791,8 @@ class EntityManagerPanel extends HTMLElement {
                 <div style="display:flex;gap:3px;flex-basis:100%">
                   <button class="btn em-preset-enable" data-ep-id="${this._escapeAttr(p.id)}" style="flex:1;font-size:10px;padding:2px 0;background:var(--em-success);color:#fff;border:none;border-radius:3px">Enable</button>
                   <button class="btn em-preset-disable" data-ep-id="${this._escapeAttr(p.id)}" style="flex:1;font-size:10px;padding:2px 0;background:var(--em-danger);color:#fff;border:none;border-radius:3px">Disable</button>
-                  <button class="btn em-preset-rename-btn" data-ep-id="${this._escapeAttr(p.id)}" style="padding:2px 6px;background:transparent;border:1px solid var(--divider-color);border-radius:3px" title="Rename">${this._icon(EM_ICONS.rename, '10px')}</button>
-                  <button class="btn em-preset-delete" data-ep-id="${this._escapeAttr(p.id)}" style="padding:2px 6px;background:transparent;border:1px solid var(--divider-color);border-radius:3px;color:var(--em-danger)" title="Delete">${this._icon(EM_ICONS.close, '10px')}</button>
+                  <button class="btn em-preset-rename-btn" data-ep-id="${this._escapeAttr(p.id)}" style="padding:2px 6px;background:transparent;border:1px solid var(--em-border);border-radius:3px" title="Rename">${this._icon(EM_ICONS.rename, '10px')}</button>
+                  <button class="btn em-preset-delete" data-ep-id="${this._escapeAttr(p.id)}" style="padding:2px 6px;background:transparent;border:1px solid var(--em-border);border-radius:3px;color:var(--em-danger)" title="Delete">${this._icon(EM_ICONS.close, '10px')}</button>
                 </div>
               </div>`).join('');
             return saveBtn + rows;
@@ -6740,10 +6814,10 @@ class EntityManagerPanel extends HTMLElement {
             </div>
           ` : ''}
           ${(this.showAllSidebarIntegrations ? integrationList : integrationList.slice(0, 10)).map(int => `
-            <div class="sidebar-item ${this.selectedIntegrationFilter === int.name ? 'active' : ''}" data-integration="${int.name}">
-              <img class="sidebar-icon" src="${this._brandIconUrl(int.name)}"
+            <div class="sidebar-item ${this.selectedIntegrationFilter === int.name ? 'active' : ''}" data-integration="${this._escapeAttr(int.name)}">
+              <img class="sidebar-icon" src="${this._escapeAttr(this._brandIconUrl(int.name))}"
                    onerror="this.style.display='none'" alt="">
-              <span class="label">${int.name}</span>
+              <span class="label">${this._escapeHtml(int.name)}</span>
               <span class="count">${int.count}</span>
             </div>
           `).join('')}
@@ -6873,7 +6947,7 @@ class EntityManagerPanel extends HTMLElement {
     try {
       const res = await this._hass.callWS({ type: 'brands/access_token' });
       this._brandsToken = res.access_token || res.token || '';
-    } catch (_) {
+    } catch {
       // Older HA versions don't have this command — fall back to CDN URLs
       this._brandsToken = null; // null = use CDN fallback
     }
@@ -7007,7 +7081,7 @@ class EntityManagerPanel extends HTMLElement {
         this._lastActivityCache = new Map(Object.entries(cached.data || {}));
         return; // cache is fresh — no WS call needed
       }
-    } catch (_) { /* corrupt cache — refetch */ }
+    } catch { /* corrupt cache — refetch */ }
 
     // Collect all entity IDs currently loaded
     const entityIds = [];
@@ -7028,7 +7102,7 @@ class EntityManagerPanel extends HTMLElement {
       this._lastActivityCache = new Map(Object.entries(result || {}));
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: result || {} }));
-      } catch (_) { /* storage full — cache in memory only */ }
+      } catch { /* storage full — cache in memory only */ }
       // Re-render with accurate timestamps now that the cache is loaded
       this.updateView();
     } catch (err) {
@@ -7333,7 +7407,7 @@ class EntityManagerPanel extends HTMLElement {
         const templateSensors = await this._hass.callWS({ type: 'entity_manager/get_template_sensors' });
         this.templateSensors = templateSensors;
         this.templateCount = templateSensors.length;
-      } catch (e) {
+      } catch {
         this.templateSensors = null;
         this.templateCount = states.filter(s => s.entity_id.startsWith('template.')).length;
       }
@@ -7342,7 +7416,7 @@ class EntityManagerPanel extends HTMLElement {
         const hacsItems = await this._hass.callWS({ type: 'entity_manager/list_hacs_items' });
         this.hacsItems = hacsItems;
         this.hacsCount = (hacsItems?.store || []).length;
-      } catch (e) {
+      } catch {
         this.hacsItems = null;
         this.hacsCount = 0;
       }
@@ -7371,14 +7445,14 @@ class EntityManagerPanel extends HTMLElement {
           } catch (e) { console.warn('[EM] lovelace config fetch failed for dashboard', dashboard.url_path, e); }
         }
         this.lovelaceCardCount = types.size;
-      } catch (e) {
+      } catch {
         this.lovelaceDashboardList = [];
         try {
           const config = await this._hass.callWS({ type: 'lovelace/config' });
           const fallbackTypes = new Set();
           _llCollectTypes(config?.views?.flatMap(v => v.cards || []) || [], fallbackTypes);
           this.lovelaceCardCount = fallbackTypes.size;
-        } catch (e2) {
+        } catch {
           this.lovelaceCardCount = 0;
         }
       }
@@ -7926,6 +8000,16 @@ class EntityManagerPanel extends HTMLElement {
       menuBtn.addEventListener('click', () => {
         this._fireEvent('hass-toggle-menu');
       });
+      // HA's own sidebar header already has this toggle whenever the sidebar is docked
+      // (wide screens). Keep ours only where it is the sole way in: narrow screens, or
+      // the "always hidden" sidebar setting.
+      const wide = window.matchMedia('(min-width: 871px)');
+      const syncMenuBtn = () => {
+        const alwaysHidden = this._hass?.dockedSidebar === 'always_hidden';
+        menuBtn.style.display = wide.matches && !alwaysHidden ? 'none' : '';
+      };
+      syncMenuBtn();
+      wide.addEventListener('change', syncMenuBtn);
     }
     
     // Handle mobile sidebar toggle button
@@ -8009,15 +8093,15 @@ class EntityManagerPanel extends HTMLElement {
       this._setupThemeEditor();
       
       // Close dropdown when clicking outside
-      if (!this._themeOutsideHandler) {
-        this._themeOutsideHandler = (event) => {
-          if (!themeDropdownMenu.classList.contains('active')) return;
-          if (!themeDropdownMenu.contains(event.target) && !themeDropdownBtn.contains(event.target)) {
-            themeDropdownMenu.classList.remove('active');
-          }
-        };
-        document.addEventListener('click', this._themeOutsideHandler);
-      }
+      // Re-bound on every render: the handler closes over this render's elements
+      if (this._themeOutsideHandler) document.removeEventListener('click', this._themeOutsideHandler);
+      this._themeOutsideHandler = (event) => {
+        if (!themeDropdownMenu.classList.contains('active')) return;
+        if (!themeDropdownMenu.contains(event.target) && !themeDropdownBtn.contains(event.target)) {
+          themeDropdownMenu.classList.remove('active');
+        }
+      };
+      document.addEventListener('click', this._themeOutsideHandler);
     }
 
     // Handle notification bell — mirrors the theme dropdown pattern exactly
@@ -8037,15 +8121,14 @@ class EntityManagerPanel extends HTMLElement {
       });
 
       // Close when clicking outside — bubble phase, same as theme dropdown
-      if (!this._notifOutsideHandler) {
-        this._notifOutsideHandler = (event) => {
-          if (!notifDropdown.classList.contains('active')) return;
-          if (!notifDropdown.contains(event.target) && !notifBtn.contains(event.target)) {
-            notifDropdown.classList.remove('active');
-          }
-        };
-        document.addEventListener('click', this._notifOutsideHandler);
-      }
+      if (this._notifOutsideHandler) document.removeEventListener('click', this._notifOutsideHandler);
+      this._notifOutsideHandler = (event) => {
+        if (!notifDropdown.classList.contains('active')) return;
+        if (!notifDropdown.contains(event.target) && !notifBtn.contains(event.target)) {
+          notifDropdown.classList.remove('active');
+        }
+      };
+      document.addEventListener('click', this._notifOutsideHandler);
 
       // Delegated: dismiss, mark-all-read, clear-all, settings toggle
       // stopPropagation prevents clicks inside the dropdown from reaching the outside-close handler
@@ -8294,7 +8377,7 @@ class EntityManagerPanel extends HTMLElement {
     // Handle click outside sidebar on mobile to close it
     const mainContent = this.querySelector('#main-content');
     if (mainContent) {
-      mainContent.addEventListener('click', (e) => {
+      mainContent.addEventListener('click', () => {
         // Only on mobile (check if sidebar is in fixed/overlay mode)
         const sidebar = this.querySelector('.em-sidebar');
         if (sidebar && !this.sidebarCollapsed && window.innerWidth <= 768) {
@@ -8329,12 +8412,14 @@ class EntityManagerPanel extends HTMLElement {
           presetBtn.disabled = true;
           presetBtn.textContent = '…';
           try {
-            const wsType = isEnable ? 'entity_manager/bulk_enable' : 'entity_manager/bulk_disable';
-            const res = await this._hass.callWS({ type: wsType, entity_ids: preset.entityIds });
-            const n = res.success?.length ?? preset.entityIds.length;
-            this._suppressEntityNotif(preset.entityIds, !isEnable);
-            this._pushUndoAction({ type: isEnable ? 'bulk_enable' : 'bulk_disable', entityIds: [...preset.entityIds] });
-            this._showToast(`${isEnable ? 'Enabled' : 'Disabled'} ${n} entit${n !== 1 ? 'ies' : 'y'} in "${preset.name}"`, 'success');
+            const res = await this._bulkSetEnabled(preset.entityIds, isEnable);
+            const n = res.success.length;
+            if (n) {
+              this._suppressEntityNotif(res.success, !isEnable);
+              this._pushUndoAction({ type: isEnable ? 'bulk_enable' : 'bulk_disable', entityIds: [...res.success] });
+            }
+            const done = `${isEnable ? 'Enabled' : 'Disabled'} ${n} entit${n !== 1 ? 'ies' : 'y'} in "${preset.name}"`;
+            this._showToast(res.failed.length ? `${done}, failed ${res.failed.length}` : done, res.failed.length ? 'warning' : 'success');
             await this.loadData();
           } catch (err) {
             this._showToast('Preset action failed: ' + (err.message || err), 'error');
@@ -9194,152 +9279,6 @@ class EntityManagerPanel extends HTMLElement {
       + filteredDevices.map(({ deviceId, device, integration }) =>
         this._renderDeviceCard(deviceId, device, integration)
       ).join('');
-  }
-
-  _showIntegrationDetailDialog(integrationName) {
-    const integration = (this.data || []).find(i => i.integration === integrationName);
-    if (!integration) return;
-    const intLabel = integrationName.charAt(0).toUpperCase() + integrationName.slice(1);
-    const deviceEntries = Object.entries(integration.devices).filter(([d]) => d !== 'no_device');
-    const total = integration.total_entities;
-    const disabled = integration.disabled_entities;
-    const deviceCount = deviceEntries.length;
-
-    // Overview
-    const overviewHtml = `
-      <div style="padding:4px 0">
-        ${[
-          ['Integration', intLabel],
-          ['Domain / Platform', integrationName],
-          ['Devices', String(deviceCount)],
-          ['Total Entities', String(total)],
-          ['Disabled Entities', disabled > 0 ? `<span style="color:var(--em-warning)">${disabled}</span>` : '0'],
-        ].map(([k, v]) => `
-          <div style="display:flex;gap:12px;padding:5px 0;border-bottom:1px solid var(--em-border)">
-            <span style="font-size:0.82em;opacity:0.65;min-width:130px;flex-shrink:0">${k}</span>
-            <span style="font-size:0.9em">${v}</span>
-          </div>`).join('')}
-      </div>`;
-
-    // Devices list
-    const devicesHtml = deviceEntries.length
-      ? deviceEntries.map(([deviceId, device]) => {
-          const devName = this.getDeviceName ? this.getDeviceName(deviceId) : (this.deviceInfo?.[deviceId]?.name_by_user || this.deviceInfo?.[deviceId]?.name || deviceId);
-          const dc = device.entities.filter(e => e.is_disabled).length;
-          return `<div style="padding:6px 0;border-bottom:1px solid var(--em-border);display:flex;gap:8px;align-items:center">
-            <span style="flex:1;font-size:0.9em">${this._escapeHtml(devName)}</span>
-            <span style="font-size:0.82em;opacity:0.6">${device.entities.length} entit${device.entities.length !== 1 ? 'ies' : 'y'}${dc > 0 ? ` · <span style="color:var(--em-warning)">${dc} disabled</span>` : ''}</span>
-          </div>`;
-        }).join('')
-      : '<p style="opacity:0.5;font-size:0.9em;padding:8px 0">No devices</p>';
-
-    // Statistics - domain breakdown
-    const domainCounts = {};
-    Object.values(integration.devices).forEach(dev => {
-      dev.entities.forEach(e => {
-        const dom = e.entity_id.split('.')[0];
-        domainCounts[dom] = (domainCounts[dom] || 0) + 1;
-      });
-    });
-    const statsHtml = Object.entries(domainCounts).sort((a,b) => b[1]-a[1]).map(([dom, count]) =>
-      `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--em-border)">
-        <span style="flex:1;font-size:0.9em">${this._escapeHtml(dom)}</span>
-        <span style="font-size:0.82em;opacity:0.7">${count} entit${count !== 1 ? 'ies' : 'y'}</span>
-      </div>`
-    ).join('');
-
-    const bodyHtml = `
-      ${this._collGroup('<strong>Overview</strong>', overviewHtml, true)}
-      ${this._collGroup(`Devices (${deviceCount})`, `<div style="padding:0 4px">${devicesHtml}</div>`)}
-      ${this._collGroup('Statistics', `<div style="padding:0 4px">${statsHtml}</div>`)}
-    `;
-
-    const { overlay: intOverlay, closeDialog: closeIntDialog } = this.createDialog({
-      title: intLabel,
-      color: 'var(--em-primary)',
-      extraClass: 'entity-list-dialog',
-      contentHtml: `<div class="entity-list-content">${bodyHtml}</div>`,
-      actionsHtml: `<button class="btn btn-secondary" id="em-int-detail-close">Close</button>`,
-    });
-
-    this._reAttachCollapsibles(intOverlay);
-    intOverlay.querySelector('#em-int-detail-close')?.addEventListener('click', closeIntDialog);
-  }
-
-  _showDeviceDetailDialog(deviceId, integrationName) {
-    const integration = (this.data || []).find(i => i.integration === integrationName || i.devices[deviceId]);
-    const device = integration?.devices[deviceId];
-    if (!device) return;
-    const intName = integration.integration;
-    const intLabel = intName.charAt(0).toUpperCase() + intName.slice(1);
-    const devInfo = this.deviceInfo?.[deviceId] || {};
-    const devName = devInfo.name_by_user || devInfo.name || deviceId;
-    const total = device.entities.length;
-    const disabled = device.entities.filter(e => e.is_disabled).length;
-
-    // Overview
-    const overviewRows = [
-      ['Device Name', devName],
-      ['Integration', intLabel],
-      devInfo.manufacturer ? ['Manufacturer', devInfo.manufacturer] : null,
-      devInfo.model ? ['Model', devInfo.model] : null,
-      devInfo.sw_version ? ['SW Version', devInfo.sw_version] : null,
-      devInfo.hw_version ? ['HW Version', devInfo.hw_version] : null,
-      devInfo.serial_number ? ['Serial Number', `<code style="font-size:0.85em">${this._escapeHtml(devInfo.serial_number)}</code>`] : null,
-      ['Total Entities', String(total)],
-      ['Disabled Entities', disabled > 0 ? `<span style="color:var(--em-warning)">${disabled}</span>` : '0'],
-    ].filter(Boolean);
-
-    const overviewHtml = `<div style="padding:4px 0">
-      ${overviewRows.map(([k, v]) => `
-        <div style="display:flex;gap:12px;padding:5px 0;border-bottom:1px solid var(--em-border)">
-          <span style="font-size:0.82em;opacity:0.65;min-width:130px;flex-shrink:0">${k}</span>
-          <span style="font-size:0.9em">${v}</span>
-        </div>`).join('')}
-    </div>`;
-
-    // Entities list
-    const entitiesHtml = device.entities.map(entity => {
-      const st = this._hass?.states[entity.entity_id];
-      const stateVal = entity.is_disabled ? 'disabled' : (st?.state ?? '—');
-      const stateColor = entity.is_disabled ? '#9e9e9e' : (stateVal === 'unavailable' ? 'var(--em-danger)' : (stateVal === 'on' ? 'var(--em-success)' : 'var(--em-bg-secondary)'));
-      const textColor = (entity.is_disabled || stateVal === 'unavailable' || stateVal === 'on') ? '#fff' : 'var(--em-text-primary)';
-      return `<div style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--em-border);align-items:center;flex-wrap:wrap">
-        <span style="flex:1;font-size:0.85em">${this._escapeHtml(entity.original_name || entity.entity_id)}</span>
-        <span style="font-size:0.78em;opacity:0.6;flex:1;min-width:100px">${this._escapeHtml(entity.entity_id)}</span>
-        <span style="padding:1px 8px;border-radius:10px;font-size:0.78em;font-weight:600;background:${stateColor};color:${textColor};white-space:nowrap">${this._escapeHtml(stateVal)}</span>
-      </div>`;
-    }).join('');
-
-    // Statistics
-    const domainCounts = {};
-    device.entities.forEach(e => {
-      const dom = e.entity_id.split('.')[0];
-      domainCounts[dom] = (domainCounts[dom] || 0) + 1;
-    });
-    const statsHtml = Object.entries(domainCounts).sort((a,b) => b[1]-a[1]).map(([dom, count]) =>
-      `<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--em-border)">
-        <span style="flex:1;font-size:0.9em">${this._escapeHtml(dom)}</span>
-        <span style="font-size:0.82em;opacity:0.7">${count}</span>
-      </div>`
-    ).join('');
-
-    const bodyHtml = `
-      ${this._collGroup('<strong>Overview</strong>', overviewHtml, true)}
-      ${this._collGroup(`Entities (${total})`, `<div style="padding:0 4px">${entitiesHtml}</div>`)}
-      ${this._collGroup('Statistics', `<div style="padding:0 4px">${statsHtml}</div>`)}
-    `;
-
-    const { overlay: devOverlay, closeDialog: closeDevDialog } = this.createDialog({
-      title: devName,
-      color: 'var(--em-primary)',
-      extraClass: 'entity-list-dialog',
-      contentHtml: `<div class="entity-list-content">${bodyHtml}</div>`,
-      actionsHtml: `<button class="btn btn-secondary" id="em-dev-detail-close">Close</button>`,
-    });
-
-    this._reAttachCollapsibles(devOverlay);
-    devOverlay.querySelector('#em-dev-detail-close')?.addEventListener('click', closeDevDialog);
   }
 
   _renderDeviceCard(deviceId, device, integration) {
@@ -10777,16 +10716,18 @@ class EntityManagerPanel extends HTMLElement {
     // One-time global closers: outside click + Escape
     if (!this._intMenuCloserAttached) {
       this._intMenuCloserAttached = true;
-      document.addEventListener('click', (e) => {
+      this._intMenuClickHandler = (e) => {
         if (!e.target.closest?.('.integration-menu-wrap')) {
           this.content?.querySelectorAll('.integration-menu.open').forEach(m => m.classList.remove('open'));
         }
-      });
-      document.addEventListener('keydown', (e) => {
+      };
+      this._intMenuKeyHandler = (e) => {
         if (e.key === 'Escape') {
           this.content?.querySelectorAll('.integration-menu.open').forEach(m => m.classList.remove('open'));
         }
-      });
+      };
+      document.addEventListener('click', this._intMenuClickHandler);
+      document.addEventListener('keydown', this._intMenuKeyHandler);
     }
 
     this.content.querySelectorAll('.enable-integration').forEach(btn => {
@@ -11010,9 +10951,14 @@ class EntityManagerPanel extends HTMLElement {
       this.selectedEntities.delete(entityId);
       this.updateSelectedCount();
       this._suppressEntityNotif(entityId, false);
-      this.loadData();
-      if (!skipUndo) this._showToast(`Enabled ${entityId}`);
+      // Undo/redo reload once when they finish, not once per entity
+      if (!skipUndo) {
+        this.loadData();
+        this._showToast(`Enabled ${entityId}`);
+      }
     } catch (error) {
+      // Undo/redo must see the failure to restore their stacks
+      if (skipUndo) throw error;
       this.showErrorDialog(`Error enabling entity: ${error.message}`);
     }
   }
@@ -11036,9 +10982,12 @@ class EntityManagerPanel extends HTMLElement {
       this.selectedEntities.delete(entityId);
       this.updateSelectedCount();
       this._suppressEntityNotif(entityId, true);
-      this.loadData();
-      if (!skipUndo) this._showToast(`Disabled ${entityId}`);
+      if (!skipUndo) {
+        this.loadData();
+        this._showToast(`Disabled ${entityId}`);
+      }
     } catch (error) {
+      if (skipUndo) throw error;
       this.showErrorDialog(`Error disabling entity: ${error.message}`);
     }
   }
@@ -11071,6 +11020,46 @@ class EntityManagerPanel extends HTMLElement {
     }
   }
 
+  /**
+   * Enable or disable many entities in batches the backend accepts (one call is capped at 500).
+   * Returns the merged `{ success: [ids], failed: [{ entity_id, error }] }`. Throws only when a
+   * call errored and nothing at all succeeded, so callers keep their existing error handling.
+   */
+  async _bulkSetEnabled(entityIds, enable) {
+    const type = enable ? 'entity_manager/bulk_enable' : 'entity_manager/bulk_disable';
+    const success = [];
+    const failed = [];
+    let lastError = null;
+    for (let i = 0; i < entityIds.length; i += EM_BULK_CHUNK) {
+      const chunk = entityIds.slice(i, i + EM_BULK_CHUNK);
+      try {
+        const res = await this._hass.callWS({ type, entity_ids: chunk });
+        success.push(...(res?.success ?? chunk));
+        if (res?.failed?.length) failed.push(...res.failed);
+      } catch (err) {
+        lastError = err;
+        failed.push(...chunk.map(entity_id => ({ entity_id, error: err?.message || String(err) })));
+      }
+    }
+    if (!success.length && lastError) throw lastError;
+    return { success, failed };
+  }
+
+  /**
+   * Remove entities from the registry in parallel batches of 10, so a few hundred removals do
+   * not flood HA. Resolves like `Promise.allSettled` over the whole list, in the same order.
+   */
+  async _removeEntitiesSettled(entityIds) {
+    const CHUNK = 10;
+    const results = [];
+    for (let i = 0; i < entityIds.length; i += CHUNK) {
+      results.push(...await Promise.allSettled(
+        entityIds.slice(i, i + CHUNK).map(eid => this._hass.callWS({ type: 'entity_manager/remove_entity', entity_id: eid }))
+      ));
+    }
+    return results;
+  }
+
   async bulkEnable() {
     if (this.selectedEntities.size === 0) {
       this.showErrorDialog('No entities selected');
@@ -11096,11 +11085,8 @@ class EntityManagerPanel extends HTMLElement {
     try {
       // Note: `success`/`failed` here, matching every other well-behaved bulk handler in this
       // file — undo and notification suppression only apply to entities that actually changed.
-      const res = await this._hass.callWS({
-        type: 'entity_manager/bulk_disable',
-        entity_ids: toDisable,
-      });
-      const succeededIds = res?.success ?? toDisable;
+      const res = await this._bulkSetEnabled(toDisable, false);
+      const succeededIds = res.success;
 
       if (succeededIds.length) {
         this._pushUndoAction({ type: 'bulk_disable', entityIds: [...succeededIds] });
@@ -11124,11 +11110,8 @@ class EntityManagerPanel extends HTMLElement {
   async bulkEnableEntities(entityIds) {
     this.setLoading(true);
     try {
-      const res = await this._hass.callWS({
-        type: 'entity_manager/bulk_enable',
-        entity_ids: entityIds,
-      });
-      const succeededIds = res?.success ?? entityIds;
+      const res = await this._bulkSetEnabled(entityIds, true);
+      const succeededIds = res.success;
 
       if (succeededIds.length) {
         this._pushUndoAction({ type: 'bulk_enable', entityIds: [...succeededIds] });
@@ -11165,12 +11148,14 @@ class EntityManagerPanel extends HTMLElement {
     btn.disabled = true;
     btn.textContent = '…';
     try {
-      const wsType = isEnable ? 'entity_manager/bulk_enable' : 'entity_manager/bulk_disable';
-      const res = await this._hass.callWS({ type: wsType, entity_ids: entityIds });
-      const n = res?.success?.length ?? entityIds.length;
-      this._suppressEntityNotif(entityIds, !isEnable);
-      this._pushUndoAction({ type: isEnable ? 'bulk_enable' : 'bulk_disable', entityIds, timestamp: Date.now() });
-      this._showToast(`${isEnable ? 'Enabled' : 'Disabled'} ${n} entit${n !== 1 ? 'ies' : 'y'}`, 'success');
+      const res = await this._bulkSetEnabled(entityIds, isEnable);
+      const n = res.success.length;
+      if (n) {
+        this._suppressEntityNotif(res.success, !isEnable);
+        this._pushUndoAction({ type: isEnable ? 'bulk_enable' : 'bulk_disable', entityIds: [...res.success], timestamp: Date.now() });
+      }
+      const done = `${isEnable ? 'Enabled' : 'Disabled'} ${n} entit${n !== 1 ? 'ies' : 'y'}`;
+      this._showToast(res.failed.length ? `${done}, failed ${res.failed.length}` : done, res.failed.length ? 'warning' : 'success');
       await this.loadData();
     } catch (err) {
       this._showToast(`Bulk ${isEnable ? 'enable' : 'disable'} failed: ${err.message || err}`, 'error');
@@ -11353,7 +11338,7 @@ class EntityManagerPanel extends HTMLElement {
           <button id="em-restart-toggle"
             title="Toggle restart after updates"
             style="padding:7px 20px;border-radius:20px;
-                   border:2px solid ${on ? 'var(--em-warning)' : 'var(--em-text-muted, #888)'};
+                   border:2px solid ${on ? 'var(--em-warning)' : 'var(--em-text-secondary)'};
                    background:${on ? 'var(--em-warning)' : 'transparent'};
                    color:${on ? 'white' : 'var(--em-text-secondary)'};
                    cursor:pointer;font-size:13px;font-weight:700;min-width:64px;flex-shrink:0">
@@ -11462,7 +11447,7 @@ class EntityManagerPanel extends HTMLElement {
         if (btn) {
           btn.textContent = on ? 'ON' : 'OFF';
           btn.style.background = on ? 'var(--em-warning)' : 'transparent';
-          btn.style.borderColor = on ? 'var(--em-warning)' : 'var(--em-text-muted, #888)';
+          btn.style.borderColor = on ? 'var(--em-warning)' : 'var(--em-text-secondary)';
           btn.style.color = on ? 'white' : 'var(--em-text-secondary)';
         }
         const desc = row.querySelector('#em-restart-desc');
@@ -11763,7 +11748,7 @@ class EntityManagerPanel extends HTMLElement {
     const renderEntityRow = entity => {
       const name = this._escapeHtml(entity.original_name || entity.entity_id);
       const disabled = entity.is_disabled;
-      const dot = `<span style="font-size:9px;color:${disabled ? 'var(--em-text-muted, #9e9e9e)' : 'var(--em-success)'}">●</span>`;
+      const dot = `<span style="font-size:9px;color:${disabled ? 'var(--em-text-secondary)' : 'var(--em-success)'}">●</span>`;
       const catBadge = entity.entity_category
         ? `<span style="font-size:10px;padding:1px 6px;border-radius:8px;background:var(--em-bg-secondary);color:var(--em-text-secondary);flex-shrink:0">${this._escapeHtml(entity.entity_category)}</span>`
         : '';
@@ -11945,7 +11930,7 @@ class EntityManagerPanel extends HTMLElement {
     }
 
     const watchKey = 'em-activity-watch';
-    let watchConfig  = this._loadFromStorage(watchKey, { rooms: null });
+    const watchConfig  = this._loadFromStorage(watchKey, { rooms: null });
     let allEvents    = [];
     let searchTerm   = '';
     let currentHours = 1;
@@ -12144,7 +12129,7 @@ class EntityManagerPanel extends HTMLElement {
           if (val === '__all__')        { checkedRooms = null; }
           else if (val === '__none__')  { checkedRooms = new Set(); }
           else {
-            let set = checkedRooms === null ? new Set(rooms) : new Set(checkedRooms);
+            const set = checkedRooms === null ? new Set(rooms) : new Set(checkedRooms);
             if (set.has(val)) set.delete(val); else set.add(val);
             checkedRooms = set;
           }
@@ -12516,7 +12501,7 @@ class EntityManagerPanel extends HTMLElement {
 
     // Refresh — invalidate cache and reload
     contentEl.querySelector('#em-at-refresh')?.addEventListener('click', () => {
-      try { localStorage.removeItem('em_lastActivityCache'); } catch (_) {}
+      try { localStorage.removeItem('em_lastActivityCache'); } catch {}
       this._loadLastActivityCache(); // re-fetches from recorder; calls updateView() when done
     });
 
@@ -12557,7 +12542,6 @@ class EntityManagerPanel extends HTMLElement {
       const friendly = st?.attributes?.friendly_name || e.original_name || e.entity_id;
       const currentArea = this.entityAreaMap?.get(e.entity_id);
       const currentAreaName = currentArea ? (this.areaLookup?.get(currentArea)?.areaName || currentArea) : null;
-      const domain = e.entity_id.split('.')[0];
       return `<label class="em-confirm-entity-row">
         <input type="checkbox" class="em-confirm-cb" data-entity-id="${this._escapeAttr(e.entity_id)}" checked>
         <span style="flex:1;min-width:0">
@@ -12834,12 +12818,12 @@ class EntityManagerPanel extends HTMLElement {
 
     // ── Area data ──
     let floors = [], areas = [];
-    try { floors = ((await this._hass.callWS({ type: 'config/floor_registry/list' })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) { /* keep */ }
-    try { areas  = ((await this._hass.callWS({ type: 'config/area_registry/list'  })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) { /* keep */ }
+    try { floors = ((await this._hass.callWS({ type: 'config/floor_registry/list' })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch { /* keep */ }
+    try { areas  = ((await this._hass.callWS({ type: 'config/area_registry/list'  })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch { /* keep */ }
     const floorName = new Map(floors.map(f => [f.floor_id, f.name]));
     const refreshRegistries = async () => {
-      try { floors = ((await this._hass.callWS({ type: 'config/floor_registry/list' })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) { /* keep */ }
-      try { areas  = ((await this._hass.callWS({ type: 'config/area_registry/list'  })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch (e) { /* keep */ }
+      try { floors = ((await this._hass.callWS({ type: 'config/floor_registry/list' })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch { /* keep */ }
+      try { areas  = ((await this._hass.callWS({ type: 'config/area_registry/list'  })) || []).sort((a, b) => a.name.localeCompare(b.name)); } catch { /* keep */ }
       floors.forEach(f => floorName.set(f.floor_id, f.name));
     };
     let selectedAreaId = undefined; // undefined = none chosen, null = "No Area"
@@ -13266,6 +13250,109 @@ class EntityManagerPanel extends HTMLElement {
     overlay.querySelector('#em-device-picker-cancel').addEventListener('click', closeDialog);
   }
 
+  /** Search/pick a single live entity. Used by Broken References' Update action to
+   *  repoint a dangling ID at something real — unlike _showDevicePickerDialog, picking
+   *  a row is the commit itself: no second confirm step, just onSelect(entityId). */
+  /** Best-guess replacement for a dead entity ID, by word overlap against its
+   *  own object_id and friendly_name — same domain only, same 60% bar Voice's
+   *  near-miss matching uses (_MIN_WORD_MATCH in voice_assistant.py), so a
+   *  thin coincidence doesn't get suggested as if it were confident. Returns
+   *  null when nothing clears the bar, same as "no suggestion" in that flow. */
+  _suggestReplacementEntity(brokenEntityId) {
+    const [domain, objectId] = String(brokenEntityId).split('.');
+    const brokenWords = this._nameWords(objectId);
+    if (!brokenWords.length) return null;
+    const states = this._hass?.states || {};
+    let best = null;
+    let bestScore = 0;
+    for (const id of Object.keys(states)) {
+      if (!id.startsWith(`${domain}.`)) continue;
+      const obj = id.slice(domain.length + 1);
+      const candidateWords = new Set([
+        ...this._nameWords(obj),
+        ...this._nameWords(states[id]?.attributes?.friendly_name || ''),
+      ]);
+      const matched = brokenWords.filter(w => candidateWords.has(w)).length;
+      const score = matched / brokenWords.length;
+      if (score > bestScore) { bestScore = score; best = id; }
+    }
+    return bestScore >= 0.6 ? best : null;
+  }
+
+  _showEntityPickerDialog(currentEntityId, onSelect) {
+    const allIds = Object.keys(this._hass?.states || {}).sort();
+    const suggested = this._suggestReplacementEntity(currentEntityId);
+
+    const renderList = (list) => {
+      if (list.length === 0) return `<div style="padding:16px;text-align:center;opacity:0.6">No entities found.</div>`;
+      return list.map(id => {
+        const name = this._escapeHtml(this._hass.states[id]?.attributes?.friendly_name || id);
+        const isSuggested = id === suggested;
+        return `<div class="entity-list-item em-entity-picker-option" data-entity-id="${this._escapeAttr(id)}"
+            style="padding:9px 14px;cursor:pointer;border-bottom:1px solid var(--em-border);${
+              isSuggested ? 'border-left:3px solid var(--em-primary);background:color-mix(in srgb, var(--em-primary) 6%, transparent)' : ''
+            }">
+          <div style="font-weight:600;font-size:13px">${name}${isSuggested ? ` <span style="font-weight:400;font-size:10px;color:var(--em-primary);text-transform:uppercase;letter-spacing:0.4px">Suggested</span>` : ''}</div>
+          <div style="font-size:11px;opacity:0.5;margin-top:1px">${this._escapeHtml(id)}</div>
+        </div>`;
+      }).join('');
+    };
+
+    let filtered = allIds;
+
+    const { overlay, closeDialog } = this.createDialog({
+      title: 'Repoint to a different entity',
+      color: 'var(--em-primary)',
+      searchPlaceholder: 'Search entities…',
+      contentHtml: `
+        <div>
+          <p style="margin:0 0 8px;padding:0 4px;font-size:12px;opacity:0.65">Replaces every reference to <strong>${this._escapeHtml(currentEntityId)}</strong> with the entity you pick.${
+            suggested ? ' The search below is pre-filled with a likely match by name — check it before using it, or clear the box to browse everything.' : ''
+          }</p>
+          <div id="em-entity-picker-list" style="padding:4px 0 8px;max-height:50vh;overflow:auto">
+            ${renderList(filtered)}
+          </div>
+        </div>`,
+      actionsHtml: `<button class="btn btn-secondary" id="em-entity-picker-cancel">Cancel</button>`,
+    });
+
+    const listEl = overlay.querySelector('#em-entity-picker-list');
+    const searchEl = overlay.querySelector('#em-stat-search');
+
+    const applyFilter = () => {
+      const q = searchEl.value.toLowerCase().trim();
+      filtered = q
+        ? allIds.filter(id => {
+            const name = (this._hass.states[id]?.attributes?.friendly_name || '').toLowerCase();
+            return id.toLowerCase().includes(q) || name.includes(q);
+          })
+        : allIds;
+      listEl.innerHTML = renderList(filtered);
+    };
+    searchEl.addEventListener('input', applyFilter);
+
+    listEl.addEventListener('click', (e) => {
+      const opt = e.target.closest('.em-entity-picker-option');
+      if (!opt) return;
+      closeDialog();
+      onSelect(opt.dataset.entityId);
+    });
+
+    overlay.querySelector('#em-entity-picker-cancel').addEventListener('click', closeDialog);
+
+    // Pre-fill the search with the suggestion's own name so the list is
+    // already narrowed to it and its close neighbours, rather than opening
+    // on the full house. Select the text (not just focus) so typing
+    // replaces it outright if the guess is wrong.
+    if (suggested) {
+      searchEl.value = this._hass.states[suggested]?.attributes?.friendly_name || suggested;
+      applyFilter();
+      searchEl.select();
+    } else {
+      searchEl.focus();
+    }
+  }
+
   async _showSuggestionsDialog(section = null) {
     const svgBack = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
     const svgRefresh = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>`;
@@ -13290,7 +13377,7 @@ class EntityManagerPanel extends HTMLElement {
     const overlay = contentEl;
     const closeDialog = () => this._closeView();
     overlay.querySelector('.em-inline-back-btn').addEventListener('click', closeDialog);
-    overlay.querySelector('.em-inline-refresh-btn').addEventListener('click', () => this._refreshView());
+    overlay.querySelector('.em-inline-refresh-btn').addEventListener('click', () => this._refreshSuggestionsKeepingState());
 
     const [entityRegistry, deviceRegistry, labelRegistry, areaRegistry] = await Promise.all([
       this._hass.callWS({ type: 'config/entity_registry/list' }).catch(() => []),
@@ -13317,7 +13404,7 @@ class EntityManagerPanel extends HTMLElement {
 
     const allEntities = [];
     for (const intg of (this.data || [])) {
-      for (const [devId, dev] of Object.entries(intg.devices || {})) {
+      for (const [, dev] of Object.entries(intg.devices || {})) {
         const devEntityCount = (dev.entities || []).length;
         for (const entity of (dev.entities || [])) {
           allEntities.push({ ...entity, integration: intg.integration, deviceName: dev.name || null, deviceEntityCount: devEntityCount });
@@ -13423,9 +13510,9 @@ class EntityManagerPanel extends HTMLElement {
     };
 
     const LABEL_DEFS = [
-      { label: 'Lights',               emoji: 'mdi:lightbulb',          match: (e, st) => e.entity_id.split('.')[0] === 'light' },
+      { label: 'Lights',               emoji: 'mdi:lightbulb',          match: (e) => e.entity_id.split('.')[0] === 'light' },
       { label: 'Dimmable Lights',      emoji: 'mdi:lightbulb-on',       match: (e, st) => e.entity_id.split('.')[0] === 'light' && (st?.attributes?.supported_color_modes || []).some(m => !['onoff','unknown'].includes(m)) },
-      { label: 'Switches',             emoji: 'mdi:toggle-switch',      match: (e, st) => e.entity_id.split('.')[0] === 'switch' },
+      { label: 'Switches',             emoji: 'mdi:toggle-switch',      match: (e) => e.entity_id.split('.')[0] === 'switch' },
       { label: 'Temperature Sensors',  emoji: 'mdi:thermometer',        match: (e, st) => e.entity_id.split('.')[0] === 'sensor' && st?.attributes?.device_class === 'temperature' },
       { label: 'Humidity Sensors',     emoji: 'mdi:water-percent',      match: (e, st) => e.entity_id.split('.')[0] === 'sensor' && st?.attributes?.device_class === 'humidity' },
       { label: 'Motion Sensors',       emoji: 'mdi:motion-sensor',      match: (e, st) => e.entity_id.split('.')[0] === 'binary_sensor' && st?.attributes?.device_class === 'motion' },
@@ -13440,14 +13527,14 @@ class EntityManagerPanel extends HTMLElement {
       { label: 'Energy Consumed',      emoji: 'mdi:transmission-tower-import', match: (e, st) => e.entity_id.split('.')[0] === 'sensor' && ['energy','energy_storage'].includes(st?.attributes?.device_class) && /consumed_energy|energy_consumed/i.test(e.entity_id) },
       { label: 'Energy Returned',      emoji: 'mdi:transmission-tower-export', match: (e, st) => e.entity_id.split('.')[0] === 'sensor' && ['energy','energy_storage'].includes(st?.attributes?.device_class) && /returned_energy|energy_return/i.test(e.entity_id) },
       { label: 'Energy Monitoring',     emoji: 'mdi:lightning-bolt',     match: (e, st) => e.entity_id.split('.')[0] === 'sensor' && ['energy','energy_storage'].includes(st?.attributes?.device_class) && !/consumed_energy|energy_consumed|returned_energy|energy_return/i.test(e.entity_id) },
-      { label: 'Covers',               emoji: 'mdi:window-shutter',     match: (e, st) => e.entity_id.split('.')[0] === 'cover' },
-      { label: 'Climate',              emoji: 'mdi:snowflake',          match: (e, st) => e.entity_id.split('.')[0] === 'climate' },
-      { label: 'Media Players',        emoji: 'mdi:speaker',            match: (e, st) => e.entity_id.split('.')[0] === 'media_player' },
-      { label: 'Cameras',              emoji: 'mdi:camera',             match: (e, st) => e.entity_id.split('.')[0] === 'camera' },
-      { label: 'Locks',                emoji: 'mdi:lock',               match: (e, st) => e.entity_id.split('.')[0] === 'lock' },
-      { label: 'Fans',                 emoji: 'mdi:fan',                match: (e, st) => e.entity_id.split('.')[0] === 'fan' },
-      { label: 'Vacuums',              emoji: 'mdi:robot-vacuum',       match: (e, st) => e.entity_id.split('.')[0] === 'vacuum' },
-      { label: 'Presence Detection',   emoji: 'mdi:account',            match: (e, st) => ['device_tracker','person'].includes(e.entity_id.split('.')[0]) },
+      { label: 'Covers',               emoji: 'mdi:window-shutter',     match: (e) => e.entity_id.split('.')[0] === 'cover' },
+      { label: 'Climate',              emoji: 'mdi:snowflake',          match: (e) => e.entity_id.split('.')[0] === 'climate' },
+      { label: 'Media Players',        emoji: 'mdi:speaker',            match: (e) => e.entity_id.split('.')[0] === 'media_player' },
+      { label: 'Cameras',              emoji: 'mdi:camera',             match: (e) => e.entity_id.split('.')[0] === 'camera' },
+      { label: 'Locks',                emoji: 'mdi:lock',               match: (e) => e.entity_id.split('.')[0] === 'lock' },
+      { label: 'Fans',                 emoji: 'mdi:fan',                match: (e) => e.entity_id.split('.')[0] === 'fan' },
+      { label: 'Vacuums',              emoji: 'mdi:robot-vacuum',       match: (e) => e.entity_id.split('.')[0] === 'vacuum' },
+      { label: 'Presence Detection',   emoji: 'mdi:account',            match: (e) => ['device_tracker','person'].includes(e.entity_id.split('.')[0]) },
     ];
 
     let labelGroups = [];
@@ -13568,21 +13655,25 @@ class EntityManagerPanel extends HTMLElement {
               <input type="checkbox" class="em-naming-group-select-all" title="Select all in group"
                      style="cursor:pointer;width:14px;height:14px;accent-color:var(--em-primary);flex-shrink:0">
               <span style="font-size:12px;font-weight:700;color:var(--em-text-primary);text-transform:uppercase;letter-spacing:0.04em;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this._escapeHtml(group.intName)}</span>
-              <span style="font-size:11px;color:var(--em-text-secondary);margin-right:4px">${group.items.length} entit${group.items.length !== 1 ? 'ies' : 'y'}</span>
+              <span class="em-naming-int-count" style="font-size:11px;color:var(--em-text-secondary);margin-right:4px">${group.items.length} entit${group.items.length !== 1 ? 'ies' : 'y'}</span>
             </div>
             <div class="em-naming-device-body" style="display:none">${entityRows}</div>
           </div>`;
       }
       rows = rows || '';
       const body = `<div style="padding:2px 0">
-        ${this._sectionHint('Entity IDs with auto-generated hashes or overly generic names. <b>Rename</b> updates the entity ID itself and propagates the change across automations, scripts, and YAML files.', 'help-suggestions')}
+        ${this._sectionHint('Entity IDs with auto-generated hashes or overly generic names. <b>Rename</b> updates the entity ID itself and propagates the change across automations, scripts, and YAML files. <b>Ignore Selected</b> hides the ticked entities from this list; <b>Restore</b> brings them back.', 'help-suggestions')}
         <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--em-border);background:var(--em-bg-secondary)">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;white-space:nowrap" title="Select every entity in the list">
+            <input type="checkbox" class="em-naming-select-all" style="cursor:pointer;width:14px;height:14px;accent-color:var(--em-primary)"> Select all
+          </label>
           <button class="btn btn-primary btn-sm em-naming-rename-btn" disabled style="opacity:0.4;pointer-events:none">Rename Selected (0)</button>
-          <span style="font-size:11px;color:var(--em-text-secondary)">Check entities to bulk rename</span>
+          <button class="btn btn-sm em-naming-ignore-btn" disabled style="opacity:0.4;pointer-events:none" title="Hide the selected entities from this list. Reversible with Restore.">Ignore Selected (0)</button>
+          <span style="font-size:11px;color:var(--em-text-secondary)">Check entities to rename or ignore them</span>
         </div>
         ${rows || '<div style="padding:8px 4px;color:var(--em-text-secondary)">None</div>'}
       </div>`;
-      return this._collGroup(`${emoji} ${title} <span style="opacity:0.55;font-weight:400;font-size:12px">(${items.length})</span>`, body);
+      return this._collGroup(`${emoji} ${title} <span class="em-sug-count" style="opacity:0.55;font-weight:400;font-size:12px">(${items.length})</span>`, body);
     };
 
     const renderAreaSection = (emoji, title, items) => {
@@ -13675,16 +13766,20 @@ class EntityManagerPanel extends HTMLElement {
               <input type="checkbox" class="em-area-int-select-all" title="Select all devices in group"
                      style="flex-shrink:0;cursor:pointer;width:14px;height:14px;accent-color:var(--em-primary)">
               <span style="font-size:12px;font-weight:700;color:var(--em-text-primary);text-transform:uppercase;letter-spacing:0.04em;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this._escapeHtml(group.intName)}</span>
-              <span style="font-size:11px;color:var(--em-text-secondary);margin-right:4px">${group.items.length} device${group.items.length !== 1 ? 's' : ''}</span>
+              <span class="em-area-int-count" style="font-size:11px;color:var(--em-text-secondary);margin-right:4px">${group.items.length} device${group.items.length !== 1 ? 's' : ''}</span>
             </div>
             <div class="em-naming-device-body" style="display:none">${deviceCards}</div>
           </div>`;
       }
       return `<div style="padding:2px 0">
-        ${this._sectionHint('Devices with no area assigned, matched by device name (✨ Auto) and your own mapping rules (📐). <b>Apply</b> sets the suggested area on the device and all of its entities.', 'help-suggestions')}
+        ${this._sectionHint('Devices with no area assigned, matched by device name (✨ Auto) and your own mapping rules (📐). <b>Apply</b> sets the suggested area on the device and all of its entities. <b>Ignore</b> hides a device that has no physical room; <b>Ignore Selected</b> does it for every ticked device, and <b>Restore</b> brings them back.', 'help-suggestions')}
         <div class="em-sug-area-bulk-bar">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;white-space:nowrap" title="Select every device in the list">
+            <input type="checkbox" class="em-area-select-all" style="cursor:pointer;width:14px;height:14px;accent-color:var(--em-primary)"> Select all
+          </label>
           <button class="btn btn-primary btn-sm em-area-bulk-btn" disabled style="opacity:0.4;pointer-events:none">Assign Area to Selected (0)</button>
-          <span style="font-size:11px;color:var(--em-text-secondary)">Select devices to bulk assign area</span>
+          <button class="btn btn-sm em-area-ignore-btn" disabled style="opacity:0.4;pointer-events:none" title="Hide the selected devices from this list. Reversible with Restore.">Ignore Selected (0)</button>
+          <span style="font-size:11px;color:var(--em-text-secondary)">Select devices to assign an area or ignore them</span>
         </div>
         ${rows}
       </div>`;
@@ -13769,6 +13864,8 @@ class EntityManagerPanel extends HTMLElement {
           <div class="em-naming-device-group em-label-sug-card" data-label-name="${labelKey}" style="border-bottom:1px solid var(--em-border)">
             <div class="em-naming-device-toggle" style="display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;user-select:none;background:var(--em-bg-secondary)">
               <span class="em-naming-arrow em-collapsible-icon" style="transition:transform 0.15s;transform:rotate(-90deg)">${svgChev}</span>
+              <input type="checkbox" class="em-label-ignore-cb" data-label-key="${labelKey}" title="Select this suggestion to ignore"
+                     style="cursor:pointer;width:14px;height:14px;accent-color:var(--em-primary);flex-shrink:0">
               <span style="flex-shrink:0">${this._icon(g.emoji, '16px')}</span>
               <span style="font-size:12px;font-weight:700;color:var(--em-text-primary);text-transform:uppercase;letter-spacing:0.04em;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this._escapeHtml(g.label)}</span>
               <span style="font-size:11px;color:var(--em-text-secondary);margin-right:2px">${g.entities.length} entit${g.entities.length !== 1 ? 'ies' : 'y'}</span>
@@ -13785,9 +13882,15 @@ class EntityManagerPanel extends HTMLElement {
           </div>`;
       }).join('');
       const body = `<div style="padding:2px 0">
-        ${this._sectionHint('Smart label recommendations grouped by semantic category (lights, motion sensors, power monitoring…). <b>Apply to N</b> creates the HA label if needed and assigns it — labels are HA-native and usable everywhere, not just in Entity Manager.', 'help-labels')}
+        ${this._sectionHint('Smart label recommendations grouped by semantic category (lights, motion sensors, power monitoring…). <b>Apply to N</b> creates the HA label if needed and assigns it — labels are HA-native and usable everywhere, not just in Entity Manager. Tick the box at the left of a suggestion (or <b>Select all</b>) and use <b>Ignore Selected</b> to hide the ones you do not want; <b>Restore</b> brings them back.', 'help-labels')}
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--em-border);background:var(--em-bg-secondary)">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;white-space:nowrap" title="Select every label suggestion">
+            <input type="checkbox" class="em-label-select-all" style="cursor:pointer;width:14px;height:14px;accent-color:var(--em-primary)"> Select all
+          </label>
+          <button class="btn btn-sm em-label-ignore-btn" disabled style="opacity:0.4;pointer-events:none" title="Hide the selected label suggestions. Reversible with Restore.">Ignore Selected (0)</button>
+        </div>
         ${rows}</div>`;
-      return this._collGroup(`${this._icon(EM_ICONS.labels, '16px')} Label Suggestions <span style="opacity:0.55;font-weight:400;font-size:12px">(${groups.length} group${groups.length !== 1 ? 's' : ''})</span>`, body);
+      return this._collGroup(`${this._icon(EM_ICONS.labels, '16px')} Label Suggestions <span class="em-sug-count" style="opacity:0.55;font-weight:400;font-size:12px">(${groups.length} group${groups.length !== 1 ? 's' : ''})</span>`, body);
     };
 
     const dialogBody = overlay.querySelector('.em-inline-view-body');
@@ -13796,7 +13899,7 @@ class EntityManagerPanel extends HTMLElement {
       ${total === 0
         ? `<div style="padding:32px;text-align:center;color:var(--em-success);font-size:15px">✓ No suggestions — everything looks great!</div>`
         : `<div style="font-size:12px;color:var(--em-text-secondary);margin-bottom:10px">
-             Found <strong style="color:var(--em-text-primary)">${total}</strong> suggestion${total !== 1 ? 's' : ''} across <strong style="color:var(--em-text-primary)">${allEntities.length}</strong> entities.
+             Found <strong class="em-sug-total" style="color:var(--em-text-primary)">${total}</strong> suggestion<span class="em-sug-total-s">${total !== 1 ? 's' : ''}</span> across <strong style="color:var(--em-text-primary)">${allEntities.length}</strong> entities.
            </div>
            <div class="em-sug-section em-sug-health">${renderSection(this._icon(EM_ICONS.configHealth, '16px'), 'Health Issues', health, 'health')}</div>
            <div class="em-sug-section em-sug-disable">${renderSection(this._icon(EM_ICONS.disable, '16px'), 'Disable Candidates', disable, 'disable')}</div>
@@ -13804,7 +13907,7 @@ class EntityManagerPanel extends HTMLElement {
            <div class="em-sug-section em-sug-area">${
              (area.length + mismatch.length) === 0 ? '' :
              this._collGroup(
-               `${this._icon(EM_ICONS.area, '16px')} Area Suggestions <span style="opacity:0.55;font-weight:400;font-size:12px">(${area.length + mismatch.length})</span>`,
+               `${this._icon(EM_ICONS.area, '16px')} Area Suggestions <span class="em-sug-count" style="opacity:0.55;font-weight:400;font-size:12px">(${area.length + mismatch.length})</span>`,
                `${renderAreaSection(this._icon(EM_ICONS.area, '16px'), 'Area Assignment', area)}
                 ${renderMismatchSection(this._icon('mdi:map-marker-alert', '16px'), 'Area Mismatch', mismatch)}`
              )
@@ -13835,6 +13938,7 @@ class EntityManagerPanel extends HTMLElement {
           body.style.display = hasVisible || !term ? '' : 'none';
           if (hdr) hdr.style.display = hasVisible || !term ? '' : 'none';
         });
+        dialogBody.dispatchEvent(new Event('em-sug-filter'));
       });
     }
 
@@ -13899,18 +14003,146 @@ class EntityManagerPanel extends HTMLElement {
       });
     });
 
-    const updateNamingBulkBar = () => {
-      const checked = [...dialogBody.querySelectorAll('.em-sug-naming-cb:checked')];
-      const btn = dialogBody.querySelector('.em-naming-rename-btn');
-      if (!btn) return;
-      if (checked.length > 0) {
-        btn.textContent = `Rename Selected (${checked.length})`;
-        btn.disabled = false; btn.style.opacity = '1'; btn.style.pointerEvents = '';
-      } else {
-        btn.textContent = 'Rename Selected (0)';
-        btn.disabled = true; btn.style.opacity = '0.4'; btn.style.pointerEvents = 'none';
+    // Recount what is left after rows were removed without a re-render: the section
+    // header counts, the "Found N" line and the cached Suggestions tile count. A section
+    // with nothing left is cleared, and so is the whole view when nothing is left.
+    const refreshSugCounts = () => {
+      const count = (sel) => dialogBody.querySelectorAll(sel).length;
+      const setCount = (section, text) => {
+        const el = dialogBody.querySelector(`${section} .em-sug-count`);
+        if (el) el.textContent = text;
+      };
+      const naming = count('.em-sug-naming .em-sug-naming-row');
+      const areaDevices = count('.em-sug-area .em-sug-area-card');
+      const mismatches = count('.em-sug-area .em-sug-mismatch-row');
+      const labels = count('.em-sug-labels .em-label-sug-card');
+      setCount('.em-sug-naming', `(${naming})`);
+      setCount('.em-sug-area', `(${areaDevices + mismatches})`);
+      setCount('.em-sug-labels', `(${labels} group${labels !== 1 ? 's' : ''})`);
+      for (const [cls, n] of [['naming', naming], ['area', areaDevices + mismatches], ['labels', labels]]) {
+        if (!n) { const el = dialogBody.querySelector(`.em-sug-${cls}`); if (el) el.innerHTML = ''; }
+      }
+      const left = count('.em-sug-health .em-sug-row') + count('.em-sug-disable .em-sug-row') + naming + areaDevices + mismatches + labels;
+      this._suggestionsCount = left;
+      this._saveToStorage('em-suggestions-count', left);
+      const totalEl = dialogBody.querySelector('.em-sug-total');
+      if (totalEl) totalEl.textContent = String(left);
+      const sEl = dialogBody.querySelector('.em-sug-total-s');
+      if (sEl) sEl.textContent = left !== 1 ? 's' : '';
+      if (!left) {
+        dialogBody.innerHTML = `<div style="padding:8px 8px 4px"><div class="em-sug-ignored-wrap"></div>
+          <div style="padding:32px;text-align:center;color:var(--em-success);font-size:15px">✓ No suggestions — everything looks great!</div></div>`;
+        this._renderIgnoredListUI(dialogBody.querySelector('.em-sug-ignored-wrap'));
       }
     };
+    // Persist a batch of ignore keys, then refresh the "View ignored" bar and toast.
+    const ignoreKeys = (keys, singular, plural) => {
+      for (const key of keys) this._ignoredSugKeys.add(key);
+      this._saveToStorage('em-ignored-suggestions', [...this._ignoredSugKeys]);
+      this._showToast(`${keys.length} ${keys.length === 1 ? singular : plural} ignored`, 'info');
+      refreshSugCounts();
+      this._renderIgnoredListUI(dialogBody.querySelector('.em-sug-ignored-wrap'));
+    };
+    // Enable/disable a bulk-bar button and label it with the selection count.
+    const setBulkBtn = (btn, text, on) => {
+      if (!btn) return;
+      btn.textContent = text;
+      btn.disabled = !on;
+      btn.style.opacity = on ? '1' : '0.4';
+      btn.style.pointerEvents = on ? '' : 'none';
+    };
+
+    // Checkboxes whose row the search box has not hidden. Select all, the counts and the
+    // bulk actions only ever cover these, so nothing the user cannot see gets acted on.
+    const pickBoxes = (selector, rowSelector, checkedOnly = false) =>
+      [...dialogBody.querySelectorAll(selector)].filter(cb =>
+        (!checkedOnly || cb.checked) && cb.closest(rowSelector)?.style.display !== 'none');
+
+    const updateNamingBulkBar = () => {
+      const checked = pickBoxes('.em-sug-naming-cb', '.em-sug-naming-row', true);
+      const total = pickBoxes('.em-sug-naming-cb', '.em-sug-naming-row').length;
+      const on = checked.length > 0;
+      setBulkBtn(dialogBody.querySelector('.em-naming-rename-btn'), `Rename Selected (${checked.length})`, on);
+      setBulkBtn(dialogBody.querySelector('.em-naming-ignore-btn'), `Ignore Selected (${checked.length})`, on);
+      const allCb = dialogBody.querySelector('.em-naming-select-all');
+      if (allCb) {
+        allCb.checked = total > 0 && checked.length === total;
+        allCb.indeterminate = on && checked.length < total;
+      }
+    };
+    const namingSelectAll = dialogBody.querySelector('.em-naming-select-all');
+    if (namingSelectAll) {
+      namingSelectAll.addEventListener('change', () => {
+        pickBoxes('.em-sug-naming-cb', '.em-sug-naming-row').forEach(cb => { cb.checked = namingSelectAll.checked; });
+        dialogBody.querySelectorAll('.em-naming-group-select-all').forEach(cb => {
+          const boxes = [...cb.closest('.em-naming-device-group').querySelectorAll('.em-sug-naming-cb')];
+          const on = boxes.filter(b => b.checked).length;
+          cb.checked = boxes.length > 0 && on === boxes.length;
+          cb.indeterminate = on > 0 && on < boxes.length;
+        });
+        updateNamingBulkBar();
+      });
+      dialogBody.addEventListener('em-sug-filter', updateNamingBulkBar);
+    }
+    const namingIgnoreBtn = dialogBody.querySelector('.em-naming-ignore-btn');
+    if (namingIgnoreBtn) {
+      namingIgnoreBtn.addEventListener('click', () => {
+        const checked = pickBoxes('.em-sug-naming-cb', '.em-sug-naming-row', true);
+        if (!checked.length) return;
+        const groups = new Set();
+        for (const cb of checked) {
+          const row = cb.closest('.em-sug-naming-row');
+          const group = row?.closest('.em-naming-device-group');
+          row?.remove();
+          if (group) groups.add(group);
+        }
+        for (const group of groups) {
+          const left = group.querySelectorAll('.em-sug-naming-row').length;
+          if (!left) { group.remove(); continue; }
+          const count = group.querySelector('.em-naming-int-count');
+          if (count) count.textContent = `${left} entit${left !== 1 ? 'ies' : 'y'}`;
+          const groupCb = group.querySelector('.em-naming-group-select-all');
+          if (groupCb) { groupCb.checked = false; groupCb.indeterminate = false; }
+        }
+        updateNamingBulkBar();
+        ignoreKeys(checked.map(cb => 'naming:' + cb.dataset.entityId), 'entity', 'entities');
+      });
+    }
+
+    // Label suggestions — pick whole suggestions to ignore
+    const updateLabelIgnoreBar = () => {
+      const all = pickBoxes('.em-label-ignore-cb', '.em-label-sug-card');
+      const checked = all.filter(cb => cb.checked);
+      const on = checked.length > 0;
+      setBulkBtn(dialogBody.querySelector('.em-label-ignore-btn'), `Ignore Selected (${checked.length})`, on);
+      const allCb = dialogBody.querySelector('.em-label-select-all');
+      if (allCb) {
+        allCb.checked = all.length > 0 && checked.length === all.length;
+        allCb.indeterminate = on && checked.length < all.length;
+      }
+    };
+    dialogBody.querySelectorAll('.em-label-ignore-cb').forEach(cb => {
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', updateLabelIgnoreBar);
+    });
+    const labelSelectAll = dialogBody.querySelector('.em-label-select-all');
+    if (labelSelectAll) {
+      labelSelectAll.addEventListener('change', () => {
+        pickBoxes('.em-label-ignore-cb', '.em-label-sug-card').forEach(cb => { cb.checked = labelSelectAll.checked; });
+        updateLabelIgnoreBar();
+      });
+      dialogBody.addEventListener('em-sug-filter', updateLabelIgnoreBar);
+    }
+    const labelIgnoreBtn = dialogBody.querySelector('.em-label-ignore-btn');
+    if (labelIgnoreBtn) {
+      labelIgnoreBtn.addEventListener('click', () => {
+        const checked = pickBoxes('.em-label-ignore-cb', '.em-label-sug-card', true);
+        if (!checked.length) return;
+        for (const cb of checked) cb.closest('.em-label-sug-card')?.remove();
+        updateLabelIgnoreBar();
+        ignoreKeys(checked.map(cb => 'label:' + cb.dataset.labelKey), 'label suggestion', 'label suggestions');
+      });
+    }
     dialogBody.querySelectorAll('.em-sug-naming-cb').forEach(cb => {
       cb.addEventListener('change', () => {
         const group = cb.closest('.em-naming-device-group');
@@ -13940,7 +14172,7 @@ class EntityManagerPanel extends HTMLElement {
     const namingRenameBtn = dialogBody.querySelector('.em-naming-rename-btn');
     if (namingRenameBtn) {
       namingRenameBtn.addEventListener('click', () => {
-        const checkedIds = [...dialogBody.querySelectorAll('.em-sug-naming-cb:checked')].map(cb => cb.dataset.entityId);
+        const checkedIds = pickBoxes('.em-sug-naming-cb', '.em-sug-naming-row', true).map(cb => cb.dataset.entityId);
         if (checkedIds.length === 0) return;
         closeDialog();
         // Pass ids explicitly — the old save-swap-restore of this.selectedEntities
@@ -14091,25 +14323,32 @@ class EntityManagerPanel extends HTMLElement {
         } else if (action === 'assign-area') {
           const entityObj = this._resolveEntitiesById([entityId])[0] || { entity_id: entityId, device_id: deviceId };
           await this._showAssignDialog([entityObj], { focus: 'area' });
-          this._refreshView();
+          await this._refreshSuggestionsKeepingState();
         } else if (action === 'apply-suggested-area') {
           const areaId = btn.dataset.areaId;
           const areaName = this.areaLookup?.get(areaId)?.areaName || areaId;
           if (deviceId) {
             await this._showAreaConfirmDialog(deviceId, areaId, areaName);
-            this._refreshView();
+            await this._refreshSuggestionsKeepingState();
           }
         } else if (action === 'sync-to-device-area') {
+          const idleLabel = btn.textContent;
           btn.disabled = true; btn.textContent = '…';
           const oldAreaId = this.entityAreaMap?.get(entityId) || null;
-          await this._hass.callWS({ type: 'config/entity_registry/update', entity_id: entityId, area_id: null });
+          try {
+            await this._hass.callWS({ type: 'config/entity_registry/update', entity_id: entityId, area_id: null });
+          } catch (err) {
+            btn.disabled = false; btn.textContent = idleLabel;
+            this._showToast(`Could not sync ${entityId}: ${err.message || err}`, 'error');
+            return;
+          }
           this._pushUndoAction({ type: 'assign_entity_area', entityId, oldAreaId, newAreaId: null });
           btn.closest('.em-sug-mismatch-row')?.remove();
           await this.loadData();
         } else if (action === 'assign-area-mismatch') {
           const [entityObj] = this._resolveEntitiesById([entityId]);
           await this._showAssignDialog([entityObj], { focus: 'area' });
-          this._refreshView();
+          await this._refreshSuggestionsKeepingState();
         }
       });
     });
@@ -14126,7 +14365,7 @@ class EntityManagerPanel extends HTMLElement {
         if (row) {
           row.style.transition = 'opacity 0.15s';
           row.style.opacity = '0';
-          setTimeout(() => row.remove(), 160);
+          setTimeout(() => { row.remove(); refreshSugCounts(); }, 160);
         }
         this._showToast('Suggestion ignored', 'info');
         this._renderIgnoredListUI(dialogBody.querySelector('.em-sug-ignored-wrap'));
@@ -14135,17 +14374,55 @@ class EntityManagerPanel extends HTMLElement {
 
     // Area section — device checkboxes and bulk assign bar
     const updateAreaBulkBar = () => {
-      const checked = [...dialogBody.querySelectorAll('.em-area-device-cb:checked')];
-      const btn = dialogBody.querySelector('.em-area-bulk-btn');
-      if (!btn) return;
-      if (checked.length > 0) {
-        btn.textContent = `Assign Area to Selected (${checked.length})`;
-        btn.disabled = false; btn.style.opacity = '1'; btn.style.pointerEvents = '';
-      } else {
-        btn.textContent = 'Assign Area to Selected (0)';
-        btn.disabled = true; btn.style.opacity = '0.4'; btn.style.pointerEvents = 'none';
+      const checked = pickBoxes('.em-area-device-cb', '.em-sug-area-card', true);
+      const total = pickBoxes('.em-area-device-cb', '.em-sug-area-card').length;
+      const on = checked.length > 0;
+      setBulkBtn(dialogBody.querySelector('.em-area-bulk-btn'), `Assign Area to Selected (${checked.length})`, on);
+      setBulkBtn(dialogBody.querySelector('.em-area-ignore-btn'), `Ignore Selected (${checked.length})`, on);
+      const allCb = dialogBody.querySelector('.em-area-select-all');
+      if (allCb) {
+        allCb.checked = total > 0 && checked.length === total;
+        allCb.indeterminate = on && checked.length < total;
       }
     };
+    const areaSelectAll = dialogBody.querySelector('.em-area-select-all');
+    if (areaSelectAll) {
+      areaSelectAll.addEventListener('change', () => {
+        pickBoxes('.em-area-device-cb', '.em-sug-area-card').forEach(cb => { cb.checked = areaSelectAll.checked; });
+        dialogBody.querySelectorAll('.em-area-int-select-all').forEach(cb => {
+          const boxes = [...cb.closest('.em-naming-device-group').querySelectorAll('.em-area-device-cb')];
+          const on = boxes.filter(b => b.checked).length;
+          cb.checked = boxes.length > 0 && on === boxes.length;
+          cb.indeterminate = on > 0 && on < boxes.length;
+        });
+        updateAreaBulkBar();
+      });
+      dialogBody.addEventListener('em-sug-filter', updateAreaBulkBar);
+    }
+    const areaIgnoreBtn = dialogBody.querySelector('.em-area-ignore-btn');
+    if (areaIgnoreBtn) {
+      areaIgnoreBtn.addEventListener('click', () => {
+        const checked = pickBoxes('.em-area-device-cb', '.em-sug-area-card', true);
+        if (!checked.length) return;
+        const groups = new Set();
+        for (const cb of checked) {
+          const card = cb.closest('.em-sug-area-card');
+          const group = card?.parentElement?.closest('.em-naming-device-group');
+          card?.remove();
+          if (group) groups.add(group);
+        }
+        for (const group of groups) {
+          const left = group.querySelectorAll('.em-sug-area-card').length;
+          if (!left) { group.remove(); continue; }
+          const count = group.querySelector('.em-area-int-count');
+          if (count) count.textContent = `${left} device${left !== 1 ? 's' : ''}`;
+          const intCb = group.querySelector('.em-area-int-select-all');
+          if (intCb) { intCb.checked = false; intCb.indeterminate = false; }
+        }
+        updateAreaBulkBar();
+        ignoreKeys(checked.map(cb => 'area:' + cb.dataset.deviceId), 'device', 'devices');
+      });
+    }
     dialogBody.querySelectorAll('.em-area-device-cb').forEach(cb => {
       cb.addEventListener('click', e => e.stopPropagation());
       cb.addEventListener('change', () => {
@@ -14176,14 +14453,14 @@ class EntityManagerPanel extends HTMLElement {
     const areaBulkBtn = dialogBody.querySelector('.em-area-bulk-btn');
     if (areaBulkBtn) {
       areaBulkBtn.addEventListener('click', async () => {
-        const checked = [...dialogBody.querySelectorAll('.em-area-device-cb:checked')];
+        const checked = pickBoxes('.em-area-device-cb', '.em-sug-area-card', true);
         if (!checked.length) return;
         const entityObjects = checked.map(cb => {
           const eid = cb.dataset.entityId;
           return this._resolveEntitiesById([eid])[0] || { entity_id: eid, device_id: cb.dataset.deviceId };
         });
         await this._showAssignDialog(entityObjects, { focus: 'area' });
-        this._refreshView();
+        await this._refreshSuggestionsKeepingState();
       });
     }
 
@@ -14294,7 +14571,7 @@ class EntityManagerPanel extends HTMLElement {
   async _showConfigEntryHealthDialog({ inline = false, container = null } = {}) {
     let overlay, closeDialog;
     if (inline && container) {
-      container.innerHTML = `<div style="padding:16px;text-align:center;color:var(--secondary-text-color)">Loading…</div>`;
+      container.innerHTML = `<div style="padding:16px;text-align:center;color:var(--em-text-secondary)">Loading…</div>`;
       overlay = container;
       closeDialog = () => {};
     } else {
@@ -14302,7 +14579,7 @@ class EntityManagerPanel extends HTMLElement {
         title: 'Integration Config Errors',
         color: 'var(--em-danger)',
         searchPlaceholder: 'Search integrations…',
-        contentHtml: `<div style="padding:16px;text-align:center;color:var(--secondary-text-color)">Loading…</div>`,
+        contentHtml: `<div style="padding:16px;text-align:center;color:var(--em-text-secondary)">Loading…</div>`,
         actionsHtml: `<button class="btn btn-secondary em-health-close">Close</button>`,
       });
       overlay = result.overlay;
@@ -14346,12 +14623,12 @@ class EntityManagerPanel extends HTMLElement {
             : `<button class="em-dialog-btn em-dialog-btn-secondary em-reload-entry" data-entry-id="${this._escapeHtml(e.entry_id)}">Reload</button>`,
         })).join('');
         html += this._collGroup(
-          `<span style="color:${color}">${label}</span> <span style="font-size:11px;color:var(--secondary-text-color)">(${items.length})</span>`,
+          `<span style="color:${color}">${label}</span> <span style="font-size:11px;color:var(--em-text-secondary)">(${items.length})</span>`,
           rows
         );
       }
       body.innerHTML = `<div class="em-sug-section em-sug-health" style="padding:0">${
-        this._sectionHint('Config entries that failed to set up or are still retrying — usually credentials, network, or a device that\'s off. <b>Reload</b> retries the integration now; fixing the underlying issue is done in HA\'s own integration page. Entities of these entries are excluded from Cleanup\'s orphan detection until the entry recovers.')
+        this._sectionHint('Config entries that failed to set up or are still retrying — usually credentials, network, or a device that\'s off. <b>Reload</b> retries the integration now; fixing the underlying issue is done in HA\'s own integration page. Entities of these entries are excluded from Cleanup\'s orphan detection until the entry recovers.', 'help-cleanup')
       }${html}</div>`;
       this._attachDialogSearch(overlay);
 
@@ -14389,7 +14666,7 @@ class EntityManagerPanel extends HTMLElement {
       const body = (inline && container)
         ? container
         : overlay.querySelector('.confirm-dialog-box > *:not(.confirm-dialog-header):not(.confirm-dialog-actions)');
-      body.innerHTML = `<div style="padding:16px;color:var(--error-color)">⚠ ${this._escapeHtml(String(e.message || e))}</div>`;
+      body.innerHTML = `<div style="padding:16px;color:var(--em-danger)">⚠ ${this._escapeHtml(String(e.message || e))}</div>`;
     }
   }
 
@@ -15128,7 +15405,7 @@ class EntityManagerPanel extends HTMLElement {
       <div class="em-sug-section em-sug-health" style="margin:0 8px 8px">
         ${this._collGroup(`${this._icon(EM_ICONS.warning, '16px')} Needs a name (${needName.length})`,
           this._sectionHint('The entity\'s own name is exactly the device name, so there is nothing left after '
-            + 'removing it. Give these a name yourself — a guess would be worse than the doubling.', 'help-dupnames-manual')
+            + 'removing it. Give these a name yourself — a guess would be worse than the doubling.', 'help-dupnames')
           + needName.map(r => row(r, false)).join(''))}
       </div>` : '';
 
@@ -15137,7 +15414,7 @@ class EntityManagerPanel extends HTMLElement {
         ${this._collGroup(`${this._icon('mdi:swap-horizontal', '16px')} Named after another device (${mismatched.length})`,
           this._sectionHint('These devices have entities carrying a different device\'s name — usually a device renamed '
             + 'while its entities kept the old name, or one physical device split across two registry entries. '
-            + 'Reported only: which name is right is your call.', 'help-dupnames-foreign')
+            + 'Reported only: which name is right is your call.', 'help-dupnames')
           + mismatched.map(m => `
             <div class="em-dupname-foreign" style="padding:8px 14px;border-top:1px solid var(--em-border)">
               <div style="font-weight:600">${this._escapeHtml(m.deviceName)}</div>
@@ -15153,7 +15430,7 @@ class EntityManagerPanel extends HTMLElement {
         ${this._collGroup(`${this._icon(EM_ICONS.integration, '16px')} Integration entry named differently (${entryDrift.length})`,
           this._sectionHint('Home Assistant titles an integration entry when it is first added and never revisits it, '
             + 'so the integrations page can still show the name a device had on the day it was set up. '
-            + 'Only the title changes here — no entity, device or ID is touched.', 'help-entry-drift')
+            + 'Only the title changes here — no entity, device or ID is touched.', 'help-dupnames')
           + (fixableDrift.length ? `<div style="padding:6px 12px;display:flex;gap:8px;justify-content:flex-end;align-items:center">
                <label style="margin-right:auto;font-size:12px;display:flex;gap:6px;align-items:center">
                  <input type="checkbox" id="em-entry-all" checked style="accent-color:var(--em-primary)"> Select all
@@ -15218,9 +15495,336 @@ class EntityManagerPanel extends HTMLElement {
     });
   }
 
+  /** The Broken References section of Cleanup & Health: a scan for entity IDs
+   * referenced in config that exist in neither the entity registry nor the
+   * state machine, with a Remove and an Update action per row. The scan
+   * itself reports only; Remove and Update are the only writes, and each is
+   * its own explicit, confirmed action — see handle_remove_broken_reference
+   * and update_yaml_references in websocket_api.py. */
+  /** Where a broken reference's `target` lives in the HA UI, as an in-app path —
+   *  or null when there isn't one (YAML has no built-in file viewer). Config
+   *  entries need a domain for their route, parsed out of the source's own
+   *  `label` ("config entry: <domain> (<title>)") rather than a new backend
+   *  field, since the domain never contains whitespace. */
+  _brokenRefOpenPath(source, target, label) {
+    switch (source) {
+      case 'dashboard':
+        return target ? `/${target}` : '/lovelace';
+      case 'config_entry': {
+        const m = /^config entry: (\S+) /.exec(label || '');
+        return m && target ? `/config/integrations/integration/${m[1]}#config_entry=${target}` : null;
+      }
+      case 'person':
+        return target ? `/config/person/edit/${target}` : null;
+      case 'energy':
+        return '/config/energy';
+      case 'assist_pipeline':
+        return '/config/voice-assistants/assistants';
+      default:
+        return null; // yaml — no in-app page to link to
+    }
+  }
+
+  /** Navigate the panel itself to an in-app path, same pushState+location-changed
+   *  pattern used elsewhere in this file — written out directly here rather than
+   *  relying on a dialog's own delegated data-open-path handling, since this is
+   *  called from both an inline view and a plain (non-confirm) dialog. */
+  _navigateTo(path, flashEntityId = null) {
+    history.pushState(null, '', path);
+    window.dispatchEvent(new CustomEvent('location-changed', { bubbles: true, composed: true }));
+    if (flashEntityId) this._flashBrokenReference(flashEntityId);
+  }
+
+  /** The Lovelace panel element, found breadth-first through the shadow roots so the
+   *  search stops at the small app shell instead of walking a whole dashboard. */
+  _findLovelacePanel() {
+    const queue = [document];
+    while (queue.length) {
+      const root = queue.shift();
+      const panel = root.querySelector('ha-panel-lovelace');
+      if (panel) return panel;
+      root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) queue.push(el.shadowRoot); });
+    }
+    return null;
+  }
+
+  /** Lovelace's placeholders for missing entities (`hui-warning`, `hui-warning-element`)
+   *  inside `scope`, found by walking its shadow roots — Lovelace nests its cards several
+   *  deep, so a plain querySelectorAll never sees them. Iterative and allocation-light on
+   *  purpose: it runs on a large, still-rendering dashboard. */
+  _findWarningElements(scope) {
+    const found = [];
+    const stack = [scope.shadowRoot || scope];
+    while (stack.length) {
+      const walker = document.createTreeWalker(stack.pop(), NodeFilter.SHOW_ELEMENT);
+      for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+        if (el.localName === 'hui-warning' || el.localName === 'hui-warning-element') found.push(el);
+        if (el.shadowRoot) stack.push(el.shadowRoot);
+      }
+    }
+    return found;
+  }
+
+  /** HA's placeholder doesn't print the entity ID, but the row or card that owns it holds
+   *  its config (`_config.entity`). Walk up from the placeholder, through shadow-root
+   *  hosts, to the first owner that names this entity. Only a singular `entity` counts —
+   *  an entities card's `entities` list would claim every placeholder inside it. */
+  _warningIsFor(el, entityId) {
+    let node = el;
+    for (let hops = 0; node && hops < 12; hops++) {
+      const cfg = node._config || node.config;
+      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg) && cfg.entity === entityId) return true;
+      node = node.parentElement || node.getRootNode()?.host;
+    }
+    return false;
+  }
+
+  /** Pulse an element amber and let it settle. A custom element is display:inline by
+   *  default, and an inline box with only block content in its shadow root has no height
+   *  of its own to paint a glow on — make it a block for the length of the flash. */
+  _pulseElement(el) {
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const prevDisplay = el.style.display;
+    if (getComputedStyle(el).display === 'inline') el.style.display = 'block';
+    const anim = el.animate(
+      [
+        { boxShadow: '0 0 0 0 rgba(255,171,0,0)', backgroundColor: 'rgba(255,171,0,0)' },
+        { boxShadow: '0 0 0 3px #ffab00, 0 0 16px 4px #ffab00', backgroundColor: 'rgba(255,171,0,0.28)' },
+        { boxShadow: '0 0 0 0 rgba(255,171,0,0)', backgroundColor: 'rgba(255,171,0,0)' },
+      ],
+      { duration: still ? 2500 : 700, iterations: still ? 1 : 4, easing: 'ease-in-out' },
+    );
+    anim.onfinish = anim.oncancel = () => { el.style.display = prevDisplay; };
+  }
+
+  /** After Open… lands on a dashboard, briefly flash where the missing entity sits and
+   *  scroll it into view. Lovelace loads lazily and a big dashboard can take many seconds
+   *  to draw — camera feeds and calendars on the house's overview keep shifting the layout
+   *  after the cards appear, and a scroll done early lands in the wrong place — so wait
+   *  10 s first, then poll, gently with backing off and only inside the Lovelace panel,
+   *  for up to 40 s more. If placeholders show up but none can be tied to this entity, flash them
+   *  all without scrolling and say so; if none ever show up, say that (the entity may be
+   *  on another view) rather than failing silently. */
+  _flashBrokenReference(entityId) {
+    const settleMs = 10000;
+    const deadline = Date.now() + settleMs + 40000;
+    let attempt = 0;
+    let unmatchedSince = 0;
+    const tick = () => {
+      attempt += 1;
+      if (document.hidden) { setTimeout(tick, 1500); return; }
+      const panel = this._findLovelacePanel();
+      const warnings = panel ? this._findWarningElements(panel) : [];
+      const mine = warnings.filter(el => this._warningIsFor(el, entityId));
+      if (mine.length) {
+        mine.forEach(el => this._pulseElement(el));
+        mine[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        return;
+      }
+      if (warnings.length) {
+        unmatchedSince = unmatchedSince || Date.now();
+        if (Date.now() - unmatchedSince > 8000) {
+          warnings.forEach(el => this._pulseElement(el));
+          this._showToast(
+            `${entityId} is on this dashboard but Home Assistant doesn't say which placeholder is its own — all ${warnings.length} missing-entity placeholders flashed.`,
+            'warning', 10000,
+          );
+          return;
+        }
+      }
+      if (Date.now() < deadline) {
+        setTimeout(tick, Math.min(1000 + attempt * 500, 4000));
+      } else {
+        this._showToast(`Couldn't find ${entityId} on this view — it may be on another tab of the dashboard.`, 'warning', 8000);
+      }
+    };
+    setTimeout(tick, settleMs);
+  }
+
+  async _showBrokenReferencesSection(container) {
+    let result;
+    try {
+      result = await this._hass.callWS({ type: 'entity_manager/get_broken_references' });
+    } catch (err) {
+      container.innerHTML = `<p style="text-align:center;padding:24px;color:var(--em-danger)">Scan failed: ${this._escapeHtml(err?.message || String(err))}</p>`;
+      return;
+    }
+    const sources = result?.sources || [];
+    if (!sources.length) {
+      container.innerHTML = '<p style="text-align:center;padding:24px;opacity:0.6">No broken references found — every scanned entity ID still exists.</p>';
+      return;
+    }
+    const sourceLabels = {
+      yaml: 'YAML config',
+      dashboard: 'Dashboards',
+      config_entry: 'Config entries',
+      person: 'Persons',
+      assist_pipeline: 'Assist pipelines',
+      energy: 'Energy preferences',
+    };
+    const bySource = new Map();
+    sources.forEach(s => {
+      if (!bySource.has(s.source)) bySource.set(s.source, []);
+      bySource.get(s.source).push(s);
+    });
+
+    const actionsHtml = (source, target, label, entityId) => {
+      const openPath = this._brokenRefOpenPath(source, target, label);
+      const openBtn = openPath
+        ? `<button class="em-dialog-btn em-dialog-btn-secondary em-brokenref-open" data-open-path="${this._escapeAttr(openPath)}"
+          data-source="${this._escapeAttr(source)}" data-entity-id="${this._escapeAttr(entityId)}">Open…</button>`
+        : '';
+      return `
+      ${openBtn}
+      <button class="em-dialog-btn em-dialog-btn-danger em-brokenref-remove"
+        data-source="${this._escapeAttr(source)}" data-target="${this._escapeAttr(target || '')}"
+        data-entity-id="${this._escapeAttr(entityId)}">Remove</button>
+      <button class="em-dialog-btn em-dialog-btn-outline-primary em-brokenref-update"
+        data-source="${this._escapeAttr(source)}" data-target="${this._escapeAttr(target || '')}"
+        data-entity-id="${this._escapeAttr(entityId)}">Update…</button>`;
+    };
+
+    const html = this._sectionHint(
+      'Entity IDs referenced in YAML, storage dashboards, config entries, persons, Assist pipelines and the '
+      + 'Energy dashboard preferences that exist in neither the entity registry nor the state machine. '
+      + '<strong>Open…</strong> takes you straight to where it sits (not shown for YAML — Home Assistant has no '
+      + 'built-in file viewer). <strong>Remove</strong> deletes the reference where that’s structurally unambiguous '
+      + '(a list entry, a single-entity card) and refuses — explaining why — anywhere it isn’t. '
+      + '<strong>Update…</strong> repoints every reference to the ID everywhere at once, same as a rename.',
+      'help-broken-refs',
+    ) + [...bySource.entries()].map(([src, items]) => this._collGroup(
+      `${sourceLabels[src] || src} (${items.reduce((n, i) => n + i.entities.length, 0)})`,
+      items.map(item => this._collGroup(
+        `${this._escapeHtml(item.label)} (${item.entities.length})`,
+        item.entities.map(e => this._renderMiniEntityCard({
+          entity_id: e.entity_id,
+          name: e.entity_id,
+          infoLine: e.reason
+            ? this._escapeHtml(e.reason)
+            : `Domain: ${this._escapeHtml(e.entity_id.split('.')[0])} — no removal record left (older than 30 days, or never registered under this ID)`,
+          extraClass: 'em-brokenref-row',
+          notClickable: true,
+          actionsHtml: actionsHtml(item.source, item.target, item.label, e.entity_id),
+        })).join(''),
+      )).join(''),
+    )).join('');
+
+    container.innerHTML = html;
+    this._reAttachCollapsibles(container);
+
+    container.querySelectorAll('.em-brokenref-open').forEach(btn => {
+      btn.addEventListener('click', () => this._navigateTo(
+        btn.dataset.openPath, btn.dataset.source === 'dashboard' ? btn.dataset.entityId : null,
+      ));
+    });
+
+    container.querySelectorAll('.em-brokenref-remove').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const { source, target, entityId } = { source: btn.dataset.source, target: btn.dataset.target, entityId: btn.dataset.entityId };
+        if (!(await this._confirmAsync('Remove reference', `Remove ${entityId} from this reference? A backup is saved first.`))) return;
+        btn.disabled = true;
+        try {
+          const res = await this._hass.callWS({
+            type: 'entity_manager/remove_broken_reference', source, target, entity_id: entityId,
+          });
+          if (res.removed) {
+            this._showToast(res.message || 'Reference removed', 'success');
+            await this._showBrokenReferencesSection(container);
+          } else {
+            this._showToast(res.message || "Couldn't remove that reference", 'warning');
+            btn.disabled = false;
+          }
+        } catch (err) {
+          this._showToast(`Remove failed: ${err?.message || err}`, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
+    container.querySelectorAll('.em-brokenref-update').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const entityId = btn.dataset.entityId;
+        this._showEntityPickerDialog(entityId, async (newEntityId) => {
+          try {
+            const res = await this._hass.callWS({
+              type: 'entity_manager/update_yaml_references',
+              old_entity_id: entityId, new_entity_id: newEntityId, dry_run: false,
+            });
+            this._showToast(`Updated ${res.total_replacements || 0} reference(s) to ${newEntityId}`, 'success');
+            await this._showBrokenReferencesSection(container);
+          } catch (err) {
+            this._showToast(`Update failed: ${err?.message || err}`, 'error');
+          }
+        });
+      });
+    });
+
+    container.querySelectorAll('.em-brokenref-row').forEach(row => {
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('button, a, .em-mini-card-actions, .em-mini-card-link')) return;
+        this._showBrokenReferenceDetailsDialog(row.dataset.entityId, sources, sourceLabels);
+      });
+    });
+  }
+
+  /** Details for one broken reference, opened by clicking its row. The entity itself
+   *  doesn't exist (no registry entry, no state), so this shows what the scan actually
+   *  knows instead: every place that ID is still referenced, each with its reason —
+   *  the same cross-reference _showBrokenReferencesSection groups by source, flattened
+   *  to "everywhere this one ID turns up broken". */
+  _showBrokenReferenceDetailsDialog(entityId, sources, sourceLabels) {
+    const matches = [];
+    sources.forEach(group => {
+      group.entities.forEach(e => {
+        if (e.entity_id === entityId) {
+          matches.push({ source: group.source, label: group.label, target: group.target, reason: e.reason });
+        }
+      });
+    });
+
+    const rowsHtml = matches.map((m, i) => {
+      const openPath = this._brokenRefOpenPath(m.source, m.target, m.label);
+      return `
+      <div class="em-brd-row" data-open-path="${this._escapeAttr(openPath || '')}" data-idx="${i}" data-source="${this._escapeAttr(m.source)}"
+        style="padding:10px 14px;border-top:1px solid var(--em-border);${openPath ? 'cursor:pointer' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+          <div style="font-weight:600;font-size:13px">${this._escapeHtml(sourceLabels[m.source] || m.source)}</div>
+          ${openPath ? `<span style="font-size:11px;color:var(--em-primary);white-space:nowrap">Open…</span>` : ''}
+        </div>
+        <div style="font-size:12px;opacity:0.7;margin-top:1px">${this._escapeHtml(m.label)}</div>
+        <div style="font-size:12px;opacity:0.85;margin-top:4px">${
+          m.reason ? this._escapeHtml(m.reason) : 'No removal record left (older than 30 days, or never registered under this ID).'
+        }</div>
+      </div>`;
+    }).join('');
+
+    const { overlay, closeDialog } = this.createDialog({
+      title: entityId,
+      color: 'var(--em-warning)',
+      contentHtml: `
+        <div>
+          <p style="margin:0 0 4px;padding:0 4px;font-size:12px;opacity:0.65">
+            Domain <strong>${this._escapeHtml(entityId.split('.')[0])}</strong> — this entity exists in neither the
+            entity registry nor the state machine. Referenced in ${matches.length} place${matches.length === 1 ? '' : 's'}
+            — click a row with <strong>Open…</strong> to go straight there:
+          </p>
+          <div style="border:1px solid var(--em-border);border-radius:8px;overflow:hidden;margin-top:6px">${rowsHtml}</div>
+        </div>`,
+      actionsHtml: `<button class="btn btn-secondary" id="em-brd-close">Close</button>`,
+    });
+    overlay.querySelectorAll('.em-brd-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const path = row.dataset.openPath;
+        if (!path) return;
+        closeDialog();
+        this._navigateTo(path, row.dataset.source === 'dashboard' ? entityId : null);
+      });
+    });
+    overlay.querySelector('#em-brd-close').addEventListener('click', closeDialog);
+  }
+
   async _showCleanupDialog({ inline = false, container = null } = {}) {
     const dismissed = this._loadFromStorage('em-stale-dismissed', {});
-    const states = Object.values(this._hass?.states || {});
 
     // ── Section 1: Orphaned entities (true orphans — owner gone) ──────
     // NOT "entities without a device": automations, helpers, persons, groups etc.
@@ -15428,9 +16032,7 @@ class EntityManagerPanel extends HTMLElement {
         { id: 'bulk-orphan-remove', handler: async (entityIds, entityNames) => {
           const preview = entityNames.slice(0, 3).join(', ') + (entityNames.length > 3 ? ` and ${entityNames.length - 3} more` : '');
           if (!(await this._confirmAsync('Remove entities', `Remove ${entityIds.length} entit${entityIds.length !== 1 ? 'ies' : 'y'} from the entity registry?\n\n${preview}\n\nThis cannot be undone.`))) return;
-          const results = await Promise.allSettled(
-            entityIds.map(eid => this._hass.callWS({ type: 'entity_manager/remove_entity', entity_id: eid }))
-          );
+          const results = await this._removeEntitiesSettled(entityIds);
           let ok = 0, fail = 0;
           results.forEach((r, i) => {
             if (r.status === 'fulfilled') { overlay.querySelector(`.em-cleanup-orphaned-row[data-entity-id="${CSS.escape(entityIds[i])}"]`)?.remove(); ok++; }
@@ -15639,7 +16241,7 @@ class EntityManagerPanel extends HTMLElement {
               { id: 'bulk-remove', label: 'Remove…', variant: 'danger' },
             ]);
             entities = automations.map(a => ({ id: a.entity_id, name: a.name, state: a.state }));
-          } catch (e) {
+          } catch {
             entities = states.filter(s => s.entity_id.startsWith('automation.'))
               .map(s => ({ id: s.entity_id, name: s.attributes.friendly_name || s.entity_id, state: s.state }));
           }
@@ -15795,7 +16397,7 @@ class EntityManagerPanel extends HTMLElement {
                 }
                 if (lastRealChangeTime) t.last_real_changed = lastRealChangeTime;
               }
-            } catch (_histErr) {
+            } catch {
               // Recorder not available — fall back to last_changed
             }
 
@@ -15858,7 +16460,7 @@ class EntityManagerPanel extends HTMLElement {
             }
 
             entities = templateList.map(t => ({ id: t.entity_id, name: t.name || t.entity_id }));
-          } catch (e) {
+          } catch {
             // Fallback to simple state-based list
             entities = states.filter(s => s.entity_id.startsWith('template.'))
               .map(s => ({
@@ -15875,8 +16477,8 @@ class EntityManagerPanel extends HTMLElement {
           // Ignore state — shared with Suggestions' permanent ignore/restore system (_ignoredSugKeys)
           const isUnavailIgnored = eid => this._ignoredSugKeys.has('unavailable:' + eid);
           let _uvFilter = this._loadFromStorage('em-unavail-time-filter', 'all');
-          let _uvLastSeen = {};
-          let _uvWentUnavailAt = {}; // recorder-backed: when the entity last transitioned TO unavailable
+          const _uvLastSeen = {};
+          const _uvWentUnavailAt = {}; // recorder-backed: when the entity last transitioned TO unavailable
 
           // Excludes restored placeholder states — those are registry remnants with no
           // provider and live under Cleanup → Orphaned (Not Loaded) instead.
@@ -16136,7 +16738,7 @@ class EntityManagerPanel extends HTMLElement {
               name: item.name,
               category: item.category || 'unknown',
             }));
-          } catch (e) {
+          } catch {
             groupedHtml = `<p style="text-align:center;padding:24px;opacity:0.6">HACS store data not available.<br>Ensure HACS is installed and Home Assistant has been restarted.</p>`;
             entities = [];
           }
@@ -16337,16 +16939,16 @@ class EntityManagerPanel extends HTMLElement {
       const entityList = entities.filter(Boolean).map(e => `
         <div class="entity-list-item">
           <div class="entity-list-row">
-            <span class="entity-list-name">${e.name}</span>
-            <span class="entity-list-id-inline">${e.id}</span>
-            ${e.meta ? `<span class="entity-list-id-inline">${e.meta}</span>` : ''}
+            <span class="entity-list-name">${this._escapeHtml(e.name)}</span>
+            <span class="entity-list-id-inline">${this._escapeHtml(e.id)}</span>
+            ${e.meta ? `<span class="entity-list-id-inline">${this._escapeHtml(e.meta)}</span>` : ''}
             <span class="entity-list-actions">
               ${allowToggle ? `
-                <button class="entity-list-toggle ${e.state === 'on' ? 'on' : 'off'}" data-entity-id="${e.id}" data-entity-type="${type}">
+                <button class="entity-list-toggle ${e.state === 'on' ? 'on' : 'off'}" data-entity-id="${this._escapeAttr(e.id)}" data-entity-type="${this._escapeAttr(type)}">
                   ${e.state === 'on' ? 'On' : 'Off'}
                 </button>
               ` : ''}
-              <button class="entity-list-action-btn info-btn" data-entity-id="${e.id}" title="Show info">
+              <button class="entity-list-action-btn info-btn" data-entity-id="${this._escapeAttr(e.id)}" title="Show info">
                 <svg viewBox="0 0 24 24" width="16" height="16"><path d="M13,9H11V7H13M13,17H11V11H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z" fill="currentColor"/></svg>
               </button>
               <button class="entity-list-action-btn edit-btn" data-entity-id="${e.id}" data-entity-type="${type}" title="Edit in HA">
@@ -16460,9 +17062,7 @@ class EntityManagerPanel extends HTMLElement {
       const _bulkRemoveHandler = async (entityIds, entityNames) => {
         const preview = entityNames.slice(0, 3).join(', ') + (entityNames.length > 3 ? ` and ${entityNames.length - 3} more` : '');
         if (!(await this._confirmAsync('Remove entities', `Remove ${entityIds.length} entit${entityIds.length !== 1 ? 'ies' : 'y'} from the entity registry?\n\n${preview}\n\nThis cannot be undone.`))) return;
-        const results = await Promise.allSettled(
-          entityIds.map(eid => this._hass.callWS({ type: 'entity_manager/remove_entity', entity_id: eid }))
-        );
+        const results = await this._removeEntitiesSettled(entityIds);
         let ok = 0, fail = 0;
         results.forEach((r, i) => {
           if (r.status === 'fulfilled') {
@@ -16564,9 +17164,7 @@ class EntityManagerPanel extends HTMLElement {
           { id: 'bulk-unavail-remove', handler: async (entityIds, entityNames) => {
             const preview = entityNames.slice(0, 3).join(', ') + (entityNames.length > 3 ? ` and ${entityNames.length - 3} more` : '');
             if (!(await this._confirmAsync('Remove entities', `Remove ${entityIds.length} entit${entityIds.length !== 1 ? 'ies' : 'y'} from the entity registry?\n\n${preview}\n\nThis cannot be undone.`))) return;
-            const results = await Promise.allSettled(
-              entityIds.map(eid => this._hass.callWS({ type: 'entity_manager/remove_entity', entity_id: eid }))
-            );
+            const results = await this._removeEntitiesSettled(entityIds);
             let ok = 0, fail = 0;
             results.forEach((r, i) => {
               if (r.status === 'fulfilled') { overlay.querySelector(`.em-mini-card[data-entity-id="${CSS.escape(entityIds[i])}"]`)?.remove(); ok++; }
@@ -18059,7 +18657,7 @@ class EntityManagerPanel extends HTMLElement {
         const row = (label, count, unit) =>
           `<div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.1)">
              <span style="font-size:12px;font-family:monospace">${this._escapeHtml(label)}</span>
-             <span style="font-size:11px;color:var(--secondary-text-color)">${count} ${unit}${count !== 1 ? 's' : ''}</span>
+             <span style="font-size:11px;color:var(--em-text-secondary)">${count} ${unit}${count !== 1 ? 's' : ''}</span>
            </div>`;
         const fileRows = preview.files_updated.map(f => row(f.file, f.replacements, 'ref')).join('');
         const manualRows = manual.map(m => row(m.file, m.matches, 'match')).join('');
@@ -18223,7 +18821,7 @@ class EntityManagerPanel extends HTMLElement {
     const row = (label, count, one, many) =>
       `<div style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.1)">
          <span style="font-size:12px;font-family:monospace;min-width:0;overflow-wrap:anywhere">${this._escapeHtml(label)}</span>
-         <span style="font-size:11px;color:var(--secondary-text-color);white-space:nowrap;flex-shrink:0">${count} ${count !== 1 ? many : one}</span>
+         <span style="font-size:11px;color:var(--em-text-secondary);white-space:nowrap;flex-shrink:0">${count} ${count !== 1 ? many : one}</span>
        </div>`;
     return new Promise(resolve => {
       let resolved = false;
@@ -18280,7 +18878,7 @@ class EntityManagerPanel extends HTMLElement {
    * The input stays in the page, visually hidden, until the picker closes,
    * rather than being clicked while detached.
    */
-  _pickFile(onFile) {
+  _pickFile(onFile, onCancel) {
     document.querySelectorAll('input.em-file-picker').forEach(el => el.remove());
     const input = Object.assign(document.createElement('input'), { type: 'file', className: 'em-file-picker' });
     input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;';
@@ -18288,8 +18886,9 @@ class EntityManagerPanel extends HTMLElement {
       const file = input.files?.[0];
       input.remove();
       if (file) onFile(file);
+      else onCancel?.();
     });
-    input.addEventListener('cancel', () => input.remove());
+    input.addEventListener('cancel', () => { input.remove(); onCancel?.(); });
     document.body.appendChild(input);
     input.click();
   }
@@ -18415,7 +19014,8 @@ class EntityManagerPanel extends HTMLElement {
     const seenOld = new Set();
     const seenNew = new Set();
     rows.forEach((cells, i) => {
-      const [oldId = '', rawNew = '', name = ''] = cells;
+      const [oldId = '', rawNew = '', rawName = ''] = cells;
+      const name = rawName.replace(/^'(?=[=+\-@])/, ''); // undo _csvCell's formula guard
       if (!cells.some(c => c) || oldId.startsWith('#')) return;
       if (i === 0 && !idRe.test(oldId) && /entity|old/i.test(oldId)) return; // header row
       const fail = reason => problems.push({ row: i + 1, text: cells.join(', '), reason });
@@ -18437,9 +19037,21 @@ class EntityManagerPanel extends HTMLElement {
     return { changes, problems };
   }
 
+  /**
+   * One CSV cell. Quoted when it holds a separator, quote or newline. A value that starts with
+   * = + - @ (or a tab or CR) is prefixed with an apostrophe, because Excel and Sheets would
+   * otherwise run it as a formula; a friendly name is free text that an integration chooses.
+   * _validateRenameCsv strips that apostrophe again on import.
+   */
+  _csvCell(value) {
+    let c = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(c)) c = `'${c}`;
+    return /[",;\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c;
+  }
+
   /** CSV template for bulk rename: each entity's ID twice plus its display name, BOM-prefixed for Excel. */
   _renameCsvText(entityIds) {
-    const cell = c => (/[",;\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c);
+    const cell = c => this._csvCell(c);
     const rows = [['old_entity_id', 'new_entity_id', 'display_name']];
     entityIds.forEach(id => rows.push([id, id, this._hass?.states?.[id]?.attributes?.friendly_name || '']));
     return '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
@@ -18585,7 +19197,7 @@ class EntityManagerPanel extends HTMLElement {
       <div class="em-inline-view" data-view="voice">
         <div class="em-inline-view-header" style="flex-wrap:wrap;gap:8px">
           <button class="em-inline-back-btn">${svgBack} Back</button>
-          <span class="em-inline-view-title">${this._icon(EM_ICONS.voice, '16px')} Voice</span>
+          <span class="em-inline-view-title">${this._icon(EM_ICONS.voice, '16px')} Voice <button type="button" class="em-hint-help" data-help-section="help-voice" title="More in the Help guide">?</button></span>
           <div class="em-voice-tabs">
             ${tabs.map(([id, label]) => `
               <button class="em-voice-tab${id === current ? ' active' : ''}" data-voice-tab="${id}">${label}</button>
@@ -18892,7 +19504,7 @@ class EntityManagerPanel extends HTMLElement {
     const suggestion = this._suggestVoiceAlias(row.name);
     return new Promise(resolve => {
       const { overlay, closeDialog } = this.createDialog({
-        title: `Alias for ${row.name}`,
+        title: `Alias for ${this._escapeHtml(row.name)}`,
         color: 'var(--em-primary)',
         contentHtml: `
           <div class="confirm-dialog-content">

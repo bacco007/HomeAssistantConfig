@@ -2729,7 +2729,7 @@ entity-manager-panel[data-theme="dark"] .device-select-checkbox {
 .empty-state h2 {
   font-size: 24px;
   margin-bottom: 12px;
-  color: var(--primary-text-color);
+  color: var(--em-text-primary);
 }
 
 .checkbox-group {
@@ -6552,6 +6552,18 @@ entity-manager-panel[data-theme="dark"] .device-select-checkbox {
 .em-mini-card.em-mini-clickable:hover {
   border-color: var(--em-primary);
   background: color-mix(in srgb, var(--em-primary) 4%, transparent);
+}
+
+/* Broken References rows are notClickable (the entity doesn't exist, so the
+   normal Entity Details dialog can't load it) but open their own details
+   dialog on click — same affordance, a warning accent instead of primary. */
+.em-mini-card.em-brokenref-row {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.em-mini-card.em-brokenref-row:hover {
+  border-color: var(--em-warning);
+  background: color-mix(in srgb, var(--em-warning) 4%, transparent);
 }
 
 /* Same affordance for suggestion-style rows (naming, labels, area, mismatch) */
