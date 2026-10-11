@@ -1,9 +1,11 @@
 // Entity Manager Panel - Updated UI v2.0
 // Loads external CSS for cleaner code organization
 
-const EM_VERSION = '3.7.1';
+const EM_VERSION = '3.7.5';
 // The backend rejects a bulk call over 500 entities (MAX_BULK_ENTITIES in const.py).
 const EM_BULK_CHUNK = 500;
+// How far back the recorder is asked when working out how long an entity has been unavailable.
+const EM_UNAVAILABLE_LOOKBACK_DAYS = 30;
 
 // Determine base URL for loading external resources
 const _emScripts = document.querySelectorAll('script[src*="entity-manager-panel"]');
@@ -2432,7 +2434,7 @@ class EntityManagerPanel extends HTMLElement {
       </div>`;
     contentEl.querySelector('.em-inline-back-btn').addEventListener('click', () => this._closeView());
     contentEl.querySelector('.em-inline-refresh-btn').addEventListener('click', () => this._refreshView());
-    await this._renderMergedEntitySections(['cleanup', 'duplicate-names', 'broken-references', 'config-health', 'unavailable'], contentEl.querySelector('#em-health-cleanup-body'));
+    await this._renderMergedEntitySections(['cleanup', 'duplicate-names', 'broken-references', 'recent-renames', 'config-health', 'unavailable'], contentEl.querySelector('#em-health-cleanup-body'));
     this._attachDialogSearch(contentEl);
   }
 
@@ -2446,8 +2448,9 @@ class EntityManagerPanel extends HTMLElement {
       'cleanup':       'Cleanup',
       'duplicate-names': 'Duplicate Names',
       'broken-references': 'Broken References',
+      'recent-renames': 'Recent Renames',
     };
-    const sectionEmojis = { automation: EM_ICONS.automation, script: EM_ICONS.script, helper: EM_ICONS.helper, 'config-health': EM_ICONS.configHealth, unavailable: EM_ICONS.warning, cleanup: EM_ICONS.cleanup, 'duplicate-names': 'mdi:content-duplicate', 'broken-references': 'mdi:link-off' };
+    const sectionEmojis = { automation: EM_ICONS.automation, script: EM_ICONS.script, helper: EM_ICONS.helper, 'config-health': EM_ICONS.configHealth, unavailable: EM_ICONS.warning, cleanup: EM_ICONS.cleanup, 'duplicate-names': 'mdi:content-duplicate', 'broken-references': 'mdi:link-off', 'recent-renames': 'mdi:history' };
 
     // Build all section shells upfront as collapsible groups with a loading placeholder
     let html = '';
@@ -2467,7 +2470,7 @@ class EntityManagerPanel extends HTMLElement {
       const sectionEl = bodyEl.querySelector(`#em-section-${t}`);
       const groupBody = sectionEl.querySelector('.em-group-body');
       try {
-        if (t === 'config-health' || t === 'cleanup' || t === 'unavailable' || t === 'automation' || t === 'script' || t === 'helper' || t === 'duplicate-names' || t === 'broken-references') {
+        if (t === 'config-health' || t === 'cleanup' || t === 'unavailable' || t === 'automation' || t === 'script' || t === 'helper' || t === 'duplicate-names' || t === 'broken-references' || t === 'recent-renames') {
           // These dialogs attach all button listeners to their container element via delegation.
           // Pass groupBody directly so listeners (and the bulk-action bar) remain live; skip the
           // temp+move pattern, which silently dropped the bulk bar and tint wrapper for
@@ -2481,6 +2484,8 @@ class EntityManagerPanel extends HTMLElement {
             await this._showDuplicateNamesSection(groupBody);
           } else if (t === 'broken-references') {
             await this._showBrokenReferencesSection(groupBody);
+          } else if (t === 'recent-renames') {
+            await this._showRecentRenamesSection(groupBody);
           } else if (t === 'automation' || t === 'script' || t === 'helper') {
             // skipOuterGroup avoids a duplicate section header, since this section
             // shell already provides one (built above via _collGroup).
@@ -4320,8 +4325,8 @@ class EntityManagerPanel extends HTMLElement {
               <h3>${this._icon(EM_ICONS.suggestions, '16px')} Suggestions</h3>
               <ul>
                 <li>Click the <strong>Suggestions</strong> stat card to analyse your entities</li>
-                <li>🟣 <strong>Health Issues</strong> — entities unavailable 7+ days → suggested for disable (reversible; stops HA tracking dead entities)</li>
-                <li>⬜ <strong>Disable Candidates</strong> — diagnostic entities unchanged 30+ days; disabling reduces database noise, re-enable anytime</li>
+                <li>🟣 <strong>Health Issues</strong> — entities unavailable 7+ days → suggested for disable (reversible; stops HA tracking dead entities). The time comes from the recorder, so restarting Home Assistant does not reset it; "at least" means the outage reaches back past what was looked up. An entity the recorder has no history for is timed from the last restart</li>
+                <li>⬜ <strong>Disable Candidates</strong> — diagnostic entities (text and on/off ones such as firmware versions and flags; numeric sensors are left out) whose state the recorder has never seen change, with at least 7 days on record. Disabling cuts clutter; re-enable anytime. The time is how far back the recorder goes, up to 30 days, so it reads "at least" and does not reset when Home Assistant restarts</li>
                 <li>🟠 <strong>Naming Improvements</strong> — auto-generated hashes or generic names; Rename changes the entity ID and propagates it across automations, scripts, and YAML. Tick entities (or <strong>Select all</strong>) and use <strong>Ignore Selected</strong> to hide the ones you want to keep as they are</li>
                 <li>🔴 <strong>Area Suggestions</strong> — devices with no area, matched by device name (✨) and your mapping rules (📐); Apply sets the area on the device and its entities. Devices that belong to no room (integrations, template helpers) can be ignored: tick them, or use <strong>Select all</strong>, then <strong>Ignore Selected</strong></li>
                 <li>🟠 <strong>Area Mismatch</strong> — the entity's own area differs from its device's area; Sync adopts the device's area, Choose Area picks another</li>
@@ -4435,6 +4440,8 @@ class EntityManagerPanel extends HTMLElement {
                 <li><strong>Open…</strong> jumps to where the reference sits (a dashboard, integration entry, person, Energy page or Assist pipelines list). On a dashboard it then scrolls to and pulses the missing entity's placeholder after the page settles. YAML has no Open button</li>
                 <li><strong>Remove</strong> deletes the reference only where that is unambiguous — a list entry, or a card or Energy flow that held only that entity. Elsewhere it explains why it won't guess. It refuses an entity that exists again, and only edits <code>.yaml</code> files. A backup is written first</li>
                 <li><strong>Update…</strong> repoints <em>every</em> reference to that ID at a replacement you pick (the likeliest match is suggested), like a rename</li>
+                <li>When the rename log knows the ID was renamed, the row says what it is called now and offers <strong>Use …</strong> to repoint every reference there in one click</li>
+                <li><strong>Recent Renames</strong> (the next section) is that log: every entity rename Home Assistant has seen since Entity Manager started keeping it, from any source and any browser, newest first. <strong>Rename back</strong> restores the old ID and repoints references to it. It is offered only while the new ID exists and the old one is free</li>
                 <li>Click a row to see every place that ID is broken</li>
                 <li>Not reported: service-call targets, trigger platforms and glob filters like <code>sensor.shelly*cloud</code>. A domain with no surviving entities at all can't be detected</li>
               </ul>
@@ -13353,6 +13360,74 @@ class EntityManagerPanel extends HTMLElement {
     }
   }
 
+  /**
+   * The recorder's rows for these entities over the lookback window, as Map(entity_id -> [{ s, ms }])
+   * oldest first, where `s` is the state and `ms` the time the row's state began. Asked 50 entities at a
+   * time; a batch the recorder cannot answer is skipped. The first row is HA's "state at the start of the
+   * window" when the entity already existed then, so it is stamped with the start of the window.
+   * `significantOnly` is HA's own filter: for most domains it keeps just the real state changes, which
+   * keeps the answer small for entities that rarely change; for numeric sensors it keeps only the first
+   * and last row.
+   */
+  async _historyRows(entityIds, significantOnly) {
+    const out = new Map();
+    const startIso = new Date(Date.now() - EM_UNAVAILABLE_LOOKBACK_DAYS * 86400000).toISOString();
+    const toMs = ts => (ts > 1e10 ? ts : ts * 1000);
+    for (let i = 0; i < entityIds.length; i += 50) {
+      let history;
+      try {
+        history = await this._hass.callWS({
+          type: 'history/history_during_period',
+          start_time: startIso,
+          entity_ids: entityIds.slice(i, i + 50),
+          significant_changes_only: significantOnly, minimal_response: true, no_attributes: true,
+        });
+      } catch { continue; }
+      for (const [id, rows] of Object.entries(history || {})) {
+        if (!Array.isArray(rows) || !rows.length) continue;
+        out.set(id, rows.map(r => {
+          const ts = r.lc ?? r.lu ?? r.last_changed ?? r.last_updated;
+          return { s: r.s ?? r.state, ms: ts == null ? null : toMs(ts) };
+        }));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * When each of these entities went unavailable, from the recorder: the start of its current run of
+   * `unavailable` states. A live state object only knows its age since the last HA restart, which
+   * recreates every state, so it cannot say how long something has really been down.
+   * Resolves to Map(entity_id -> { ms, atLeast }). `atLeast` is true when the run reaches the oldest
+   * row the query returned, so the real figure may be larger. An entity the recorder has nothing for is
+   * left out, and the caller falls back to the live timestamp.
+   */
+  async _unavailableSince(entityIds) {
+    const since = new Map();
+    for (const [id, rows] of await this._historyRows(entityIds, false)) {
+      let first = rows.length;
+      while (first > 0 && rows[first - 1].s === 'unavailable') first--;
+      if (first === rows.length || rows[first].ms == null) continue; // newest recorded state is not unavailable
+      since.set(id, { ms: rows[first].ms, atLeast: first === 0 });
+    }
+    return since;
+  }
+
+  /**
+   * The entities among these whose state the recorder has never seen change, as
+   * Map(entity_id -> { ms }) where `ms` is the oldest row it returned, so the figure is "at least".
+   * Do not pass numeric sensors: HA's significant-changes filter gives only their first and last row,
+   * and a reading that comes back to where it began would look unchanged.
+   */
+  async _unchangedSince(entityIds) {
+    const since = new Map();
+    for (const [id, rows] of await this._historyRows(entityIds, true)) {
+      if (new Set(rows.map(r => r.s)).size !== 1 || rows[0].ms == null) continue;
+      since.set(id, { ms: rows[0].ms });
+    }
+    return since;
+  }
+
   async _showSuggestionsDialog(section = null) {
     const svgBack = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
     const svgRefresh = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>`;
@@ -13396,7 +13471,6 @@ class EntityManagerPanel extends HTMLElement {
     const states  = this._hass?.states || {};
     const now     = Date.now();
     const day7ms  = 7  * 86400000;
-    const day30ms = 30 * 86400000;
     const helperDomains = new Set(['input_boolean','input_number','input_select','input_text',
       'input_datetime','timer','counter','schedule','template','group','scene','automation','script']);
     const genericNames  = new Set(['sensor','switch','light','binary_sensor','button','number',
@@ -13415,26 +13489,43 @@ class EntityManagerPanel extends HTMLElement {
     let health = [], disable = [], naming = [], area = [], mismatch = [];
     const seenDevicesForArea = new Set();
 
+    // Live timestamps restart from zero whenever HA restarts, so the recorder says how long each
+    // unavailable entity has really been down. Restored placeholders are Cleanup territory, not here.
+    const unavailableSince = await this._unavailableSince(
+      allEntities
+        .filter(e => !e.is_disabled && states[e.entity_id]?.state === 'unavailable' && !states[e.entity_id]?.attributes?.restored)
+        .map(e => e.entity_id),
+    );
+    // Diagnostic entities whose state the recorder has never seen change. Numeric sensors are left out
+    // (see _unchangedSince), and so is anything unavailable: that is Health Issues' business.
+    const unchangedSince = await this._unchangedSince(
+      allEntities
+        .filter(e => {
+          const st = states[e.entity_id];
+          return !e.is_disabled && e.entity_category === 'diagnostic' && st
+            && st.state !== 'unavailable' && st.state !== 'unknown'
+            && !st.attributes?.unit_of_measurement && !st.attributes?.state_class;
+        })
+        .map(e => e.entity_id),
+    );
+
     for (const entity of allEntities) {
       const state  = states[entity.entity_id];
       const name   = state?.attributes?.friendly_name || entity.original_name || entity.entity_id;
       const updMs  = state?.last_updated  ? Date.parse(state.last_updated)  : null;
-      const chgMs  = state?.last_changed  ? Date.parse(state.last_changed)  : null;
       const domain = entity.entity_id.split('.')[0];
 
       // Restored placeholder states are registry remnants (Cleanup → Orphaned territory);
       // suggesting "disable" for those would be the wrong tool, so they're excluded here.
       const isLiveUnavailable = state?.state === 'unavailable' && !state?.attributes?.restored;
-      if (!entity.is_disabled && isLiveUnavailable && updMs && (now - updMs) > day7ms) {
-        health.push({ entity, name, reason: `Unavailable for ${this._fmtAgo(state.last_updated)}`, action: 'disable', actionLabel: 'Disable' });
+      const gone = isLiveUnavailable ? unavailableSince.get(entity.entity_id) : null;
+      const goneMs = gone?.ms ?? updMs; // no recorder history: the time since the last restart is all there is
+      if (!entity.is_disabled && isLiveUnavailable && goneMs && (now - goneMs) > day7ms) {
+        health.push({ entity, name, reason: `Unavailable for ${gone?.atLeast ? 'at least ' : ''}${this._formatTimeDiff(now - goneMs)}`, action: 'disable', actionLabel: 'Disable' });
       }
-      if (!entity.is_disabled && entity.entity_category === 'diagnostic' && chgMs && (now - chgMs) > day30ms) {
-        disable.push({ entity, name, reason: `Diagnostic, unchanged for ${this._fmtAgo(state?.last_changed)}`, action: 'disable', actionLabel: 'Disable' });
-      }
-      if (!entity.is_disabled && isLiveUnavailable && updMs && (now - updMs) > day30ms
-          && !health.find(h => h.entity.entity_id === entity.entity_id)
-          && !disable.find(d => d.entity.entity_id === entity.entity_id)) {
-        disable.push({ entity, name, reason: `Unavailable for ${this._fmtAgo(state.last_updated)}`, action: 'disable', actionLabel: 'Disable' });
+      const still = unchangedSince.get(entity.entity_id);
+      if (!entity.is_disabled && entity.entity_category === 'diagnostic' && still && (now - still.ms) > day7ms) {
+        disable.push({ entity, name, reason: `Diagnostic, unchanged for at least ${this._formatTimeDiff(now - still.ms)} on record`, action: 'disable', actionLabel: 'Disable' });
       }
 
       const localId = entity.entity_id.split('.')[1] || '';
@@ -15668,14 +15759,19 @@ class EntityManagerPanel extends HTMLElement {
       bySource.get(s.source).push(s);
     });
 
-    const actionsHtml = (source, target, label, entityId) => {
+    const actionsHtml = (source, target, label, entityId, nowCalled = null) => {
       const openPath = this._brokenRefOpenPath(source, target, label);
+      const nowCalledBtn = nowCalled
+        ? `<button class="em-dialog-btn em-dialog-btn-primary em-brokenref-nowcalled"
+          data-entity-id="${this._escapeAttr(entityId)}" data-now-called="${this._escapeAttr(nowCalled)}">Use ${this._escapeHtml(nowCalled)}</button>`
+        : '';
       const openBtn = openPath
         ? `<button class="em-dialog-btn em-dialog-btn-secondary em-brokenref-open" data-open-path="${this._escapeAttr(openPath)}"
           data-source="${this._escapeAttr(source)}" data-entity-id="${this._escapeAttr(entityId)}">Open…</button>`
         : '';
       return `
       ${openBtn}
+      ${nowCalledBtn}
       <button class="em-dialog-btn em-dialog-btn-danger em-brokenref-remove"
         data-source="${this._escapeAttr(source)}" data-target="${this._escapeAttr(target || '')}"
         data-entity-id="${this._escapeAttr(entityId)}">Remove</button>
@@ -15699,12 +15795,14 @@ class EntityManagerPanel extends HTMLElement {
         item.entities.map(e => this._renderMiniEntityCard({
           entity_id: e.entity_id,
           name: e.entity_id,
-          infoLine: e.reason
+          infoLine: (e.now_called
+            ? `<strong>Renamed to ${this._escapeHtml(e.now_called)}</strong> (from the rename log). `
+            : '') + (e.reason
             ? this._escapeHtml(e.reason)
-            : `Domain: ${this._escapeHtml(e.entity_id.split('.')[0])} — no removal record left (older than 30 days, or never registered under this ID)`,
+            : `Domain: ${this._escapeHtml(e.entity_id.split('.')[0])} — no removal record left (older than 30 days, or never registered under this ID)`),
           extraClass: 'em-brokenref-row',
           notClickable: true,
-          actionsHtml: actionsHtml(item.source, item.target, item.label, e.entity_id),
+          actionsHtml: actionsHtml(item.source, item.target, item.label, e.entity_id, e.now_called),
         })).join(''),
       )).join(''),
     )).join('');
@@ -15741,6 +15839,25 @@ class EntityManagerPanel extends HTMLElement {
       });
     });
 
+    container.querySelectorAll('.em-brokenref-nowcalled').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const { entityId, nowCalled } = { entityId: btn.dataset.entityId, nowCalled: btn.dataset.nowCalled };
+        if (!(await this._confirmAsync('Use the new name', `Point every reference to ${entityId} at ${nowCalled}, where the rename log says it went? A backup is saved first.`))) return;
+        btn.disabled = true;
+        try {
+          const res = await this._hass.callWS({
+            type: 'entity_manager/update_yaml_references',
+            old_entity_id: entityId, new_entity_id: nowCalled, dry_run: false,
+          });
+          this._showToast(`Updated ${res.total_replacements || 0} reference(s) to ${nowCalled}`, 'success');
+          await this._showBrokenReferencesSection(container);
+        } catch (err) {
+          this._showToast(`Update failed: ${err?.message || err}`, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+
     container.querySelectorAll('.em-brokenref-update').forEach(btn => {
       btn.addEventListener('click', () => {
         const entityId = btn.dataset.entityId;
@@ -15763,6 +15880,62 @@ class EntityManagerPanel extends HTMLElement {
       row.addEventListener('click', (e) => {
         if (e.target.closest('button, a, .em-mini-card-actions, .em-mini-card-link')) return;
         this._showBrokenReferenceDetailsDialog(row.dataset.entityId, sources, sourceLabels);
+      });
+    });
+  }
+
+  /** Recent entity renames from the server-side rename log. Records renames from
+   *  every source (this panel, HA's own UI, integrations), so it is the same from every
+   *  browser, unlike the undo stack. Undo renames the entity back and repoints the
+   *  references, exactly like undoing a rename in the panel. */
+  async _showRecentRenamesSection(container) {
+    let result;
+    try {
+      result = await this._hass.callWS({ type: 'entity_manager/get_rename_log', limit: 100 });
+    } catch (err) {
+      container.innerHTML = `<p style="text-align:center;padding:24px;color:var(--em-danger)">Couldn't read the rename log: ${this._escapeHtml(err?.message || String(err))}</p>`;
+      return;
+    }
+    const entries = result?.entries || [];
+    if (!entries.length) {
+      container.innerHTML = '<p style="text-align:center;padding:24px;opacity:0.6">No renames recorded yet. Entity Manager keeps a log of every entity rename from now on.</p>';
+      return;
+    }
+    const rowsHtml = entries.map((e, i) => {
+      const who = e.user ? `By ${this._escapeHtml(e.user)}` : 'Made outside Entity Manager (Home Assistant’s own UI or an integration)';
+      const status = e.exists ? '' : ' · <em>no longer exists under this name</em>';
+      const undoBtn = e.can_undo
+        ? `<button class="em-dialog-btn em-dialog-btn-outline-primary em-rename-undo" data-idx="${i}">Rename back</button>`
+        : '';
+      return this._renderMiniEntityCard({
+        entity_id: e.new,
+        name: `${e.old} → ${e.new}`,
+        timeAgo: e.ts ? this._fmtAgo(e.ts) : '',
+        infoLine: `${who}${status}`,
+        extraClass: 'em-rename-row',
+        notClickable: true,
+        actionsHtml: undoBtn,
+      });
+    }).join('');
+    const total = result.total || entries.length;
+    container.innerHTML = this._sectionHint(
+      'Every entity rename Home Assistant has seen since this log started — newest first. Home Assistant does not say who made a rename, so a name is shown only for renames made here'
+      + (total > entries.length ? ` (the latest ${entries.length} of ${total})` : '')
+      + '. <strong>Rename back</strong> restores the old ID and repoints references to it, and is offered only '
+      + 'while the new ID still exists and the old one is free.',
+      'help-broken-refs',
+    ) + rowsHtml;
+    this._reAttachCollapsibles(container);
+
+    container.querySelectorAll('.em-rename-undo').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const entry = entries[Number(btn.dataset.idx)];
+        if (!entry) return;
+        if (!(await this._confirmAsync('Rename back', `Rename ${entry.new} back to ${entry.old}, and point references at ${entry.old} again?`))) return;
+        btn.disabled = true;
+        const ok = await this._renameWithReferences(entry.new, entry.old);
+        if (!ok) btn.disabled = false;
+        await this._showRecentRenamesSection(container);
       });
     });
   }
