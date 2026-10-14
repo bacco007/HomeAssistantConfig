@@ -19,6 +19,18 @@ from homeassistant.const import (
 DOMAIN = "health_bridge"
 DEFAULT_ICON = "mdi:heart-pulse"
 
+
+def iter_device_entries(device_registry):
+    """Return the registry's DeviceEntry objects across HA versions.
+
+    `DeviceRegistry.devices` has been a mapping (device_id -> DeviceEntry), where
+    plain iteration yields id strings; newer cores may expose the entries
+    directly. Handle both so device lookups never call `.identifiers` on a str.
+    """
+    devices = device_registry.devices
+    values = getattr(devices, "values", None)
+    return list(values() if callable(values) else devices)
+
 # device_class/state_class are strings; sensor.py coerces them to Enums safely
 METRIC_ATTRIBUTES_MAP = {
     # -------- Internal / Time --------
@@ -507,6 +519,29 @@ METRIC_ATTRIBUTES_MAP = {
         "native_unit_of_measurement": UnitOfTime.MINUTES,
         "state_class": "total_increasing",
         "icon": "mdi:run-fast",
+    },
+
+    # -------- Apple Watch Activity Rings --------
+    # State is the completed value; the daily goal and percent-complete arrive as
+    # per-datapoint attributes (goal, percent) and are exposed as state attributes.
+    # All three reset at the start of the activity day (total_increasing).
+    "move_ring": {
+        "device_class": "energy",
+        "native_unit_of_measurement": UnitOfEnergy.KILO_CALORIE,
+        "state_class": "total_increasing",
+        "icon": "mdi:fire",
+    },
+    "exercise_ring": {
+        "device_class": "duration",
+        "native_unit_of_measurement": UnitOfTime.MINUTES,
+        "state_class": "total_increasing",
+        "icon": "mdi:run",
+    },
+    "stand_ring": {
+        "device_class": "duration",
+        "native_unit_of_measurement": UnitOfTime.HOURS,
+        "state_class": "total_increasing",
+        "icon": "mdi:human-handsup",
     },
 
     # -------- Dietary macros (new) --------
