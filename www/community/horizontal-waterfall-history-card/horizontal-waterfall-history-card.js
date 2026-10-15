@@ -1,4 +1,6 @@
-/* Waterfall History Card v2026.9.1 */
+/* Waterfall History Card v2026.10.15 */
+const CARD_VERSION = "2026.10.15";
+
 /******************************************************************************
 Copyright (c) Microsoft Corporation.
 
@@ -199,6 +201,7 @@ class WaterfallHistoryCard extends i {
             digits: typeof config.digits === 'number' ? config.digits : DEFAULTS.digits,
             card_mod: config.card_mod || {},
             binary_colors: config.binary_colors ?? undefined,
+            state_colors: config.state_colors ?? undefined,
             color_on: config.color_on ?? undefined,
             color_off: config.color_off ?? undefined,
             state_on: config.state_on || DEFAULTS.state_on,
@@ -1137,7 +1140,7 @@ window.customCards.push({
     description: 'A horizontal waterfall display for historical sensor data with visual editor',
     preview: true,
 });
-console.info(`%c WATERFALL-HISTORY-CARD %c 2026.9.1 `, 'color: black; background: #F2720C; font-weight: 600;', 'color: black; background: #00a5c9; font-weight: 600;');
+console.info(`%c WATERFALL-HISTORY-CARD %c ${CARD_VERSION} `, 'color: black; background: #F2720C; font-weight: 600;', 'color: black; background: #00a5c9; font-weight: 600;');
 
 var NumberFormat;
 (function (NumberFormat) {
