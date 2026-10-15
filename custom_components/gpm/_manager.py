@@ -98,7 +98,7 @@ class RepositoryManager:
         """Ensure that the GIT repo is cloned."""
 
         @functools.wraps(func)
-        async def wrapper(self: "RepositoryManager", *args: Any, **kwargs: Any) -> Any:
+        async def wrapper(self: RepositoryManager, *args: Any, **kwargs: Any) -> Any:
             if not await self.is_cloned():
                 raise NotClonedError(self.working_dir)
             return await func(self, *args, **kwargs)
@@ -120,7 +120,7 @@ class RepositoryManager:
         """Ensure that the GIT repo is installed as a package."""
 
         @functools.wraps(func)
-        async def wrapper(self: "RepositoryManager", *args: Any, **kwargs: Any) -> Any:
+        async def wrapper(self: RepositoryManager, *args: Any, **kwargs: Any) -> Any:
             if not await self.is_installed():
                 raise NotInstalledError(self.slug)
             return await func(self, *args, **kwargs)
@@ -144,14 +144,17 @@ class RepositoryManager:
 
         Given the list of tags, determine the latest version according to the semantic versioning.
         Invalid versions are always ignored.
+        If any dotted version exists, bare integer tags (e.g. legacy "14") are ignored.
         If `only_stable` is True, alpha, beta, dev, and RC versions are ignored.
         If no semantically valid versions are found, return None.
         """
         repo = await self._get_repo()
         tags = await self.hass.async_add_executor_job(lambda: map(str, repo.tags))
-        versions: Iterable[AwesomeVersion] = filter(
-            lambda v: v.valid, map(AwesomeVersion, tags)
-        )
+        versions: Iterable[AwesomeVersion] = [
+            v for v in map(AwesomeVersion, tags) if v.valid
+        ]
+        if any("." in v.string for v in versions):
+            versions = [v for v in versions if "." in v.string]
         if only_stable:
             versions = filter(
                 lambda v: not (v.alpha or v.beta or v.dev or v.release_candidate),
@@ -199,7 +202,7 @@ class RepositoryManager:
                         version = AwesomeVersion(tag_str)
                         if version.valid:
                             semantic_tags.append((version, tag_str))
-                    except (ValueError, TypeError):
+                    except ValueError, TypeError:
                         # Tag is not a valid semantic version, skip it
                         pass
 
@@ -536,6 +539,12 @@ class ResourceRepositoryManager(RepositoryManager):
         await self._remove_resource(resource_url)
         await self.hass.async_add_executor_job(install_path.unlink)
         await self._refresh_frontend()
+
+    async def remove(self) -> None:
+        """Remove the GIT repo, including a dangling Lovelace resource."""
+        if await self.is_cloned() and not await self.is_installed():
+            await self._remove_resource(await self.get_resource_url())
+        await super().remove()
 
     @RepositoryManager.ensure_installed
     async def update(self, version: str):
