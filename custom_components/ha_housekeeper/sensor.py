@@ -16,12 +16,13 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, NAME, SIGNAL_MONITOR_DEFINITIONS, SIGNAL_SCAN_COMPLETE
+from .outage_levels import is_quiet
 from .scan_coverage import gaps
 from .scan_health import STATES
 
@@ -41,7 +42,8 @@ def compute_values(snapshot: dict[str, Any] | None) -> dict[str, Any]:
     # Counts taken while Home Assistant is still starting would be wrong; stay "unknown".
     if snapshot is None or snapshot["meta"].get("preliminary"):
         return {}
-    active = [f for f in snapshot["findings"] if not f.get("ignored")]
+    # A quiet outage (info, low) is on the findings page only; the sensors count from medium on.
+    active = [f for f in snapshot["findings"] if not f.get("ignored") and not is_quiet(f)]
     by_class = Counter(f["classification"] for f in active)
     return {
         "findings": len(active),
@@ -102,7 +104,9 @@ async def async_setup_entry(
             async_add_entities([MonitorSensor(entry, function_id) for function_id in sorted(fresh)])
 
     _check_functions()
-    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_MONITOR_DEFINITIONS, _check_functions))
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_MONITOR_DEFINITIONS, _check_functions)
+    )
 
 
 class HousekeeperSensor(SensorEntity):
@@ -201,12 +205,16 @@ class MonitorSensor(SensorEntity):
 
     def _update(self) -> None:
         scanner = self.hass.data.get(DOMAIN, {}).get("scanner")
-        definition = next(
-            (item for item in scanner.monitor.items if item["id"] == self.function_id), None
-        ) if scanner else None
-        result = next(
-            (item for item in scanner.monitor.results if item["id"] == self.function_id), None
-        ) if scanner else None
+        definition = (
+            next((item for item in scanner.monitor.items if item["id"] == self.function_id), None)
+            if scanner
+            else None
+        )
+        result = (
+            next((item for item in scanner.monitor.results if item["id"] == self.function_id), None)
+            if scanner
+            else None
+        )
         self._attr_name = f"Hausfunktion {definition['name']}" if definition else "Hausfunktionen"
         self._attr_native_value = result["state"] if result else "unverified"
         self._attr_extra_state_attributes = (
@@ -216,7 +224,8 @@ class MonitorSensor(SensorEntity):
                 "last_verified_at": result["last_verified_at"],
                 **self._history_attributes(scanner.monitor),
             }
-            if result else {}
+            if result
+            else {}
         )
 
     def _history_attributes(self, monitor: Any) -> dict[str, Any]:
@@ -227,5 +236,7 @@ class MonitorSensor(SensorEntity):
             "last_problem_at": monitor.last_problem_at(self.function_id),
             "problems_30d": shares["incidents"],
             "downtime_30d_minutes": round(shares["problem_seconds"] / 60),
-            "availability_30d": math.floor(shares["ok_seconds"] / observed * 1000) / 10 if observed else None,
+            "availability_30d": math.floor(shares["ok_seconds"] / observed * 1000) / 10
+            if observed
+            else None,
         }
