@@ -9,6 +9,7 @@ Sensor platform for HA WeatherSense integration.
 from __future__ import annotations
 
 import logging
+import math
 from typing import Optional
 
 from homeassistant.components.sensor import (
@@ -44,6 +45,8 @@ from .const import (
     CONF_WIND_DIRECTION_CORRECTION,
     CONF_SMOOTHING_ENABLED,
     CONF_SMOOTHING_FACTOR,
+    DEFAULT_NAME,
+    DEFAULT_IS_OUTDOOR,
     DEFAULT_SMOOTHING_FACTOR,
     ATTR_COMFORT_LEVEL,
     ATTR_COMFORT_LEVEL_LOCALIZED,
@@ -72,13 +75,22 @@ from .weather_calculator import calculate_feels_like
 _LOGGER = logging.getLogger(__name__)
 
 
+def _finite_or_none(value) -> float | None:
+    """Parse a state string; None for non-numeric, nan or inf."""
+    try:
+        number = float(value)
+    except (ValueError, TypeError):
+        return None
+    return number if math.isfinite(number) else None
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up the WeatherSense sensor from config entry."""
     config = {**entry.data, **entry.options}
 
-    name = config.get("name", "Feels Like Temperature")
+    name = config.get("name", DEFAULT_NAME)
 
     sensor = WeatherSenseSensor(
         hass,
@@ -89,7 +101,7 @@ async def async_setup_entry(
         config.get(CONF_WIND_SPEED_SENSOR),
         config.get(CONF_PRESSURE_SENSOR),
         config.get(CONF_SOLAR_RADIATION_SENSOR),
-        config.get(CONF_IS_OUTDOOR, True),
+        config.get(CONF_IS_OUTDOOR, DEFAULT_IS_OUTDOOR),
         config.get(CONF_DISPLAY_UNIT),
         config.get(CONF_WIND_DIRECTION_SENSOR),
         config.get(CONF_WIND_DIRECTION_CORRECTION, False),
@@ -161,6 +173,12 @@ class WeatherSenseSensor(SensorEntity):
         self._calculation_method = None
         self._comfort_level = None
 
+        # Warn-once bookkeeping (see _warn): conditions raised by the previous
+        # update, conditions raised and checks run by the one in progress
+        self._warned: set[str] = set()
+        self._raised: set[str] = set()
+        self._checked: set[str] = set()
+
         # EMA smoothing
         self._smoothing_enabled = smoothing_enabled
         self._smoothing_factor = max(0.05, min(0.95, smoothing_factor))
@@ -176,20 +194,17 @@ class WeatherSenseSensor(SensorEntity):
 
     async def async_added_to_hass(self) -> None:
         """Set up listeners when the entity is added to Home Assistant."""
-        # Set up listeners for all relevant entities
-        entities_to_track = [
+        # Set up listeners for all relevant entities, deduplicated: HA runs
+        # the callback once per listed id, so an entity configured for two
+        # roles would trigger two updates per state change
+        entities_to_track = list(dict.fromkeys(filter(None, [
             self._temperature_entity_id,
             self._humidity_entity_id,
-        ]
-
-        if self._wind_speed_entity_id:
-            entities_to_track.append(self._wind_speed_entity_id)
-        if self._pressure_entity_id:
-            entities_to_track.append(self._pressure_entity_id)
-        if self._solar_radiation_entity_id:
-            entities_to_track.append(self._solar_radiation_entity_id)
-        if self._wind_direction_entity_id:
-            entities_to_track.append(self._wind_direction_entity_id)
+            self._wind_speed_entity_id,
+            self._pressure_entity_id,
+            self._solar_radiation_entity_id,
+            self._wind_direction_entity_id,
+        ])))
 
         # suggested_unit_of_measurement only applies on first registration,
         # so a display unit changed later via the options flow needs the
@@ -242,32 +257,149 @@ class WeatherSenseSensor(SensorEntity):
             self._attr_available = False
             self.async_write_ha_state()
 
+    def _log_label(self) -> str:
+        """Label that identifies this sensor in log lines (issue #11)."""
+        return self.entity_id or self._attr_name
+
+    def _warn(self, keys: str | list[str], msg: str, *args) -> None:
+        """Log a bad-input condition at WARNING once per episode.
+
+        _update_state runs on every state change of any tracked input, so a
+        persistent condition (humidity stuck at 101% overnight, a dead source)
+        would repeat on each update. A key names one condition, per source
+        where a line can cover two ("offline:<entity_id>"). A line whose keys
+        were all raised before goes to DEBUG. Once an update runs the check
+        and finds the condition gone, its next occurrence warns again, so
+        every flicker from #11 still leaves its own line.
+        """
+        if isinstance(keys, str):
+            keys = [keys]
+        is_new = not self._warned.issuperset(keys)
+        self._raised.update(keys)
+        _LOGGER.log(logging.WARNING if is_new else logging.DEBUG, msg, *args)
+
     async def _update_state(self) -> None:
         """Update the state of the sensor."""
+        self._raised = set()
+        self._checked = set()
+        try:
+            await self._compute_state()
+        finally:
+            # A check that did not run this time (an early return, an
+            # unparseable optional input) keeps its episode open
+            self._warned = self._raised | {
+                key for key in self._warned
+                if key.split(":", 1)[0] not in self._checked
+            }
+
+    async def _compute_state(self) -> None:
+        """Read the inputs, calculate and publish the feels-like state."""
+        label = self._log_label()
+
         # Get current values from entities
         temp_state = self.hass.states.get(self._temperature_entity_id)
         humidity_state = self.hass.states.get(self._humidity_entity_id)
 
-        if not temp_state or not humidity_state:
-            _LOGGER.warning("Required sensor states not available")
+        # Name exactly which required input has no state at all, so a log line
+        # is enough to find the culprit without cross-referencing history.
+        self._checked.add("missing")
+        missing = [
+            (eid, f"{kind} source {eid} has no state")
+            for kind, state, eid in (
+                ("temperature", temp_state, self._temperature_entity_id),
+                ("humidity", humidity_state, self._humidity_entity_id),
+            )
+            if not state
+        ]
+        if missing:
+            self._warn([f"missing:{eid}" for eid, _ in missing],
+                       "%s: %s", label, "; ".join(text for _, text in missing))
             self._set_unavailable()
             return
 
-        try:
-            # Get temperature and convert to Celsius if needed
-            self._temperature = float(temp_state.state)
-            temp_unit = temp_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-            if temp_unit == UnitOfTemperature.FAHRENHEIT:
-                self._temperature = (self._temperature - 32) * 5/9
-                _LOGGER.debug("Converted temperature from %s°F to %s°C",
-                             float(temp_state.state), self._temperature)
-
-            # Get humidity
-            self._humidity = float(humidity_state.state)
-        except (ValueError, TypeError):
-            _LOGGER.warning("Invalid temperature or humidity values")
+        # An unavailable/unknown flicker must also say which input blinked;
+        # a generic warning leaves users guessing across many sensors (#11).
+        self._checked.add("offline")
+        offline = [
+            (eid, f"{kind} source {eid} is {state.state}")
+            for kind, state, eid in (
+                ("temperature", temp_state, self._temperature_entity_id),
+                ("humidity", humidity_state, self._humidity_entity_id),
+            )
+            if state.state in ("unavailable", "unknown")
+        ]
+        if offline:
+            # Keyed by source, not state: unknown -> unavailable on the same
+            # source is one episode
+            self._warn([f"offline:{eid}" for eid, _ in offline],
+                       "%s: %s", label, "; ".join(text for _, text in offline))
             self._set_unavailable()
             return
+
+        self._checked.add("invalid")
+        raw_temperature = _finite_or_none(temp_state.state)
+        raw_humidity = _finite_or_none(humidity_state.state)
+        if raw_temperature is None or raw_humidity is None:
+            invalid = [
+                eid
+                for eid, value in (
+                    (self._temperature_entity_id, raw_temperature),
+                    (self._humidity_entity_id, raw_humidity),
+                )
+                if value is None
+            ]
+            self._warn(
+                [f"invalid:{eid}" for eid in invalid],
+                "%s: invalid temperature or humidity values "
+                "(temperature source %s = %r, humidity source %s = %r)",
+                label,
+                self._temperature_entity_id, temp_state.state,
+                self._humidity_entity_id, humidity_state.state,
+            )
+            self._set_unavailable()
+            return
+
+        # Convert temperature to Celsius if needed
+        self._temperature = raw_temperature
+        temp_unit = temp_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        self._checked.add("temperature_unit")
+        if temp_unit == UnitOfTemperature.FAHRENHEIT:
+            self._temperature = (self._temperature - 32) * 5/9
+            _LOGGER.debug("Converted temperature from %s°F to %s°C",
+                         raw_temperature, self._temperature)
+        elif temp_unit == UnitOfTemperature.KELVIN:
+            self._temperature = self._temperature - 273.15
+            _LOGGER.debug("Converted temperature from %sK to %s°C",
+                         raw_temperature, self._temperature)
+        elif temp_unit not in (None, UnitOfTemperature.CELSIUS):
+            self._warn(
+                "temperature_unit",
+                "%s: unsupported temperature unit %s on %s; assuming °C",
+                label, temp_unit, self._temperature_entity_id,
+            )
+
+        # Physically implausible readings mark the sensor unavailable instead
+        # of feeding garbage into the calculators (and crashing on extremes).
+        self._checked.add("temperature_range")
+        if not -80 <= self._temperature <= 80:
+            self._warn(
+                "temperature_range",
+                "%s: implausible temperature %.1f°C from %s",
+                label, self._temperature, self._temperature_entity_id,
+            )
+            self._set_unavailable()
+            return
+
+        # Humidity outside 0-100% is bad source data; clamp rather than drop,
+        # but warn so the user can fix the upstream sensor.
+        self._checked.add("humidity_range")
+        if raw_humidity < 0 or raw_humidity > 100:
+            self._warn(
+                "humidity_range",
+                "%s: humidity %.1f%% from %s outside 0-100, clamped",
+                label, raw_humidity, self._humidity_entity_id,
+            )
+        self._humidity = min(100.0, max(0.0, raw_humidity))
 
         # Get optional sensor values
         wind_speed = 0
@@ -277,8 +409,14 @@ class WeatherSenseSensor(SensorEntity):
             if wind_state:
                 try:
                     wind_speed = float(wind_state.state)
+                    if not math.isfinite(wind_speed):
+                        raise ValueError("non-finite wind speed")
+                    # Negative readings are sensor noise: clamp to calm
+                    # (same treatment as the negative-Beaufort case below).
+                    wind_speed = max(0.0, wind_speed)
                     # Convert to m/s if needed
                     wind_unit = wind_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+                    self._checked.add("wind_unit")
                     if wind_unit == UnitOfSpeed.KILOMETERS_PER_HOUR:
                         wind_speed = wind_speed / 3.6
                     elif wind_unit == UnitOfSpeed.MILES_PER_HOUR:
@@ -293,17 +431,29 @@ class WeatherSenseSensor(SensorEntity):
                         # complex number and crash the update.
                         wind_speed = 0.836 * max(0.0, wind_speed) ** 1.5
                     elif wind_unit not in (None, UnitOfSpeed.METERS_PER_SECOND):
-                        _LOGGER.warning(
-                            "Unsupported wind speed unit %s on %s; assuming m/s",
-                            wind_unit, self._wind_speed_entity_id,
+                        self._warn(
+                            "wind_unit",
+                            "%s: unsupported wind speed unit %s on %s; assuming m/s",
+                            label, wind_unit, self._wind_speed_entity_id,
                         )
                     if wind_unit != UnitOfSpeed.METERS_PER_SECOND:
                         _LOGGER.debug("Converted wind speed from %s %s to %s m/s",
                                      float(wind_state.state), wind_unit, wind_speed)
+                    # Physically impossible readings are bad data: they pass
+                    # isfinite but produce inf/nan inside wind chill (v*3.6
+                    # overflows; inf - inf = nan). ~150 m/s exceeds every
+                    # measured surface wind (~113 m/s record gust).
+                    if wind_speed > 150:
+                        raise ValueError("implausible wind speed")
                     self._wind_speed = wind_speed
-                except (ValueError, TypeError):
+                # OverflowError: a huge finite Beaufort overflows the ** 1.5
+                # conversion (raising, not returning inf like * does).
+                except (ValueError, TypeError, OverflowError):
                     wind_speed = 0
-                    _LOGGER.debug("Invalid wind speed value")
+                    _LOGGER.debug(
+                        "%s: invalid wind speed value %r from %s",
+                        label, wind_state.state, self._wind_speed_entity_id,
+                    )
 
         self._pressure = None
         if self._pressure_entity_id:
@@ -311,9 +461,12 @@ class WeatherSenseSensor(SensorEntity):
             if pressure_state:
                 try:
                     pressure_value = float(pressure_state.state)
+                    if not math.isfinite(pressure_value) or pressure_value <= 0:
+                        raise ValueError("invalid pressure")
 
                     # Convert to kPa if needed
                     pressure_unit = pressure_state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+                    self._checked.add("pressure_unit")
                     if pressure_unit in (UnitOfPressure.HPA, UnitOfPressure.MBAR):
                         # 1 hPa = 1 mbar = 0.1 kPa
                         pressure_value = pressure_value * 0.1
@@ -330,17 +483,24 @@ class WeatherSenseSensor(SensorEntity):
                     elif pressure_unit == UnitOfPressure.PSI:
                         pressure_value = pressure_value * 6.89476
                     elif pressure_unit not in (None, UnitOfPressure.KPA):
-                        _LOGGER.warning(
-                            "Unsupported pressure unit %s on %s; assuming kPa",
-                            pressure_unit, self._pressure_entity_id,
+                        self._warn(
+                            "pressure_unit",
+                            "%s: unsupported pressure unit %s on %s; assuming kPa",
+                            label, pressure_unit, self._pressure_entity_id,
                         )
                     if pressure_unit != UnitOfPressure.KPA:
                         _LOGGER.debug("Converted pressure from %s %s to %s kPa",
                                      float(pressure_state.state), pressure_unit, pressure_value)
-
+                    # Multiplication returns inf silently: a huge bar/psi
+                    # reading passes the input check but overflows here.
+                    if not math.isfinite(pressure_value):
+                        raise ValueError("pressure out of range")
                     self._pressure = pressure_value
-                except (ValueError, TypeError):
-                    _LOGGER.debug("Invalid pressure value")
+                except (ValueError, TypeError, OverflowError):
+                    _LOGGER.debug(
+                        "%s: invalid pressure value %r from %s",
+                        label, pressure_state.state, self._pressure_entity_id,
+                    )
 
         # Get wind direction if configured
         self._wind_direction = None
@@ -348,9 +508,15 @@ class WeatherSenseSensor(SensorEntity):
             wind_dir_state = self.hass.states.get(self._wind_direction_entity_id)
             if wind_dir_state:
                 try:
-                    self._wind_direction = float(wind_dir_state.state)
+                    wind_direction = float(wind_dir_state.state)
+                    if not math.isfinite(wind_direction):
+                        raise ValueError("non-finite wind direction")
+                    self._wind_direction = wind_direction
                 except (ValueError, TypeError):
-                    _LOGGER.debug("Invalid wind direction value")
+                    _LOGGER.debug(
+                        "%s: invalid wind direction value %r from %s",
+                        label, wind_dir_state.state, self._wind_direction_entity_id,
+                    )
 
         # Get solar radiation if configured (estimate cloudiness from it)
         cloudiness = 0
@@ -359,7 +525,10 @@ class WeatherSenseSensor(SensorEntity):
             solar_state = self.hass.states.get(self._solar_radiation_entity_id)
             if solar_state:
                 try:
-                    self._solar_radiation = float(solar_state.state)
+                    solar = float(solar_state.state)
+                    if not math.isfinite(solar):
+                        raise ValueError("non-finite solar radiation")
+                    self._solar_radiation = solar
                     # Estimate cloudiness from solar radiation.
                     # Clear sky ≈ 1000 W/m², full cloud ≈ 0 W/m². A reading of
                     # 0 (e.g. at night) is indistinguishable from full
@@ -367,7 +536,10 @@ class WeatherSenseSensor(SensorEntity):
                     # solar correction ignores cloudiness anyway.
                     cloudiness = max(0, min(100, 100 * (1 - self._solar_radiation / 1000)))
                 except (ValueError, TypeError):
-                    _LOGGER.debug("Invalid solar radiation value")
+                    _LOGGER.debug(
+                        "%s: invalid solar radiation value %r from %s",
+                        label, solar_state.state, self._solar_radiation_entity_id,
+                    )
 
         # Calculate feels-like temperature
         current_time = dt_util.now()

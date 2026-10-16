@@ -23,7 +23,8 @@
     },
     "error": {
       "temperature_required": "Senzor teploty je povinný",
-      "humidity_required": "Senzor vlhkosti je povinný"
+      "humidity_required": "Senzor vlhkosti je povinný",
+      "same_sensor": "Senzory teploty a vlhkosti musí být různé"
     }
   },
   "options": {
@@ -44,6 +45,9 @@
           "display_unit": "Jednotka zobrazení teploty"
         }
       }
+    },
+    "error": {
+      "same_sensor": "Senzory teploty a vlhkosti musí být různé"
     }
   }
 }
