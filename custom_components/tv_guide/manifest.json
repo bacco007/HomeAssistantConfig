@@ -1,0 +1,17 @@
+{
+  "domain": "tv_guide",
+  "name": "TV Guide",
+  "codeowners": [
+    "@criticallimit"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "lovelace"
+  ],
+  "documentation": "https://github.com/criticallimit/HA-TV-Guide",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/criticallimit/HA-TV-Guide/issues",
+  "version": "1.0.5"
+}

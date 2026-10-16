@@ -1,0 +1,141 @@
+<main>
+    <div class="guide-header">
+    <div class="guide-topbar">
+      <nav class="times" aria-label="Schnellwahl Uhrzeit" data-i18n-aria-label="Schnellwahl Uhrzeit">
+        <button class="tab active" data-mode="now"><span data-i18n="Jetzt">Jetzt</span></button>
+        <button class="tab" data-mode="1800">18:00</button>
+        <button class="tab" data-mode="2015">20:15</button>
+        <button class="tab" data-mode="2200">22:00</button>
+        <button class="tab" data-mode="other"><span data-i18n="Andere Zeiten">Andere Zeiten</span></button>
+      </nav>
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <nav class="groups" aria-label="Senderlisten" data-i18n-aria-label="Senderlisten">
+        <button class="group active" type="button" data-channel-view="main"><span data-i18n="Hauptsender">Hauptsender</span></button>
+        <button class="group" type="button" data-channel-view="custom"><span data-i18n="Meine Sender">Meine Sender</span></button>
+      </nav>
+      <div class="group-actions">
+        <button id="showChannelSettings" class="channel-settings-button" type="button" title="Sender auswählen und sortieren" data-i18n-title="Sender auswählen und sortieren"><span data-i18n="☰ Sender">☰ Sender</span></button>
+        <button id="showBookmarks" class="saved-button" type="button" title="Gemerkte Sendungen" data-i18n-title="Gemerkte Sendungen"><span data-i18n="★ Gemerkt">★ Gemerkt</span> <span id="bookmarkCount">0</span></button>
+        <button id="showAppSettings" class="app-settings-button" type="button" title="TV Guide konfigurieren" data-i18n-title="TV Guide konfigurieren" aria-label="TV Guide konfigurieren" data-i18n-aria-label="TV Guide konfigurieren">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.2 7.2 0 0 0-1.63-.95L14.37 2.8a.5.5 0 0 0-.49-.4h-3.84a.5.5 0 0 0-.49.4L9.19 5.31c-.58.24-1.13.56-1.63.95L5.17 5.3a.5.5 0 0 0-.61.22L2.64 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.05.31-.07.64-.07.96 0 .31.02.62.07.92l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.39 1.05.71 1.63.95l.36 2.51a.5.5 0 0 0 .49.4h3.84a.5.5 0 0 0 .49-.4l.36-2.51c.58-.24 1.13-.56 1.63-.95l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.02-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5Z"/></svg>
+          <span class="app-settings-label"><span data-i18n="Einstellungen">Einstellungen</span></span>
+        </button>
+      </div>
+    </div>
+
+    </div>
+<div id="grid" class="channel-grid" aria-live="polite"></div>
+  </main>
+
+  <dialog id="customTimeDialog" class="custom-time-dialog">
+    <button class="close custom-time-close" type="button" aria-label="Schließen" data-i18n-aria-label="Schließen"><span data-i18n="×">×</span></button>
+    <h2><span data-i18n="Andere Zeiten">Andere Zeiten</span></h2>
+    <div class="custom-time-fields">
+      <label>
+        <span data-i18n="Tag">Tag</span>
+        <input id="customDate" type="date">
+      </label>
+      <label>
+        <span data-i18n="Uhrzeit">Uhrzeit</span>
+        <input id="customTime" type="time" step="300" value="20:15">
+      </label>
+    </div>
+    <div class="custom-time-actions">
+      <button id="cancelCustomTime" class="secondary-action" type="button"><span data-i18n="Abbrechen">Abbrechen</span></button>
+      <button id="applyCustomTime" class="apply-time" type="button"><span data-i18n="Anzeigen">Anzeigen</span></button>
+    </div>
+  </dialog>
+
+  <dialog id="detail">
+    <button class="close" aria-label="Schließen" data-i18n-aria-label="Schließen"><span data-i18n="×">×</span></button>
+    <div id="detailBody"></div>
+    <div class="detail-actions">
+      <button id="bookmarkProgram" class="bookmark-program" type="button"><span data-i18n="☆ Merken">☆ Merken</span></button>
+      <label class="reminder-control">
+        <input id="reminderEnabled" type="checkbox">
+        <span data-i18n="Erinnern">Erinnern</span>
+      </label>
+      <select id="reminderMinutes" aria-label="Erinnerungszeit" data-i18n-aria-label="Erinnerungszeit" hidden>
+        <option value="5" data-i18n="5 Minuten vorher">5 Minuten vorher</option>
+        <option value="10" selected data-i18n="10 Minuten vorher">10 Minuten vorher</option>
+        <option value="15" data-i18n="15 Minuten vorher">15 Minuten vorher</option>
+        <option value="30" data-i18n="30 Minuten vorher">30 Minuten vorher</option>
+      </select>
+    </div>
+    <p id="reminderStatus" class="reminder-status" aria-live="polite"></p>
+  </dialog>
+
+  <dialog id="bookmarksDialog">
+    <button class="close bookmarks-close" aria-label="Schließen" data-i18n-aria-label="Schließen"><span data-i18n="×">×</span></button>
+    <h2><span data-i18n="Gemerkte Sendungen">Gemerkte Sendungen</span></h2>
+    <div id="bookmarksBody"></div>
+    <p id="bookmarksStatus" class="reminder-status" role="status"></p>
+  </dialog>
+
+  <dialog id="appSettingsDialog" class="app-settings-dialog" aria-labelledby="settingsTitle">
+    <div class="settings-heading">
+      <div><h2 id="settingsTitle"><span data-i18n="Einstellungen">Einstellungen</span></h2><p><span data-i18n="Wähle dein Programm und die Sprache der Oberfläche.">Wähle dein Programm und die Sprache der Oberfläche.</span></p></div>
+      <button class="close app-settings-close" aria-label="Schließen" data-i18n-aria-label="Schließen"><span data-i18n="×">×</span></button>
+    </div>
+    <div class="settings-body">
+      <details class="settings-section settings-disclosure">
+        <summary><span data-i18n="Land &amp; Sprache">Land &amp; Sprache</span></summary>
+        <div class="app-settings-grid">
+          <label><span data-i18n="Land">Land</span><select id="settingCountry"><option value="">XMLTV</option>
+            <option value="de" data-i18n="Deutschland">Deutschland</option><option value="at" data-i18n="Österreich">Österreich</option>
+            <option value="ch" data-i18n="Schweiz">Schweiz</option><option value="nl" data-i18n="Niederlande">Niederlande</option><option value="be" data-i18n="Belgien">Belgien</option><option value="dk" data-i18n="Dänemark">Dänemark</option><option value="no" data-i18n="Norwegen">Norwegen</option><option value="fr" data-i18n="Frankreich">Frankreich</option><option value="se" data-i18n="Schweden">Schweden</option><option value="gb" data-i18n="Großbritannien">Großbritannien</option>
+          </select><small><span data-i18n="Deine persönliche Senderliste bleibt beim Länderwechsel erhalten.">Deine persönliche Senderliste bleibt beim Länderwechsel erhalten.</span></small></label>
+          <label><span data-i18n="Sprache">Sprache</span><select id="settingLanguage">
+            <option value="auto" data-i18n="Automatisch · Home Assistant">Automatisch · Home Assistant</option><option value="da" data-i18n="Dansk">Dansk</option><option value="de" data-i18n="Deutsch">Deutsch</option>
+            <option value="en" data-i18n="English">English</option><option value="nl" data-i18n="Nederlands">Nederlands</option><option value="fr" data-i18n="Français">Français</option><option value="it" data-i18n="Italiano">Italiano</option>
+              <option value="nb" data-i18n="Norsk (bokmål)">Norsk (bokmål)</option><option value="sv" data-i18n="Svenska">Svenska</option>
+          </select><small><span data-i18n="Die Sprache folgt deinem Home-Assistant-Profil. Sendungstitel bleiben in der Originalsprache.">Die Sprache folgt deinem Home-Assistant-Profil. Sendungstitel bleiben in der Originalsprache.</span></small></label>
+        </div>
+      </details>
+      <details class="settings-section settings-disclosure">
+        <summary><span data-i18n="Ansicht">Ansicht</span></summary>
+        <div class="app-settings-grid">
+          <label><span data-i18n="Standardansicht">Standardansicht</span><select id="settingDefaultView"><option value="now" data-i18n="Jetzt">Jetzt</option><option value="1800">18:00</option><option value="2015">20:15</option><option value="2200">22:00</option></select></label>
+          <label><span data-i18n="Darstellung">Darstellung</span><select id="settingTheme"><option value="auto" data-i18n="Automatisch">Automatisch</option><option value="dark" data-i18n="Dunkel">Dunkel</option><option value="light" data-i18n="Hell">Hell</option></select></label>
+          <label><span data-i18n="Sender pro Reihe">Sender pro Reihe</span><input id="settingColumns" type="number" min="3" max="6" step="1"></label>
+          <label><span data-i18n="Angezeigte Sender">Angezeigte Sender</span><input id="settingMaxChannels" type="number" min="0" max="500" step="1"><small><span data-i18n="0 = alle Sender">0 = alle Sender</span></small></label>
+        </div>
+      </details>
+      <details class="settings-section settings-disclosure">
+        <summary><span data-i18n="Erinnerungen">Erinnerungen</span></summary>
+        <div class="app-settings-grid">
+          <label class="app-settings-wide"><span data-i18n="Empfänger der Erinnerungen">Empfänger der Erinnerungen</span><select id="settingNotificationService"><option value="persistent_notification.create" data-i18n="Home Assistant">Home Assistant</option></select>
+            <small><span data-i18n="Home-Assistant-Benachrichtigung oder ein verbundenes Mobilgerät auswählen.">Home-Assistant-Benachrichtigung oder ein verbundenes Mobilgerät auswählen.</span></small></label>
+        </div>
+        <div class="settings-test"><button id="testNotification" class="secondary-action" type="button"><span data-i18n="Benachrichtigung testen">Benachrichtigung testen</span></button><span id="testNotificationStatus" role="status"></span></div>
+      </details>
+      <details class="settings-section settings-disclosure">
+        <summary><span data-i18n="Erweitert">Erweitert</span></summary>
+        <div class="app-settings-grid"><label class="app-settings-wide"><span data-i18n="EPG-Aktualisierung">EPG-Aktualisierung</span><select id="settingRefresh"><option value="30" data-i18n="30 Minuten">30 Minuten</option><option value="60" data-i18n="1 Stunde">1 Stunde</option><option value="120" data-i18n="2 Stunden">2 Stunden</option><option value="180" data-i18n="3 Stunden">3 Stunden</option><option value="360" data-i18n="6 Stunden">6 Stunden</option><option value="720" data-i18n="12 Stunden">12 Stunden</option><option value="1440" data-i18n="24 Stunden">24 Stunden</option></select></label></div>
+      </details>
+    </div>
+    <footer class="settings-footer"><p id="appSettingsStatus" class="channel-settings-status" role="status"></p><div class="app-settings-actions"><button id="cancelAppSettings" class="secondary-action" type="button"><span data-i18n="Abbrechen">Abbrechen</span></button><button id="saveAppSettings" class="primary-action" type="button"><span data-i18n="Speichern">Speichern</span></button></div></footer>
+  </dialog>
+
+
+  <dialog id="channelSettingsDialog" class="channel-settings-dialog">
+    <button class="close channel-settings-close" aria-label="Schließen" data-i18n-aria-label="Schließen"><span data-i18n="×">×</span></button>
+    <h2><span data-i18n="Eigene Sender">Eigene Sender</span></h2>
+    <p class="channel-settings-help" data-i18n="Deine Sender aus allen unterstützten Ländern.">Deine Sender aus allen unterstützten Ländern.</p>
+    <div class="channel-picker-filters">
+      <fieldset><legend data-i18n="Sender dieser Länder anzeigen">Sender dieser Länder anzeigen</legend><div id="channelCountryFilters"></div></fieldset>
+      <label class="channel-search-label"><span data-i18n="Sender suchen">Sender suchen</span><input id="channelSearch" type="search" placeholder="Name oder Land …" data-i18n-placeholder="Name oder Land …"></label>
+    </div>
+    <div class="channel-picker-columns">
+      <section><div class="channel-picker-heading"><h3 data-i18n="Verfügbare Sender">Verfügbare Sender</h3><span id="availableChannelCount"></span></div><div id="availableChannelsList" class="channel-settings-list"></div></section>
+      <section><div class="channel-picker-heading"><h3 data-i18n="Meine Sender">Meine Sender</h3><span id="personalChannelCount" aria-live="polite"></span></div><p class="channel-picker-note" data-i18n="Länderfilter ändern deine Auswahl nicht. Sender ziehen oder mit den Pfeilen verschieben.">Länderfilter ändern deine Auswahl nicht. Sender ziehen oder mit den Pfeilen verschieben.</p><div id="channelSettingsList" class="channel-settings-list"></div></section>
+    </div>
+    <div class="channel-settings-actions">
+      <button id="resetChannelSettings" class="secondary-action" type="button"><span data-i18n="Standardsortierung">Standardsortierung</span></button>
+      <div class="channel-settings-actions-right">
+        <button id="cancelChannelSettings" class="secondary-action" type="button"><span data-i18n="Abbrechen">Abbrechen</span></button>
+        <button id="saveChannelSettings" class="primary-action" type="button"><span data-i18n="Speichern">Speichern</span></button>
+      </div>
+    </div>
+    <p id="channelSettingsStatus" class="channel-settings-status" aria-live="polite"></p>
+  </dialog>
