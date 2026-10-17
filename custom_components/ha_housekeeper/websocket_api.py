@@ -142,7 +142,13 @@ def websocket_status(
     scanner: InventoryScanner,
 ) -> None:
     """Return scan progress without triggering work."""
-    warmup = {"booting": scanner.booting, "seconds_left": scanner.warmup_seconds_left}
+    scanner.check_warmup()
+    warmup = {
+        "booting": scanner.booting,
+        "seconds_left": scanner.warmup_seconds_left,
+        "pending": scanner.integrations_pending,
+        "settling": scanner.warmup_settling,
+    }
     connection.send_result(
         msg["id"],
         _versioned(
@@ -712,6 +718,8 @@ def websocket_plan_list(
     scanner: InventoryScanner,
 ) -> None:
     """Return the journal of plans as short entries, newest first; details come per plan."""
+    if scanner.journal.drop_stale_previews():
+        scanner.journal.save()
     connection.send_result(
         msg["id"],
         _versioned(
