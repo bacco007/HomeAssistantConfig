@@ -1,16 +1,19 @@
-import {translations} from './translations.js';
+import {translations, languageRegistry, normalizeLanguage} from './translations.js?v=native-25';
 export function createI18n(root, getHass) {
-  const supported = ['da', 'de', 'en', 'nl', 'fr', 'it', 'nb', 'sv'];
+  const languageSelect = root.querySelector?.('#settingLanguage');
+  if (languageSelect) {
+    languageSelect.replaceChildren(new Option('Automatisch · Home Assistant', 'auto'));
+    languageSelect.options[0].dataset.i18n = 'Automatisch · Home Assistant';
+    for (const [code, item] of Object.entries(languageRegistry)) {
+      const option = new Option(item.name, code);
+      option.dataset.i18n = item.name;
+      languageSelect.append(option);
+    }
+  }
   let language = 'de';
   let translated = false;
-  function baseLanguage(value) {
-    const code = String(value || '').toLowerCase().replace('_', '-').split('-')[0];
-    return code === 'no' ? 'nb' : code;
-  }
-  function supportedLanguage(value) {
-    const code = baseLanguage(value);
-    return supported.includes(code) ? code : 'en';
-  }
+  let countryLanguages = new Map();
+  function supportedLanguage(value) { return normalizeLanguage(value); }
   function homeAssistantLanguage() {
     const hass = getHass();
     return hass?.locale?.language || hass?.language || '';
@@ -21,19 +24,15 @@ export function createI18n(root, getHass) {
     if (profile) return supportedLanguage(profile);
     const installation = options.home_assistant || {};
     if (installation.language) return supportedLanguage(installation.language);
-    const country = String(installation.country || options.country || 'de').toLowerCase();
-    if (country === 'de' || country === 'at') return 'de';
-    if (country === 'nl') return 'nl';
-    if (country === 'no') return 'nb';
-    if (country === 'fr') return 'fr';
-    if (country === 'dk') return 'da';
-    if (country === 'se') return 'sv';
-    if (country === 'gb') return 'en';
+    const country = String(options.country || installation.country || 'de').toLowerCase();
+    const registered = options.country_language || countryLanguages.get(country);
+    if (registered) return supportedLanguage(registered);
     // A country cannot identify the user's language in multilingual regions.
     return supportedLanguage(navigator.language || 'en');
   }
-  function t(message, values = {}) {
-    const translated = translations?.[language]?.[message] ||
+  function t(message, values = {}, targetLanguage = language) {
+    const selectedLanguage = targetLanguage === language ? language : supportedLanguage(targetLanguage);
+    const translated = translations?.[selectedLanguage]?.[message] ||
       translations?.en?.[message] || String(message || '');
     return translated.replace(/\{(\w+)\}/g, (token, key) => Object.hasOwn(values, key) ? String(values[key]) : token);
   }
@@ -58,6 +57,7 @@ export function createI18n(root, getHass) {
     sortTranslatedOptions(root.querySelector('#settingCountry'));
   }
   function configure(options = {}) {
+    if (Array.isArray(options.countries)) countryLanguages = new Map(options.countries.map(item => [item.code, item.language]));
     const next = resolve(options);
     const changed = next !== language;
     if (!changed && translated) return false;

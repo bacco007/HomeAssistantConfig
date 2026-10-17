@@ -1,5 +1,5 @@
 {
-  "base_url": "https://raw.githubusercontent.com/criticallimit/HA-TV-Guide/235e80db0bdecb332c5e8127485cfbc074859614/custom_components/tv_guide/logo_library/",
+  "base_url": "https://raw.githubusercontent.com/criticallimit/HA-TV-Guide/dc92e68da796de8ab367c1810df8667498c3cd43/custom_components/tv_guide/logo_library/",
   "archives": {
     "logos-000.zip": {
       "size": 4233432,
@@ -148,6 +148,22 @@
     "logos-036.zip": {
       "size": 953985,
       "sha256": "ce1a8c5c79c42786e3e1f74120b9f026baf74bcfc8114601f039627c31b7e221"
+    },
+    "logos-037.zip": {
+      "size": 3758332,
+      "sha256": "c6fa1de6ae47c8d71753b94c9c58bb7f6dc71171d73dea89a069a8ceda0f3607"
+    },
+    "logos-038.zip": {
+      "size": 2134056,
+      "sha256": "595bd79b9b577db5061393d702c0f899cbb2a6926c518ad83c8eba0d5ac201be"
+    },
+    "logos-039.zip": {
+      "size": 668021,
+      "sha256": "14f162969b808e72ae55eaed6789ab265165dc37f865ae06b2d52f4873f65bdf"
+    },
+    "logos-040.zip": {
+      "size": 1043280,
+      "sha256": "25029059b710950f2f0bc849f25f64dd1301f2a8e6c8dbf3f5ef6566a6f12c31"
     }
   }
 }

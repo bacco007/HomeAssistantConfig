@@ -16,12 +16,15 @@ class PersonalChannels:
 
     def country_store(self, country):
         with self.runtime.SETTINGS_LOCK:
-            if self.runtime.STORE.country == country:
-                return self.runtime.STORE
-            if country not in self.runtime.COUNTRY_STORES:
-                self.runtime.COUNTRY_STORES[country] = self.runtime.EPGStore(country)
+            existing = self.runtime.COUNTRY_STORES.get(country)
+            if existing is not None:
+                return existing
+        # Restoring a large cache must not block another card's settings commit.
+        candidate = self.runtime.EPGStore(country)
+        with self.runtime.SETTINGS_LOCK:
+            store = self.runtime.COUNTRY_STORES.setdefault(country, candidate)
             self.runtime.prune_country_stores(keep={country})
-            return self.runtime.COUNTRY_STORES[country]
+            return store
 
     def load(self, store):
         with self.lock:
@@ -46,7 +49,7 @@ class PersonalChannels:
         stores[store.country] = store
         result = {}
         for country in self.runtime.COUNTRIES:
-            catalog = self.runtime.CHANNELS if country == "de" else self.runtime.COUNTRY_CATALOGS[country]
+            catalog = self.runtime.COUNTRY_CATALOGS[country]
             channels = {item["id"]: item for item in catalog["channels"]}
             # Cached additional feed channels remain selectable after a restart.
             cached_path = self.runtime.country_file(self.runtime.PARSED_CACHE_FILE, country)
@@ -62,29 +65,22 @@ class PersonalChannels:
                 }
         return result
 
-    def logo_channel(self, key):
-        country, separator, channel_id = key.partition(":")
-        if not separator or country not in self.runtime.COUNTRIES:
-            return None
-        catalog = self.runtime.CHANNELS if country == "de" else self.runtime.COUNTRY_CATALOGS[country]
-        channel = next((item for item in catalog["channels"] if item["id"] == channel_id), None)
-        if channel is None:
-            channel = next((item for item in self.country_store(country).channels if item["id"] == channel_id), None)
-        return {**channel, "id": key, "source_channel_id": channel_id} if channel else None
-
     def settings(self, store):
         prefs = self.load(store)
         channels = self.catalogue(store)
+        available = []
+        for item in channels.values():
+            light, dark = self.runtime.normalized_logo_urls(item)
+            available.append({
+                "id": item["id"], "name": item["name"],
+                "source_country": item["source_country"], "country_name": item["country_name"],
+                "logo_normalized_light": light, "logo_normalized_dark": dark,
+            })
         return {
             **prefs,
             "country": store.country,
             "supported_countries": [{"code": code, "name": item["name"]} for code, item in self.runtime.COUNTRIES.items()],
-            "channels": [{
-                "id": item["id"], "name": item["name"],
-                "source_country": item["source_country"], "country_name": item["country_name"],
-                "logo_normalized_light": self.runtime.normalized_logo_urls(item)[0],
-                "logo_normalized_dark": self.runtime.normalized_logo_urls(item)[1],
-            } for item in channels.values()],
+            "channels": available,
         }
 
     def save(self, order, countries, store):

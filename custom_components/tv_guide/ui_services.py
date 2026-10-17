@@ -1,5 +1,6 @@
 """Authenticated response actions backing the TV Guide presentation."""
 import asyncio
+from .countries import COUNTRY_NAMES
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import voluptuous as vol
@@ -26,7 +27,13 @@ def async_register_ui_services(hass):
     async def snapshot(options):
         coordinator=next(iter(hass.data.get(DOMAIN,{}).values()),None)
         if coordinator is not None:
-            return coordinator.data or [],coordinator.canonical_channels,coordinator.channels,coordinator.refresh_running
+            records, catalogue, channels = coordinator.data or [], coordinator.canonical_channels, coordinator.channels
+            country = options.get('country', '')
+            # The options listener may still be remapping the existing feed.
+            # The first guide after a committed save must already use its country.
+            if getattr(coordinator, 'country', country) != country:
+                catalogue = await hass.async_add_executor_job(resolve_catalogue_channels, country, channels)
+            return records, catalogue, channels, coordinator.refresh_running
         catalogue=await hass.async_add_executor_job(resolve_catalogue_channels,options.get('country',''),[])
         return [],catalogue,[],False
 
@@ -43,14 +50,20 @@ def async_register_ui_services(hass):
     async def update_guide_settings(entry, coordinator, changes, *, partial=False):
         async def commit():
             values=changes
+            previous=ui_settings({**entry.data,**entry.options})
             if partial:
                 if set(changes)-set(PRESENTATION_OPTIONS):
                     raise ValueError('Unknown settings')
-                settings=await coordinator.async_guide_request('settings')
-                values={**settings,**changes}
+                previous=await coordinator.async_guide_request('settings')
+                values={**previous,**changes}
             normalize_ui_settings({'notification_service':values.get('notification_service','persistent_notification.create')})
             result=await coordinator.async_guide_request('settings','POST',values)
-            await persist_guide_settings(entry, coordinator, result.get("settings"))
+            try:
+                await persist_guide_settings(entry, coordinator, result.get("settings"))
+            except Exception:
+                # HA is authoritative; a rejected HA commit must not leave a new runtime state.
+                await coordinator.async_guide_request('settings','POST',previous)
+                raise
             return result
 
         # Executor writes can outlive a cancelled caller. Keep the transaction
@@ -109,7 +122,7 @@ def async_register_ui_services(hass):
                 except (ValueError,RuntimeError,TypeError) as exc:
                     raise HomeAssistantError(str(exc)) from exc
         if call.service=='get_ui_settings':
-            return ui_settings(options)
+            return {**ui_settings(options), "country_choices": [{"code": code, "name": name} for code, name in COUNTRY_NAMES.items()]}
         if call.service=='set_ui_settings':
             try:
                 changes=normalize_ui_settings(call.data['options'])

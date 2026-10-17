@@ -3,6 +3,10 @@ export function createGuideCore(i18n) {
   const fmt = {format:value => i18n?.formatTime(value) || new Intl.DateTimeFormat("de-DE", {hour:"2-digit", minute:"2-digit"}).format(value)};
   const dateFmt = {format:value => i18n?.formatDate(value) || new Intl.DateTimeFormat("de-DE", {weekday:"short", day:"2-digit", month:"2-digit"}).format(value)};
 
+  function programTitle(program) {
+    return String(program.title || "").trim() ? program.title : t("Ohne Titel");
+  }
+
   function escapeHtml(value) {
     return String(value || "").replace(/[&<>"']/g, c => ({
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
@@ -19,10 +23,6 @@ export function createGuideCore(i18n) {
     const d = new Date(value);
     const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
     return local.toISOString().slice(0,10);
-  }
-
-  function sameDay(a,b) {
-    return dateKey(a) === dateKey(b);
   }
 
   function targetForMode(mode, selectedDate, customTarget) {
@@ -60,8 +60,8 @@ export function createGuideCore(i18n) {
 
     const rawLight = localLight || localDark || feedLight || feedDark || fallback;
     const rawDark = localDark || localLight || feedDark || feedLight || fallback;
-    const lightLogo = channel.logo_normalized_light || rawLight;
-    const darkLogo = channel.logo_normalized_dark || rawDark;
+    const lightLogo = channel.logo_normalized_light ? asset(channel.logo_normalized_light) : rawLight;
+    const darkLogo = channel.logo_normalized_dark ? asset(channel.logo_normalized_dark) : rawDark;
 
     function imageMarkup(themeClass, src, rawFallback) {
       const safeSrc = escapeHtml(src);
@@ -129,25 +129,18 @@ export function createGuideCore(i18n) {
         ? '<div class="program-time-wrapper">' + time + '</div>'
         : index === 1 ? '<div class="program-time-label-wrapper">' + time + '</div>' : time;
       return '<div class="program' + rowClass + (isCurrent ? ' current' : '') + '">' +
-        '<button type="button" class="program-link" title="' + escapeHtml(program.title) +
+        '<button type="button" class="program-link" title="' + escapeHtml(programTitle(program)) +
         '" data-program-start="' + escapeHtml(program.start) + '">' +
-        timeMarkup + '<div class="program-main"><strong>' + escapeHtml(program.title) + '</strong>' +
+        timeMarkup + '<div class="program-main"><strong>' + escapeHtml(programTitle(program)) + '</strong>' +
         meta + '</div></button>' +
         (isCurrent ? '<div class="progress-track"><div class="progress-fill" style="width:' +
           (showProgressValue ? pct(program.start, program.end) : 0) + '%"></div></div>' : '') + '</div>';
     }).join("");
   }
 
-  function renderChannelCard(channel, mode, selectedDate, customTarget, logoPrefix="", showProgressValue = true) {
-    return '<section class="channel-card" data-channel-id="' + escapeHtml(channel.id) + '">' +
-      '<div class="channel-brand">' + channelHeader(channel, logoPrefix) + '</div>' +
-      '<div class="programs">' + renderPrograms(channel, mode, selectedDate, customTarget, showProgressValue) + '</div>' +
-      '</section>';
-  }
-
   return {
-    fmt, dateFmt, startOfDay, dateKey, sameDay, targetForMode, modeIndex,
-    pct, escapeHtml,
-    channelHeader, renderPrograms, renderChannelCard
+    fmt, dateFmt, startOfDay, dateKey, targetForMode, modeIndex,
+    pct, escapeHtml, programTitle,
+    channelHeader, renderPrograms
   };
 }

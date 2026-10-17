@@ -1,5 +1,5 @@
-import {createGuideApp} from './app/app.js?v=native-9';
-import {viewMarkup, viewStyles} from './app/view-template.js?v=native-9';
+import {createGuideApp} from './app/app.js?v=native-26';
+import {viewMarkup, viewStyles} from './app/view-template.js?v=native-16';
 
 let fontsRegistered = false;
 function registerGuideFonts() {
@@ -101,6 +101,8 @@ class TVGuideCard extends HTMLElement {
     this._app = null;
     this._pending = new Set();
     this._savedWrites = Promise.resolve();
+    this._savedRead = null;
+    this._queuedSavedWrites = new Set();
     this._generation = 0;
     this._themeProperties = new Set();
     this._themeFingerprint = "";
@@ -276,11 +278,14 @@ class TVGuideCard extends HTMLElement {
     this._themeSyncFrame = null;
     this._app?.suspend();
     ++this._generation;
+    this._savedRead = null;
     for (const pending of this._pending) {
       window.clearTimeout(pending.timer);
       pending.reject(new Error("Card closed"));
     }
     this._pending.clear();
+    for (const queued of this._queuedSavedWrites) queued.reject(new Error("Card closed"));
+    this._queuedSavedWrites.clear();
   }
 
   getCardSize() {
@@ -312,29 +317,41 @@ class TVGuideCard extends HTMLElement {
     if (!this.isConnected || !this._hass) throw new Error("Card closed");
     if (request.method === "POST" && ["bookmarks", "reminders"].includes(request.endpoint)) {
       const generation = this._generation;
-      // Serialize the mutation and its returned snapshot together. Otherwise a
-      // delayed earlier reply can restore entries removed by a later action.
-      const result = this._savedWrites.then(() => {
-        if (generation !== this._generation) throw new Error("Card closed");
-        return this._performRequest(request);
+      return new Promise((resolve, reject) => {
+        const queued = {reject};
+        this._queuedSavedWrites.add(queued);
+        this._savedWrites = this._savedWrites.then(async () => {
+          this._queuedSavedWrites.delete(queued);
+          if (generation !== this._generation || !this.isConnected) throw new Error("Card closed");
+          const transport = this._dispatchGuideRequest(request);
+          const response = this._performRequest(request, transport);
+          response.then(resolve, reject);
+          // A UI timeout cannot cancel an HA commit. Preserve operation order
+          // until its transport settles, including when the UI already failed.
+          await Promise.allSettled([transport, response]);
+        }).catch(reject);
       });
-      // A failed mutation must not poison the queue or retain its saved data.
-      this._savedWrites = result.then(() => {}, () => {});
-      return result;
     }
     return this._performRequest(request);
   }
 
-  async _performRequest(request) {
+  async _performRequest(request, transport) {
     if (!this.isConnected || !this._hass) throw new Error("Card closed");
     const generation=this._generation;
     return new Promise((resolve,reject)=>{
+      let timedOut = false;
       const pending={reject,timer:window.setTimeout(()=>{
-        this._pending.delete(pending); reject(new Error("Home Assistant request timed out"));
+        timedOut = true;
+        this._pending.delete(pending);
+        if (pending.savedRead && this._savedRead === pending.savedRead) this._savedRead = null;
+        reject(new Error("Home Assistant request timed out"));
       },15000)};
       this._pending.add(pending);
-      this._dispatchGuideRequest(request).then(response=>{
+      const operation = transport || this._dispatchGuideRequest(request);
+      if (request.method === "GET" && ["bookmarks", "reminders"].includes(request.endpoint)) pending.savedRead = this._savedRead;
+      operation.then(response=>{
         if (!this.isConnected || generation!==this._generation) throw new Error("Card closed");
+        if (timedOut) { request.onLateResponse?.(response); return; }
         resolve(response);
       }).catch(reject).finally(()=>{
         window.clearTimeout(pending.timer); this._pending.delete(pending);
@@ -347,6 +364,15 @@ class TVGuideCard extends HTMLElement {
     if (!result?.response) throw new Error("TV Guide response unavailable");
     return result.response;
   }
+  _readSavedProgrammes() {
+    if (!this._savedRead) {
+      const pending = this._response("get_saved_programmes").finally(() => {
+        if (this._savedRead === pending) this._savedRead = null;
+      });
+      this._savedRead = pending;
+    }
+    return this._savedRead;
+  }
   async _dispatchGuideRequest(request) {
       const endpoint = request.endpoint;
       const method = request.method;
@@ -355,7 +381,7 @@ class TVGuideCard extends HTMLElement {
       if (endpoint === "preparation" && ["GET","POST"].includes(method)) {
         response = await this._response(method === "POST" ? "retry_preparation" : "get_preparation_status");
       } else if (this._hass.services?.tv_guide?.guide_request && ["guide","channels","personal-channels","channel-settings","settings","status","refresh"].includes(endpoint)) {
-        response = await this._response("guide_request",{endpoint,method,...(method === "POST" || (endpoint === "guide" && (body.preview === true || typeof body.known_revision === "string")) ? {body} : {})});
+        response = await this._response("guide_request",{endpoint,method,...(method === "POST" || (endpoint === "guide" && (body.preview === true || typeof body.known_revision === "string")) ? {body:endpoint === "guide" ? {...body,compact:true} : body} : endpoint === "guide" ? {body:{compact:true}} : {})});
       } else if (method === "GET" && endpoint === "guide") response = await this._response("get_guide", request.at ? {at:request.at} : {});
       else if (method === "GET" && endpoint === "personal-channels") response = await this._response("get_personal_channels");
       else if (method === "GET" && endpoint === "settings") response = await this._response("get_ui_settings");
@@ -377,8 +403,11 @@ class TVGuideCard extends HTMLElement {
             }
             await this._hass.callService("tv_guide",endpoint === "bookmarks" ? "save_bookmark" : "save_reminder",payload);
           } else throw new Error("Invalid saved-programme operation");
+          // Later refreshes must not join a read started before this commit.
+          this._savedRead = null;
         }
-        response = {ok:true,...await this._response("get_saved_programmes")};
+        // Writes must read their committed state, never join a pre-write read.
+        response = {ok:true,...await (method === "GET" ? this._readSavedProgrammes() : this._response("get_saved_programmes"))};
       } else if (method === "GET" && endpoint === "notification-services") {
         const mobile = Object.keys(this._hass.services?.notify || {}).filter(name => name.startsWith("mobile_app_")).map(name => {
           const device = name.slice(11).replaceAll("_"," ");
@@ -386,14 +415,26 @@ class TVGuideCard extends HTMLElement {
         }).sort((a,b) => a.label.localeCompare(b.label));
         response = {services:[{service:"persistent_notification.create",label:"Home Assistant",type:"home_assistant"},...mobile]};
       } else if (method === "POST" && endpoint === "test-notification" && body.test === true) {
-        const settings = await this._response("get_ui_settings");
-        const [domain, service] = settings.notification_service.split(".");
-        if (!(domain === "notify" || (domain === "persistent_notification" && service === "create"))) throw new Error("Invalid notification destination");
-        const t = this._app?.i18n.t || (message => message);
-        const time = new Intl.DateTimeFormat(body.language || "en",{hour:"2-digit",minute:"2-digit",hour12:false,...(this._hass.config?.time_zone ? {timeZone:this._hass.config.time_zone} : {})}).format(new Date(Date.now()+60000));
+        const destination = Object.hasOwn(body,"notification_service") ? body.notification_service
+          : (await this._response("get_ui_settings")).notification_service;
+        if (typeof destination !== "string" || !/^(?:persistent_notification\.create|notify\.[a-z0-9_]+)$/.test(destination)) throw new Error("Invalid notification destination");
+        const [domain, service] = destination.split(".");
+        const language = this._app?.i18n.resolve({language:body.language}) || "en";
+        const t = (message, values) => this._app?.i18n.t(message, values, language) || message;
+        const time = new Intl.DateTimeFormat(language,{hour:"2-digit",minute:"2-digit",hour12:false,...(this._hass.config?.time_zone ? {timeZone:this._hass.config.time_zone} : {})}).format(new Date(Date.now()+60000));
         await this._hass.callService(domain,service,{title:t("TV Guide – Erinnerung"),message:t("{channel}: „{title}“ beginnt um {time} Uhr.",{channel:"TV Guide",title:t("Testbenachrichtigung"),time})});
-        response = {ok:true,service:settings.notification_service};
+        response = {ok:true,service:destination};
       } else throw new Error("Unsupported TV Guide operation");
+      if (endpoint === "guide" && response?.programme_sets) {
+        const {programme_sets, ...guide} = response;
+        guide.channels = guide.channels.map(channel => {
+          const rows = programme_sets[channel.programme_set];
+          if (!Array.isArray(rows)) throw new Error("Invalid programme timeline");
+          const {programme_set, ...metadata} = channel;
+          return {...metadata, programs:rows};
+        });
+        return guide;
+      }
       return response;
   }
   _start() {

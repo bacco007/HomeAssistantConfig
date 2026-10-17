@@ -1,7 +1,7 @@
-import {createI18n} from './i18n.js';
-import {createGuideCore} from './guide-core.js';
-import {TVGuideChannelPicker} from './channel-picker.js';
-import {createPreparation} from './preparation.js';
+import {createI18n} from './i18n.js?v=native-25';
+import {createGuideCore} from './guide-core.js?v=native-14';
+import {TVGuideChannelPicker} from './channel-picker.js?v=native-14';
+import {createPreparation} from './preparation.js?v=native-12';
 import {createScope} from './lifecycle.js';
 
 export function createGuideApp({root, request:requestAction, getHass, getTheme}) {
@@ -11,8 +11,32 @@ const clearTimeout = scope.clearTimeout;
 const setInterval = scope.setInterval;
 const i18n = createI18n(root, getHass);
 const TVGuideCore = createGuideCore(i18n);
+let preparation;
+function configureLanguage(options) {
+  const changed = i18n.configure(options);
+  if (changed) {
+    preparation?.updateLanguage();
+    if (activeDetail && detail.open) showDetail(activeDetail.channel, activeDetail.program);
+  }
+  return changed;
+}
+
 const t = (message, values) => i18n?.t(message, values) || message;
 const grid = root.querySelector("#grid");
+const settingsLoading = root.querySelector("#settingsLoading");
+const settingsLoadingLabel = root.querySelector("#settingsLoadingLabel");
+let settingsViewPending = null;
+function showSettingsLoading(message = "Ansicht wird aktualisiert …") {
+  settingsLoadingLabel.dataset.i18n = message;
+  settingsLoadingLabel.textContent = t(message);
+  settingsLoading.hidden = false;
+  grid.setAttribute("aria-busy", "true");
+}
+function finishSettingsLoading() {
+  settingsViewPending = null;
+  settingsLoading.hidden = true;
+  grid.removeAttribute("aria-busy");
+}
 const guideHeader = root.querySelector(".guide-header");
 function updateScrollEndSpace() {
   const cards = Array.from(grid.querySelectorAll(".channel-card"));
@@ -115,7 +139,7 @@ let guide = null;
 // A bounded first-paint snapshot, scoped to this browser tab. Time coverage
 // decides whether an older snapshot can still produce a useful initial view.
 // Only store it when serialization fits the strict size budget; never add polling.
-const GUIDE_FIRST_PAINT_KEY = "tv-guide-first-paint-v1";
+const GUIDE_FIRST_PAINT_KEY = "tv-guide-first-paint-v2";
 const GUIDE_FIRST_PAINT_TTL_MS = 6 * 60 * 60 * 1000;
 const GUIDE_FIRST_PAINT_MAX_CHARS = 1024 * 1024;
 function showCachedGuide() {
@@ -123,20 +147,19 @@ function showCachedGuide() {
     const raw = sessionStorage.getItem(GUIDE_FIRST_PAINT_KEY);
     if (!raw || raw.length > GUIDE_FIRST_PAINT_MAX_CHARS) return;
     const cached = JSON.parse(raw);
-    if (!cached || cached.version !== 1 || !Number.isFinite(cached.at) || Date.now() - cached.at > GUIDE_FIRST_PAINT_TTL_MS ||
+    if (!cached || cached.version !== 2 || !Number.isFinite(cached.at) || Date.now() - cached.at > GUIDE_FIRST_PAINT_TTL_MS ||
         cached.at > Date.now() || !cached.guide || !Array.isArray(cached.guide.channels) ||
         !cached.guide.ui || cached.guide.refresh_running) return;
     const initialMode = ["now","1800","2015","2200"].includes(cached.guide.ui.default_view)
       ? cached.guide.ui.default_view : "now";
     const target = TVGuideCore.targetForMode(initialMode,startOfDay(new Date()),null).getTime();
-    // Do not paint expired schedules or mistake a trimmed window for missing EPG.
-    if (cached.guide.channels.some(channel => {
-      const entries = channel.programs || [];
-      return entries.length && !entries.some(item =>
-        new Date(item.start).getTime() <= target && target < new Date(item.end).getTime());
-    })) return;
+    // A gap on one sender must not hide useful schedules on all the others.
+    // Reject a wholly expired window; render still-useful upcoming rows now.
+    const populated = cached.guide.channels.filter(channel => channel.programs?.length);
+    if (populated.length && !populated.some(channel => channel.programs.some(item =>
+      new Date(item.end).getTime() > target))) return;
     guide = cached.guide;
-    i18n?.configure({...guide.ui, country:guide.country});
+    configureLanguage({...guide.ui, country:guide.country});
     const columns = Number(guide.ui.columns_desktop || 5);
     root.style.setProperty("--desktop-columns", String(Math.max(3, Math.min(6, columns))));
     mode = ["now","1800","2015","2200"].includes(guide.ui.default_view) ? guide.ui.default_view : "now";
@@ -177,7 +200,7 @@ function saveFirstPaintGuide(snapshot) {
       const now = Date.now();
       const initialMode = snapshot.ui?.default_view || "now";
       const target = TVGuideCore.targetForMode(initialMode,startOfDay(new Date()),null).getTime();
-      const data = JSON.stringify({version:1, at:now, guide:guideWindow(snapshot, target)});
+      const data = JSON.stringify({version:2, at:now, guide:guideWindow(snapshot, target)});
       if (data.length <= GUIDE_FIRST_PAINT_MAX_CHARS) sessionStorage.setItem(GUIDE_FIRST_PAINT_KEY, data);
       else sessionStorage.removeItem(GUIDE_FIRST_PAINT_KEY);
     } catch {}
@@ -185,6 +208,7 @@ function saveFirstPaintGuide(snapshot) {
   scope.idle(save);
 }
 let mode = "now";
+let initialViewPending = true;
 let selectedDate = startOfDay(new Date());
 let customTarget = null;
 let activeDetail = null;
@@ -194,6 +218,8 @@ let lastGuideLoadedAt = 0;
 const GUIDE_VISIBILITY_REFRESH_AGE = 60 * 1000;
 let channelSettingsRequest = 0;
 let appSettingsRequest = 0;
+let settingsWrite = 0, settingsSaving = false;
+let appSettingsEditable = false, notificationTesting = false;
 let channelView = "main";
 let reminders = [];
 let bookmarksRevision = 0, bookmarksRequest = 0;
@@ -254,7 +280,8 @@ function activeChannels() {
     ? (guide.custom_channel_ids || [])
     : (guide.main_channel_ids || []);
   const byId = new Map(guide.channels.map(channel => [channel.id, channel]));
-  return ids.map(id => byId.get(id)).filter(Boolean);
+  const maximum = Number(guide.ui?.max_channels) || 0;
+  return (maximum > 0 ? ids.slice(0, maximum) : ids).map(id => byId.get(id)).filter(Boolean);
 }
 
 function isBookmarked(channel, program) {
@@ -317,7 +344,7 @@ async function saveReminderForActiveDetail(enabled, minutes) {
         id,
         channel:channel.name,
         channelId:channel.id,
-        title:program.title,
+        title:TVGuideCore.programTitle(program),
         start:program.start,
         end:program.end,
         minutes,
@@ -341,7 +368,7 @@ function showDetail(channel, program) {
 
   detailBody.innerHTML =
     '<div class="detail-channel">' + escapeHtml(channel.name) + '</div>' +
-    '<h2>' + escapeHtml(program.title) + '</h2>' +
+    '<h2>' + escapeHtml(TVGuideCore.programTitle(program)) + '</h2>' +
     '<p class="detail-time">' + dateFmt.format(new Date(program.start)) + ' · ' +
       fmt.format(new Date(program.start)) + '–' + fmt.format(new Date(program.end)) + '</p>' +
     subtitle + category + description;
@@ -370,7 +397,7 @@ async function toggleBookmark() {
       id,
       channel:channel.name,
       channelId:channel.id,
-      title:program.title,
+      title:TVGuideCore.programTitle(program),
       start:program.start,
       end:program.end
     };
@@ -396,7 +423,7 @@ function renderBookmarks() {
   bookmarksBody.innerHTML = bookmarks.map(item => {
     const reminder = reminders.find(r => r.id === item.id);
     const reminderText = reminder ? ' · ⏰ ' + escapeHtml(t('{minutes} Min.', {minutes:reminder.minutes})) : '';
-    return '<div class="bookmark-row"><div><strong>' + escapeHtml(item.title) + '</strong>' +
+    return '<div class="bookmark-row"><div><strong>' + escapeHtml(TVGuideCore.programTitle(item)) + '</strong>' +
       '<div>' + escapeHtml(item.channel) + ' · ' + dateFmt.format(new Date(item.start)) +
       ' · ' + fmt.format(new Date(item.start)) + reminderText + '</div></div>' +
       '<button type="button" data-remove="' + escapeHtml(item.id) + ("\">" + escapeHtml(t("×")) + "</button></div>");
@@ -419,16 +446,22 @@ function renderBookmarks() {
 }
 
 async function testConfiguredNotification() {
+  if (!appSettingsEditable || notificationTesting) return;
+  const request = appSettingsRequest;
+  const isCurrent = () => request === appSettingsRequest && appSettingsDialog.open;
+  notificationTesting = true;
   testNotification.disabled = true;
   testNotificationStatus.textContent = t("Wird gesendet …");
   try {
-    const payload = await requestAction({endpoint:"test-notification",method:"POST",body:{test:true, language:i18n?.language || "de"}});
+    const payload = await requestAction({endpoint:"test-notification",method:"POST",body:{test:true, notification_service:settingNotificationService.value,
+      language:i18n.resolve({language:settingLanguage.value, country:settingCountry.value})}});
     if (!payload.ok) throw new Error(t(payload.error) || t("Testbenachrichtigung konnte nicht gesendet werden."));
-    testNotificationStatus.textContent = t("Gesendet über {service}", {service:payload.service});
+    if (isCurrent()) testNotificationStatus.textContent = t("Gesendet über {service}", {service:payload.service});
   } catch (err) {
-    testNotificationStatus.textContent = t(err.message);
+    if (isCurrent()) testNotificationStatus.textContent = t(err.message);
   } finally {
-    testNotification.disabled = false;
+    notificationTesting = false;
+    testNotification.disabled = !appSettingsEditable;
   }
 }
 
@@ -467,74 +500,156 @@ async function loadNotificationServiceChoices(currentService, isCurrent = () => 
   settingNotificationService.value = fallback;
 }
 
+function setAppSettingsEditing(enabled) {
+  appSettingsEditable = enabled;
+  testNotification.disabled = !enabled || notificationTesting;
+  appSettingsDialog.querySelectorAll("input, select").forEach(control => control.disabled = !enabled);
+}
+function setChannelSettingsEditing(enabled) {
+  channelSettingsDialog.querySelector("#channelSearch").disabled = !enabled;
+  for (const id of ["channelCountryFilters", "availableChannelsList", "channelSettingsList"]) {
+    channelSettingsDialog.querySelector("#" + id).inert = !enabled;
+  }
+}
+
 async function openAppSettings() {
   const request = ++appSettingsRequest;
   const isCurrent = () => request === appSettingsRequest && appSettingsDialog.open;
   appSettingsStatus.textContent = t("Einstellungen werden geladen …");
+  testNotificationStatus.textContent = "";
   saveAppSettings.disabled = true;
+  setAppSettingsEditing(false);
   appSettingsDialog.querySelectorAll("details").forEach(section => section.open = false);
   appSettingsDialog.showModal();
   appSettingsDialog.scrollTop = 0;
   try {
     const settings = await requestAction({endpoint:"settings",method:"GET"});
     if (!isCurrent()) return;
-    i18n?.configure(settings);
+    configureLanguage(settings);
     settingLanguage.value = settings.language || "auto";
+    settingCountry.replaceChildren();
+    const countries = settings.countries || settings.country_choices || [];
+    for (const country of [...countries].sort((left, right) => t(left.name).localeCompare(t(right.name), i18n.language))) {
+      const option = new Option(t(country.name), country.code);
+      option.dataset.i18n = country.name;
+      settingCountry.append(option);
+    }
+    if (!Array.isArray(settings.countries) || !settings.countries.length) {
+      settingCountry.prepend(new Option(t("Alle Sender des eigenen Feeds"), ""));
+    }
     settingCountry.value = settings.country ?? "";
     settingDefaultView.value = settings.default_view || "now";
     settingColumns.value = String(settings.columns_desktop || 5);
     settingMaxChannels.value = String(settings.max_channels ?? 0);
     settingTheme.value = settings.theme_mode || "auto";
-    settingRefresh.value = String(settings.refresh_minutes || 180);
+    const interval = String(settings.refresh_minutes || 180);
+    settingRefresh.querySelectorAll('[data-custom-interval]').forEach(option => option.remove());
+    if (![...settingRefresh.options].some(option => option.value === interval)) {
+      const option = new Option(interval + ' min', interval);
+      option.dataset.customInterval = '1';
+      settingRefresh.append(option);
+    }
+    settingRefresh.value = interval;
     await loadNotificationServiceChoices(
       settings.notification_service || "persistent_notification.create", isCurrent
     );
     if (!isCurrent()) return;
     appSettingsStatus.textContent = "";
+    setAppSettingsEditing(true);
     saveAppSettings.disabled = false;
   } catch (err) {
     if (isCurrent()) appSettingsStatus.textContent = t(err.message);
   }
 }
 
+function appSettingsValues() {
+  return {
+    country:settingCountry.value, language:settingLanguage.value,
+    default_view:settingDefaultView.value, columns_desktop:Number(settingColumns.value),
+    max_channels:Number(settingMaxChannels.value), theme_mode:settingTheme.value,
+    refresh_minutes:Number(settingRefresh.value), notification_service:settingNotificationService.value.trim()
+  };
+}
+
+function applyCommittedAppSettings(committed) {
+  configureLanguage({...committed, home_assistant:guide?.ui?.home_assistant});
+  if (!guide) return;
+  guide = {...guide, ui:{...guide.ui, ...committed}};
+  root.style.setProperty("--desktop-columns", String(Math.max(3,Math.min(6,Number(guide.ui.columns_desktop)||5))));
+  syncHomeAssistantTheme();
+  render(); renderBookmarks(); if (activeDetail) updateDetailControls();
+  lastGuideLoadedAt = 0;
+  if (committed.country === guide.country) saveFirstPaintGuide(guide);
+  else { try { sessionStorage.removeItem(GUIDE_FIRST_PAINT_KEY); } catch {} }
+}
+
 async function persistAppSettings() {
+  for (const control of [settingColumns, settingMaxChannels]) {
+    if (!control.checkValidity()) {
+      control.closest('details').open = true;
+      control.reportValidity();
+      return;
+    }
+  }
+  const write = ++settingsWrite;
+  settingsSaving = true;
+  // A guide started before this transaction must not repaint the old country
+  // or language while the latest selection is being committed.
+  ++guideRequest;
+  clearTimeout(startupReloadTimer); startupReloadTimer = null;
   const request = appSettingsRequest;
   const isCurrent = () => request === appSettingsRequest && appSettingsDialog.open;
   appSettingsStatus.textContent = t("Wird gespeichert …");
   saveAppSettings.disabled = true;
-  try {
-    const payload = await requestAction({endpoint:"settings",
-      method:"POST",
-      body:{
-        country:settingCountry.value,
-        language:settingLanguage.value,
-        default_view:settingDefaultView.value,
-        columns_desktop:Number(settingColumns.value),
-        max_channels:Number(settingMaxChannels.value),
-        theme_mode:settingTheme.value,
-        refresh_minutes:Number(settingRefresh.value),
-        notification_service:settingNotificationService.value.trim(),
+  setAppSettingsEditing(false);
+  let saved = false, lateConfirmed = false;
+  const changes = appSettingsValues();
+  const confirm = (payload, late = false) => {
+    if (!payload.ok || write !== settingsWrite) return;
+    lateConfirmed ||= late;
+    const preserveDraft = late && isCurrent() && JSON.stringify(appSettingsValues()) !== JSON.stringify(changes);
+    const committed = payload.settings || changes;
+    settingsViewPending = {country:committed.country, waitForRefresh:committed.country !== guide?.country};
+    applyCommittedAppSettings(committed);
+    showSettingsLoading();
+    if (isCurrent()) {
+      if (preserveDraft) appSettingsStatus.textContent = "";
+      else {
+        setAppSettingsEditing(false);
+        saveAppSettings.disabled = true;
+        appSettingsStatus.textContent = payload.refresh_started
+          ? t("Gespeichert. Programmdaten werden im Hintergrund aktualisiert.") : t("Gespeichert.");
+        setTimeout(() => { if (isCurrent()) appSettingsDialog.close(); }, 500);
       }
-    });
+    }
+    if (late) loadGuide().catch(() => {});
+  };
+  try {
+    const payload = await requestAction({endpoint:"settings", method:"POST", body:changes,
+      onLateResponse:payload => confirm(payload, true)});
     if (!payload.ok) throw new Error(t(payload.error) || t("Einstellungen konnten nicht gespeichert werden."));
-    // The settings action has committed. Refresh programmes independently so
-    // a slow guide response cannot turn a successful save into a timeout.
-    loadGuide().catch(() => {});
-    if (!isCurrent()) return;
-    appSettingsStatus.textContent = payload.refresh_started
-      ? t("Gespeichert. Programmdaten werden im Hintergrund aktualisiert.")
-      : t("Gespeichert.");
-    setTimeout(() => { if (isCurrent()) appSettingsDialog.close(); }, 500);
+    saved = true;
+    confirm(payload);
   } catch (err) {
-    if (isCurrent()) appSettingsStatus.textContent = t(err.message);
+    if (isCurrent() && !lateConfirmed) appSettingsStatus.textContent = t(err.message);
   } finally {
-    if (isCurrent()) saveAppSettings.disabled = false;
+    if (write === settingsWrite) {
+      settingsSaving = false;
+      // Refresh independently of the committed save, including after failure
+      // so a rejected transaction cannot leave guide polling suspended.
+      loadGuide().catch(() => {});
+    }
+    if (isCurrent() && !saved && !lateConfirmed) {
+      setAppSettingsEditing(true);
+      saveAppSettings.disabled = false;
+    }
   }
 }
 
 async function openChannelSettings() {
   const request = ++channelSettingsRequest;
   channelPicker.beginLoading();
+  setChannelSettingsEditing(false);
   channelSettingsStatus.textContent = t("Senderliste wird geladen …");
   saveChannelSettings.disabled = true;
   resetChannelSettings.disabled = true;
@@ -543,6 +658,7 @@ async function openChannelSettings() {
     const settings = await requestAction({endpoint:"personal-channels",method:"GET"});
     if (request !== channelSettingsRequest || !channelSettingsDialog.open) return;
     channelPicker.setData(settings);
+    setChannelSettingsEditing(true);
     saveChannelSettings.disabled = false;
     resetChannelSettings.disabled = false;
     channelSettingsStatus.textContent = "";
@@ -555,6 +671,7 @@ async function persistChannelSettings(reset = false) {
   const request = channelSettingsRequest;
   const isCurrent = () => request === channelSettingsRequest && channelSettingsDialog.open;
   channelSettingsStatus.textContent = t("Wird gespeichert …");
+  setChannelSettingsEditing(false);
   saveChannelSettings.disabled = true;
   resetChannelSettings.disabled = true;
 
@@ -570,7 +687,7 @@ async function persistChannelSettings(reset = false) {
           channelSettingsStatus.textContent = t("Standardsortierung wiederhergestellt.");
         }
       }
-      await loadGuide();
+      loadGuide().catch(() => {});
       return;
     }
 
@@ -580,11 +697,12 @@ async function persistChannelSettings(reset = false) {
       root.querySelectorAll("[data-channel-view]").forEach(button =>
         button.classList.toggle("active", button.dataset.channelView === channelView));
     }
-    await loadGuide();
+    loadGuide().catch(() => {});
   } catch (err) {
     if (isCurrent()) channelSettingsStatus.textContent = t(err.message);
   } finally {
     if (isCurrent()) {
+      setChannelSettingsEditing(true);
       saveChannelSettings.disabled = false;
       resetChannelSettings.disabled = false;
     }
@@ -668,6 +786,7 @@ function setMode(nextMode) {
     return;
   }
 
+  initialViewPending = false;
   mode = nextMode;
   if (nextMode === "now") selectedDate = startOfDay(new Date());
   root.querySelectorAll(".tab").forEach(b =>
@@ -676,7 +795,8 @@ function setMode(nextMode) {
   // an already loaded guide locally instead of waiting for a Home Assistant
   // websocket round trip on every time-tab click. Custom XMLTV responses are
   // bounded windows and must request rows for the newly selected time instead.
-  if (guide && !guide._windowed) render();
+  // Cached and detached-card previews also contain only seven rows per sender.
+  if (guide && !guide._windowed && !guide._preview) render();
   else loadGuide().catch(() => {});
 }
 
@@ -706,13 +826,13 @@ function scheduleGuideReload(failed = false) {
   clearTimeout(startupReloadTimer);
   startupReloadTimer = null;
   if (document.hidden || guidePageSuspended) return;
-  const delay = failed ? guideRetryDelay : guide?.refresh_running ? 1500 : 0;
+  const delay = failed ? guideRetryDelay : (guide?.refresh_running || settingsViewPending) ? 1500 : 0;
   if (failed) guideRetryDelay = Math.min(30000, guideRetryDelay * 2);
   else guideRetryDelay = 1500;
   if (delay) startupReloadTimer = setTimeout(() => loadGuide().catch(() => {}), delay);
 }
 async function loadGuide(preview=false) {
-  if (guidePageSuspended) return;
+  if (guidePageSuspended || settingsSaving) return;
   clearTimeout(startupReloadTimer);
   startupReloadTimer = null;
   const request = ++guideRequest;
@@ -722,6 +842,7 @@ async function loadGuide(preview=false) {
     // Ignore stale failures; current requests retry until HA is reachable again.
     if (request === guideRequest) {
       guideReloadFailed = true;
+      if (settingsViewPending) showSettingsLoading("Verbindung unterbrochen. Erneuter Versuch …");
       scheduleGuideReload(true);
     }
     throw error;
@@ -733,7 +854,7 @@ async function requestGuide(preview, request) {
     : {};
   // Only a complete in-memory guide may opt into the minimal unchanged reply.
   if (!preview && guide?.revision && lastGuideLoadedAt) body.known_revision = guide.revision;
-  const at = root.dataset.initialized ? TVGuideCore.targetForMode(mode,selectedDate,customTarget).toISOString() : undefined;
+  const at = root.dataset.initialized && !initialViewPending ? TVGuideCore.targetForMode(mode,selectedDate,customTarget).toISOString() : undefined;
   const nextGuide = await requestAction({endpoint:"guide",method:"GET",at,body});
   if (request !== guideRequest) return;
   guideReloadFailed = false;
@@ -742,14 +863,32 @@ async function requestGuide(preview, request) {
     if (!guide || nextGuide.revision !== guide.revision) throw new Error("TV Guide revision mismatch");
     lastGuideLoadedAt = Date.now();
     if (mode === "now") render();
+    if (settingsViewPending && !guide.refresh_running) finishSettingsLoading();
     scheduleGuideReload();
     return;
   }
+  if (settingsViewPending) {
+    showSettingsLoading();
+    const ids = channelView === "custom" ? nextGuide.custom_channel_ids : nextGuide.main_channel_ids;
+    const selected = new Set(ids || []);
+    const target = at ? Date.parse(at) : Date.now();
+    const usable = nextGuide.channels?.some(channel => selected.has(channel.id) &&
+      channel.programs?.some(program => Date.parse(program.end) > target));
+    // Old requests are rejected by guideRequest above. A current response can
+    // reflect a later save from another HA client and is authoritative too.
+    // Keep the previous view only while the requested country has no usable data.
+    if (settingsViewPending.waitForRefresh && nextGuide.country === settingsViewPending.country &&
+        nextGuide.refresh_running && selected.size && !usable) {
+      scheduleGuideReload();
+      return;
+    }
+  }
+
   const countryChanged = guide && guide.country !== nextGuide.country;
   guide = nextGuide;
   lastGuideLoadedAt = nextGuide._preview ? 0 : Date.now();
   saveFirstPaintGuide(nextGuide);
-  const languageChanged = i18n?.configure({...guide.ui, country:guide.country});
+  const languageChanged = configureLanguage({...guide.ui, country:guide.country});
   if (languageChanged) {
     renderBookmarks();
     if (activeDetail) updateDetailControls();
@@ -759,8 +898,11 @@ async function requestGuide(preview, request) {
   root.style.setProperty("--desktop-columns", String(Math.max(3, Math.min(6, columns))));
   syncHomeAssistantTheme();
 
-  if (!root.dataset.initialized) {
+  if (initialViewPending) {
     mode = ["now","1800","2015","2200"].includes(guide.ui?.default_view) ? guide.ui.default_view : "now";
+    if (!nextGuide._preview) initialViewPending = false;
+  }
+  if (!root.dataset.initialized) {
     root.dataset.initialized = "1";
     updateBookmarkCount();
   }
@@ -769,6 +911,7 @@ async function requestGuide(preview, request) {
     b.classList.toggle("active", b.dataset.mode === mode));
   render();
   if (countryChanged) root.scrollTo({top:0, behavior:"instant"});
+  if (settingsViewPending && !nextGuide._preview) finishSettingsLoading();
 
   if (nextGuide._preview) {
     clearTimeout(startupReloadTimer);
@@ -798,11 +941,12 @@ applyCustomTime.addEventListener("click", () => {
   if (Number.isNaN(target.getTime())) return;
   selectedDate = startOfDay(target);
   customTarget = target;
+  initialViewPending = false;
   mode = "other";
   root.querySelectorAll(".tab").forEach(b =>
     b.classList.toggle("active", b.dataset.mode === "other"));
   customTimeDialog.close();
-  if (guide && !guide._windowed) render();
+  if (guide && !guide._windowed && !guide._preview) render();
   else loadGuide().catch(() => {});
 });
 
@@ -880,7 +1024,7 @@ channelSettingsDialog.addEventListener("click", e => { if (e.target === channelS
 syncHomeAssistantTheme();
 showCachedGuide();
 const startupRevision = lifecycleRevision;
-Promise.all([loadBookmarksRemote(), loadReminders(), loadGuide(true).catch(() => {
+Promise.all([loadBookmarksRemote(), loadReminders(), loadGuide(!guide).catch(() => {
   if (startupRevision === lifecycleRevision && !guidePageSuspended) return loadGuide();
 })]).catch(() => {
   if (startupRevision !== lifecycleRevision || guidePageSuspended) return;
@@ -891,7 +1035,7 @@ scope.listen(document, "visibilitychange", () => {
     clearTimeout(startupReloadTimer);
     startupReloadTimer = null;
   } else {
-    if (guideReloadFailed || !guide || guide.refresh_running || Date.now() - lastGuideLoadedAt >= GUIDE_VISIBILITY_REFRESH_AGE) {
+    if (settingsViewPending || guideReloadFailed || !guide || guide.refresh_running || Date.now() - lastGuideLoadedAt >= GUIDE_VISIBILITY_REFRESH_AGE) {
       loadGuide().catch(() => {});
     } else if (mode === "now") {
       render();
@@ -931,7 +1075,7 @@ setInterval(() => {
 }, 5 * 60 * 1000);
 setInterval(() => { if (!document.hidden && !guidePageSuspended && mode === "now") render(); }, 60 * 1000);
 
-const preparation = createPreparation({root, request:requestAction, scope, render:()=>{if (guide) render(true);}});
+preparation = createPreparation({root, request:requestAction, scope, i18n, render:()=>{if (guide) render(true);}});
 function suspend() {
   guidePageSuspended = true;
   ++lifecycleRevision;
@@ -947,7 +1091,7 @@ function resume() {
   guidePageSuspended = false;
   syncHomeAssistantTheme();
   if (guide && mode === 'now') render();
-  if (guideReloadFailed || !guide || guide.refresh_running || Date.now()-lastGuideLoadedAt >= GUIDE_VISIBILITY_REFRESH_AGE) loadGuide().catch(()=>{});
+  if (settingsViewPending || guideReloadFailed || !guide || guide.refresh_running || Date.now()-lastGuideLoadedAt >= GUIDE_VISIBILITY_REFRESH_AGE) loadGuide().catch(()=>{});
   loadReminders().catch(()=>{});
   loadBookmarksRemote().then(()=>{if(bookmarksDialog.open)renderBookmarks();}).catch(()=>{});
   preparation.resume();
@@ -956,7 +1100,7 @@ return {
   suspend, resume,
   updateTheme() {
     syncHomeAssistantTheme();
-    if (guide && i18n.configure({...guide.ui,country:guide.country})) {
+    if (guide && configureLanguage({...guide.ui,country:guide.country})) {
       render(); renderBookmarks(); if(activeDetail)updateDetailControls();
     }
   },

@@ -10,8 +10,8 @@ import os
 import threading
 import time
 from datetime import timedelta, timezone
-from urllib.parse import urlparse
 from urllib.request import Request
+from zoneinfo import ZoneInfo
 
 from .cache_catalogue import write_catalogue
 from .french_sources import FrenchProgrammeSources
@@ -26,19 +26,20 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
     def country(self):
         return getattr(self, "_country", "de")
 
+    def xmltv_datetime(self, value):
+        return self.runtime.xmltv_datetime(value, self.timezone)
+
     @property
     def catalog(self):
-        return self.runtime.CHANNELS if self.country == "de" else self.runtime.COUNTRY_CATALOGS[self.country]
+        return self.runtime.COUNTRY_CATALOGS[self.country]
 
     @property
     def source_urls(self):
-        return self.runtime.BUILTIN_EPG_URLS if self.country == "de" else self.runtime.COUNTRIES[self.country]["sources"]
+        return self.country_config["sources"]
 
     @property
     def provider_audit(self):
-        if self.country == "de":
-            return self.runtime.OFFICIAL_PROVIDER_AUDIT
-        providers = self.runtime.COUNTRIES[self.country].get("providers", {})
+        providers = self.country_config.get("providers", {})
         return {ch["id"]: providers.get(ch["id"]) for ch in self.catalog["channels"]}
 
     @property
@@ -49,8 +50,10 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
     def parsed_cache_file(self):
         return self.runtime.country_file(self.runtime.PARSED_CACHE_FILE, self.country)
 
-    def __init__(self, country=None):
+    def __init__(self, country=None, *, load_cache=True):
         self._country = self.runtime.country_code(country or self.runtime.load_options().get("country"))
+        self.country_config = self.runtime.COUNTRIES[self.country]
+        self.timezone = ZoneInfo(self.country_config["timezone"])
         self.lock = threading.Lock()
         self.options = self.runtime.load_options()
         self.channels = [{
@@ -74,25 +77,22 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
             "teletext_channels": 0,
             "missing_official": [],
         }
-        self._load_parsed_cache()
+        self._cache_pending = not load_cache
+        if load_cache:
+            self._load_parsed_cache()
 
     def _load_parsed_cache(self):
         try:
             payload = json.loads(self.parsed_cache_file.read_text(encoding="utf-8"))
-            if payload.get("country", "de") != self.country:
+            if payload.get("country") != self.country:
                 return False
             cache_version = int(payload.get("schema_version") or 0)
             self.cache_schema_current = cache_version == self.runtime.PARSED_CACHE_SCHEMA_VERSION
-            if cache_version in {5, 6, 7}:
-                print(f"[TV Guide] Cache-Schema {cache_version} wird mit bestätigten Senderquellen neu aufgebaut.", flush=True)
-                return False
             if not self.cache_schema_current:
-                print(
-                    f"[TV Guide] EPG-Cache-Version {cache_version} ist veraltet; "
-                    f"vorhandene Daten bleiben sichtbar und werden im Hintergrund "
-                    f"mit Version {self.runtime.PARSED_CACHE_SCHEMA_VERSION} neu aufgebaut.",
-                    flush=True,
-                )
+                # Derived data is replaceable; do not keep historical migration paths.
+                self.parsed_cache_file.unlink(missing_ok=True)
+                self.parsed_cache_file.with_suffix('.catalogue.json').unlink(missing_ok=True)
+                return False
             latest_end_raw = payload.get("feed_latest_end")
 
             cached_channels = [
@@ -127,20 +127,6 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                     latest.astimezone(timezone.utc)
             except (TypeError, ValueError, OverflowError):
                 latest_end_raw = None
-            if cache_version < 10:
-                # Old RTL records can contain reversed series/episode fields.
-                # Keep other source data while these records are fetched again.
-                for item in cached_channels:
-                    programmes = item.get("programs") or []
-                    retained = []
-                    for programme in programmes:
-                        source = urlparse(str(programme.get("_source_url") or ""))
-                        if source.hostname in {"rtl.de", "www.rtl.de"} and source.path.startswith("/fernsehprogramm/"):
-                            continue
-                        retained.append(programme)
-                    if len(retained) != len(programmes):
-                        item["programs"] = retained
-                        item["available"] = bool(retained)
             configured_by_id = {ch["id"]: ch for ch in self.catalog["channels"]}
 
             excluded = set(self.runtime.COUNTRIES[self.country].get("excluded_xmltv_ids", []))
@@ -151,8 +137,10 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                 channel_id = item["id"]
                 if channel_id in configured_by_id:
                     restored.append({
-                        **configured_by_id[channel_id],
                         **item,
+                        # Current curated identity, ordering and artwork win
+                        # over metadata left in an older programme cache.
+                        **configured_by_id[channel_id],
                         "preset": True,
                         "catalog_group": "Hauptsender",
                     })
@@ -210,7 +198,7 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
             payload = {
                 "country": self.country,
                 "schema_version": self.runtime.PARSED_CACHE_SCHEMA_VERSION,
-                "saved_at": self.runtime.datetime.now(self.runtime.EPG_TIMEZONE).isoformat(),
+                "saved_at": self.runtime.datetime.now(self.timezone).isoformat(),
                 "last_loaded": self.last_loaded,
                 "source_url": source_url,
                 "feed_latest_end": self.feed_latest_end,
@@ -248,7 +236,7 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
             return False
         # The following time-window check also rejects empty programme lists.
         # Avoid traversing all channels twice on each freshness check.
-        now = self.runtime.datetime.now(self.runtime.EPG_TIMEZONE)
+        now = self.runtime.datetime.now(self.timezone)
         if not any(
             self.runtime.datetime.fromisoformat(item["start"]) <= now < self.runtime.datetime.fromisoformat(item["end"])
             for channel in self.channels for item in channel.get("programs") or []
@@ -334,6 +322,14 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
             errors = []
 
             try:
+                if self.runtime.worker_stopped():
+                    return
+                if self._cache_pending:
+                    self._load_parsed_cache()
+                    self._cache_pending = False
+                    self.runtime.wake_sensors()
+                if self.runtime.worker_stopped():
+                    return
                 if not force and self._cache_fresh():
                     self.last_error = None
                     return
@@ -345,6 +341,8 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
 
                 candidate_urls = self._candidate_urls()
                 for index, url in enumerate(candidate_urls, start=1):
+                    if self.runtime.worker_stopped():
+                        return
                     try:
                         print(
                             f"[TV Guide] Lade EPG-Quelle {index}/{len(candidate_urls)}: {url}",
@@ -356,7 +354,7 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                         parsed_channels = self._tag_programmes(
                             parsed_channels,
                             url,
-                            100 if url == self.runtime.EPGPW_EPG_URL else 220 if url == self.runtime.OPEN_EPG_URL else 210 if url == self.runtime.EPGSHARE_EPG_URL else 240,
+                            max(1, 230 - index * 10),
                         )
                         successful_sets.append(parsed_channels)
                         successful_urls.append(url)
@@ -391,16 +389,6 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                             flush=True,
                         )
 
-                quarantined = self._quarantine_conflicting_fallback(successful_sets)
-                for metric in source_metrics:
-                    if metric.get("url") == self.runtime.EPGPW_EPG_URL:
-                        metric["quarantined_channels"] = quarantined
-                        fallback_sets = [channels for channels in successful_sets if any(
-                            item.get("_source") == self.runtime.EPGPW_EPG_URL
-                            for channel in channels for item in channel.get("programs") or []
-                        )]
-                        if quarantined and not fallback_sets:
-                            metric.update(ok=False, error="Sendungsdaten widersprechen zwei übereinstimmenden Quellen.", programmes=0, available_channels=0, main_channels=0, latest_end=None)
                 latest_end = max((
                     self.runtime.datetime.fromisoformat(item["end"])
                     for channels in successful_sets for channel in channels
@@ -411,7 +399,11 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                     merged = [{**channel, "programs": [], "available": False, "preset": True}
                               for channel in self.catalog["channels"]]
                 self.source_metrics = source_metrics
+                if self.runtime.worker_stopped():
+                    return
                 supplemented = self._supplement_missing_channels(merged)
+                if self.runtime.worker_stopped():
+                    return
                 if not any(channel.get("programs") for channel in supplemented):
                     self.last_error = " | ".join(errors) if errors else "Keine EPG-Quelle verfügbar."
                     print(f"[TV Guide] EPG-Fehler: {self.last_error}", flush=True)
@@ -421,7 +413,7 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                 latest_end = max((self.runtime.datetime.fromisoformat(item["end"])
                                   for channel in self.channels for item in channel.get("programs") or []), default=None)
                 self.feed_latest_end = latest_end.isoformat() if latest_end else None
-                self.last_loaded = self.runtime.datetime.now(self.runtime.EPG_TIMEZONE).isoformat()
+                self.last_loaded = self.runtime.datetime.now(self.timezone).isoformat()
                 self.last_error = None
                 self._save_parsed_cache("multi-source")
 
@@ -455,15 +447,17 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                 self.runtime.wake_sensors()
 
     def ensure_fresh_async(self):
+        def eligible():
+            return ((self is self.runtime.STORE or self.runtime.COUNTRY_STORES.get(self.country) is self)
+                    and not self.refresh_running and time.time() - self.last_refresh_attempt >= 300)
         with self.runtime.SETTINGS_LOCK:
-            # An HTTP request may still hold a store evicted during a country
-            # switch. It can serve its snapshot but must not refresh it again.
-            if self is not self.runtime.STORE and self.runtime.COUNTRY_STORES.get(self.country) is not self:
+            if not eligible():
                 return
-            retry_due = (time.time() - self.last_refresh_attempt) >= 300
-            # Avoid scanning programme data while a refresh is already running
-            # or while the retry backoff has not elapsed.
-            if self.refresh_running or not retry_due or self._cache_fresh():
+        # Programme scans can be large; never hold the settings lock across them.
+        if self._cache_fresh():
+            return
+        with self.runtime.SETTINGS_LOCK:
+            if not eligible():
                 return
             self.refresh_running = True
         self.runtime.start_background(self.refresh)
@@ -501,7 +495,7 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
                 payload_ids.append(channel_id)
 
         channels = [dict(by_id[channel_id]) for channel_id in payload_ids]
-        now = self.runtime.datetime.now(self.runtime.EPG_TIMEZONE)
+        now = self.runtime.datetime.now(self.timezone)
         global_latest = (
             self.runtime.datetime.fromisoformat(self.feed_latest_end)
             if self.feed_latest_end else None
@@ -513,24 +507,8 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
             channel["logo_normalized_light"] = logo_light
             channel["logo_normalized_dark"] = logo_dark
 
-            # Final output guard: never expose overlapping/duplicate programme
-            # slots to the frontend, even when they came from an older cache
-            # or from a provider parser that produced inconsistent intervals.
-            programmes = self._validate_program_timeline(
-                channel.get("programs") or []
-            )
-            cleaned_programmes = []
-            for item in programmes:
-                public_item = {
-                    key: value
-                    for key, value in item.items()
-                    if not str(key).startswith("_")
-                }
-                public_item["source"] = item.get("_source_url") or item.get("_source")
-                public_item["source_kind"] = item.get("_source_kind") or "unknown"
-                cleaned_programmes.append(public_item)
-            channel["programs"] = cleaned_programmes
-            programmes = cleaned_programmes
+            programmes = self.runtime.public_programmes(self, channel)
+            channel["programs"] = programmes
             latest = None
             for item in programmes:
                 try:
@@ -564,9 +542,9 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
         return {
             "country": self.country,
             "country_name": self.runtime.COUNTRIES[self.country]["name"],
-            "generated_at": self.runtime.datetime.now(self.runtime.EPG_TIMEZONE).isoformat(),
-            "profile": self.catalog["profile"],
-            "group": self.catalog["group"],
+            "generated_at": self.runtime.datetime.now(self.timezone).isoformat(),
+            "profile": self.catalog.get("profile", self.country),
+            "group": self.catalog.get("group", self.country_config["name"]),
             "provider": "XMLTV",
             "source_url": "multi-source",
             "sources": self.source_urls,
@@ -584,7 +562,8 @@ class GuideStore(FrenchProgrammeSources, RegionalProgrammeSources, PublicProgram
             "refresh_minutes": self.options["refresh_minutes"],
             "ui": {
                 "language": self.runtime.load_options().get("language", "auto"),
-                "home_assistant": self.runtime.home_assistant_locale(wait=False),
+                "country_language": self.country_config.get("language"),
+                "home_assistant": self.runtime.home_assistant_locale(),
                 "default_view": ui.get("default_view", "now"),
                 "columns_desktop": ui.get("columns_desktop", 5),
                 "max_channels": ui.get("max_channels", 0),

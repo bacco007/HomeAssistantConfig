@@ -24,11 +24,20 @@
     "HA action notifications and native timer scheduler",
     "Tracked worker pool instead of daemon workers",
     "In-process authenticated route adapter instead of HTTP server",
-    "Complete offline logo library packaged and served by native HA view",
+    "Indexed logo archives downloaded to integration storage and served by native HA view",
     "Removed add-on state bridges, sensor-option publishing, duplicate saved-record and Supervisor/notification routes",
     "Validate restored native programme cache records and metadata",
     "Reject unrepresentable datetime instants in native XMLTV/cache/timeline validation without changing valid schedules",
     "Recover valid sender preferences when stored order/hidden fields contain malformed types",
-    "Validate inactive-country catalogue metadata and discard embedded programme timelines"
+    "Validate inactive-country catalogue metadata and discard embedded programme timelines",
+    "Removed unused standalone backend translations; native UI and HA notifications retain their own lazy translations",
+    "Use current curated main-channel metadata when restoring programme caches",
+    "Bound timeline merge comparisons to nearby UTC start buckets and tolerate malformed cached priorities",
+    "Cooperatively stop obsolete country workers while retaining personal-list countries and restarting reselected countries",
+    "Use the shared native country registry and catalogues for every country; keep only consumed logo metadata and notification catalogues in the archive",
+    "Replace dynamic per-entry module execution and local HTTP emulation with an explicitly constructed native engine, authoritative HA settings, shared programme projections, priority workers and pooled cancellable provider IO",
+    "Read immutable logo metadata directly from the package, remove obsolete extracted assets and HA settings mirrors, and replace historical programme-cache migrations with current-schema rebuilds",
+    "Use the shared language registry for settings and reminder schemas; reminder translations now use registered locale sources instead of archived standalone catalogues",
+    "Country metadata can strip provider-added display-name prefixes so additional stations merge consistently across sources without country-specific parser branches"
   ]
 }

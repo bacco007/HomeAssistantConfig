@@ -1,3 +1,9 @@
+<div id="settingsLoading" class="settings-loading" role="status" aria-live="polite" hidden>
+  <div class="settings-loading-scrim">
+    <span class="settings-loading-spinner" aria-hidden="true"></span>
+    <span id="settingsLoadingLabel" data-i18n="Ansicht wird aktualisiert …">Ansicht wird aktualisiert …</span>
+  </div>
+</div>
 <main>
     <div class="guide-header">
     <div class="guide-topbar">
@@ -81,14 +87,8 @@
       <details class="settings-section settings-disclosure">
         <summary><span data-i18n="Land &amp; Sprache">Land &amp; Sprache</span></summary>
         <div class="app-settings-grid">
-          <label><span data-i18n="Land">Land</span><select id="settingCountry"><option value="">XMLTV</option>
-            <option value="de" data-i18n="Deutschland">Deutschland</option><option value="at" data-i18n="Österreich">Österreich</option>
-            <option value="ch" data-i18n="Schweiz">Schweiz</option><option value="nl" data-i18n="Niederlande">Niederlande</option><option value="be" data-i18n="Belgien">Belgien</option><option value="dk" data-i18n="Dänemark">Dänemark</option><option value="no" data-i18n="Norwegen">Norwegen</option><option value="fr" data-i18n="Frankreich">Frankreich</option><option value="se" data-i18n="Schweden">Schweden</option><option value="gb" data-i18n="Großbritannien">Großbritannien</option>
-          </select><small><span data-i18n="Deine persönliche Senderliste bleibt beim Länderwechsel erhalten.">Deine persönliche Senderliste bleibt beim Länderwechsel erhalten.</span></small></label>
+          <label><span data-i18n="Land">Land</span><select id="settingCountry"></select><small><span data-i18n="Deine persönliche Senderliste bleibt beim Länderwechsel erhalten.">Deine persönliche Senderliste bleibt beim Länderwechsel erhalten.</span></small></label>
           <label><span data-i18n="Sprache">Sprache</span><select id="settingLanguage">
-            <option value="auto" data-i18n="Automatisch · Home Assistant">Automatisch · Home Assistant</option><option value="da" data-i18n="Dansk">Dansk</option><option value="de" data-i18n="Deutsch">Deutsch</option>
-            <option value="en" data-i18n="English">English</option><option value="nl" data-i18n="Nederlands">Nederlands</option><option value="fr" data-i18n="Français">Français</option><option value="it" data-i18n="Italiano">Italiano</option>
-              <option value="nb" data-i18n="Norsk (bokmål)">Norsk (bokmål)</option><option value="sv" data-i18n="Svenska">Svenska</option>
           </select><small><span data-i18n="Die Sprache folgt deinem Home-Assistant-Profil. Sendungstitel bleiben in der Originalsprache.">Die Sprache folgt deinem Home-Assistant-Profil. Sendungstitel bleiben in der Originalsprache.</span></small></label>
         </div>
       </details>
@@ -97,8 +97,8 @@
         <div class="app-settings-grid">
           <label><span data-i18n="Standardansicht">Standardansicht</span><select id="settingDefaultView"><option value="now" data-i18n="Jetzt">Jetzt</option><option value="1800">18:00</option><option value="2015">20:15</option><option value="2200">22:00</option></select></label>
           <label><span data-i18n="Darstellung">Darstellung</span><select id="settingTheme"><option value="auto" data-i18n="Automatisch">Automatisch</option><option value="dark" data-i18n="Dunkel">Dunkel</option><option value="light" data-i18n="Hell">Hell</option></select></label>
-          <label><span data-i18n="Sender pro Reihe">Sender pro Reihe</span><input id="settingColumns" type="number" min="3" max="6" step="1"></label>
-          <label><span data-i18n="Angezeigte Sender">Angezeigte Sender</span><input id="settingMaxChannels" type="number" min="0" max="500" step="1"><small><span data-i18n="0 = alle Sender">0 = alle Sender</span></small></label>
+          <label><span data-i18n="Sender pro Reihe">Sender pro Reihe</span><input id="settingColumns" type="number" required min="3" max="6" step="1"></label>
+          <label><span data-i18n="Angezeigte Sender">Angezeigte Sender</span><input id="settingMaxChannels" type="number" required min="0" max="500" step="1"><small><span data-i18n="0 = alle Sender">0 = alle Sender</span></small></label>
         </div>
       </details>
       <details class="settings-section settings-disclosure">
