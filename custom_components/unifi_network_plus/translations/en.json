@@ -1,0 +1,188 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "UniFi Network+",
+        "description": "Connect to your local UniFi Network Controller / UniFi OS console. A dedicated local read-only account is recommended over your cloud admin credentials.",
+        "data": {
+          "host": "Host / IP",
+          "username": "Username",
+          "password": "Password",
+          "site": "Site name",
+          "port": "Port",
+          "verify_ssl": "Verify SSL certificate",
+          "scan_interval": "Scan interval (s)",
+          "top_clients_count": "Number of top clients to track"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the UniFi controller",
+      "invalid_auth": "Invalid username or password"
+    },
+    "abort": {
+      "already_configured": "This controller/site is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "UniFi Network+ options",
+        "data": {
+          "scan_interval": "Scan interval (s)",
+          "top_clients_count": "Number of top clients to track"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "wan_download": {
+        "name": "WAN Download"
+      },
+      "wan_upload": {
+        "name": "WAN Upload"
+      },
+      "wan_latency": {
+        "name": "WAN Latency"
+      },
+      "wan_packet_loss": {
+        "name": "WAN Packet Loss"
+      },
+      "wan_availability": {
+        "name": "WAN Availability"
+      },
+      "wan2_availability": {
+        "name": "WAN2 Availability"
+      },
+      "wan_drops": {
+        "name": "WAN Drops"
+      },
+      "isp_name": {
+        "name": "ISP Name"
+      },
+      "speedtest_download": {
+        "name": "Speedtest Download"
+      },
+      "speedtest_upload": {
+        "name": "Speedtest Upload"
+      },
+      "speedtest_ping": {
+        "name": "Speedtest Ping"
+      },
+      "speedtest_last_run": {
+        "name": "Speedtest Last Run"
+      },
+      "connected_aps": {
+        "name": "Connected Access Points"
+      },
+      "switch_count": {
+        "name": "Switches"
+      },
+      "guest_clients": {
+        "name": "Guest Clients"
+      },
+      "iot_clients": {
+        "name": "IoT Clients"
+      },
+      "monthly_usage": {
+        "name": "Monthly Data Usage"
+      },
+      "top_clients": {
+        "name": "Top Clients"
+      },
+      "connected_clients": {
+        "name": "Connected Clients"
+      },
+      "account_permission": {
+        "name": "Account Permission"
+      },
+      "radio_channel_utilization": {
+        "name": "{radio} Channel Utilization"
+      },
+      "radio_tx_retries": {
+        "name": "{radio} TX Retries"
+      },
+      "device_cpu": {
+        "name": "CPU"
+      },
+      "device_memory": {
+        "name": "Memory"
+      },
+      "device_clients": {
+        "name": "Clients"
+      },
+      "device_satisfaction": {
+        "name": "Satisfaction"
+      },
+      "device_cpu_temp": {
+        "name": "CPU Temperature"
+      },
+      "device_storage": {
+        "name": "Storage"
+      },
+      "device_poe_power": {
+        "name": "PoE Power"
+      },
+      "device_active_ports": {
+        "name": "Active Ports"
+      },
+      "device_anomalies": {
+        "name": "Anomalies"
+      },
+      "port_link_speed": {
+        "name": "{port} Link Speed"
+      },
+      "port_poe_power": {
+        "name": "{port} PoE Power"
+      },
+      "port_download": {
+        "name": "{port} Download"
+      },
+      "port_upload": {
+        "name": "{port} Upload"
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
+      }
+    },
+    "binary_sensor": {
+      "realtime_connected": {
+        "name": "Realtime Connection"
+      },
+      "overheating": {
+        "name": "Overheating"
+      }
+    },
+    "switch": {
+      "locate": {
+        "name": "Locate"
+      },
+      "port_poe_switch": {
+        "name": "{port} PoE"
+      },
+      "port_enabled_switch": {
+        "name": "{port} Enabled"
+      },
+      "device_led": {
+        "name": "LED"
+      },
+      "block_client": {
+        "name": "Block {client}"
+      }
+    },
+    "button": {
+      "reconnect_client": {
+        "name": "Reconnect {client}"
+      },
+      "restart_device": {
+        "name": "Restart"
+      },
+      "power_cycle_port": {
+        "name": "{port} Power Cycle"
+      }
+    }
+  }
+}

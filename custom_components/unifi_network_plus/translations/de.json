@@ -1,0 +1,188 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "UniFi Network+",
+        "description": "Verbindung zum lokalen UniFi Network Controller / UniFi-OS-Console. Ein dediziertes lokales Nur-Lese-Konto wird anstelle der Cloud-Admin-Zugangsdaten empfohlen.",
+        "data": {
+          "host": "Host / IP",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "site": "Site-Name",
+          "port": "Port",
+          "verify_ssl": "SSL-Zertifikat prüfen",
+          "scan_interval": "Abfrageintervall (s)",
+          "top_clients_count": "Anzahl der Top-Clients"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung zum UniFi-Controller nicht möglich",
+      "invalid_auth": "Benutzername oder Passwort ungültig"
+    },
+    "abort": {
+      "already_configured": "Dieser Controller/diese Site ist bereits eingerichtet"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "UniFi Network+ Optionen",
+        "data": {
+          "scan_interval": "Abfrageintervall (s)",
+          "top_clients_count": "Anzahl der Top-Clients"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "wan_download": {
+        "name": "WAN Download"
+      },
+      "wan_upload": {
+        "name": "WAN Upload"
+      },
+      "wan_latency": {
+        "name": "WAN Latenz"
+      },
+      "wan_packet_loss": {
+        "name": "WAN Paketverlust"
+      },
+      "wan_availability": {
+        "name": "WAN Verfügbarkeit"
+      },
+      "wan2_availability": {
+        "name": "WAN2 Verfügbarkeit"
+      },
+      "wan_drops": {
+        "name": "WAN-Abbrüche"
+      },
+      "isp_name": {
+        "name": "Internetanbieter"
+      },
+      "speedtest_download": {
+        "name": "Speedtest Download"
+      },
+      "speedtest_upload": {
+        "name": "Speedtest Upload"
+      },
+      "speedtest_ping": {
+        "name": "Speedtest Ping"
+      },
+      "speedtest_last_run": {
+        "name": "Speedtest zuletzt ausgeführt"
+      },
+      "connected_aps": {
+        "name": "Verbundene Access Points"
+      },
+      "switch_count": {
+        "name": "Switches"
+      },
+      "guest_clients": {
+        "name": "Gast-Clients"
+      },
+      "iot_clients": {
+        "name": "IoT-Clients"
+      },
+      "monthly_usage": {
+        "name": "Monatliches Datenvolumen"
+      },
+      "top_clients": {
+        "name": "Top-Clients"
+      },
+      "connected_clients": {
+        "name": "Verbundene Clients"
+      },
+      "account_permission": {
+        "name": "Konto-Berechtigung"
+      },
+      "radio_channel_utilization": {
+        "name": "{radio} Kanalauslastung"
+      },
+      "radio_tx_retries": {
+        "name": "{radio} TX-Retries"
+      },
+      "device_cpu": {
+        "name": "CPU"
+      },
+      "device_memory": {
+        "name": "Arbeitsspeicher"
+      },
+      "device_clients": {
+        "name": "Clients"
+      },
+      "device_satisfaction": {
+        "name": "Zufriedenheit"
+      },
+      "device_cpu_temp": {
+        "name": "CPU-Temperatur"
+      },
+      "device_storage": {
+        "name": "Speicher"
+      },
+      "device_poe_power": {
+        "name": "PoE-Leistung"
+      },
+      "device_active_ports": {
+        "name": "Aktive Ports"
+      },
+      "device_anomalies": {
+        "name": "Anomalien"
+      },
+      "port_link_speed": {
+        "name": "{port} Verbindungsgeschwindigkeit"
+      },
+      "port_poe_power": {
+        "name": "{port} PoE-Leistung"
+      },
+      "port_download": {
+        "name": "{port} Download"
+      },
+      "port_upload": {
+        "name": "{port} Upload"
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
+      }
+    },
+    "binary_sensor": {
+      "realtime_connected": {
+        "name": "Echtzeit-Verbindung"
+      },
+      "overheating": {
+        "name": "Überhitzung"
+      }
+    },
+    "switch": {
+      "locate": {
+        "name": "Orten"
+      },
+      "port_poe_switch": {
+        "name": "{port} PoE"
+      },
+      "port_enabled_switch": {
+        "name": "{port} Aktiviert"
+      },
+      "device_led": {
+        "name": "LED"
+      },
+      "block_client": {
+        "name": "{client} sperren"
+      }
+    },
+    "button": {
+      "reconnect_client": {
+        "name": "{client} neu verbinden"
+      },
+      "restart_device": {
+        "name": "Neustart"
+      },
+      "power_cycle_port": {
+        "name": "{port} Stromzyklus"
+      }
+    }
+  }
+}
