@@ -56,6 +56,7 @@ from .cleanup import (
     trim_is_plain,
 )
 from .cleanup_exec import CleanupError, backup_is_local_only, entity_restorable
+from .lifecycle import removed_objects
 from .const import DOMAIN, OPTION_LIMITS
 from .device_pairs import pair_devices
 from .history import PinError
@@ -147,6 +148,10 @@ def websocket_status(
         "booting": scanner.booting,
         "seconds_left": scanner.warmup_seconds_left,
         "pending": scanner.integrations_pending,
+        "names": scanner.integrations_loading,
+        "done": scanner.integrations_done,
+        "total": scanner.integrations_total,
+        "preliminary": bool(((scanner.snapshot or {}).get("meta") or {}).get("preliminary")),
         "settling": scanner.warmup_settling,
     }
     connection.send_result(
@@ -726,6 +731,8 @@ def websocket_plan_list(
             {
                 "plans": [plan_summary(p) for p in scanner.journal.plans],
                 "purges": scanner.journal.purges,
+                # What a plan removed, forgot or deleted: the journal is the only place that knows it.
+                "removed": removed_objects(scanner.journal.plans),
             }
         ),
     )

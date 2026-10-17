@@ -27,14 +27,8 @@ def _date(value: Any) -> str | None:
     return value.isoformat() if isinstance(value, datetime) else None
 
 
-def repository_info(repository: Any) -> tuple[str, dict[str, Any]] | None:
-    """The domain and the details of one installed integration repository, else ``None``."""
-    data = getattr(repository, "data", None)
-    if data is None or getattr(data, "category", None) != "integration":
-        return None
-    domain = _text(getattr(data, "domain", None))
-    if not domain or not getattr(data, "installed", False):
-        return None
+def _versions(repository: Any, data: Any) -> dict[str, Any]:
+    """The installed and the newest version of one repository and whether an update is pending."""
     installed_release = _text(getattr(data, "installed_version", None))
     installed_commit = _text(getattr(data, "installed_commit", None))
     installed = _text(
@@ -49,19 +43,86 @@ def repository_info(repository: Any) -> tuple[str, dict[str, Any]] | None:
     pending = getattr(repository, "pending_update", None)
     if not isinstance(pending, bool):
         pending = bool(installed and available and installed != available)
-    full_name = _text(getattr(data, "full_name", None))
-    return domain, {
-        "id": _text(getattr(data, "id", None)),
-        "full_name": full_name if full_name and FULL_NAME.match(full_name) else None,
+    return {
         "installed_version": installed,
         "installed_kind": (
             "release" if installed_release else "commit" if installed_commit else None
         ),
         "available_version": available,
         "pending_update": pending,
+    }
+
+
+def removed_issues(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
+    """The repairs HACS raises for a repository it took out of its list, by repository id.
+
+    HACS files them as ``removed_<id>`` with the reason as a placeholder. Read from the issue
+    registry, which is Home Assistant's own; ``ignored`` is the choice made on the repair.
+    """
+    try:
+        from homeassistant.helpers import issue_registry as ir
+
+        issues = dict(ir.async_get(hass).issues)
+    except Exception:  # noqa: BLE001 - no registry (or another layout): nothing is known
+        return {}
+    found: dict[str, dict[str, Any]] = {}
+    for (domain, issue_id), issue in issues.items():
+        if domain != HACS_KEY or not str(issue_id).startswith("removed_"):
+            continue
+        placeholders = getattr(issue, "translation_placeholders", None) or {}
+        found[str(issue_id).removeprefix("removed_")] = {
+            "name": _text(placeholders.get("name")),
+            "reason": _text(placeholders.get("reason")),
+            "ignored": getattr(issue, "dismissed_version", None) is not None,
+        }
+    return found
+
+
+def repository_info(
+    repository: Any, removed: dict[str, dict[str, Any]] | None = None
+) -> tuple[str, dict[str, Any]] | None:
+    """The domain and the details of one installed integration repository, else ``None``."""
+    data = getattr(repository, "data", None)
+    if data is None or getattr(data, "category", None) != "integration":
+        return None
+    domain = _text(getattr(data, "domain", None))
+    if not domain or not getattr(data, "installed", False):
+        return None
+    versions = _versions(repository, data)
+    full_name = _text(getattr(data, "full_name", None))
+    repo_id = _text(getattr(data, "id", None))
+    return domain, {
+        "id": repo_id,
+        "full_name": full_name if full_name and FULL_NAME.match(full_name) else None,
+        **versions,
         "last_fetched": _date(getattr(data, "last_fetched", None)),
         "archived": getattr(data, "archived", None) is True,
-        "blocked": getattr(repository, "can_download", True) is False and pending,
+        "blocked": getattr(repository, "can_download", True) is False and versions["pending_update"],
+        "removed": (removed or {}).get(repo_id or ""),
+    }
+
+
+def repository_row(
+    repository: Any, removed: dict[str, dict[str, Any]]
+) -> dict[str, Any] | None:
+    """One installed repository of any kind (integration, card, theme, ...), else ``None``."""
+    data = getattr(repository, "data", None)
+    if data is None or not getattr(data, "installed", False):
+        return None
+    full_name = _text(getattr(data, "full_name", None))
+    repo_id = _text(getattr(data, "id", None))
+    if not repo_id or not full_name or not FULL_NAME.match(full_name):
+        return None
+    return {
+        "id": repo_id,
+        "name": _text(getattr(repository, "display_name", None) or getattr(data, "name", None))
+        or full_name,
+        "full_name": full_name,
+        "category": _text(getattr(data, "category", None)),
+        "domain": _text(getattr(data, "domain", None)),
+        **_versions(repository, data),
+        "archived": getattr(data, "archived", None) is True,
+        "removed": removed.get(repo_id),
     }
 
 
@@ -75,11 +136,58 @@ def hacs_by_domain(hass: HomeAssistant) -> dict[str, dict[str, Any]] | None:
     except Exception:  # noqa: BLE001 - a layout this code does not know is not an error of ours
         return None
     found: dict[str, dict[str, Any]] = {}
+    removed = removed_issues(hass)
     for repository in repositories:
         try:
-            info = repository_info(repository)
+            info = repository_info(repository, removed)
         except Exception:  # noqa: BLE001 - one odd repository must not hide the others
             continue
         if info:
             found[info[0]] = info[1]
+    return found
+
+
+def hacs_repositories(hass: HomeAssistant) -> list[dict[str, Any]] | None:
+    """Every installed HACS repository; ``None`` when HACS is missing or cannot be read."""
+    hacs = hass.data.get(HACS_KEY)
+    if hacs is None:
+        return None
+    try:
+        repositories = list(hacs.repositories.list_all)
+    except Exception:  # noqa: BLE001 - a layout this code does not know is not an error of ours
+        return None
+    removed = removed_issues(hass)
+    rows = []
+    for repository in repositories:
+        try:
+            row = repository_row(repository, removed)
+        except Exception:  # noqa: BLE001 - one odd repository must not hide the others
+            continue
+        if row:
+            rows.append(row)
+    return sorted(rows, key=lambda r: (r["name"].lower(), r["id"]))
+
+
+def blocked_repository_ids(hass: HomeAssistant) -> set[str]:
+    """Ids of the installed repositories whose pending update HACS cannot install; empty without HACS."""
+    hacs = hass.data.get(HACS_KEY)
+    if hacs is None:
+        return set()
+    try:
+        repositories = list(hacs.repositories.list_all)
+    except Exception:  # noqa: BLE001 - a layout this code does not know is not an error of ours
+        return set()
+    found = set()
+    for repository in repositories:
+        try:
+            data = repository.data
+            if (
+                getattr(data, "installed", False)
+                and getattr(repository, "can_download", True) is False
+                and _versions(repository, data)["pending_update"]
+                and (repo_id := _text(getattr(data, "id", None)))
+            ):
+                found.add(repo_id)
+        except Exception:  # noqa: BLE001 - one odd repository must not hide the others
+            continue
     return found
