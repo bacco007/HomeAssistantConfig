@@ -1,3 +1,4 @@
+# Copyright 2026 UniFi Insights contributors
 """The UniFi Insights integration."""
 
 from __future__ import annotations
@@ -5,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import ConfigEntry
@@ -13,40 +14,69 @@ from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_VERIFY_SSL, Platfo
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .access_webhook import (
+    async_remove_access_webhook,
+    async_setup_access_webhook,
+    async_unload_access_webhook,
+)
 from .api import (
     ApiKeyAuth,
     ConnectionType,
     LocalAuth,
     UniFiConnectionError,
+    UniFiError,
     UniFiTimeoutError,
 )
+from .api.access import UniFiAccessClient
+from .api.carrier_fabric.client import UniFiCarrierFabricClient
 from .api.innerspace import UniFiInnerSpaceClient
 from .api.network import UniFiNetworkClient
 from .api.protect import UniFiProtectClient
+from .carrier_fabric_data import (
+    CarrierFabricConfigEntry,
+    CarrierFabricData,
+)
 from .console_identity import (
     first_non_default_site_id,
     is_console_device,
+    normalize_console_namespace,
     normalize_mac,
     resolve_console_identity,
 )
 from .const import (
+    CARRIER_FABRIC_REQUEST_TIMEOUT,
+    CONF_ACCESS_PORT,
+    CONF_ACCESS_TOKEN,
+    CONF_CARRIER_ORG_ID,
     CONF_CONNECTION_TYPE,
     CONF_CONSOLE_ID,
     CONF_CONSOLE_NAME,
+    CONNECTION_TYPE_CARRIER_FABRIC,
     CONNECTION_TYPE_LOCAL,
+    DEFAULT_ACCESS_PORT,
     DEFAULT_API_HOST,
     DOMAIN,
+    MOBILITY_DEVICE_PREFIX,
+    MOBILITY_WORKSPACE_PREFIX,
 )
 from .const import (
     CONNECTION_TYPE_REMOTE as CONNECTION_TYPE_REMOTE,
 )
 from .coordinators import (
+    UnifiCarrierFabricCoordinator,
     UnifiConfigCoordinator,
     UnifiDeviceCoordinator,
     UnifiFacadeCoordinator,
     UnifiInsightsInnerSpaceCoordinator,
+    UnifiInsightsMobilityCoordinator,
     UnifiInsightsSiteManagerCoordinator,
     UnifiProtectCoordinator,
+)
+from .coordinators.access import UnifiInsightsAccessCoordinator
+from .coordinators.mobility import (
+    ACCESS_UNKNOWN,
+    async_hand_over_mobility,
+    async_setup_mobility,
 )
 from .coordinators.site_manager import (
     async_acquire_site_manager,
@@ -56,6 +86,8 @@ from .frontend import async_register_frontend
 from .probe import (
     ProbeResult,
     ProbeStatus,
+    async_probe_access,
+    async_probe_carrier_fabric,
     async_probe_innerspace,
     async_probe_network,
     async_probe_protect,
@@ -65,6 +97,7 @@ from .topology_keys import async_load_node_keys, async_remove_node_key
 from .websocket_api import async_register_websocket_commands
 
 if TYPE_CHECKING:
+    from aiohttp import ClientSession
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.device_registry import DeviceEntry
 
@@ -82,6 +115,10 @@ class UnifiInsightsData:
     innerspace_client: UniFiInnerSpaceClient | None = None
     site_manager_coordinator: UnifiInsightsSiteManagerCoordinator | None = None
     site_manager_fingerprint: str | None = None
+    # Only the remote entry that owns its cloud key's Mobility data has one.
+    mobility_coordinator: UnifiInsightsMobilityCoordinator | None = None
+    access_client: UniFiAccessClient | None = None
+    access_coordinator: UnifiInsightsAccessCoordinator | None = None
     # Facade coordinator for backward compatibility with entity classes
     _facade_coordinator: UnifiFacadeCoordinator | None = None
 
@@ -103,19 +140,26 @@ class UnifiInsightsData:
 # Use TypeAlias for proper mypy validation (Python 3.10+ style)
 UnifiInsightsConfigEntry: TypeAlias = ConfigEntry[UnifiInsightsData]  # noqa: UP040
 
+CARRIER_FABRIC_PLATFORMS: list[Platform] = [Platform.SENSOR]
+
 PLATFORMS: list[Platform] = [
+    Platform.ALARM_CONTROL_PANEL,
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CAMERA,
+    Platform.COVER,
     Platform.DEVICE_TRACKER,
     Platform.EVENT,
     Platform.IMAGE,
     Platform.LIGHT,
+    Platform.LOCK,
     Platform.SWITCH,
     Platform.SELECT,
+    Platform.MEDIA_PLAYER,
     Platform.NUMBER,
     Platform.UPDATE,
+    Platform.SIREN,
 ]
 
 # Add CONFIG_SCHEMA definition
@@ -273,7 +317,7 @@ _is_console_device = is_console_device
 
 
 def _first_site_id(config_coordinator: UnifiConfigCoordinator) -> str | None:
-    """Return a stable site id to identify a console that exposes no gateway."""
+    """Return the first non-default site ID in coordinator API order."""
     data = getattr(config_coordinator, "data", None)
     if not isinstance(data, dict):
         return None
@@ -284,14 +328,69 @@ def _first_site_id(config_coordinator: UnifiConfigCoordinator) -> str | None:
     return first_non_default_site_id(sites)
 
 
+async def _async_setup_carrier_fabric_entry(
+    hass: HomeAssistant, entry: CarrierFabricConfigEntry
+) -> bool:
+    """Set up UniFi Carrier Fabric integration from a config entry."""
+    _LOGGER.info("Setting up UniFi Carrier Fabric integration")
+    api_key = entry.data[CONF_API_KEY]
+    session = async_get_clientsession(hass)
+    auth = ApiKeyAuth(api_key=api_key)
+    client = UniFiCarrierFabricClient(
+        auth=auth, session=session, timeout=CARRIER_FABRIC_REQUEST_TIMEOUT
+    )
+
+    # Register client cleanup via entry.async_on_unload BEFORE anything can fail
+    entry.async_on_unload(client.close)
+
+    # Probe
+    probe_res = await async_probe_carrier_fabric(client)
+    if probe_res.status is ProbeStatus.AUTH_FAILED:
+        msg = f"Carrier Fabric authentication failed: {probe_res.error}"
+        raise ConfigEntryAuthFailed(msg) from probe_res.error
+    if probe_res.status is ProbeStatus.UNREACHABLE:
+        msg = f"Carrier Fabric API unreachable: {probe_res.error}"
+        raise ConfigEntryNotReady(msg) from probe_res.error
+    if probe_res.status in (ProbeStatus.ERROR, ProbeStatus.UNSUPPORTED):
+        msg = f"Carrier Fabric API probe failed ({probe_res.status}): {probe_res.error}"
+        raise ConfigEntryNotReady(msg) from probe_res.error
+
+    if probe_res.org_id and not entry.data.get(CONF_CARRIER_ORG_ID):
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_CARRIER_ORG_ID: probe_res.org_id},
+        )
+
+    # Coordinator
+    coordinator = UnifiCarrierFabricCoordinator(hass, client, entry)
+    await coordinator.async_config_entry_first_refresh()
+
+    entry.runtime_data = CarrierFabricData(client=client, coordinator=coordinator)
+
+    # Forward ONLY sensor platform
+    await hass.config_entries.async_forward_entry_setups(
+        entry, CARRIER_FABRIC_PLATFORMS
+    )
+
+    # Register options reload listener (deviation 8)
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+    _LOGGER.info("UniFi Carrier Fabric integration setup completed successfully")
+    return True
+
+
 async def async_setup_entry(
-    hass: HomeAssistant, entry: UnifiInsightsConfigEntry
+    hass: HomeAssistant, entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry
 ) -> bool:
     """Set up UniFi Insights from a config entry."""
     _LOGGER.info("Setting up UniFi Insights integration")
 
     # Determine connection type (default to local for backward compatibility)
     connection_type = entry.data.get(CONF_CONNECTION_TYPE, CONNECTION_TYPE_LOCAL)
+    if connection_type == CONNECTION_TYPE_CARRIER_FABRIC:
+        return await _async_setup_carrier_fabric_entry(
+            hass, cast("CarrierFabricConfigEntry", entry)
+        )
+
     is_local = connection_type == CONNECTION_TYPE_LOCAL
 
     # Get Home Assistant's aiohttp session for efficient connection pooling
@@ -514,17 +613,25 @@ async def async_setup_entry(
             if not console_name:
                 console_name = found_name
 
-    if is_local and (not console_id or console_id == entry.data.get(CONF_API_KEY)):
+    if (
+        is_local
+        and normalize_console_namespace(
+            console_id, credentials=(entry.data.get(CONF_API_KEY),)
+        )
+        is None
+    ):
+        console_mac = normalize_console_namespace(
+            console_mac, credentials=(entry.data.get(CONF_API_KEY),)
+        )
         if console_mac:
             console_id = console_mac
-        elif not console_id:
-            # The host is an address, not an identity: it changes on a DHCP
-            # renew, which is the problem this separation exists to fix. Fall
-            # back to the site id first and keep the host as a last resort,
-            # matching the order the config flow already uses.
-            console_id = (
-                _first_site_id(config_coordinator)
-                or entry.data.get(CONF_HOST, "local").lower()
+        else:
+            # A site ID may be shared across consoles. Use the actual local
+            # endpoint until hardware identity is available; without a safe
+            # endpoint, retain legacy rows and defer namespaced discovery.
+            console_id = normalize_console_namespace(
+                entry.data.get(CONF_HOST),
+                credentials=(entry.data.get(CONF_API_KEY),),
             )
 
     updates: dict[str, Any] = {}
@@ -563,13 +670,27 @@ async def async_setup_entry(
         await protect_coordinator.async_start_websocket()
         entry.async_on_unload(protect_coordinator.async_stop_websocket)
 
+    access_client: UniFiAccessClient | None = None
+    access_coordinator: UnifiInsightsAccessCoordinator | None = None
+    if is_local and entry.data.get(CONF_ACCESS_TOKEN):
+        access_client, access_coordinator = await _async_setup_access(
+            hass,
+            cast("UnifiInsightsConfigEntry", entry),
+            websession,
+            verify_ssl=verify_ssl,
+        )
+
     site_manager_fingerprint: str | None = None
     site_manager_coordinator: UnifiInsightsSiteManagerCoordinator | None = None
+    mobility_coordinator: UnifiInsightsMobilityCoordinator | None = None
     if not is_local:
         site_manager_fingerprint, account = await async_acquire_site_manager(
             hass, entry.data[CONF_API_KEY], entry.entry_id, websession
         )
         site_manager_coordinator = account.coordinator
+        # Mobility is not part of the facade: its polls do not update
+        # console entities, and its outages do not affect their availability.
+        mobility_coordinator = async_setup_mobility(hass, entry, websession)
 
     try:
         # The facade aggregates the optional account snapshot separately.
@@ -596,11 +717,20 @@ async def async_setup_entry(
             innerspace_client=innerspace_client,
             site_manager_coordinator=site_manager_coordinator,
             site_manager_fingerprint=site_manager_fingerprint,
+            mobility_coordinator=mobility_coordinator,
+            access_client=access_client,
+            access_coordinator=access_coordinator,
             _facade_coordinator=facade_coordinator,
         )
 
+        if access_coordinator:
+            entry.async_on_unload(lambda: async_unload_access_webhook(hass, entry))
+            await async_setup_access_webhook(hass, entry, access_coordinator)
+
         _LOGGER.debug("Setting up platforms: %s", PLATFORMS)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        if access_coordinator:
+            await access_coordinator.async_start_websocket()
         entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     except BaseException:
         if site_manager_fingerprint:
@@ -613,33 +743,130 @@ async def async_setup_entry(
     return True
 
 
+async def _async_setup_access(
+    hass: HomeAssistant,
+    entry: UnifiInsightsConfigEntry,
+    session: ClientSession,
+    *,
+    verify_ssl: bool,
+) -> tuple[UniFiAccessClient | None, UnifiInsightsAccessCoordinator | None]:
+    """
+    Set up optional Access without changing the existing application gate.
+
+    A transient outage keeps the coordinator. Its poll listeners discover door
+    entities on a later good poll, so no reload is needed. Rejected credentials
+    and unsupported or unexpected probe answers close the client. A 401 during
+    the first refresh also closes it.
+    """
+    client: UniFiAccessClient | None = None
+    try:
+        client = UniFiAccessClient(
+            token=entry.data[CONF_ACCESS_TOKEN],
+            host=entry.data.get(CONF_HOST, DEFAULT_API_HOST),
+            port=entry.data.get(CONF_ACCESS_PORT, DEFAULT_ACCESS_PORT),
+            verify_ssl=verify_ssl,
+            session=session,
+        )
+        result = await async_probe_access(client)
+        if result.status not in (
+            ProbeStatus.AVAILABLE,
+            ProbeStatus.EMPTY,
+            ProbeStatus.UNREACHABLE,
+        ):
+            _LOGGER.warning(
+                "UniFi Access is unavailable (%s); other applications remain active",
+                result.status,
+            )
+            await _async_close_access(client)
+            return None, None
+        coordinator = UnifiInsightsAccessCoordinator(hass, entry, client)
+        # Not async_config_entry_first_refresh: that raises on failure and would
+        # discard the coordinator. The failed snapshot stays empty and unavailable.
+        await coordinator.async_refresh()
+        if coordinator.auth_failed:
+            await _async_close_access(client)
+            return None, None
+        if not coordinator.last_update_success and coordinator.namespace is None:
+            # Entities need a namespace-backed listener to poll and recover.
+            _LOGGER.warning(
+                "UniFi Access is unavailable and has no console identity; "
+                "other applications remain active"
+            )
+            await _async_close_access(client)
+            return None, None
+        if not coordinator.last_update_success:
+            _LOGGER.warning(
+                "UniFi Access is unreachable at startup; its door entities appear "
+                "when the console responds"
+            )
+
+        # Cleanup also runs if platform forwarding subsequently fails. HA runs
+        # on_unload callbacks as concurrent tasks, so the close must follow the
+        # shutdown inside one coroutine rather than as a separate callback.
+        async def _async_teardown_access() -> None:
+            await coordinator.async_shutdown()
+            await _async_close_access(client)
+
+        entry.async_on_unload(_async_teardown_access)
+    except UniFiError as err:
+        _LOGGER.warning(
+            "UniFi Access setup failed (%s); other applications remain active",
+            type(err).__name__,
+        )
+        if client is not None:
+            await _async_close_access(client)
+        return None, None
+    return client, coordinator
+
+
+async def _async_close_access(client: UniFiAccessClient) -> None:
+    """Close the optional client without exposing secrets or blocking teardown."""
+    try:
+        await client.close()
+    except Exception as err:
+        _LOGGER.debug("Error closing Access client (%s)", type(err).__name__)
+
+
 async def async_unload_entry(
-    hass: HomeAssistant, entry: UnifiInsightsConfigEntry
+    hass: HomeAssistant, entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry
 ) -> bool:
     """Unload a config entry."""
     _LOGGER.debug("Unloading UniFi Insights config entry")
     _clear_setup_probe_attempts(hass, entry.entry_id)
 
-    unload_ok: bool = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    is_carrier_fabric = (
+        entry.data.get(CONF_CONNECTION_TYPE) == CONNECTION_TYPE_CARRIER_FABRIC
+    )
+    if is_carrier_fabric or isinstance(entry.runtime_data, CarrierFabricData):
+        return await hass.config_entries.async_unload_platforms(
+            entry, CARRIER_FABRIC_PLATFORMS
+        )
+
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     # Only tear down the API clients once the platforms are gone; closing them
     # first would leave loaded entities behind with dead clients if a platform
     # failed to unload.
-    if unload_ok and hasattr(entry, "runtime_data") and entry.runtime_data:
+    if unload_ok and isinstance(entry.runtime_data, UnifiInsightsData):
         data = entry.runtime_data
         _LOGGER.debug("Closing API clients")
+        if data.access_coordinator:
+            await data.access_coordinator.async_shutdown()
+        await async_unload_access_webhook(hass, entry)
+        if data.access_client:
+            await _async_close_access(data.access_client)
+        # Stop the WebSocket (and await its background task) *before*
+        # closing the client below - stopping it after would leave the
+        # loop trying to use an already-closed session for whatever
+        # brief window passes before entry.async_on_unload's registered
+        # copy of this same call runs (see async_setup_entry - that
+        # registration is the safety net for a setup failure that
+        # happens after the WebSocket starts but before this function
+        # ever runs; async_stop_websocket() is idempotent so running it
+        # twice on a normal unload is harmless).
+        if data.protect_coordinator:
+            await data.protect_coordinator.async_stop_websocket()
         if data.protect_client:
-            # Stop the WebSocket (and await its background task) *before*
-            # closing the client below - stopping it after would leave the
-            # loop trying to use an already-closed session for whatever
-            # brief window passes before entry.async_on_unload's registered
-            # copy of this same call runs (see async_setup_entry - that
-            # registration is the safety net for a setup failure that
-            # happens after the WebSocket starts but before this function
-            # ever runs; async_stop_websocket() is idempotent so running it
-            # twice on a normal unload is harmless).
-            if data.protect_coordinator:
-                await data.protect_coordinator.async_stop_websocket()
             # Close Protect client (await the async close)
             try:
                 await data.protect_client.close()
@@ -654,23 +881,27 @@ async def async_unload_entry(
                 _LOGGER.debug("Error closing InnerSpace client: %s", err)
 
         # Close Network client (await the async close)
-        if data.network_client:
-            try:
-                await data.network_client.close()
-            except Exception as err:
-                _LOGGER.debug("Error closing Network client: %s", err)
+        try:
+            await data.network_client.close()
+        except Exception as err:
+            _LOGGER.debug("Error closing Network client: %s", err)
 
         if data.site_manager_fingerprint:
             await async_release_site_manager(
                 hass, data.site_manager_fingerprint, entry.entry_id
             )
 
+        # A disabled owner will not come back to poll Mobility; a reload or a
+        # Home Assistant restart will, so those keep it.
+        if data.mobility_coordinator and entry.disabled_by is not None:
+            async_hand_over_mobility(hass, entry)
+
     return unload_ok
 
 
 async def async_remove_config_entry_device(
     hass: HomeAssistant,  # noqa: ARG001
-    entry: UnifiInsightsConfigEntry,
+    entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry,
     device_entry: DeviceEntry,
 ) -> bool:
     """
@@ -679,11 +910,26 @@ async def async_remove_config_entry_device(
     Deselecting a site in options stops it being polled, so its devices can
     never come back and would otherwise sit unavailable with no way to remove
     them. WiFi devices carry no site id, so they are allowed once no polled
-    site serves that network any more. Everything else is refused: devices of
-    polled sites are live, and Protect and client devices are not site-scoped.
+    site serves that network any more. Mobility routers and workspaces are
+    allowed once Mobility no longer reports them. Everything else is refused:
+    devices of polled sites are live, and Protect and client devices are not
+    site-scoped.
     """
     runtime_data = getattr(entry, "runtime_data", None)
     if runtime_data is None:
+        return False
+
+    if isinstance(runtime_data, CarrierFabricData):
+        for domain, identifier in device_entry.identifiers:
+            if domain != DOMAIN:
+                continue
+            if identifier == entry.unique_id:
+                # Organisation device: refuse removal
+                return False
+            if identifier.startswith("carrier_subscriber_"):
+                sub_id = identifier.removeprefix("carrier_subscriber_")
+                coord_subs = runtime_data.coordinator.data.get("subscribers", {})
+                return sub_id not in coord_subs
         return False
 
     config_coordinator = runtime_data.config_coordinator
@@ -697,9 +943,35 @@ async def async_remove_config_entry_device(
                 for site_id in deselected
             )
             or _is_stale_wifi_identifier(identifier, config_coordinator, polled)
+            or _is_stale_mobility_identifier(
+                identifier, runtime_data.mobility_coordinator
+            )
         )
         for domain, identifier in device_entry.identifiers
     )
+
+
+def _is_stale_mobility_identifier(
+    identifier: str, coordinator: UnifiInsightsMobilityCoordinator | None
+) -> bool:
+    """
+    Return True if a Mobility router or workspace is no longer reported.
+
+    An entry without a Mobility coordinator no longer owns its key's Mobility
+    data, so devices it created earlier can never update again. Otherwise only
+    a successful poll that answered for the key is proof a device is gone.
+    """
+    if not identifier.startswith(MOBILITY_DEVICE_PREFIX):
+        return False
+    if coordinator is None:
+        return True
+    data = coordinator.data
+    if not coordinator.last_update_success or data["access"] == ACCESS_UNKNOWN:
+        return False
+    if identifier.startswith(MOBILITY_WORKSPACE_PREFIX):
+        workspace_id = identifier.removeprefix(MOBILITY_WORKSPACE_PREFIX)
+        return workspace_id not in data["workspaces"]
+    return identifier.removeprefix(MOBILITY_DEVICE_PREFIX) not in data["devices"]
 
 
 def _is_stale_wifi_identifier(
@@ -745,15 +1017,18 @@ def _is_site_scoped_identifier(identifier: str, site_id: str) -> bool:
 
 
 async def async_remove_entry(
-    hass: HomeAssistant, entry: UnifiInsightsConfigEntry
+    hass: HomeAssistant, entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry
 ) -> None:
     """Forget per-entry setup state when an entry is deleted."""
     _clear_setup_probe_attempts(hass, entry.entry_id)
     await async_remove_node_key(hass, entry.entry_id)
+    async_hand_over_mobility(hass, entry)
+    if entry.data.get(CONF_ACCESS_TOKEN):
+        await async_remove_access_webhook(hass, entry)
 
 
 async def async_reload_entry(
-    hass: HomeAssistant, entry: UnifiInsightsConfigEntry
+    hass: HomeAssistant, entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry
 ) -> None:
     """Reload config entry."""
     await hass.config_entries.async_reload(entry.entry_id)

@@ -17,12 +17,16 @@
         "data": {
           "host": "Host URL",
           "api_key": "API Key",
-          "verify_ssl": "Verify SSL Certificate"
+          "verify_ssl": "Verify SSL Certificate",
+          "access_token": "UniFi Access API token (optional)",
+          "access_port": "UniFi Access developer API port"
         },
         "data_description": {
           "host": "The URL of your UniFi device (e.g., https://192.168.1.1)",
           "api_key": "API key from your UniFi Controller (Settings → Control Plane → API Keys)",
-          "verify_ssl": "Disable for self-signed certificates (common for local devices)"
+          "verify_ssl": "Disable for self-signed certificates (common for local devices)",
+          "access_token": "Create this in Access > Settings > General > Advanced. It is separate from the UniFi API key and enables Access doors, emergency controls and events. Leave empty to skip Access.",
+          "access_port": "Port of the UniFi Access developer API on the console. The official default is 12445."
         }
       },
       "remote": {
@@ -62,13 +66,49 @@
           "host": "Host URL",
           "api_key": "API Key",
           "verify_ssl": "Verify SSL Certificate",
-          "console_id": "Console ID"
+          "console_id": "Console ID",
+          "access_token": "UniFi Access API token (optional)",
+          "access_port": "UniFi Access developer API port",
+          "clear_access_token": "Remove the Access token"
         },
         "data_description": {
           "host": "The URL of your UniFi device (e.g., https://192.168.1.1)",
           "api_key": "API key from your UniFi Controller (Settings → Control Plane → API Keys)",
           "verify_ssl": "Disable for self-signed certificates (common for local devices)",
-          "console_id": "The UniFi cloud console ID this entry connects to"
+          "console_id": "The UniFi cloud console ID this entry connects to",
+          "access_token": "Enter a new token to replace the stored one. Leave empty to keep the current token.",
+          "access_port": "Port of the UniFi Access developer API on the console.",
+          "clear_access_token": "Turn on to remove the Access token and its access-result webhook. Ignored when a new token is entered."
+        }
+      },
+      "carrier_fabric": {
+        "title": "UniFi Carrier Fabric",
+        "description": "Enter your Carrier Fabric ISP API key. A Carrier Fabric ISP API key (type ISP) is required; console or Site Manager API keys will not work.",
+        "data": {
+          "api_key": "API Key"
+        },
+        "data_description": {
+          "api_key": "An API key with Carrier Fabric ISP permissions (type ISP)."
+        }
+      },
+      "reauth_carrier_fabric": {
+        "title": "Reauthenticate",
+        "description": "Enter your Carrier Fabric ISP API key to re-authenticate. A Carrier Fabric ISP API key (type ISP) is required; console or Site Manager API keys will not work.",
+        "data": {
+          "api_key": "API Key"
+        },
+        "data_description": {
+          "api_key": "An API key with Carrier Fabric ISP permissions (type ISP)."
+        }
+      },
+      "reconfigure_carrier_fabric": {
+        "title": "Reconfigure UniFi Carrier Fabric",
+        "description": "Update your UniFi Carrier Fabric configuration. A Carrier Fabric ISP API key (type ISP) is required; console or Site Manager API keys will not work.",
+        "data": {
+          "api_key": "API Key"
+        },
+        "data_description": {
+          "api_key": "An API key with Carrier Fabric ISP permissions (type ISP)."
         }
       }
     },
@@ -76,15 +116,22 @@
       "cannot_connect": "Failed to connect",
       "invalid_auth": "Invalid authentication",
       "invalid_console_id": "The selected console could not be accessed with this API key.",
+      "site_entity_identity_conflict": "Home Assistant could not preserve safe site entity identities. Your saved connection settings remain unchanged. Check the logs for the reason.",
       "no_remote_consoles": "No remote UniFi consoles were found for this API key.",
       "api_unsupported": "The UniFi controller did not respond to the official Network Integration API (HTTP 404). This integration requires UniFi OS (e.g. UDM, UDR, Cloud Key Gen2+, UCG) or UniFi Cloud access. Self-hosted UniFi Network installations (Linux/Docker/Proxmox) do not expose this API.",
       "site_parse_error": "Failed to parse site data from the UniFi controller. Please ensure your UniFi OS controller firmware is up to date.",
-      "unknown": "Unexpected error"
+      "unknown": "Unexpected error",
+      "carrier_missing_scope": "The ISP API key lacks the required Carrier Fabric permissions.",
+      "access_invalid_auth": "The UniFi Access token was rejected. Create a new token in Access and try again.",
+      "access_cannot_connect": "Could not reach the UniFi Access API. Check the host and port, and that Access is running.",
+      "access_unsupported": "This console did not answer the UniFi Access API. Check that UniFi Access is installed and up to date."
     },
     "abort": {
       "already_configured": "Device is already configured",
       "reauth_successful": "Re-authentication was successful",
-      "account_mismatch": "The API key provided does not match the original account. Please use the same API key or remove and re-add the integration."
+      "account_mismatch": "The API key provided does not match the original account. Please use the same API key or remove and re-add the integration.",
+      "cannot_connect": "Could not remove the UniFi Access webhook from the current console, so the new host or port was not saved. Check the current console's connection and token permissions, then try again. If cleanup is no longer possible, clear the UniFi Access token first and remove the remaining webhook in Access.",
+      "carrier_org_mismatch": "The provided ISP API key belongs to a different organisation than the configured entry."
     }
   },
   "options": {
@@ -96,13 +143,19 @@
           "track_wifi_clients": "Track WiFi Clients",
           "track_wired_clients": "Track Wired Clients",
           "client_control": "Enable Client Control",
-          "site_ids": "Sites"
+          "site_ids": "Sites",
+          "track_subscribers": "Track individual subscribers as devices",
+          "carrier_actions": "Enable service actions (suspend and resume subscribers)",
+          "access_webhook": "Receive Access door events (granted and denied)"
         },
         "data_description": {
           "track_wifi_clients": "Create device tracker entities for connected WiFi clients. This may create many entities.",
           "track_wired_clients": "Create device tracker entities for connected wired (LAN) clients. This may create many entities.",
-          "client_control": "Create allow/block switch and reconnect button entities for connected clients. Disable to prevent orphaned entities when clients leave the network.",
-          "site_ids": "Only poll these sites. Leave empty to include every site on the console. Unselected sites are not queried, which reduces API traffic on multi-site consoles."
+          "client_control": "Create allow/block switch and reconnect button entities for connected clients, and Wake-on-LAN buttons (disabled by default) for wired clients. Turning this off removes client buttons.",
+          "site_ids": "Only poll these sites. Leave empty to include every site on the console. Unselected sites are not queried, which reduces API traffic on multi-site consoles.",
+          "track_subscribers": "Create device entries for each subscriber in your Carrier Fabric organisation.",
+          "carrier_actions": "Allow suspending and resuming subscriber services from Home Assistant.",
+          "access_webhook": "Home Assistant must be reachable from the console for these events. Turn off to remove the Access webhook."
         }
       }
     }
@@ -131,9 +184,164 @@
           "description": "The ID of the device to restart."
         }
       }
+    },
+    "set_chime_paired_doorbells": {
+      "name": "Set Chime Paired Doorbells",
+      "description": "Choose which doorbells ring a UniFi Protect chime. The selection replaces the chime's current pairing. Leave Doorbells empty to unpair every doorbell.",
+      "fields": {
+        "chime_id": {
+          "name": "Chime ID",
+          "description": "ID of the chime. Not needed when the chime is picked as the target."
+        },
+        "doorbells": {
+          "name": "Doorbells",
+          "description": "Doorbell ring sensors of this integration, or the doorbell devices or areas that hold them. Only doorbells on the chime's console are accepted."
+        }
+      }
+    },
+    "carrier_suspend_subscriber": {
+      "name": "Suspend Subscriber",
+      "description": "Stop a subscriber's internet service. Requires the \"Enable service actions\" option to be enabled on the Carrier Fabric integration entry, and an ISP API key with the suspend:service scope.",
+      "fields": {
+        "reason": {
+          "name": "Reason",
+          "description": "Optional reason for stopping the subscriber's service (maximum 1024 characters)."
+        }
+      }
+    },
+    "carrier_resume_subscriber": {
+      "name": "Resume Subscriber",
+      "description": "Restore a subscriber's internet service. Requires the \"Enable service actions\" option to be enabled on the Carrier Fabric integration entry, and an ISP API key with the resume:service scope."
+    },
+    "power_cycle_port": {
+      "name": "Power Cycle PoE Port",
+      "description": "Power-cycle a PoE-enabled port on a UniFi network device.",
+      "fields": {
+        "site_id": {
+          "name": "Site ID",
+          "description": "The site ID where the device is located (optional when targeting a device)."
+        },
+        "device_id": {
+          "name": "Device ID",
+          "description": "The ID of the device to power-cycle a port on."
+        },
+        "port_idx": {
+          "name": "Port Index",
+          "description": "The 1-based port index to power-cycle."
+        }
+      }
+    },
+    "reconnect_client": {
+      "name": "Reconnect Client",
+      "description": "Reconnect a connected wireless client to Wi-Fi. Accepts only clients that are currently connected and wireless.",
+      "fields": {
+        "site_id": {
+          "name": "Site ID",
+          "description": "The site ID where the client is located."
+        },
+        "client_id": {
+          "name": "Client ID",
+          "description": "The client ID or MAC address of the connected wireless client to reconnect."
+        }
+      }
+    },
+    "remove_clients": {
+      "name": "Remove Clients",
+      "description": "Remove short-lived, unnamed historical clients from the UniFi Network. Forgets clients that have no name, hostname, or fixed IP and that were seen for 15 minutes or less. If a timestamp is missing, the client is not excluded by the age check. Processes the sites selected in the integration's settings, on consoles that have Network available. Clients with a timestamp that isn't a number are kept. Requires an admin user. Does not remove Home Assistant devices or entities."
+    },
+    "play_chime_ringtone": {
+      "name": "Play Chime Ringtone",
+      "description": "This action always raises a not supported error because the official Protect API has no chime playback route.",
+      "fields": {
+        "chime_id": {
+          "name": "Chime ID",
+          "description": "ID of the chime"
+        },
+        "ringtone_id": {
+          "name": "Ringtone ID",
+          "description": "Kept only so existing automations stay valid. The action raises the same not supported error with or without this field."
+        }
+      }
+    },
+    "export_network_rules": {
+      "name": "Export network rules",
+      "description": "Return a snapshot of the firewall policies, policy-based routes, port forwards, traffic rules, NAT rules and static routes of one console as a versioned document, for comparison, versioning and manual recovery. It is not a complete console backup: the networks, zones, traffic matching lists, groups and VPN definitions that rules refer to are not included, and there is no import. The rules are read from the console when you run the action. Only a rule type with status ok is complete. Failed means the answer could not be read, was not JSON, was incomplete or held a record that could not be parsed. Unsupported means the console refused the request, or the site has no classic name for the five rule types other than firewall policies. Requires an admin user. The action only returns data; it does not write a file.",
+      "fields": {
+        "site_id": {
+          "name": "Site ID",
+          "description": "Export only this site. Leave empty to export every site of the console."
+        },
+        "console_id": {
+          "name": "Console",
+          "description": "Which console to export, given as the integration entry title or its entry ID. Only needed when more than one console is configured and you do not set a site ID."
+        },
+        "rule_types": {
+          "name": "Rule types",
+          "description": "The rule types to export. Leave empty to export all of them."
+        },
+        "redact": {
+          "name": "Redact sensitive values",
+          "description": "Keep each rule's ID, enabled state, type, action and protocol, the port settings of port forwards and NAT rules, the WAN interface name of a port forward, the order index, the logging flag, the kill switch and matching target of a policy-based route, the connection state of a firewall policy, and the distance and gateway type of a static route. Names, descriptions, addresses, domains, the source and destination of firewall policies, network and client references and anything unrecognised are replaced. Site IDs become site-1, site-2 and so on, as the rank among the exported sites, so a label can change when sites are added or when you export a single site. The console title and entry ID are removed. Turn this off to get the fields the console sent for each rule, including addresses and names. That export is sensitive."
+        }
+      }
+    },
+    "set_access_user_pin": {
+      "name": "Set Access user PIN",
+      "description": "Assign a PIN to a UniFi Access user. The PIN must be digits only; the console checks its length and returns a rejection if it does not accept the value. Requires an admin user.",
+      "fields": {
+        "user_id": {
+          "name": "User ID",
+          "description": "The UniFi Access user ID. Letters, digits and hyphens only."
+        },
+        "pin": {
+          "name": "PIN",
+          "description": "Digits only. Not shown in logs or history by this integration."
+        },
+        "console_id": {
+          "name": "Console",
+          "description": "Entry title or entry ID of the UniFi Access console. Required only when more than one Access console is loaded."
+        }
+      }
+    },
+    "remove_access_user_pin": {
+      "name": "Remove Access user PIN",
+      "description": "Remove the PIN assigned to a UniFi Access user. Requires an admin user.",
+      "fields": {
+        "user_id": {
+          "name": "User ID",
+          "description": "The UniFi Access user ID. Letters, digits and hyphens only."
+        },
+        "console_id": {
+          "name": "Console",
+          "description": "Entry title or entry ID of the UniFi Access console. Required only when more than one Access console is loaded."
+        }
+      }
+    },
+    "set_access_user_status": {
+      "name": "Set Access user status",
+      "description": "Set a UniFi Access user account to ACTIVE or DEACTIVATED. This controls the whole account, so a deactivated user loses access through every credential. Requires an admin user.",
+      "fields": {
+        "user_id": {
+          "name": "User ID",
+          "description": "The UniFi Access user ID. Letters, digits and hyphens only."
+        },
+        "status": {
+          "name": "Status",
+          "description": "ACTIVE or DEACTIVATED."
+        },
+        "console_id": {
+          "name": "Console",
+          "description": "Entry title or entry ID of the UniFi Access console. Required only when more than one Access console is loaded."
+        }
+      }
     }
   },
   "entity": {
+    "alarm_control_panel": {
+      "nvr_alarm": {
+        "name": "Alarm"
+      }
+    },
     "sensor": {
       "cpu_usage": {
         "name": "CPU Usage"
@@ -176,6 +384,15 @@
       },
       "storage_used_percent": {
         "name": "Storage Used Percentage"
+      },
+      "storage_mount_used_percent": {
+        "name": "Storage {mount_name} Used Percentage"
+      },
+      "storage_mount_used": {
+        "name": "Storage {mount_name} Used"
+      },
+      "storage_mount_total": {
+        "name": "Storage {mount_name} Total"
       },
       "poe_total_power": {
         "name": "Total PoE Power"
@@ -283,6 +500,167 @@
       },
       "outlet_power_factor": {
         "name": "{outlet_name} Power Factor"
+      },
+      "total_subscribers": {
+        "name": "Total subscribers"
+      },
+      "suspended_subscribers": {
+        "name": "Suspended subscribers"
+      },
+      "subscribers_pending_assignment": {
+        "name": "Subscribers pending assignment"
+      },
+      "subscribers_provisioned": {
+        "name": "Subscribers provisioned"
+      },
+      "subscribers_installed": {
+        "name": "Subscribers installed"
+      },
+      "unassigned_subscribers": {
+        "name": "Unassigned subscribers"
+      },
+      "active_service_plans": {
+        "name": "Active service plans"
+      },
+      "plan_subscribers": {
+        "name": "{plan_name} subscribers"
+      },
+      "subscriber_state": {
+        "name": "Service state",
+        "state": {
+          "pending_assignment": "Pending assignment",
+          "provisioned": "Provisioned",
+          "installed": "Installed",
+          "suspended": "Suspended",
+          "unknown": "Unknown"
+        }
+      },
+      "subscriber_service_plan": {
+        "name": "Service plan"
+      },
+      "mobility_state": {
+        "name": "State",
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "adopting": "Adopting",
+          "adopting_timeout": "Adoption timed out",
+          "downloading": "Downloading firmware",
+          "upgrading": "Upgrading",
+          "restarting": "Restarting",
+          "factory_reset": "Factory reset",
+          "getting_ready": "Getting ready",
+          "restoring": "Restoring",
+          "deleting": "Deleting"
+        }
+      },
+      "mobility_clients": {
+        "name": "Clients"
+      },
+      "mobility_wan_source": {
+        "name": "WAN source",
+        "state": {
+          "lte": "LTE",
+          "wan": "Ethernet WAN",
+          "wifiwan": "Wi-Fi WAN"
+        }
+      },
+      "mobility_lte_signal": {
+        "name": "LTE signal",
+        "state": {
+          "no_signal": "No signal",
+          "poor": "Poor",
+          "fair": "Fair",
+          "strong": "Strong"
+        }
+      },
+      "mobility_cellular_data_usage": {
+        "name": "Cellular data usage"
+      },
+      "mobility_vpn_status": {
+        "name": "VPN status",
+        "state": {
+          "connecting": "Connecting",
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "failed": "Failed"
+        }
+      },
+      "mobility_subscription_status": {
+        "name": "Subscription status",
+        "state": {
+          "active": "Active",
+          "inactive": "Inactive",
+          "pending": "Pending",
+          "failed": "Failed"
+        }
+      },
+      "mobility_memory_usage": {
+        "name": "Memory usage"
+      },
+      "mobility_uptime": {
+        "name": "Uptime"
+      },
+      "mobility_firmware": {
+        "name": "Firmware"
+      },
+      "mobility_cellular_data_limit": {
+        "name": "Cellular data limit"
+      },
+      "mobility_subscription_plan": {
+        "name": "Subscription plan",
+        "state": {
+          "free_trial": "Free trial",
+          "1gb": "1 GB",
+          "2gb": "2 GB",
+          "5gb": "5 GB",
+          "20gb": "20 GB",
+          "cloud": "Cloud"
+        }
+      },
+      "mobility_wan_ip": {
+        "name": "WAN IP address"
+      },
+      "mobility_isp": {
+        "name": "ISP"
+      },
+      "mobility_workspace_devices": {
+        "name": "Routers"
+      },
+      "mobility_workspace_online_devices": {
+        "name": "Online routers"
+      },
+      "thread_role": {
+        "name": "Thread Role",
+        "state": {
+          "disabled": "Disabled",
+          "detached": "Detached",
+          "child": "Child",
+          "router": "Router",
+          "leader": "Leader"
+        }
+      },
+      "thread_joined_devices": {
+        "name": "Thread Joined Devices"
+      },
+      "fob_keypad_beep_volume": {
+        "name": "Keypad Beep Volume"
+      },
+      "fob_arm_control": {
+        "name": "Arm Control",
+        "state": {
+          "enabled": "Enabled",
+          "disabled": "Disabled"
+        }
+      },
+      "latest_voucher_code": {
+        "name": "Latest voucher code"
+      },
+      "latest_voucher_expiration": {
+        "name": "Latest voucher expiration"
+      },
+      "active_vouchers": {
+        "name": "Active vouchers"
       }
     },
     "binary_sensor": {
@@ -298,6 +676,9 @@
       },
       "site_to_site_vpn": {
         "name": "{tunnel_name} Site-to-Site VPN"
+      },
+      "storage_nearly_full": {
+        "name": "Storage Nearly Full"
       },
       "camera_motion": {
         "name": "Motion Detection"
@@ -346,6 +727,21 @@
       },
       "doorbell": {
         "name": "Doorbell"
+      },
+      "alarm_hub_device_tamper": {
+        "name": "Tamper Detection"
+      },
+      "thread_network_problem": {
+        "name": "Thread Network"
+      },
+      "fob_keypad_beep": {
+        "name": "Keypad Beep"
+      },
+      "camera_microphone": {
+        "name": "Microphone"
+      },
+      "storage_degraded": {
+        "name": "Storage degraded"
       }
     },
     "button": {
@@ -354,6 +750,18 @@
       },
       "reboot": {
         "name": "Reboot"
+      },
+      "poe_power_cycle": {
+        "name": "{port_label} PoE Power Cycle"
+      },
+      "generate_voucher": {
+        "name": "Generate guest voucher"
+      },
+      "client_wake": {
+        "name": "Wake {client_name}"
+      },
+      "access_door_unlock": {
+        "name": "Unlock"
       }
     },
     "camera": {
@@ -367,12 +775,6 @@
       }
     },
     "switch": {
-      "microphone": {
-        "name": "Microphone"
-      },
-      "privacy_mode": {
-        "name": "Privacy Mode"
-      },
       "status_light": {
         "name": "Status Light"
       },
@@ -406,8 +808,38 @@
       "vpn_client_unnamed": {
         "name": "VPN Client"
       },
+      "port_forward": {
+        "name": "Port forward {rule_name}"
+      },
+      "port_forward_unnamed": {
+        "name": "Port forward {rule_id}"
+      },
+      "traffic_rule": {
+        "name": "Traffic rule {rule_name}"
+      },
+      "traffic_rule_unnamed": {
+        "name": "Traffic rule {rule_id}"
+      },
       "wifi": {
         "name": "WiFi {wifi_name}"
+      },
+      "nat_rule": {
+        "name": "NAT rule {rule_name}"
+      },
+      "nat_rule_unnamed": {
+        "name": "NAT rule {rule_id}"
+      },
+      "static_route": {
+        "name": "Static route {rule_name}"
+      },
+      "static_route_unnamed": {
+        "name": "Static route {rule_id}"
+      },
+      "access_emergency_lockdown": {
+        "name": "Lockdown"
+      },
+      "access_emergency_evacuation": {
+        "name": "Evacuation"
       }
     },
     "select": {
@@ -425,9 +857,6 @@
       },
       "liveview": {
         "name": "Liveview"
-      },
-      "recording_mode": {
-        "name": "Recording Mode"
       },
       "infrared_mode": {
         "name": "Infrared Mode"
@@ -448,6 +877,21 @@
       },
       "repeat_times": {
         "name": "Repeat Times"
+      },
+      "voucher_duration": {
+        "name": "Voucher duration"
+      },
+      "voucher_guest_limit": {
+        "name": "Voucher guest limit"
+      },
+      "voucher_download_limit": {
+        "name": "Voucher download limit"
+      },
+      "voucher_upload_limit": {
+        "name": "Voucher upload limit"
+      },
+      "voucher_data_limit": {
+        "name": "Voucher data limit"
       }
     },
     "event": {
@@ -459,15 +903,84 @@
       },
       "sensor_event": {
         "name": "Door/Window"
+      },
+      "network_rule_changes": {
+        "name": "Network rule changes",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "added": "Added",
+              "modified": "Modified",
+              "deleted": "Deleted"
+            }
+          }
+        }
+      },
+      "access_doorbell": {
+        "name": "Doorbell"
+      },
+      "access_result": {
+        "name": "Access result",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "access_granted": "Access granted",
+              "access_denied": "Access denied"
+            }
+          }
+        }
       }
     },
     "update": {
       "firmware": {
         "name": "Firmware"
       }
+    },
+    "device_tracker": {
+      "mobility_location": {
+        "name": "Location"
+      }
+    },
+    "image": {
+      "floor_plan": {
+        "name": "Floor plan"
+      },
+      "voucher_qr_code": {
+        "name": "Latest voucher QR code"
+      }
+    },
+    "lock": {
+      "access_door_lock": {
+        "name": "Lock"
+      }
+    },
+    "cover": {
+      "access_gate": {
+        "name": "Gate"
+      }
+    },
+    "media_player": {
+      "speaker": {
+        "name": "Speaker"
+      }
     }
   },
   "exceptions": {
+    "media_not_audio": {
+      "message": "Only audio media is supported for camera talkback."
+    },
+    "talkback_session_invalid": {
+      "message": "Failed to create a talkback session for the camera."
+    },
+    "talkback_unsupported_codec_or_scheme": {
+      "message": "The camera talkback stream URL scheme or codec is not supported."
+    },
+    "talkback_stream_failure": {
+      "message": "An error occurred while streaming audio to the camera."
+    },
+    "protect_not_available_for_talkback": {
+      "message": "UniFi Protect is not available for talkback."
+    },
     "cannot_connect": {
       "message": "Unable to connect to UniFi controller at {host}. Please check the host address and network connectivity."
     },
@@ -480,17 +993,194 @@
     "device_not_found": {
       "message": "Device {device_id} was not found in site {site_id}."
     },
+    "chime_doorbell_not_found": {
+      "message": "{target} was not found. Pick a doorbell ring sensor of this integration."
+    },
+    "chime_doorbell_not_doorbell": {
+      "message": "{target} is not a doorbell ring sensor of this integration."
+    },
+    "chime_doorbell_other_console": {
+      "message": "{target} belongs to a different UniFi Protect console than the chime."
+    },
+    "chime_doorbells_none_selected": {
+      "message": "Your doorbells selection does not contain a doorbell of this integration. To unpair every doorbell, leave Doorbells empty."
+    },
+    "chime_cameras_unavailable": {
+      "message": "The chime's UniFi Protect console has not loaded its cameras yet. Try again in a moment."
+    },
     "no_coordinator": {
       "message": "No UniFi Insights coordinator found. Please ensure the integration is properly configured."
     },
     "no_protect_coordinator": {
       "message": "No UniFi Protect coordinator found. Please ensure UniFi Protect is available."
     },
+    "global_alarm_manager": {
+      "message": "UniFi Protect cannot arm or disarm this alarm because the global alarm manager is enabled. Use the global alarm manager in the UniFi app instead."
+    },
     "api_error": {
       "message": "API error: {error}"
     },
     "unknown_error": {
       "message": "An unexpected error occurred: {error}"
+    },
+    "carrier_actions_disabled": {
+      "message": "Carrier Fabric actions are disabled. Enable 'Enable service actions' in the integration options to perform this action."
+    },
+    "carrier_target_required": {
+      "message": "At least one target must be specified."
+    },
+    "carrier_multiple_targets": {
+      "message": "Multiple targets specified for {service}; action only supports a single target."
+    },
+    "carrier_target_not_subscriber": {
+      "message": "Target {target} is not a Carrier Fabric subscriber."
+    },
+    "carrier_target_not_found": {
+      "message": "Target {target} not found."
+    },
+    "carrier_entry_not_loaded": {
+      "message": "Carrier Fabric integration entry is not loaded."
+    },
+    "carrier_missing_scope": {
+      "message": "Carrier Fabric API key missing required scope {scope} to {action} subscriber {subscriber_id}."
+    },
+    "carrier_invalid_subscriber_id": {
+      "message": "Invalid subscriber ID format {target} (valid UUID expected)."
+    },
+    "carrier_action_failed": {
+      "message": "Failed to {action} subscriber."
+    },
+    "siren_invalid_duration": {
+      "message": "The siren cannot sound for {duration} seconds. Use one of these durations: {valid} seconds."
+    },
+    "port_not_found": {
+      "message": "Port {port_idx} was not found on device {device_id}."
+    },
+    "port_not_poe": {
+      "message": "Port {port_idx} on device {device_id} is not PoE-enabled."
+    },
+    "client_target_required": {
+      "message": "Client ID or target is required."
+    },
+    "client_not_connected": {
+      "message": "Client is not currently connected."
+    },
+    "client_not_wireless": {
+      "message": "Client {client_id} is not a wireless client."
+    },
+    "no_network_console": {
+      "message": "No UniFi Insights console has Network available."
+    },
+    "remove_clients_failed": {
+      "message": "Failed to remove clients: {failures}."
+    },
+    "legacy_site_not_found": {
+      "message": "No verified classic site name found for site {site_id}."
+    },
+    "wake_on_lan_unavailable": {
+      "message": "Home Assistant's Wake on LAN service is not available. Check the log for Wake on LAN setup errors, then restart Home Assistant."
+    },
+    "wake_failed": {
+      "message": "Unable to send the Wake-on-LAN packet to {client_name}: {error}"
+    },
+    "chime_playback_unsupported": {
+      "message": "You cannot play this chime because the official UniFi Protect API does not support chime playback."
+    },
+    "export_console_required": {
+      "message": "More than one UniFi console is configured. Set a console or a site ID."
+    },
+    "export_site_not_on_console": {
+      "message": "Site {site_id} is not on console {console}."
+    },
+    "export_no_sites": {
+      "message": "The console has no UniFi Network site to export."
+    },
+    "export_target_not_found": {
+      "message": "No configured UniFi console or site matches {target}."
+    },
+    "export_target_ambiguous": {
+      "message": "{target} matches more than one configured UniFi console. Use the entry ID of the console."
+    },
+    "export_network_rules_failed": {
+      "message": "Unable to read any network rules from the console."
+    },
+    "network_rule_not_found": {
+      "message": "Unable to update {rule_type} {rule_name}: it no longer exists on the console."
+    },
+    "network_rule_console_managed": {
+      "message": "Unable to update {rule_type} {rule_name}: it is managed by the console."
+    },
+    "network_rule_update_failed": {
+      "message": "Unable to update {rule_type} {rule_name}."
+    },
+    "access_auth_failed": {
+      "message": "The UniFi Access token was rejected. Replace it in the integration's reconfigure settings."
+    },
+    "access_unreachable": {
+      "message": "UniFi Access could not be reached. Try again shortly."
+    },
+    "permission_denied": {
+      "message": "The UniFi Access token does not have permission for this action."
+    },
+    "door_not_bound": {
+      "message": "This door is not bound to an Access hub, so it cannot be unlocked remotely."
+    },
+    "door_not_lockable": {
+      "message": "This door is controlled as a gate and has no lock."
+    },
+    "lock_rule_unsupported": {
+      "message": "This UniFi Access version does not support door lock rules (Access 1.24.6 or later is required)."
+    },
+    "lock_failed": {
+      "message": "UniFi Access did not lock the door."
+    },
+    "unlock_failed": {
+      "message": "UniFi Access did not unlock the door."
+    },
+    "gate_command_invalid": {
+      "message": "The gate command must be open, close or stop."
+    },
+    "gate_command_unsupported": {
+      "message": "This door is not linked to a UA Hub Gate, so gate commands are refused."
+    },
+    "gate_command_rejected": {
+      "message": "UniFi Access rejected the gate command. Gate control needs UniFi Access 4.2.16 or later with the gate in three-button mode."
+    },
+    "emergency_state_unknown": {
+      "message": "UniFi Access has not reported its emergency state, so the mode cannot be changed safely."
+    },
+    "emergency_failed": {
+      "message": "UniFi Access did not change the emergency mode."
+    },
+    "emergency_not_applied": {
+      "message": "UniFi Access did not apply the emergency mode it was given. The console state is shown instead."
+    },
+    "pin_invalid_format": {
+      "message": "The PIN must contain digits only."
+    },
+    "pin_rejected": {
+      "message": "UniFi Access rejected the PIN because its length does not meet the console's requirements."
+    },
+    "pin_assign_failed": {
+      "message": "UniFi Access did not assign the PIN to the user."
+    },
+    "pin_remove_failed": {
+      "message": "UniFi Access did not remove the user's PIN."
+    },
+    "status_invalid": {
+      "message": "The user status must be ACTIVE or DEACTIVATED."
+    },
+    "status_update_failed": {
+      "message": "UniFi Access did not update the user's status."
+    },
+    "access_user_not_found": {
+      "message": "No UniFi Access user matches that user ID."
+    },
+    "access_not_configured": {
+      "message": "No UniFi Access console is loaded. Add an Access token to a local UniFi Insights entry first."
+    },
+    "access_console_required": {
+      "message": "More than one UniFi Access console is loaded. Set the console to use."
     }
   }
 }

@@ -1,3 +1,4 @@
+# Copyright 2026 UniFi Insights contributors
 """UniFi Insights entity base class."""
 
 from __future__ import annotations
@@ -186,6 +187,34 @@ def camera_supports_ptz(camera_data: dict[str, Any]) -> bool:
     return False
 
 
+def camera_supports_speaker(camera_data: Any) -> bool:
+    """Return True if a Protect camera advertises speaker support."""
+    if not isinstance(camera_data, dict):
+        return False
+
+    has_speaker = get_field(camera_data, "hasSpeaker", "has_speaker", default=False)
+    if has_speaker is True:
+        return True
+
+    feature_flags = get_field(camera_data, "featureFlags", "feature_flags", default={})
+    if isinstance(feature_flags, dict):
+        nested_speaker = get_field(
+            feature_flags, "hasSpeaker", "has_speaker", default=False
+        )
+        if nested_speaker is True:
+            return True
+        removable_speaker = get_field(
+            feature_flags,
+            "hasRemovableSpeaker",
+            "has_removable_speaker",
+            default=False,
+        )
+        if removable_speaker is True:
+            return True
+
+    return False
+
+
 async def async_call_coordinator_action[ActionResult](
     coordinator: Any,
     method_name: str,
@@ -267,9 +296,7 @@ class UnifiInsightsEntity(CoordinatorEntity[UnifiFacadeCoordinator]):
 
         # Get port count
         if (ports := device_data.get("port_table", [])) and isinstance(ports, list):
-            port_count = len(ports)
-            if port_count > 0:
-                hw_info.append(f"{port_count} Ports")
+            hw_info.append(f"{len(ports)} Ports")
 
         # Get radio info
         if (radio_table := device_data.get("radio_table", [])) and isinstance(
@@ -457,8 +484,9 @@ class UnifiProtectEntity(CoordinatorEntity[UnifiFacadeCoordinator]):
             }
 
             # Add network connections
-            if mac := network_device.get("macAddress"):
-                device_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
+            device_info["connections"] = {
+                (CONNECTION_NETWORK_MAC, network_device.get("macAddress"))
+            }
 
             _LOGGER.debug(
                 "Using network info for %s %s (net %s site %s)",
@@ -564,6 +592,7 @@ __all__ = [
     "UnifiInnerSpaceEntity",
     "UnifiInsightsEntity",
     "UnifiProtectEntity",
+    "camera_supports_speaker",
     "get_field",
     "is_device_online",
 ]
