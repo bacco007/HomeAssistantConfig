@@ -98,6 +98,7 @@
         "title": "Opties ADS-B-station",
         "data": {
           "scan_interval": "Ververstijd",
+          "statistics_interval": "Ververstijd statistieken",
           "proximity_radius": "Straal dichtbij",
           "proximity_max_altitude": "Hoogtegrens overhead",
           "map_aircraft": "Vliegtuigen op de kaart",
@@ -105,7 +106,8 @@
           "watchlist": "Watchlist"
         },
         "data_description": {
-          "scan_interval": "Hoe vaak het station uitgelezen wordt, in seconden. Alles draait op je eigen netwerk, dus een korte tijd kan prima.",
+          "scan_interval": "Hoe vaak de vliegtuigen uitgelezen worden, in seconden. Alles draait op je eigen netwerk, dus een korte tijd kan prima.",
+          "statistics_interval": "Hoe vaak de feeder en de statistieken van de decoder uitgelezen worden, in seconden. Dat zijn tellers en gemiddelden over een minuut, dus vaker uitlezen vult vooral de recorder. Een station dat alleen feedt wordt alleen op deze tijd uitgelezen.",
           "proximity_radius": "Hoe dichtbij een vliegtuig moet zijn om als dichtbij te tellen, in kilometers. Tien is ongeveer wat je kunt zien en horen.",
           "proximity_max_altitude": "Hoe hoog een toestel mag zitten en toch als dichtbij telt, in voet. Laat je hem leeg, dan bepaalt de straal het in zijn eentje, en dat is het weten waard: een straal is een cirkel op de grond, dus zonder grens hangt een lijnvliegtuig op 36.000 voet boven je. Hij geldt voor wat dichtbij is, wat overhead is en wat als passage telt, en verder nergens voor: het toestel telt nog steeds als ontvangen, zet nog steeds bereikrecords, en een noodsquawk wordt op elke hoogte gemeld.",
           "map_aircraft": "Zet elk toestel binnen de nabijheidsradius als eigen entiteit op de kaart, zolang het er is. Er wordt niets geregistreerd en niets bewaard, dus ze laten geen spoor achter als ze zijn doorgevlogen; daardoor kun je ze ook niet los hernoemen of verbergen, en staan ze niet onder het apparaat van dit station.",
@@ -314,8 +316,8 @@
       "piaware_cpu_load": {
         "name": "CPU-belasting"
       },
-      "piaware_uptime": {
-        "name": "Bedrijfstijd"
+      "piaware_started": {
+        "name": "Laatst opgestart"
       },
       "piaware_cpu_temperature": {
         "name": "CPU-temperatuur"
@@ -442,7 +444,7 @@
     },
     "install_sentences": {
       "name": "Spraakzinnen installeren",
-      "description": "Kopieert de gesproken zinnen die deze integratie meelevert naar je configuratiemap, waar Assist ze uit leest. Draai daarna conversation.reload, of herstart."
+      "description": "Kopieert de gesproken zinnen die deze integratie meelevert naar je configuratiemap, waar Assist ze uit leest. Alleen een beheerder kan dit uitvoeren. Draai daarna conversation.reload, of herstart."
     },
     "speak": {
       "name": "Een antwoord uitspreken",

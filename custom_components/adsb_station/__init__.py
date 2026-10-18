@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -16,12 +17,15 @@ from .const import (
     FEEDER_FR24,
 )
 from .coordinator import AdsbStationConfigEntry, AdsbStationDataUpdateCoordinator
-from .intent import async_setup_intents
 from .reference import async_load_reference
 from .services import async_setup_services
 
 # What the option was called while it named a source rather than a yes or no.
 LEGACY_ROUTE_SOURCE = "route_source"
+# The sensor that counted PiAware's uptime, before it became a start time.
+LEGACY_PIAWARE_UPTIME = "piaware_uptime"
+# The moment aircraft.json was last read, on by default until 0.8.5.
+RECEIVER_UPDATED = "receiver_updated"
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -34,13 +38,13 @@ PLATFORMS: list[Platform] = [
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register what belongs to the integration rather than to one station.
 
-    The services and the spoken questions answer about a station, but they
-    are the integration's and are registered once. Doing it per entry would
-    register them again for the second feeder in front of the same decoder,
-    and unregister them for both when either one is removed.
+    The services answer about a station, but they are the integration's and
+    are registered once. Doing it per entry would register them again for the
+    second feeder in front of the same decoder, and unregister them for both
+    when either one is removed. The spoken questions are registered once too,
+    by the intent component through `intent.async_setup_intents`.
     """
     async_setup_services(hass)
-    async_setup_intents(hass)
     return True
 
 
@@ -93,8 +97,34 @@ async def async_migrate_entry(
             options.pop(LEGACY_ROUTE_SOURCE) not in (None, "none")
         )
 
+    # PiAware's uptime became the moment the host was started, which says the
+    # same thing without a new row in the recorder every poll. It is a
+    # different sensor rather than the same one in another unit: history in
+    # hours has no place on a timestamp, so the old one goes.
+    if entry.version < 4:
+        registry = er.async_get(hass)
+        for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if registered.unique_id.endswith(f"_{LEGACY_PIAWARE_UPTIME}"):
+                registry.async_remove(registered.entity_id)
+
+    # The moment aircraft.json was last read is new on every poll, and so a
+    # row every poll, for what the receiver binary sensor already tells. It is
+    # off by default now, and switched off once for entries that had it on;
+    # one somebody switched off themselves keeps saying so.
+    if entry.version < 5:
+        registry = er.async_get(hass)
+        for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                registered.unique_id.endswith(f"_{RECEIVER_UPDATED}")
+                and registered.disabled_by is None
+            ):
+                registry.async_update_entity(
+                    registered.entity_id,
+                    disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+                )
+
     hass.config_entries.async_update_entry(
-        entry, data=data, options=options, version=3
+        entry, data=data, options=options, version=5
     )
     return True
 
