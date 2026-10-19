@@ -6,6 +6,7 @@ import asyncio
 import logging
 import time
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -79,6 +80,8 @@ from .dashboard_analysis import (
 from .db_health import database_summary
 from .entry_states import EntryStateHistory
 from .events import EventLog
+from .exceptions import ExceptionStore, traits, verdict
+from .exceptions import matches as _hits
 from .goals import GoalStore
 from .hacs import hacs_by_domain, removed_issues
 from .history import ScanHistory
@@ -97,7 +100,6 @@ from .issues import async_sync_database_issue, async_sync_issues, async_sync_sca
 from .load_history import LoadStore
 from .log_facts import log_facts
 from .maintenance import repair_keys
-from .sensitive_fields import reauth_entry_ids
 from .marks import (
     GRACE_DEFAULT,
     HIDING_KINDS,
@@ -110,6 +112,7 @@ from .marks import (
     mark_key,
     window_active,
 )
+from .mcp_access import McpStore
 from .monitor import MonitorStore
 from .notes import NoteStore
 from .notify import NotifyStore, async_announce
@@ -126,6 +129,7 @@ from .runs import RunStore
 from .scan_coverage import RETRY_LIMIT, RETRY_MINUTES, ScanCoverage, retryable_gaps
 from .scan_health import ScanHealth
 from .scan_trigger import ScanRefused, scan_request
+from .sensitive_fields import reauth_entry_ids
 from .service_check import missing_service_findings
 from .signals import SignalStore, situations
 from .signals import fire as signal_fire
@@ -188,7 +192,9 @@ def marked_keys(objects: list[dict[str, Any]]) -> frozenset[str]:
 def marked_status_counts(objects: list[dict[str, Any]]) -> dict[str, int]:
     """How many marked objects there are per status, for the inventory status card."""
     marked = marked_keys(objects)
-    return dict(Counter(i["status"] for i in objects if f"{i['object_type']}:{i['object_id']}" in marked))
+    return dict(
+        Counter(i["status"] for i in objects if f"{i['object_type']}:{i['object_id']}" in marked)
+    )
 
 
 class _DeviceIds(set):
@@ -796,6 +802,7 @@ STORE_NAMES = (
     "observations",
     "history",
     "ignored",
+    "exceptions",
     "policies",
     "replies",
     "journal",
@@ -817,6 +824,7 @@ STORE_NAMES = (
     "notes",
     "batteries",
     "notify",
+    "mcp",
     "monitor",
     "runs",
     "config_changes",
@@ -831,6 +839,10 @@ class InventoryScanner:
         self.observations = ObservationStore(hass)
         self.history = ScanHistory(hass)
         self.ignored = IgnoreStore(hass)
+        self.exceptions = ExceptionStore(hass)
+        self.vacation_hook: Callable[[], None] | None = (
+            None  # set by __init__.py: follow the switch
+        )
         self.policies = PolicyStore(hass)
         self.replies = ReplyStore(hass)
         self.journal = JournalStore(hass)
@@ -842,7 +854,9 @@ class InventoryScanner:
         self.stale = StaleStore(hass)
         self.load = LoadStore(hass)
         self._started = datetime.now(UTC)
-        self._reauth_seen: set[str] | None = None  # the entries that asked for a login at the last scan
+        self._reauth_seen: set[str] | None = (
+            None  # the entries that asked for a login at the last scan
+        )
         self._reauth_asked = float("-inf")
         self.goals = GoalStore(hass)
         self.criteria = CriteriaStore(hass)
@@ -856,6 +870,7 @@ class InventoryScanner:
         self.notes = NoteStore(hass)
         self.batteries = BatteryStore(hass)
         self.notify = NotifyStore(hass)
+        self.mcp = McpStore(hass)
         self.monitor = MonitorStore(hass)
         self.runs = RunStore(hass)
         self.config_changes = ChangeStore(hass)
@@ -957,7 +972,8 @@ class InventoryScanner:
         enabled = [
             e
             for e in entries
-            if getattr(e, "disabled_by", None) is None and getattr(e, "source", None) != SOURCE_IGNORE
+            if getattr(e, "disabled_by", None) is None
+            and getattr(e, "source", None) != SOURCE_IGNORE
         ]
         self.integrations_pending = len(loading)
         self.integrations_loading = [str(getattr(e, "title", "") or e.domain) for e in loading][
@@ -1624,6 +1640,7 @@ class InventoryScanner:
                 "ignore_label": IGNORE_LABEL,
                 "version": self.version,
                 "notify": self.notify.enabled,
+                "mcp": self.mcp.meta(),
                 "protection": self.protection.mode,
                 "protection_rules": protection_rules(),
                 "recorder_available": self._recorder_available,
@@ -1650,6 +1667,8 @@ class InventoryScanner:
                 "status_counts": dict(Counter(item["status"] for item in objects)),
                 "marked_status_counts": marked_status_counts(objects),
                 "type_counts": dict(Counter(item["object_type"] for item in objects)),
+                "vacation": self.vacation_meta(findings),
+                "exception_rules": len(self.exceptions.rules),
             },
             "objects": objects,
             "edges": edges,
@@ -1677,10 +1696,97 @@ class InventoryScanner:
     def _mark_ignored(self, finding: dict[str, Any], registry: Any) -> None:
         """Set what hides a finding, the decision behind it and whether one ran out."""
         finding["ignored_by"] = self._ignored_by(finding, registry)
+        finding["ignore_rule"] = None
+        finding["rule_due"] = False
+        if finding["ignored_by"] is None:
+            self._apply_exception(finding)
         finding["ignored"] = finding["ignored_by"] is not None
         info = self.ignored.info(finding["key"])
         finding["ignore_info"] = info if finding["ignored_by"] == "user" else None
         finding["resurfaced"] = not finding["ignored"] and self.ignored.is_due(finding["key"])
+
+    def _apply_exception(self, finding: dict[str, Any]) -> None:
+        """Let the exception rules hide or hold back a finding, or mark it as due after a delay."""
+        if not self.exceptions.rules:
+            return
+        kind = "entity" if "." in finding["object_id"] else "device"
+        found = traits(self.hass, kind, finding["object_id"])
+        if found is None:
+            return
+        result = verdict(
+            self.exceptions.rules, found, finding, datetime.now(UTC), self.exceptions.vacation()
+        )
+        if result is None:
+            return
+        finding["ignore_rule"] = {
+            **result["rule"],
+            "until": result["until"],
+            "phase": result["phase"],
+        }
+        if result["state"] == "due":
+            finding["rule_due"] = True
+        else:
+            finding["ignored_by"] = "rule"
+
+    def _mark_excepted(self, objects: list[dict[str, Any]]) -> None:
+        """Flag the objects a hiding rule covers, so lists and cleanup plans leave them out."""
+        vacation = self.exceptions.active()
+        hiding = [
+            r
+            for r in self.exceptions.rules
+            if r["action"] == "hide" and (r["scope"] == "always" or vacation)
+        ]
+        for item in objects:
+            found = traits(self.hass, item["object_type"], item["object_id"]) if hiding else None
+            item["excepted"] = bool(found) and any(r["enabled"] and _hits(r, found) for r in hiding)
+
+    def vacation_meta(self, findings: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """What the panel shows about the vacation mode; None while no switch is chosen."""
+        store = self.exceptions
+        if not store.entity:
+            return None
+        held = [
+            f
+            for f in findings
+            if f.get("ignored_by") == "rule"
+            and (f.get("ignore_rule") or {}).get("phase") in ("vacation", "after")
+        ]
+        state = store.switch_state()
+        after = [f for f in held if f["ignore_rule"]["phase"] == "after"]
+        return {
+            "entity": store.entity,
+            "keyword": store.keyword,
+            "active": store.active(),
+            "missing": state in (None, "unavailable", "unknown"),
+            "ended_at": store.ended_at.isoformat() if store.ended_at else None,
+            "grace_hours": store.grace_hours,
+            "held": len(held),
+            "after_until": max((f["ignore_rule"]["until"] for f in after), default=None),
+        }
+
+    def set_vacation(self, entity: str | None, grace_hours: int, keyword: str = "") -> str | None:
+        """Choose the vacation switch, its keyword and the grace period; the failure, or None."""
+        if (
+            error := self.exceptions.set_vacation(entity, grace_hours, datetime.now(UTC), keyword)
+        ) is not None:
+            return error
+        self._refresh_marks()
+        if self.vacation_hook is not None:
+            self.vacation_hook()
+        return None
+
+    @callback
+    def vacation_changed(self) -> None:
+        """The vacation switch moved: look at every finding again, without a scan."""
+        if self.exceptions.sync(datetime.now(UTC)) or self.exceptions.entity:
+            self._refresh_marks()
+
+    def set_exceptions(self, rules: list[Any]) -> str | None:
+        """Replace the exception rules and bring the cached snapshot up to date; the failure, or None."""
+        if (error := self.exceptions.set_rules(rules)) is not None:
+            return error
+        self._refresh_marks()
+        return None
 
     def set_finding_ignored(
         self,
@@ -1691,6 +1797,7 @@ class InventoryScanner:
         reason: str = "",
         days: int | None = None,
         by: str | None = None,
+        via: str | None = None,
     ) -> bool:
         """Hide or show one finding in the stored state and the cached snapshot.
 
@@ -1704,7 +1811,7 @@ class InventoryScanner:
                 self.ignored.set_ignored(key, False, now)
                 return True
             until = now + timedelta(days=days) if days else None
-            return self.ignored.decide(key, kind, now, reason=reason, until=until, by=by)
+            return self.ignored.decide(key, kind, now, reason=reason, until=until, by=by, via=via)
 
         if key.startswith(POLICY_KEY_PREFIX):
             return store()
@@ -1715,13 +1822,26 @@ class InventoryScanner:
             return False
         if not store():
             return False
+        self._refresh_finding(finding)
+        return True
+
+    def restore_decision(self, key: str, entry: dict[str, Any] | None) -> None:
+        """Put the decision about a finding back as it was (``None``: there was none)."""
+        self.ignored.restore(key, entry)
+        finding = next(
+            (f for f in (self._snapshot or {}).get("findings", []) if f["key"] == key), None
+        )
+        if finding is not None:
+            self._refresh_finding(finding)
+
+    def _refresh_finding(self, finding: dict[str, Any]) -> None:
+        assert self._snapshot is not None
         self._mark_ignored(finding, er.async_get(self.hass))
         self._snapshot["causes"] = apply_causes(
             self._snapshot["objects"], self._snapshot["edges"], self._snapshot["findings"]
         )
         async_sync_issues(self.hass, self._snapshot["findings"])
         async_dispatcher_send(self.hass, SIGNAL_SCAN_COMPLETE)
-        return True
 
     def set_mark(
         self,
@@ -1735,6 +1855,7 @@ class InventoryScanner:
         by: str | None = None,
         window: dict[str, str] | None = None,
         grace: int = GRACE_DEFAULT,
+        via: str | None = None,
     ) -> str | None:
         """Mark an entity, device, integration or app; the reason it failed, or None."""
         if kind not in KINDS_OF.get(object_type, KINDS):
@@ -1759,10 +1880,16 @@ class InventoryScanner:
             by=by,
             window=window,
             grace=grace,
+            via=via,
         ):
             return "too_many"
         self._refresh_marks()
         return None
+
+    def restore_mark(self, object_type: str, object_id: str, entry: dict[str, Any] | None) -> None:
+        """Put the mark of an object back as it was (``None``: there was none)."""
+        self.marks.restore(mark_key(object_type, object_id), entry)
+        self._refresh_marks()
 
     async def set_stale_limit(self, entity_id: str, hours: int | None) -> str | None:
         """Set the "no new report" limit of one sensor (0 = off, ``None`` = default); the failure, or None."""
@@ -1827,6 +1954,7 @@ class InventoryScanner:
     def _apply_marks(self, objects: list[dict[str, Any]], findings: list[dict[str, Any]]) -> None:
         sun = self._sun()
         apply_marks(objects, findings, self.marks.items, sun=sun)
+        self._mark_excepted(objects)
         self._window_seen = self._window_states(sun)
 
     @callback
@@ -1857,6 +1985,7 @@ class InventoryScanner:
         for finding in snapshot["findings"]:
             self._mark_ignored(finding, registry)
         self._apply_marks(snapshot["objects"], snapshot["findings"])
+        snapshot["meta"]["vacation"] = self.vacation_meta(snapshot["findings"])
         snapshot["meta"]["marked_status_counts"] = marked_status_counts(snapshot["objects"])
         snapshot["causes"] = apply_causes(
             snapshot["objects"], snapshot["edges"], snapshot["findings"]

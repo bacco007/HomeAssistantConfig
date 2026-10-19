@@ -18,6 +18,7 @@ from . import (
     rename,
     ws_automations,
     ws_care,
+    ws_mcp,
     ws_recorder,
     ws_system,
 )
@@ -56,13 +57,13 @@ from .cleanup import (
     trim_is_plain,
 )
 from .cleanup_exec import CleanupError, backup_is_local_only, entity_restorable
-from .lifecycle import removed_objects
 from .const import DOMAIN, OPTION_LIMITS
 from .device_pairs import pair_devices
 from .history import PinError
 from .ignored import KINDS as IGNORE_KINDS
 from .ignored import REASON_LIMIT as IGNORE_REASON_LIMIT
 from .inventory import InventoryScanner
+from .lifecycle import removed_objects
 from .meter import prepare_meter
 from .monitor import MonitorError, MonitorStore, evaluate
 from .outage_levels import OUTAGE_KEYS, thresholds_from_options, thresholds_rise
@@ -72,7 +73,9 @@ from .writelock import write_holder
 from .ws_common import (
     _scanner,
     _versioned,
+    panel_session_only,
     scanner_plans,
+    send_sendable,
     with_scanner,
 )
 
@@ -105,7 +108,7 @@ async def _send_inventory_result(
         "meta": {**result["meta"], "scan_health": scanner.health_report()},
         "monitor": scanner.monitor.report(),
     }
-    connection.send_result(msg["id"], _versioned(result))
+    send_sendable(connection, msg["id"], _versioned(result))
 
 
 @websocket_api.require_admin
@@ -189,7 +192,8 @@ def websocket_detail(
     if details is None:
         connection.send_error(msg["id"], "not_found", "Object not found in the latest scan")
         return
-    connection.send_result(msg["id"], details)
+    # The attributes come straight from the entity, as any integration wrote them.
+    send_sendable(connection, msg["id"], details)
 
 
 @websocket_api.require_admin
@@ -862,6 +866,8 @@ def websocket_plan_confirm(
     scanner: InventoryScanner,
 ) -> None:
     """Pick the actions that may run and return a short-lived confirmation token."""
+    if panel_session_only(hass, connection, msg):
+        return
     try:
         result = scanner.cleanup.confirm(msg["plan_id"], msg["acknowledged"], connection.user.id)
     except CleanupError as err:
@@ -887,6 +893,8 @@ def websocket_plan_execute(
     scanner: InventoryScanner,
 ) -> None:
     """Start a confirmed plan. It runs in the background; poll ``plan_status``."""
+    if panel_session_only(hass, connection, msg):
+        return
     try:
         scanner.cleanup.start(msg["plan_id"], msg["token"], connection.user.id)
     except CleanupError as err:
@@ -949,6 +957,8 @@ async def websocket_plan_undo(
     scanner: InventoryScanner,
 ) -> None:
     """Re-enable quarantined entities that are still as Housekeeper left them."""
+    if panel_session_only(hass, connection, msg):
+        return
     try:
         result = await scanner.cleanup.undo(msg["plan_id"], msg.get("object_ids"))
     except CleanupError as err:
@@ -1176,6 +1186,7 @@ def async_register(hass: HomeAssistant) -> None:
     """Register Housekeeper WebSocket commands."""
     ws_automations.async_register(hass)
     ws_care.async_register(hass)
+    ws_mcp.async_register(hass)
     ws_recorder.async_register(hass)
     ws_system.async_register(hass)
     websocket_api.async_register_command(hass, websocket_inventory)
