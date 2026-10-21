@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import UnifiWanClient
-from .const import DOMAIN
+from .const import DOMAIN, MISSED_POLLS_TOLERATED
 from .models import (
     UniFiWanData,
     extract_rates,
@@ -30,7 +30,44 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class UniFiWanCoordinator(DataUpdateCoordinator[UniFiWanData]):
+class _MissTolerantCoordinator(DataUpdateCoordinator[UniFiWanData]):
+    """A poll that rides out a single missed fetch.
+
+    The console is slow to answer the odd request - long enough to hit the
+    request timeout - without being down, and failing on that marks every
+    sensor the poll feeds unavailable and logs an error for one gap. So the
+    last data stands for up to MISSED_POLLS_TOLERATED failures in a row,
+    and only a run longer than that is reported, which still surfaces a
+    console that is down. An authentication failure is not an
+    UpdateFailed, so it is never ridden out; nor is a failed first fetch,
+    which has no earlier data to stand in for it.
+    """
+
+    _missed_polls = 0
+
+    async def _async_fetch(self) -> UniFiWanData:
+        raise NotImplementedError
+
+    async def _async_update_data(self) -> UniFiWanData:
+        try:
+            data = await self._async_fetch()
+        except UpdateFailed as err:
+            self._missed_polls += 1
+            if self.data is None or self._missed_polls > MISSED_POLLS_TOLERATED:
+                raise
+            _LOGGER.debug(
+                "%s poll missed (%s of %s tolerated): %s",
+                self.name,
+                self._missed_polls,
+                MISSED_POLLS_TOLERATED,
+                err,
+            )
+            return self.data
+        self._missed_polls = 0
+        return data
+
+
+class UniFiWanCoordinator(_MissTolerantCoordinator):
     """Full site poll: the gateway's own payload and the per-WAN speedtest
     records, parsed into the shape every sensor reads.
     """
@@ -67,7 +104,7 @@ class UniFiWanCoordinator(DataUpdateCoordinator[UniFiWanData]):
         # would then defend the wrong record against the next correct one.
         self._last_history: dict[str, Any] | None = None
 
-    async def _async_update_data(self) -> UniFiWanData:
+    async def _async_fetch(self) -> UniFiWanData:
         """Fetch and process data.
 
         The two endpoints are independent, so they are fetched together:
@@ -104,7 +141,7 @@ class UniFiWanCoordinator(DataUpdateCoordinator[UniFiWanData]):
         return data
 
 
-class UniFiWanRatesCoordinator(DataUpdateCoordinator[UniFiWanData]):
+class UniFiWanRatesCoordinator(_MissTolerantCoordinator):
     """Fast poll of the gateway alone, behind the live WAN rate sensors.
 
     Runs as often as once a second, so it parses only as far as those
@@ -131,5 +168,5 @@ class UniFiWanRatesCoordinator(DataUpdateCoordinator[UniFiWanData]):
         self.client = client
         self.mac = mac
 
-    async def _async_update_data(self) -> UniFiWanData:
+    async def _async_fetch(self) -> UniFiWanData:
         return extract_rates(await self.client.get_device(self.mac))
