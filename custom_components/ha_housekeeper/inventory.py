@@ -80,7 +80,7 @@ from .dashboard_analysis import (
 from .db_health import database_summary
 from .entry_states import EntryStateHistory
 from .events import EventLog
-from .exceptions import ExceptionStore, traits, verdict
+from .exceptions import ExceptionStore, entry_traits, traits, verdict
 from .exceptions import matches as _hits
 from .goals import GoalStore
 from .hacs import hacs_by_domain, removed_issues
@@ -140,6 +140,10 @@ from .watch import WATCH_KINDS, WatchStore, evaluate, make_before, next_due
 
 _LOGGER = logging.getLogger(__name__)
 SUGGEST_LIMIT = 200
+# An entity not provided for this long may be removed without quarantine: one that stays so for a
+# day of scans, restarts included, is no integration still waiting for its first data.
+NOT_PROVIDED_SETTLED = timedelta(hours=24)
+NOT_PROVIDED_KEY = "not_provided:"  # observation key of that period, next to "entity:<id>"
 
 # Keys of the Energy dashboard preferences that name statistics, which are entity IDs.
 ENERGY_KEYS = frozenset(
@@ -189,11 +193,25 @@ def marked_keys(objects: list[dict[str, Any]]) -> frozenset[str]:
     )
 
 
+def listed_objects(objects: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The objects the inventory lists: an automation, script or scene, not also its entity."""
+    own = {i["object_id"] for i in objects if i["object_type"] in ("automation", "script", "scene")}
+    return [i for i in objects if not (i["object_type"] == "entity" and i["object_id"] in own)]
+
+
 def marked_status_counts(objects: list[dict[str, Any]]) -> dict[str, int]:
-    """How many marked objects there are per status, for the inventory status card."""
+    """How many marked objects there are per status, for the inventory status card.
+
+    Only listed objects count; a mark on the entity of an automation counts for the automation.
+    """
     marked = marked_keys(objects)
     return dict(
-        Counter(i["status"] for i in objects if f"{i['object_type']}:{i['object_id']}" in marked)
+        Counter(
+            i["status"]
+            for i in listed_objects(objects)
+            if f"{i['object_type']}:{i['object_id']}" in marked
+            or f"entity:{i['object_id']}" in marked
+        )
     )
 
 
@@ -229,8 +247,14 @@ def _entity_status(
     state: Any,
     config_entries: dict[str, Any],
     devices: dict[str, Any],
+    components: set[str] | frozenset[str] = frozenset(),
 ) -> tuple[str, str]:
-    """Classify an entity conservatively and explain why."""
+    """Classify an entity conservatively and explain why.
+
+    ``components`` is ``hass.config.components``; it names each platform set up successfully as
+    ``<platform>.<domain>``, which tells for an entity without a config entry (YAML) that its
+    platform runs.
+    """
     if entry.disabled_by is not None:
         return "disabled", "entity_disabled"
     if entry.device_id and entry.device_id not in devices:
@@ -243,6 +267,19 @@ def _entity_status(
         return "disabled", "integration_disabled"
     if state is None:
         return "orphaned", "state_missing"
+    # Home Assistant keeps a "restored" placeholder for a registry entry its integration did not
+    # add. Only while that integration (or YAML platform) runs does it mean "no longer provided";
+    # during start-up or a failed setup all its entities carry the placeholder.
+    if state.state == "unavailable" and getattr(state, "attributes", {}).get("restored"):
+        if entry.config_entry_id:
+            running = (
+                getattr(config_entries[entry.config_entry_id], "state", None)
+                is ConfigEntryState.LOADED
+            )
+        else:
+            running = f"{entry.platform}.{entry.entity_id.partition('.')[0]}" in components
+        if running:
+            return "orphaned", "not_provided"
     if state.state == "unavailable":
         return "unavailable", "state_unavailable"
     if state.state == "unknown":
@@ -263,10 +300,14 @@ def alias_texts(aliases: Any, computed_name: str | None = None) -> list[str]:
 
 
 def _entity_item(
-    entry: Any, state: Any, config_entries: dict[str, Any], devices: dict[str, Any]
+    entry: Any,
+    state: Any,
+    config_entries: dict[str, Any],
+    devices: dict[str, Any],
+    components: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Normalize one entity registry entry together with its live state."""
-    status, reason = _entity_status(entry, state, config_entries, devices)
+    status, reason = _entity_status(entry, state, config_entries, devices, components)
     return {
         "object_type": "entity",
         "object_id": entry.entity_id,
@@ -536,12 +577,37 @@ def _age(item: dict[str, Any], now: datetime) -> timedelta | None:
     return max(now - datetime.fromisoformat(since), timedelta(0)) if since else None
 
 
+def _observed_as(item: dict[str, Any]) -> str:
+    """The classification the observation period follows.
+
+    An entity not provided is usually one that was unavailable before a restart: the period goes
+    on, so "observed since" does not start again with the new classification.
+    """
+    return "unavailable" if item.get("reason") == "not_provided" else item["status"]
+
+
+def _not_provided_settled(since: str | None, now: datetime) -> bool:
+    """Whether an entity has not been provided for a whole day of observation."""
+    return since is not None and now - datetime.fromisoformat(since) >= NOT_PROVIDED_SETTLED
+
+
+def _placeholder_age(item: dict[str, Any], now: datetime) -> timedelta | None:
+    """How long Home Assistant has held the "restored" placeholder of an entity not provided."""
+    since = item.get("last_changed")
+    return max(now - datetime.fromisoformat(since), timedelta(0)) if since else None
+
+
 def _reaches_info(item: dict[str, Any], now: datetime, levels: Levels | None) -> bool:
     """Whether an unavailable entity has been so long enough to be a finding.
 
     Orphaned entities always qualify; only an outage that is still younger than the first
-    threshold is left out. Without ``levels`` nothing is left out.
+    threshold is left out. An entity not provided waits as long: some integrations add their
+    entities only when the first data arrives, after they count as loaded. Without ``levels``
+    nothing is left out.
     """
+    if levels is not None and item.get("reason") == "not_provided":
+        age = _placeholder_age(item, now)
+        return age is not None and outage_level(age, levels) is not None
     if levels is None or item["status"] not in ("unavailable", "unknown"):
         return True
     age = _age(item, now)
@@ -568,7 +634,9 @@ def _entity_findings(
             "rule_id": f"entity.{item['reason']}",
             "object_id": item["object_id"],
             "classification": item["status"],
-            "confidence": 0.98 if item["reason"] == "config_entry_missing" else 0.75,
+            "confidence": 0.98
+            if item["reason"] in ("config_entry_missing", "not_provided")
+            else 0.75,
             "first_detected_at": item["status_since"],
             "evidence": [{"kind": item["reason"], "source": "entity_registry"}],
         }
@@ -1343,7 +1411,11 @@ class InventoryScanner:
 
         entities = [
             _entity_item(
-                entry, self.hass.states.get(entry.entity_id), config_entries_by_id, devices_by_id
+                entry,
+                self.hass.states.get(entry.entity_id),
+                config_entries_by_id,
+                devices_by_id,
+                self.hass.config.components,
             )
             for entry in _registry_entries(entity_registry.entities)
         ]
@@ -1438,19 +1510,33 @@ class InventoryScanner:
             + [("config_entry", item) for item in integrations]
         )
         if not preliminary:
+            # An extra period per entity not provided: it survives restarts, which renew the
+            # placeholder, and ends as soon as the integration provides the entity again.
             await self.observations.async_update(
-                {f"{kind}:{item['object_id']}": item["status"] for kind, item in tracked},
+                {f"{kind}:{item['object_id']}": _observed_as(item) for kind, item in tracked}
+                | {
+                    f"{NOT_PROVIDED_KEY}{item['object_id']}": "not_provided"
+                    for item in entities
+                    if item["reason"] == "not_provided"
+                },
                 observed_at,
             )
         for kind, item in tracked:
             item["status_since"] = self.observations.since(
-                f"{kind}:{item['object_id']}", item["status"]
+                f"{kind}:{item['object_id']}", _observed_as(item)
             )
             if kind == "entity" and item["status"] in ("unavailable", "unknown"):
                 item["status_since"], item["status_since_source"] = outage_start(
                     item["status_since"], item.get("last_changed")
                 )
                 item["had_value"] = self.observations.had_value(f"{kind}:{item['object_id']}")
+            if kind == "entity" and item["reason"] == "not_provided":
+                item["not_provided_settled"] = _not_provided_settled(
+                    self.observations.since(
+                        f"{NOT_PROVIDED_KEY}{item['object_id']}", "not_provided"
+                    ),
+                    observed_at,
+                )
         if not preliminary:
             self.stale.observe(
                 entities,
@@ -1495,6 +1581,14 @@ class InventoryScanner:
             if item["object_type"] in ("automation", "script", "scene") and "labels" not in item:
                 entry = registry.async_get(item["object_id"])
                 item["labels"] = sorted(entry.labels) if entry is not None else []
+        entity_by_id = {e["object_id"]: e for e in entities}
+        for item in automations:  # what the registry knows of the entity behind it, to show as one
+            twin = entity_by_id.get(item["object_id"])
+            if twin is not None and item["object_type"] in ("automation", "script", "scene"):
+                item["unique_id"] = twin["unique_id"]
+                item["platform"] = twin["platform"]
+                item["entity_status"] = twin["status"]
+                item["entity_reason"] = twin["reason"]
         findings = (
             _entity_findings(entities, observed_at, self.outage_levels)
             + duplicate_findings(
@@ -1568,6 +1662,9 @@ class InventoryScanner:
             finding["key"] = finding_key(finding)
             self._mark_ignored(finding, entity_registry_entries)
         findings.extend(blocked)
+        # A preliminary scan misses findings: it says nothing about what is away.
+        if not preliminary:
+            self.ignored.note_seen({f["key"] for f in findings}, datetime.now(UTC))
         # A blocked automation may be switched off by a plan, though its entity is "working".
         stuck = {
             f["object_id"]
@@ -1668,10 +1765,12 @@ class InventoryScanner:
                 "watch_hours": self.watch_hours,
                 "watch": self.watch_summary(),
                 "low_batteries": len(low_battery_ids(entities, self.low_battery_percent)),
-                "object_count": len(objects),
-                "status_counts": dict(Counter(item["status"] for item in objects)),
+                "object_count": len(listed_objects(objects)),
+                "status_counts": dict(Counter(item["status"] for item in listed_objects(objects))),
                 "marked_status_counts": marked_status_counts(objects),
-                "type_counts": dict(Counter(item["object_type"] for item in objects)),
+                "type_counts": dict(
+                    Counter(item["object_type"] for item in listed_objects(objects))
+                ),
                 "vacation": self.vacation_meta(findings),
                 "exception_rules": len(self.exceptions.rules),
             },
@@ -1696,6 +1795,11 @@ class InventoryScanner:
         entry = registry.async_get(finding["object_id"])
         if entry is not None and IGNORE_LABEL in entry.labels:
             return "label"
+        # The label on a device also hides the device's own findings and those of its entities.
+        device_id = entry.device_id if entry is not None else finding["object_id"]
+        device = dr.async_get(self.hass).async_get(device_id) if device_id else None
+        if device is not None and IGNORE_LABEL in device.labels:
+            return "label"
         return None
 
     def _mark_ignored(self, finding: dict[str, Any], registry: Any) -> None:
@@ -1714,8 +1818,11 @@ class InventoryScanner:
         """Let the exception rules hide or hold back a finding, or mark it as due after a delay."""
         if not self.exceptions.rules:
             return
-        kind = "entity" if "." in finding["object_id"] else "device"
-        found = traits(self.hass, kind, finding["object_id"])
+        if finding["rule_id"] == "config_entry.not_loaded":
+            found = entry_traits(self.hass, finding["object_id"])
+        else:
+            kind = "entity" if "." in finding["object_id"] else "device"
+            found = traits(self.hass, kind, finding["object_id"])
         if found is None:
             return
         result = verdict(
@@ -1766,6 +1873,10 @@ class InventoryScanner:
             "ended_at": store.ended_at.isoformat() if store.ended_at else None,
             "grace_hours": store.grace_hours,
             "held": len(held),
+            # Whether anything can be held back at all: the rules that apply only in the vacation mode.
+            "rules": sum(
+                1 for r in store.rules if r.get("scope") == "vacation" and r.get("enabled", True)
+            ),
             "after_until": max((f["ignore_rule"]["until"] for f in after), default=None),
         }
 
@@ -1818,7 +1929,11 @@ class InventoryScanner:
             until = now + timedelta(days=days) if days else None
             return self.ignored.decide(key, kind, now, reason=reason, until=until, by=by, via=via)
 
-        if key.startswith(POLICY_KEY_PREFIX):
+        # A decision whose finding is away right now (it rests) can be changed or taken away as well.
+        if key.startswith(POLICY_KEY_PREFIX) or (
+            self.ignored.entry(key) is not None
+            and not any(f["key"] == key for f in (self._snapshot or {}).get("findings", []))
+        ):
             return store()
         finding = next(
             (f for f in (self._snapshot or {}).get("findings", []) if f["key"] == key), None
@@ -2410,7 +2525,9 @@ class InventoryScanner:
         scenes: list[dict[str, Any]] = []
         edges: list[dict[str, str]] = []
         findings: list[dict[str, Any]] = []
+        registry = er.async_get(self.hass)
         for state in self.hass.states.async_all("scene"):
+            registry_entry = registry.async_get(state.entity_id)
             listed = state.attributes.get("entity_id", ())
             # A scene from a custom integration may list anything; only names can be linked.
             entity_ids = [
@@ -2450,6 +2567,7 @@ class InventoryScanner:
                     "status": "unavailable" if state.state == "unavailable" else "active",
                     "state": state.state,
                     "scene_id": state.attributes.get("id"),
+                    "device_id": registry_entry.device_id if registry_entry else None,
                     "entities": entity_ids,
                     "entity_count": len(entity_ids),
                     "missing_reference_count": len(missing),
