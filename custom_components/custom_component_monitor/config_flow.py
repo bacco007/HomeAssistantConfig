@@ -14,8 +14,17 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_AI_CATEGORIZATION_ENABLED,
     CONF_AI_TASK_ENTITY,
+    CONF_AUTO_HIDE_FOREIGN,
     CONF_EXCLUDE,
+    CONF_EXTRA_HOME_TERMS,
+    CONF_HOME_COUNTRY,
+    CONF_NEW_ITEMS_AI_BUDGET_SECONDS,
+    CONF_NEW_ITEMS_ENABLED,
+    DEFAULT_HOME_COUNTRY,
     DOMAIN,
+    NEW_ITEMS_AI_DEFAULT_BUDGET_SECONDS,
+    NEW_ITEMS_AI_MAX_BUDGET_SECONDS,
+    NEW_ITEMS_AI_MIN_BUDGET_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +95,23 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             if isinstance(exclude, str):
                 exclude = [exclude]
             exclude = [str(x).strip() for x in exclude if str(x).strip()]
+
+            # Multi-line text box -> a clean list of stripped, non-empty
+            # terms (#95). sensor.py reads this option as a list, so it must
+            # be stored as one, not as the raw newline-separated string.
+            extra_terms_raw = user_input.get(CONF_EXTRA_HOME_TERMS, "")
+            extra_home_terms = [
+                line.strip()
+                for line in str(extra_terms_raw or "").splitlines()
+                if line.strip()
+            ]
+
+            home_country = (
+                str(user_input.get(CONF_HOME_COUNTRY) or "").strip()
+                or getattr(self.hass.config, "country", None)
+                or DEFAULT_HOME_COUNTRY
+            )
+
             return self.async_create_entry(
                 title="",
                 data={
@@ -94,6 +120,20 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_AI_CATEGORIZATION_ENABLED, False
                     ),
                     CONF_AI_TASK_ENTITY: user_input.get(CONF_AI_TASK_ENTITY, ""),
+                    CONF_NEW_ITEMS_ENABLED: user_input.get(
+                        CONF_NEW_ITEMS_ENABLED, True
+                    ),
+                    CONF_AUTO_HIDE_FOREIGN: user_input.get(
+                        CONF_AUTO_HIDE_FOREIGN, True
+                    ),
+                    CONF_HOME_COUNTRY: home_country,
+                    CONF_EXTRA_HOME_TERMS: extra_home_terms,
+                    CONF_NEW_ITEMS_AI_BUDGET_SECONDS: int(
+                        user_input.get(
+                            CONF_NEW_ITEMS_AI_BUDGET_SECONDS,
+                            NEW_ITEMS_AI_DEFAULT_BUDGET_SECONDS,
+                        )
+                    ),
                 },
             )
 
@@ -102,6 +142,29 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             CONF_AI_CATEGORIZATION_ENABLED, False
         )
         current_ai_entity = self.config_entry.options.get(CONF_AI_TASK_ENTITY, "")
+
+        # New in HACS (#95) — current values to pre-fill the form.
+        current_new_items_enabled = self.config_entry.options.get(
+            CONF_NEW_ITEMS_ENABLED, True
+        )
+        current_auto_hide_foreign = self.config_entry.options.get(
+            CONF_AUTO_HIDE_FOREIGN, True
+        )
+        current_home_country = self.config_entry.options.get(
+            CONF_HOME_COUNTRY
+        ) or (getattr(self.hass.config, "country", None) or DEFAULT_HOME_COUNTRY)
+        current_extra_home_terms = (
+            self.config_entry.options.get(CONF_EXTRA_HOME_TERMS) or []
+        )
+        if isinstance(current_extra_home_terms, str):
+            current_extra_home_terms = [current_extra_home_terms]
+        current_extra_home_terms_text = "\n".join(current_extra_home_terms)
+        # v1.15.1 replaced "how many items per cycle" with "how long per
+        # pass". The old key may still be in this entry's options; it is
+        # ignored, and saving the form drops it.
+        current_ai_budget_seconds = self.config_entry.options.get(
+            CONF_NEW_ITEMS_AI_BUDGET_SECONDS, NEW_ITEMS_AI_DEFAULT_BUDGET_SECONDS
+        )
 
         # Offer the currently-unused component names as quick-pick options, while
         # still allowing free-text entries (custom_value) for anything else.
@@ -133,6 +196,35 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                     description={"suggested_value": current_ai_entity or None},
                 ): selector.EntitySelector(
                     selector.EntitySelectorConfig(domain=["ai_task", "conversation"])
+                ),
+                # New in HACS (#95) — review card for newly-indexed repos.
+                vol.Optional(
+                    CONF_NEW_ITEMS_ENABLED, default=current_new_items_enabled
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_AUTO_HIDE_FOREIGN, default=current_auto_hide_foreign
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_HOME_COUNTRY, default=current_home_country
+                ): selector.TextSelector(),
+                vol.Optional(
+                    CONF_EXTRA_HOME_TERMS,
+                    description={
+                        "suggested_value": current_extra_home_terms_text or None
+                    },
+                ): selector.TextSelector(
+                    selector.TextSelectorConfig(multiline=True)
+                ),
+                vol.Optional(
+                    CONF_NEW_ITEMS_AI_BUDGET_SECONDS,
+                    default=current_ai_budget_seconds,
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=NEW_ITEMS_AI_MIN_BUDGET_SECONDS,
+                        max=NEW_ITEMS_AI_MAX_BUDGET_SECONDS,
+                        unit_of_measurement="s",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
                 ),
             }
         )

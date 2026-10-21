@@ -21,12 +21,22 @@
         "data": {
           "exclude": "Components to treat as used",
           "ai_categorization_enabled": "Summarise & categorise updates with AI",
-          "ai_task_entity": "AI entity"
+          "ai_task_entity": "AI entity",
+          "new_items_enabled": "Show the \"New in HACS\" review card",
+          "auto_hide_foreign": "Hide new items made for another country",
+          "home_country": "Your home country",
+          "extra_home_terms": "Extra \"this is my country\" words",
+          "new_items_ai_budget_seconds": "AI sorting time per pass"
         },
         "data_description": {
           "exclude": "Components that are actually in use but get flagged as unused. Pick from the currently-unused list, or type a name or domain for anything else.",
           "ai_categorization_enabled": "Label each pending HACS update with categories and a one-line summary.",
-          "ai_task_entity": "Choose an AI Task entity (Home Assistant 2025.7+) or a Conversation agent. If one doesn't work for your model, try the other."
+          "ai_task_entity": "Choose an AI Task entity (Home Assistant 2025.7+) or a Conversation agent. If one doesn't work for your model, try the other.",
+          "new_items_enabled": "Track newly-indexed HACS repositories you haven't installed yet, and show them on a dedicated review card.",
+          "auto_hide_foreign": "Hide new items made for another country — e.g. a national postal service or a local utility — instead of showing them mixed in with everything else.",
+          "home_country": "Your country code, e.g. AU. Used to tell apart new items made for your own country from ones made for somewhere else.",
+          "extra_home_terms": "Extra words that mean \"this is for my country\" — one per line. Use this for anything the country code alone wouldn't catch (a state name, a local brand, a utility).",
+          "new_items_ai_budget_seconds": "How long each sorting pass may spend talking to the AI before it pauses and picks up where it left off. Sorting repeats automatically until everything new has been sorted, so this paces the work rather than capping it — the number of items per pass tunes itself to how fast your AI answers."
         }
       }
     }
@@ -100,6 +110,60 @@
         "max_items": {
           "name": "Maximum updates",
           "description": "Stop after this many AI calls. Omit for no limit."
+        }
+      }
+    },
+    "dismiss_new_items": {
+      "name": "Dismiss new HACS items",
+      "description": "Dismiss one or more items from the \"New in HACS\" review card. Give exactly one of repositories, category or all — it acts on whatever sensor.hacs_new_items is currently showing as new.",
+      "fields": {
+        "repositories": {
+          "name": "Repositories",
+          "description": "Dismiss these repositories (owner/repo, e.g. \"home-assistant/core\"). Only ones currently shown as new are affected — anything else is ignored."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Dismiss every currently-shown new item in this category."
+        },
+        "all": {
+          "name": "All",
+          "description": "Dismiss every currently-shown new item."
+        }
+      }
+    },
+    "restore_new_items": {
+      "name": "Restore new HACS items",
+      "description": "Bring back items previously dismissed or auto-hidden on the \"New in HACS\" review card. Give exactly one of repositories, category or all. An item restored from auto-hide is also marked \"never hide again\", so the country rule can't immediately hide it a second time.",
+      "fields": {
+        "repositories": {
+          "name": "Repositories",
+          "description": "Restore these repositories (owner/repo). One that isn't currently dismissed or hidden is ignored."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Restore every hidden or dismissed item in this category."
+        },
+        "all": {
+          "name": "All",
+          "description": "Restore every hidden and dismissed item."
+        }
+      }
+    },
+    "categorise_new_items": {
+      "name": "Categorise new HACS items",
+      "description": "Run AI categorisation for pending items on the \"New in HACS\" review card. You should not normally need this: sorting starts by itself after every scan and keeps going until the backlog is clear. Only items without a cached category are processed unless \"Force\" is enabled. Requires AI summaries to be enabled in the integration options.",
+      "fields": {
+        "max_items": {
+          "name": "Maximum items",
+          "description": "Sort at most this many items and then stop for good — no background catch-up afterwards. Omit to sort the whole backlog."
+        },
+        "max_seconds": {
+          "name": "Time limit",
+          "description": "How long this one pass may spend on AI calls before handing the rest to the background catch-up. Omit to use the \"AI sorting time per pass\" option."
+        },
+        "force": {
+          "name": "Force",
+          "description": "Re-categorise even items that already have a cached AI category, ignoring the cache. Costs one AI call per item."
         }
       }
     }
