@@ -50,9 +50,7 @@ _REPORT_ATTRS = ["time", "wan-rx_bytes", "wan-tx_bytes", "wan-latency_avg"]
 # retention per granularity (5-minute samples aren't kept for a full year,
 # for instance), so these are deliberately short windows - we only ever
 # need the *latest* sample from the 5-minute/hourly reports, and the daily
-# report only needs to cover the current calendar month
-# (MONTHLY_USAGE_LOOKBACK_DAYS in coordinator.py already widens that window
-# on the parsing side; this just has to be at least that long).
+# report only needs to cover the current calendar month (so at least 31 days).
 _REPORT_LOOKBACK_HOURS = {"5minutes.gw": 3, "hourly.gw": 48, "daily.gw": 24 * 35}
 
 
@@ -459,6 +457,14 @@ class UniFiClient:
             f"rest/device/{device_id}",
             json_body={"led_override": status},
         )
+
+    async def get_wlans(self) -> list[dict[str, Any]]:
+        """All configured WLANs (SSIDs), including disabled ones."""
+        return await self._get("rest/wlanconf")
+
+    async def set_wlan_enabled(self, wlan_id: str, enabled: bool) -> None:
+        """Enable/disable one WLAN (SSID). Disabling drops every client on it."""
+        await self._request("PUT", f"rest/wlanconf/{wlan_id}", json_body={"enabled": enabled})
 
     async def power_cycle_port(self, switch_mac: str, port_idx: int) -> None:
         """Momentarily power-cycle one PoE port (off then back on).

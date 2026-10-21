@@ -53,7 +53,6 @@ async def async_setup_entry(
             WanLatencySensor(entry, coordinator),
             WanPacketLossSensor(entry, coordinator),
             WanAvailabilitySensor(entry, coordinator),
-            Wan2AvailabilitySensor(entry, coordinator),
             WanDropsSensor(entry, coordinator),
             IspNameSensor(entry, coordinator),
             SpeedtestDownloadSensor(entry, coordinator),
@@ -74,17 +73,42 @@ async def async_setup_entry(
     known_device_macs: set[str] = set()
     known_radio_keys: set[tuple[str, str]] = set()
     known_port_keys: set[tuple[str, int]] = set()
+    # Entities that only make sense once the controller reports a value for
+    # them (anomalies, PoE on a PoE-less switch, a second WAN, ...): created
+    # the first time a value shows up instead of sitting at "unavailable"
+    # forever on controllers/devices that never provide one.
+    known_lazy_keys: set[tuple] = set()
 
     def _discover_new_devices() -> None:
         if not coordinator.data:
             return
         new_entities: list[UniFiBaseSensor] = []
+        if ("wan2",) not in known_lazy_keys and coordinator.data.wan_health.wan2_availability_percent is not None:
+            known_lazy_keys.add(("wan2",))
+            new_entities.append(Wan2AvailabilitySensor(entry, coordinator))
+        if ("active_wan",) not in known_lazy_keys and any(
+            link.is_uplink for link in coordinator.data.wan_links
+        ):
+            known_lazy_keys.add(("active_wan",))
+            new_entities.append(ActiveWanSensor(entry, coordinator))
         for device in coordinator.data.devices:
             if device.mac not in known_device_macs:
                 known_device_macs.add(device.mac)
                 for spec in DEVICE_METRICS:
-                    if spec.device_types is None or device.device_type in spec.device_types:
+                    if not spec.lazy and (spec.device_types is None or device.device_type in spec.device_types):
                         new_entities.append(DeviceMetricSensor(entry, coordinator, device.mac, spec))
+                if device.device_type in ("uap", "usw"):
+                    new_entities.append(DeviceUplinkSensor(entry, coordinator, device.mac))
+            for spec in DEVICE_METRICS:
+                key = (device.mac, spec.key)
+                if (
+                    spec.lazy
+                    and key not in known_lazy_keys
+                    and (spec.device_types is None or device.device_type in spec.device_types)
+                    and getattr(device, spec.key) is not None
+                ):
+                    known_lazy_keys.add(key)
+                    new_entities.append(DeviceMetricSensor(entry, coordinator, device.mac, spec))
             for radio in device.radios:
                 key = (device.mac, radio.radio)
                 if key not in known_radio_keys:
@@ -98,9 +122,14 @@ async def async_setup_entry(
                 if key not in known_port_keys:
                     known_port_keys.add(key)
                     new_entities.append(PortLinkSpeedSensor(entry, coordinator, device.mac, port.port_idx))
-                    new_entities.append(PortPoePowerSensor(entry, coordinator, device.mac, port.port_idx))
+                    if port.poe_mode is not None:
+                        new_entities.append(PortPoeStandardSensor(entry, coordinator, device.mac, port.port_idx))
                     new_entities.append(PortDownloadSensor(entry, coordinator, device.mac, port.port_idx))
                     new_entities.append(PortUploadSensor(entry, coordinator, device.mac, port.port_idx))
+                poe_key = (device.mac, port.port_idx, "poe_power")
+                if poe_key not in known_lazy_keys and port.poe_power_watts is not None:
+                    known_lazy_keys.add(poe_key)
+                    new_entities.append(PortPoePowerSensor(entry, coordinator, device.mac, port.port_idx))
         if new_entities:
             async_add_entities(new_entities)
 
@@ -249,6 +278,31 @@ class Wan2AvailabilitySensor(UniFiBaseSensor):
     @property
     def native_value(self) -> float | None:
         return self.coordinator.data.wan_health.wan2_availability_percent if self.coordinator.data else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+
+class ActiveWanSensor(UniFiBaseSensor):
+    """Which WAN currently carries the traffic - changes on a failover."""
+
+    _attr_translation_key = "active_wan"
+    _attr_icon = "mdi:router-network"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry: ConfigEntry, coordinator: UniFiNetworkPlusCoordinator) -> None:
+        super().__init__(entry, coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_active_wan"
+
+    @property
+    def native_value(self) -> str | None:
+        if not self.coordinator.data:
+            return None
+        for link in self.coordinator.data.wan_links:
+            if link.is_uplink:
+                return link.label
+        return None
 
     @property
     def available(self) -> bool:
@@ -684,6 +738,9 @@ class DeviceMetricSpec:
     device_class: SensorDeviceClass | None
     icon: str | None
     device_types: tuple[str, ...] | None
+    # Create the entity only once the controller reports a value (see
+    # sensor.py's discovery) instead of leaving a permanently dead one.
+    lazy: bool = False
 
 
 DEVICE_METRICS: list[DeviceMetricSpec] = [
@@ -701,10 +758,12 @@ DEVICE_METRICS: list[DeviceMetricSpec] = [
     DeviceMetricSpec("storage_percent", "device_storage", PERCENTAGE, None, "mdi:harddisk", ("uxg",)),
     DeviceMetricSpec(
         "poe_power_watts", "device_poe_power", UnitOfPower.WATT,
-        SensorDeviceClass.POWER, None, ("usw",),
+        SensorDeviceClass.POWER, None, ("usw",), lazy=True,
     ),
     DeviceMetricSpec("active_ports", "device_active_ports", None, None, "mdi:ethernet", ("usw",)),
-    DeviceMetricSpec("anomalies", "device_anomalies", None, None, "mdi:alert-circle-outline", None),
+    DeviceMetricSpec(
+        "anomalies", "device_anomalies", None, None, "mdi:alert-circle-outline", None, lazy=True
+    ),
 ]
 
 
@@ -741,6 +800,34 @@ class DeviceMetricSensor(DeviceBaseSensor):
     def native_value(self) -> Any:
         device = self._find_device()
         return getattr(device, self._spec.key) if device else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+
+class DeviceUplinkSensor(DeviceBaseSensor):
+    """Which upstream device (and port) an AP or switch hangs off."""
+
+    _attr_translation_key = "device_uplink"
+    _attr_icon = "mdi:lan-connect"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self, entry: ConfigEntry, coordinator: UniFiNetworkPlusCoordinator, device_mac: str
+    ) -> None:
+        super().__init__(entry, coordinator, device_mac)
+        self._attr_unique_id = f"{entry.entry_id}_{device_mac}_uplink"
+
+    @property
+    def native_value(self) -> str | None:
+        device = self._find_device()
+        return device.uplink_device_name if device else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        device = self._find_device()
+        return {"port": device.uplink_port} if device and device.uplink_port is not None else {}
 
     @property
     def available(self) -> bool:
@@ -889,6 +976,53 @@ class PortUploadSensor(PortBaseSensor):
     @property
     def available(self) -> bool:
         return super().available and self.native_value is not None
+
+
+class PortPoeStandardSensor(PortBaseSensor):
+    """Which PoE standard a port is delivering (PoE / PoE+ / PoE++).
+
+    Derived from the 802.3 class the connected device negotiated, so it
+    reports the standard the device *requires*. Unavailable while the port
+    isn't powering anything. Attributes carry the class, the standards the
+    port itself supports, and live voltage/current.
+    """
+
+    _attr_translation_key = "port_poe_standard"
+    _attr_icon = "mdi:flash"
+
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        coordinator: UniFiNetworkPlusCoordinator,
+        device_mac: str,
+        port_idx: int,
+    ) -> None:
+        super().__init__(entry, coordinator, device_mac, port_idx)
+        self._attr_unique_id = f"{entry.entry_id}_{device_mac}_port{port_idx}_poe_standard"
+        port = self._find_port()
+        self._attr_translation_placeholders = {"port": port.name if port else f"Port {port_idx}"}
+
+    @property
+    def native_value(self) -> str | None:
+        port = self._find_port()
+        return port.poe_standard_in_use if port and port.poe_good else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        port = self._find_port()
+        if not port:
+            return {}
+        return {
+            "poe_class": port.poe_class_number,
+            "supported_standards": port.poe_supported_standards,
+            "max_supported_standard": (port.poe_supported_standards or [None])[-1],
+            "voltage_v": port.poe_voltage_volts,
+            "current_ma": port.poe_current_ma,
+        }
 
 
 class PortPoePowerSensor(PortBaseSensor):

@@ -7,7 +7,8 @@ involved.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass, replace, field
 from typing import Any
 
 
@@ -44,9 +45,9 @@ class WanThroughput:
 
 
 def parse_wan_throughput(
-    report_samples: list[dict[str, Any]], bucket_seconds: float = 300
+    report_samples: list[dict[str, Any]], bucket_seconds: float = 300, now_ms: float | None = None
 ) -> WanThroughput:
-    """Parse the latest sample from a stat/report/*.gw response.
+    """Parse the latest *complete* sample from a stat/report/*.gw response.
 
     Confirmed against a live UDM-family controller: each
     ``stat/report/5minutes.gw`` sample's ``wan-rx_bytes`` / ``wan-tx_bytes``
@@ -58,6 +59,13 @@ def parse_wan_throughput(
     ``bucket_seconds`` defaults to 300 (5-minute report); pass a different
     value when parsing the hourly/daily reports instead.
 
+    ``time`` is the bucket's *start* (confirmed live), and the newest bucket
+    is still filling: using it divides a partial byte count by the full
+    bucket length and understates the rate (about half on average - the
+    summed volume came out at roughly 50 % of the UniFi app's). So only a
+    bucket that has fully elapsed (``time + bucket_seconds <= now``) is
+    used; ``now_ms`` is injectable for tests.
+
     Latency/loss field names are less consistent across controller
     versions and were not present at all in the samples this was tested
     against (no WAN health-check/speedtest configured on that gateway) -
@@ -68,7 +76,11 @@ def parse_wan_throughput(
     if not report_samples:
         return WanThroughput(None, None, None, None, None)
 
-    latest = max(report_samples, key=lambda sample: _num(sample.get("time")) or 0)
+    now = now_ms if now_ms is not None else time.time() * 1000
+    bucket_ms = bucket_seconds * 1000
+    complete = [s for s in report_samples if (t := _num(s.get("time"))) is not None and t + bucket_ms <= now]
+    # Fall back to the newest sample if none has completed yet, so something shows.
+    latest = max(complete or report_samples, key=lambda sample: _num(sample.get("time")) or 0)
 
     rx_bytes = _num(latest.get("wan-rx_bytes"))
     tx_bytes = _num(latest.get("wan-tx_bytes"))
@@ -136,6 +148,188 @@ def parse_monthly_usage(daily_samples: list[dict[str, Any]], month_epoch_start_m
     download_gb = round(rx_total / 1_000_000_000, 2)
     upload_gb = round(tx_total / 1_000_000_000, 2)
     return MonthlyUsage(download_gb, upload_gb, round(download_gb + upload_gb, 2), counted)
+
+
+def parse_wan_counters(raw_devices: list[dict[str, Any]]) -> tuple[int, int] | None:
+    """Sum the gateway's cumulative WAN byte counters (rx, tx).
+
+    ``wan1``/``wan2`` on a gateway's stat/device entry carry lifetime
+    ``rx_bytes``/``tx_bytes`` counters (confirmed live on 11.0.83). They
+    restart from zero when the gateway reboots. ``None`` if no gateway
+    reports them.
+    """
+    rx_total = tx_total = 0
+    found = False
+    for device in raw_devices:
+        for key in ("wan1", "wan2"):
+            wan = device.get(key)
+            if not isinstance(wan, dict):
+                continue
+            rx, tx = _int_or_none(wan.get("rx_bytes")), _int_or_none(wan.get("tx_bytes"))
+            if rx is None or tx is None:
+                continue
+            rx_total += rx
+            tx_total += tx
+            found = True
+    return (rx_total, tx_total) if found else None
+
+
+@dataclass(frozen=True)
+class WlanInfo:
+    """One configured WLAN (SSID) from rest/wlanconf."""
+
+    wlan_id: str
+    name: str
+    enabled: bool | None
+    is_guest: bool
+
+
+def parse_wlans(raw_wlans: list[dict[str, Any]]) -> list[WlanInfo]:
+    result: list[WlanInfo] = []
+    for wlan in raw_wlans:
+        wlan_id = wlan.get("_id")
+        if not wlan_id:
+            continue
+        enabled = wlan.get("enabled")
+        result.append(
+            WlanInfo(
+                wlan_id=str(wlan_id),
+                name=str(wlan.get("name") or wlan_id),
+                enabled=bool(enabled) if enabled is not None else None,
+                is_guest=bool(wlan.get("is_guest", False)),
+            )
+        )
+    return result
+
+
+@dataclass(frozen=True)
+class WanLink:
+    """Link state of one WAN port on the gateway (``wan1``/``wan2``)."""
+
+    key: str
+    label: str
+    up: bool | None
+    is_uplink: bool | None
+    ifname: str | None
+
+
+_WAN_LABELS = {"wan1": "WAN", "wan2": "WAN2"}
+
+
+def parse_wan_links(raw_devices: list[dict[str, Any]]) -> list[WanLink]:
+    """WAN port states from the gateway's stat/device entry.
+
+    ``is_uplink`` marks the WAN currently carrying traffic, which is what
+    shows a failover. Confirmed live on 11.0.83 (UXG-Pro with WAN2 unplugged:
+    ``wan2.up`` false, ``wan1.is_uplink`` true).
+    """
+    links: list[WanLink] = []
+    for device in raw_devices:
+        if device.get("type") not in ("uxg", "ugw", "udm"):
+            continue
+        for key, label in _WAN_LABELS.items():
+            wan = device.get(key)
+            if not isinstance(wan, dict):
+                continue
+            links.append(
+                WanLink(
+                    key=key,
+                    label=label,
+                    up=bool(wan["up"]) if wan.get("up") is not None else None,
+                    is_uplink=bool(wan["is_uplink"]) if wan.get("is_uplink") is not None else None,
+                    ifname=str(wan["ifname"]) if wan.get("ifname") else None,
+                )
+            )
+        break  # one gateway per site
+    return links
+
+
+@dataclass
+class MonthlyCounterAccumulator:
+    """Calendar-month WAN usage built from cumulative counter deltas.
+
+    Network 11's new statistics engine leaves ``stat/report/daily.gw``
+    empty, so the monthly total is accumulated here from the gateway's WAN
+    counters instead. Counting starts at the first sample seen (earlier
+    traffic is unknowable from counters) and a counter that goes backwards
+    (gateway reboot) is treated as restarting from zero. Persisted by the
+    coordinator so restarts of Home Assistant don't lose the month.
+    """
+
+    month: str | None = None
+    first_day: int = 1
+    rx_bytes: int = 0
+    tx_bytes: int = 0
+    last_rx: int | None = None
+    last_tx: int | None = None
+
+    def update(self, month: str, day: int, rx: int, tx: int) -> None:
+        if self.month != month:
+            self.month, self.first_day = month, day
+            self.rx_bytes = self.tx_bytes = 0
+        if self.last_rx is not None and self.last_tx is not None:
+            self.rx_bytes += rx - self.last_rx if rx >= self.last_rx else rx
+            self.tx_bytes += tx - self.last_tx if tx >= self.last_tx else tx
+        self.last_rx, self.last_tx = rx, tx
+
+    def usage(self, day: int) -> MonthlyUsage:
+        if self.month is None:
+            return MonthlyUsage(None, None, None, 0)
+        download_gb = round(self.rx_bytes / 1_000_000_000, 2)
+        upload_gb = round(self.tx_bytes / 1_000_000_000, 2)
+        return MonthlyUsage(
+            download_gb, upload_gb, round(download_gb + upload_gb, 2), max(day - self.first_day + 1, 1)
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "month": self.month, "first_day": self.first_day, "rx_bytes": self.rx_bytes,
+            "tx_bytes": self.tx_bytes, "last_rx": self.last_rx, "last_tx": self.last_tx,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any] | None) -> "MonthlyCounterAccumulator":
+        if not isinstance(data, dict):
+            return cls()
+        return cls(
+            month=data.get("month") if isinstance(data.get("month"), str) else None,
+            first_day=_int_or_none(data.get("first_day")) or 1,
+            rx_bytes=_int_or_none(data.get("rx_bytes")) or 0,
+            tx_bytes=_int_or_none(data.get("tx_bytes")) or 0,
+            last_rx=_int_or_none(data.get("last_rx")),
+            last_tx=_int_or_none(data.get("last_tx")),
+        )
+
+
+class MissingDeviceTracker:
+    """Decide when a device the controller stopped reporting is really gone.
+
+    A device that is merely offline still shows up in ``stat/device`` (with a
+    non-connected state); one that was forgotten/removed disappears. A single
+    short or partial answer from the controller must not wipe devices, so a
+    MAC has to be absent for ``threshold`` consecutive polls, and an empty
+    answer is ignored altogether.
+    """
+
+    def __init__(self, threshold: int = 10) -> None:
+        self._threshold = threshold
+        self._missing: dict[str, int] = {}
+
+    def update(self, known: set[str], seen: set[str]) -> set[str]:
+        """Return the MACs from ``known`` that should now be removed."""
+        if not seen:
+            return set()
+        gone: set[str] = set()
+        for mac in known:
+            if mac in seen:
+                self._missing.pop(mac, None)
+                continue
+            self._missing[mac] = self._missing.get(mac, 0) + 1
+            if self._missing[mac] >= self._threshold:
+                gone.add(mac)
+        for mac in gone | (set(self._missing) - known):
+            self._missing.pop(mac, None)
+        return gone
 
 
 @dataclass(frozen=True)
@@ -256,6 +450,23 @@ class PortStat:
     connected_mac: str | None
     connected_ip: str | None
     connected_name: str | None = None
+    # PoE negotiation, from port_table[] - confirmed live on a US48PRO/USL8LP.
+    # ``poe_class_number`` is the 802.3 class the powered device negotiated
+    # (None when nothing is being powered: the controller reports "Unknown").
+    # ``poe_caps`` is the port's capability bitmask (see ``decode_poe_caps``).
+    poe_class_number: int | None = None
+    poe_caps: int | None = None
+    poe_good: bool | None = None
+    poe_voltage_volts: float | None = None
+    poe_current_ma: float | None = None
+
+    @property
+    def poe_standard_in_use(self) -> str | None:
+        return poe_standard_for_class(self.poe_class_number)
+
+    @property
+    def poe_supported_standards(self) -> list[str]:
+        return decode_poe_caps(self.poe_caps)
 
 
 @dataclass(frozen=True)
@@ -300,6 +511,10 @@ class DeviceInfo:
     # "on"/"off"/"default" (follows the site-wide LED setting) - confirmed
     # live as "off" on an AP.
     led_override: str | None
+    # Name and port of the upstream device this AP/switch is cabled (or
+    # meshed) to; None for gateways and when the controller doesn't say.
+    uplink_device_name: str | None = None
+    uplink_port: int | None = None
     radios: list[RadioStat] = field(default_factory=list)
     ports: list[PortStat] = field(default_factory=list)
 
@@ -341,6 +556,43 @@ def _parse_storage_percent(device: dict[str, Any]) -> float | None:
     if not size:
         return None
     return round((used or 0) / size * 100, 1)
+
+
+# poe_caps is a bitmask. Bits 1/2 = 802.3af/at confirmed live (value 3 on
+# standard PoE+ ports); bit 32 appears on exactly the eight 802.3bt ports of
+# a Switch Pro 48 PoE (value 35), so it is treated as 802.3bt (PoE++). Other
+# bits are not decoded - the raw value stays available as ``poe_caps``.
+_POE_CAPS_BITS = ((1, "802.3af"), (2, "802.3at"), (32, "802.3bt"))
+
+
+def decode_poe_caps(caps: int | None) -> list[str]:
+    """Names of the PoE standards a port's capability bitmask advertises."""
+    if not caps:
+        return []
+    return [name for bit, name in _POE_CAPS_BITS if caps & bit]
+
+
+def poe_standard_for_class(poe_class: int | None) -> str | None:
+    """Minimum PoE standard needed to power a device of this 802.3 class.
+
+    Classes 0-3 fit 802.3af, class 4 needs 802.3at, classes 5-8 need
+    802.3bt. A class-0 device may also be a low-draw at/bt device, so this
+    is the standard *required*, not necessarily the one in use.
+    """
+    if poe_class is None:
+        return None
+    if poe_class >= 5:
+        return "PoE++ (802.3bt)"
+    if poe_class == 4:
+        return "PoE+ (802.3at)"
+    return "PoE (802.3af)"
+
+
+def _parse_poe_class(value: Any) -> int | None:
+    """"Class 4" -> 4; "Unknown"/missing -> None."""
+    if isinstance(value, str) and value.lower().startswith("class "):
+        return _int_or_none(value[6:].strip())
+    return None
 
 
 def _parse_switch_ports(device: dict[str, Any]) -> tuple[float | None, int | None, int | None]:
@@ -395,6 +647,11 @@ def _parse_ports(device: dict[str, Any]) -> list[PortStat]:
                 network_name=p.get("network_name"),
                 connected_mac=last_connection.get("mac") if last_connection else None,
                 connected_ip=last_connection.get("ip") if last_connection else None,
+                poe_class_number=_parse_poe_class(p.get("poe_class")),
+                poe_caps=_int_or_none(p.get("poe_caps")),
+                poe_good=p.get("poe_good") if isinstance(p.get("poe_good"), bool) else None,
+                poe_voltage_volts=_num(p.get("poe_voltage")),
+                poe_current_ma=_num(p.get("poe_current")),
             )
         )
     return result
@@ -417,6 +674,24 @@ def _parse_firmware(device: dict[str, Any]) -> tuple[str | None, str | None]:
     if device.get("upgradable") and device.get("upgrade_to_firmware"):
         latest = str(device["upgrade_to_firmware"])
     return installed, latest
+
+
+def _parse_uplink(device: dict[str, Any]) -> tuple[str | None, int | None]:
+    """Upstream device name and its port for an AP/switch.
+
+    ``uplink.uplink_device_name``/``uplink_remote_port`` exist on every
+    controller generation; Network 11 additionally reports the same as
+    ``parent_device.{name,port}``, used as a fallback.
+    """
+    if device.get("type") not in ("uap", "usw"):
+        return None, None
+    uplink = device.get("uplink") if isinstance(device.get("uplink"), dict) else {}
+    parent = device.get("parent_device") if isinstance(device.get("parent_device"), dict) else {}
+    name = uplink.get("uplink_device_name") or parent.get("name")
+    port = _int_or_none(uplink.get("uplink_remote_port"))
+    if port is None:
+        port = _int_or_none(parent.get("port"))
+    return (str(name) if name else None), port
 
 
 def parse_devices(devices: list[dict[str, Any]]) -> list[DeviceInfo]:
@@ -459,6 +734,7 @@ def parse_devices(devices: list[dict[str, Any]]) -> list[DeviceInfo]:
         if anomalies is not None and anomalies < 0:
             anomalies = None  # -1 sentinel: no anomaly data yet
         overheating_raw = device.get("overheating")
+        uplink_name, uplink_port = _parse_uplink(device)
 
         result.append(
             DeviceInfo(
@@ -484,6 +760,8 @@ def parse_devices(devices: list[dict[str, Any]]) -> list[DeviceInfo]:
                 overheating=bool(overheating_raw) if overheating_raw is not None else None,
                 locating=bool(device.get("locating")) if device.get("locating") is not None else None,
                 led_override=device.get("led_override"),
+                uplink_device_name=uplink_name,
+                uplink_port=uplink_port,
                 radios=radios,
                 ports=ports,
             )
@@ -578,6 +856,21 @@ def parse_wan_health(health_entries: list[dict[str, Any]]) -> WanHealth:
         tx_rate_mbps=round(tx_rate * 8 / 1_000_000, 2) if tx_rate is not None else None,
         wan2_availability_percent=round(wan2_availability, 2) if wan2_availability is not None else None,
     )
+
+
+def merge_wan_fallback(wan: WanThroughput, wan_health: WanHealth) -> WanThroughput:
+    """Fill gaps in the report-based throughput from stat/health's live values.
+
+    Network 11 (confirmed live on 11.0.83) replaced the statistics engine and
+    its ``stat/report/*`` endpoints return no samples at all, while
+    ``stat/health``'s ``{rx,tx}_bytes-r`` live rates and WAN monitor keep
+    working. Report values still win whenever they exist (older controllers).
+    """
+    if wan.download_mbps is None and wan.upload_mbps is None:
+        wan = replace(wan, download_mbps=wan_health.rx_rate_mbps, upload_mbps=wan_health.tx_rate_mbps)
+    if wan.latency_ms is None and wan_health.latency_ms is not None:
+        wan = replace(wan, latency_ms=wan_health.latency_ms)
+    return wan
 
 
 @dataclass(frozen=True)

@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+import time
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import UniFiApiError, UniFiAuthError, UniFiClient
-from .const import DEFAULT_TOP_CLIENTS, MONTHLY_USAGE_LOOKBACK_DAYS
+from .const import DEFAULT_TOP_CLIENTS, DOMAIN
 from .parsing import (
     DeviceInfo,
     HealthSubsystem,
@@ -18,15 +24,23 @@ from .parsing import (
     NetworkHealth,
     TopClient,
     TrackedClient,
+    WanLink,
+    WlanInfo,
     WanHealth,
     WanThroughput,
+    MissingDeviceTracker,
+    MonthlyCounterAccumulator,
+    merge_wan_fallback,
     parse_devices,
     parse_health,
     parse_monthly_usage,
     parse_network_health,
     parse_top_clients,
     parse_tracked_clients,
+    parse_wan_counters,
     parse_wan_health,
+    parse_wan_links,
+    parse_wlans,
     parse_wan_throughput,
 )
 
@@ -46,6 +60,8 @@ class UniFiSnapshot:
     health: list[HealthSubsystem]
     client_count: int
     tracked_clients: list[TrackedClient]
+    wan_links: list[WanLink] = field(default_factory=list)
+    wlans: list[WlanInfo] = field(default_factory=list)
 
 
 class UniFiNetworkPlusCoordinator(DataUpdateCoordinator[UniFiSnapshot]):
@@ -67,8 +83,65 @@ class UniFiNetworkPlusCoordinator(DataUpdateCoordinator[UniFiSnapshot]):
             update_interval=timedelta(seconds=scan_interval),
         )
         self.entry_id = entry_id
+        self._usage_store: Store = Store(hass, 1, f"{DOMAIN}_{entry_id}_monthly_usage")
+        self._usage = MonthlyCounterAccumulator()
+        self._usage_saved_at = 0.0
+        self._missing_devices = MissingDeviceTracker()
+        self._missing_clients = MissingDeviceTracker()
         self.client = client
         self.top_clients_count = top_clients_count
+
+    async def async_load_state(self) -> None:
+        """Restore the persisted counter-based monthly usage."""
+        self._usage = MonthlyCounterAccumulator.from_dict(await self._usage_store.async_load())
+
+    def _monthly_usage(self, daily_samples: list, raw_devices: list, window_start) -> MonthlyUsage:
+        """Report-based total when the controller serves daily reports,
+        otherwise accumulated from the gateway's WAN counters (Network 11)."""
+        from_reports = parse_monthly_usage(daily_samples, window_start.timestamp() * 1000)
+        if from_reports.total_gb is not None:
+            return from_reports
+        counters = parse_wan_counters(raw_devices)
+        if counters is None:
+            return from_reports
+        now = dt_util.now()
+        self._usage.update(now.strftime("%Y-%m"), now.day, *counters)
+        # Throttled by hand: async_delay_save restarts its timer on every call,
+        # so with a poll interval below the delay it would never fire.
+        if time.monotonic() - self._usage_saved_at >= 300:
+            self._usage_saved_at = time.monotonic()
+            self._usage_store.async_delay_save(self._usage.to_dict, 1)
+        return self._usage.usage(now.day)
+
+    def _prune_removed_devices(self, raw_devices: list[dict]) -> None:
+        """Drop HA devices (and with them their entities) for UniFi devices
+        the controller no longer knows, e.g. after hardware was retired."""
+        registry = dr.async_get(self.hass)
+        prefix = f"{self.entry_id}_"
+        by_mac: dict[str, str] = {}
+        for entry in dr.async_entries_for_config_entry(registry, self.entry_id):
+            for domain, identifier in entry.identifiers:
+                if domain == DOMAIN and identifier.startswith(prefix):
+                    by_mac[identifier[len(prefix):]] = entry.id
+        seen = {str(d.get("mac")) for d in raw_devices if d.get("mac")}
+        for mac in self._missing_devices.update(set(by_mac), seen):
+            _LOGGER.info("Removing UniFi device %s: no longer reported by the controller", mac)
+            registry.async_update_device(by_mac[mac], remove_config_entry_id=self.entry_id)
+
+    def _prune_forgotten_clients(self, known_clients: list[dict]) -> None:
+        """Drop tracker entities for clients the controller has forgotten
+        (deleted from its client list), which would otherwise stay
+        unavailable forever."""
+        registry = er.async_get(self.hass)
+        by_mac = {
+            entity.unique_id.lower(): entity.entity_id
+            for entity in er.async_entries_for_config_entry(registry, self.entry_id)
+            if entity.domain == "device_tracker" and entity.unique_id
+        }
+        seen = {str(c["mac"]).lower() for c in known_clients if c.get("mac")}
+        for mac in self._missing_clients.update(set(by_mac), seen):
+            _LOGGER.info("Removing tracker for client %s: no longer known to the controller", mac)
+            registry.async_remove(by_mac[mac])
 
     async def _fetch_optional(self, label: str, coro):
         """Run one endpoint fetch; on auth/API error, log and degrade to empty.
@@ -101,7 +174,9 @@ class UniFiNetworkPlusCoordinator(DataUpdateCoordinator[UniFiSnapshot]):
             devices = await self.client.get_devices()
             health = await self.client.get_health()
         except UniFiAuthError as err:
-            raise UpdateFailed(f"Authentication failed: {err}") from err
+            # Starts Home Assistant's reauth flow (see config_flow.py) instead
+            # of retrying a login that can no longer succeed.
+            raise ConfigEntryAuthFailed(f"Authentication failed: {err}") from err
         except UniFiApiError as err:
             raise UpdateFailed(f"Error communicating with UniFi controller: {err}") from err
 
@@ -111,36 +186,37 @@ class UniFiNetworkPlusCoordinator(DataUpdateCoordinator[UniFiSnapshot]):
         daily_samples = await self._fetch_optional(
             "stat/report/daily.gw (monthly usage)", self.client.get_wan_report_daily()
         )
+        wlans_raw = await self._fetch_optional("rest/wlanconf (WLANs)", self.client.get_wlans())
         all_known_clients = await self._fetch_optional(
             "rest/user (known clients, for presence tracking)", self.client.get_all_known_clients()
         )
 
-        month_start = datetime.now(timezone.utc).replace(
-            day=1, hour=0, minute=0, second=0, microsecond=0
-        )
-        # Guard against a controller clock far off from UTC by also
-        # looking back a fixed window, whichever is earlier.
-        lookback = datetime.now(timezone.utc) - timedelta(days=MONTHLY_USAGE_LOOKBACK_DAYS)
-        window_start = min(month_start, lookback)
+        # Calendar month to date in the local timezone (the daily buckets start
+        # at the controller's local midnight). 12 h of tolerance absorbs a
+        # controller/HA timezone mismatch without pulling in the previous
+        # month's last bucket (always a full 24 h earlier).
+        month_start = dt_util.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        window_start = month_start - timedelta(hours=12)
 
         wan = parse_wan_throughput(wan_samples)
         wan_health = parse_wan_health(health)
-        if wan.latency_ms is None and wan_health.latency_ms is not None:
-            # stat/report carries no latency field on some controller
-            # versions; stat/health's WAN uptime-monitor average is a
-            # reliable fallback where the report data is missing it.
-            wan = replace(wan, latency_ms=wan_health.latency_ms)
+        wan = merge_wan_fallback(wan, wan_health)
+
+        self._prune_removed_devices(devices)
+        self._prune_forgotten_clients(all_known_clients)
 
         return UniFiSnapshot(
             wan=wan,
             wan_health=wan_health,
             network_health=parse_network_health(health),
-            monthly_usage=parse_monthly_usage(daily_samples, window_start.timestamp() * 1000),
+            monthly_usage=self._monthly_usage(daily_samples, devices, window_start),
             top_clients=parse_top_clients(clients, self.top_clients_count),
             devices=_resolve_port_connection_names(parse_devices(devices), clients, devices),
             health=parse_health(health),
             client_count=len(clients),
             tracked_clients=parse_tracked_clients(all_known_clients, clients),
+            wan_links=parse_wan_links(devices),
+            wlans=parse_wlans(wlans_raw),
         )
 
 
