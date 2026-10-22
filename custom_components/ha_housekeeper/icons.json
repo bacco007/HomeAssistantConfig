@@ -33,6 +33,43 @@
       "scan": {
         "default": "mdi:magnify-scan"
       }
+    },
+    "switch": {
+      "hint_orphaned_entities": {
+        "default": "mdi:wrench-outline"
+      },
+      "hint_unavailable_entities": {
+        "default": "mdi:wrench-outline"
+      },
+      "hint_broken_automations": {
+        "default": "mdi:wrench-outline"
+      },
+      "hint_scan_health": {
+        "default": "mdi:wrench-outline"
+      },
+      "hint_database_damaged": {
+        "default": "mdi:wrench-outline"
+      },
+      "hint_backup_problem": {
+        "default": "mdi:wrench-outline"
+      },
+      "hint_orphaned_statistics": {
+        "default": "mdi:wrench-outline"
+      }
+    },
+    "number": {
+      "hint_min_orphaned_entities": {
+        "default": "mdi:counter"
+      },
+      "hint_min_unavailable_entities": {
+        "default": "mdi:counter"
+      },
+      "hint_min_broken_automations": {
+        "default": "mdi:counter"
+      },
+      "hint_min_orphaned_statistics": {
+        "default": "mdi:counter"
+      }
     }
   }
 }
