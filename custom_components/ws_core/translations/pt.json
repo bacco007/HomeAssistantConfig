@@ -152,11 +152,15 @@
           "enable_mqtt": "Republicação via MQTT Discovery (publica todos os sensores derivados num broker MQTT para Node-RED / consumidores externos)",
           "enable_snow": "Snow (precipitation phase + estimated accumulation from your existing rain rate)",
           "enable_auto_calibration": "Adaptive sensor calibration (learns a bias vs. the regional forecast reference and nudges calibration offsets automatically)",
+          "enable_neighbor_qc": "Verificação de sensores (comparação horária com o Open-Meteo para detetar sensores avariados; envia as suas coordenadas)",
+          "enable_pattern_forecast": "Previsão por padrões (aprende os padrões da sua estação para estimar a probabilidade de chuva, geada, um dia quente, rajadas fortes e trovoadas; funciona localmente)",
           "enable_climate_normals": "Historical climate normals (compares today against ~10 years of local history, Open-Meteo archive, no API key)"
         },
         "data_description": {
           "enable_degree_days": "Cálculo de Graus-dia de Crescimento, Aquecimento e Arrefecimento mais uma estimativa de humidade foliar, útil para agricultura e controlo de energia.",
           "enable_auto_calibration": "Off by default. Nudges cal_temp_c/cal_humidity/cal_pressure_hpa by a small, bounded amount at most once per day, only once ~10 days of hourly samples show a persistent bias. Review sensor.ws_auto_calibration before enabling.",
+          "enable_neighbor_qc": "Ativada por predefinição. Uma vez por hora compara a temperatura, humidade e pressão com o valor do Open-Meteo para as coordenadas configuradas e lista as diferenças grandes em sensor.ws_neighbor_qc_flags. Desative para parar o pedido. A calibração adaptativa, se ativada, continua a usá-la.",
+          "enable_pattern_forecast": "Aprende com o histórico da própria estação para estimar a probabilidade de chuva, geada, um dia quente, rajadas fortes e (com um detetor de raios local) trovoadas nas próximas horas. Cada previsão mostra valores quando já viu exemplos suficientes da sua estação, muitas vezes de imediato se o Home Assistant já tiver histórico de longo prazo dos seus sensores. Funciona inteiramente neste equipamento.",
           "enable_climate_normals": "Off by default. One archive-api request (refreshed monthly) builds a table of the historical average high/low temperature and rainfall for each day of the year, so sensor.ws_temperature_anomaly_normal reflects today vs. history rather than vs. your station's own recent average.",
           "enable_snow": "Heuristic, not a measurement: no station-agnostic snow gauge exists. Estimates precipitation phase from wet-bulb temperature and snow accumulation from your existing rain rate via a temperature-dependent snow-to-liquid ratio."
         }
@@ -229,6 +233,17 @@
           "mqtt_state_prefix": "Prefixo do tópico de estado (predefinição: ws_core)",
           "mqtt_interval_min": "Intervalo de publicação",
           "_go_back": "← Voltar ao passo anterior"
+        }
+      },
+      "pattern_forecast": {
+        "title": "Previsão por padrões: dados de trovoada",
+        "description": "Não há nenhum detetor de raios associado, mas a integração Blitzortung está instalada. A previsão de trovoada pode usar os respetivos dados de raios via internet.",
+        "data": {
+          "pattern_storm_internet_lightning": "Usar dados de raios via internet (Blitzortung) na previsão de trovoada",
+          "_go_back": "← Voltar ao passo anterior"
+        },
+        "data_description": {
+          "pattern_storm_internet_lightning": "Usar dados de raios via internet (Blitzortung) na previsão de trovoada. Não tem um detetor de raios, pelo que a previsão de trovoada só pode funcionar com dados transferidos da rede comunitária Blitzortung. Todas as outras previsões continuam 100% locais. Desativado por predefinição."
         }
       },
       "sea_temp": {
@@ -498,6 +513,8 @@
           "enable_soil": "Sensores de solo (humidade, temperatura, necessidade de rega)",
           "enable_snow": "Snow (precipitation phase + estimated accumulation)",
           "enable_auto_calibration": "Adaptive sensor calibration (learns bias, nudges calibration automatically)",
+          "enable_neighbor_qc": "Verificação de sensores (comparação horária com o Open-Meteo; envia as suas coordenadas)",
+          "enable_pattern_forecast": "Previsão por padrões (probabilidade aprendida de chuva, geada, calor, rajadas e trovoadas; funciona localmente)",
           "enable_climate_normals": "Historical climate normals (today vs. ~10 years of local history)"
         },
         "data_description": {
@@ -518,6 +535,8 @@
           "enable_advanced_sensors": "Número Zambretti (forma numérica), ET₀ horária, direção do vento suavizada",
           "enable_nowcast": "Nowcast de precipitação de 15 minutos do Open-Meteo: minutos até ao início/fim da chuva, total na próxima hora, intensidade. Sem chave API",
           "enable_auto_calibration": "Off by default. Nudges cal_temp_c/cal_humidity/cal_pressure_hpa by a small, bounded amount at most once per day, only once ~10 days of hourly samples show a persistent bias vs. the regional forecast reference. Review sensor.ws_auto_calibration before enabling.",
+          "enable_neighbor_qc": "Ativada por predefinição. Uma vez por hora compara a temperatura, humidade e pressão com o valor do Open-Meteo para as coordenadas configuradas e lista as diferenças grandes em sensor.ws_neighbor_qc_flags. Desative para parar o pedido. A calibração adaptativa, se ativada, continua a usá-la.",
+          "enable_pattern_forecast": "Aprende com o histórico da própria estação para estimar a probabilidade de chuva, geada, um dia quente, rajadas fortes e (com um detetor de raios local) trovoadas nas próximas horas. Cada previsão mostra valores quando já viu exemplos suficientes da sua estação, muitas vezes de imediato se o Home Assistant já tiver histórico de longo prazo dos seus sensores. Funciona inteiramente neste equipamento.",
           "enable_climate_normals": "Off by default. One archive-api request (refreshed monthly) builds a table of the historical average high/low temperature and rainfall for each day of the year, so sensor.ws_temperature_anomaly_normal reflects today vs. history rather than vs. your station's own recent average.",
           "enable_snow": "Heuristic, not a measurement: no station-agnostic snow gauge exists. Estimates precipitation phase from wet-bulb temperature and snow accumulation from your existing rain rate via a temperature-dependent snow-to-liquid ratio."
         }
@@ -572,6 +591,16 @@
           "enable_windy": "Upload para Windy.com",
           "enable_cwop": "Upload CWOP / APRS",
           "enable_mqtt": "Republicação via MQTT Discovery"
+        }
+      },
+      "pattern_forecast_opt": {
+        "title": "Previsão por padrões: dados de trovoada",
+        "description": "Não há nenhum detetor de raios associado, mas a integração Blitzortung está instalada. A previsão de trovoada pode usar os respetivos dados de raios via internet.",
+        "data": {
+          "pattern_storm_internet_lightning": "Usar dados de raios via internet (Blitzortung) na previsão de trovoada"
+        },
+        "data_description": {
+          "pattern_storm_internet_lightning": "Usar dados de raios via internet (Blitzortung) na previsão de trovoada. Não tem um detetor de raios, pelo que a previsão de trovoada só pode funcionar com dados transferidos da rede comunitária Blitzortung. Todas as outras previsões continuam 100% locais. Desativado por predefinição."
         }
       },
       "sea_temp_opt": {
@@ -1812,6 +1841,194 @@
       "river_level": {
         "name": "Nível do rio"
       },
+      "pattern_rain_1h": {
+        "name": "Padrão chuva 1 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_rain_3h": {
+        "name": "Padrão chuva 3 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_rain_6h": {
+        "name": "Padrão chuva 6 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_frost_12h": {
+        "name": "Padrão geada 12 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_heat_24h": {
+        "name": "Padrão calor 24 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_gust_3h": {
+        "name": "Padrão rajadas 3 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_storm_3h": {
+        "name": "Padrão tempestade 3 h",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_storm_3h_internet": {
+        "name": "Padrão tempestade 3 h (raios via internet)",
+        "state_attributes": {
+          "maturity": {
+            "name": "Maturidade",
+            "state": {
+              "collecting": "A recolher dados",
+              "learning": "A aprender",
+              "skilled": "Fiável",
+              "degraded": "Degradado",
+              "paused": "Em pausa"
+            }
+          },
+          "data_source": {
+            "name": "Origem dos dados",
+            "state": {
+              "local": "Local",
+              "internet": "Internet"
+            }
+          }
+        }
+      },
+      "pattern_forecast_status": {
+        "name": "Previsão por padrões: estado",
+        "state": {
+          "collecting": "A recolher dados",
+          "learning": "A aprender",
+          "active": "Ativo",
+          "waiting": "A aguardar dados"
+        }
+      },
+      "pattern_forecast_skill": {
+        "name": "Previsão por padrões: fiabilidade"
+      },
       "rain_next_60min": {
         "name": "Chuva próximos 60 min"
       },
@@ -2602,6 +2819,12 @@
       "ws_enable_auto_calibration": {
         "name": "Feature: Adaptive Sensor Calibration"
       },
+      "ws_enable_neighbor_qc": {
+        "name": "Função: Verificação de sensores"
+      },
+      "ws_enable_pattern_forecast": {
+        "name": "Função: Previsão por padrões"
+      },
       "ws_enable_climate_normals": {
         "name": "Feature: Historical Climate Normals"
       },
@@ -2721,6 +2944,38 @@
         "pirate_weather": "Pirate Weather (nível gratuito, chave API)",
         "meteo_france": "Météo France (nível gratuito, chave API)",
         "ha_weather_entity": "Entidade meteorológica do Home Assistant (sem chamadas API)"
+      }
+    },
+    "pattern_factor": {
+      "options": {
+        "afternoon": "Tarde",
+        "air_near_saturation": "Ar perto da saturação",
+        "already_cold": "Já está frio",
+        "calm_wind": "Vento calmo",
+        "clear_sky": "Céu limpo",
+        "cloudy": "Nublado",
+        "cooling_fast": "Arrefecimento rápido",
+        "dry_air": "Ar seco",
+        "gusty_now": "Rajadas neste momento",
+        "hot_yesterday": "Calor ontem",
+        "lightning_nearby": "Raios nas proximidades",
+        "long_dry_spell": "Longo período seco",
+        "long_night": "Noite longa pela frente",
+        "night": "Noite",
+        "pressure_falling": "Pressão a descer",
+        "pressure_rising": "Pressão a subir",
+        "raining_now": "A chover neste momento",
+        "sunny": "Soalheiro",
+        "warm_and_humid": "Quente e húmido",
+        "warm_wind_sector": "Direção do vento quente",
+        "wet_wind_sector": "Direção do vento húmeda",
+        "windy_now": "Ventoso neste momento"
+      }
+    },
+    "pattern_effect": {
+      "options": {
+        "raises": "Aumenta a probabilidade",
+        "lowers": "Reduz a probabilidade"
       }
     },
     "hemisphere": {

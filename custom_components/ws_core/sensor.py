@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
@@ -117,6 +118,15 @@ from .const import (
     KEY_OWM_STATIONS_STATUS,
     KEY_OZONE,
     KEY_PACKAGE_STATUS,
+    KEY_PATTERN_FORECAST_SKILL,
+    KEY_PATTERN_FORECAST_STATUS,
+    KEY_PATTERN_FROST_12H,
+    KEY_PATTERN_GUST_3H,
+    KEY_PATTERN_HEAT_24H,
+    KEY_PATTERN_RAIN_1H,
+    KEY_PATTERN_RAIN_3H,
+    KEY_PATTERN_RAIN_6H,
+    KEY_PATTERN_STORM_3H,
     KEY_PEAK_SUN_HOURS,
     KEY_PM2_5,
     KEY_PM10,
@@ -206,6 +216,7 @@ from .const import (
     KEY_WU_STATUS,
     KEY_ZAMBRETTI_FORECAST,
     KEY_ZAMBRETTI_NUMBER,
+    PATTERN_SOURCE_INTERNET,
     UNIT_TEMP_C,
     normalize_indoor_rooms,
 )
@@ -220,6 +231,7 @@ from .entity_descriptions import (
     SENSORS,
     WSSensorDescription,
 )
+from .sensor_status import unknown_status
 
 __all__ = [
     "SENSORS",
@@ -244,11 +256,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
     opts = {**entry.data, **entry.options}
 
+    pattern = getattr(coordinator, "_pattern", None)
     filtered: list[WSSensorDescription] = []
     for desc in SENSORS:
         toggle_key = _FEATURE_TOGGLE_MAP.get(desc.key)
         if toggle_key is not None and not opts.get(toggle_key, False):
             continue
+        if desc.key == KEY_PATTERN_STORM_3H:
+            # Pattern Forecast storm target: needs a mapped local lightning detector or
+            # the explicit internet-lightning opt-in. With internet data the name says so
+            # ("(internet lightning)"); the entity id and unique_id stay the same.
+            source = pattern.storm_source if pattern is not None else None
+            if source is None:
+                continue
+            if source == PATTERN_SOURCE_INTERNET:
+                desc = dataclasses.replace(desc, translation_key="pattern_storm_3h_internet")
         filtered.append(desc)
 
     entities: list[SensorEntity] = [WSSensor(coordinator, entry, desc, prefix) for desc in filtered]
@@ -403,6 +425,10 @@ class WSSensor(RestoreEntity, CoordinatorEntity, SensorEntity):
             "raw_precip",
             "active_alerts",
             "_climatology_stats",
+            # Pattern Forecast: bulky or fast-changing, not worth recording
+            "top_factors",
+            "per_target",
+            "history_learn",
         }
     )
 
@@ -728,6 +754,17 @@ class WSSensor(RestoreEntity, CoordinatorEntity, SensorEntity):
             KEY_SNOW_THIS_MONTH_CM: "snow_this_month",
             KEY_SNOW_THIS_YEAR_CM: "snow_this_year",
             KEY_SNOW_RECORD_DAY_CM: "snow_record_day",
+            # v2.11 Pattern Forecast. Same as the fallback slug; listed so the
+            # dashboard validator (scripts/validate_dashboard_entities.py) knows them.
+            KEY_PATTERN_RAIN_1H: "pattern_rain_1h",
+            KEY_PATTERN_RAIN_3H: "pattern_rain_3h",
+            KEY_PATTERN_RAIN_6H: "pattern_rain_6h",
+            KEY_PATTERN_FROST_12H: "pattern_frost_12h",
+            KEY_PATTERN_HEAT_24H: "pattern_heat_24h",
+            KEY_PATTERN_GUST_3H: "pattern_gust_3h",
+            KEY_PATTERN_STORM_3H: "pattern_storm_3h",
+            KEY_PATTERN_FORECAST_STATUS: "pattern_forecast_status",
+            KEY_PATTERN_FORECAST_SKILL: "pattern_forecast_skill",
         }
         if key in overrides:
             return overrides[key]
@@ -787,6 +824,14 @@ class WSSensor(RestoreEntity, CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        attrs = self._value_attributes
+        if self.native_value is None and "maturity" not in attrs:
+            for key, value in unknown_status(self._desc.key, self.coordinator, self.coordinator.data or {}).items():
+                attrs.setdefault(key, value)
+        return attrs
+
+    @property
+    def _value_attributes(self) -> dict[str, Any]:
         d = self.coordinator.data or {}
         if self._desc.attrs_fn is not None:
             try:
