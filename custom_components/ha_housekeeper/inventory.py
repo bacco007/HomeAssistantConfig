@@ -42,6 +42,7 @@ from .causes import apply_causes, device_down_findings
 from .cleanup import JournalStore, is_child_device, quarantine_entries, recurring_devices
 from .cleanup_exec import CleanupRunner
 from .config_changes import ChangeStore, fingerprint
+from .conflicts import KEY_PREFIX as CONFLICT_KEY_PREFIX
 from .const import (
     DEFAULT_LOW_BATTERY_PERCENT,
     DEFAULT_OUTAGE_HIGH_HOURS,
@@ -83,7 +84,7 @@ from .events import EventLog
 from .exceptions import ExceptionStore, entry_traits, traits, verdict
 from .exceptions import matches as _hits
 from .goals import GoalStore
-from .hacs import hacs_by_domain, removed_issues
+from .hacs import hacs_by_domain, removed_issues, store_kind
 from .hints import HintStore
 from .history import ScanHistory
 from .hygiene import (
@@ -1779,6 +1780,7 @@ class InventoryScanner:
                 "quarantine_days": QUARANTINE_DAYS,
                 "ha_version": HA_VERSION,
                 "hacs_available": hacs is not None,
+                "hacs_store": store_kind(self.hass),
                 "hacs_housekeeper": hacs.get(DOMAIN) if hacs is not None else None,
                 "hacs_removed": [
                     {"id": key, **value}
@@ -1945,7 +1947,7 @@ class InventoryScanner:
         """Hide or show one finding in the stored state and the cached snapshot.
 
         ``kind`` and ``reason`` say what was decided and why; ``days`` how long it holds.
-        A policy violation (key ``policy.<rule>|...``) is no finding: only the ignore list changes.
+        A policy violation (key ``policy.<rule>|...``) or a conflict (``conflict.<kind>|...``) is no finding: only the ignore list changes.
         """
         now = datetime.now(UTC)
 
@@ -1957,7 +1959,7 @@ class InventoryScanner:
             return self.ignored.decide(key, kind, now, reason=reason, until=until, by=by, via=via)
 
         # A decision whose finding is away right now (it rests) can be changed or taken away as well.
-        if key.startswith(POLICY_KEY_PREFIX) or (
+        if key.startswith((POLICY_KEY_PREFIX, CONFLICT_KEY_PREFIX)) or (
             self.ignored.entry(key) is not None
             and not any(f["key"] == key for f in (self._snapshot or {}).get("findings", []))
         ):
