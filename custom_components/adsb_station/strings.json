@@ -258,28 +258,28 @@
         "name": "Positions rejected"
       },
       "max_range_n": {
-        "name": "Maximum range north"
+        "name": "Range record north"
       },
       "max_range_ne": {
-        "name": "Maximum range northeast"
+        "name": "Range record northeast"
       },
       "max_range_e": {
-        "name": "Maximum range east"
+        "name": "Range record east"
       },
       "max_range_se": {
-        "name": "Maximum range southeast"
+        "name": "Range record southeast"
       },
       "max_range_s": {
-        "name": "Maximum range south"
+        "name": "Range record south"
       },
       "max_range_sw": {
-        "name": "Maximum range southwest"
+        "name": "Range record southwest"
       },
       "max_range_w": {
-        "name": "Maximum range west"
+        "name": "Range record west"
       },
       "max_range_nw": {
-        "name": "Maximum range northwest"
+        "name": "Range record northwest"
       },
       "piaware_radio": {
         "name": "Radio",
@@ -366,6 +366,13 @@
           "on": "Working"
         }
       },
+      "receiver_silent": {
+        "name": "Receiver silent",
+        "state": {
+          "off": "Delivering",
+          "on": "Silent"
+        }
+      },
       "emergency": {
         "name": "Emergency squawk",
         "state": {
@@ -395,6 +402,12 @@
       "reset_range": {
         "name": "Reset range records"
       }
+    }
+  },
+  "issues": {
+    "receiver_silent": {
+      "title": "{station} hears nothing",
+      "description": "The dongle of {station} has delivered nothing to the decoder for {minutes} minutes. A working dongle hands over millions of samples a second, whether or not anything is flying, so this is the dongle and not a quiet sky: it dropped off the USB bus, or it did not come back after a reboot because it never lost power.\n\nUnplug the dongle and plug it back in, or restart the decoder. This message goes away by itself as soon as the dongle delivers again."
     }
   },
   "services": {
