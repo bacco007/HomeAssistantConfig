@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 
 from . import followup
 from .app_links import app_edges, stopped_app_findings
+from .auto_pause import AutoPause
 from .automation_analysis import (
     is_concrete_id,
     missing_references,
@@ -142,6 +143,7 @@ from .service_check import missing_service_findings
 from .signals import SignalStore, situations
 from .signals import fire as signal_fire
 from .stale import StaleStore
+from .start_times import StartStore
 from .system_usage import supervisor_get, supervisor_token
 from .view_counts import view_counts
 from .watch import WATCH_KINDS, WatchStore, evaluate, make_before, next_due
@@ -701,15 +703,35 @@ def _config_entry_findings(
     now: datetime,
     levels: Levels,
     counted_from: dict[str, datetime] | None = None,
+    auto_paused: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Findings for active config entries that are not loaded, graded by how long that has lasted.
 
     ``counted_from`` holds, per entry with a mark window, when the window ended: what happened
-    before is expected, the outage counts from then on.
+    before is expected, the outage counts from then on. ``auto_paused`` holds, per entry that
+    auto-pause disabled, where its outage began: the pause handles it, but it stays a finding.
     """
     findings = []
     for item in integrations:
         since = item.get("status_since")
+        paused_since = (auto_paused or {}).get(item["object_id"])
+        if paused_since and item["status"] == "disabled":
+            counted, level = _graded_outage(
+                paused_since, now, levels, (counted_from or {}).get(item["object_id"])
+            )
+            if level is not None:
+                findings.append(
+                    {
+                        "rule_id": "config_entry.not_loaded",
+                        "object_id": item["object_id"],
+                        "classification": "problem",
+                        "confidence": 0.75,
+                        "first_detected_at": counted,
+                        "outage_level": level,
+                        "evidence": [{"kind": "paused", "source": "auto_pause"}],
+                    }
+                )
+            continue
         if item.get("reauth"):
             findings.append(
                 {
@@ -888,6 +910,7 @@ STORE_NAMES = (
     "marks",
     "stale",
     "load",
+    "starts",
     "goals",
     "criteria",
     "coverage",
@@ -905,6 +928,7 @@ STORE_NAMES = (
     "monitor",
     "runs",
     "config_changes",
+    "auto_pause",
 )
 
 
@@ -930,6 +954,7 @@ class InventoryScanner:
         self._window_seen: dict[str, bool] = {}  # which mark windows were open at the last apply
         self.stale = StaleStore(hass)
         self.load = LoadStore(hass)
+        self.starts = StartStore(hass)
         self._started = datetime.now(UTC)
         self._reauth_seen: set[str] | None = (
             None  # the entries that asked for a login at the last scan
@@ -954,10 +979,14 @@ class InventoryScanner:
         self.monitor = MonitorStore(hass)
         self.runs = RunStore(hass)
         self.config_changes = ChangeStore(hass)
+        self.auto_pause = AutoPause(hass, self)
         self.cleanup = CleanupRunner(hass, self)
         self.paused = False
         self.retry_runs = 0  # Rescans after a gap in a row; set by the scheduler in __init__.py
         self._booting = False
+        self.boot_anchor: float | None = (
+            None  # epoch seconds the start counts from; set in __init__.py
+        )
         self._warmup_until: float | None = None
         self._settled_at: float | None = None  # since when no integration has been loading
         self._pending_since: float | None = None  # since when an integration has been loading again
@@ -1047,13 +1076,21 @@ class InventoryScanner:
         if self._booting or self._warmup_until is None:
             return
         entries = list(self.hass.config_entries.async_entries())
-        loading = [e for e in entries if e.state is ConfigEntryState.SETUP_IN_PROGRESS]
+        # An entry that auto-pause switches on for a try is no part of the start.
+        trying = {i for i, rec in self.auto_pause.paused.items() if rec.get("trying")}
+        loading = [
+            e
+            for e in entries
+            if e.state is ConfigEntryState.SETUP_IN_PROGRESS
+            and getattr(e, "entry_id", None) not in trying
+        ]
         # Ignored and disabled entries are never set up, so they are no part of the progress.
         enabled = [
             e
             for e in entries
             if getattr(e, "disabled_by", None) is None
             and getattr(e, "source", None) != SOURCE_IGNORE
+            and getattr(e, "entry_id", None) not in trying
         ]
         self.integrations_pending = len(loading)
         self.integrations_loading = [str(getattr(e, "title", "") or e.domain) for e in loading][
@@ -1076,6 +1113,18 @@ class InventoryScanner:
             self._pending_since = None
             if self._settled_at is None:
                 self._settled_at = now
+
+    @property
+    def settled_at(self) -> float | None:
+        """``time.monotonic()`` of the moment no integration was loading any more; None while some are."""
+        return self._settled_at
+
+    @property
+    def boot_seconds(self) -> int | None:
+        """How long Home Assistant has been loading, while it still is; None once it runs."""
+        if not self._booting or self.boot_anchor is None:
+            return None
+        return max(0, round(time.time() - self.boot_anchor))
 
     @property
     def warmup_settling(self) -> bool:
@@ -1133,7 +1182,15 @@ class InventoryScanner:
                             for e in self.hass.config_entries.async_entries()
                         },
                         datetime.now(UTC),
+                        {
+                            e.entry_id: getattr(e, "_tries", None)
+                            for e in self.hass.config_entries.async_entries()
+                        },
                     )
+                    try:
+                        await self.auto_pause.check(datetime.now(UTC))
+                    except Exception:  # a failing pause must not fail the scan
+                        _LOGGER.warning("Auto-pause check failed", exc_info=True)
                     await self._observe_versions(snapshot)
                     self._observe_watch(snapshot)
                     snapshot["meta"]["view_counts"] = await view_counts(self, self.hass, snapshot)
@@ -1553,6 +1610,10 @@ class InventoryScanner:
             item["status_since"] = self.observations.since(
                 f"{kind}:{item['object_id']}", _observed_as(item)
             )
+            if kind == "config_entry":
+                item["status_since"] = self.auto_pause.outage_start(
+                    item["object_id"], item["status"], item["status_since"]
+                )
             if kind == "entity" and item["status"] in ("unavailable", "unknown"):
                 item["status_since"], item["status_since_source"] = outage_start(
                     item["status_since"], item.get("last_changed")
@@ -1654,7 +1715,11 @@ class InventoryScanner:
                 )
             )
             + _config_entry_findings(
-                integrations, observed_at, self.outage_levels, self._counts_from()
+                integrations,
+                observed_at,
+                self.outage_levels,
+                self._counts_from(),
+                self.auto_pause.outage_starts(),
             )
         )
         findings += device_down_findings(
