@@ -3,7 +3,7 @@
 from typing import Any
 
 DOMAIN = "ws_core"
-_INTEGRATION_VERSION = "2.13.0"
+_INTEGRATION_VERSION = "2.13.2"
 
 PLATFORMS = ["sensor", "binary_sensor", "weather", "select", "switch", "number", "event"]
 
@@ -91,7 +91,7 @@ DEFAULT_FORECAST_ENABLED = True
 DEFAULT_FORECAST_INTERVAL_MIN = 30
 
 DEFAULT_THRESH_WIND_GUST_MS = 17.0
-DEFAULT_THRESH_RAIN_RATE_MMPH = 20.0
+DEFAULT_THRESH_RAIN_RATE_MMPH = 10.0
 DEFAULT_THRESH_FREEZE_C = 0.0
 DEFAULT_RAIN_FILTER_ALPHA = 0.7
 DEFAULT_PRESSURE_TREND_WINDOW_H = 3
@@ -1084,6 +1084,7 @@ FWI_OBSERVATION_HOUR = 12
 
 SPIKE_SIGMA_THRESHOLD = 3.0  # flag a reading > 3σ from rolling mean
 SPIKE_MIN_SAMPLES = 12  # need at least this many samples to compute σ
+SPIKE_MIN_STEP = {"temp": 1.0, "humidity": 5.0, "pressure": 2.0}  # minimum abrupt change in native units
 
 # Stuck-value detection: a reading is "stuck" when it has not moved by more
 # than the tolerance for the whole duration. Time-based rather than
