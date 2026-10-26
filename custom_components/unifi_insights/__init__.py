@@ -6,20 +6,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeAlias, cast
+from typing import TYPE_CHECKING, Any, Final, TypeAlias, cast
 
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_VERIFY_SSL, Platform
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-from .access_webhook import (
-    async_remove_access_webhook,
-    async_setup_access_webhook,
-    async_unload_access_webhook,
-)
-from .api import (
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
+from homeassistant.util.hass_dict import HassKey
+from unifi_official_api import (
     ApiKeyAuth,
     ConnectionType,
     LocalAuth,
@@ -27,14 +23,16 @@ from .api import (
     UniFiError,
     UniFiTimeoutError,
 )
-from .api.access import UniFiAccessClient
-from .api.carrier_fabric.client import UniFiCarrierFabricClient
-from .api.innerspace import UniFiInnerSpaceClient
-from .api.network import UniFiNetworkClient
-from .api.protect import UniFiProtectClient
-from .carrier_fabric_data import (
-    CarrierFabricConfigEntry,
-    CarrierFabricData,
+from unifi_official_api.access import UniFiAccessClient
+from unifi_official_api.carrier_fabric.client import UniFiCarrierFabricClient
+from unifi_official_api.innerspace import UniFiInnerSpaceClient
+from unifi_official_api.network import UniFiNetworkClient
+from unifi_official_api.protect import UniFiProtectClient
+
+from .access_webhook import (
+    async_remove_access_webhook,
+    async_setup_access_webhook,
+    async_unload_access_webhook,
 )
 from .console_identity import (
     first_non_default_site_id,
@@ -63,14 +61,14 @@ from .const import (
     CONNECTION_TYPE_REMOTE as CONNECTION_TYPE_REMOTE,
 )
 from .coordinators import (
-    UnifiCarrierFabricCoordinator,
-    UnifiConfigCoordinator,
-    UnifiDeviceCoordinator,
-    UnifiFacadeCoordinator,
+    UnifiInsightsCarrierFabricCoordinator,
+    UnifiInsightsConfigCoordinator,
+    UnifiInsightsDeviceCoordinator,
+    UnifiInsightsFacadeCoordinator,
     UnifiInsightsInnerSpaceCoordinator,
     UnifiInsightsMobilityCoordinator,
+    UnifiInsightsProtectCoordinator,
     UnifiInsightsSiteManagerCoordinator,
-    UnifiProtectCoordinator,
 )
 from .coordinators.access import UnifiInsightsAccessCoordinator
 from .coordinators.mobility import (
@@ -82,6 +80,7 @@ from .coordinators.site_manager import (
     async_acquire_site_manager,
     async_release_site_manager,
 )
+from .data_transforms import normalize_mac as canonical_mac
 from .frontend import async_register_frontend
 from .probe import (
     ProbeResult,
@@ -93,7 +92,7 @@ from .probe import (
     async_probe_protect,
 )
 from .services import async_setup_services
-from .topology_keys import async_load_node_keys, async_remove_node_key
+from .topology import async_load_node_keys, async_remove_node_key
 from .websocket_api import async_register_websocket_commands
 
 if TYPE_CHECKING:
@@ -106,9 +105,9 @@ if TYPE_CHECKING:
 class UnifiInsightsData:
     """Runtime data for UniFi Insights integration (Platinum multi-coordinator)."""
 
-    config_coordinator: UnifiConfigCoordinator
-    device_coordinator: UnifiDeviceCoordinator
-    protect_coordinator: UnifiProtectCoordinator | None
+    config_coordinator: UnifiInsightsConfigCoordinator
+    device_coordinator: UnifiInsightsDeviceCoordinator
+    protect_coordinator: UnifiInsightsProtectCoordinator | None
     network_client: UniFiNetworkClient
     protect_client: UniFiProtectClient | None
     innerspace_coordinator: UnifiInsightsInnerSpaceCoordinator | None = None
@@ -120,10 +119,10 @@ class UnifiInsightsData:
     access_client: UniFiAccessClient | None = None
     access_coordinator: UnifiInsightsAccessCoordinator | None = None
     # Facade coordinator for backward compatibility with entity classes
-    _facade_coordinator: UnifiFacadeCoordinator | None = None
+    _facade_coordinator: UnifiInsightsFacadeCoordinator | None = None
 
     @property
-    def coordinator(self) -> UnifiFacadeCoordinator:
+    def coordinator(self) -> UnifiInsightsFacadeCoordinator:
         """
         Return facade coordinator for backward compatibility.
 
@@ -139,6 +138,17 @@ class UnifiInsightsData:
 
 # Use TypeAlias for proper mypy validation (Python 3.10+ style)
 UnifiInsightsConfigEntry: TypeAlias = ConfigEntry[UnifiInsightsData]  # noqa: UP040
+
+
+@dataclass
+class CarrierFabricData:
+    """Runtime data for UniFi Carrier Fabric integration."""
+
+    client: UniFiCarrierFabricClient
+    coordinator: UnifiInsightsCarrierFabricCoordinator
+
+
+CarrierFabricConfigEntry: TypeAlias = ConfigEntry[CarrierFabricData]  # noqa: UP040
 
 CARRIER_FABRIC_PLATFORMS: list[Platform] = [Platform.SENSOR]
 
@@ -190,7 +200,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:  # noqa: ARG00
 # ~35 s from the first incomplete answer, longer if earlier retries while the
 # console was unreachable have already raised the backoff.
 SETUP_PROBE_RETRIES = 3
-_SETUP_PROBE_ATTEMPTS = "setup_probe_attempts"
+_SETUP_PROBE_ATTEMPTS: HassKey[dict[str, dict[str, int]]] = HassKey(
+    f"{DOMAIN}_setup_probe_attempts"
+)
 # One application usable while the other is temporarily unreachable.
 _PARTIAL = "partial"
 # Nothing usable and nothing more specific than "absent" or "empty".
@@ -199,7 +211,7 @@ _INCONCLUSIVE = "inconclusive"
 
 def _clear_setup_probe_attempts(hass: HomeAssistant, entry_id: str) -> None:
     """Forget an entry's setup retry budget."""
-    hass.data.get(DOMAIN, {}).get(_SETUP_PROBE_ATTEMPTS, {}).pop(entry_id, None)
+    hass.data.get(_SETUP_PROBE_ATTEMPTS, {}).pop(entry_id, None)
 
 
 def _raise_for_setup_probes(
@@ -231,11 +243,9 @@ def _raise_for_setup_probes(
     rejecting the key), InnerSpace-only consoles, and camera-free NVRs load
     immediately.
     """
-    budgets: dict[str, int] = (
-        hass.data.setdefault(DOMAIN, {})
-        .setdefault(_SETUP_PROBE_ATTEMPTS, {})
-        .setdefault(entry_id, {})
-    )
+    budgets: dict[str, int] = hass.data.setdefault(
+        _SETUP_PROBE_ATTEMPTS, {}
+    ).setdefault(entry_id, {})
     probes: dict[str, ProbeResult] = {
         "Network": network_probe,
         "Protect": protect_probe,
@@ -316,7 +326,7 @@ def _raise_for_setup_probes(
 _is_console_device = is_console_device
 
 
-def _first_site_id(config_coordinator: UnifiConfigCoordinator) -> str | None:
+def _first_site_id(config_coordinator: UnifiInsightsConfigCoordinator) -> str | None:
     """Return the first non-default site ID in coordinator API order."""
     data = getattr(config_coordinator, "data", None)
     if not isinstance(data, dict):
@@ -362,7 +372,7 @@ async def _async_setup_carrier_fabric_entry(
         )
 
     # Coordinator
-    coordinator = UnifiCarrierFabricCoordinator(hass, client, entry)
+    coordinator = UnifiInsightsCarrierFabricCoordinator(hass, client, entry)
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = CarrierFabricData(client=client, coordinator=coordinator)
@@ -525,7 +535,7 @@ async def async_setup_entry(
     _LOGGER.debug("Creating multi-coordinator architecture")
 
     # 1. Config coordinator - slow updates (5 minutes) for sites, WiFi
-    config_coordinator = UnifiConfigCoordinator(
+    config_coordinator = UnifiInsightsConfigCoordinator(
         hass=hass,
         network_client=network_client,
         protect_client=protect_client,
@@ -535,7 +545,7 @@ async def async_setup_entry(
     )
 
     # 2. Device coordinator - fast updates (30 seconds) for devices, stats
-    device_coordinator = UnifiDeviceCoordinator(
+    device_coordinator = UnifiInsightsDeviceCoordinator(
         hass=hass,
         network_client=network_client,
         protect_client=protect_client,
@@ -552,9 +562,9 @@ async def async_setup_entry(
     if not is_local and network_available and sites and sites[0].id:
         protect_site_id = sites[0].id
 
-    protect_coordinator: UnifiProtectCoordinator | None = None
+    protect_coordinator: UnifiInsightsProtectCoordinator | None = None
     if protect_client:
-        protect_coordinator = UnifiProtectCoordinator(
+        protect_coordinator = UnifiInsightsProtectCoordinator(
             hass=hass,
             network_client=network_client,
             protect_client=protect_client,
@@ -662,7 +672,7 @@ async def async_setup_entry(
 
     # Start the real-time Protect WebSocket subscription (additive to the
     # 30s poll above, which stays as the fallback - see
-    # UnifiProtectCoordinator.async_start_websocket). Registered for
+    # UnifiInsightsProtectCoordinator.async_start_websocket). Registered for
     # on-unload cleanup immediately so a setup failure later in this
     # function (e.g. platform forwarding below) can't leak the background
     # task - HA still runs async_on_unload callbacks when setup fails.
@@ -694,7 +704,7 @@ async def async_setup_entry(
 
     try:
         # The facade aggregates the optional account snapshot separately.
-        facade_coordinator = UnifiFacadeCoordinator(
+        facade_coordinator = UnifiInsightsFacadeCoordinator(
             hass=hass,
             network_client=network_client,
             protect_client=protect_client,
@@ -909,9 +919,12 @@ async def async_remove_config_entry_device(
 
     Deselecting a site in options stops it being polled, so its devices can
     never come back and would otherwise sit unavailable with no way to remove
-    them. WiFi devices carry no site id, so they are allowed once no polled
-    site serves that network any more. Mobility routers and workspaces are
-    allowed once Mobility no longer reports them. Everything else is refused:
+    them. Devices of a site deleted on the console are allowed too, once a
+    successful refresh no longer lists that site and Protect reports no
+    camera or NVR on them. WiFi devices carry no site
+    id, so they are allowed once no polled site serves that network any more.
+    Mobility routers and workspaces are allowed once Mobility no longer
+    reports them. Everything else is refused:
     devices of polled sites are live, and Protect and client devices are not
     site-scoped.
     """
@@ -935,7 +948,7 @@ async def async_remove_config_entry_device(
     config_coordinator = runtime_data.config_coordinator
     polled = config_coordinator.get_site_ids()
     deselected = set(config_coordinator.available_sites) - set(polled)
-    return any(
+    if any(
         domain == DOMAIN
         and (
             any(
@@ -948,7 +961,99 @@ async def async_remove_config_entry_device(
             )
         )
         for domain, identifier in device_entry.identifiers
+    ):
+        return True
+    return _is_deleted_site_device(
+        entry, config_coordinator, polled, device_entry
+    ) and not _has_live_protect_counterpart(
+        runtime_data.protect_coordinator, device_entry
     )
+
+
+# Device identifier families that are not site-scoped. A new family must be
+# added here, or its devices could be taken for those of a deleted site.
+_NON_SITE_IDENTIFIER_PREFIXES: Final = (
+    "wifi_",
+    "client_",
+    "protect_",
+    "access_",
+    "innerspace_",
+    MOBILITY_DEVICE_PREFIX,
+    "carrier_",
+)
+
+
+def _is_deleted_site_device(
+    entry: ConfigEntry[Any],
+    config_coordinator: UnifiInsightsConfigCoordinator,
+    polled: list[str],
+    device_entry: DeviceEntry,
+) -> bool:
+    """
+    Return True if a device belongs to a site the console no longer reports.
+
+    A deleted site's ID is in no site list, and site and device IDs may both
+    contain underscores, so the site cannot be read back from the identifier.
+    Instead every identifier of this integration must have the
+    ``{site}_{device}`` shape, match no site the console reports and belong to
+    no other identifier family. Only a successful refresh that listed at least
+    one site is trusted, as automatic cleanup does. Automatic cleanup still
+    keeps these devices: a partial site list looks the same as a deleted
+    site (#391).
+    """
+    if (
+        not config_coordinator.last_update_success
+        or not config_coordinator.available_sites
+    ):
+        return False
+    known_sites = set(config_coordinator.available_sites) | set(polled)
+    identifiers = [
+        identifier
+        for domain, identifier in device_entry.identifiers
+        if domain == DOMAIN
+    ]
+    controller = {entry.unique_id, entry.entry_id}
+    return bool(identifiers) and all(
+        "_" in identifier.strip("_")
+        and identifier not in controller
+        and not identifier.startswith(_NON_SITE_IDENTIFIER_PREFIXES)
+        and not any(
+            _is_site_scoped_identifier(identifier, site_id) for site_id in known_sites
+        )
+        for identifier in identifiers
+    )
+
+
+def _has_live_protect_counterpart(
+    protect_coordinator: UnifiInsightsProtectCoordinator | None,
+    device_entry: DeviceEntry,
+) -> bool:
+    """
+    Return True if Protect still reports a camera or NVR on this device.
+
+    A camera or NVR matched to a Network device by MAC joins that device and
+    adds no ``protect_`` identifier, so only its MAC connection shows that
+    Protect entities live on it.
+    """
+    if protect_coordinator is None or not protect_coordinator.data:
+        return False
+    macs = {
+        canonical_mac(value)
+        for kind, value in device_entry.connections
+        if kind == CONNECTION_NETWORK_MAC
+    } - {None}
+    if not macs:
+        return False
+    for collection in ("cameras", "nvrs"):
+        records = protect_coordinator.data.get(collection)
+        if not isinstance(records, dict):
+            continue
+        if any(
+            isinstance(record, dict) and canonical_mac(record.get("mac")) in macs
+            for record in records.values()
+        ):
+            return True
+    return False
 
 
 def _is_stale_mobility_identifier(
@@ -975,7 +1080,9 @@ def _is_stale_mobility_identifier(
 
 
 def _is_stale_wifi_identifier(
-    identifier: str, config_coordinator: UnifiConfigCoordinator, polled: list[str]
+    identifier: str,
+    config_coordinator: UnifiInsightsConfigCoordinator,
+    polled: list[str],
 ) -> bool:
     """
     Return True if a ``wifi_{id}`` device is served by no polled site.

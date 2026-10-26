@@ -6,14 +6,19 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.device_tracker import ScannerEntity
-from homeassistant.components.device_tracker.const import SourceType
+from homeassistant.components.device_tracker import (
+    ScannerEntity,
+    SourceType,
+    TrackerEntity,
+)
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .console_identity import async_get_device_entry
 from .const import (
     CONF_TRACK_CLIENTS,
     CONF_TRACK_WIFI_CLIENTS,
@@ -23,17 +28,22 @@ from .const import (
     MANUFACTURER,
     MOBILITY_DEVICE_PREFIX,
 )
-from .coordinators import UnifiFacadeCoordinator
+from .coordinators import UnifiInsightsFacadeCoordinator
+from .data_transforms import client_is_connected, section_by_site
+from .entity import (
+    UnifiMobilityRouterEntity,
+    async_add_mobility_router_entities,
+    get_field,
+)
 from .entity import get_client_type as _get_client_type
-from .entity import get_field
-from .helpers import async_get_device_entry
-from .mobility_entity import async_setup_mobility_trackers
 
 if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
     from . import UnifiInsightsConfigEntry
+    from .coordinators.mobility import UnifiInsightsMobilityCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,7 +68,7 @@ def _client_should_be_tracked(
 
 
 def _partition_connected_clients(
-    coordinator: UnifiFacadeCoordinator,
+    coordinator: UnifiInsightsFacadeCoordinator,
     *,
     track_wifi: bool,
     track_wired: bool,
@@ -66,9 +76,8 @@ def _partition_connected_clients(
     """Split connected clients into tracked (MAC -> site_id) and untracked MACs."""
     wanted: dict[str, str] = {}
     untracked: set[str] = set()
-    for site_id, clients in coordinator.data.get("clients", {}).items():
-        if not isinstance(clients, dict):
-            continue
+    clients_by_site = section_by_site(coordinator.data, "clients") or {}
+    for site_id, clients in clients_by_site.items():
         for client_data in clients.values():
             mac = get_field(client_data, "macAddress", "mac_address", "mac", default="")
             if not mac:
@@ -83,7 +92,7 @@ def _partition_connected_clients(
 
 
 def _connected_clients_to_track(
-    coordinator: UnifiFacadeCoordinator,
+    coordinator: UnifiInsightsFacadeCoordinator,
     *,
     track_wifi: bool,
     track_wired: bool,
@@ -305,14 +314,16 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(async_add_clients))
 
 
-class UnifiClientTracker(CoordinatorEntity[UnifiFacadeCoordinator], ScannerEntity):
+class UnifiClientTracker(
+    CoordinatorEntity[UnifiInsightsFacadeCoordinator], ScannerEntity
+):
     """Representation of a UniFi network client."""
 
     _attr_has_entity_name = True
 
     def __init__(
         self,
-        coordinator: UnifiFacadeCoordinator,
+        coordinator: UnifiInsightsFacadeCoordinator,
         mac: str,
         site_id: str | None = None,
         restored_name: str | None = None,
@@ -444,11 +455,16 @@ class UnifiClientTracker(CoordinatorEntity[UnifiFacadeCoordinator], ScannerEntit
 
     @property
     def is_connected(self) -> bool:
-        """Return true if the client is connected."""
-        client_data = self._get_client_data()
-        if not client_data:
-            return False
-        return bool(get_field(client_data, "connected", default=False))
+        """
+        Return true if the client is connected.
+
+        Uses the snapshot membership rule: clients returned by the official
+        connected-clients API lack a connected field and are considered
+        connected by presence in the snapshot. An explicit connected=False
+        overrides membership and reports disconnected. A missing client
+        record returns False.
+        """
+        return client_is_connected(self._get_client_data())
 
     @property
     def source_type(self) -> SourceType:
@@ -500,3 +516,57 @@ class UnifiClientTracker(CoordinatorEntity[UnifiFacadeCoordinator], ScannerEntit
             "authorized": get_field(client_data, "authorized", default=True),
             "blocked": get_field(client_data, "blocked", default=False),
         }
+
+
+# --- Mobility ----------------------------------------------------------------
+
+LOCATION_DESCRIPTION = EntityDescription(
+    key="location",
+    translation_key="mobility_location",
+)
+
+
+class UnifiMobilityLocationTracker(UnifiMobilityRouterEntity, TrackerEntity):
+    """GPS position of a Mobility router."""
+
+    _attr_source_type = SourceType.GPS
+
+    def _coordinate(self, key: str) -> float | None:
+        """Return a coordinate of the last GPS fix, if there is one."""
+        router = self.router or {}
+        location = router.get("location")
+        value = location.get(key) if isinstance(location, dict) else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value)
+
+    @property
+    def latitude(self) -> float | None:
+        """Return the router's latitude."""
+        return self._coordinate("latitude")
+
+    @property
+    def longitude(self) -> float | None:
+        """Return the router's longitude."""
+        return self._coordinate("longitude")
+
+
+@callback
+def async_setup_mobility_trackers(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: UnifiInsightsMobilityCoordinator,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up Mobility router GPS trackers."""
+    async_add_mobility_router_entities(
+        hass,
+        entry,
+        coordinator,
+        async_add_entities,
+        lambda device_id, workspace_device_id: [
+            UnifiMobilityLocationTracker(
+                coordinator, LOCATION_DESCRIPTION, device_id, workspace_device_id
+            )
+        ],
+    )

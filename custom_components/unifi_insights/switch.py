@@ -4,22 +4,20 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
-from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch import (
+    SwitchDeviceClass,
+    SwitchEntity,
+    SwitchEntityDescription,
+)
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .access_entity import (
-    UnifiAccessEntity,
-    access_coordinator_for,
-    access_unique_id,
-    async_discover_access_entities,
-    console_device_info,
-)
 from .const import (
     ATTR_CAMERA_ID,
     ATTR_CAMERA_NAME,
@@ -39,24 +37,40 @@ from .coordinators.config_sections import (
 from .coordinators.config_sections import (
     is_predefined_nat_rule,
 )
-from .entity import (
-    UnifiProtectEntity,
-    async_call_coordinator_action,
-    get_field,
-    is_device_online,
-    is_gateway_device,
+from .data_transforms import (
+    get_site_gateway_id,
+    network_client,
+    network_device,
+    owner_available,
+    protect_collection,
+    protect_device,
+    rule_record,
+    section_by_site,
+    site_record,
+    site_section_available,
 )
-from .network_rule_switch import discover_network_rule_switches
+from .entity import (
+    UnifiAccessEntity,
+    UnifiProtectEntity,
+    UnifiSiteEntity,
+    access_coordinator_for,
+    access_unique_id,
+    async_discover_access_entities,
+    console_device_info,
+    get_field,
+    is_device_serviceable,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
     from . import UnifiInsightsConfigEntry
-    from .coordinators import UnifiFacadeCoordinator
-    from .coordinators.access import UnifiInsightsAccessCoordinator
+    from .coordinators import UnifiInsightsFacadeCoordinator
+    from .coordinators.access import EmergencyMode, UnifiInsightsAccessCoordinator
+    from .coordinators.config import UnifiInsightsConfigCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,27 +87,11 @@ def _get_firewall_rule_action(rule_data: dict[str, Any]) -> str | None:
     return str(action) if action is not None else None
 
 
-def _find_gateway_device_id(
-    coordinator: UnifiFacadeCoordinator, site_id: str
-) -> str | None:
-    """Return the gateway-like device ID for the site if one exists."""
-    site_devices = coordinator.data.get("devices", {}).get(site_id, {})
-    if not isinstance(site_devices, dict):
-        return None
-
-    for device_id, device_data in site_devices.items():
-        if not isinstance(device_data, dict):
-            continue
-
-        if is_gateway_device(device_data):
-            return str(device_id)
-
-    return None
-
-
-def _resolve_site_name(coordinator: UnifiFacadeCoordinator, site_id: str) -> str:
+def _resolve_site_name(
+    coordinator: UnifiInsightsFacadeCoordinator, site_id: str
+) -> str:
     """Resolve human-readable site name from coordinator data."""
-    site_data = coordinator.data.get("sites", {}).get(site_id, {})
+    site_data = site_record(coordinator.data, site_id) or {}
     meta = site_data.get("meta", {})
     return str(
         (meta.get("name") if isinstance(meta, dict) else None)
@@ -103,7 +101,7 @@ def _resolve_site_name(coordinator: UnifiFacadeCoordinator, site_id: str) -> str
 
 
 def _stale_switch_unique_ids(
-    coordinator: UnifiFacadeCoordinator,
+    coordinator: UnifiInsightsFacadeCoordinator,
     reg_entries: list[er.RegistryEntry],
     *,
     unique_id_suffix: str,
@@ -122,12 +120,12 @@ def _stale_switch_unique_ids(
     (``sensor.py``), generalised to a table-driven
     ``(unique_id_suffix, data_key, availability_fn)`` spec.
 
-    The three switch types do **not** share an availability predicate:
-    ``config_available`` is global while ``firewall_available(site_id)`` is
-    site-scoped, so each call site passes its own ``availability_fn``.
-    Hard-coding one predicate for all three would prune, e.g., every
-    firewall-rule entity during a firewall-only degradation while
-    ``config_available`` stays True.
+    The three switch types do **not** share an availability predicate: the
+    config owner's availability is global while a site's ``firewall_rules``
+    availability is site-scoped, so each call site passes its own
+    ``availability_fn``. Hard-coding one predicate for all three would prune,
+    e.g., every firewall-rule entity during a firewall-only degradation while
+    the config owner stays available.
 
     A site is only "genuinely fetched" -- and therefore eligible for pruning
     -- when all of these hold for it: ``availability_fn(site_id)`` is True,
@@ -138,10 +136,10 @@ def _stale_switch_unique_ids(
     The non-empty requirement matters because only firewall rules have a
     per-site failure signal. On a failed firewall fetch the coordinator
     records the site in ``_failed_sections`` and restores the *previous*
-    per-site data, so ``firewall_available(site_id)`` gates it out. Policy-
-    based routes and VPN clients have no equivalent: a transient per-site
-    failure stores ``{}`` for that site while the overall refresh succeeds
-    and ``config_available`` stays True. Without the non-empty check, one
+    per-site data, so the site's ``firewall_rules`` availability gates it out.
+    Policy-based routes and VPN clients have no equivalent: a transient
+    per-site failure stores ``{}`` for that site while the overall refresh
+    succeeds and the config owner stays available. Without the non-empty check, one
     timeout during startup would delete every route/VPN row for that site.
     """
     collections = coordinator.data.get(data_key)
@@ -165,7 +163,7 @@ def _stale_switch_unique_ids(
             # Policy-based routes and VPN clients have no per-site "fetched
             # successfully" signal: on a transient per-site fetch failure the
             # config coordinator stores `{}` for that site while the overall
-            # refresh still succeeds, so `config_available` stays True. An
+            # refresh still succeeds, so the config owner stays available. An
             # empty dict is therefore indistinguishable from "every object
             # was deleted", and treating it as the latter would delete every
             # row of this type for the site. The cost of this guard is that
@@ -209,7 +207,7 @@ def _stale_switch_unique_ids(
 def _prune_orphaned_switch_entities(
     hass: HomeAssistant,
     entry: UnifiInsightsConfigEntry,
-    coordinator: UnifiFacadeCoordinator,
+    coordinator: UnifiInsightsFacadeCoordinator,
 ) -> None:
     """
     Remove registry rows for rule switches whose rule no longer exists.
@@ -219,8 +217,8 @@ def _prune_orphaned_switch_entities(
     port-sensor precedent. Dynamic discovery already re-adds an entity if the
     same id reappears; this only removes rows whose object is confirmed gone.
 
-    Deliberately excludes ``UnifiWifiSwitch`` (gated by
-    ``wifi_available(site_id)``), which has the identical orphan gap. Left as
+    Deliberately excludes ``UnifiWifiSwitch`` (gated by the site's ``wifi``
+    availability), which has the identical orphan gap. Left as
     a noted follow-up: deleting a WiFi network is rarer than deleting a route,
     rule, or VPN client, and keeping this first cleanup PR's blast radius
     small matters more than completeness.
@@ -232,49 +230,50 @@ def _prune_orphaned_switch_entities(
         if reg_entry.domain == "switch" and reg_entry.platform == DOMAIN
     ]
 
+    data = coordinator.data
     specs: tuple[
         tuple[str, str, Callable[[str], bool], Callable[[Any], bool] | None], ...
     ] = (
         (
             "_policy_based_route",
             "policy_based_routes",
-            lambda _site_id: coordinator.config_available,
+            lambda _site_id: owner_available(data, "config"),
             None,
         ),
         (
             "_firewall_rule",
             "firewall_rules",
-            coordinator.firewall_available,
+            lambda site_id: site_section_available(data, site_id, "firewall_rules"),
             None,
         ),
         (
             "_vpn_client",
             "vpn_clients",
-            lambda _site_id: coordinator.config_available,
+            lambda _site_id: owner_available(data, "config"),
             None,
         ),
         (
             "_port_forward",
             "port_forwards",
-            coordinator.port_forwards_available,
+            lambda site_id: site_section_available(data, site_id, "port_forwards"),
             None,
         ),
         (
             "_traffic_rule",
             "traffic_rules",
-            coordinator.traffic_rules_available,
+            lambda site_id: site_section_available(data, site_id, "traffic_rules"),
             None,
         ),
         (
             "_nat_rule",
             "nat_rules",
-            coordinator.nat_rules_available,
+            lambda site_id: site_section_available(data, site_id, "nat_rules"),
             is_predefined_nat_rule,
         ),
         (
             "_static_route",
             "static_routes",
-            coordinator.static_routes_available,
+            lambda site_id: site_section_available(data, site_id, "static_routes"),
             None,
         ),
     )
@@ -307,7 +306,8 @@ class UnifiAccessEmergencySwitch(UnifiAccessEntity, SwitchEntity):
     def __init__(self, coordinator: UnifiInsightsAccessCoordinator, mode: str) -> None:
         """Create the switch for one emergency mode on the console device."""
         super().__init__(coordinator)
-        self._mode = mode
+        # One of EMERGENCY_MODES, which the discovery passes in as its keys.
+        self._mode = cast("EmergencyMode", mode)
         self._attr_translation_key = f"access_emergency_{mode}"
         self._attr_unique_id = access_unique_id(self._namespace, "emergency", mode)
         self._attr_device_info = console_device_info(self._namespace)
@@ -327,20 +327,18 @@ class UnifiAccessEmergencySwitch(UnifiAccessEntity, SwitchEntity):
 
     async def async_turn_on(self, **kwargs: object) -> None:  # noqa: ARG002
         """Turn this mode on; the coordinator clears the other mode."""
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_emergency_mode",
+        await self._async_command(
             "Could not change the Access emergency mode",
+            self.coordinator.async_set_emergency_mode,
             self._mode,
             enabled=True,
         )
 
     async def async_turn_off(self, **kwargs: object) -> None:  # noqa: ARG002
         """Turn this mode off and keep the other mode as the console reports it."""
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_emergency_mode",
+        await self._async_command(
             "Could not change the Access emergency mode",
+            self.coordinator.async_set_emergency_mode,
             self._mode,
             enabled=False,
         )
@@ -375,7 +373,7 @@ async def async_setup_entry(
     """Set up switches for UniFi Insights integration."""
     # Access is set up before the Protect-dependent switches below.
     async_setup_access_switches(entry, async_add_entities)
-    coordinator: UnifiFacadeCoordinator = entry.runtime_data.coordinator
+    coordinator: UnifiInsightsFacadeCoordinator = entry.runtime_data.coordinator
     client_control = entry.options.get(CONF_CLIENT_CONTROL, DEFAULT_CLIENT_CONTROL)
 
     # Remove orphaned client block switches when client control is disabled.
@@ -430,9 +428,6 @@ async def async_setup_entry(
     def async_discover_switches() -> None:
         nonlocal first_setup
         """Discover and add new switches."""
-        if not coordinator.data or not isinstance(coordinator.data, dict):
-            return
-
         current_client_control = entry.options.get(
             CONF_CLIENT_CONTROL, DEFAULT_CLIENT_CONTROL
         )
@@ -440,204 +435,114 @@ async def async_setup_entry(
 
         # Add Protect switches if available
         if coordinator.protect_client:
-            protect = coordinator.data.get("protect", {})
-            if isinstance(protect, dict):
-                cameras = protect.get("cameras", {})
-                if isinstance(cameras, dict):
-                    for camera_id, camera_data in cameras.items():
-                        if not isinstance(camera_data, dict):
-                            continue
-                        # Status light switch
-                        status_light_key = (camera_id, "status_light")
-                        if status_light_key not in known_switch_keys:
-                            known_switch_keys.add(status_light_key)
-                            entities.append(
-                                UnifiProtectStatusLightSwitch(
-                                    coordinator=coordinator,
-                                    camera_id=camera_id,
-                                )
+            cameras = protect_collection(coordinator.data, "cameras") or {}
+            for camera_id, camera_data in cameras.items():
+                # Status light switch
+                status_light_key = (camera_id, "status_light")
+                if status_light_key not in known_switch_keys:
+                    known_switch_keys.add(status_light_key)
+                    entities.append(
+                        UnifiProtectStatusLightSwitch(
+                            coordinator=coordinator,
+                            camera_id=camera_id,
+                        )
+                    )
+                # High FPS mode switch (only for cameras that support it).
+                high_fps_key = (camera_id, "high_fps")
+                if high_fps_key not in known_switch_keys:
+                    feature_flags = camera_data.get("featureFlags", {})
+                    if isinstance(feature_flags, dict) and (
+                        feature_flags.get("hasHighFpsCapability", False)
+                        or "highFps" in feature_flags.get("videoModes", [])
+                    ):
+                        known_switch_keys.add(high_fps_key)
+                        entities.append(
+                            UnifiProtectHighFPSSwitch(
+                                coordinator=coordinator,
+                                camera_id=camera_id,
                             )
-                        # High FPS mode switch (only for cameras that support it).
-                        high_fps_key = (camera_id, "high_fps")
-                        if high_fps_key not in known_switch_keys:
-                            feature_flags = camera_data.get("featureFlags", {})
-                            if isinstance(feature_flags, dict) and (
-                                feature_flags.get("hasHighFpsCapability", False)
-                                or "highFps" in feature_flags.get("videoModes", [])
-                            ):
-                                known_switch_keys.add(high_fps_key)
-                                entities.append(
-                                    UnifiProtectHighFPSSwitch(
-                                        coordinator=coordinator,
-                                        camera_id=camera_id,
-                                    )
-                                )
+                        )
 
         # Add client block/allow switches for each connected client (when enabled)
         if current_client_control:
-            clients_by_site = coordinator.data.get("clients", {})
-            if isinstance(clients_by_site, dict):
-                for site_id, clients in clients_by_site.items():
-                    if not isinstance(clients, dict):
-                        continue
-                    for client_id, client_data in clients.items():
-                        if not isinstance(client_data, dict):
-                            continue
-                        key = (site_id, client_id, "block_switch")
-                        if key in known_switch_keys:
-                            continue
-                        known_switch_keys.add(key)
-                        entities.append(
-                            UnifiClientBlockSwitch(
-                                coordinator=coordinator,
-                                site_id=site_id,
-                                client_id=client_id,
-                            )
-                        )
-
-        # Add WiFi network enable/disable switches
-        wifi_by_site = coordinator.data.get("wifi", {})
-        if isinstance(wifi_by_site, dict):
-            for site_id, wifi_networks in wifi_by_site.items():
-                if not isinstance(wifi_networks, dict):
-                    continue
-                for wifi_id, wifi_data in wifi_networks.items():
-                    if not isinstance(wifi_data, dict):
-                        continue
-                    key = (site_id, wifi_id, "wifi_switch")
+            clients_by_site = section_by_site(coordinator.data, "clients") or {}
+            for site_id, clients in clients_by_site.items():
+                for client_id in clients:
+                    key = (site_id, client_id, "block_switch")
                     if key in known_switch_keys:
                         continue
                     known_switch_keys.add(key)
                     entities.append(
-                        UnifiWifiSwitch(
-                            coordinator=coordinator,
-                            site_id=site_id,
-                            wifi_id=wifi_id,
-                            wifi_data=wifi_data,
-                        )
-                    )
-
-        # Add firewall policy enable/disable switches for user-defined rules.
-        firewall_rules_by_site = coordinator.data.get("firewall_rules", {})
-        if isinstance(firewall_rules_by_site, dict):
-            for site_id, firewall_rules in firewall_rules_by_site.items():
-                if not isinstance(firewall_rules, dict):
-                    continue
-                for rule_id, rule_data in firewall_rules.items():
-                    if not isinstance(rule_data, dict):
-                        continue
-                    if _is_predefined_firewall_rule(rule_data):
-                        continue
-                    key = (site_id, rule_id, "firewall_rule")
-                    if key in known_switch_keys:
-                        continue
-                    known_switch_keys.add(key)
-                    entities.append(
-                        UnifiFirewallRuleSwitch(
-                            coordinator=coordinator,
-                            site_id=site_id,
-                            rule_id=rule_id,
-                        )
-                    )
-
-        # Add PDU outlet relay and power cycle switches
-        devices_by_site = coordinator.data.get("devices", {})
-        if isinstance(devices_by_site, dict):
-            for site_id, devices in devices_by_site.items():
-                if not isinstance(devices, dict):
-                    continue
-                for device_id, device_data in devices.items():
-                    if not isinstance(device_data, dict):
-                        continue
-                    outlet_table = device_data.get("outlet_table", [])
-                    if not isinstance(outlet_table, list):
-                        continue
-                    for outlet in outlet_table:
-                        if not isinstance(outlet, dict):
-                            continue
-                        idx = outlet.get("index")
-                        if idx is None:
-                            idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-                        if idx is None:
-                            continue
-                        try:
-                            outlet_idx = int(idx)
-                        except TypeError, ValueError:
-                            continue
-
-                        switch_key = (site_id, device_id, outlet_idx, "outlet_switch")
-                        if switch_key not in known_switch_keys:
-                            known_switch_keys.add(switch_key)
-                            entities.append(
-                                UnifiOutletSwitch(
-                                    coordinator=coordinator,
-                                    site_id=site_id,
-                                    device_id=device_id,
-                                    outlet_index=outlet_idx,
-                                    outlet_data=outlet,
-                                )
-                            )
-
-                        if outlet.get("cycle_enabled") is not None:
-                            cycle_key = (
-                                site_id,
-                                device_id,
-                                outlet_idx,
-                                "outlet_cycle_switch",
-                            )
-                            if cycle_key not in known_switch_keys:
-                                known_switch_keys.add(cycle_key)
-                                entities.append(
-                                    UnifiOutletCycleSwitch(
-                                        coordinator=coordinator,
-                                        site_id=site_id,
-                                        device_id=device_id,
-                                        outlet_index=outlet_idx,
-                                        outlet_data=outlet,
-                                    )
-                                )
-
-        # Add policy-based route enable/disable switches
-        routes_by_site = coordinator.data.get("policy_based_routes", {})
-        if isinstance(routes_by_site, dict):
-            for site_id, routes in routes_by_site.items():
-                if not isinstance(routes, dict):
-                    continue
-                for route_id, route_data in routes.items():
-                    if not isinstance(route_data, dict):
-                        continue
-                    key = (site_id, route_id, "pbr_switch")
-                    if key in known_switch_keys:
-                        continue
-                    known_switch_keys.add(key)
-                    entities.append(
-                        UnifiInsightsPolicyBasedRouteSwitch(
-                            coordinator=coordinator,
-                            site_id=site_id,
-                            route_id=route_id,
-                        )
-                    )
-
-        # Add VPN client enable/disable switches
-        vpn_clients_by_site = coordinator.data.get("vpn_clients", {})
-        if isinstance(vpn_clients_by_site, dict):
-            for site_id, vpn_clients in vpn_clients_by_site.items():
-                if not isinstance(vpn_clients, dict):
-                    continue
-                for client_id, vpn_client_data in vpn_clients.items():
-                    if not isinstance(vpn_client_data, dict):
-                        continue
-                    key = (site_id, client_id, "vpn_switch")
-                    if key in known_switch_keys:
-                        continue
-                    known_switch_keys.add(key)
-                    entities.append(
-                        UnifiInsightsVpnClientSwitch(
+                        UnifiClientBlockSwitch(
                             coordinator=coordinator,
                             site_id=site_id,
                             client_id=client_id,
                         )
                     )
+
+        # Add WiFi network enable/disable switches
+        wifi_by_site = section_by_site(coordinator.data, "wifi") or {}
+        for site_id, wifi_networks in wifi_by_site.items():
+            for wifi_id, wifi_data in wifi_networks.items():
+                key = (site_id, wifi_id, "wifi_switch")
+                if key in known_switch_keys:
+                    continue
+                known_switch_keys.add(key)
+                entities.append(
+                    UnifiWifiSwitch(
+                        coordinator=coordinator,
+                        site_id=site_id,
+                        wifi_id=wifi_id,
+                        wifi_data=wifi_data,
+                    )
+                )
+
+        # Add PDU outlet relay and power cycle switches
+        devices_by_site = section_by_site(coordinator.data, "devices") or {}
+        for site_id, devices in devices_by_site.items():
+            for device_id, device_data in devices.items():
+                outlet_table = device_data.get("outlet_table", [])
+                if not isinstance(outlet_table, list):
+                    continue
+                for outlet in outlet_table:
+                    if not isinstance(outlet, dict):
+                        continue
+                    idx = outlet.get("index")
+                    if idx is None:
+                        idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
+                    if idx is None:
+                        continue
+                    try:
+                        outlet_idx = int(idx)
+                    except TypeError, ValueError:
+                        continue
+
+                    for description in (OUTLET_RELAY_SWITCH, OUTLET_CYCLE_SWITCH):
+                        # Only outlets that report cycling get a cycle switch.
+                        if (
+                            description is OUTLET_CYCLE_SWITCH
+                            and outlet.get("cycle_enabled") is None
+                        ):
+                            continue
+                        outlet_key = (
+                            site_id,
+                            device_id,
+                            outlet_idx,
+                            description.key,
+                        )
+                        if outlet_key in known_switch_keys:
+                            continue
+                        known_switch_keys.add(outlet_key)
+                        entities.append(
+                            UnifiOutletSwitch(
+                                coordinator,
+                                description,
+                                site_id,
+                                device_id,
+                                outlet_index=outlet_idx,
+                                outlet_data=outlet,
+                            )
+                        )
 
         entities.extend(discover_network_rule_switches(coordinator, known_switch_keys))
 
@@ -656,480 +561,15 @@ async def async_setup_entry(
     entry.async_on_unload(coordinator.async_add_listener(async_discover_switches))
 
 
-class UnifiFirewallRuleSwitch(
-    CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity
-):
-    """Switch to enable or disable a user-defined firewall rule."""
-
-    _attr_has_entity_name = True
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(
-        self,
-        coordinator: UnifiFacadeCoordinator,
-        site_id: str,
-        rule_id: str,
-    ) -> None:
-        """Initialize the firewall rule switch."""
-        super().__init__(coordinator)
-        self._site_id = site_id
-        self._rule_id = rule_id
-
-        rule_data = self._get_rule_data()
-        rule_name = rule_data.get("name") or rule_id
-
-        self._attr_unique_id = f"{site_id}_{rule_id}_firewall_rule"
-        self._attr_translation_key = "firewall_rule"
-        self._attr_translation_placeholders = {"rule_name": str(rule_name)}
-        self._attr_device_info = self._build_device_info()
-
-    def _get_rule_data(self) -> dict[str, Any]:
-        """Get firewall rule data from the coordinator."""
-        result: dict[str, Any] = (
-            self.coordinator.data.get("firewall_rules", {})
-            .get(self._site_id, {})
-            .get(self._rule_id, {})
-        )
-        return result
-
-    def _build_device_info(self) -> DeviceInfo:
-        """Build device info for firewall rule grouping."""
-        gateway_device_id = _find_gateway_device_id(self.coordinator, self._site_id)
-        if gateway_device_id is not None:
-            return DeviceInfo(
-                identifiers={(DOMAIN, f"{self._site_id}_{gateway_device_id}")}
-            )
-
-        site_name = _resolve_site_name(self.coordinator, self._site_id)
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"firewall_policies_{self._site_id}")},
-            name=f"Firewall Policies ({site_name})",
-            manufacturer=MANUFACTURER,
-            model="UniFi Firewall Policies",
-        )
-
-    def _update_local_state(self, *, enabled: bool) -> None:
-        """Update the aggregated coordinator cache for immediate UI feedback."""
-        firewall_rules = self.coordinator.data.setdefault("firewall_rules", {})
-        site_rules = firewall_rules.setdefault(self._site_id, {})
-        rule_data = site_rules.get(self._rule_id)
-        if isinstance(rule_data, dict):
-            rule_data["enabled"] = enabled
-
-    @property
-    def available(self) -> bool:
-        """Return if the switch is available."""
-        return bool(
-            self.coordinator.firewall_available(self._site_id) and self._get_rule_data()
-        )
-
-    @property
-    def is_on(self) -> bool:
-        """Return True if the firewall rule is enabled."""
-        rule_data = self._get_rule_data()
-        return bool(rule_data.get("enabled", True))
-
-    @property
-    def icon(self) -> str:
-        """Return a context-specific icon for the firewall rule state."""
-        return "mdi:shield-lock" if self.is_on else "mdi:shield-off"
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return firewall rule metadata useful in automations and debugging."""
-        rule_data = self._get_rule_data()
-        return {
-            "rule_id": self._rule_id,
-            "action": _get_firewall_rule_action(rule_data),
-            "protocol": rule_data.get("protocol"),
-            "source_zone_id": rule_data.get("sourceZoneId")
-            or rule_data.get("source_zone_id"),
-            "destination_zone_id": rule_data.get("destinationZoneId")
-            or rule_data.get("destination_zone_id"),
-            "logging": rule_data.get("logging", False),
-            "index": rule_data.get("index"),
-        }
-
-    async def _async_set_enabled(self, *, enabled: bool) -> None:
-        """Enable or disable the firewall rule."""
-        action = "Enabling" if enabled else "Disabling"
-        _LOGGER.debug(
-            "%s firewall rule %s in site %s",
-            action,
-            self._rule_id,
-            self._site_id,
-        )
-
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_firewall_rule_enabled",
-            f"Unable to update firewall rule {self._rule_id}",
-            self._site_id,
-            self._rule_id,
-            enabled=enabled,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.firewall.update_rule(
-                    self._site_id,
-                    self._rule_id,
-                    enabled=enabled,
-                )
-            ),
-        )
-        self._update_local_state(enabled=enabled)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the firewall rule."""
-        _ = kwargs
-        await self._async_set_enabled(enabled=True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable the firewall rule."""
-        _ = kwargs
-        await self._async_set_enabled(enabled=False)
-
-
-class UnifiInsightsPolicyBasedRouteSwitch(
-    CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity
-):
-    """Switch to enable or disable a policy-based route (traffic route)."""
-
-    _attr_has_entity_name = True
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(
-        self,
-        coordinator: UnifiFacadeCoordinator,
-        site_id: str,
-        route_id: str,
-    ) -> None:
-        """Initialize the policy-based route switch."""
-        super().__init__(coordinator)
-        self._site_id = site_id
-        self._route_id = route_id
-
-        route_data = self._get_route_data()
-        route_name = route_data.get("description") or route_data.get("name")
-
-        self._attr_unique_id = f"{site_id}_{route_id}_policy_based_route"
-        if route_name:
-            self._attr_translation_key = "policy_based_route"
-            self._attr_translation_placeholders = {"route_name": str(route_name)}
-        else:
-            self._attr_translation_key = "policy_based_route_unnamed"
-            self._attr_translation_placeholders = {"route_id": route_id}
-        self._attr_device_info = self._build_device_info()
-
-    def _get_route_data(self) -> dict[str, Any]:
-        """Get policy-based route data from the coordinator."""
-        result: dict[str, Any] = (
-            self.coordinator.data.get("policy_based_routes", {})
-            .get(self._site_id, {})
-            .get(self._route_id, {})
-        )
-        return result
-
-    def _build_device_info(self) -> DeviceInfo:
-        """Build device info for policy-based route grouping."""
-        gateway_device_id = _find_gateway_device_id(self.coordinator, self._site_id)
-        if gateway_device_id is not None:
-            return DeviceInfo(
-                identifiers={(DOMAIN, f"{self._site_id}_{gateway_device_id}")}
-            )
-
-        site_name = _resolve_site_name(self.coordinator, self._site_id)
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"policy_based_routes_{self._site_id}")},
-            name=f"Policy-Based Routes ({site_name})",
-            manufacturer=MANUFACTURER,
-            model="UniFi Policy-Based Routes",
-        )
-
-    def _update_local_state(self, *, enabled: bool) -> None:
-        """Update the aggregated coordinator cache for immediate UI feedback."""
-        routes = self.coordinator.data.setdefault("policy_based_routes", {})
-        site_routes = routes.setdefault(self._site_id, {})
-        route_data = site_routes.get(self._route_id)
-        if isinstance(route_data, dict):
-            route_data["enabled"] = enabled
-
-    @property
-    def available(self) -> bool:
-        """Return if the switch is available."""
-        return bool(self.coordinator.config_available and self._get_route_data())
-
-    @property
-    def is_on(self) -> bool:
-        """Return True if the policy-based route is enabled."""
-        route_data = self._get_route_data()
-        return bool(route_data.get("enabled", True))
-
-    @property
-    def icon(self) -> str:
-        """Return a context-specific icon for the route state."""
-        route_data = self._get_route_data()
-        if route_data.get("vpn_client_id") or route_data.get("vpnClientId"):
-            return "mdi:vpn" if self.is_on else "mdi:vpn-off"
-        return "mdi:routes" if self.is_on else "mdi:routes-clock"
-
-    @property
-    def _kill_switch_enabled(self) -> bool | None:
-        """
-        Return the route's kill switch state, if known.
-
-        Prefers the controller's own field names (``kill_switch_enabled`` /
-        ``killSwitchEnabled``), falling back to the maintainer's original
-        ``kill_switch`` / ``killSwitch`` names so both payload shapes work.
-        """
-        route_data = self._get_route_data()
-        for key in (
-            "kill_switch_enabled",
-            "killSwitchEnabled",
-            "killSwitch",
-            "kill_switch",
-        ):
-            val = route_data.get(key)
-            if val is not None:
-                return bool(val)
-        return None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return route metadata useful in automations and debugging."""
-        route_data = self._get_route_data()
-        kill_switch = self._kill_switch_enabled
-        fall_back = get_field(
-            route_data,
-            "fallBackToDefaultWAN",
-            "fall_back_to_default_wan",
-            default=None,
-        )
-        return {
-            "route_id": self._route_id,
-            "description": route_data.get("description"),
-            "target": route_data.get("target"),
-            "matching_target": route_data.get("matchingTarget")
-            or route_data.get("matching_target"),
-            "interface": route_data.get("interface"),
-            "vpn_client_id": route_data.get("vpnClientId")
-            or route_data.get("vpn_client_id"),
-            "kill_switch_enabled": kill_switch,
-            "fall_back_to_default_wan": fall_back,
-            "domains": route_data.get("domains", []),
-            "ip_addresses": route_data.get("ipAddresses")
-            or route_data.get("ip_addresses")
-            or route_data.get("ips", []),
-            "client_macs": route_data.get("clientMacs")
-            or route_data.get("client_macs", []),
-            "network_ids": route_data.get("networkIds")
-            or route_data.get("network_ids", []),
-            "network_id": route_data.get("networkId") or route_data.get("network_id"),
-            "next_hop": route_data.get("nextHop") or route_data.get("next_hop"),
-            "regions": route_data.get("regions", []),
-            "ip_ranges": route_data.get("ipRanges") or route_data.get("ip_ranges", []),
-            "target_devices": route_data.get("targetDevices")
-            or route_data.get("target_devices", []),
-        }
-
-    async def _async_set_enabled(self, *, enabled: bool) -> None:
-        """Enable or disable the policy-based route."""
-        action = "Enabling" if enabled else "Disabling"
-        _LOGGER.debug(
-            "%s policy-based route %s in site %s",
-            action,
-            self._route_id,
-            self._site_id,
-        )
-
-        if not enabled and self._kill_switch_enabled:
-            _LOGGER.warning(
-                "Disabling policy-based route %s in site %s while its kill switch "
-                "is enabled; matched traffic will keep being dropped instead of "
-                "falling back to the default route",
-                self._route_id,
-                self._site_id,
-            )
-
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_policy_based_route_enabled",
-            f"Unable to update policy-based route {self._route_id}",
-            self._site_id,
-            self._route_id,
-            enabled=enabled,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.routes.update_route(
-                    self.coordinator.resolve_legacy_site_name(self._site_id),
-                    self._route_id,
-                    enabled=enabled,
-                )
-            ),
-        )
-        self._update_local_state(enabled=enabled)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the policy-based route."""
-        _ = kwargs
-        await self._async_set_enabled(enabled=True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable the policy-based route."""
-        _ = kwargs
-        await self._async_set_enabled(enabled=False)
-
-
-class UnifiInsightsVpnClientSwitch(
-    CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity
-):
-    """Switch to enable or disable a UniFi VPN Client network connection."""
-
-    _attr_has_entity_name = True
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(
-        self,
-        coordinator: UnifiFacadeCoordinator,
-        site_id: str,
-        client_id: str,
-    ) -> None:
-        """Initialize the VPN client switch."""
-        super().__init__(coordinator)
-        self._site_id = site_id
-        self._client_id = client_id
-        self._attr_unique_id = f"{site_id}_{client_id}_vpn_client"
-
-        vpn_client_data = self._get_vpn_client_data()
-        vpn_client_name = vpn_client_data.get("name")
-        if vpn_client_name:
-            self._attr_translation_key = "vpn_client"
-            self._attr_translation_placeholders = {
-                "vpn_client_name": str(vpn_client_name)
-            }
-        else:
-            self._attr_translation_key = "vpn_client_unnamed"
-
-        self._attr_device_info = self._build_device_info()
-
-    def _build_device_info(self) -> DeviceInfo:
-        """Build device info for VPN client grouping."""
-        gateway_device_id = _find_gateway_device_id(self.coordinator, self._site_id)
-        if gateway_device_id is not None:
-            return DeviceInfo(
-                identifiers={(DOMAIN, f"{self._site_id}_{gateway_device_id}")}
-            )
-
-        site_name = _resolve_site_name(self.coordinator, self._site_id)
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"vpn_clients_{self._site_id}")},
-            name=f"VPN Clients ({site_name})",
-            manufacturer=MANUFACTURER,
-            model="UniFi VPN Clients",
-        )
-
-    def _get_vpn_client_data(self) -> dict[str, Any]:
-        """Get VPN client data from coordinator."""
-        vpn_clients = self.coordinator.data.get("vpn_clients", {}).get(
-            self._site_id, {}
-        )
-        data = vpn_clients.get(self._client_id, {})
-        return data if isinstance(data, dict) else {}
-
-    def _update_local_state(self, *, enabled: bool) -> None:
-        """Optimistically update local coordinator state for immediate UI feedback."""
-        vpn_clients = self.coordinator.data.setdefault("vpn_clients", {})
-        site_vpn_clients = vpn_clients.setdefault(self._site_id, {})
-        if self._client_id in site_vpn_clients:
-            site_vpn_clients[self._client_id]["enabled"] = enabled
-
-    @property
-    def available(self) -> bool:
-        """Return if the switch is available."""
-        return bool(self.coordinator.config_available and self._get_vpn_client_data())
-
-    @property
-    def is_on(self) -> bool:
-        """Return True if the VPN client is enabled."""
-        vpn_client_data = self._get_vpn_client_data()
-        return bool(vpn_client_data.get("enabled", True))
-
-    @property
-    def icon(self) -> str:
-        """Return icon representing VPN client status."""
-        return "mdi:vpn" if self.is_on else "mdi:vpn-off"
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return VPN client extra state attributes."""
-        vpn_client_data = self._get_vpn_client_data()
-        return {
-            "client_id": self._client_id,
-            "name": vpn_client_data.get("name"),
-            "purpose": vpn_client_data.get("purpose", "vpn-client"),
-            "vpn_type": vpn_client_data.get("vpn_type"),
-            "ip_subnet": vpn_client_data.get("ip_subnet"),
-            "openvpn_id": vpn_client_data.get("openvpn_id"),
-            "wireguard_id": vpn_client_data.get("wireguard_id"),
-            "remote_host": vpn_client_data.get("remote_host"),
-        }
-
-    async def _async_set_enabled(self, *, enabled: bool) -> None:
-        """Enable or disable the VPN client."""
-        action = "Enabling" if enabled else "Disabling"
-        _LOGGER.debug(
-            "%s VPN client %s in site %s",
-            action,
-            self._client_id,
-            self._site_id,
-        )
-
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_vpn_client_enabled",
-            f"Unable to update VPN client {self._client_id}",
-            self._site_id,
-            self._client_id,
-            enabled=enabled,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.vpn_clients.update_vpn_client(
-                    self.coordinator.resolve_legacy_site_name(self._site_id),
-                    self._client_id,
-                    enabled=enabled,
-                )
-            ),
-        )
-        self._update_local_state(enabled=enabled)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the VPN client."""
-        _ = kwargs
-        await self._async_set_enabled(enabled=True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable the VPN client."""
-        _ = kwargs
-        await self._async_set_enabled(enabled=False)
-
-
-# Backward compatibility aliases for switch classes
-UnifiPolicyBasedRouteSwitch = UnifiInsightsPolicyBasedRouteSwitch
-UnifiVpnClientSwitch = UnifiInsightsVpnClientSwitch
-
-
 class UnifiProtectStatusLightSwitch(UnifiProtectEntity, SwitchEntity):
     """Representation of a UniFi Protect Camera Status Light Switch."""
 
     _attr_has_entity_name = True
     _attr_translation_key = "status_light"
-    _attr_icon = "mdi:led-on"
 
     def __init__(
         self,
-        coordinator: UnifiFacadeCoordinator,
+        coordinator: UnifiInsightsFacadeCoordinator,
         camera_id: str,
     ) -> None:
         """Initialize the switch."""
@@ -1143,8 +583,8 @@ class UnifiProtectStatusLightSwitch(UnifiProtectEntity, SwitchEntity):
 
     def _update_from_data(self) -> None:
         """Update entity from data."""
-        camera_data = self.coordinator.data["protect"]["cameras"].get(
-            self._device_id, {}
+        camera_data = (
+            protect_device(self.coordinator.data, "cameras", self._device_id) or {}
         )
 
         # LED settings are stored in ledSettings
@@ -1164,38 +604,22 @@ class UnifiProtectStatusLightSwitch(UnifiProtectEntity, SwitchEntity):
         _ = kwargs
         _LOGGER.debug("Turning on status light for camera %s", self._device_id)
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_update_camera_settings",
-            f"Unable to turn on status light for camera {self._device_id}",
-            self._device_id,
-            fallback_factory=lambda: self.coordinator.protect_client.cameras.update(  # type: ignore[union-attr]
-                self._device_id,
-                ledSettings={"isEnabled": True},
-            ),
-            ledSettings={"isEnabled": True},
+        # The owner publishes the written setting; state follows from it.
+        protect = self.coordinator.require_protect_coordinator()
+        await protect.async_update_camera_settings(
+            self._device_id, ledSettings={"isEnabled": True}
         )
-        self._attr_is_on = True
-        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the status light off."""
         _ = kwargs
         _LOGGER.debug("Turning off status light for camera %s", self._device_id)
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_update_camera_settings",
-            f"Unable to turn off status light for camera {self._device_id}",
-            self._device_id,
-            fallback_factory=lambda: self.coordinator.protect_client.cameras.update(  # type: ignore[union-attr]
-                self._device_id,
-                ledSettings={"isEnabled": False},
-            ),
-            ledSettings={"isEnabled": False},
+        # The owner publishes the written setting; state follows from it.
+        protect = self.coordinator.require_protect_coordinator()
+        await protect.async_update_camera_settings(
+            self._device_id, ledSettings={"isEnabled": False}
         )
-        self._attr_is_on = False
-        self.async_write_ha_state()
 
 
 class UnifiProtectHighFPSSwitch(UnifiProtectEntity, SwitchEntity):
@@ -1203,11 +627,10 @@ class UnifiProtectHighFPSSwitch(UnifiProtectEntity, SwitchEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "high_fps_mode"
-    _attr_icon = "mdi:fast-forward"
 
     def __init__(
         self,
-        coordinator: UnifiFacadeCoordinator,
+        coordinator: UnifiInsightsFacadeCoordinator,
         camera_id: str,
     ) -> None:
         """Initialize the switch."""
@@ -1221,8 +644,8 @@ class UnifiProtectHighFPSSwitch(UnifiProtectEntity, SwitchEntity):
 
     def _update_from_data(self) -> None:
         """Update entity from data."""
-        camera_data = self.coordinator.data["protect"]["cameras"].get(
-            self._device_id, {}
+        camera_data = (
+            protect_device(self.coordinator.data, "cameras", self._device_id) or {}
         )
 
         # Video mode indicates high FPS when set to "highFps"
@@ -1241,41 +664,27 @@ class UnifiProtectHighFPSSwitch(UnifiProtectEntity, SwitchEntity):
         _ = kwargs
         _LOGGER.debug("Enabling high FPS mode for camera %s", self._device_id)
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_update_camera_settings",
-            f"Unable to enable high FPS mode for camera {self._device_id}",
-            self._device_id,
-            fallback_factory=lambda: self.coordinator.protect_client.cameras.update(  # type: ignore[union-attr]
-                self._device_id,
-                videoMode=VIDEO_MODE_HIGH_FPS,
-            ),
-            videoMode=VIDEO_MODE_HIGH_FPS,
+        # The owner publishes the written setting; state follows from it.
+        protect = self.coordinator.require_protect_coordinator()
+        await protect.async_update_camera_settings(
+            self._device_id, videoMode=VIDEO_MODE_HIGH_FPS
         )
-        self._attr_is_on = True
-        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable high FPS mode (return to default)."""
         _ = kwargs
         _LOGGER.debug("Disabling high FPS mode for camera %s", self._device_id)
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_update_camera_settings",
-            f"Unable to disable high FPS mode for camera {self._device_id}",
-            self._device_id,
-            fallback_factory=lambda: self.coordinator.protect_client.cameras.update(  # type: ignore[union-attr]
-                self._device_id,
-                videoMode=VIDEO_MODE_DEFAULT,
-            ),
-            videoMode=VIDEO_MODE_DEFAULT,
+        # The owner publishes the written setting; state follows from it.
+        protect = self.coordinator.require_protect_coordinator()
+        await protect.async_update_camera_settings(
+            self._device_id, videoMode=VIDEO_MODE_DEFAULT
         )
-        self._attr_is_on = False
-        self.async_write_ha_state()
 
 
-class UnifiClientBlockSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity):
+class UnifiClientBlockSwitch(
+    CoordinatorEntity["UnifiInsightsFacadeCoordinator"], SwitchEntity
+):
     """
     Switch to allow/block a network client.
 
@@ -1284,12 +693,11 @@ class UnifiClientBlockSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], Switch
     """
 
     _attr_has_entity_name = True
-    _attr_icon = "mdi:account-lock"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
-        coordinator: UnifiFacadeCoordinator,
+        coordinator: UnifiInsightsFacadeCoordinator,
         site_id: str,
         client_id: str,
     ) -> None:
@@ -1331,17 +739,15 @@ class UnifiClientBlockSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], Switch
 
     def _get_client_data(self) -> dict[str, Any]:
         """Get client data from coordinator."""
-        result: dict[str, Any] = (
-            self.coordinator.data.get("clients", {})
-            .get(self._site_id, {})
-            .get(self._client_id, {})
-        )
-        return result
+        result = network_client(self.coordinator.data, self._site_id, self._client_id)
+        return result if isinstance(result, dict) else {}
 
     @property
     def available(self) -> bool:
         """Return if switch is available."""
-        return bool(self.coordinator.device_available and self._get_client_data())
+        return bool(
+            owner_available(self.coordinator.data, "device") and self._get_client_data()
+        )
 
     @property
     def is_on(self) -> bool:
@@ -1358,50 +764,41 @@ class UnifiClientBlockSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], Switch
             "Allowing client %s in site %s (unblocking)", self._client_id, self._site_id
         )
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_unblock_client",
-            f"Unable to allow client {self._client_id}",
-            self._site_id,
-            self._client_id,
+        await self.coordinator.device_coordinator.async_unblock_client(
+            self._site_id, self._client_id
         )
         _LOGGER.info(
             "Successfully allowed client %s in site %s",
             self._client_id,
             self._site_id,
         )
-        await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Block the client."""
         _ = kwargs
         _LOGGER.debug("Blocking client %s in site %s", self._client_id, self._site_id)
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_block_client",
-            f"Unable to block client {self._client_id}",
-            self._site_id,
-            self._client_id,
+        await self.coordinator.device_coordinator.async_block_client(
+            self._site_id, self._client_id
         )
         _LOGGER.info(
             "Successfully blocked client %s in site %s",
             self._client_id,
             self._site_id,
         )
-        await self.coordinator.async_request_refresh()
 
 
-class UnifiWifiSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity):
+class UnifiWifiSwitch(
+    CoordinatorEntity["UnifiInsightsFacadeCoordinator"], SwitchEntity
+):
     """Switch to enable/disable a WiFi network."""
 
     _attr_has_entity_name = True
-    _attr_icon = "mdi:wifi"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
-        coordinator: UnifiFacadeCoordinator,
+        coordinator: UnifiInsightsFacadeCoordinator,
         site_id: str,
         wifi_id: str,
         wifi_data: dict[str, Any],
@@ -1429,18 +826,17 @@ class UnifiWifiSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity)
 
     def _get_wifi_data(self) -> dict[str, Any]:
         """Get WiFi data from coordinator."""
-        result: dict[str, Any] = (
-            self.coordinator.data.get("wifi", {})
-            .get(self._site_id, {})
-            .get(self._wifi_id, {})
+        result = rule_record(
+            self.coordinator.data, "wifi", self._site_id, self._wifi_id
         )
-        return result or self._wifi_data
+        return result if isinstance(result, dict) and result else self._wifi_data
 
     @property
     def available(self) -> bool:
         """Return if switch is available."""
         return bool(
-            self.coordinator.wifi_available(self._site_id) and self._get_wifi_data()
+            site_section_available(self.coordinator.data, self._site_id, "wifi")
+            and self._get_wifi_data()
         )
 
     @property
@@ -1468,25 +864,14 @@ class UnifiWifiSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity)
             "Enabling WiFi network %s in site %s", self._wifi_id, self._site_id
         )
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_update_wifi_network",
-            f"Unable to enable WiFi network {self._wifi_id}",
-            self._site_id,
-            self._wifi_id,
-            fallback_factory=lambda: self.coordinator.network_client.wifi.update(
-                self._site_id,
-                self._wifi_id,
-                enabled=True,
-            ),
-            enabled=True,
+        await self.coordinator.config_coordinator.async_update_wifi_network(
+            self._site_id, self._wifi_id, enabled=True
         )
         _LOGGER.info(
             "Successfully enabled WiFi network %s in site %s",
             self._wifi_id,
             self._site_id,
         )
-        await self.coordinator.async_request_refresh()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Disable the WiFi network."""
@@ -1495,251 +880,76 @@ class UnifiWifiSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity)
             "Disabling WiFi network %s in site %s", self._wifi_id, self._site_id
         )
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_update_wifi_network",
-            f"Unable to disable WiFi network {self._wifi_id}",
-            self._site_id,
-            self._wifi_id,
-            fallback_factory=lambda: self.coordinator.network_client.wifi.update(
-                self._site_id,
-                self._wifi_id,
-                enabled=False,
-            ),
-            enabled=False,
+        await self.coordinator.config_coordinator.async_update_wifi_network(
+            self._site_id, self._wifi_id, enabled=False
         )
         _LOGGER.info(
             "Successfully disabled WiFi network %s in site %s",
             self._wifi_id,
             self._site_id,
         )
-        await self.coordinator.async_request_refresh()
 
 
-class UnifiOutletSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity):
-    """Per-outlet relay switch for UniFi PDU and smart power strip devices."""
+@dataclass(frozen=True, kw_only=True)
+class UnifiOutletSwitchEntityDescription(SwitchEntityDescription):
+    """One kind of PDU outlet switch: the relay, or automatic power cycling."""
+
+    unique_id_suffix: str
+    # Outlet field the switch reports: "relay_state" or "cycle_enabled".
+    state_field: str
+
+
+OUTLET_RELAY_SWITCH = UnifiOutletSwitchEntityDescription(
+    key="outlet_switch",
+    translation_key="outlet",
+    device_class=SwitchDeviceClass.OUTLET,
+    unique_id_suffix="",
+    state_field="relay_state",
+)
+
+OUTLET_CYCLE_SWITCH = UnifiOutletSwitchEntityDescription(
+    key="outlet_cycle_switch",
+    translation_key="outlet_cycle_enabled",
+    entity_category=EntityCategory.CONFIG,
+    entity_registry_enabled_default=False,
+    unique_id_suffix="_cycle_enabled",
+    state_field="cycle_enabled",
+)
+
+# Outlet fields the relay switch reports as attributes.
+_OUTLET_ATTRIBUTES = (
+    "name",
+    "relay_state",
+    "cycle_enabled",
+    "outlet_caps",
+    "outlet_voltage",
+    "outlet_current",
+    "outlet_power",
+    "outlet_power_factor",
+)
+
+
+class UnifiOutletSwitch(
+    CoordinatorEntity["UnifiInsightsFacadeCoordinator"], SwitchEntity
+):
+    """Relay or power-cycle switch of one UniFi PDU or smart power strip outlet."""
 
     _attr_has_entity_name = True
-    _attr_icon = "mdi:power-socket-us"
+    entity_description: UnifiOutletSwitchEntityDescription
 
     def __init__(
         self,
-        coordinator: UnifiFacadeCoordinator,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        description: UnifiOutletSwitchEntityDescription,
         site_id: str,
         device_id: str,
+        *,
         outlet_index: int,
         outlet_data: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the outlet switch."""
         super().__init__(coordinator)
-        self._site_id = site_id
-        self._device_id = device_id
-        self._outlet_index = outlet_index
-        self._initial_outlet_data = outlet_data or {}
-
-        outlet = self._get_outlet_data() or self._initial_outlet_data
-        outlet_name = outlet.get("name") or f"Outlet {outlet_index}"
-
-        self._attr_unique_id = f"{site_id}_{device_id}_outlet_{outlet_index}"
-        self._attr_translation_key = "outlet"
-        self._attr_translation_placeholders = {"outlet_name": str(outlet_name)}
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{site_id}_{device_id}")},
-        )
-
-    def _get_device_data(self) -> dict[str, Any]:
-        """Return the coordinator's cached snapshot for this PDU device."""
-        device_data = (
-            self.coordinator.data.get("devices", {})
-            .get(self._site_id, {})
-            .get(self._device_id, {})
-        )
-        return device_data if isinstance(device_data, dict) else {}
-
-    def _get_outlet_data(self) -> dict[str, Any] | None:
-        """Get current outlet data from coordinator."""
-        device_data = self._get_device_data()
-        if not device_data:
-            return None
-        outlets = device_data.get("outlet_table", [])
-        if not isinstance(outlets, list):
-            return None
-        for outlet in outlets:
-            if not isinstance(outlet, dict):
-                continue
-            idx = outlet.get("index")
-            if idx is None:
-                idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-            if idx is not None:
-                try:
-                    if int(idx) == self._outlet_index:
-                        return outlet
-                except TypeError, ValueError:
-                    continue
-        return None
-
-    def _update_local_state(
-        self,
-        *,
-        relay_state: bool | None = None,
-        cycle_enabled: bool | None = None,
-    ) -> None:
-        """Update local coordinator cache for immediate UI feedback."""
-        devices = self.coordinator.data.setdefault("devices", {})
-        site_devices = devices.setdefault(self._site_id, {})
-        device_data = site_devices.get(self._device_id)
-        if isinstance(device_data, dict):
-            outlet_table = device_data.get("outlet_table", [])
-            if isinstance(outlet_table, list):
-                for outlet in outlet_table:
-                    if not isinstance(outlet, dict):
-                        continue
-                    idx = outlet.get("index")
-                    if idx is None:
-                        idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-                    if idx is not None:
-                        try:
-                            if int(idx) == self._outlet_index:
-                                if relay_state is not None:
-                                    outlet["relay_state"] = relay_state
-                                if cycle_enabled is not None:
-                                    outlet["cycle_enabled"] = cycle_enabled
-                                break
-                        except TypeError, ValueError:
-                            continue
-
-    @property
-    def available(self) -> bool:
-        """Return True if switch is available."""
-        if not self.coordinator.device_available:
-            return False
-        device_data = self._get_device_data()
-        if not device_data or not is_device_online(device_data):
-            return False
-        return self._get_outlet_data() is not None
-
-    @property
-    def is_on(self) -> bool:
-        """Return True if outlet relay is energized (ON)."""
-        outlet = self._get_outlet_data()
-        if not outlet:
-            return bool(self._initial_outlet_data.get("relay_state", False))
-        return bool(outlet.get("relay_state", False))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return outlet extra state attributes."""
-        outlet = self._get_outlet_data() or self._initial_outlet_data
-        attrs: dict[str, Any] = {"index": self._outlet_index}
-        for key in (
-            "name",
-            "relay_state",
-            "cycle_enabled",
-            "outlet_caps",
-            "outlet_voltage",
-            "outlet_current",
-            "outlet_power",
-            "outlet_power_factor",
-        ):
-            if key in outlet and outlet[key] is not None:
-                attrs[key] = outlet[key]
-        return attrs
-
-    def _get_legacy_site_name(self) -> str:
-        """Resolve the legacy site name via the facade coordinator."""
-        return self.coordinator.resolve_legacy_site_name(self._site_id)
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn on the outlet."""
-        _ = kwargs
-        _LOGGER.debug(
-            "Turning on outlet %d for device %s in site %s",
-            self._outlet_index,
-            self._device_id,
-            self._site_id,
-        )
-        site_name = self._get_legacy_site_name()
-
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_outlet_state",
-            (
-                f"Unable to turn on outlet {self._outlet_index} "
-                f"on device {self._device_id}"
-            ),
-            self._site_id,
-            self._device_id,
-            self._outlet_index,
-            state=True,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.devices.set_outlet_state(
-                    site_name,
-                    self._device_id,
-                    self._outlet_index,
-                    state=True,
-                    current_device=self._get_device_data(),
-                )
-            ),
-        )
-        self._update_local_state(relay_state=True)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Turn off the outlet."""
-        _ = kwargs
-        _LOGGER.debug(
-            "Turning off outlet %d for device %s in site %s",
-            self._outlet_index,
-            self._device_id,
-            self._site_id,
-        )
-        site_name = self._get_legacy_site_name()
-
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_outlet_state",
-            (
-                f"Unable to turn off outlet {self._outlet_index} "
-                f"on device {self._device_id}"
-            ),
-            self._site_id,
-            self._device_id,
-            self._outlet_index,
-            state=False,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.devices.set_outlet_state(
-                    site_name,
-                    self._device_id,
-                    self._outlet_index,
-                    state=False,
-                    current_device=self._get_device_data(),
-                )
-            ),
-        )
-        self._update_local_state(relay_state=False)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
-
-
-class UnifiOutletCycleSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], SwitchEntity):
-    """Switch to enable or disable automatic modem power cycling for a PDU outlet."""
-
-    _attr_has_entity_name = True
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
-    _attr_icon = "mdi:restart"
-
-    def __init__(
-        self,
-        coordinator: UnifiFacadeCoordinator,
-        site_id: str,
-        device_id: str,
-        outlet_index: int,
-        outlet_data: dict[str, Any] | None = None,
-    ) -> None:
-        """Initialize the outlet cycle switch."""
-        super().__init__(coordinator)
+        self.entity_description = description
         self._site_id = site_id
         self._device_id = device_id
         self._outlet_index = outlet_index
@@ -1749,9 +959,8 @@ class UnifiOutletCycleSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], Switch
         outlet_name = outlet.get("name") or f"Outlet {outlet_index}"
 
         self._attr_unique_id = (
-            f"{site_id}_{device_id}_outlet_{outlet_index}_cycle_enabled"
+            f"{site_id}_{device_id}_outlet_{outlet_index}{description.unique_id_suffix}"
         )
-        self._attr_translation_key = "outlet_cycle_enabled"
         self._attr_translation_placeholders = {"outlet_name": str(outlet_name)}
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{site_id}_{device_id}")},
@@ -1759,10 +968,8 @@ class UnifiOutletCycleSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], Switch
 
     def _get_device_data(self) -> dict[str, Any]:
         """Return the coordinator's cached snapshot for this PDU device."""
-        device_data = (
-            self.coordinator.data.get("devices", {})
-            .get(self._site_id, {})
-            .get(self._device_id, {})
+        device_data = network_device(
+            self.coordinator.data, self._site_id, self._device_id
         )
         return device_data if isinstance(device_data, dict) else {}
 
@@ -1788,133 +995,518 @@ class UnifiOutletCycleSwitch(CoordinatorEntity["UnifiFacadeCoordinator"], Switch
                     continue
         return None
 
-    def _update_local_state(
-        self,
-        *,
-        cycle_enabled: bool,
-    ) -> None:
-        """Update local coordinator cache for immediate UI feedback."""
-        devices = self.coordinator.data.setdefault("devices", {})
-        site_devices = devices.setdefault(self._site_id, {})
-        device_data = site_devices.get(self._device_id)
-        if isinstance(device_data, dict):
-            outlet_table = device_data.get("outlet_table", [])
-            if isinstance(outlet_table, list):
-                for outlet in outlet_table:
-                    if not isinstance(outlet, dict):
-                        continue
-                    idx = outlet.get("index")
-                    if idx is None:
-                        idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-                    if idx is not None:
-                        try:
-                            if int(idx) == self._outlet_index:
-                                outlet["cycle_enabled"] = cycle_enabled
-                                break
-                        except TypeError, ValueError:
-                            continue
-
     @property
     def available(self) -> bool:
         """Return True if switch is available."""
-        if not self.coordinator.device_available:
+        if not owner_available(self.coordinator.data, "device"):
             return False
         device_data = self._get_device_data()
-        if not device_data or not is_device_online(device_data):
+        if not device_data or not is_device_serviceable(device_data):
             return False
         return self._get_outlet_data() is not None
 
-    def _get_current_relay_state(self) -> bool:
-        """Return the outlet's reported relay state, defaulting to OFF."""
+    @property
+    def is_on(self) -> bool:
+        """Return the outlet's relay or power-cycling state."""
         outlet = self._get_outlet_data() or self._initial_outlet_data
-        return bool(outlet.get("relay_state", False))
+        return bool(outlet.get(self.entity_description.state_field, False))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return outlet attributes for the relay switch."""
+        if self.entity_description.state_field != "relay_state":
+            return None
+        outlet = self._get_outlet_data() or self._initial_outlet_data
+        attrs: dict[str, Any] = {"index": self._outlet_index}
+        for key in _OUTLET_ATTRIBUTES:
+            if key in outlet and outlet[key] is not None:
+                attrs[key] = outlet[key]
+        return attrs
+
+    async def _async_set(self, *, on: bool) -> None:
+        """Set the relay, or power cycling while keeping the relay as it is."""
+        owner = self.coordinator.device_coordinator
+        if self.entity_description.state_field == "relay_state":
+            await owner.async_set_outlet_state(
+                self._site_id, self._device_id, self._outlet_index, state=on
+            )
+            return
+        outlet = self._get_outlet_data() or self._initial_outlet_data
+        await owner.async_set_outlet_state(
+            self._site_id,
+            self._device_id,
+            self._outlet_index,
+            state=bool(outlet.get("relay_state", False)),
+            cycle_enabled=on,
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn on the relay or enable power cycling."""
+        _ = kwargs
+        await self._async_set(on=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn off the relay or disable power cycling."""
+        _ = kwargs
+        await self._async_set(on=False)
+
+
+# --- Network rules -----------------------------------------------------------
+
+# Switches for UniFi network rules (port forwards, traffic rules, NAT, routes).
+
+
+class RuleToggleCommand(Protocol):
+    """A config-coordinator command that enables or disables one rule."""
+
+    async def __call__(self, site_id: str, rule_id: str, /, *, enabled: bool) -> None:
+        """Enable or disable the rule."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnifiInsightsNetworkRuleSwitchEntityDescription(
+    SwitchEntityDescription,
+):
+    """Static metadata for one family of console rule switches."""
+
+    data_key: str
+    unique_id_suffix: str
+    name_fields: tuple[str, ...]
+    unnamed_translation_key: str
+    available_fn: Callable[[Mapping[str, Any], str], bool]
+    command: Callable[[UnifiInsightsConfigCoordinator], RuleToggleCommand]
+    attributes_fn: Callable[[dict[str, Any]], dict[str, Any]]
+    is_hidden_fn: Callable[[dict[str, Any]], bool] | None = None
+    # Placeholder that carries the rule name, and the one that carries the rule
+    # id when the rule has no name (None: the unnamed translation has none).
+    name_placeholder: str = "rule_name"
+    id_placeholder: str | None = "rule_id"
+    # Attribute that reports the rule id.
+    id_attribute: str = "rule_id"
+    # Strict: the rule needs a boolean ``enabled`` and is on only when it is
+    # True. Lenient (firewall policies, policy-based routes, VPN clients): any
+    # non-empty rule counts, and a missing ``enabled`` counts as on.
+    strict_enabled: bool = True
+    # (identifier prefix, device name, model) of the device the switches use
+    # when the site has no gateway; None uses the site device.
+    fallback_device: tuple[str, str, str] | None = None
+    # True for a rule that should show the VPN icon instead of its icons.json icon.
+    vpn_icon_fn: Callable[[dict[str, Any]], bool] | None = None
+    before_disable_fn: Callable[[str, str, dict[str, Any]], None] | None = None
+
+
+def _port_forward_attributes(rule: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a port forward rule."""
+    return {
+        "protocol": rule.get("proto"),
+        "external_port": rule.get("dst_port"),
+        "forward_port": rule.get("fwd_port"),
+        "interface": rule.get("pfwd_interface"),
+        "logging": rule.get("log"),
+        "source_limiting_enabled": rule.get("src_limiting_enabled"),
+    }
+
+
+def _traffic_rule_attributes(rule: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a traffic rule."""
+    return {
+        "action": rule.get("action"),
+        "matching_target": rule.get("matching_target"),
+    }
+
+
+def _nat_rule_attributes(rule: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a NAT rule."""
+    return {
+        "nat_type": rule.get("type"),
+        "protocol": rule.get("protocol"),
+        "ip_version": rule.get("ip_version"),
+        "logging": rule.get("logging"),
+    }
+
+
+def _static_route_attributes(rule: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a static route."""
+    return {
+        "route_type": rule.get("static-route_type"),
+        "distance": rule.get("static-route_distance"),
+    }
+
+
+PORT_FORWARD_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="port_forward",
+    translation_key="port_forward",
+    unnamed_translation_key="port_forward_unnamed",
+    entity_category=EntityCategory.CONFIG,
+    data_key="port_forwards",
+    unique_id_suffix="port_forward",
+    name_fields=("name",),
+    available_fn=lambda data, site_id: site_section_available(
+        data, site_id, "port_forwards"
+    ),
+    command=lambda owner: owner.async_set_port_forward_enabled,
+    attributes_fn=_port_forward_attributes,
+)
+
+TRAFFIC_RULE_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="traffic_rule",
+    translation_key="traffic_rule",
+    unnamed_translation_key="traffic_rule_unnamed",
+    entity_category=EntityCategory.CONFIG,
+    data_key="traffic_rules",
+    unique_id_suffix="traffic_rule",
+    name_fields=("description",),
+    available_fn=lambda data, site_id: site_section_available(
+        data, site_id, "traffic_rules"
+    ),
+    command=lambda owner: owner.async_set_traffic_rule_enabled,
+    attributes_fn=_traffic_rule_attributes,
+)
+
+NAT_RULE_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="nat_rule",
+    translation_key="nat_rule",
+    unnamed_translation_key="nat_rule_unnamed",
+    entity_category=EntityCategory.CONFIG,
+    data_key="nat_rules",
+    unique_id_suffix="nat_rule",
+    name_fields=("description",),
+    available_fn=lambda data, site_id: site_section_available(
+        data, site_id, "nat_rules"
+    ),
+    command=lambda owner: owner.async_set_nat_rule_enabled,
+    attributes_fn=_nat_rule_attributes,
+    is_hidden_fn=is_predefined_nat_rule,
+)
+
+# Disabled by default: turning off a static route can cut the path Home Assistant
+# itself uses to reach the console, and then the switch cannot turn it back on.
+STATIC_ROUTE_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="static_route",
+    translation_key="static_route",
+    unnamed_translation_key="static_route_unnamed",
+    entity_category=EntityCategory.CONFIG,
+    entity_registry_enabled_default=False,
+    data_key="static_routes",
+    unique_id_suffix="static_route",
+    name_fields=("name",),
+    available_fn=lambda data, site_id: site_section_available(
+        data, site_id, "static_routes"
+    ),
+    command=lambda owner: owner.async_set_static_route_enabled,
+    attributes_fn=_static_route_attributes,
+)
+
+
+def _firewall_rule_attributes(rule: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a firewall policy."""
+    return {
+        "action": _get_firewall_rule_action(rule),
+        "protocol": rule.get("protocol"),
+        "source_zone_id": rule.get("sourceZoneId") or rule.get("source_zone_id"),
+        "destination_zone_id": rule.get("destinationZoneId")
+        or rule.get("destination_zone_id"),
+        "logging": rule.get("logging", False),
+        "index": rule.get("index"),
+    }
+
+
+def _route_kill_switch(route: dict[str, Any]) -> bool | None:
+    """
+    Return a policy-based route's kill switch state, if known.
+
+    Prefers the controller's own field names (``kill_switch_enabled`` /
+    ``killSwitchEnabled``), falling back to the maintainer's original
+    ``kill_switch`` / ``killSwitch`` names so both payload shapes work.
+    """
+    for key in (
+        "kill_switch_enabled",
+        "killSwitchEnabled",
+        "killSwitch",
+        "kill_switch",
+    ):
+        val = route.get(key)
+        if val is not None:
+            return bool(val)
+    return None
+
+
+def _policy_based_route_attributes(route: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a policy-based route."""
+    return {
+        "description": route.get("description"),
+        "target": route.get("target"),
+        "matching_target": route.get("matchingTarget") or route.get("matching_target"),
+        "interface": route.get("interface"),
+        "vpn_client_id": route.get("vpnClientId") or route.get("vpn_client_id"),
+        "kill_switch_enabled": _route_kill_switch(route),
+        "fall_back_to_default_wan": get_field(
+            route, "fallBackToDefaultWAN", "fall_back_to_default_wan", default=None
+        ),
+        "domains": route.get("domains", []),
+        "ip_addresses": route.get("ipAddresses")
+        or route.get("ip_addresses")
+        or route.get("ips", []),
+        "client_macs": route.get("clientMacs") or route.get("client_macs", []),
+        "network_ids": route.get("networkIds") or route.get("network_ids", []),
+        "network_id": route.get("networkId") or route.get("network_id"),
+        "next_hop": route.get("nextHop") or route.get("next_hop"),
+        "regions": route.get("regions", []),
+        "ip_ranges": route.get("ipRanges") or route.get("ip_ranges", []),
+        "target_devices": route.get("targetDevices") or route.get("target_devices", []),
+    }
+
+
+def _routes_over_vpn(route: dict[str, Any]) -> bool:
+    """Return True for a policy-based route that sends traffic over a VPN."""
+    return bool(route.get("vpn_client_id") or route.get("vpnClientId"))
+
+
+def _warn_kill_switch(site_id: str, route_id: str, route: dict[str, Any]) -> None:
+    """Warn that disabling a kill-switched route keeps dropping its traffic."""
+    if _route_kill_switch(route):
+        _LOGGER.warning(
+            "Disabling policy-based route %s in site %s while its kill switch "
+            "is enabled; matched traffic will keep being dropped instead of "
+            "falling back to the default route",
+            route_id,
+            site_id,
+        )
+
+
+def _vpn_client_attributes(client: dict[str, Any]) -> dict[str, Any]:
+    """Return extra state attributes for a VPN client."""
+    return {
+        "name": client.get("name"),
+        "purpose": client.get("purpose", "vpn-client"),
+        "vpn_type": client.get("vpn_type"),
+        "ip_subnet": client.get("ip_subnet"),
+        "openvpn_id": client.get("openvpn_id"),
+        "wireguard_id": client.get("wireguard_id"),
+        "remote_host": client.get("remote_host"),
+    }
+
+
+FIREWALL_RULE_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="firewall_rule",
+    translation_key="firewall_rule",
+    # An unnamed policy shows its id under the same translation.
+    unnamed_translation_key="firewall_rule",
+    id_placeholder="rule_name",
+    entity_category=EntityCategory.CONFIG,
+    data_key="firewall_rules",
+    unique_id_suffix="firewall_rule",
+    name_fields=("name",),
+    available_fn=lambda data, site_id: site_section_available(
+        data, site_id, "firewall_rules"
+    ),
+    command=lambda owner: owner.async_set_firewall_rule_enabled,
+    attributes_fn=_firewall_rule_attributes,
+    is_hidden_fn=_is_predefined_firewall_rule,
+    strict_enabled=False,
+    fallback_device=(
+        "firewall_policies",
+        "Firewall Policies",
+        "UniFi Firewall Policies",
+    ),
+)
+
+POLICY_BASED_ROUTE_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="pbr_switch",
+    translation_key="policy_based_route",
+    unnamed_translation_key="policy_based_route_unnamed",
+    name_placeholder="route_name",
+    id_placeholder="route_id",
+    id_attribute="route_id",
+    entity_category=EntityCategory.CONFIG,
+    data_key="policy_based_routes",
+    unique_id_suffix="policy_based_route",
+    name_fields=("description", "name"),
+    available_fn=lambda data, _site_id: owner_available(data, "config"),
+    command=lambda owner: owner.async_set_policy_based_route_enabled,
+    attributes_fn=_policy_based_route_attributes,
+    strict_enabled=False,
+    fallback_device=(
+        "policy_based_routes",
+        "Policy-Based Routes",
+        "UniFi Policy-Based Routes",
+    ),
+    vpn_icon_fn=_routes_over_vpn,
+    before_disable_fn=_warn_kill_switch,
+)
+
+VPN_CLIENT_SWITCH = UnifiInsightsNetworkRuleSwitchEntityDescription(
+    key="vpn_switch",
+    translation_key="vpn_client",
+    unnamed_translation_key="vpn_client_unnamed",
+    name_placeholder="vpn_client_name",
+    id_placeholder=None,
+    id_attribute="client_id",
+    entity_category=EntityCategory.CONFIG,
+    data_key="vpn_clients",
+    unique_id_suffix="vpn_client",
+    name_fields=("name",),
+    available_fn=lambda data, _site_id: owner_available(data, "config"),
+    command=lambda owner: owner.async_set_vpn_client_enabled,
+    attributes_fn=_vpn_client_attributes,
+    strict_enabled=False,
+    fallback_device=("vpn_clients", "VPN Clients", "UniFi VPN Clients"),
+)
+
+NETWORK_RULE_SWITCH_TYPES = (
+    FIREWALL_RULE_SWITCH,
+    POLICY_BASED_ROUTE_SWITCH,
+    VPN_CLIENT_SWITCH,
+    PORT_FORWARD_SWITCH,
+    TRAFFIC_RULE_SWITCH,
+    NAT_RULE_SWITCH,
+    STATIC_ROUTE_SWITCH,
+)
+
+
+class UnifiInsightsNetworkRuleSwitch(
+    UnifiSiteEntity,
+    SwitchEntity,
+):
+    """Switch to enable or disable one UniFi network rule."""
+
+    entity_description: UnifiInsightsNetworkRuleSwitchEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        description: UnifiInsightsNetworkRuleSwitchEntityDescription,
+        site_id: str,
+        rule_id: str,
+    ) -> None:
+        """Initialize the network rule switch."""
+        super().__init__(
+            coordinator,
+            site_id,
+            unique_id=f"{site_id}_{rule_id}_{description.unique_id_suffix}",
+            description=description,
+        )
+        self._rule_id = rule_id
+
+        rule = self._get_rule_data()
+        rule_name = next(
+            (
+                name.strip()
+                for field in description.name_fields
+                if isinstance(name := rule.get(field), str) and name.strip()
+            ),
+            None,
+        )
+        if rule_name is not None:
+            self._attr_translation_key = description.translation_key
+            self._attr_translation_placeholders = {
+                description.name_placeholder: rule_name
+            }
+        else:
+            self._attr_translation_key = description.unnamed_translation_key
+            self._attr_translation_placeholders = (
+                {description.id_placeholder: rule_id}
+                if description.id_placeholder
+                else {}
+            )
+        if (
+            description.fallback_device is not None
+            and get_site_gateway_id(coordinator.data, site_id) is None
+        ):
+            prefix, name, model = description.fallback_device
+            self._attr_device_info = DeviceInfo(
+                identifiers={(DOMAIN, f"{prefix}_{site_id}")},
+                name=f"{name} ({_resolve_site_name(coordinator, site_id)})",
+                manufacturer=MANUFACTURER,
+                model=model,
+            )
+
+    def _get_rule_data(self) -> dict[str, Any]:
+        """Get rule data from coordinator."""
+        rule = rule_record(
+            self.coordinator.data,
+            self.entity_description.data_key,
+            self._site_id,
+            self._rule_id,
+        )
+        return rule if isinstance(rule, dict) else {}
+
+    @property
+    def available(self) -> bool:
+        """Return if the switch is available."""
+        desc = self.entity_description
+        rule = self._get_rule_data()
+        if desc.is_hidden_fn is not None and desc.is_hidden_fn(rule):
+            return False
+        if not desc.available_fn(self.coordinator.data, self._site_id):
+            return False
+        if desc.strict_enabled:
+            return isinstance(rule.get("enabled"), bool)
+        return bool(rule)
 
     @property
     def is_on(self) -> bool:
-        """Return True if power cycling is enabled on this outlet."""
-        outlet = self._get_outlet_data()
-        if not outlet:
-            return bool(self._initial_outlet_data.get("cycle_enabled", False))
-        return bool(outlet.get("cycle_enabled", False))
+        """Return True if the rule is enabled."""
+        rule = self._get_rule_data()
+        if self.entity_description.strict_enabled:
+            return rule.get("enabled") is True
+        return bool(rule.get("enabled", True))
 
-    def _get_legacy_site_name(self) -> str:
-        """Resolve the legacy site name via the facade coordinator."""
-        return self.coordinator.resolve_legacy_site_name(self._site_id)
+    @property
+    def icon(self) -> str | None:
+        """Show the VPN icon for a VPN route; otherwise use icons.json."""
+        vpn_icon_fn = self.entity_description.vpn_icon_fn
+        if vpn_icon_fn is not None and vpn_icon_fn(self._get_rule_data()):
+            return "mdi:vpn" if self.is_on else "mdi:vpn-off"
+        return super().icon
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return rule extra state attributes."""
+        return {
+            self.entity_description.id_attribute: self._rule_id,
+            **self.entity_description.attributes_fn(self._get_rule_data()),
+        }
+
+    async def _async_set_enabled(self, *, enabled: bool) -> None:
+        """Enable or disable the network rule through its command owner."""
+        desc = self.entity_description
+        if not enabled and desc.before_disable_fn is not None:
+            desc.before_disable_fn(self._site_id, self._rule_id, self._get_rule_data())
+        command = desc.command(self.coordinator.config_coordinator)
+        await command(self._site_id, self._rule_id, enabled=enabled)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable power cycling on the outlet."""
+        """Enable the network rule."""
         _ = kwargs
-        _LOGGER.debug(
-            "Enabling power cycle for outlet %d on device %s in site %s",
-            self._outlet_index,
-            self._device_id,
-            self._site_id,
-        )
-        current_relay = self._get_current_relay_state()
-        site_name = self._get_legacy_site_name()
-
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_outlet_state",
-            (
-                f"Unable to enable power cycle on outlet {self._outlet_index} "
-                f"on device {self._device_id}"
-            ),
-            self._site_id,
-            self._device_id,
-            self._outlet_index,
-            state=current_relay,
-            cycle_enabled=True,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.devices.set_outlet_state(
-                    site_name,
-                    self._device_id,
-                    self._outlet_index,
-                    state=current_relay,
-                    cycle_enabled=True,
-                    current_device=self._get_device_data(),
-                )
-            ),
-        )
-        self._update_local_state(cycle_enabled=True)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
+        await self._async_set_enabled(enabled=True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable power cycling on the outlet."""
+        """Disable the network rule."""
         _ = kwargs
-        _LOGGER.debug(
-            "Disabling power cycle for outlet %d on device %s in site %s",
-            self._outlet_index,
-            self._device_id,
-            self._site_id,
-        )
-        current_relay = self._get_current_relay_state()
-        site_name = self._get_legacy_site_name()
+        await self._async_set_enabled(enabled=False)
 
-        await async_call_coordinator_action(
-            self.coordinator,
-            "async_set_outlet_state",
-            (
-                f"Unable to disable power cycle on outlet {self._outlet_index} "
-                f"on device {self._device_id}"
-            ),
-            self._site_id,
-            self._device_id,
-            self._outlet_index,
-            state=current_relay,
-            cycle_enabled=False,
-            fallback_factory=lambda: (
-                self.coordinator.network_client.devices.set_outlet_state(
-                    site_name,
-                    self._device_id,
-                    self._outlet_index,
-                    state=current_relay,
-                    cycle_enabled=False,
-                    current_device=self._get_device_data(),
+
+def discover_network_rule_switches(
+    coordinator: UnifiInsightsFacadeCoordinator,
+    known_keys: set[tuple[Any, ...]],
+) -> list[SwitchEntity]:
+    """Discover the switch entities of every network rule family."""
+    entities: list[SwitchEntity] = []
+    for desc in NETWORK_RULE_SWITCH_TYPES:
+        rules_by_site = section_by_site(coordinator.data, desc.data_key) or {}
+        for site_id, site_rules in rules_by_site.items():
+            for rule_id, rule in site_rules.items():
+                if desc.strict_enabled and not isinstance(rule.get("enabled"), bool):
+                    continue
+                if desc.is_hidden_fn is not None and desc.is_hidden_fn(rule):
+                    continue
+                key = (site_id, rule_id, desc.key)
+                if key in known_keys:
+                    continue
+                known_keys.add(key)
+                entities.append(
+                    UnifiInsightsNetworkRuleSwitch(coordinator, desc, site_id, rule_id)
                 )
-            ),
-        )
-        self._update_local_state(cycle_enabled=False)
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
+
+    return entities
