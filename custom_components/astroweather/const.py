@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 # Domain and platforms
 # #####################################################
 DOMAIN = "astroweather"
-VERSION = "0.80.0"
+VERSION = "0.81.0"
 MANUFACTURER = "AstroWeather"
 
 ASTROWEATHER_PLATFORMS = (
@@ -47,7 +47,8 @@ CONF_OPEN_METEO_SERVICE = DISABLED
 DEFAULT_ATTRIBUTION = "Powered by Met.no and Open-Meteo"
 EXPERIMENTAL_ATTRIBUTION = "Experimental"
 DEFAULT_FORECAST_INTERVAL = 5
-FORECAST_INTERVAL_MIN = 1
+SERVICE_REFRESH = "refresh"
+FORECAST_INTERVAL_MIN = 0  # 0 disables automatic updates, use the refresh service
 FORECAST_INTERVAL_MAX = 240
 DEFAULT_LOCATION_NAME = "Backyard"
 DEFAULT_ELEVATION = 0
