@@ -1,7 +1,6 @@
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/disclose-version.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/disclose-version.js
 typeof window < "u" && ((window.__svelte ??= {}).v ??= /* @__PURE__ */ new Set()).add("5");
-//#endregion
-//#region src/editortype.ts
+// src/editortype.ts
 var e = {
 	icon: "",
 	"arrow-color": "",
@@ -383,8 +382,7 @@ function Be(e) {
 function Ve() {
 	console.warn("https://svelte.dev/e/svelte_boundary_reset_noop");
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/hydration.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/hydration.js
 var E = !1;
 function He(e) {
 	E = e;
@@ -426,8 +424,7 @@ function qe(e) {
 	if (!e || e.nodeType !== 8) throw Be(), x;
 	return e.data;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/equality.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/equality.js
 function Je(e) {
 	return e === this.v;
 }
@@ -440,8 +437,7 @@ function Xe(e) {
 function Ze(e) {
 	throw Error("https://svelte.dev/e/lifecycle_outside_component");
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/errors.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/errors.js
 function Qe() {
 	throw Error("https://svelte.dev/e/async_derived_orphan");
 }
@@ -478,8 +474,7 @@ function ct() {
 function lt() {
 	throw Error("https://svelte.dev/e/svelte_boundary_reset_onerror");
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/context.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/context.js
 var k = null;
 function ut(e) {
 	k = e;
@@ -510,8 +505,7 @@ function pt(e = {}) {
 function mt() {
 	return !0;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/task.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/task.js
 var ht = [];
 function gt() {
 	var e = ht;
@@ -529,8 +523,7 @@ function _t(e) {
 function vt() {
 	for (; ht.length > 0;) gt();
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/status.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/status.js
 var yt = ~(w | T | C);
 function A(e, t) {
 	e.f = e.f & yt | t;
@@ -538,13 +531,11 @@ function A(e, t) {
 function bt(e) {
 	e.f & 512 || e.deps === null ? A(e, C) : A(e, T);
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/utils.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/utils.js
 function xt(e, t, n) {
 	e.f & 2048 ? t.add(e) : e.f & 4096 && n.add(e), A(e, C);
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/elements/bindings/shared.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/elements/bindings/shared.js
 function St(e) {
 	var t = B, n = H;
 	V(null), U(null);
@@ -554,8 +545,7 @@ function St(e) {
 		V(t), U(n);
 	}
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/async.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/async.js
 function Ct(e, t, n, r) {
 	let i = mt() ? Dt : jt;
 	var a = e.filter((e) => !e.settled), o = t.map(i);
@@ -699,8 +689,7 @@ function Ft(e) {
 function It(e) {
 	if (e.effects !== null) for (let t of e.effects) t.teardown && t.fn !== null && gr(t);
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/batch.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/batch.js
 var Lt = null, j = null, Rt = null, zt = null, Bt = null, Vt = !1, Ht = !1, Ut = null, Wt = null, Gt = 0, Kt = 1, qt = class e {
 	id = Kt++;
 	#e = !1;
@@ -999,8 +988,7 @@ function $t(e) {
 	A(e, C);
 	for (var t = e.first; t !== null;) $t(t), t = t.next;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/sources.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/sources.js
 var en = /* @__PURE__ */ new Set(), tn = /* @__PURE__ */ new Map(), nn = !1;
 function rn(e, t) {
 	return {
@@ -1092,7 +1080,7 @@ function F(e) {
 	};
 	return r && n.set("length", /* @__PURE__ */ N(e.length, a)), new Proxy(e, {
 		defineProperty(e, t, r) {
-			(!("value" in r) || r.configurable === !1 || r.enumerable === !1 || r.writable === !1) && ot();
+			"value" in r && r.configurable !== !1 && r.enumerable !== !1 && r.writable !== !1 || ot();
 			var i = n.get(t);
 			return i === void 0 ? s(() => {
 				var e = /* @__PURE__ */ N(r.value, a);
@@ -1274,8 +1262,7 @@ function Dn(e, t) {
 		throw e;
 	}
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/effects.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/effects.js
 function On(e) {
 	H === null && (B === null && nt(e), tt()), $n && et(e);
 }
@@ -1471,8 +1458,7 @@ function Zn(e, t) {
 		t.append(n), n = i;
 	}
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/legacy.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/legacy.js
 var Qn = null, $n = !1;
 function er(e) {
 	$n = e;
@@ -1632,8 +1618,7 @@ function J(e) {
 		tr = t;
 	}
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/elements/events.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/elements/events.js
 var yr = Symbol("events"), br = /* @__PURE__ */ new Set(), xr = /* @__PURE__ */ new Set();
 function Sr(e, t, n) {
 	(t[yr] ??= {})[e] = n;
@@ -1672,7 +1657,7 @@ function Er(e) {
 			for (var f, p = []; a !== null && a !== t;) {
 				try {
 					var m = a[yr]?.[r];
-					m != null && (!a.disabled || e.target === a) && m.call(a, e);
+					m == null || a.disabled && e.target !== a || m.call(a, e);
 				} catch (e) {
 					f ? p.push(e) : f = e;
 				}
@@ -1690,8 +1675,7 @@ function Er(e) {
 		}
 	}
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/reconciler.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/reconciler.js
 var Dr = globalThis?.window?.trustedTypes && /* @__PURE__ */ globalThis.window.trustedTypes.createPolicy("svelte-trusted-html", { createHTML: (e) => e });
 function Or(e) {
 	return Dr?.createHTML(e) ?? e;
@@ -1700,8 +1684,7 @@ function kr(e) {
 	var t = wn("template");
 	return t.innerHTML = Or(e.replaceAll("<!>", "<!---->")), t.content;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/template.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/template.js
 function Ar(e, t) {
 	var n = H;
 	n.nodes === null && (n.nodes = {
@@ -1733,7 +1716,7 @@ function Mr() {
 function Y(e, t) {
 	if (E) {
 		var n = H;
-		(!(n.f & 32768) || n.nodes.end === null) && (n.nodes.end = D), Ue();
+		n.f & 32768 && n.nodes.end !== null || (n.nodes.end = D), Ue();
 	} else e !== null && e.before(t);
 }
 [.../* @__PURE__ */ "allowfullscreen.async.autofocus.autoplay.checked.controls.default.disabled.formnovalidate.indeterminate.inert.ismap.loop.multiple.muted.nomodule.novalidate.open.playsinline.readonly.required.reversed.seamless.selected.webkitdirectory.defer.disablepictureinpicture.disableremoteplayback".split(".")];
@@ -1741,8 +1724,7 @@ var Nr = ["touchstart", "touchmove"];
 function Pr(e) {
 	return Nr.includes(e);
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/reactivity/create-subscriber.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/reactivity/create-subscriber.js
 function Fr(e) {
 	let t = 0, n = rn(0), r;
 	return () => {
@@ -1753,8 +1735,7 @@ function Fr(e) {
 		})));
 	};
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/blocks/boundary.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/blocks/boundary.js
 var Ir = Se | Ce;
 function Lr(e, t, n, r) {
 	new Rr(e, t, n, r);
@@ -2006,8 +1987,7 @@ function Gr(e, t) {
 	let n = Wr.get(e);
 	return n ? (Wr.delete(e), n(t)) : Promise.resolve();
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/blocks/branches.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/blocks/branches.js
 var Kr = class {
 	anchor;
 	#e = /* @__PURE__ */ new Map();
@@ -2076,8 +2056,7 @@ function qr(e) {
 		if (typeof t == "function") return t;
 	});
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/blocks/if.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/blocks/if.js
 function Jr(e, t, n = !1) {
 	var r;
 	E && (r = D, Ue());
@@ -2100,8 +2079,7 @@ function Jr(e, t, n = !1) {
 		}), e || o(-1, null);
 	}, a);
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/blocks/each.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/blocks/each.js
 function Yr(e, t, n) {
 	for (var r = [], i = t.length, a, o = t.length, s = 0; s < i; s++) {
 		let n = t[s];
@@ -2288,8 +2266,7 @@ function ii(e, t, n = !1, r = !1, i = !1, a = !1) {
 		}
 	});
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/css.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/css.js
 function ai(e, t) {
 	Ln(() => {
 		e = H?.parent?.nodes?.start ?? e;
@@ -2300,8 +2277,7 @@ function ai(e, t) {
 		}
 	});
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/shared/attributes.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/shared/attributes.js
 var oi = [..." 	\n\r\f\xA0\v﻿"];
 function si(e, t, n) {
 	var r = e == null ? "" : "" + e;
@@ -2356,21 +2332,19 @@ function ui(e, t) {
 	}
 	return e == null ? null : String(e);
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/elements/class.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/elements/class.js
 function di(e, t, n, r, i, a) {
 	var o = e[Pe];
 	if (E || o !== n || o === void 0) {
 		var s = si(n, r, a);
-		(!E || s !== e.getAttribute("class")) && (s == null ? e.removeAttribute("class") : t ? e.className = s : e.setAttribute("class", s)), e[Pe] = n;
+		E && s === e.getAttribute("class") || (s == null ? e.removeAttribute("class") : t ? e.className = s : e.setAttribute("class", s)), e[Pe] = n;
 	} else if (a && i !== a) for (var c in a) {
 		var l = !!a[c];
 		(i == null || l !== !!i[c]) && e.classList.toggle(c, l);
 	}
 	return a;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/elements/style.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/elements/style.js
 function fi(e, t = {}, n, r) {
 	for (var i in n) {
 		var a = n[i];
@@ -2381,12 +2355,11 @@ function pi(e, t, n, r) {
 	var i = e[Fe];
 	if (E || i !== t) {
 		var a = ui(t, r);
-		(!E || a !== e.getAttribute("style")) && (a == null ? e.removeAttribute("style") : e.style.cssText = a), e[Fe] = t;
+		E && a === e.getAttribute("style") || (a == null ? e.removeAttribute("style") : e.style.cssText = a), e[Fe] = t;
 	} else r && (Array.isArray(r) ? (fi(e, n?.[0], r[0]), fi(e, n?.[1], r[1], "important")) : fi(e, n, r));
 	return r;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/elements/attributes.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/elements/attributes.js
 var mi = Symbol("is custom element"), hi = Symbol("is html"), gi = Re ? "link" : "LINK";
 function _i(e, t, n, r) {
 	var i = yi(e);
@@ -2419,8 +2392,7 @@ function xi(e) {
 	}
 	return n;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/dom/elements/bindings/this.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/dom/elements/bindings/this.js
 function Si(e, t) {
 	return e === t || e?.[ke] === t;
 }
@@ -2444,8 +2416,7 @@ function Ci(e = pt(), t, n, r) {
 		};
 	}), e;
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/store.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/store.js
 var wi = !1;
 function Ti(e) {
 	var t = wi;
@@ -2455,8 +2426,7 @@ function Ti(e) {
 		wi = t;
 	}
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/internal/client/reactivity/props.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/internal/client/reactivity/props.js
 function Ei(e, t, n, r) {
 	var i = !0, a = !!(n & 8), o = !!(n & 16), s = r, c = !0, l = void 0, u = () => o && i ? (l ??= /* @__PURE__ */ Dt(r), q(l)) : (c && (c = !1, s = o ? J(r) : r), s);
 	let d;
@@ -2491,8 +2461,7 @@ function Ei(e, t, n, r) {
 		return $n && _ || y.f & 16384 ? v.v : q(v);
 	});
 }
-//#endregion
-//#region node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.71.1/node_modules/svelte/src/legacy/legacy-client.js
+// node_modules/.pnpm/svelte@5.57.2_@typescript-eslint+types@8.72.0/node_modules/svelte/src/legacy/legacy-client.js
 function Di(e) {
 	return new Oi(e);
 }
@@ -2526,7 +2495,7 @@ var Oi = class {
 			intro: e.intro ?? !1,
 			recover: e.recover,
 			transformError: e.transformError
-		}), (!e?.props?.$$host || e.sync === !1) && M(), this.#e = r.$$events;
+		}), e?.props?.$$host && e.sync !== !1 || M(), this.#e = r.$$events;
 		for (let e of Object.keys(this.#t)) e !== "$set" && e !== "$destroy" && e !== "$on" && ce(this, e, {
 			get() {
 				return this.#t[e];
@@ -2689,8 +2658,7 @@ function Mi(e, t, n, r, i, a) {
 		} });
 	}), a && (o = a(o)), e.element = o, o;
 }
-//#endregion
-//#region src/helpers/promise-timeout.ts
+// src/helpers/promise-timeout.ts
 var Ni = class e extends Error {
 	constructor(t, ...n) {
 		super(...n), Error.captureStackTrace && Error.captureStackTrace(this, e), this.name = "TimeoutError", this.timeout = t, this.message = `Timed out in ${t} ms.`;
@@ -2805,8 +2773,7 @@ customElements.define("expander-sub-card", Mi(zi, {
 	animationState: {},
 	clearCardCss: {}
 }, [], [], { mode: "open" }));
-//#endregion
-//#region src/helpers/forward-haptic.ts
+// src/helpers/forward-haptic.ts
 var Bi = (e, t) => {
 	e.dispatchEvent?.(new CustomEvent("haptic", {
 		detail: t,
@@ -2825,8 +2792,7 @@ var Bi = (e, t) => {
 		}, { once: !0 }), u();
 	});
 };
-//#endregion
-//#region node_modules/.pnpm/home-assistant-javascript-templates@8.0.0_get-promisable-result@2.1.0/node_modules/home-assistant-javascript-templates/dist/esm/index.js
+// node_modules/.pnpm/home-assistant-javascript-templates@8.0.0_get-promisable-result@2.1.0/node_modules/home-assistant-javascript-templates/dist/esm/index.js
 function Wi(e, t, n, r) {
 	return new (n ||= Promise)(function(i, a) {
 		function o(e) {
@@ -3195,8 +3161,7 @@ var aa = class {
 		return this._renderer;
 	}
 };
-//#endregion
-//#region src/helpers/templates.ts
+// src/helpers/templates.ts
 function sa(e) {
 	return e.then((e) => (e.init(), e));
 }
@@ -3235,8 +3200,7 @@ function pa(e, t) {
 		document.removeEventListener(t, n);
 	};
 }
-//#endregion
-//#region node_modules/.pnpm/shadow-dom-selector@6.2.3_get-promisable-result@2.1.0/node_modules/shadow-dom-selector/dist/esm/index.js
+// node_modules/.pnpm/shadow-dom-selector@6.2.3_get-promisable-result@2.1.0/node_modules/shadow-dom-selector/dist/esm/index.js
 function ma(e, t, n, r) {
 	return new (n ||= Promise)(function(i, a) {
 		function o(e) {
@@ -4128,9 +4092,8 @@ Cr(["click"]), customElements.define("expander-card", Mi(mo, {
 		};
 	}
 }));
-//#endregion
-//#region package.json
-var ho = "7.3.5", go = globalThis, _o = go.ShadowRoot && (go.ShadyCSS === void 0 || go.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, vo = Symbol(), yo = /* @__PURE__ */ new WeakMap(), bo = class {
+// package.json
+var ho = "7.3.6", go = globalThis, _o = go.ShadowRoot && (go.ShadyCSS === void 0 || go.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype, vo = Symbol(), yo = /* @__PURE__ */ new WeakMap(), bo = class {
 	constructor(e, t, n) {
 		if (this._$cssResult$ = !0, n !== vo) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
 		this.cssText = e, this.t = t;
@@ -4383,8 +4346,7 @@ var zo = class extends HTMLElement {
 	firstUpdated(e) {}
 };
 zo.elementStyles = [], zo.shadowRootOptions = { mode: "open" }, zo[Fo("elementProperties")] = /* @__PURE__ */ new Map(), zo[Fo("finalized")] = /* @__PURE__ */ new Map(), Po?.({ ReactiveElement: zo }), (jo.reactiveElementVersions ??= []).push("2.1.2");
-//#endregion
-//#region node_modules/.pnpm/lit-html@3.3.3/node_modules/lit-html/lit-html.js
+// node_modules/.pnpm/lit-html@3.3.3/node_modules/lit-html/lit-html.js
 var Bo = globalThis, Vo = (e) => e, Ho = Bo.trustedTypes, Uo = Ho ? Ho.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, Wo = "$lit$", Go = `lit$${Math.random().toFixed(9).slice(2)}$`, Ko = "?" + Go, qo = `<${Ko}>`, Jo = document, Yo = () => Jo.createComment(""), Xo = (e) => e === null || typeof e != "object" && typeof e != "function", Zo = Array.isArray, Qo = (e) => Zo(e) || typeof e?.[Symbol.iterator] == "function", $o = "[ 	\n\f\r]", es = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ts = /-->/g, ns = />/g, rs = RegExp(`>|${$o}(?:([^\\s"'>=/]+)(${$o}*=${$o}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), is = /'/g, as = /"/g, os = /^(?:script|style|textarea|title)$/i, ss = ((e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
@@ -4639,8 +4601,7 @@ var Cs = (e, t, n) => {
 Ts._$litElement$ = !0, Ts.finalized = !0, ws.litElementHydrateSupport?.({ LitElement: Ts });
 var Es = ws.litElementPolyfillSupport;
 Es?.({ LitElement: Ts }), (ws.litElementVersions ??= []).push("4.2.2");
-//#endregion
-//#region node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/custom-element.js
+// node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/custom-element.js
 var Ds = (e) => (t, n) => {
 	n === void 0 ? customElements.define(e, t) : n.addInitializer(() => {
 		customElements.define(e, t);
@@ -4680,8 +4641,7 @@ function As(e) {
 		return t.constructor.createProperty(n, e), r ? Object.getOwnPropertyDescriptor(t, n) : void 0;
 	})(e, t, n);
 }
-//#endregion
-//#region node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/state.js
+// node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/state.js
 function js(e) {
 	return As({
 		...e,
@@ -4689,11 +4649,9 @@ function js(e) {
 		attribute: !1
 	});
 }
-//#endregion
-//#region node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/base.js
+// node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/base.js
 var Ms = (e, t, n) => (n.configurable = !0, n.enumerable = !0, Reflect.decorate && typeof t != "object" && Object.defineProperty(e, t, n), n);
-//#endregion
-//#region node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/query.js
+// node_modules/.pnpm/@lit+reactive-element@2.1.2/node_modules/@lit/reactive-element/decorators/query.js
 function Ns(e, t) {
 	return (n, r, i) => {
 		let a = (t) => t.renderRoot?.querySelector(e) ?? null;
@@ -4719,8 +4677,7 @@ function Ns(e, t) {
 		} });
 	};
 }
-//#endregion
-//#region node_modules/.pnpm/lit-html@3.3.3/node_modules/lit-html/directives/if-defined.js
+// node_modules/.pnpm/lit-html@3.3.3/node_modules/lit-html/directives/if-defined.js
 var Ps = (e) => e ?? Q, Fs = So`
   ha-dialog,
   ha-adaptive-dialog {
@@ -4812,16 +4769,14 @@ var Ps = (e) => e ?? Q, Fs = So`
     }
   }
 `;
-//#endregion
-//#region \0@oxc-project+runtime@0.153.0/helpers/esm/decorate.js
+// \0@oxc-project+runtime@0.155.0/helpers/esm/decorate.js
 function Ls(e, t, n, r) {
 	var i = arguments.length, a = i < 3 ? t : r === null ? r = Object.getOwnPropertyDescriptor(t, n) : r, o;
 	if (typeof Reflect == "object" && typeof Reflect.decorate == "function") a = Reflect.decorate(e, t, n, r);
 	else for (var s = e.length - 1; s >= 0; s--) (o = e[s]) && (a = (i < 3 ? o(a) : i > 3 ? o(t, n, a) : o(t, n)) || a);
 	return i > 3 && a && Object.defineProperty(t, n, a), a;
 }
-//#endregion
-//#region src/title-card/titleCardEditForm.ts
+// src/title-card/titleCardEditForm.ts
 var Rs = "custom:", zs = (e) => e.startsWith(Rs), Bs = (e) => window.customCards?.find((t) => t.type === e), Vs = (e) => e.replace(Rs, ""), $ = class extends Ts {
 	constructor(...e) {
 		super(...e), this.large = !1, this._config = {}, this._cardGUIMode = !0, this._cardGUIModeAvailable = !0, this._error = !1;
@@ -5103,7 +5058,6 @@ Ls([As({ attribute: !1 })], $.prototype, "hass", void 0), Ls([As({
 	preview: !0,
 	description: "Expander card"
 }), customElements.get("expander-card-title-card-edit-form") || customElements.define("expander-card-title-card-edit-form", $);
-//#endregion
 export { mo as default };
 
 //# sourceMappingURL=expander-card.js.map
