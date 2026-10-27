@@ -1,6 +1,10 @@
 {
   "domain": "awtrix_ng",
   "name": "Awtrix NG",
+  "after_dependencies": [
+    "tts",
+    "media_source"
+  ],
   "codeowners": [
     "@10der"
   ],
@@ -12,5 +16,5 @@
   "issue_tracker": "https://github.com/10der/awtrix-ng-hass-integration/issues",
   "quality_scale": "bronze",
   "requirements": [],
-  "version": "0.2.10"
+  "version": "0.2.12"
 }
