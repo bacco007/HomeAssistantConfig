@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 # Domain and platforms
 # #####################################################
 DOMAIN = "astroweather"
-VERSION = "0.81.0"
+VERSION = "0.82.0"
 MANUFACTURER = "AstroWeather"
 
 ASTROWEATHER_PLATFORMS = (
@@ -134,6 +134,53 @@ ATTR_FORECAST_PRECIPITATION_AMOUNT = "precipitation_amount"
 # Lists
 # #####################################################
 CONDITION_CLASSES = ["excellent", "good", "fair", "poor", "bad"]
+
+# Met.no weather symbols without the _day/_night/_polartwilight suffix, see
+# https://github.com/metno/weathericons/blob/main/weather/legend.csv
+# The "lights..." typos are part of the met.no API.
+WEATHER_SYMBOLS = [
+    "clearsky",
+    "fair",
+    "partlycloudy",
+    "cloudy",
+    "fog",
+    "lightrainshowers",
+    "rainshowers",
+    "heavyrainshowers",
+    "lightrainshowersandthunder",
+    "rainshowersandthunder",
+    "heavyrainshowersandthunder",
+    "lightsleetshowers",
+    "sleetshowers",
+    "heavysleetshowers",
+    "lightssleetshowersandthunder",
+    "sleetshowersandthunder",
+    "heavysleetshowersandthunder",
+    "lightsnowshowers",
+    "snowshowers",
+    "heavysnowshowers",
+    "lightssnowshowersandthunder",
+    "snowshowersandthunder",
+    "heavysnowshowersandthunder",
+    "lightrain",
+    "rain",
+    "heavyrain",
+    "lightrainandthunder",
+    "rainandthunder",
+    "heavyrainandthunder",
+    "lightsleet",
+    "sleet",
+    "heavysleet",
+    "lightsleetandthunder",
+    "sleetandthunder",
+    "heavysleetandthunder",
+    "lightsnow",
+    "snow",
+    "heavysnow",
+    "lightsnowandthunder",
+    "snowandthunder",
+    "heavysnowandthunder",
+]
 
 OPEN_METEO_SERVICES = [
     {
