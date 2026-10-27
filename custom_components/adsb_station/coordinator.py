@@ -13,6 +13,7 @@ from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.util.location import distance
@@ -22,6 +23,8 @@ from .const import (
     AIRCRAFT_TYPE_GROUPS,
     APPROACH_HORIZON,
     APPROACH_POLLS,
+    CATEGORY_ROTORCRAFT,
+    CONF_LOOK_UP_PHOTOS,
     CONF_LOOK_UP_ROUTES,
     CONF_PROXIMITY_MAX_ALTITUDE,
     CONF_PROXIMITY_RADIUS,
@@ -31,6 +34,7 @@ from .const import (
     DB_FLAG_LADD,
     DB_FLAG_MILITARY,
     DB_FLAG_PIA,
+    DEFAULT_LOOK_UP_PHOTOS,
     DEFAULT_LOOK_UP_ROUTES,
     DEFAULT_PROXIMITY_RADIUS,
     DEFAULT_SCAN_INTERVAL,
@@ -45,17 +49,23 @@ from .const import (
     GROUND_ALTITUDE,
     KNOTS_TO_METRES_PER_SECOND,
     MAX_PLAUSIBLE_RANGE,
+    MISSED_READS_TOLERATED,
     PASSAGE_GAP,
     RADIO_HORIZON_ALLOWANCE,
     RADIO_HORIZON_METRES_PER_ROOT_FOOT,
     RECEIVER_READ_ATTEMPTS,
     RECEIVER_SILENT_AFTER,
     SECTORS,
+    TRAFFIC_AIRLINE,
+    TRAFFIC_HELICOPTER,
+    TRAFFIC_MILITARY,
+    TRAFFIC_OTHER,
     UNSET_RECEIVER_VERSION,
     WATCHLIST_HEX,
     WATCHLIST_SQUAWK,
     WATCHLIST_TYPE,
 )
+from .photo import AircraftPhoto, build_photo_lookup, photo_attributes
 from .reference import (
     EMPTY as EMPTY_REFERENCE,
     ReferenceTables,
@@ -144,6 +154,9 @@ class AircraftSummary:
     # Filled in after the poll, and only for the aircraft near enough to
     # matter, when a route source is configured.
     route: FlightRoute | None = None
+    # The same, for a photo of the airframe, when photos are switched on. The
+    # aircraft on the watchlist get one too, near or not.
+    photo: AircraftPhoto | None = None
     # Where this aircraft is heading, if it holds its heading and its speed.
     # False for anything already going away, anything that reports too little
     # to say, and anything further ahead than a straight line is worth
@@ -653,7 +666,38 @@ def aircraft_attributes(
         attributes["airline"] = summary.airline
     # Empty unless a route source is configured and it recognised the flight.
     attributes.update(route_attributes(summary.route))
+    attributes.update(photo_attributes(summary.photo))
     return attributes
+
+
+def traffic_kind(summary: AircraftSummary) -> str:
+    """Return which of the four traffic counters an aircraft counts under.
+
+    Nothing is guessed. Military comes off the aircraft database or the
+    address block, a helicopter off the category the aircraft itself
+    broadcasts, and an airline off the designator its callsign opens with,
+    against the table we ship: KLM123 is an airline flight, PHBXA is not.
+    Whatever none of the three recognises is other, which is private flying,
+    business aviation under a registration, and anything with no callsign at
+    all.
+    """
+    if summary.military:
+        return TRAFFIC_MILITARY
+    if summary.category == CATEGORY_ROTORCRAFT:
+        return TRAFFIC_HELICOPTER
+    if summary.airline is not None:
+        return TRAFFIC_AIRLINE
+    return TRAFFIC_OTHER
+
+
+def count_of(stats: AircraftStats, kind: str) -> int:
+    """Return how many of the aircraft heard this poll are of one kind."""
+    return sum(1 for summary in stats.heard if traffic_kind(summary) == kind)
+
+
+def watchlist_signal(entry_id: str) -> str:
+    """Return what is sent when an entry's watchlist changes in place."""
+    return f"{DOMAIN}_{entry_id}_watchlist"
 
 
 def watchlist_of(entry: ConfigEntry, models: dict[str, str]) -> list[WatchlistEntry]:
@@ -766,11 +810,16 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         # could not be read, which costs a name and nothing else.
         self.reference = reference
         self.receiver_version: str | None = None
-        # None unless the user picked a source to look routes up with, which
-        # is the only thing here that talks to anything off your own network.
+        # None unless the user picked a source to look routes up with. This
+        # and the photos are all that talks to anything off your own network.
         self.route_lookup = build_route_lookup(
             async_get_clientsession(hass),
             config_entry.options.get(CONF_LOOK_UP_ROUTES, DEFAULT_LOOK_UP_ROUTES),
+        )
+        # The other thing that reaches off your network, and as optional.
+        self.photo_lookup = build_photo_lookup(
+            async_get_clientsession(hass),
+            config_entry.options.get(CONF_LOOK_UP_PHOTOS, DEFAULT_LOOK_UP_PHOTOS),
         )
         # Filled in by the sector sensors as they are added, so the reset
         # button can reach them without going through the entity platform.
@@ -790,11 +839,23 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self._sampled_at = dt_util.utcnow()
         self._sampled_until: float | None = None
         self.receiver_silent = False
-        self._aircraft_failed = False
-        self._stats_failed = False
+        # Reads in a row each endpoint has missed; see MISSED_READS_TOLERATED.
+        self._feeder_misses = 0
+        self._aircraft_misses = 0
+        self._stats_misses = 0
+        # Whether the aircraft and the statistics are unavailable right now,
+        # which is what the warning and the all-clear in the log are about.
+        # Not the same as having missed a read: a station that cannot reach
+        # its receiver at start has no last answer to keep, so it is out from
+        # the first miss.
+        self._aircraft_out = False
+        self._stats_out = False
         self._antenna: tuple[float, float] | None = None
         self._receiver_reads_left = RECEIVER_READ_ATTEMPTS
         self.watchlist = watchlist_of(config_entry, reference.models)
+        # The options this coordinator was started with, so that a change to
+        # the watchlist alone can be told apart from one that needs a reload.
+        self.started_with = dict(config_entry.options)
         # When each watched aircraft was last announced, so that one aircraft
         # crossing the sky is one message rather than one every fifteen
         # seconds. The same gap a passage uses, for the same reason.
@@ -843,6 +904,23 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         """
         return "receiver" if self._antenna is not None else "home_location"
 
+    async def async_set_watchlist(self) -> None:
+        """Take over a changed watchlist without reloading the entry.
+
+        A reload forgets everything that is under way: which aircraft were
+        already announced, and which are crossing the sky right now. Every
+        watched aircraft in the air would be announced again, and every one
+        overhead would start a second passage and be counted twice. Editing the
+        list is something done from a dashboard while things are flying, so it
+        is the one option that is taken over in place.
+        """
+        self.watchlist = watchlist_of(self.config_entry, self.reference.models)
+        self.started_with = dict(self.config_entry.options)
+        # The sensor that stands for the list comes and goes with it.
+        async_dispatcher_send(self.hass, watchlist_signal(self.config_entry.entry_id))
+        # Matched against the new list now, rather than on the next poll.
+        await self.async_request_refresh()
+
     async def _async_update_data(self) -> AdsbStationData:
         """Fetch every endpoint; only the primary source is fatal.
 
@@ -863,7 +941,13 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             try:
                 feeder = await self.client.async_get_feeder()
             except AdsbStationError as err:
-                raise UpdateFailed(err) from err
+                self._feeder_misses += 1
+                if self.data is None or self._feeder_misses > MISSED_READS_TOLERATED:
+                    raise UpdateFailed(err) from err
+                _LOGGER.debug("Missed a read of the feeder, keeping the last: %s", err)
+                feeder = self.data.feeder
+            else:
+                self._feeder_misses = 0
 
         aircraft = await self._async_get_aircraft(required=not self.client.has_feeder)
         data = AdsbStationData(
@@ -888,6 +972,9 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         if aircraft is None:
             return None
         previous = self.data.aircraft if self.data is not None else None
+        if aircraft is previous:
+            # A missed read standing in with the last answer, figures and all.
+            return aircraft
         if not sample and previous is not None:
             return replace(
                 aircraft,
@@ -993,6 +1080,17 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         try:
             data = await self.client.async_get_aircraft()
         except AdsbStationError as err:
+            self._aircraft_misses += 1
+            previous = self.data.aircraft if self.data is not None else None
+            if previous is not None and self._aircraft_misses <= MISSED_READS_TOLERATED:
+                # The last answer stands, and is handed back as it was: nothing
+                # in it is new, so nothing is announced or counted again.
+                _LOGGER.debug(
+                    "Missed a read of %s, keeping the last: %s",
+                    self.client.aircraft_url,
+                    err,
+                )
+                return previous
             if required:
                 # Nothing else will be read this poll, stats.json included, and
                 # a decoder that is not there delivers no samples either.
@@ -1001,8 +1099,8 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                 raise UpdateFailed(err) from err
             # The feeder keeps working without the decoder, so degrade instead
             # of taking every entity down. Report the outage only once.
-            if not self._aircraft_failed:
-                self._aircraft_failed = True
+            if not self._aircraft_out:
+                self._aircraft_out = True
                 _LOGGER.warning(
                     "Could not read %s: %s. The aircraft entities become "
                     "unavailable until the receiver answers again",
@@ -1011,14 +1109,16 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                 )
             return None
 
-        if self._aircraft_failed:
-            self._aircraft_failed = False
+        if self._aircraft_out:
+            self._aircraft_out = False
             _LOGGER.info("%s can be read again", self.client.aircraft_url)
+        self._aircraft_misses = 0
 
         await self._async_read_receiver()
         stats = await self._async_add_routes(self._build_aircraft_stats(data))
-        # After the routes, so an automation is told where the aircraft it is
-        # being woken for is going.
+        stats = await self._async_add_photos(stats)
+        # After the routes and photos, so an automation is told where the
+        # aircraft it is being woken for is going, and what it looks like.
         self._track_passages(stats)
         self._announce_watched(stats)
         self._announce_approaching(stats)
@@ -1252,6 +1352,51 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             ),
         )
 
+    async def _async_add_photos(self, stats: AircraftStats) -> AircraftStats:
+        """Look up what the aircraft near you, and the ones you watch, look like.
+
+        The same nearby ones a route is looked up for, and the watched ones
+        wherever they are: an aircraft worth a watchlist line is the one whose
+        photo is worth having when it turns up forty kilometres out.
+
+        Not for an aircraft flying under a PIA address. That address is lent
+        out for privacy and taken back, so its photo would be of whichever
+        airframe last flew under it.
+        """
+        if self.photo_lookup is None:
+            return stats
+
+        wanted = [
+            summary
+            for summary in (
+                *stats.nearby,
+                *(match.summary for match in stats.watched),
+            )
+            if not summary.pia
+        ]
+        if not wanted:
+            return stats
+
+        photos = await self.photo_lookup.async_resolve(
+            summary.hex for summary in wanted
+        )
+        if not photos:
+            return stats
+
+        def with_photo(summary: AircraftSummary) -> AircraftSummary:
+            if summary.pia or (photo := photos.get(summary.hex.lower())) is None:
+                return summary
+            return replace(summary, photo=photo)
+
+        return replace(
+            stats,
+            nearby=tuple(with_photo(summary) for summary in stats.nearby),
+            watched=tuple(
+                replace(match, summary=with_photo(match.summary))
+                for match in stats.watched
+            ),
+        )
+
     async def _async_get_stats(self) -> ReceiverStats | None:
         """Fetch stats.json, tolerating a receiver that is not reachable."""
         if not self.client.stats_url:
@@ -1259,9 +1404,20 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         try:
             data = await self.client.async_get_stats()
         except AdsbStationError as err:
+            # Counted as nothing delivered either way: a receiver gone silent
+            # is measured over minutes, and a missed read is part of that.
             self._check_samples(None)
-            if not self._stats_failed:
-                self._stats_failed = True
+            self._stats_misses += 1
+            previous = self.data.stats if self.data is not None else None
+            if previous is not None and self._stats_misses <= MISSED_READS_TOLERATED:
+                _LOGGER.debug(
+                    "Missed a read of %s, keeping the last: %s",
+                    self.client.stats_url,
+                    err,
+                )
+                return previous
+            if not self._stats_out:
+                self._stats_out = True
                 _LOGGER.warning(
                     "Could not read %s: %s. The reception statistics become "
                     "unavailable until the receiver answers again",
@@ -1270,9 +1426,10 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                 )
             return None
 
-        if self._stats_failed:
-            self._stats_failed = False
+        if self._stats_out:
+            self._stats_out = False
             _LOGGER.info("%s can be read again", self.client.stats_url)
+        self._stats_misses = 0
 
         self._check_samples(data)
         return self._build_receiver_stats(data)

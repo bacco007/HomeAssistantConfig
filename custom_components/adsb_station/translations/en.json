@@ -103,6 +103,7 @@
           "proximity_max_altitude": "Overhead ceiling",
           "map_aircraft": "Aircraft on the map",
           "look_up_routes": "Look up flight routes",
+          "look_up_photos": "Look up aircraft photos",
           "watchlist": "Watchlist"
         },
         "data_description": {
@@ -111,7 +112,8 @@
           "proximity_radius": "How close an aircraft has to be to count as nearby, in kilometres. Ten is roughly what you can see and hear.",
           "proximity_max_altitude": "How high an aircraft may be and still count as nearby, in feet. Leave it empty and the radius alone decides, which is worth knowing about: a radius is a circle on the ground, so without a ceiling an airliner at 36,000 feet is overhead. It applies to what is nearby, what is overhead and what counts as a passage, and to nothing else: the aircraft still counts as received, still sets range records, and an emergency squawk is still reported at any height.",
           "map_aircraft": "Puts every aircraft inside the nearby radius on the map as its own entity, for as long as it is there. Nothing is registered and nothing is kept, so they leave no trace once they have flown on; that also means they cannot be renamed or hidden individually, and they are not listed under this station's device.",
-          "look_up_routes": "No aircraft broadcasts where it is flying from or to, so this is the one figure that has to be asked of a service on the internet. It uses routeset, the same source tar1090 does. Only the aircraft inside the nearby radius are looked up, and answers are kept for the day.",
+          "look_up_routes": "No aircraft broadcasts where it is flying from or to, so this has to be asked of a service on the internet. It uses routeset, the same source tar1090 does. Only the aircraft inside the nearby radius are looked up, and answers are kept for the day.",
+          "look_up_photos": "Adds a photo of each aircraft inside the nearby radius, and of each one on the watchlist, from Planespotters.net. Only the address the aircraft broadcasts is sent, and answers are kept for a day. The photos are lent on condition that the photographer is named beside one and that it links to its page, so they come as attributes for a dashboard card rather than as entity pictures.",
           "watchlist": "Aircraft worth knowing about whenever they turn up, one to a line. There is no radius: this asks whether the aircraft is in the air at all, however far away. A line can be a hex code (484123), a registration or a callsign (PH-BXA, KLM123), an aircraft type (EC35) or a squawk (7700)."
         }
       }
@@ -132,7 +134,13 @@
         "name": "Aircraft uploaded"
       },
       "feed_status": {
-        "name": "Feed status"
+        "name": "Feed status",
+        "state": {
+          "connected": "Connected",
+          "connecting": "Connecting",
+          "reconnecting": "Reconnecting",
+          "disconnected": "Disconnected"
+        }
       },
       "feed_mode": {
         "name": "Feed mode"
@@ -154,6 +162,18 @@
       },
       "aircraft_received": {
         "name": "Aircraft received"
+      },
+      "aircraft_military": {
+        "name": "Military aircraft"
+      },
+      "aircraft_helicopter": {
+        "name": "Helicopters"
+      },
+      "aircraft_airline": {
+        "name": "Airline flights"
+      },
+      "aircraft_other": {
+        "name": "Other aircraft"
       },
       "aircraft_with_position": {
         "name": "Aircraft with position"
@@ -402,6 +422,14 @@
       "reset_range": {
         "name": "Reset range records"
       }
+    },
+    "text": {
+      "watch": {
+        "name": "Watchlist: add"
+      },
+      "unwatch": {
+        "name": "Watchlist: remove"
+      }
     }
   },
   "issues": {
@@ -480,6 +508,34 @@
           "description": "Which station to ask. Only needed when more than one of your entries carries a receiver."
         }
       }
+    },
+    "watch": {
+      "name": "Watch for an aircraft",
+      "description": "Puts one line on the watchlist of a station, as if it were added under Configure. It is watched for from the next poll.",
+      "fields": {
+        "aircraft": {
+          "name": "Aircraft",
+          "description": "A hex code (484123), a registration or callsign (PH-BXA, KLM123), an aircraft type (EC35) or a squawk (7700). A line already on the list is left as it is."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Whose watchlist to change. Only needed when more than one of your entries carries a receiver."
+        }
+      }
+    },
+    "unwatch": {
+      "name": "Stop watching for an aircraft",
+      "description": "Takes one line off the watchlist of a station, however it was written there.",
+      "fields": {
+        "aircraft": {
+          "name": "Aircraft",
+          "description": "The line to take off: PH-BXA takes off PHBXA as well."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Whose watchlist to change. Only needed when more than one of your entries carries a receiver."
+        }
+      }
     }
   },
   "exceptions": {
@@ -497,6 +553,15 @@
     },
     "sentences_not_written": {
       "message": "The sentences could not be written to your configuration directory: {error}"
+    },
+    "no_watchlist_station": {
+      "message": "None of your ADS-B stations reads a receiver, so there is no watchlist to change."
+    },
+    "unreadable_watchlist_line": {
+      "message": "{line} is not a hex code, a registration or callsign, an aircraft type or a squawk."
+    },
+    "not_on_watchlist": {
+      "message": "{line} is not on the watchlist of {station}."
     }
   }
 }

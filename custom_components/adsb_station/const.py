@@ -101,6 +101,24 @@ AIRCRAFT_TYPE_GROUPS: dict[str, tuple[str, ...]] = {
     "mode_s": ("mode_s",),
 }
 
+# What the traffic counters split everything the antenna hears into, in the
+# order an aircraft is tried against them: the first that fits is the one it
+# counts under, so each aircraft is counted once and the four add up to the
+# aircraft received. Military first, because a military helicopter or a
+# transport flying under an airline-style callsign is military before it is
+# anything else.
+TRAFFIC_MILITARY = "military"
+TRAFFIC_HELICOPTER = "helicopter"
+TRAFFIC_AIRLINE = "airline"
+TRAFFIC_OTHER = "other"
+# The emitter category a rotorcraft broadcasts.
+CATEGORY_ROTORCRAFT = "A7"
+
+# How fast an aircraft has to climb or descend, in feet per minute, before the
+# map shows it climbing or descending. Below this it is holding its level and
+# drifting, which is not worth a different marker.
+CLIMB_RATE_SHOWN = 500
+
 # The bits of readsb's dbFlags, which an aircraft database fills in and a
 # decoder without one leaves out altogether. Military is the one that has an
 # entity of its own; the other three say something about the aircraft that
@@ -182,6 +200,16 @@ PASSAGE_GAP = timedelta(minutes=10)
 # for twenty minutes on a quiet night.
 RECEIVER_SILENT_AFTER = timedelta(minutes=3)
 
+# How many reads in a row an endpoint may miss before its entities go
+# unavailable. A Wi-Fi hiccup or a decoder that took a second too long costs one
+# read, and showing that as unavailable for a poll does real harm: a gap in
+# every graph, and an automation waiting for "overhead" to turn on that sees
+# on, unavailable, on and runs a second time. So a missed read keeps the last
+# answer, and only a third one in a row says the endpoint is gone. At the
+# default intervals that is 45 seconds for the aircraft and three minutes for
+# the feeder and the statistics, both well short of a receiver gone silent.
+MISSED_READS_TOLERATED = 2
+
 # A standing list of aircraft worth knowing about, one to a line. Unlike a
 # passage this has no radius: the question is whether the aircraft is up
 # there at all, however far away, so it is matched against everything the
@@ -262,8 +290,8 @@ GROUND_ALTITUDE = "ground"
 # and permanent.
 RECEIVER_READ_ATTEMPTS = 5
 
-# Where a flight came from and where it is going. This is the one thing that
-# cannot come off your own network: no ADS-B message carries a route. An
+# Where a flight came from and where it is going. This cannot come off your
+# own network: no ADS-B message carries a route. An
 # aircraft broadcasts its callsign and nothing more, so the only way to know
 # is to ask someone who keeps a database of flight numbers. That is a request
 # leaving your network, which is why it is off unless you ask for it.
@@ -288,6 +316,23 @@ ROUTE_CACHE_MAX_ENTRIES = 512
 # A ceiling on what one poll may ask, so a wide radius over a busy airport
 # cannot turn into a burst of requests at somebody else's expense.
 ROUTE_MAX_LOOKUPS_PER_POLL = 25
+
+# What an aircraft looks like, which is not broadcast either. The other thing
+# that leaves your network, and off for the same reason.
+CONF_LOOK_UP_PHOTOS = "look_up_photos"
+DEFAULT_LOOK_UP_PHOTOS = False
+
+PHOTO_URL = "https://api.planespotters.net/pub/photos/hex/{hex}"
+# Planespotters refuses a request that does not say who is asking and how to
+# reach them.
+PHOTO_USER_AGENT = "ADS-B-Station (+https://github.com/mirkin-pixel/ha-adsb-station)"
+# An airframe keeps its photo far longer than a day, but a day is as long as
+# the terms let an answer be kept. A miss is kept as long, because a new photo
+# of an aircraft that had none is rare.
+PHOTO_CACHE_TTL = timedelta(hours=24)
+PHOTO_CACHE_MAX_ENTRIES = 512
+# One request per aircraft, so fewer per poll than routes, which come in one.
+PHOTO_MAX_LOOKUPS_PER_POLL = 3
 
 # Where aircraft.json lives on the common receiver images, in the order we
 # prefer them. fr24feed ships its own dump1090 on port 8080 under /dump1090;

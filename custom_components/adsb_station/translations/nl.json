@@ -103,6 +103,7 @@
           "proximity_max_altitude": "Hoogtegrens overhead",
           "map_aircraft": "Vliegtuigen op de kaart",
           "look_up_routes": "Vluchtroutes opzoeken",
+          "look_up_photos": "Foto's van vliegtuigen opzoeken",
           "watchlist": "Watchlist"
         },
         "data_description": {
@@ -111,7 +112,8 @@
           "proximity_radius": "Hoe dichtbij een vliegtuig moet zijn om als dichtbij te tellen, in kilometers. Tien is ongeveer wat je kunt zien en horen.",
           "proximity_max_altitude": "Hoe hoog een toestel mag zitten en toch als dichtbij telt, in voet. Laat je hem leeg, dan bepaalt de straal het in zijn eentje, en dat is het weten waard: een straal is een cirkel op de grond, dus zonder grens hangt een lijnvliegtuig op 36.000 voet boven je. Hij geldt voor wat dichtbij is, wat overhead is en wat als passage telt, en verder nergens voor: het toestel telt nog steeds als ontvangen, zet nog steeds bereikrecords, en een noodsquawk wordt op elke hoogte gemeld.",
           "map_aircraft": "Zet elk toestel binnen de nabijheidsradius als eigen entiteit op de kaart, zolang het er is. Er wordt niets geregistreerd en niets bewaard, dus ze laten geen spoor achter als ze zijn doorgevlogen; daardoor kun je ze ook niet los hernoemen of verbergen, en staan ze niet onder het apparaat van dit station.",
-          "look_up_routes": "Geen enkel vliegtuig zendt uit waar het vandaan komt of heen gaat, dus dit is het enige gegeven dat aan een dienst op internet gevraagd moet worden. Het gebruikt routeset, dezelfde bron als tar1090. Alleen de vliegtuigen binnen de straal 'dichtbij' worden opgezocht, en antwoorden worden een dag bewaard.",
+          "look_up_routes": "Geen enkel vliegtuig zendt uit waar het vandaan komt of heen gaat, dus dit moet aan een dienst op internet gevraagd worden. Het gebruikt routeset, dezelfde bron als tar1090. Alleen de vliegtuigen binnen de straal 'dichtbij' worden opgezocht, en antwoorden worden een dag bewaard.",
+          "look_up_photos": "Voegt een foto toe van elk vliegtuig binnen de straal 'dichtbij', en van elk vliegtuig op de watchlist, van Planespotters.net. Alleen het adres dat het vliegtuig uitzendt wordt verstuurd, en antwoorden worden een dag bewaard. De foto's worden uitgeleend op voorwaarde dat de fotograaf erbij genoemd wordt en dat de foto naar zijn pagina linkt, dus ze komen als attributen voor een dashboardkaart en niet als entiteitsafbeelding.",
           "watchlist": "Toestellen die je wilt weten zodra ze opduiken, één per regel. Er is geen straal: de vraag is of het toestel überhaupt in de lucht is, hoe ver weg ook. Een regel kan een hexcode zijn (484123), een registratie of callsign (PH-BXA, KLM123), een vliegtuigtype (EC35) of een squawk (7700)."
         }
       }
@@ -132,7 +134,13 @@
         "name": "Vliegtuigen doorgestuurd"
       },
       "feed_status": {
-        "name": "Feedstatus"
+        "name": "Feedstatus",
+        "state": {
+          "connected": "Verbonden",
+          "connecting": "Verbinden",
+          "reconnecting": "Opnieuw verbinden",
+          "disconnected": "Verbroken"
+        }
       },
       "feed_mode": {
         "name": "Feedmodus"
@@ -154,6 +162,18 @@
       },
       "aircraft_received": {
         "name": "Vliegtuigen ontvangen"
+      },
+      "aircraft_military": {
+        "name": "Militaire toestellen"
+      },
+      "aircraft_helicopter": {
+        "name": "Helikopters"
+      },
+      "aircraft_airline": {
+        "name": "Lijnvluchten"
+      },
+      "aircraft_other": {
+        "name": "Overige toestellen"
       },
       "aircraft_with_position": {
         "name": "Vliegtuigen met positie"
@@ -402,6 +422,14 @@
       "reset_range": {
         "name": "Bereikrecords wissen"
       }
+    },
+    "text": {
+      "watch": {
+        "name": "Watchlist: toevoegen"
+      },
+      "unwatch": {
+        "name": "Watchlist: verwijderen"
+      }
     }
   },
   "issues": {
@@ -480,6 +508,34 @@
           "description": "Welk station je vraagt. Alleen nodig als meer dan één van je entries een ontvanger draagt."
         }
       }
+    },
+    "watch": {
+      "name": "Uitkijken naar een vliegtuig",
+      "description": "Zet één regel op de watchlist van een station, alsof hij onder Configureren is toegevoegd. Er wordt vanaf de volgende poll naar uitgekeken.",
+      "fields": {
+        "aircraft": {
+          "name": "Vliegtuig",
+          "description": "Een hexcode (484123), een registratie of callsign (PH-BXA, KLM123), een vliegtuigtype (EC35) of een squawk (7700). Een regel die er al op staat blijft zoals hij is."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Wiens watchlist je wijzigt. Alleen nodig als meer dan één van je entries een ontvanger heeft."
+        }
+      }
+    },
+    "unwatch": {
+      "name": "Niet meer uitkijken naar een vliegtuig",
+      "description": "Haalt één regel van de watchlist van een station, hoe hij er ook geschreven staat.",
+      "fields": {
+        "aircraft": {
+          "name": "Vliegtuig",
+          "description": "De regel die eraf moet: PH-BXA haalt ook PHBXA eraf."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Wiens watchlist je wijzigt. Alleen nodig als meer dan één van je entries een ontvanger heeft."
+        }
+      }
     }
   },
   "exceptions": {
@@ -497,6 +553,15 @@
     },
     "sentences_not_written": {
       "message": "De zinnen konden niet naar je configuratiemap geschreven worden: {error}"
+    },
+    "no_watchlist_station": {
+      "message": "Geen van je ADS-B-stations leest een ontvanger uit, dus er is geen watchlist om te wijzigen."
+    },
+    "unreadable_watchlist_line": {
+      "message": "{line} is geen hexcode, registratie of callsign, vliegtuigtype of squawk."
+    },
+    "not_on_watchlist": {
+      "message": "{line} staat niet op de watchlist van {station}."
     }
   }
 }

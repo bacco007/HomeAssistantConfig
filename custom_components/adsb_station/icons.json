@@ -34,6 +34,18 @@
       "aircraft_received": {
         "default": "mdi:airplane-search"
       },
+      "aircraft_military": {
+        "default": "mdi:shield-airplane"
+      },
+      "aircraft_helicopter": {
+        "default": "mdi:helicopter"
+      },
+      "aircraft_airline": {
+        "default": "mdi:airport"
+      },
+      "aircraft_other": {
+        "default": "mdi:airplane"
+      },
       "aircraft_with_position": {
         "default": "mdi:map-marker-radius"
       },
@@ -212,6 +224,22 @@
       "reset_range": {
         "default": "mdi:backup-restore"
       }
+    },
+    "text": {
+      "watch": {
+        "default": "mdi:eye-plus"
+      },
+      "unwatch": {
+        "default": "mdi:eye-minus"
+      }
+    }
+  },
+  "services": {
+    "watch": {
+      "service": "mdi:eye-plus"
+    },
+    "unwatch": {
+      "service": "mdi:eye-minus"
     }
   }
 }
