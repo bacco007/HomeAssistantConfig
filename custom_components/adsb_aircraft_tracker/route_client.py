@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -15,9 +16,32 @@ from .geo import angle_between, distance_and_bearing
 
 _LOGGER = logging.getLogger(__name__)
 
-ROUTE_API_URL = "https://adsb.im/api/0/routeset"
+# Plain http on purpose: adsb.im asks for it (TLS setup is most of the
+# per-request cost on their side) and nothing in these requests is secret.
+ROUTE_API_URL = "http://adsb.im/api/0/routeset"
 ROUTE_CACHE_TTL = timedelta(hours=4)
 ROUTE_API_TIMEOUT = 5
+# adsb.im rejects Home Assistant's default User-Agent ("HomeAssistant/…",
+# 403 since 2026-10) and asks for a unique agent with a contact, batched
+# requests over http, and polite retry behaviour (hook-365/adsb-aircraft-tracker#7).
+# Identify ourselves on every call.
+# "<name>/<version> (+<repo>; <operator contact>)". The contact is the
+# operator's (options → "Route lookup contact"), never a hardcoded address:
+# every install must identify as its own operator.
+ROUTE_API_REPO = "https://github.com/hook-365/adsb-aircraft-tracker"
+
+
+def build_user_agent(version: str, contact: str = "") -> str:
+    """Return the User-Agent for adsb.im route lookups."""
+    contact = re.sub(r"[\r\n;()\"\\]", "", contact or "").strip()
+    if contact:
+        return f"adsb-aircraft-tracker/{version} (+{ROUTE_API_REPO}; {contact})"
+    return f"adsb-aircraft-tracker/{version} (+{ROUTE_API_REPO})"
+
+
+# After a refusal (403/429) or upstream error (5xx), stop asking for a while
+# instead of retrying on every poll.
+ROUTE_API_BACKOFF = timedelta(minutes=10)
 # Callsigns per routeset request when looking up routes in bulk
 ROUTE_BATCH_SIZE = 100
 
@@ -76,10 +100,21 @@ class RouteInfo:
 class RouteClient:
     """Async client for fetching flight route data with TTL cache."""
 
-    def __init__(self, hass: HomeAssistant) -> None:
-        """Initialize route client."""
+    def __init__(self, hass: HomeAssistant, version: str = "0", contact: str = "") -> None:
+        """Initialize route client. `version` and `contact` go into the User-Agent."""
         self._hass = hass
         self._cache: dict[str, tuple[RouteInfo, datetime]] = {}
+        self._blocked_until: datetime | None = None
+        self._user_agent = build_user_agent(version, contact)
+
+    @property
+    def user_agent(self) -> str:
+        """The User-Agent sent to adsb.im (for diagnostics/logging)."""
+        return self._user_agent
+
+    def is_backing_off(self) -> bool:
+        """True while a recent refusal/error has paused route lookups."""
+        return self._blocked_until is not None and dt_util.utcnow() < self._blocked_until
 
     def get_cached_route(self, callsign: str | None) -> RouteInfo | None:
         """Return an unexpired cached route without fetching, else None."""
@@ -162,20 +197,34 @@ class RouteClient:
 
     async def _async_post(self, payload: dict[str, Any], what: str) -> Any:
         """POST to the routeset API; return parsed JSON, or None on failure."""
+        if self.is_backing_off():
+            return None
         try:
             session = async_get_clientsession(self._hass)
             async with asyncio.timeout(ROUTE_API_TIMEOUT):
                 async with session.post(
                     ROUTE_API_URL,
                     json=payload,
-                    headers={"Accept": "application/json"},
+                    headers={
+                        "Accept": "application/json",
+                        "User-Agent": self._user_agent,
+                    },
                 ) as response:
-                    if response.status != 200:
+                    if response.status == 200:
+                        self._blocked_until = None
+                        return await response.json()
+                    if response.status in (403, 429) or response.status >= 500:
+                        self._blocked_until = dt_util.utcnow() + ROUTE_API_BACKOFF
+                        _LOGGER.warning(
+                            "Route API (adsb.im) returned HTTP %d for %s; "
+                            "pausing route lookups for %s",
+                            response.status, what, ROUTE_API_BACKOFF,
+                        )
+                    else:
                         _LOGGER.debug(
                             "Route API returned HTTP %d for %s", response.status, what
                         )
-                        return None
-                    return await response.json()
+                    return None
         except asyncio.TimeoutError:
             _LOGGER.debug("Route API timeout for %s", what)
         except Exception as err:

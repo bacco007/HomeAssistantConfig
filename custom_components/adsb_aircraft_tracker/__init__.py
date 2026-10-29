@@ -18,15 +18,17 @@ from .const import (
     DOMAIN,
     CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
+    CONF_ROUTE_API_CONTACT,
     INTEGRATION_VERSION,
     MILITARY_DB_REFRESH_INTERVAL,
 )
 from .coordinator import ADSBDataUpdateCoordinator
 from .notify import ADSBNotificationManager
 from .database_updater import async_setup_database_services
+
 from .route_client import RouteClient
 from .state_client import StateClient
-from .intent import async_setup_intents
+from .intent import async_remove_intents, async_setup_intents
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,7 +78,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     
     # Create notification manager and route client
     notification_manager = ADSBNotificationManager(hass, coordinator, entry)
-    route_client = RouteClient(hass)
+    route_client = RouteClient(
+        hass,
+        version=INTEGRATION_VERSION,
+        contact=entry.options.get(CONF_ROUTE_API_CONTACT, ""),
+    )
+    _LOGGER.debug("Route lookups identify as %r", route_client.user_agent)
     coordinator.route_client = route_client
     state_client = StateClient(hass)
 
@@ -384,5 +391,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         hass.data[DOMAIN].pop(entry.entry_id)
+        # Intents are shared by every entry; drop them with the last one so a
+        # later setup registers cleanly instead of "overwriting" (#6)
+        if not hass.data[DOMAIN]:
+            await async_remove_intents(hass)
 
     return unload_ok
