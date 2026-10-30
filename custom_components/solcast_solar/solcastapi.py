@@ -822,6 +822,7 @@ class SolcastApi:  # pylint: disable=too-many-public-methods
         commencing: date = dt_util.now(self.tz).date() - timedelta(days=self.advanced_options[ADVANCED_HISTORY_MAX_DAYS])
         commencing_undampened: date = dt_util.now(self.tz).date() - timedelta(days=14)
         last_day: date = dt_util.now(self.tz).date() + timedelta(days=self.advanced_options[ADVANCED_FORECAST_FUTURE_DAYS])
+        day_start: dt = self.dt_helper.day_start_utc()
         logged_hard_limit: list[str] = []
 
         forecasts: dict[dt, dict[str, dt | float]] = {}
@@ -905,7 +906,7 @@ class SolcastApi:  # pylint: disable=too-many-public-methods
                                         forecasts[period_start] = {
                                             PERIOD_START: period_start,
                                         } | {est: site_forecasts[period_start][est] for est in (ESTIMATE, ESTIMATE10, ESTIMATE90)}
-                                        if dampened and self.options.auto_dampen and period_start >= self.dt_helper.day_start_utc():
+                                        if dampened and self.options.auto_dampen and period_start >= day_start:
                                             forecasts[period_start][DAMPENING_FACTOR] = round(self.dampening.auto_factors[period_start], 4)
 
                             # Prevent blocking
@@ -974,17 +975,11 @@ class SolcastApi:  # pylint: disable=too-many-public-methods
             end_utc = self.dt_helper.day_start_utc(future=future_day + 1)
             start_index, end_index = self.query.get_list_slice(self.data_forecasts, start_utc, end_utc)
 
-            expected_intervals = 48
-            _is_dst: bool | None = (
-                self.dt_helper.is_interval_dst(self.data_forecasts[start_index]) if start_index < len(self.data_forecasts) else None
-            )
-            for interval in range(start_index, min(len(self.data_forecasts), start_index + 8)):
-                is_daylight = self.dt_helper.is_interval_dst(self.data_forecasts[interval])
-                if is_daylight != _is_dst:
-                    time_transitioning = True
-                    transition_from_dst = _is_dst
-                    expected_intervals = 50 if _is_dst else 46
-                    break
+            # From the real length of the local day, so a DST flag change without a clock change keeps 48.
+            expected_intervals = (end_utc - start_utc) // timedelta(minutes=30)
+            if expected_intervals != 48:
+                time_transitioning = True
+                transition_from_dst = expected_intervals > 48
             intervals = end_index - start_index
             forecasts_date = dt_util.now(self.tz).date() + timedelta(days=future_day)
 
