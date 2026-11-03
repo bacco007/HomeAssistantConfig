@@ -18,8 +18,8 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
-    StateType,
 )
+from homeassistant.helpers.typing import StateType
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, UnitOfDataRate, UnitOfFrequency
 from homeassistant.core import HomeAssistant
