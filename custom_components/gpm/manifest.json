@@ -17,7 +17,7 @@
   ],
   "quality_scale": "bronze",
   "requirements": [
-    "GitPython~=3.1.43"
+    "GitPython~=3.2.1"
   ],
-  "version": "2.0.3"
+  "version": "2.0.4"
 }
