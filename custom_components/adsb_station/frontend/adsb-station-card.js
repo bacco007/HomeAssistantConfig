@@ -1,19 +1,9 @@
 /*
- * ADS-B Station card.
+ * ADS-B Station card, served by the integration on every dashboard.
  *
- * Served by the integration itself and loaded on every dashboard, so there is
- * nothing to download or add as a resource. It finds the station's entities by
- * what they are rather than by their IDs, which are in whatever language Home
- * Assistant was set to when they were made: every entity of this integration
- * carries a fixed translation key, and hass.entities says which is which.
- *
- * The sky on top is not an entity. The integration sends every aircraft with a
- * position over a websocket subscription while the card is open, and the card
- * remembers where each one has been for the trail behind it. Nothing of either
- * is recorded.
- *
- * Plain JavaScript on purpose. There is no build step, so what is in the
- * repository is exactly what runs, and it ships in the integration's zip.
+ * Entities are found by translation key, not by their language-dependent IDs.
+ * The sky comes over a websocket subscription while the card is open. Plain
+ * JavaScript with no build step, so the repository is exactly what runs.
  */
 
 const DOMAIN = "adsb_station";
@@ -53,6 +43,7 @@ const STRINGS = {
     scale_coverage: "Automatic, to fit the range records",
     scale_fixed: "Fixed",
     map_range: "Fixed range in km",
+    route_pending: "Looking up the route…",
   },
   nl: {
     name: "ADS-B Station",
@@ -84,6 +75,7 @@ const STRINGS = {
     scale_coverage: "Automatisch, passend bij de bereikrecords",
     scale_fixed: "Vast",
     map_range: "Vast bereik in km",
+    route_pending: "Route opzoeken…",
   },
 };
 
@@ -93,10 +85,10 @@ const CLIMB_RATE_SHOWN = 500;
 const DEFAULT_MAX_NEARBY = 5;
 const MAP_STYLES = ["radar", "map", "none"];
 
-// How long a trail is, and how long an aircraft that stopped being sent is
-// remembered before its trail goes as well.
+// A trail goes with its aircraft at once, or it would end in nothing.
 const TRAIL_SECONDS = 300;
-const FORGET_SECONDS = 60;
+// After "no route", a later tap asks again; the integration caches the miss.
+const ROUTE_RETRY_SECONDS = 60;
 // The radar's outer ring snaps to one of these, in kilometres, unless it is
 // fixed: to the aircraft in the sky now, or to the range records as well.
 const RANGE_STEPS = [5, 10, 25, 50, 100, 150, 200, 300, 400, 500];
@@ -107,10 +99,7 @@ const DEFAULT_FIXED_RANGE = 100;
 const SECTORS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
 const KILOMETRES = { km: 1, m: 0.001, mi: 1.609344, ft: 0.0003048, nmi: 1.852 };
 
-// From the ground up: warm and low, cool and high, so a glance tells an
-// approach from an overflight. Hue by altitude in feet, in between linear,
-// in steps that follow the phases of a flight: the circuit, the approach,
-// the climb, and cruise.
+// Warm and low to cool and high, in steps that follow the phases of a flight.
 const ALTITUDE_TOP = 45000;
 const ALTITUDE_HUES = [
   [0, 8],
@@ -124,9 +113,7 @@ const ALTITUDE_HUES = [
 ];
 const GROUND_COLOR = "#8c8c8c";
 
-// Drawn pointing north in a box of 24 around the origin, and turned to the
-// track. Three outlines are enough to tell the sky apart: an airliner, a light
-// aircraft with straight wings, and a helicopter with its rotor.
+// Pointing north in a 24 box around the origin, turned to the track.
 const SHAPES = {
   jet:
     "M0,-11 L1.5,-8 L1.5,-3 L10,2 L10,4 L1.5,1.5 L1,7 L4,9.5 L4,11 L0,10 " +
@@ -146,9 +133,7 @@ function strings(hass) {
 }
 
 function el(tag, attributes, ...children) {
-  // Everything that reaches the page goes through textContent or a property,
-  // never through innerHTML: the attributes come from aircraft and from other
-  // people's servers, and none of it is markup.
+  // Never innerHTML: the text comes from aircraft and other servers.
   const node = document.createElement(tag);
   return fill(node, attributes, children);
 }
@@ -228,9 +213,7 @@ function shapeOf(aircraft) {
   return { path: SHAPES.jet, scale: 1 };
 }
 
-// Only an https address is put on the page as a link or an image. Everything
-// the photo lookup hands over is, and anything else is left out rather than
-// followed.
+// Only https addresses become links or images.
 function safeUrl(value) {
   return typeof value === "string" && value.startsWith("https://") ? value : null;
 }
@@ -241,18 +224,13 @@ function numeric(state) {
   return Number.isFinite(value) ? value : null;
 }
 
-// The map under the sky, in the projection web map tiles are drawn in. The
-// zoom is whatever puts the radar's range at its reach, between whole zoom
-// levels too: the tiles of the level below are drawn larger to make up the
-// difference.
+// Web Mercator, at a fractional zoom: tiles of the level below are scaled up.
 const TILE_SIZE = 256;
 const EQUATOR_METRES_PER_PIXEL = 156543.03392;
 // OpenStreetMap's raster tiles stop here.
 const MAX_TILE_ZOOM = 19;
-// Home Assistant serves OpenStreetMap's tiles itself since 2026.9, behind a
-// token that its frontend asks for over the websocket and that is good for
-// half an hour. Before that there is no proxy, and the tiles come from
-// OpenStreetMap directly, as Home Assistant's own demo has them.
+// Through Home Assistant's tile proxy since 2026.9, with a token valid half an
+// hour; before that, straight from OpenStreetMap.
 const PROXY_TILES = (z, x, y, token) => `/api/map_tiles/raster/${z}/${x}/${y}.png?token=${encodeURIComponent(token)}`;
 const UPSTREAM_TILES = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 const TOKEN_REFRESH = 20 * 60 * 1000;
@@ -262,15 +240,12 @@ function mercatorView(origin, range, reach, centre, size) {
   const shrink = Math.cos((latitude * Math.PI) / 180);
   const zoom = Math.min(
     MAX_TILE_ZOOM,
-    Math.max(1, Math.log2((EQUATOR_METRES_PER_PIXEL * shrink * reach) / (range * 1000)))
+    Math.max(1, Math.log2((EQUATOR_METRES_PER_PIXEL * shrink * reach) / (range * 1000))),
   );
   const world = TILE_SIZE * 2 ** zoom;
   const toWorld = (lat, lon) => {
     const phi = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
-    return [
-      ((lon + 180) / 360) * world,
-      ((1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2) * world,
-    ];
+    return [((lon + 180) / 360) * world, ((1 - Math.log(Math.tan(phi) + 1 / Math.cos(phi)) / Math.PI) / 2) * world];
   };
   const [cx, cy] = toWorld(latitude, longitude);
   const project = (lat, lon) => {
@@ -322,7 +297,10 @@ class AdsbStationCard extends HTMLElement {
           selector: {
             select: {
               mode: "dropdown",
-              options: MAP_STYLES.map((value) => ({ value, label: text[`map_${value === "map" ? "streets" : value}`] })),
+              options: MAP_STYLES.map((value) => ({
+                value,
+                label: text[`map_${value === "map" ? "streets" : value}`],
+              })),
             },
           },
         },
@@ -355,13 +333,11 @@ class AdsbStationCard extends HTMLElement {
 
   constructor() {
     super();
-    // hex → the points it was seen at, oldest first, and when it was last sent.
+    // hex → the points it was seen at, oldest first.
     this._trails = new Map();
-    this._lastSent = new Map();
     this._sky = null;
     this._selected = null;
-    // hex → the route asked for when it was tapped: its points, or null when
-    // there is none, or pending while the answer is on its way.
+    // hex → "pending", or { points, at } with points null when there were none.
     this._routes = new Map();
   }
 
@@ -408,22 +384,19 @@ class AdsbStationCard extends HTMLElement {
 
   // Every entity of this integration, by its translation key, on one device.
   _find() {
-    const entities = Object.values(this._hass.entities || {}).filter(
-      (entry) => entry.platform === DOMAIN
-    );
+    const entities = Object.values(this._hass.entities || {}).filter((entry) => entry.platform === DOMAIN);
     const overhead = entities.filter(
       (entry) =>
         entry.translation_key === "overhead_flight" &&
-        (!this._config.device_id || entry.device_id === this._config.device_id)
+        (!this._config.device_id || entry.device_id === this._config.device_id),
     );
     if (!overhead.length) return null;
     const device = overhead[0].device_id;
-    const on = (key) =>
-      entities.find((entry) => entry.device_id === device && entry.translation_key === key);
+    const on = (key) => entities.find((entry) => entry.device_id === device && entry.translation_key === key);
     // A station commonly feeds several networks, each its own device, and the
     // feed status of every one of them belongs in the status line.
     const feeds = entities.filter(
-      (entry) => entry.translation_key === "feed" || entry.translation_key === "piaware_feed"
+      (entry) => entry.translation_key === "feed" || entry.translation_key === "piaware_feed",
     );
     return {
       device,
@@ -507,7 +480,7 @@ class AdsbStationCard extends HTMLElement {
           detail: { entityId: entry.entity_id },
           bubbles: true,
           composed: true,
-        })
+        }),
       );
     };
   }
@@ -522,16 +495,13 @@ class AdsbStationCard extends HTMLElement {
 
   _follow(found) {
     const wanted =
-      found && this._config.map !== "none" && this.isConnected && this._hass.connection
-        ? found.device
-        : null;
+      found && this._config.map !== "none" && this.isConnected && this._hass.connection ? found.device : null;
     if (wanted === this._following) return;
     this._unsubscribe();
     if (!wanted) return;
     this._following = wanted;
     this._sky = null;
     this._trails.clear();
-    this._lastSent.clear();
     const subscription = this._hass.connection.subscribeMessage((sky) => this._receive(sky), {
       type: SUBSCRIBE,
       device_id: wanted,
@@ -554,20 +524,20 @@ class AdsbStationCard extends HTMLElement {
   _receive(sky) {
     this._sky = sky;
     const now = Date.now() / 1000;
+    const here = new Set((sky.aircraft || []).map((plane) => plane.hex));
     // The first sky brings where every aircraft has been lately, kept by the
     // integration, so a card that just opened does not start from nothing.
     if (sky.trails) {
       this._trails.clear();
       for (const [hex, points] of Object.entries(sky.trails)) {
+        if (!here.has(hex)) continue;
         this._trails.set(
           hex,
-          points.map(([lat, lon, altitude, t]) => ({ lat, lon, color: altitudeColor(altitude, altitude === null), t }))
+          points.map(([lat, lon, altitude, t]) => ({ lat, lon, color: altitudeColor(altitude, altitude === null), t })),
         );
-        this._lastSent.set(hex, now);
       }
     }
     for (const plane of sky.aircraft || []) {
-      this._lastSent.set(plane.hex, now);
       const trail = this._trails.get(plane.hex) || [];
       const last = trail[trail.length - 1];
       if (!last || last.lat !== plane.latitude || last.lon !== plane.longitude) {
@@ -581,11 +551,8 @@ class AdsbStationCard extends HTMLElement {
       while (trail.length && trail[0].t < now - TRAIL_SECONDS) trail.shift();
       this._trails.set(plane.hex, trail);
     }
-    for (const [hex, seen] of this._lastSent) {
-      if (seen < now - FORGET_SECONDS) {
-        this._lastSent.delete(hex);
-        this._trails.delete(hex);
-      }
+    for (const hex of [...this._trails.keys()]) {
+      if (!here.has(hex)) this._trails.delete(hex);
     }
     if (this._skyBox && !this._skyBox.hidden) this._drawSky();
   }
@@ -601,7 +568,7 @@ class AdsbStationCard extends HTMLElement {
         streets ? this._attribution() : null,
         this._legend(text),
         this._picked(text),
-      ].filter(Boolean)
+      ].filter(Boolean),
     );
   }
 
@@ -615,12 +582,13 @@ class AdsbStationCard extends HTMLElement {
 
   _scale(sky) {
     const mode = this._scaleMode();
-    if (mode === "fixed") return Number(this._config.map_range) > 0 ? Number(this._config.map_range) : DEFAULT_FIXED_RANGE;
+    if (mode === "fixed")
+      return Number(this._config.map_range) > 0 ? Number(this._config.map_range) : DEFAULT_FIXED_RANGE;
     const furthest = Math.max(
       sky ? sky.radius || 0 : 0,
       ...((sky && sky.aircraft) || []).map((plane) => plane.distance || 0),
       // The records as well, so the whole shape of the coverage fits.
-      ...(mode === "coverage" ? this._coverage() || [] : [])
+      ...(mode === "coverage" ? this._coverage() || [] : []),
     );
     // Held until the sky clearly fits a smaller ring, so one aircraft at the
     // edge coming and going does not make the whole radar breathe.
@@ -629,11 +597,7 @@ class AdsbStationCard extends HTMLElement {
     return this._range;
   }
 
-  // The same drawing either way: on the radar's own scope, or with map
-  // tiles under it. Home Assistant's map element can only draw entities and
-  // dotted lines, so the outlines, the labels and the coverage would all be
-  // lost on it; here the tiles are just the background of what is drawn
-  // anyway, and everything sits exactly where it belongs on them.
+  // One drawing for both: on the radar's scope, or on map tiles.
   _radar(text, streets) {
     const sky = this._sky;
     const size = 400;
@@ -642,9 +606,7 @@ class AdsbStationCard extends HTMLElement {
     const range = this._scale(sky);
     const origin = sky ? [sky.latitude, sky.longitude] : null;
 
-    // Kilometres to pixels, and a position to a point in the drawing. On the
-    // radar a plain flat projection around the station; on the map the one
-    // the tiles are drawn in, so the two line up.
+    // Flat around the station on the radar; the tiles' projection on the map.
     let perKm = reach / range;
     let project = (lat, lon) => {
       const east = (lon - origin[1]) * 111.32 * Math.cos((origin[0] * Math.PI) / 180);
@@ -679,14 +641,20 @@ class AdsbStationCard extends HTMLElement {
       scope.append(svg("circle", { class: "scope", cx: centre, cy: centre, r: reach }));
     }
     scope.append(
-      svg("g", { "clip-path": "url(#scope)" },
+      svg(
+        "g",
+        { "clip-path": "url(#scope)" },
         svg("circle", { class: "ring", cx: centre, cy: centre, r: (range / 2) * perKm }),
         svg("circle", { class: "ring", cx: centre, cy: centre, r: range * perKm }),
         streets ? null : svg("line", { class: "ring", x1: centre - reach, y1: centre, x2: centre + reach, y2: centre }),
-        streets ? null : svg("line", { class: "ring", x1: centre, y1: centre - reach, x2: centre, y2: centre + reach })
+        streets ? null : svg("line", { class: "ring", x1: centre, y1: centre - reach, x2: centre, y2: centre + reach }),
       ),
-      svg("text", { class: "distance", x: centre + 4, y: centre - (range / 2) * perKm - 4 }, `${this._number(range / 2, 1)} km`),
-      svg("text", { class: "distance", x: centre + 4, y: centre - range * perKm + 14 }, `${this._number(range, 1)} km`)
+      svg(
+        "text",
+        { class: "distance", x: centre + 4, y: centre - (range / 2) * perKm - 4 },
+        `${this._number(range / 2, 1)} km`,
+      ),
+      svg("text", { class: "distance", x: centre + 4, y: centre - range * perKm + 14 }, `${this._number(range, 1)} km`),
     );
     const coverage = this._coverage();
     if (coverage) {
@@ -706,7 +674,7 @@ class AdsbStationCard extends HTMLElement {
         svg("text", { class: "compass", x: centre, y: centre - reach - 4 }, north),
         svg("text", { class: "compass", x: centre + reach + 9, y: centre + 4 }, east),
         svg("text", { class: "compass", x: centre, y: centre + reach + 13 }, south),
-        svg("text", { class: "compass", x: centre - reach - 9, y: centre + 4 }, west)
+        svg("text", { class: "compass", x: centre - reach - 9, y: centre + 4 }, west),
       );
     }
 
@@ -731,7 +699,11 @@ class AdsbStationCard extends HTMLElement {
       const here = [chosen.latitude, chosen.longitude];
       const line = (from, to) =>
         greatCircle(from, to)
-          .map(([lat, lon]) => project(lat, lon).map((value) => value.toFixed(1)).join(","))
+          .map(([lat, lon]) =>
+            project(lat, lon)
+              .map((value) => value.toFixed(1))
+              .join(","),
+          )
           .join(" ");
       const ends = [route.origin, route.destination];
       scope.append(
@@ -739,17 +711,20 @@ class AdsbStationCard extends HTMLElement {
           "g",
           { class: "route", "clip-path": "url(#scope)" },
           svg("polyline", { class: "flown", points: line([route.origin.latitude, route.origin.longitude], here) }),
-          svg("polyline", { class: "ahead", points: line(here, [route.destination.latitude, route.destination.longitude]) }),
+          svg("polyline", {
+            class: "ahead",
+            points: line(here, [route.destination.latitude, route.destination.longitude]),
+          }),
           ends.map((airport) => {
             const [x, y] = project(airport.latitude, airport.longitude);
             return svg(
               "g",
               { class: "airport", transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` },
               svg("circle", { r: 4 }),
-              svg("text", { x: 7, y: 4 }, airport.code || "")
+              svg("text", { x: 7, y: 4 }, airport.code || ""),
             );
-          })
-        )
+          }),
+        ),
       );
     }
 
@@ -757,18 +732,18 @@ class AdsbStationCard extends HTMLElement {
       .map((plane) => ({ plane, at: project(plane.latitude, plane.longitude) }))
       .filter(({ at }) => inView(at));
 
-    // Around the station the aircraft crowd together, and callsigns written
-    // over each other read as none at all. The picked one is labelled first,
-    // then the nearest; a label that would cover one already placed is left
-    // off, and that aircraft can still be tapped for it.
+    // Picked first, then nearest; a label that would overlap one is left off.
     const labelled = new Set();
     const placed = [];
     const ranked = [...planes].sort(
       (a, b) =>
         (b.plane.hex === this._selected) - (a.plane.hex === this._selected) ||
-        (a.plane.distance || 0) - (b.plane.distance || 0)
+        (a.plane.distance || 0) - (b.plane.distance || 0),
     );
-    for (const { plane, at: [x, y] } of ranked) {
+    for (const {
+      plane,
+      at: [x, y],
+    } of ranked) {
       const box = [x + 11, y - 18, x + 13 + 6.4 * String(plane.flight || plane.hex).length, y - 5];
       const covers = (other) => box[0] < other[2] && other[0] < box[2] && box[1] < other[3] && other[1] < box[3];
       if (placed.some(covers)) continue;
@@ -778,7 +753,10 @@ class AdsbStationCard extends HTMLElement {
 
     // The highest drawn last, so the one overhead at cruising height is not
     // hidden under a trail far below it.
-    for (const { plane, at: [x, y] } of [...planes].sort((a, b) => (a.plane.altitude || 0) - (b.plane.altitude || 0))) {
+    for (const {
+      plane,
+      at: [x, y],
+    } of [...planes].sort((a, b) => (a.plane.altitude || 0) - (b.plane.altitude || 0))) {
       const { path, scale } = shapeOf(plane);
       const selected = plane.hex === this._selected;
       const marker = svg(
@@ -799,7 +777,7 @@ class AdsbStationCard extends HTMLElement {
           fill: altitudeColor(plane.altitude, plane.on_ground),
           transform: `rotate(${Math.round(plane.track || 0)}) scale(${scale})`,
         }),
-        labelled.has(plane.hex) ? svg("text", { class: "callsign", x: 12, y: -8 }, plane.flight || plane.hex) : null
+        labelled.has(plane.hex) ? svg("text", { class: "callsign", x: 12, y: -8 }, plane.flight || plane.hex) : null,
       );
       scope.append(marker);
     }
@@ -809,9 +787,7 @@ class AdsbStationCard extends HTMLElement {
     return scope;
   }
 
-  // The map tiles for a view, as one group that is kept while the view, the
-  // token and the theme stay the same: drawn afresh on every poll, they would
-  // load again every time. Nothing until it is known where they come from.
+  // Kept while view, token and theme are unchanged, so tiles do not reload.
   _tiles(view) {
     const token = this._tileToken();
     if (token === undefined) return null;
@@ -823,8 +799,15 @@ class AdsbStationCard extends HTMLElement {
       "g",
       { class: dark ? "tiles dark" : "tiles", "clip-path": "url(#scope)" },
       view.tiles(url).map((tile) =>
-        svg("image", { href: tile.href, x: tile.x, y: tile.y, width: tile.size, height: tile.size, preserveAspectRatio: "none" })
-      )
+        svg("image", {
+          href: tile.href,
+          x: tile.x,
+          y: tile.y,
+          width: tile.size,
+          height: tile.size,
+          preserveAspectRatio: "none",
+        }),
+      ),
     );
     this._tileLayer = { key, node };
     return node;
@@ -859,7 +842,7 @@ class AdsbStationCard extends HTMLElement {
       { class: "attribution" },
       "© ",
       el("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, "OpenStreetMap"),
-      " contributors"
+      " contributors",
     );
   }
 
@@ -875,11 +858,7 @@ class AdsbStationCard extends HTMLElement {
       .join(" · ");
   }
 
-  // The furthest the station has ever heard an aircraft in each of the eight
-  // sectors, in kilometres, clockwise from north: the shape of what the
-  // antenna can see, and where a roof or a hill is in the way. A sector
-  // without a record yet is drawn at the centre; with fewer than three
-  // records there is no shape to draw.
+  // Range record per sector in km, clockwise from north; needs at least three.
   _coverage() {
     const found = this._found;
     if (!found) return null;
@@ -905,26 +884,30 @@ class AdsbStationCard extends HTMLElement {
   _routeOf(plane) {
     if (plane.route_points) return plane.route_points;
     const asked = this._routes.get(plane.hex);
-    return asked && asked !== "pending" ? asked : null;
+    return asked && asked !== "pending" ? asked.points : null;
   }
 
   _lookUpRoute(hex) {
     const plane = this._sky && (this._sky.aircraft || []).find((p) => p.hex === hex);
-    if (!plane || plane.route_points || this._routes.has(hex) || !this._following || !this._hass.callWS) return;
+    if (!plane || plane.route_points || !this._following || !this._hass.callWS) return;
+    const asked = this._routes.get(hex);
+    const now = Date.now() / 1000;
+    if (asked === "pending" || (asked && (asked.points || asked.at > now - ROUTE_RETRY_SECONDS))) return;
     this._routes.set(hex, "pending");
     this._hass
       .callWS({ type: LOOK_UP_ROUTE, device_id: this._following, hex })
-      .then((answer) => this._routes.set(hex, (answer && answer.route_points) || null))
-      .catch(() => this._routes.set(hex, null))
+      .then((answer) =>
+        this._routes.set(hex, { points: (answer && answer.route_points) || null, at: Date.now() / 1000 }),
+      )
+      // A question that failed is no answer: the next tap asks again.
+      .catch(() => this._routes.delete(hex))
       .finally(() => {
         if (this._selected === hex) this._drawSky();
       });
   }
 
   _legend(text) {
-    const stops = ALTITUDE_HUES.map(
-      ([feet]) => `${altitudeColor(feet)} ${((feet / ALTITUDE_TOP) * 100).toFixed(1)}%`
-    );
+    const stops = ALTITUDE_HUES.map(([feet]) => `${altitudeColor(feet)} ${((feet / ALTITUDE_TOP) * 100).toFixed(1)}%`);
     return el(
       "div",
       { class: "legend" },
@@ -932,7 +915,7 @@ class AdsbStationCard extends HTMLElement {
         "div",
         { class: "keys" },
         el("span", { class: "key" }, el("span", { class: "dot ground" }), text.on_ground),
-        this._coverage() ? el("span", { class: "key" }, el("span", { class: "area" }), text.coverage) : null
+        this._coverage() ? el("span", { class: "key" }, el("span", { class: "area" }), text.coverage) : null,
       ),
       el(
         "div",
@@ -942,15 +925,14 @@ class AdsbStationCard extends HTMLElement {
           "div",
           { class: "ticks" },
           [0, 15000, 30000].map((feet) => el("span", {}, this._number(feet, 0))),
-          el("span", {}, `${this._number(ALTITUDE_TOP, 0)} ft`)
-        )
-      )
+          el("span", {}, `${this._number(ALTITUDE_TOP, 0)} ft`),
+        ),
+      ),
     );
   }
 
   _picked(text) {
-    const plane =
-      this._selected && this._sky && (this._sky.aircraft || []).find((p) => p.hex === this._selected);
+    const plane = this._selected && this._sky && (this._sky.aircraft || []).find((p) => p.hex === this._selected);
     if (!plane) return null;
     return el(
       "div",
@@ -960,14 +942,14 @@ class AdsbStationCard extends HTMLElement {
         { class: "primary" },
         el("span", { class: "swatch", style: `background: ${altitudeColor(plane.altitude, plane.on_ground)}` }),
         plane.flight || plane.hex,
-        plane.airline ? ` · ${plane.airline}` : ""
+        plane.airline ? ` · ${plane.airline}` : "",
       ),
       el(
         "div",
         { class: "secondary" },
-        [plane.description || plane.aircraft_type, plane.registration].filter(Boolean).join(" · ")
+        [plane.description || plane.aircraft_type, plane.registration].filter(Boolean).join(" · "),
       ),
-      this._routeLine(plane),
+      this._routeLine(plane, text),
       el(
         "div",
         { class: "secondary" },
@@ -977,14 +959,18 @@ class AdsbStationCard extends HTMLElement {
           this._distance(plane.distance),
         ]
           .filter(Boolean)
-          .join("   ")
-      )
+          .join("   "),
+      ),
     );
   }
 
-  // Where it comes from and goes to, in words, under the aircraft's name.
-  _routeLine(plane) {
+  // Where it comes from and goes to, in words, under the aircraft's name. An
+  // answer can take thirty seconds, so say that one is on its way.
+  _routeLine(plane, text) {
     const route = this._routeOf(plane);
+    if (!route && this._routes.get(plane.hex) === "pending") {
+      return el("div", { class: "secondary route-line pending" }, text.route_pending);
+    }
     if (!route) return null;
     const end = (airport) => [airport.code, airport.location].filter(Boolean).join(" ");
     return el("div", { class: "secondary route-line" }, `${end(route.origin)} → ${end(route.destination)}`);
@@ -995,16 +981,13 @@ class AdsbStationCard extends HTMLElement {
   _overhead(found, text) {
     const state = this._state(found.overhead);
     const plane = state ? state.attributes : {};
-    const known =
-      state && !["unknown", "unavailable"].includes(state.state) && (plane.flight || plane.hex);
+    const known = state && !["unknown", "unavailable"].includes(state.state) && (plane.flight || plane.hex);
     if (!known) {
       return el("div", { class: "empty" }, el("ha-icon", { icon: "mdi:airplane-off" }), text.nothing);
     }
 
     const section = el("div", { class: "overhead" });
-    section.append(
-      el("div", { class: "label" }, plane.overhead === false ? text.last_overhead : text.overhead)
-    );
+    section.append(el("div", { class: "label" }, plane.overhead === false ? text.last_overhead : text.overhead));
 
     // The photo leads to its page and names who took it, as Planespotters asks
     // of anyone showing one. Without all three it is not shown at all.
@@ -1015,14 +998,14 @@ class AdsbStationCard extends HTMLElement {
         el(
           "a",
           { class: "photo", href: link, target: "_blank", rel: "noopener" },
-          el("img", { src: photo, alt: plane.flight || plane.hex, loading: "lazy" })
+          el("img", { src: photo, alt: plane.flight || plane.hex, loading: "lazy" }),
         ),
         el(
           "div",
           { class: "credit" },
           `${text.photo}: ${plane.photographer} / `,
-          el("a", { href: link, target: "_blank", rel: "noopener" }, "Planespotters.net")
-        )
+          el("a", { href: link, target: "_blank", rel: "noopener" }, "Planespotters.net"),
+        ),
       );
     }
 
@@ -1041,16 +1024,20 @@ class AdsbStationCard extends HTMLElement {
         el(
           "div",
           { class: "secondary" },
-          [plane.description || plane.aircraft_type, plane.registration].filter(Boolean).join(" · ")
+          [plane.description || plane.aircraft_type, plane.registration].filter(Boolean).join(" · "),
         ),
         el(
           "div",
           { class: "secondary" },
-          [plane.origin && plane.destination ? `${plane.origin} → ${plane.destination}` : null, this._height(plane, text), this._distance(plane.distance)]
+          [
+            plane.origin && plane.destination ? `${plane.origin} → ${plane.destination}` : null,
+            this._height(plane, text),
+            this._distance(plane.distance),
+          ]
             .filter(Boolean)
-            .join("   ")
-        )
-      )
+            .join("   "),
+        ),
+      ),
     );
     section.append(details);
     return section;
@@ -1097,9 +1084,9 @@ class AdsbStationCard extends HTMLElement {
           el("span", { class: "flight" }, plane.flight || plane.hex),
           el("span", { class: "what" }, plane.airline || plane.description || ""),
           el("span", { class: "figure" }, this._distance(plane.distance) || ""),
-          el("span", { class: "figure" }, this._height(plane, text) || "")
-        )
-      )
+          el("span", { class: "figure" }, this._height(plane, text) || ""),
+        ),
+      ),
     );
   }
 
@@ -1122,7 +1109,9 @@ class AdsbStationCard extends HTMLElement {
     ].filter(([, value]) => value);
     figures.forEach(([entry, value], i) => {
       if (i) line.append(el("span", { class: "sep" }, "·"));
-      line.append(el("span", { class: "figures", role: "button", tabindex: "0", onclick: this._moreInfo(entry) }, value));
+      line.append(
+        el("span", { class: "figures", role: "button", tabindex: "0", onclick: this._moreInfo(entry) }, value),
+      );
     });
     for (const entry of found.feeds) {
       const state = this._state(entry);
@@ -1141,84 +1130,340 @@ class AdsbStationCard extends HTMLElement {
             onclick: this._moreInfo(entry),
           },
           el("span", { class: "dot" }),
-          network
-        )
+          network,
+        ),
       );
     }
     return line;
   }
 }
 
-const STYLE = `
-  ha-card { display: block; overflow: hidden; container-type: inline-size; }
-  .layout { display: grid; grid-template-columns: minmax(0, 1fr); }
-  @container (min-width: 720px) {
-    .layout.with-sky { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-    .layout.with-sky .sky { border-right: 1px solid var(--divider-color); border-bottom: none; }
+// Tags the stylesheet so Prettier formats it; String.raw returns it unchanged.
+const css = String.raw;
+
+const STYLE = css`
+  ha-card {
+    display: block;
+    overflow: hidden;
+    container-type: inline-size;
   }
-  .sky { padding: 12px 12px 8px; border-bottom: 1px solid var(--divider-color); }
-  .sky[hidden] { display: none; }
-  .radar { display: block; width: 100%; max-height: 440px; margin: 0 auto; }
-  .radar .scope { fill: var(--secondary-background-color, rgba(127, 127, 127, 0.08)); stroke: var(--divider-color); }
-  .radar .ring { fill: none; stroke: var(--divider-color); }
-  .radar .near { fill: none; stroke: var(--primary-color); stroke-dasharray: 4 4; opacity: 0.7; }
-  .radar text { fill: var(--secondary-text-color); font-size: 11px; font-family: inherit; }
-  .radar .compass { text-anchor: middle; font-weight: 500; }
-  .radar .quiet { text-anchor: middle; font-size: 13px; }
-  .radar .home { fill: var(--primary-color); stroke: var(--card-background-color, #fff); stroke-width: 2; }
-  .radar .trails line { stroke-width: 2; stroke-linecap: round; opacity: 0.65; }
-  .radar .plane { cursor: pointer; }
-  .radar .plane path { stroke: var(--card-background-color, #000); stroke-width: 0.8; }
-  .radar .callsign { fill: var(--primary-text-color); font-size: 10.5px; font-weight: 500; paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 3px; }
-  .radar .route polyline { fill: none; stroke: var(--primary-text-color); stroke-width: 1.8; stroke-linejoin: round; }
-  .radar .route .flown { opacity: 0.55; }
-  .radar .route .ahead { stroke-dasharray: 5 4; opacity: 0.85; }
-  .radar .airport circle { fill: var(--card-background-color, #fff); stroke: var(--primary-text-color); stroke-width: 2; }
-  .radar .airport text { fill: var(--primary-text-color); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 3px; }
-  .radar .halo { fill: none; stroke: var(--primary-text-color); stroke-width: 1.5; opacity: 0.6; }
-  .radar .land { fill: var(--secondary-background-color, #eee); }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @container (min-width: 720px) {
+    .layout.with-sky {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    }
+    .layout.with-sky .sky {
+      border-right: 1px solid var(--divider-color);
+      border-bottom: none;
+    }
+  }
+  .sky {
+    padding: 12px 12px 8px;
+    border-bottom: 1px solid var(--divider-color);
+  }
+  .sky[hidden] {
+    display: none;
+  }
+  .radar {
+    display: block;
+    width: 100%;
+    max-height: 440px;
+    margin: 0 auto;
+  }
+  .radar .scope {
+    fill: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
+    stroke: var(--divider-color);
+  }
+  .radar .ring {
+    fill: none;
+    stroke: var(--divider-color);
+  }
+  .radar .near {
+    fill: none;
+    stroke: var(--primary-color);
+    stroke-dasharray: 4 4;
+    opacity: 0.7;
+  }
+  .radar text {
+    fill: var(--secondary-text-color);
+    font-size: 11px;
+    font-family: inherit;
+  }
+  .radar .compass {
+    text-anchor: middle;
+    font-weight: 500;
+  }
+  .radar .quiet {
+    text-anchor: middle;
+    font-size: 13px;
+  }
+  .radar .home {
+    fill: var(--primary-color);
+    stroke: var(--card-background-color, #fff);
+    stroke-width: 2;
+  }
+  .radar .trails line {
+    stroke-width: 2;
+    stroke-linecap: round;
+    opacity: 0.65;
+  }
+  .radar .plane {
+    cursor: pointer;
+  }
+  .radar .plane path {
+    stroke: var(--card-background-color, #000);
+    stroke-width: 0.8;
+  }
+  .radar .callsign {
+    fill: var(--primary-text-color);
+    font-size: 10.5px;
+    font-weight: 500;
+    paint-order: stroke;
+    stroke: var(--card-background-color, #fff);
+    stroke-width: 3px;
+  }
+  .radar .route polyline {
+    fill: none;
+    stroke: var(--primary-text-color);
+    stroke-width: 1.8;
+    stroke-linejoin: round;
+  }
+  .radar .route .flown {
+    opacity: 0.55;
+  }
+  .radar .route .ahead {
+    stroke-dasharray: 5 4;
+    opacity: 0.85;
+  }
+  .radar .airport circle {
+    fill: var(--card-background-color, #fff);
+    stroke: var(--primary-text-color);
+    stroke-width: 2;
+  }
+  .radar .airport text {
+    fill: var(--primary-text-color);
+    font-size: 11px;
+    font-weight: 600;
+    paint-order: stroke;
+    stroke: var(--card-background-color, #fff);
+    stroke-width: 3px;
+  }
+  .radar .halo {
+    fill: none;
+    stroke: var(--primary-text-color);
+    stroke-width: 1.5;
+    opacity: 0.6;
+  }
+  .radar .land {
+    fill: var(--secondary-background-color, #eee);
+  }
   /* OpenStreetMap has no dark tiles; Home Assistant inverts them the same way. */
-  .radar .tiles.dark { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9); }
-  .radar.streets .ring { stroke: rgba(0, 0, 0, 0.3); }
-  .radar.streets .distance { fill: var(--primary-text-color); paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 3px; }
-  .radar.streets .trails line { opacity: 0.85; stroke-width: 2.5; }
-  .attribution { text-align: right; font-size: 0.7em; color: var(--secondary-text-color); margin-top: 2px; }
-  .attribution a { color: inherit; }
-  .radar .coverage { fill: var(--primary-color); fill-opacity: 0.1; stroke: var(--primary-color); stroke-opacity: 0.45; stroke-linejoin: round; }
-  .legend { display: flex; align-items: flex-end; gap: 16px; margin-top: 8px; font-size: 0.75em; color: var(--secondary-text-color); }
-  .legend .keys { display: flex; flex-direction: column; gap: 2px; }
-  .legend .key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .legend .dot.ground { background: ${GROUND_COLOR}; }
-  .legend .area { width: 10px; height: 8px; border: 1px solid var(--primary-color); background: rgba(3, 169, 244, 0.15); border-radius: 2px; }
-  .legend .scale { flex: 1; min-width: 0; }
-  .legend .bar { height: 6px; border-radius: 3px; }
-  .legend .ticks { display: flex; justify-content: space-between; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .picked { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--secondary-background-color, rgba(127, 127, 127, 0.08)); }
-  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
-  .empty { display: flex; align-items: center; gap: 12px; padding: 16px; color: var(--secondary-text-color); }
-  .overhead { padding: 16px 16px 8px; }
-  .label { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; color: var(--secondary-text-color); margin-bottom: 8px; }
-  .photo img { display: block; width: 100%; max-height: 240px; object-fit: cover; border-radius: var(--ha-card-border-radius, 12px); }
-  .credit { font-size: 0.8em; color: var(--secondary-text-color); margin: 4px 0 12px; }
-  .credit a { color: inherit; }
-  .details { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
-  .details ha-icon { margin-top: 2px; }
-  .lines { min-width: 0; }
-  .primary { font-size: 1.1em; font-weight: 500; }
-  .secondary { color: var(--secondary-text-color); white-space: pre-wrap; }
-  .nearby { padding: 8px 16px; border-top: 1px solid var(--divider-color); }
-  .row { display: grid; grid-template-columns: 24px auto 1fr auto auto; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
-  .row ha-icon { --mdc-icon-size: 20px; }
-  .flight { font-weight: 500; }
-  .what { color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .figure { color: var(--secondary-text-color); text-align: right; font-variant-numeric: tabular-nums; }
-  .status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; padding: 12px 16px; border-top: 1px solid var(--divider-color); color: var(--secondary-text-color); font-size: 0.9em; }
-  .figures { cursor: pointer; font-variant-numeric: tabular-nums; }
-  .feed { margin-left: 10px; }
-  .feed { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--error-color, #db4437); }
-  .good .dot { background: var(--success-color, #43a047); }
-  .warn .dot { background: var(--warning-color, #ffa600); }
+  .radar .tiles.dark {
+    filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
+  }
+  .radar.streets .ring {
+    stroke: rgba(0, 0, 0, 0.3);
+  }
+  .radar.streets .distance {
+    fill: var(--primary-text-color);
+    paint-order: stroke;
+    stroke: var(--card-background-color, #fff);
+    stroke-width: 3px;
+  }
+  .radar.streets .trails line {
+    opacity: 0.85;
+    stroke-width: 2.5;
+  }
+  .attribution {
+    text-align: right;
+    font-size: 0.7em;
+    color: var(--secondary-text-color);
+    margin-top: 2px;
+  }
+  .attribution a {
+    color: inherit;
+  }
+  .radar .coverage {
+    fill: var(--primary-color);
+    fill-opacity: 0.1;
+    stroke: var(--primary-color);
+    stroke-opacity: 0.45;
+    stroke-linejoin: round;
+  }
+  .legend {
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+    margin-top: 8px;
+    font-size: 0.75em;
+    color: var(--secondary-text-color);
+  }
+  .legend .keys {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .legend .key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .legend .dot.ground {
+    background: ${GROUND_COLOR};
+  }
+  .legend .area {
+    width: 10px;
+    height: 8px;
+    border: 1px solid var(--primary-color);
+    background: rgba(3, 169, 244, 0.15);
+    border-radius: 2px;
+  }
+  .legend .scale {
+    flex: 1;
+    min-width: 0;
+  }
+  .legend .bar {
+    height: 6px;
+    border-radius: 3px;
+  }
+  .legend .ticks {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .picked {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 8px;
+  }
+  .empty {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    color: var(--secondary-text-color);
+  }
+  .overhead {
+    padding: 16px 16px 8px;
+  }
+  .label {
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--secondary-text-color);
+    margin-bottom: 8px;
+  }
+  .photo img {
+    display: block;
+    width: 100%;
+    max-height: 240px;
+    object-fit: cover;
+    border-radius: var(--ha-card-border-radius, 12px);
+  }
+  .credit {
+    font-size: 0.8em;
+    color: var(--secondary-text-color);
+    margin: 4px 0 12px;
+  }
+  .credit a {
+    color: inherit;
+  }
+  .details {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    cursor: pointer;
+  }
+  .details ha-icon {
+    margin-top: 2px;
+  }
+  .lines {
+    min-width: 0;
+  }
+  .primary {
+    font-size: 1.1em;
+    font-weight: 500;
+  }
+  .secondary {
+    color: var(--secondary-text-color);
+    white-space: pre-wrap;
+  }
+  .nearby {
+    padding: 8px 16px;
+    border-top: 1px solid var(--divider-color);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 24px auto 1fr auto auto;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 0;
+    cursor: pointer;
+  }
+  .row ha-icon {
+    --mdc-icon-size: 20px;
+  }
+  .flight {
+    font-weight: 500;
+  }
+  .what {
+    color: var(--secondary-text-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .figure {
+    color: var(--secondary-text-color);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 6px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--divider-color);
+    color: var(--secondary-text-color);
+    font-size: 0.9em;
+  }
+  .figures {
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .feed {
+    margin-left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--error-color, #db4437);
+  }
+  .good .dot {
+    background: var(--success-color, #43a047);
+  }
+  .warn .dot {
+    background: var(--warning-color, #ffa600);
+  }
 `;
 
 if (!customElements.get(CARD)) {
