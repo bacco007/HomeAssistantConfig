@@ -3,6 +3,7 @@
   "name": "UniFi Insights",
   "after_dependencies": ["http", "frontend", "lovelace"],
   "bluetooth": [],
+  "categories": ["computers_network.routers_network", "security_safety"],
   "codeowners": ["@ruaan-deysel"],
   "config_flow": true,
   "dependencies": [
@@ -19,8 +20,8 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/tinkerologie/ha-unifi-insights/issues",
   "loggers": ["custom_components.unifi_insights"],
-  "requirements": ["segno==1.6.6", "unifi-official-api[talkback]==3.0.0"],
+  "requirements": ["segno==1.6.6", "unifi-official-api[talkback]==3.0.1"],
   "usb": [],
-  "version": "2026.10.4",
+  "version": "2026.11.0",
   "zeroconf": []
 }
