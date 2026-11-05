@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 gurrier <https://github.com/gurrier>
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Config and options flows for the Lifeblood integration."""
 
 from __future__ import annotations

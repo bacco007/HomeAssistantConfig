@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 gurrier <https://github.com/gurrier>
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Fetch and parse Lifeblood's public blood supply levels page.
 
 There's no API behind the page - the levels are server-rendered HTML. The
