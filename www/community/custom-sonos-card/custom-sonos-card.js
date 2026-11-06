@@ -3127,6 +3127,13 @@ var getEntityName = (hass, hassEntity, name) => {
 	if (supportsEntityNames(hass)) return hass.formatEntityName(hassEntity, name) ?? "";
 	return hassEntity.attributes.friendly_name ?? "";
 };
+var getPlayerName = (hass, hassEntity, config) => {
+	const name = getEntityName(hass, hassEntity, config.entityName);
+	const displayName = config.entityNameRegexToReplace ? name.replace(new RegExp(config.entityNameRegexToReplace, "g"), config.entityNameReplacement || "") : name;
+	if (config.entityName === void 0 || displayName.trim()) return displayName;
+	const defaultName = getEntityName(hass, hassEntity);
+	return defaultName.trim() ? defaultName : hassEntity?.entity_id || "";
+};
 var getEntityNameWithoutDevice = (hass, hassEntity, deviceName) => {
 	if (supportsEntityNames(hass)) return getEntityName(hass, hassEntity, { type: "entity" });
 	return getEntityName(hass, hassEntity).replaceAll(deviceName, "").trim();
@@ -3137,7 +3144,7 @@ var MediaPlayer = class MediaPlayer {
 		this.id = hassEntity.entity_id;
 		this.config = config;
 		this.hass = hass;
-		this.name = this.getPlayerName(hassEntity);
+		this.name = getPlayerName(hass, hassEntity, config);
 		this.state = hassEntity.state;
 		this.attributes = hassEntity.attributes;
 		this.members = mediaPlayerHassEntities ? this.createGroupMembers(hassEntity, mediaPlayerHassEntities) : [this];
@@ -3168,11 +3175,6 @@ var MediaPlayer = class MediaPlayer {
 		if (!track) track = this.attributes.media_content_id?.replace(/.*:\/\//g, "") ?? "";
 		if (this.config.mediaTitleRegexToReplace) track = track.replace(new RegExp(this.config.mediaTitleRegexToReplace, "g"), this.config.mediaTitleReplacement || "");
 		return track;
-	}
-	getPlayerName(hassEntity) {
-		const name = getEntityName(this.hass, hassEntity);
-		if (this.config.entityNameRegexToReplace) return name.replace(new RegExp(this.config.entityNameRegexToReplace, "g"), this.config.entityNameReplacement || "");
-		return name;
 	}
 	createGroupMembers(mainHassEntity, mediaPlayerHassEntities) {
 		const groupPlayerIds = getGroupPlayerIds(mainHassEntity);
@@ -3878,6 +3880,11 @@ var ENTITIES_SCHEMA = [
 		selector: { text: {} }
 	},
 	{
+		name: "entityName",
+		help: "Choose the area, device, entity, or other name parts shown for each player",
+		selector: { entity_name: {} }
+	},
+	{
 		name: "entityNameRegexToReplace",
 		type: "string"
 	},
@@ -4000,7 +4007,7 @@ var PredefinedGroupEditor = class extends BaseEditor {
 		const schema = [{
 			type: "integer",
 			name: "volume",
-			label: `${getEntityName(this.hass, this.hass.states[player]) || player}${volume !== void 0 ? `: ${volume}` : ""}`,
+			label: `${(this.config.entityName === void 0 ? getEntityName(this.hass, this.hass.states[player]) : getPlayerName(this.hass, this.hass.states[player], this.config)) || player}${volume !== void 0 ? `: ${volume}` : ""}`,
 			valueMin: 0,
 			valueMax: 100
 		}];
@@ -4076,7 +4083,7 @@ var CommonTab = class extends BaseEditor {
 		};
 		return b`
       <sonos-card-editor-form
-        .schema=${ENTITIES_SCHEMA}
+        .schema=${supportsEntityNames(this.hass) ? ENTITIES_SCHEMA : ENTITIES_SCHEMA.filter(({ name }) => name !== "entityName")}
         .config=${this.config}
         .hass=${this.hass}
         .data=${data}
