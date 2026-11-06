@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import logging
 from random import randrange
@@ -98,7 +99,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
     if not add_sensors:
-        await cleanup_old_device(hass, str(config_entry.data[CONF_STATION_ID]))
+        await cleanup_old_device(
+            hass, str(config_entry.data[CONF_STATION_ID]), config_entry.entry_id
+        )
 
     return True
 
@@ -120,17 +123,18 @@ async def async_update_entry(hass: HomeAssistant, config_entry: ConfigEntry):
     await hass.config_entries.async_reload(config_entry.entry_id)
 
 
-async def cleanup_old_device(hass: HomeAssistant, station_id) -> None:
+async def cleanup_old_device(
+    hass: HomeAssistant, station_id, config_entry_id: str
+) -> None:
     """Cleanup device without proper device identifier."""
     device_reg = dr.async_get(hass)
-    device = device_reg.async_get_device(identifiers={(DOMAIN, station_id)})  # type: ignore[arg-type]
-    if device:
-        _LOGGER.debug("Removing deselected sensors: %s", device.name)
-        device_reg.async_remove_device(device.id)
-    device = device_reg.async_get_device(identifiers={(DOMAIN, f"{station_id}_binary")})  # type: ignore[arg-type]
-    if device:
-        _LOGGER.debug("Removing deselected sensors: %s", device.name)
-        device_reg.async_remove_device(device.id)
+    stale_identifiers = {(DOMAIN, station_id), (DOMAIN, f"{station_id}_binary")}
+    # Look devices up per config entry, as identifiers are no longer unique
+    # across config entries (device_registry.async_get_device is deprecated).
+    for device in dr.async_entries_for_config_entry(device_reg, config_entry_id):
+        if device.identifiers & stale_identifiers:
+            _LOGGER.debug("Removing deselected sensors: %s", device.name)
+            device_reg.async_remove_device(device.id)
 
 
 async def async_migrate_station_id(
@@ -293,14 +297,17 @@ class WeatherFlowForecastWeatherData:
 
         if self._add_sensors:
             try:
-                sensor_data = cast(
-                    WeatherFlowSensorData,
-                    await self._weather_data.async_fetch_sensor_data(),
-                )
-                station_info = cast(
-                    WeatherFlowStationData,
-                    await self._weather_data.async_get_station(),
-                )
+                # Station metadata (firmware/serial/name) rarely changes, so it is
+                # only fetched once per coordinator lifetime instead of on every
+                # poll, unlike the sensor data which is always fetched fresh.
+                if self.station_data is None:
+                    sensor_data, station_info = await asyncio.gather(
+                        self._weather_data.async_fetch_sensor_data(),
+                        self._weather_data.async_get_station(),
+                    )
+                    self.station_data = cast(WeatherFlowStationData, station_info)
+                else:
+                    sensor_data = await self._weather_data.async_fetch_sensor_data()
             except WeatherFlowForecastWongStationId as unauthorized:
                 _LOGGER.debug(unauthorized)
                 raise Unauthorized from unauthorized
@@ -314,10 +321,9 @@ class WeatherFlowForecastWeatherData:
                 _LOGGER.debug(notreadyerror)
                 raise ConfigEntryNotReady from notreadyerror
 
-            if not sensor_data or not station_info:
+            if not sensor_data or not self.station_data:
                 raise CannotConnect()
-            self.sensor_data = sensor_data
-            self.station_data = station_info
+            self.sensor_data = cast(WeatherFlowSensorData, sensor_data)
             if not self.sensor_data.data_available:
                 _LOGGER.warning(
                     "Weather Station either is offline or no recent observations from station. Remove Sensors to avoid this warning."
