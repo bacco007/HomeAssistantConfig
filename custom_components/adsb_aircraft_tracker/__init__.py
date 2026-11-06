@@ -1,6 +1,7 @@
 """ADSB Aircraft Tracker integration for Home Assistant."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 from datetime import timedelta
@@ -22,6 +23,8 @@ from .const import (
     CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
     CONF_ROUTE_API_CONTACT,
+    CONF_AIRCRAFT_PHOTOS,
+    DEFAULT_AIRCRAFT_PHOTOS,
     INTEGRATION_VERSION,
     MILITARY_DB_REFRESH_INTERVAL,
 )
@@ -29,6 +32,7 @@ from .coordinator import ADSBDataUpdateCoordinator
 from .notify import ADSBNotificationManager
 from .database_updater import async_setup_database_services
 
+from .photo_client import PhotoClient
 from .route_client import RouteClient
 from .state_client import StateClient
 from .intent import async_remove_intents, async_setup_intents
@@ -38,6 +42,12 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 CARD_URL = f"/{DOMAIN}/adsb-aircraft-tracker-card.js"
+
+
+def _file_digest(path: str) -> str:
+    """Short content hash of a file (cache-buster)."""
+    with open(path, "rb") as f:
+        return hashlib.sha1(f.read()).hexdigest()[:8]
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
@@ -54,8 +64,10 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         )
     except ImportError:  # HA < 2024.7
         hass.http.register_static_path(CARD_URL, path, cache_headers=False)
-    # Version query busts browser caches when the card changes
-    add_extra_js_url(hass, f"{CARD_URL}?v={INTEGRATION_VERSION}")
+    # Version + content hash bust browser caches when the card changes,
+    # including dev builds that don't bump the version
+    digest = await hass.async_add_executor_job(_file_digest, path)
+    add_extra_js_url(hass, f"{CARD_URL}?v={INTEGRATION_VERSION}-{digest}")
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -88,6 +100,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     _LOGGER.debug("Route lookups identify as %r", route_client.user_agent)
     coordinator.route_client = route_client
+    if entry.options.get(CONF_AIRCRAFT_PHOTOS, DEFAULT_AIRCRAFT_PHOTOS):
+        coordinator.photo_client = PhotoClient(
+            hass,
+            version=INTEGRATION_VERSION,
+            contact=entry.options.get(CONF_ROUTE_API_CONTACT, ""),
+        )
     state_client = StateClient(hass)
 
     # Store coordinator, notification manager, route client, state client in hass data
