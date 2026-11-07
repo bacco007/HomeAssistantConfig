@@ -1331,15 +1331,6 @@ Object.defineProperty($d2b7651828735a8b$exports, "__esModule", {
     value: true
 });
 $d2b7651828735a8b$exports.moreInfo = $d2b7651828735a8b$var$moreInfo;
-var $12a7dbfb4049bb75$exports = {};
-"use strict";
-/**
- * https://github.com/home-assistant/frontend/blob/dev/src/state/more-info-mixin.ts
- */ Object.defineProperty($12a7dbfb4049bb75$exports, "__esModule", {
-    value: true
-});
-
-
 var $d8229c453ce2530e$exports = {};
 "use strict";
 Object.defineProperty($d8229c453ce2530e$exports, "__esModule", {
@@ -1383,6 +1374,15 @@ Object.defineProperty($5c300232e2fb99f1$exports, "__esModule", {
     return event;
 };
 $d8229c453ce2530e$exports.fireEvent = $d8229c453ce2530e$var$fireEvent;
+
+
+var $12a7dbfb4049bb75$exports = {};
+"use strict";
+/**
+ * https://github.com/home-assistant/frontend/blob/dev/src/state/more-info-mixin.ts
+ */ Object.defineProperty($12a7dbfb4049bb75$exports, "__esModule", {
+    value: true
+});
 
 
 /**
@@ -1445,6 +1445,45 @@ const $5cc8c88379d13dba$export$16bd37df0047a29c = (entity)=>{
         `)}
     </div>
   `;
+};
+
+
+/**
+ * Checks if a string matches a pattern which can be:
+ * - Exact match
+ * - Wildcard pattern with * (e.g., "sensor_*")
+ * - Regex pattern enclosed in /.../ (e.g., "/sensor\\.(temp|humid)/")
+ *
+ * @param str - The string to check
+ * @param pattern - The pattern to match against
+ * @returns True if the string matches the pattern
+ */ const $8e9091561798c377$export$78e968efcca6b7ef = (str, pattern)=>{
+    if (str === null) return false;
+    // Check if it's a regex pattern (enclosed in slashes)
+    const regexPattern = /^\/(.+)\/$/;
+    const regexMatch = regexPattern.exec(pattern);
+    if (regexMatch) try {
+        const regex = new RegExp(regexMatch[1]);
+        return regex.test(str);
+    } catch (e) {
+        // If regex is invalid, fall back to treating it as a literal string
+        console.warn(`Invalid regex pattern: ${pattern}`, e);
+        return str === pattern;
+    }
+    // Check if it's a wildcard pattern (contains *)
+    if (pattern.includes('*')) {
+        // Convert wildcard pattern to regex
+        const regexPattern = pattern.replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`) // Escape special regex chars
+        .replaceAll('*', '.*'); // Convert * to .*
+        const regex = new RegExp(`^${regexPattern}$`, 'i');
+        return regex.test(str);
+    }
+    // Default to exact match
+    return str === pattern;
+};
+const $8e9091561798c377$export$74ca6da3809e132c = (deviceId, deviceName, nameByUser, patterns)=>{
+    if (!patterns?.length) return false;
+    return patterns.some((p)=>$8e9091561798c377$export$78e968efcca6b7ef(deviceId, p) || $8e9091561798c377$export$78e968efcca6b7ef(deviceName, p) || $8e9091561798c377$export$78e968efcca6b7ef(nameByUser ?? null, p));
 };
 
 
@@ -1532,19 +1571,36 @@ class $107bb7d062dde330$export$befdefbdce210f91 {
     }
     return baseClass;
 }
-const $a6a6434f1848f426$export$40075bc608c4544e = (entity, inverseEntities = [])=>{
+const $a6a6434f1848f426$export$99f94b5241c778e7 = (entityId, percentage, percentColors)=>{
+    if (!percentColors) return undefined;
+    const match = Object.entries(percentColors).find(([pattern])=>(0, $8e9091561798c377$export$78e968efcca6b7ef)(entityId, pattern));
+    if (!match) return undefined;
+    const value = match[1];
+    if (typeof value === 'string') return value;
+    if (!Array.isArray(value)) return undefined;
+    const thresholds = value.filter((t)=>typeof t?.color === 'string' && Number.isFinite(t?.value)).sort((a, b)=>a.value - b.value);
+    let color = thresholds[0]?.color;
+    for (const threshold of thresholds)if (percentage >= threshold.value) color = threshold.color;
+    return color;
+};
+const $a6a6434f1848f426$export$40075bc608c4544e = (entity, inverseEntities = [], percentColors)=>{
     // Extract the percentage value from the entity state
     const percentage = Number(entity.state);
+    // A custom color replaces the default high/medium/low scale entirely
+    const customColor = $a6a6434f1848f426$export$99f94b5241c778e7(entity.entity_id, percentage, percentColors);
     // Check if this entity should use inverted colors
     const isInverse = inverseEntities.includes(entity.entity_id);
     // Determine the color class based on percentage value and inverse setting
-    const colorClass = $a6a6434f1848f426$var$getColorClass(percentage, isInverse);
+    const colorClass = customColor ? '' : $a6a6434f1848f426$var$getColorClass(percentage, isInverse);
     return (0, $f58f44579a4747ac$export$c0bb0b647f701bb5)`
     <div class="percent-gauge">
       <div
         class="percent-gauge-fill ${colorClass}"
         style=${(0, $19f464fcda7d2482$export$1e5b4ce2fa884e6a)({
-        width: `${percentage}%`
+        width: `${percentage}%`,
+        ...customColor ? {
+            'background-color': customColor
+        } : {}
     })}
       ></div>
     </div>
@@ -1911,7 +1967,7 @@ class $a56ca3d5ac1672a8$export$c22534166de5f0ff extends (0, $5af8360155067557$ex
             name: this.entity.name,
             ...this.entity.config
         }, statusClassName)}
-        ${showBar ? (0, $a6a6434f1848f426$export$40075bc608c4544e)(this.entity, inverseEntities) : (0, $f58f44579a4747ac$export$45b790e32b2810ee)}
+        ${showBar ? (0, $a6a6434f1848f426$export$40075bc608c4544e)(this.entity, inverseEntities, this.config?.percent_colors) : (0, $f58f44579a4747ac$export$45b790e32b2810ee)}
       </div>
       ${this._expanded ? (0, $5cc8c88379d13dba$export$16bd37df0047a29c)(this.entity) : (0, $f58f44579a4747ac$export$45b790e32b2810ee)}
     </div>`;
@@ -2050,10 +2106,10 @@ const $2ae7b32fc5b69f7f$export$980c1089c0604ea3 = (isExpanded, onToggleSection)=
   </div>`;
 const $2ae7b32fc5b69f7f$export$ae9a281c4379b144 = (entities, isExpanded, size, onToggleSection)=>(0, $f58f44579a4747ac$export$c0bb0b647f701bb5)`<div class="section-footer">
     ${isExpanded ? (0, $f58f44579a4747ac$export$45b790e32b2810ee) : (0, $f58f44579a4747ac$export$c0bb0b647f701bb5)`
-          <div class="show-more" @click=${onToggleSection}>
-            Show ${entities.length - size} more...
-          </div>
-        `}
+            <div class="show-more" @click=${onToggleSection}>
+              Show ${entities.length - size} more...
+            </div>
+          `}
   </div>`;
 
 
@@ -2185,44 +2241,6 @@ $2264182dc78b4841$export$da5a23a47e25d1ad = (0, $e710f43c4558477c$export$29e00df
 ], $2264182dc78b4841$export$da5a23a47e25d1ad);
 
 
-/**
- * Checks if a string matches a pattern which can be:
- * - Exact match
- * - Wildcard pattern with * (e.g., "sensor_*")
- * - Regex pattern enclosed in /.../ (e.g., "/sensor\\.(temp|humid)/")
- *
- * @param str - The string to check
- * @param pattern - The pattern to match against
- * @returns True if the string matches the pattern
- */ const $8e9091561798c377$export$78e968efcca6b7ef = (str, pattern)=>{
-    if (str === null) return false;
-    // Check if it's a regex pattern (enclosed in slashes)
-    const regexPattern = /^\/(.+)\/$/;
-    const regexMatch = regexPattern.exec(pattern);
-    if (regexMatch) try {
-        const regex = new RegExp(regexMatch[1]);
-        return regex.test(str);
-    } catch (e) {
-        // If regex is invalid, fall back to treating it as a literal string
-        console.warn(`Invalid regex pattern: ${pattern}`, e);
-        return str === pattern;
-    }
-    // Check if it's a wildcard pattern (contains *)
-    if (pattern.includes('*')) {
-        // Convert wildcard pattern to regex
-        const regexPattern = pattern.replaceAll(/[.+?^${}()|[\]\\]/g, String.raw`\$&`) // Escape special regex chars
-        .replaceAll('*', '.*'); // Convert * to .*
-        const regex = new RegExp(`^${regexPattern}$`, 'i');
-        return regex.test(str);
-    }
-    // Default to exact match
-    return str === pattern;
-};
-const $8e9091561798c377$export$74ca6da3809e132c = (deviceId, deviceName, nameByUser, patterns)=>{
-    if (!patterns?.length) return false;
-    return patterns.some((p)=>$8e9091561798c377$export$78e968efcca6b7ef(deviceId, p) || $8e9091561798c377$export$78e968efcca6b7ef(deviceName, p) || $8e9091561798c377$export$78e968efcca6b7ef(nameByUser ?? null, p));
-};
-
 
 var $582ca952b94144dd$exports = {};
 "use strict";
@@ -2283,8 +2301,14 @@ $acba4c6c62d44419$exports.getEntity = void 0;
     if (!entity) return undefined;
     return {
         entity_id: entity.entity_id,
+        name: entity.name,
         device_id: entity.device_id,
-        translation_key: entity.translation_key
+        area_id: entity.area_id,
+        labels: entity.labels,
+        hidden: entity.hidden,
+        entity_category: entity.entity_category,
+        translation_key: entity.translation_key,
+        platform: entity.platform
     };
 };
 $acba4c6c62d44419$exports.getEntity = $acba4c6c62d44419$var$getEntity;
@@ -2306,7 +2330,8 @@ $c5218a11ead5212e$exports.getState = void 0;
         entity_id: state.entity_id,
         state: state.state,
         attributes: state.attributes,
-        last_changed: state.last_changed
+        last_changed: state.last_changed,
+        last_updated: state.last_updated
     };
 };
 $c5218a11ead5212e$exports.getState = $c5218a11ead5212e$var$getState;
@@ -2327,7 +2352,7 @@ var $d25e6b86739c3dd6$exports = {};
  */ Object.defineProperty($d25e6b86739c3dd6$exports, "__esModule", {
     value: true
 });
-$d25e6b86739c3dd6$exports.isOffState = $d25e6b86739c3dd6$exports.OFF_STATES = $d25e6b86739c3dd6$exports.OFF = $d25e6b86739c3dd6$exports.ON = $d25e6b86739c3dd6$exports.UNKNOWN = $d25e6b86739c3dd6$exports.UNAVAILABLE = void 0;
+$d25e6b86739c3dd6$exports.isOffState = $d25e6b86739c3dd6$exports.isUnavailableState = $d25e6b86739c3dd6$exports.OFF_STATES = $d25e6b86739c3dd6$exports.UNAVAILABLE_STATES = $d25e6b86739c3dd6$exports.OFF = $d25e6b86739c3dd6$exports.ON = $d25e6b86739c3dd6$exports.UNKNOWN = $d25e6b86739c3dd6$exports.UNAVAILABLE = void 0;
 var $f4456c331bb6c271$exports = {};
 "use strict";
 /**
@@ -2348,18 +2373,23 @@ $d25e6b86739c3dd6$exports.UNAVAILABLE = 'unavailable';
 $d25e6b86739c3dd6$exports.UNKNOWN = 'unknown';
 $d25e6b86739c3dd6$exports.ON = 'on';
 $d25e6b86739c3dd6$exports.OFF = 'off';
+$d25e6b86739c3dd6$exports.UNAVAILABLE_STATES = [
+    $d25e6b86739c3dd6$exports.UNAVAILABLE,
+    $d25e6b86739c3dd6$exports.UNKNOWN
+];
 $d25e6b86739c3dd6$exports.OFF_STATES = [
     $d25e6b86739c3dd6$exports.UNAVAILABLE,
     $d25e6b86739c3dd6$exports.UNKNOWN,
     $d25e6b86739c3dd6$exports.OFF
 ];
+$d25e6b86739c3dd6$exports.isUnavailableState = (0, $f4456c331bb6c271$exports.arrayLiteralIncludes)($d25e6b86739c3dd6$exports.UNAVAILABLE_STATES);
 $d25e6b86739c3dd6$exports.isOffState = (0, $f4456c331bb6c271$exports.arrayLiteralIncludes)($d25e6b86739c3dd6$exports.OFF_STATES);
 
 
 
 function $46dabcff6df1e992$var$stateActive(stateObj, state) {
     const domain = (0, $9be1c046bd0bdc20$exports.computeDomain)(stateObj.entity_id);
-    const compareState = state !== undefined ? state : stateObj?.state;
+    const compareState = state ?? stateObj?.state;
     if ([
         'button',
         'event',
@@ -2394,7 +2424,11 @@ function $46dabcff6df1e992$var$stateActive(stateObj, state) {
         case 'lock':
             return compareState !== 'locked';
         case 'media_player':
-            return compareState !== 'standby';
+            // Upstream treats paused as active; cards treat paused like standby (inactive).
+            return ![
+                'standby',
+                'paused'
+            ].includes(compareState);
         case 'vacuum':
             return ![
                 'idle',
@@ -2650,12 +2684,19 @@ Object.defineProperty($3c586c3c0c49fb9f$exports, "__esModule", {
 });
 $3c586c3c0c49fb9f$exports.HassUpdateMixin = void 0;
 /**
- * Mixin that keeps `hass` in sync with the global `hass-update` event.
+ * Mixin that keeps `hass` in sync with a scoped `hass-update` event.
  *
  * Stacks on `HassConfigMixin`, so the superclass already provides the `hass`
  * and `config` fields; this mixin just reassigns `hass` whenever a
- * `hass-update` event is fired on `globalThis`. Use it on children whose parent
+ * `hass-update` event is fired on its scope. Use it on children whose parent
  * skips full Lit updates, so they can react to `hass` changes themselves.
+ *
+ * The listener is attached to the element's own root node (the parent card's
+ * shadow tree) rather than `globalThis`, so each card's events stay isolated
+ * from sibling cards on the same dashboard. The owning card should dispatch
+ * `hass-update` on its own `shadowRoot`. A `_host` escape hatch handles
+ * portalled descendants (e.g. dialogs HA's dialog manager moves out of the
+ * tree).
  *
  * @param superClass - The base class to mixin
  */ const $3c586c3c0c49fb9f$var$HassUpdateMixin = (superClass)=>{
@@ -2666,11 +2707,40 @@ $3c586c3c0c49fb9f$exports.HassUpdateMixin = void 0;
         }
         connectedCallback() {
             super.connectedCallback();
-            globalThis.addEventListener('hass-update', this._boundHassUpdateHandler);
+            this._bindHassUpdateListener();
         }
         disconnectedCallback() {
             super.disconnectedCallback();
-            globalThis.removeEventListener('hass-update', this._boundHassUpdateHandler);
+            this._unbindHassUpdateListener();
+        }
+        /**
+         * Attaches the listener to the closest scope: an explicit `_host`'s
+         * shadow root if set (for portalled descendants), otherwise the
+         * component's own root node (the parent shadow tree). Each card has a
+         * distinct shadow root, so this naturally isolates events per card.
+         *
+         * Exposed so portalled descendants can re-bind after `_host` is supplied,
+         * since their `connectedCallback` runs before the property is set.
+         */ _bindHassUpdateListener() {
+            if (this._listenerTarget) return;
+            const target = this._resolveListenerTarget();
+            if (target) {
+                this._listenerTarget = target;
+                target.addEventListener('hass-update', this._boundHassUpdateHandler);
+            }
+        }
+        _unbindHassUpdateListener() {
+            if (this._listenerTarget) {
+                this._listenerTarget.removeEventListener('hass-update', this._boundHassUpdateHandler);
+                this._listenerTarget = undefined;
+            }
+        }
+        _resolveListenerTarget() {
+            if (this._host?.shadowRoot) return this._host.shadowRoot;
+            const getRootNode = this.getRootNode;
+            if (typeof getRootNode !== 'function') return undefined;
+            const root = getRootNode.call(this);
+            return root && root !== this ? root : undefined;
         }
         _handleHassUpdate(event) {
             const { detail: { hass: hass } } = event;
@@ -2876,10 +2946,10 @@ class $76efc5be730c974a$export$cee8aa229c046b5e extends (0, $3c586c3c0c49fb9f$ex
       <ha-card class="${problem ? 'problem' : ''}">
         ${headerContent}
         ${this.collapse ? (0, $f58f44579a4747ac$export$45b790e32b2810ee) : (0, $e92876f5a6849818$export$b6b5fe522e6ef18a)(this._hass, this._config, this._device).map((s)=>(0, $f58f44579a4747ac$export$c0bb0b647f701bb5)`<device-card-section
-                  .hass=${this._hass}
-                  .config=${this._config}
-                  .section=${s}
-                ></device-card-section>`)}
+                    .hass=${this._hass}
+                    .config=${this._config}
+                    .section=${s}
+                  ></device-card-section>`)}
       </ha-card>
     `;
     }
@@ -3495,7 +3565,6 @@ async function $21a2be1ad8240bf4$export$75025f85344f722b(hass, params) {
 
 
 
-
 const $5d5dec7c32377406$export$d424543ab4012665 = (0, $def2de46b9306e8a$export$dbf350e5966cf602)`
   :host {
     --card-padding: 16px;
@@ -3621,10 +3690,14 @@ class $3bda94c4eb71d8c0$export$ad4bbebd033175bb extends (0, $ab210b2da7b39b9d$ex
    * @param {HomeAssistant} hass - The Home Assistant instance
    */ set hass(hass) {
         this._hass = hass;
-        // update children who are subscribed
-        (0, $d8229c453ce2530e$exports.fireEvent)(this, 'hass-update', {
-            hass: hass
-        });
+        // Child device-cards (HassUpdateMixin) listen on their root node, which is
+        // this card's shadow root. Dispatch there so the event reaches them and
+        // stays scoped to this card; firing on the host never enters the shadow tree.
+        this.shadowRoot?.dispatchEvent(new CustomEvent('hass-update', {
+            detail: {
+                hass: hass
+            }
+        }));
     }
     connectedCallback() {
         super.connectedCallback();
@@ -3715,6 +3788,8 @@ class $3bda94c4eb71d8c0$export$ad4bbebd033175bb extends (0, $ab210b2da7b39b9d$ex
                 exclude_entities: this._config.exclude_entities,
                 exclude_sections: this._config.exclude_sections,
                 section_order: this._config.section_order,
+                inverse_percent: this._config.inverse_percent,
+                percent_colors: this._config.percent_colors,
                 sort: this._config.sort,
                 tap_action: this._config.tap_action,
                 hold_action: this._config.hold_action,
@@ -3938,7 +4013,7 @@ class $bb372a36f92bd9c9$export$9e322cdd8735282 extends (0, $ab210b2da7b39b9d$exp
 
 
 var $b06602ab53bd58a3$exports = {};
-$b06602ab53bd58a3$exports = JSON.parse("{\"name\":\"device-card\",\"version\":\"1.0.0\",\"author\":{\"name\":\"Patrick Masters\",\"url\":\"https://curiouscat.consulting/projects/ha-device-card?utm_source=github-device-card&utm_medium=package-metadata&utm_campaign=oss-presence&utm_content=author-url\"},\"license\":\"ISC\",\"prettier\":\"@homeassistant-extras/config/prettier\",\"description\":\"Custom Home Assistant card to show info about your devices.\",\"homepage\":\"https://homeassistant-extras.github.io/device-card/\",\"repository\":{\"type\":\"git\",\"url\":\"https://github.com/homeassistant-extras/device-card.git\"},\"bugs\":{\"url\":\"https://github.com/homeassistant-extras/device-card/issues\"},\"source\":\"src/index.ts\",\"module\":\"dist/device-card.js\",\"targets\":{\"module\":{\"includeNodeModules\":true}},\"@parcel/resolver-default\":{\"packageExports\":true},\"scripts\":{\"watch\":\"parcel watch\",\"build\":\"parcel build\",\"lint\":\"eslint .\",\"lint:fix\":\"eslint . --fix\",\"format\":\"prettier --write .\",\"pass\":\"yarn format && yarn typecheck && yarn lint && yarn test\",\"typecheck\":\"tsc --noEmit && tsc -p tsconfig.test.json --noEmit\",\"test\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha\",\"test:coverage\":\"nyc yarn test\",\"test:watch\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha --watch\",\"update\":\"npx npm-check-updates -u && yarn install\"},\"devDependencies\":{\"@eslint/js\":\"^10.0.1\",\"@homeassistant-extras/config\":\"^0.2.0\",\"@istanbuljs/nyc-config-typescript\":\"^1.0.2\",\"@open-wc/testing\":\"^4.0.0\",\"@parcel/transformer-inline-string\":\"^2.16.4\",\"@testing-library/dom\":\"^10.4.1\",\"@trivago/prettier-plugin-sort-imports\":\"^6.0.2\",\"@types/chai\":\"^5.2.3\",\"@types/jsdom\":\"^28.0.3\",\"@types/mocha\":\"^10.0.10\",\"@types/node\":\"^25.9.1\",\"@types/sinon\":\"^21.0.1\",\"chai\":\"^6.2.2\",\"eslint\":\"^10.4.1\",\"eslint-plugin-lit\":\"^2.3.1\",\"eslint-plugin-wc\":\"^3.1.0\",\"globals\":\"^17.6.0\",\"jsdom\":\"^29.1.1\",\"mocha\":\"^11.7.6\",\"nyc\":\"^18.0.0\",\"parcel\":\"^2.16.4\",\"prettier\":\"3.8.3\",\"prettier-plugin-organize-imports\":\"^4.3.0\",\"proxyquire\":\"^2.1.3\",\"sinon\":\"^22.0.0\",\"ts-node\":\"^10.9.2\",\"tsconfig-paths\":\"^4.2.0\",\"typescript\":\"^6.0.3\",\"typescript-eslint\":\"^8.60.1\"},\"dependencies\":{\"@homeassistant-extras/hass\":\"^0.4.0\",\"@lit/task\":\"^1.0.3\",\"fast-deep-equal\":\"^3.1.3\",\"lit\":\"^3.3.3\"}}");
+$b06602ab53bd58a3$exports = JSON.parse("{\"name\":\"device-card\",\"version\":\"1.1.0\",\"author\":{\"name\":\"Patrick Masters\",\"url\":\"https://curiouscat.consulting/projects/ha-device-card?utm_source=github-device-card&utm_medium=package-metadata&utm_campaign=oss-presence&utm_content=author-url\"},\"license\":\"ISC\",\"prettier\":\"@homeassistant-extras/config/prettier\",\"description\":\"Custom Home Assistant card to show info about your devices.\",\"homepage\":\"https://homeassistant-extras.github.io/device-card/\",\"repository\":{\"type\":\"git\",\"url\":\"https://github.com/homeassistant-extras/device-card.git\"},\"bugs\":{\"url\":\"https://github.com/homeassistant-extras/device-card/issues\"},\"source\":\"src/index.ts\",\"module\":\"dist/device-card.js\",\"targets\":{\"module\":{\"includeNodeModules\":true}},\"@parcel/resolver-default\":{\"packageExports\":true},\"scripts\":{\"watch\":\"parcel watch\",\"build\":\"parcel build\",\"lint\":\"eslint .\",\"lint:fix\":\"eslint . --fix\",\"format\":\"prettier --write .\",\"pass\":\"yarn format && yarn typecheck && yarn lint && yarn test\",\"typecheck\":\"tsc --noEmit && tsc -p tsconfig.test.json --noEmit\",\"test\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha\",\"test:coverage\":\"nyc yarn test\",\"test:watch\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha --watch\",\"update\":\"npx npm-check-updates -u && yarn install\"},\"devDependencies\":{\"@eslint/js\":\"^10.0.1\",\"@homeassistant-extras/config\":\"^0.3.1\",\"@istanbuljs/nyc-config-typescript\":\"^1.0.2\",\"@open-wc/testing\":\"^5.0.0\",\"@parcel/transformer-inline-string\":\"^2.16.4\",\"@testing-library/dom\":\"^10.4.2\",\"@trivago/prettier-plugin-sort-imports\":\"^6.0.2\",\"@types/chai\":\"^5.2.3\",\"@types/jsdom\":\"^30.0.0\",\"@types/mocha\":\"^10.0.10\",\"@types/node\":\"^26.6.6\",\"@types/sinon\":\"^22.0.2\",\"chai\":\"^6.3.0\",\"eslint\":\"^10.14.0\",\"eslint-plugin-lit\":\"^2.3.1\",\"eslint-plugin-wc\":\"^3.1.0\",\"globals\":\"^17.14.0\",\"jsdom\":\"^31.0.0\",\"mocha\":\"^12.0.3\",\"nyc\":\"^18.0.0\",\"parcel\":\"^2.16.4\",\"prettier\":\"3.9.10\",\"prettier-plugin-organize-imports\":\"^4.3.0\",\"proxyquire\":\"^2.1.3\",\"sinon\":\"^22.1.0\",\"ts-node\":\"^10.9.2\",\"tsconfig-paths\":\"^4.2.0\",\"typescript\":\"^6.0.3\",\"typescript-eslint\":\"^8.72.1\"},\"dependencies\":{\"@homeassistant-extras/hass\":\"^0.8.0\",\"@lit/task\":\"^1.0.3\",\"fast-deep-equal\":\"^3.1.3\",\"lit\":\"^3.3.3\"}}");
 
 
 // Kick off HA card helper resolution once when the bundle loads
