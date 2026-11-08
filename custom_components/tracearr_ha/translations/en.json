@@ -1,0 +1,132 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Tracearr",
+        "description": "Create a key in Tracearr > Settings > Data & API > API.",
+        "data": {
+          "url": "Tracearr URL",
+          "token": "Public API key (trr_pub_...)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to Tracearr",
+      "invalid_auth": "Invalid API key"
+    },
+    "abort": {
+      "already_configured": "This Tracearr instance is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tracearr HA settings",
+        "menu_options": {
+          "user_alias": "Edit an account",
+          "raw_maps": "Advanced JSON editor",
+          "network_device": "Classify detected device",
+          "network_manual": "Add device manually",
+          "network_json": "LAN/WAN rules (JSON)",
+          "devices_table": "Classify detected devices",
+          "aliases_table": "Edit all user display names",
+          "advanced": "Advanced options / legacy editors"
+        }
+      },
+      "user_alias": {
+        "title": "Choose an account",
+        "data": {
+          "account": "Plex / Jellyfin / Emby account"
+        }
+      },
+      "edit_alias": {
+        "title": "Personalize {account}",
+        "description": "Leave a field empty to restore its default.",
+        "data": {
+          "alias": "Display name",
+          "avatar": "Custom avatar HTTPS URL"
+        }
+      },
+      "raw_maps": {
+        "title": "Advanced customization",
+        "description": "JSON mappings: account names such as plex:alice mapped to Alice. Custom avatar URLs must use HTTPS.",
+        "data": {
+          "aliases": "Aliases (JSON)",
+          "avatars": "Custom avatars (JSON)"
+        }
+      },
+      "network_device": {
+        "title": "Select device or player",
+        "data": {
+          "device": "Detected device"
+        }
+      },
+      "network_manual": {
+        "title": "Manual device",
+        "description": "For inactive clients. Enter the exact device or player name reported by Tracearr.",
+        "data": {
+          "match_type": "Match type",
+          "name": "Exact name"
+        }
+      },
+      "network_location": {
+        "title": "Network for {device}",
+        "data": {
+          "location": "Location"
+        }
+      },
+      "network_json": {
+        "title": "Advanced network rules",
+        "description": "Example rules: device:Apple TV = local; player:Plex Web = remote.",
+        "data": {
+          "network_locations": "Device locations (JSON)"
+        }
+      },
+      "devices_table": {
+        "title": "Devices by media server",
+        "menu_options": {
+          "devices_plex": "Plex",
+          "devices_jellyfin": "Jellyfin",
+          "devices_emby": "Emby",
+          "devices_other": "Other / unassigned"
+        }
+      },
+      "aliases_table": {
+        "title": "User display names",
+        "description": "One field per account. Leave blank to use the original name. Existing aliases are prefilled."
+      },
+      "advanced": {
+        "title": "Advanced settings",
+        "menu_options": {
+          "user_alias": "Edit a single account",
+          "network_device": "Classify one device",
+          "network_json": "LAN/WAN JSON rules",
+          "raw_maps": "Aliases and avatars JSON"
+        }
+      },
+      "devices_plex": {
+        "title": "Plex — Local or Remote",
+        "description": "Choose one state per device. A server-wide choice also applies to future devices and clears individual overrides for this server. Reopen to customize exceptions."
+      },
+      "devices_jellyfin": {
+        "title": "Jellyfin — Local or Remote",
+        "description": "Choose one state per device. A server-wide choice also applies to future devices and clears individual overrides for this server. Reopen to customize exceptions."
+      },
+      "devices_emby": {
+        "title": "Emby — Local or Remote",
+        "description": "Choose one state per device. A server-wide choice also applies to future devices and clears individual overrides for this server. Reopen to customize exceptions."
+      },
+      "devices_other": {
+        "title": "Other devices — Local or Remote",
+        "description": "Choose one state per device. A server-wide choice also applies to future devices and clears individual overrides for this server. Reopen to customize exceptions."
+      }
+    },
+    "error": {
+      "invalid_json": "Enter a valid JSON object",
+      "invalid_device": "Invalid device name"
+    },
+    "abort": {
+      "no_users": "No user accounts were found. Use the advanced JSON editor."
+    }
+  }
+}

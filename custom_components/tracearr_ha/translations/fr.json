@@ -1,0 +1,132 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connecter Tracearr",
+        "description": "Créez une clé dans Tracearr > Paramètres > Données et API > API.",
+        "data": {
+          "url": "Adresse de Tracearr",
+          "token": "Clé API publique (trr_pub_...)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Connexion impossible ou adresse incorrecte",
+      "invalid_auth": "Clé API invalide"
+    },
+    "abort": {
+      "already_configured": "Cette instance de Tracearr est déjà configurée"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Personnalisation de Tracearr HA",
+        "menu_options": {
+          "user_alias": "Modifier un compte",
+          "raw_maps": "Éditeur JSON avancé",
+          "network_device": "Classer un appareil détecté",
+          "network_manual": "Ajouter un appareil manuellement",
+          "network_json": "Règles LAN/WAN (JSON)",
+          "devices_table": "Classer tous les appareils détectés",
+          "aliases_table": "Modifier les noms de tous les utilisateurs",
+          "advanced": "Options avancées / anciennes méthodes"
+        }
+      },
+      "user_alias": {
+        "title": "Choisir un compte",
+        "data": {
+          "account": "Compte Plex / Jellyfin / Emby"
+        }
+      },
+      "edit_alias": {
+        "title": "Personnaliser {account}",
+        "description": "Laissez un champ vide pour retrouver la valeur par défaut.",
+        "data": {
+          "alias": "Nom à afficher",
+          "avatar": "URL HTTPS de l'avatar"
+        }
+      },
+      "raw_maps": {
+        "title": "Personnalisation avancée",
+        "description": "Correspondances JSON : associer par exemple plex:alice au nom Alice. Les URL des avatars doivent utiliser HTTPS.",
+        "data": {
+          "aliases": "Alias (JSON)",
+          "avatars": "Avatars (JSON)"
+        }
+      },
+      "network_device": {
+        "title": "Choisir un appareil ou lecteur",
+        "data": {
+          "device": "Appareil détecté"
+        }
+      },
+      "network_manual": {
+        "title": "Saisie manuelle",
+        "description": "Pour un appareil actuellement inactif. Saisissez exactement le nom rapporté par Tracearr.",
+        "data": {
+          "match_type": "Type de correspondance",
+          "name": "Nom exact"
+        }
+      },
+      "network_location": {
+        "title": "Réseau de {device}",
+        "data": {
+          "location": "Localisation"
+        }
+      },
+      "network_json": {
+        "title": "Règles de localisation avancées",
+        "description": "Exemple de règles : device:Apple TV = local ; player:Plex Web = remote.",
+        "data": {
+          "network_locations": "Appareils locaux et distants (JSON)"
+        }
+      },
+      "devices_table": {
+        "title": "Appareils par serveur",
+        "menu_options": {
+          "devices_plex": "Plex",
+          "devices_jellyfin": "Jellyfin",
+          "devices_emby": "Emby",
+          "devices_other": "Autres / sans serveur"
+        }
+      },
+      "aliases_table": {
+        "title": "Noms affichés des utilisateurs",
+        "description": "Un champ par compte. Laissez vide pour conserver le nom d’origine. Les noms enregistrés sont préremplis."
+      },
+      "advanced": {
+        "title": "Configuration avancée",
+        "menu_options": {
+          "user_alias": "Modifier un compte individuellement",
+          "network_device": "Classer un seul appareil",
+          "network_json": "Règles LAN/WAN (JSON)",
+          "raw_maps": "Alias et avatars (JSON)"
+        }
+      },
+      "devices_plex": {
+        "title": "Plex — Local ou Distant",
+        "description": "Choisissez un seul état par appareil. Le choix « Tous les appareils » applique la règle à tout ce serveur, y compris aux futurs appareils, et réinitialise ses exceptions individuelles. Rouvrez ensuite la page pour personnaliser certains appareils."
+      },
+      "devices_jellyfin": {
+        "title": "Jellyfin — Local ou Distant",
+        "description": "Choisissez un seul état par appareil. Le choix « Tous les appareils » applique la règle à tout ce serveur, y compris aux futurs appareils, et réinitialise ses exceptions individuelles. Rouvrez ensuite la page pour personnaliser certains appareils."
+      },
+      "devices_emby": {
+        "title": "Emby — Local ou Distant",
+        "description": "Choisissez un seul état par appareil. Le choix « Tous les appareils » applique la règle à tout ce serveur, y compris aux futurs appareils, et réinitialise ses exceptions individuelles. Rouvrez ensuite la page pour personnaliser certains appareils."
+      },
+      "devices_other": {
+        "title": "Autres appareils — Local ou Distant",
+        "description": "Choisissez un seul état par appareil. Le choix « Tous les appareils » applique la règle à tout ce serveur, y compris aux futurs appareils, et réinitialise ses exceptions individuelles. Rouvrez ensuite la page pour personnaliser certains appareils."
+      }
+    },
+    "error": {
+      "invalid_json": "Saisissez un objet JSON valide",
+      "invalid_device": "Nom d’appareil invalide"
+    },
+    "abort": {
+      "no_users": "Aucun utilisateur trouvé. Utilisez l'éditeur JSON avancé."
+    }
+  }
+}
