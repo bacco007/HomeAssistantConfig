@@ -13,5 +13,5 @@
     "lxml>=4.9.1",
     "beautifulsoup4>=4.12.2"
   ],
-  "version": "9.2.0"
+  "version": "9.2.1"
 }
