@@ -7,7 +7,7 @@ DOMAIN = "adsb_aircraft_tracker"
 # Home Assistant reads manifest.json; our code (device sw_version, the
 # route-lookup User-Agent, the card cache-buster) reads this constant.
 # Bump BOTH with scripts/release.sh X.Y.Z — CI fails if they differ.
-INTEGRATION_VERSION = "1.8.3"
+INTEGRATION_VERSION = "1.9.0"
 
 # tar1090-db (Mictronics) military aircraft database
 MILITARY_DB_URL = (
@@ -59,6 +59,10 @@ ALERT_TEXT_OPTIONS = {
 # Contact (email or URL) sent to adsb.im in the User-Agent of route lookups.
 # They ask callers for one; empty = the project URL only, never the author's.
 CONF_ROUTE_API_CONTACT = "route_api_contact"
+# Display units: auto (distance follows Home Assistant, altitude in feet,
+# speed in knots), aeronautical, imperial or metric. See units.py.
+CONF_UNITS = "units"
+DEFAULT_UNITS = "auto"
 # Aircraft photos from planespotters.net (nearest aircraft + military)
 CONF_AIRCRAFT_PHOTOS = "aircraft_photos"
 
