@@ -37,10 +37,8 @@ from custom_components.unifi_insights.client_wake import select_wake_history
 from custom_components.unifi_insights.const import CONF_CONSOLE_ID, DOMAIN
 from custom_components.unifi_insights.data_transforms import (
     NETWORK_FACTS_KEY,
-    NetworkDeviceFacts,
     SiteNetworkFacts,
     build_innerspace_view,
-    device_facts,
     get_site_gateway_id,
     innerspace_correlation_key,
     innerspace_view_inputs,
@@ -113,6 +111,7 @@ class FacadeData(TypedDict):
     client_links: ReadOnly[SiteSection]
     internet_activity: ReadOnly[SiteSection]
     internet_activity_unavailable: ReadOnly[AbstractSet[str]]
+    internet_activity_status: ReadOnly[SiteSection]
     # From the device coordinator
     devices: ReadOnly[SiteSection]
     clients: ReadOnly[SiteSection]
@@ -151,6 +150,7 @@ _CONFIG_SECTIONS: Final = (
     "network_info",
     "client_links",
     "internet_activity",
+    "internet_activity_status",
 )
 # The device coordinator's sections, passed through by reference.
 _DEVICE_SECTIONS: Final = (
@@ -178,6 +178,8 @@ EMPTY_PROTECT: Final[Mapping[str, Mapping[str, Any]]] = ReadOnlyDict(
             "link_stations",
             "alarm_hubs",
             "sirens",
+            "speakers",
+            "external_arm_profiles",
             "doorlocks",
             "viewports",
             "liveviews",
@@ -519,12 +521,6 @@ class UnifiInsightsFacadeCoordinator(DataUpdateCoordinator[FacadeData]):
             site_manager_host_id=self._site_manager_host_id,
             now=datetime.now(tz=UTC),
         )
-
-    def get_device_facts(
-        self, site_id: str, device_id: str
-    ) -> NetworkDeviceFacts | None:
-        """Return the read-model facts of one network device, or None."""
-        return device_facts(self.data, site_id, device_id)
 
     def get_site_gateway_id(self, site_id: str) -> str | None:
         """Return the ID of a site's gateway device, or None."""
