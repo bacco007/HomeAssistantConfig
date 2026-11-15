@@ -1,0 +1,121 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Feedparser",
+        "description": "Erstelle einen Sensor aus einem RSS-/Atom-Feed. Aktualisierungs- und Verarbeitungsoptionen können später geändert werden.",
+        "data": {
+          "name": "Name",
+          "feed_url": "Feed-URL",
+          "date_format": "Datumsformat",
+          "local_time": "Datumsangaben in lokale Zeit umwandeln",
+          "scan_interval": "Aktualisierungsintervall",
+          "show_topn": "Maximale Einträge",
+          "remove_summary_image": "Bild-Tags aus der Zusammenfassung entfernen",
+          "match": "Nur passende Einträge",
+          "exclude_match": "Passende Einträge überspringen",
+          "inclusions": "Einbezogene Felder",
+          "exclusions": "Ausgeschlossene Felder",
+          "user_agent": "User-Agent"
+        },
+        "data_description": {
+          "name": "Anzeigename für den Sensor.",
+          "feed_url": "URL eines RSS- oder Atom-Feeds. HTTP, HTTPS und lokale Datei-URLs werden unterstützt.",
+          "date_format": "Python-strftime-Format für Feed-Datumswerte, zum Beispiel `%a, %d %b %Y %H:%M:%S %Z`.",
+          "local_time": "Feed-Zeitstempel vor der Formatierung in die in Home Assistant konfigurierte lokale Zeit umwandeln.",
+          "scan_interval": "Wie oft der Feed aktualisiert wird. Das Mindestintervall beträgt 1 Minute.",
+          "show_topn": "Maximale Anzahl von Einträgen im Attribut `entries`. Große Werte erhöhen die Zustandsgröße.",
+          "remove_summary_image": "Entfernt Bild-Tags aus dem Feld `summary`. Ein separates Feld `image` wird nicht entfernt.",
+          "match": "Optionaler regulärer Ausdruck. Nur Einträge, deren Titel oder Zusammenfassung einen Treffer enthält, werden behalten (Groß-/Kleinschreibung egal), zum Beispiel `Leicester` oder `Regen|Schnee`. Leer lassen, um alle Einträge zu behalten.",
+          "exclude_match": "Optionaler regulärer Ausdruck. Einträge, deren Titel oder Zusammenfassung einen Treffer enthält, werden entfernt (Groß-/Kleinschreibung egal). Wird zusammen mit dem Filter oben angewendet.",
+          "inclusions": "Optionale, durch Kommas getrennte Positivliste, zum Beispiel `title, link, published`. Leer lassen, um alle Felder außer den ausgeschlossenen beizubehalten.",
+          "exclusions": "Optionale, durch Kommas getrennte Felder, die entfernt werden sollen. Ausschlüsse werden nach den Einschlüssen angewendet.",
+          "user_agent": "Optionaler HTTP-User-Agent, der beim Abrufen des Feeds gesendet wird. Manche Server blockieren unbekannte Clients oder antworten nicht; verwende dafür einen Browser-User-Agent. Leer lassen für den Standardwert."
+        }
+      },
+      "reconfigure": {
+        "title": "Feed ändern",
+        "description": "Ändere den Sensornamen oder die Feed-URL. Entitäts-ID und Verlauf bleiben erhalten.",
+        "data": {
+          "name": "Name",
+          "feed_url": "Feed-URL"
+        },
+        "data_description": {
+          "name": "Anzeigename für den Sensor.",
+          "feed_url": "URL eines RSS- oder Atom-Feeds. HTTP, HTTPS und lokale Datei-URLs werden unterstützt."
+        }
+      }
+    },
+    "error": {
+      "already_configured": "Für diesen Feed gibt es bereits einen Sensor mit diesem Namen. Wähle einen anderen Namen.",
+      "cannot_connect": "Der Feed konnte nicht heruntergeladen werden.",
+      "invalid_url": "Die URL ist ungültig.",
+      "invalid_feed": "Die URL wurde geladen, scheint aber kein RSS- oder Atom-Feed zu sein.",
+      "scan_interval_too_short": "Das Aktualisierungsintervall muss mindestens 1 Minute betragen.",
+      "invalid_pattern": "Kein gültiger regulärer Ausdruck."
+    },
+    "abort": {
+      "already_configured": "Dieser Feed ist bereits konfiguriert.",
+      "managed_in_ui": "Dieser Feed wird in der Benutzeroberfläche verwaltet.",
+      "reconfigure_successful": "Der Feed wurde aktualisiert.",
+      "managed_in_yaml": "\"{name}\" ist in configuration.yaml eingerichtet. Ändere Namen oder URL dort und starte Home Assistant neu, oder verschiebe den Feed zuerst über seine Optionen in die Benutzeroberfläche."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Feedparser-Optionen",
+        "description": "Passe die Feed-Aktualisierung und -Verarbeitung an. Änderungen werden sofort angewendet, indem dieser Feed neu geladen wird.",
+        "data": {
+          "date_format": "Datumsformat",
+          "local_time": "Datumsangaben in lokale Zeit umwandeln",
+          "scan_interval": "Aktualisierungsintervall",
+          "show_topn": "Maximale Einträge",
+          "remove_summary_image": "Bild-Tags aus der Zusammenfassung entfernen",
+          "match": "Nur passende Einträge",
+          "exclude_match": "Passende Einträge überspringen",
+          "inclusions": "Einbezogene Felder",
+          "exclusions": "Ausgeschlossene Felder",
+          "user_agent": "User-Agent"
+        },
+        "data_description": {
+          "date_format": "Python-strftime-Format für Feed-Datumswerte, zum Beispiel `%a, %d %b %Y %H:%M:%S %Z`.",
+          "local_time": "Feed-Zeitstempel vor der Formatierung in die in Home Assistant konfigurierte lokale Zeit umwandeln.",
+          "scan_interval": "Wie oft der Feed aktualisiert wird. Das Mindestintervall beträgt 1 Minute.",
+          "show_topn": "Maximale Anzahl von Einträgen im Attribut `entries`. Große Werte erhöhen die Zustandsgröße.",
+          "remove_summary_image": "Entfernt Bild-Tags aus dem Feld `summary`. Ein separates Feld `image` wird nicht entfernt.",
+          "match": "Optionaler regulärer Ausdruck. Nur Einträge, deren Titel oder Zusammenfassung einen Treffer enthält, werden behalten (Groß-/Kleinschreibung egal), zum Beispiel `Leicester` oder `Regen|Schnee`. Leer lassen, um alle Einträge zu behalten.",
+          "exclude_match": "Optionaler regulärer Ausdruck. Einträge, deren Titel oder Zusammenfassung einen Treffer enthält, werden entfernt (Groß-/Kleinschreibung egal). Wird zusammen mit dem Filter oben angewendet.",
+          "inclusions": "Optionale, durch Kommas getrennte Positivliste, zum Beispiel `title, link, published`. Leer lassen, um alle Felder außer den ausgeschlossenen beizubehalten.",
+          "exclusions": "Optionale, durch Kommas getrennte Felder, die entfernt werden sollen. Ausschlüsse werden nach den Einschlüssen angewendet.",
+          "user_agent": "Optionaler HTTP-User-Agent, der beim Abrufen des Feeds gesendet wird. Manche Server blockieren unbekannte Clients oder antworten nicht; verwende dafür einen Browser-User-Agent. Leer lassen für den Standardwert."
+        }
+      },
+      "yaml": {
+        "title": "In configuration.yaml verwaltet",
+        "description": "„{name}“ ist in der configuration.yaml eingerichtet. Um ihn zu ändern, bearbeite die configuration.yaml und starte Home Assistant neu.\n\nDu kannst diesen Feed stattdessen auch in der Benutzeroberfläche verwalten.",
+        "menu_options": {
+          "move_to_ui": "Diesen Feed stattdessen in der Benutzeroberfläche verwalten"
+        }
+      },
+      "move_to_ui": {
+        "title": "In der Benutzeroberfläche verwalten",
+        "description": "Ab jetzt wird „{name}“ hier bearbeitet und sein Eintrag in der configuration.yaml ignoriert. Der Sensor und seine Entitäts-ID bleiben gleich.\n\nEntferne „{name}“ nach dem Absenden aus der configuration.yaml."
+      }
+    },
+    "error": {
+      "scan_interval_too_short": "Das Aktualisierungsintervall muss mindestens 1 Minute betragen.",
+      "invalid_pattern": "Kein gültiger regulärer Ausdruck."
+    }
+  },
+  "issues": {
+    "yaml_import_failed": {
+      "title": "Feedparser-YAML-Sensor „{name}“ konnte nicht eingerichtet werden",
+      "description": "Der YAML-Sensor „{name}“ konnte nicht eingerichtet werden ({reason}) und wird daher nicht erstellt.\n\nPrüfe seinen Eintrag in der configuration.yaml oder füge ihn stattdessen unter Einstellungen > Geräte & Dienste > Integration hinzufügen > Feedparser hinzu."
+    },
+    "yaml_ignored": {
+      "title": "Feedparser-Sensor „{name}“ steht noch in der configuration.yaml",
+      "description": "„{name}“ wird in der Benutzeroberfläche verwaltet, daher wird sein `platform: feedparser`-Eintrag in der configuration.yaml ignoriert.\n\nEntferne ihn aus der configuration.yaml und starte Home Assistant neu, um dieses Problem zu beheben."
+    }
+  }
+}
