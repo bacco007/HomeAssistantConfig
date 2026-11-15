@@ -3,20 +3,29 @@
 import asyncio
 import importlib
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
 import requests
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryError
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
+from .frontend_registration import (
+    YAML_CONFIGURED,
+    async_register_frontend,
+    async_unregister_frontend,
+)
 from .service import get_fetch_all_service
 from .waste_collection_schedule.service.DeviceKeyStore import (
     initialize_device_key_store,
 )
-from .wcs_coordinator import WCSCoordinator
+from .waste_collection_schedule.source_shell import calc_unique_source_id
+from .wcs_coordinator import FETCH_STATES, WCSCoordinator, cache_store
 
 from . import const  # type: ignore # isort:skip
 from .waste_collection_schedule import SourceShell, Customize  # type: ignore # isort:skip
@@ -24,10 +33,19 @@ from .waste_collection_schedule import SourceShell, Customize  # type: ignore # 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["calendar", "sensor"]
+CONTROL_PLATFORMS = ["button", "select", "number", "switch", "text"]
+# HA warns about setups slower than this; a slower fetch continues in the
+# background and fills the cache for the next setup retry
+FIRST_FETCH_TIMEOUT = 10
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up component from a config entry, entry contains data from config entry database."""
+    from waste_collection_schedule.waste_types import set_display_language
+
+    # Show canonical waste-type names in the Home Assistant UI language.
+    set_display_language(hass.config.language)
+
     options = entry.options
     _LOGGER.debug(
         "Setting up entry %s, with data %s and options %s",
@@ -36,9 +54,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         options,
     )
 
+    # Re-adds the card resource if the last entry was removed earlier this session.
+    await async_register_frontend(hass)
+
     # Initialize and load device key store
     device_store = initialize_device_key_store(hass)
     await device_store.async_load()
+
+    from .sensor_migration import report_legacy_orphans
+
+    # HA restores persisted repairs as nonfixable until their owner reports them.
+    report_legacy_orphans(hass, entry)
 
     customize_dicts: dict[str, dict[str, Any]] = options.get(const.CONF_CUSTOMIZE, {})
 
@@ -50,19 +76,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             show=c.get(const.CONF_SHOW, True),
             icon=c.get(const.CONF_ICON),
             picture=c.get(const.CONF_PICTURE),
+            color=c.get(const.CONF_COLOR),
             use_dedicated_calendar=c.get(const.CONF_USE_DEDICATED_CALENDAR, False),
             dedicated_calendar_title=c.get(const.CONF_DEDICATED_CALENDAR_TITLE, False),
         )
 
-    shell = await hass.async_add_executor_job(
-        SourceShell.create,
-        entry.data[const.CONF_SOURCE_NAME],
-        customize,
-        entry.data[const.CONF_SOURCE_ARGS],
-        options.get(const.CONF_SOURCE_CALENDAR_TITLE),
-        options.get(const.CONF_DAY_OFFSET, const.CONF_DAY_OFFSET_DEFAULT),
-        options.get(const.CONF_IGNORE_DUPLICATES, const.CONF_IGNORE_DUPLICATES_DEFAULT),
+    previous = hass.data.get(const.DOMAIN, {}).get(entry.entry_id)
+    previous_manager = getattr(previous, "sensor_manager", None)
+    display_keys = {"sensors", "auto_add_types", "device_controls"}
+    reuse_schedule = (
+        previous_manager is not None
+        and previous_manager.data == dict(entry.data)
+        and {k: v for k, v in previous_manager.options.items() if k not in display_keys}
+        == {k: v for k, v in options.items() if k not in display_keys}
     )
+    if reuse_schedule:
+        shell = previous.shell
+    else:
+        shell = await hass.async_add_executor_job(
+            SourceShell.create,
+            entry.data[const.CONF_SOURCE_NAME],
+            customize,
+            entry.data[const.CONF_SOURCE_ARGS],
+            options.get(const.CONF_SOURCE_CALENDAR_TITLE),
+            options.get(const.CONF_DAY_OFFSET, const.CONF_DAY_OFFSET_DEFAULT),
+            # None (option never explicitly set on this entry) lets
+            # SourceShell.create resolve the source's own declared default
+            # instead of always falling back to CONF_IGNORE_DUPLICATES_DEFAULT.
+            options.get(const.CONF_IGNORE_DUPLICATES),
+            options.get(
+                const.CONF_SHOW_ORIGINAL_LABEL, const.CONF_SHOW_ORIGINAL_LABEL_DEFAULT
+            ),
+        )
 
     if shell is None:
         raise ConfigEntryError(
@@ -75,6 +120,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     coordinator = WCSCoordinator(
         hass,
+        config_entry=entry,
         source_shell=shell,
         separator=options.get(const.CONF_SEPARATOR, const.CONF_SEPARATOR_DEFAULT),
         fetch_time=cv.time(
@@ -92,7 +138,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ),
     )
 
-    await coordinator.async_config_entry_first_refresh()
+    restored = not reuse_schedule and await coordinator.async_restore_cache()
+    if reuse_schedule:
+        coordinator._last_fetch_date = previous._last_fetch_date
+        coordinator.async_set_updated_data(previous.data or {})
+        coordinator._async_track_timers()
+    elif restored:
+        # show the cached schedule now and fetch in the background (#8063)
+        coordinator.async_set_updated_data({})
+        coordinator._async_track_timers()
+    else:
+        try:
+            async with asyncio.timeout(FIRST_FETCH_TIMEOUT):
+                await coordinator.async_config_entry_first_refresh()
+        except TimeoutError as err:
+            coordinator._setup_timed_out = True
+            raise ConfigEntryNotReady(
+                f"{shell.title} did not respond within {FIRST_FETCH_TIMEOUT} seconds"
+            ) from err
 
     hass.data.setdefault(const.DOMAIN, {})[entry.entry_id] = coordinator
 
@@ -108,6 +171,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if entry.options.get("device_controls"):
+        await hass.config_entries.async_forward_entry_setups(entry, CONTROL_PLATFORMS)
+    else:
+        from .sensor_manager import cleanup_sensor_devices
+
+        registry = er.async_get(hass)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if entity.platform == const.DOMAIN and entity.unique_id.startswith(
+                (entry.entry_id + "_control_", entry.entry_id + "_create_")
+            ):
+                registry.async_remove(entity.entity_id)
+        cleanup_sensor_devices(hass, entry, set())
 
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
 
@@ -116,19 +191,70 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         const.DOMAIN, "fetch_data", get_fetch_all_service(hass), schema=vol.Schema({})
     )
 
+    if reuse_schedule or restored:
+        # Keep cached entities available while retrying any due fetch. The entry
+        # owns cancellation on unload; _fetch_now honors the fetch interval.
+        entry.async_create_background_task(
+            hass,
+            coordinator.async_fetch_with_retry(),
+            "Waste collection refresh in the background",
+        )
+
     return True
 
 
-async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    # Reload this instance
-    await hass.config_entries.async_reload(entry.entry_id)
-
-    return True
+async def async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    coordinator = hass.data.get(const.DOMAIN, {}).get(entry.entry_id)
+    manager = getattr(coordinator, "sensor_manager", None)
+    sensor_keys = {"sensors", "auto_add_types"}
+    if (
+        manager is not None
+        and manager.data == dict(entry.data)
+        and {k: v for k, v in manager.options.items() if k not in sensor_keys}
+        == {k: v for k, v in entry.options.items() if k not in sensor_keys}
+    ):
+        if entry.options.get("auto_add_types") and not manager.options.get(
+            "auto_add_types"
+        ):
+            await manager.async_add_discovered_types()
+        await manager.async_apply()
+    else:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    coordinator = hass.data.get(const.DOMAIN, {}).get(entry.entry_id)
+    # Unload the platforms that were loaded, even when this edit turns the controls off.
+    platforms = PLATFORMS + (
+        CONTROL_PLATFORMS
+        if coordinator and coordinator.sensor_manager.options.get("device_controls")
+        else []
+    )
+    unloaded = await hass.config_entries.async_unload_platforms(entry, platforms)
+    if unloaded and coordinator:
+        await coordinator.async_shutdown()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry):
+    """Release the schedule, cache and repair belonging to the removed entry."""
+    from homeassistant.helpers import issue_registry as ir
+
+    hass.data.get(const.DOMAIN, {}).pop(entry.entry_id, None)
+    state = hass.data.get(FETCH_STATES, {}).pop(entry.entry_id, None)
+    ir.async_delete_issue(hass, const.DOMAIN, "legacy_sensors_" + entry.entry_id)
+    async with state.cache_lock if state else asyncio.Lock():
+        await cache_store(hass, entry.entry_id).async_remove()
+
+    # Keep release-branch cache/repair cleanup above, then remove owned cards.
+    remaining = [
+        e
+        for e in hass.config_entries.async_entries(const.DOMAIN)
+        if e.entry_id != entry.entry_id
+    ]
+    if not remaining and not hass.data.get(YAML_CONFIGURED):
+        await async_unregister_frontend(hass)
 
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
@@ -149,6 +275,7 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         and config_entry.minor_version < const.CONFIG_MINOR_VERSION
     ):
         _LOGGER.debug("Migrating from version %s", config_entry.version)
+        old_registry_base = _get_source_unique_id(config_entry.data)
         new_data = {**config_entry.data}
 
         if config_entry.version < 2 and const.CONFIG_VERSION >= 2:
@@ -368,8 +495,21 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
                 new_data["args"]["street"] = new_data["args"]["strasse"]
                 del new_data["args"]["strasse"]
 
+        if config_entry.version < 3:
+            await _migrate_registry_unique_ids(hass, config_entry, old_registry_base)
+
+        from .sensor_migration import async_migrate_sensors
+
+        options = (
+            await async_migrate_sensors(
+                hass, config_entry, source_name=new_data.get("name")
+            )
+            if config_entry.version < 4
+            else dict(config_entry.options)
+        )
         hass.config_entries.async_update_entry(
             config_entry,
+            options=options,
             data=new_data,
             version=const.CONFIG_VERSION,
             minor_version=const.CONFIG_MINOR_VERSION,
@@ -378,3 +518,55 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         _LOGGER.debug("Migration to version %s successful", config_entry.version)
 
     return True
+
+
+def _get_source_unique_id(data: Mapping[str, Any]) -> str | None:
+    """Rebuild the pre-v3 source-derived id entities/devices were registered under.
+
+    Up to config version 2 every entity's unique_id and the device identifier
+    were prefixed with ``SourceShell.unique_id``, i.e. the source name plus its
+    arguments. Reuse ``calc_unique_source_id`` rather than re-spelling that
+    format here, so the migration cannot drift away from the ids it has to find.
+    """
+    source_name = data.get(const.CONF_SOURCE_NAME)
+    source_args = data.get(const.CONF_SOURCE_ARGS, {})
+    if not source_name or not isinstance(source_args, dict):
+        return None
+    return calc_unique_source_id(source_name, source_args)
+
+
+async def _migrate_registry_unique_ids(
+    hass: HomeAssistant, config_entry: ConfigEntry, old_base: str | None
+) -> None:
+    """Migrate v2 source-based registry IDs to config-entry-based IDs.
+
+    Entity identity used to track the source arguments, so reconfiguring an
+    entry to a new address orphaned every entity. From version 3 the ids are
+    based on the config entry id instead, which is stable across reconfigures.
+    Re-key the existing registry entries here so the change is transparent:
+    without this, upgrading would duplicate every entity and lose its history.
+    """
+    if old_base is None:
+        return
+
+    new_base = config_entry.entry_id
+    if old_base == new_base:
+        return
+
+    @callback
+    def _update_unique_id(entity_entry: er.RegistryEntry) -> dict[str, Any] | None:
+        if not entity_entry.unique_id.startswith(old_base):
+            return None
+        return {"new_unique_id": new_base + entity_entry.unique_id[len(old_base) :]}
+
+    await er.async_migrate_entries(hass, config_entry.entry_id, _update_unique_id)
+
+    device_registry = dr.async_get(hass)
+    device_entry = device_registry.async_get_device(
+        identifiers={(const.DOMAIN, old_base)}
+    )
+    if device_entry is not None:
+        device_registry.async_update_device(
+            device_entry.id,
+            new_identifiers={(const.DOMAIN, new_base)},
+        )

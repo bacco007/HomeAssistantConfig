@@ -1,0 +1,710 @@
+"""Standard config-field terms: the canonical vocabulary for form fields.
+
+A source's config fields are standard *concepts* (municipality, street, house
+number, ...). The only thing that varies per source is the *wire name* (the
+property the value is sent to the server as / the ``__init__`` kwarg). So a
+field is defined once here, with its label and help text in every supported
+language, and a source references the concept and binds it to a wire name::
+
+    PARAMS = [municipality(field="f_id_kommune"), street(field="f_id_strasse")]
+
+This is the single source of truth for pipeline-source field i18n. Both the
+label and the help text are all-or-nothing across languages (a term that
+carries help carries it in every supported language), so the config form is
+consistently localised without per-source translation dicts. The legacy
+``default_translations.py`` (field-name keyed) is the deprecated adapter for the
+~600 legacy sources; the pipeline runs off this catalogue.
+
+To add a field concept: add a ``FieldTerm`` here (all languages) and a thin
+factory in ``config_params``. To add a language: add it here and to
+``waste_types.SUPPORTED_LANGUAGES`` / the config-flow allowlist.
+
+The non-English label/help strings are AI-drafted and welcome a native review.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from waste_collection_schedule.waste_types import SUPPORTED_LANGUAGES
+
+_LANGS = ("en", "de", "fr", "it", "nl", "sl", "da", "fi", "sv", "nb")
+
+
+def as_text(value: object) -> str:
+    """Normalise a user-entered scalar to a stripped string.
+
+    YAML types a bare ``4`` as an int and a UPRN as a large int, while every
+    provider wants the digits as text, so the concepts that are always textual
+    declare this as their ``coerce``.
+    """
+    return str(value).strip()
+
+
+def as_list(value: object) -> object:
+    """Accept a comma separated string in place of a real list.
+
+    A multi-value filter concept renders as a plain text widget (there is no
+    generic multi-select), so the config-flow UI stores whatever the visitor
+    typed as one string ("31,17,19,218") rather than a real list; YAML config
+    still provides a genuine list. Splitting only the string form means a
+    caller can iterate the result either way without getting one character
+    per iteration from the UI-entered form.
+    """
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
+
+
+@dataclass(frozen=True)
+class FieldTerm:
+    """A standard config field: a stable key plus localised label and help.
+
+    ``labels`` must cover every language in ``waste_types.SUPPORTED_LANGUAGES``.
+    ``descriptions`` (the per-field help text shown under the input) is optional,
+    but when present must cover every supported language too.
+    """
+
+    key: str
+    labels: dict[str, str]
+    descriptions: dict[str, str] = field(default_factory=dict)
+    coerce: "Callable[[Any], Any] | None" = None
+    """How to normalise a supplied value, if this concept has one right form.
+
+    Normalisation belongs to the concept rather than to each source: a UPRN is
+    digits as text whoever asks for it, so ``uprn()`` carries ``as_text`` and no
+    source needs to remember ``str(uprn).strip()``. Applied to a non-None value
+    only, so an unset optional field stays None instead of becoming ``"None"``.
+    """
+
+
+def _term(
+    key: str,
+    en: str,
+    de: str,
+    fr: str,
+    it: str,
+    nl: str,
+    sl: str,
+    da: str,
+    fi: str,
+    sv: str,
+    nb: str,
+    *,
+    desc: tuple[str, str, str, str, str, str, str, str, str, str] | None = None,
+    coerce: "Callable[[Any], Any] | None" = None,
+) -> FieldTerm:
+    """Define a term. ``desc`` is the help text as ``(en, de, fr, it, nl, sl, da, fi, sv, nb)``."""
+    return FieldTerm(
+        key=key,
+        labels={
+            "en": en,
+            "de": de,
+            "fr": fr,
+            "it": it,
+            "nl": nl,
+            "sl": sl,
+            "da": da,
+            "fi": fi,
+            "sv": sv,
+            "nb": nb,
+        },
+        descriptions=dict(zip(_LANGS, desc, strict=True)) if desc else {},
+        coerce=coerce,
+    )
+
+
+# --- Place / address concepts ------------------------------------------------
+MUNICIPALITY = _term(
+    "municipality",
+    "Municipality",
+    "Gemeinde",
+    "Commune",
+    "Comune",
+    "Gemeente",
+    "Občina",
+    "Kommune",
+    "Kunta",
+    "Kommun",
+    "Kommune",
+    desc=(
+        "The name of your municipality, as shown on the provider's website.",
+        "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+        "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+        "Il nome del vostro comune, come indicato sul sito del fornitore.",
+        "De naam van uw gemeente, zoals weergegeven op de website van de aanbieder.",
+        "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+        "Navnet på din kommune, som vist på din leverandørs hjemmeside.",  # codespell:ignore vist,som
+        "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+        "Namnet på din kommun, som det visas på leverantörens webbplats.",  # codespell:ignore som
+        "Navnet på kommunen din, slik det står på leverandørens nettside.",
+    ),
+)
+CITY = _term(
+    "city",
+    "City",
+    "Stadt",
+    "Ville",
+    "Città",
+    "Plaats",
+    "Mesto",
+    "By",
+    "Kaupunki",
+    "Ort",
+    "Sted",
+    desc=(
+        "Your city or town.",
+        "Ihre Stadt oder Gemeinde.",
+        "Votre ville ou village.",
+        "La vostra città o paese.",
+        "Uw stad of dorp.",  # codespell:ignore dorp
+        "Vaše mesto ali kraj.",
+        "Din by",
+        "Kaupunkisi tai paikkakuntasi.",
+        "Din stad eller ort.",
+        "Byen eller tettstedet ditt.",
+    ),
+)
+DISTRICT = _term(
+    "district",
+    "District",
+    "Ortsteil",
+    "Quartier",
+    "Quartiere",
+    "Wijk",
+    "Naselje",
+    "Distrikt",
+    "Kaupunginosa",
+    "Distrikt",
+    "Område",
+    desc=(
+        "Your district or part of the municipality.",
+        "Ihr Ortsteil oder Stadtteil.",
+        "Votre quartier ou partie de la commune.",
+        "Il vostro quartiere o parte del comune.",
+        "Uw wijk of deel van de gemeente.",
+        "Vaše naselje ali del občine.",
+        "Dit distrikt eller del af kommunen",
+        "Kaupunginosasi tai kunnan osa.",
+        "Ditt distrikt eller del av kommunen.",
+        "Bydelen eller delen av kommunen du bor i.",
+    ),
+)
+STREET = _term(
+    "street",
+    "Street",
+    "Straße",
+    "Rue",
+    "Via",
+    "Straat",
+    "Ulica",
+    "Gade",
+    "Katu",
+    "Gata",
+    "Gate",
+    desc=(
+        "Your street name.",
+        "Ihr Straßenname.",
+        "Le nom de votre rue.",
+        "Il nome della vostra via.",
+        "Uw straatnaam.",
+        "Ime vaše ulice.",
+        "Dit gadenavn",
+        "Kadun nimi.",
+        "Ditt gatunamn.",
+        "Gatenavnet ditt.",
+    ),
+)
+HOUSE_NUMBER = _term(
+    "house_number",
+    "House Number",
+    "Hausnummer",
+    "Numéro",
+    "Numero civico",
+    "Huisnummer",
+    "Hišna številka",
+    "Husnummer",
+    "Talon numero",
+    "Husnummer",
+    "Husnummer",
+    desc=(
+        "Your house number.",
+        "Ihre Hausnummer.",
+        "Votre numéro de rue.",
+        "Il vostro numero civico.",
+        "Uw huisnummer.",
+        "Vaša hišna številka.",
+        "Dit husnummer",
+        "Talon numero.",
+        "Ditt husnummer.",
+        "Husnummeret ditt.",
+    ),
+    # YAML types a bare `4` as an int, and a house number is text everywhere it
+    # is sent (it may be "4a"), so normalise rather than leave each source to.
+    coerce=as_text,
+)
+POSTCODE = _term(
+    "postcode",
+    "Postcode",
+    "Postleitzahl",
+    "Code postal",
+    "CAP",
+    "Postcode",
+    "Poštna številka",
+    "Postnummer",
+    "Postinumero",
+    "Postnummer",
+    "Postnummer",
+    desc=(
+        "Your postcode.",
+        "Ihre Postleitzahl.",
+        "Votre code postal.",
+        "Il vostro codice postale (CAP).",
+        "Uw postcode.",
+        "Vaša poštna številka.",
+        "Dit postnummer",
+        "Postinumerosi.",
+        "Ditt postnummer.",
+        "Postnummeret ditt.",
+    ),
+)
+ADDRESS = _term(
+    "address",
+    "Address",
+    "Adresse",
+    "Adresse",
+    "Indirizzo",
+    "Adres",  # codespell:ignore adres
+    "Naslov",
+    "Adresse",
+    "Osoite",
+    "Adress",  # codespell:ignore adress
+    "Adresse",
+    desc=(
+        "Your full address.",
+        "Ihre vollständige Adresse.",
+        "Votre adresse complète.",
+        "Il vostro indirizzo completo.",
+        "Uw volledige adres.",  # codespell:ignore adres
+        "Vaš celoten naslov.",
+        "Din fulde adresse",
+        "Koko osoitteesi.",
+        "Din fullständiga adress.",  # codespell:ignore adress
+        "Hele adressen din.",
+    ),
+    # A pasted address routinely carries leading or trailing whitespace, which
+    # breaks an exact-match lookup for a reason the user cannot see.
+    coerce=as_text,
+)
+REGION = _term(
+    "region",
+    "Region",
+    "Region",
+    "Région",
+    "Regione",
+    "Regio",
+    "Regija",
+    "Region",
+    "Alue",  # codespell:ignore alue
+    "Region",
+    "Region",
+)
+# Administrative levels above the municipality (used by German platforms whose
+# cascade is Bundesland -> Landkreis -> Kommune). fr/it/nl labels keep the
+# German "Land"/"Landkreis" where there is no close equivalent; review welcome.
+STATE = _term(
+    "state",
+    "Federal State",
+    "Bundesland",
+    "Land",
+    "Land",
+    "Deelstaat",
+    "Zvezna dežela",
+    "Region",
+    "Osavaltio",
+    "Delstat",
+    "Delstat",
+)
+# COUNTY and DISTRICT sit at opposite ends of the same hierarchy, so keep the
+# English labels distinct: a COUNTY (Landkreis) contains municipalities, while a
+# DISTRICT (Ortsteil) is a part of one. Both said "District" in English until
+# 2026-08, which made the choice a coin flip for anyone reading only that label,
+# and the German UI then said Landkreis where Ortsteil was meant.
+COUNTY = _term(
+    "county",
+    "County",
+    "Landkreis",
+    "Arrondissement",
+    "Circondario",
+    "Landkreis",
+    "Okraj",
+    "Region",
+    "Maakunta",
+    "Län",
+    "Fylke",
+)
+
+# --- Coordinates -------------------------------------------------------------
+_MAP_HELP = (
+    "Select your location on the map.",
+    "Wählen Sie Ihren Standort auf der Karte.",
+    "Sélectionnez votre emplacement sur la carte.",
+    "Selezionate la vostra posizione sulla mappa.",
+    "Selecteer uw locatie op de kaart.",
+    "Izberite svojo lokacijo na zemljevidu.",
+    "Vælg din lokation på kortet.",
+    "Valitse sijaintisi kartalta.",
+    "Välj din plats på kartan.",
+    "Velg posisjonen din på kartet.",
+)
+LATITUDE = _term(
+    "latitude",
+    "Latitude",
+    "Breitengrad",
+    "Latitude",
+    "Latitudine",
+    "Breedtegraad",
+    "Zemljepisna širina",
+    "Breddegrad",
+    "Leveysaste",
+    "Latitud",
+    "Breddegrad",
+    desc=_MAP_HELP,
+)
+LONGITUDE = _term(
+    "longitude",
+    "Longitude",
+    "Längengrad",
+    "Longitude",
+    "Longitudine",
+    "Lengtegraad",
+    "Zemljepisna dolžina",
+    "Længdegrad",
+    "Pituusaste",
+    "Longitud",
+    "Lengdegrad",
+    desc=_MAP_HELP,
+)
+
+# --- Identifiers -------------------------------------------------------------
+UPRN = _term(
+    "uprn",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    "UPRN",
+    desc=(
+        "Your Unique Property Reference Number. Find it at https://www.findmyaddress.co.uk/",
+        "Ihre Unique Property Reference Number (UPRN). Finden Sie sie unter https://www.findmyaddress.co.uk/",
+        "Votre Unique Property Reference Number (UPRN). Trouvez-le sur https://www.findmyaddress.co.uk/",
+        "Il vostro Unique Property Reference Number (UPRN). Lo trovate su https://www.findmyaddress.co.uk/",
+        "Uw Unique Property Reference Number (UPRN). Vind het op https://www.findmyaddress.co.uk/",
+        "Vaša edinstvena referenčna številka nepremičnine (UPRN). Najdete jo na https://www.findmyaddress.co.uk/",
+        "Din Unique Property Reference Number. Find den på https://www.findmyaddress.co.uk/",
+        "Kiinteistösi yksilöllinen UPRN-tunnus. Löydät sen osoitteesta https://www.findmyaddress.co.uk/",
+        "Ditt Unique Property Reference Number. Hitta det på https://www.findmyaddress.co.uk/",
+        "Ditt Unique Property Reference Number. Finn det på https://www.findmyaddress.co.uk/",
+    ),
+    # A UPRN is a run of digits, but YAML types an unquoted one as an int and
+    # every provider wants it as text. This was the single most repeated
+    # coercion in the sources before it moved here.
+    coerce=as_text,
+)
+LOCATION_ID = _term(
+    "location_id",
+    "Location ID",
+    "Standort-ID",
+    "ID d'emplacement",
+    "ID posizione",
+    "Locatie-ID",
+    "ID lokacije",
+    "Lokations-ID",
+    "Sijainnin tunnus",
+    "Plats-ID",
+    "Lokasjons-ID",
+)
+AREA_ID = _term(
+    "area_id",
+    "Area ID",
+    "Bereichs-ID",
+    "ID de zone",
+    "ID area",
+    "Gebied-ID",
+    "ID območja",
+    "Område-ID",
+    "Alueen tunnus",
+    "Områdes-ID",
+    "Område-ID",
+)
+CITY_ID = _term(
+    "city_id",
+    "City ID",
+    "Stadt-ID",
+    "ID de ville",
+    "ID città",
+    "Plaats-ID",
+    "ID mesta",
+    "By-ID",
+    "Kaupungin tunnus",
+    "Ort-ID",
+    "Steds-ID",
+)
+SERVICE_ID = _term(
+    "service_id",
+    "Service ID",
+    "Service-ID",
+    "ID de service",
+    "ID servizio",
+    "Service-ID",
+    "ID storitve",
+    "Service-ID",
+    "Palvelun tunnus",
+    "Tjänste-ID",
+    "Tjeneste-ID",
+)
+CUSTOMER_NUMBER = _term(
+    "customer_number",
+    "Customer Number",
+    "Kundennummer",
+    "Numéro de client",
+    "Numero cliente",  # codespell:ignore cliente
+    "Klantnummer",
+    "Šifra stranke",
+    "Kundenummer",
+    "Asiakasnumero",
+    "Kundnummer",
+    "Kundenummer",
+)
+API_KEY = _term(
+    "api_key",
+    "API Key",
+    "API-Schlüssel",
+    "Clé API",
+    "Chiave API",
+    "API-sleutel",
+    "API ključ",
+    "API nøgle",
+    "API-avain",
+    "API-nyckel",
+    "API-nøkkel",
+)
+
+# --- Waste-specific ----------------------------------------------------------
+WASTE_TYPES = _term(
+    "waste_types",
+    "Waste Types",
+    "Abfallarten",
+    "Types de déchets",
+    "Tipi di rifiuto",
+    "Afvalsoorten",
+    "Tipi odpadkov",
+    "Affaldstyper",
+    "Jätelajit",
+    "Avfallstyper",
+    "Avfallstyper",
+    desc=(
+        "Optional filter: the waste types to include.",
+        "Optionaler Filter: die einzuschließenden Abfallarten.",
+        "Filtre facultatif : les types de déchets à inclure.",
+        "Filtro facoltativo: i tipi di rifiuto da includere.",
+        "Optioneel filter: de op te nemen afvalsoorten.",
+        "Opcijski filter: tipi odpadkov, ki naj bodo vključeni.",
+        "Valgfrit filter: affaldstyperne du vil inkludere.",
+        "Valinnainen suodatin: sisällytettävät jätelajit.",
+        "Valfritt filter: de avfallstyper som ska tas med.",  # codespell:ignore som
+        "Valgfritt filter: avfallstypene som skal tas med.",  # codespell:ignore som
+    ),
+    # Rendered as a plain text field (no generic multi-select), so the
+    # config-flow UI stores what the visitor typed as one comma separated
+    # string rather than a real list; a caller iterating the raw value would
+    # otherwise get one character per iteration for a UI-entered filter.
+    coerce=as_list,
+)
+
+WASTE_SECTOR = _term(
+    "waste_sector",
+    "Waste sector",
+    "Abfallsektor",
+    "Secteur ordure ménagère",
+    "Settore rifiuti",
+    "Afvalsector",
+    "Sektor za odpadke",
+    "Restaffaldssektor",
+    "Sekajätealue",
+    "Avfallssektor",
+    "Avfallssektor",
+    desc=(
+        "This is the default sector.",
+        "Dies ist der Standardsektor.",
+        "Ce secteur est utilisé par défault",
+        "Questo è il settore predefinito.",
+        "Dit is de standaardsector.",
+        "To je privzeti sektor.",
+        "Dette er standardsektoren.",
+        "Tämä on oletusalue.",
+        "Detta är standardsektorn.",
+        "Dette er standardsektoren.",
+    ),
+)
+
+
+RECYCLING_SECTOR = _term(
+    "recycling_sector",
+    "Recycling sector",
+    "Recyclingsektor",
+    "Secteur recyclage",
+    "Settore riciclaggio",
+    "Recyclingsector",
+    "Sektor za recikliranje",
+    "Genbrugssektor",
+    "Kierrätysalue",
+    "Återvinningssektor",
+    "Gjenvinningssektor",
+    desc=(
+        "If value is different from waste sector.",
+        "Wenn der Wert vom Abfallsektor abweicht.",
+        "Si différent du secteur des ordures ménagères.",
+        "Se il valore è diverso dal settore dei rifiuti.",
+        "Alleen als deze afwijkt van de afvalsector.",
+        "Če se razlikuje od sektorja za odpadke.",
+        "Hvis den er forskellig fra restaffaldssektoren.",
+        "Jos alue eroaa sekajätealueesta.",  # codespell:ignore alue
+        "Om värdet skiljer sig från avfallssektorn.",
+        "Hvis verdien er forskjellig fra avfallssektoren.",
+    ),
+)
+
+
+BULKY_ITEMS_SECTOR = _term(
+    "bulky_sector",
+    "Bulky items sector",
+    "Sperrmüllsektor",
+    "Secteur item encombrants",
+    "Settore rifiuti ingombranti",
+    "Grofvuilsector",
+    "Sektor za kosovne odpadke",
+    "Storskraldssektor",
+    "Suurjätealue",
+    "Grovavfallssektor",
+    "Grovavfallssektor",
+    desc=(
+        "If value is different from waste sector.",
+        "Wenn der Wert vom Abfallsektor abweicht.",
+        "Si différent du secteur des ordures ménagères.",
+        "Se il valore è diverso dal settore dei rifiuti.",
+        "Alleen als deze afwijkt van de afvalsector.",
+        "Če se razlikuje od sektorja za odpadke.",
+        "Hvis den er forskellig fra restaffaldssektoren.",
+        "Jos alue eroaa sekajätealueesta.",  # codespell:ignore alue
+        "Om värdet skiljer sig från avfallssektorn.",
+        "Hvis verdien er forskjellig fra avfallssektoren.",
+    ),
+)
+
+
+FOOD_WASTE_SECTOR = _term(
+    "food_sector",
+    "Food waste sector",
+    "Biomüllsektor",
+    "Secteur compost",
+    "Settore rifiuti organici",
+    "Voedselafvalsector",
+    "Sektor za živilske odpadke",
+    "Madaffaldssektor",
+    "Ruokajätealue",
+    "Matavfallssektor",
+    "Matavfallssektor",
+    desc=(
+        "If value is different from waste sector.",
+        "Wenn der Wert vom Abfallsektor abweicht.",
+        "Si différent du secteur des ordures ménagères.",
+        "Se il valore è diverso dal settore dei rifiuti.",
+        "Alleen als deze afwijkt van de afvalsector.",
+        "Če se razlikuje od sektorja za odpadke.",
+        "Hvis den er forskellig fra restaffaldssektoren.",
+        "Jos alue eroaa sekajätealueesta.",  # codespell:ignore alue
+        "Om värdet skiljer sig från avfallssektorn.",
+        "Hvis verdien er forskjellig fra avfallssektoren.",
+    ),
+)
+
+
+GREEN_WASTE_SECTOR = _term(
+    "green_sector",
+    "Greens and leafs sector",
+    "Grünabfallsektor",
+    "Secteur résiduts verts et feuilles mortes",
+    "Settore rifiuti verdi",
+    "Sector voor tuinafval en bladeren",
+    "Sektor za zeleni odpad in listje",
+    "Haveaffalds- og løvsektor",
+    "Puutarhajätteen ja lehtien alue",  # codespell:ignore alue
+    "Sektor för trädgårdsavfall och löv",
+    "Sektor for hageavfall og løv",
+    desc=(
+        "If value is different from waste sector.",
+        "Wenn der Wert vom Abfallsektor abweicht.",
+        "Si différent du secteur des ordures ménagères.",
+        "Se il valore è diverso dal settore dei rifiuti.",
+        "Alleen als deze afwijkt van de afvalsector.",
+        "Če se razlikuje od sektorja za odpadke.",
+        "Hvis den er forskellig fra restaffaldssektoren.",
+        "Jos alue eroaa sekajätealueesta.",  # codespell:ignore alue
+        "Om värdet skiljer sig från avfallssektorn.",
+        "Hvis verdien er forskjellig fra avfallssektoren.",
+    ),
+)
+
+
+ALL_TERMS = [
+    WASTE_SECTOR,
+    RECYCLING_SECTOR,
+    BULKY_ITEMS_SECTOR,
+    FOOD_WASTE_SECTOR,
+    GREEN_WASTE_SECTOR,
+    MUNICIPALITY,
+    CITY,
+    DISTRICT,
+    STREET,
+    HOUSE_NUMBER,
+    POSTCODE,
+    ADDRESS,
+    REGION,
+    STATE,
+    COUNTY,
+    LATITUDE,
+    LONGITUDE,
+    UPRN,
+    LOCATION_ID,
+    AREA_ID,
+    CITY_ID,
+    SERVICE_ID,
+    CUSTOMER_NUMBER,
+    API_KEY,
+    WASTE_TYPES,
+]
+
+
+def _check_coverage() -> None:
+    """Labels (always) and descriptions (when present) cover every language."""
+    for term in ALL_TERMS:
+        missing = [lang for lang in SUPPORTED_LANGUAGES if lang not in term.labels]
+        if missing:
+            raise ValueError(f"FieldTerm {term.key!r} missing labels: {missing}")
+        if term.descriptions:
+            missing = [
+                lang for lang in SUPPORTED_LANGUAGES if lang not in term.descriptions
+            ]
+            if missing:
+                raise ValueError(
+                    f"FieldTerm {term.key!r} missing descriptions: {missing}"
+                )
+
+
+_check_coverage()

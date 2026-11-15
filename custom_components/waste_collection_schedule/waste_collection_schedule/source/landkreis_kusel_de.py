@@ -1,39 +1,31 @@
+"""Landkreis Kusel (landkreis-kusel.de).
+
+Demonstrates: a two-step "scrape a <select> for the location id, then GET the
+ICS feed with it" shape, where the id and the date window are *query*
+arguments rather than path segments, which is what ``IcsLookupRetriever``
+exists for. It also carries a year-boundary quirk the legacy source already
+had: if the primary host's earliest event isn't in the current year, the same
+two steps are repeated against a year-suffixed alternate host and the feeds
+are merged (``stale_year_base_url``).
+"""
+
 from datetime import datetime, timedelta
+from typing import ClassVar, final
 
-import requests
-from bs4 import BeautifulSoup, NavigableString
-from waste_collection_schedule import Collection, Icons  # type: ignore[attr-defined]
-from waste_collection_schedule.exceptions import (
-    SourceArgumentNotFoundWithSuggestions,
-)
-from waste_collection_schedule.service.ICS import ICS
+from bs4 import BeautifulSoup
+from bs4.element import NavigableString
+from waste_collection_schedule import parsers
+from waste_collection_schedule import waste_types as wt
+from waste_collection_schedule.base_source import BaseSource
+from waste_collection_schedule.config_params import municipality
+from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
+from waste_collection_schedule.service.ICS import IcsFeedsParser, IcsLookupRetriever
+from waste_collection_schedule.transformers import ICSTransformer
 
-TITLE = "Landkreis Kusel"
-DESCRIPTION = "Source for Landkreis Kusel."
-URL = "https://www.landkreis-kusel.de/"
-TEST_CASES = {
-    "Adenbach": {"ortsgemeinde": "Adenbach"},
-    "St. Julian - Eschenau": {"ortsgemeinde": "St. Julian - Eschenau"},
-    "rutsweiler glan (wrong spelling)": {"ortsgemeinde": "rutsweiler glan"},
-    "Kusel": {"ortsgemeinde": "Kusel"},
-}
+_API_URL = "https://abfallwirtschaft.landkreis-kusel.de"
 
 
-ICON_MAP = {
-    "restmüll": Icons.GENERAL_WASTE,
-    "lvp-abfälle": Icons.PLASTIC_PACKAGING,
-    "glas": Icons.GLASS,
-    "bioabfall": Icons.BIO_KITCHEN,
-    "papier": Icons.PAPER,
-    "wertstoffsäcke": Icons.RECYCLING,
-    "umweltmobil": Icons.BULKY,
-}
-
-
-API_URL = "https://abfallwirtschaft.landkreis-kusel.de"
-
-
-def make_comparable(ortsgemeinde: str) -> str:
+def _make_comparable(ortsgemeinde: str) -> str:
     return (
         ortsgemeinde.lower()
         .replace("-", "")
@@ -43,67 +35,81 @@ def make_comparable(ortsgemeinde: str) -> str:
     )
 
 
-class Source:
-    def __init__(self, ortsgemeinde: str):
-        self._ortsgemeinde: str = make_comparable(ortsgemeinde)
-        self._ics = ICS()
+def _pick_location(lookup, source) -> str:
+    ortsgemeinde = source.params["ortsgemeinde"]
+    soup = BeautifulSoup(lookup.text, "html.parser")
+    select = soup.find("select", {"class": "form-select"})
+    if not select or isinstance(select, NavigableString):
+        raise ValueError("Invalid response from API")
 
-    def fetch(self):
-        entries = self.get_data(API_URL)
-        try:
-            if (
-                sorted(entries, key=lambda x: x.date)[0].date.year
-                != datetime.now().year
-            ):
-                entries += self.get_data(
-                    API_URL.replace(
-                        "abfallwirtschaft", f"abfall{str(datetime.now().year)[2:]}"
-                    )
-                )
-        except Exception:
-            pass
-        return entries
+    wanted = _make_comparable(ortsgemeinde)
+    for option in select.find_all("option"):
+        if _make_comparable(option.text) == wanted:
+            value = option.get("value")
+            if value:
+                return str(value)
 
-    def get_data(self, api_url):
-        s = requests.Session()
-        # get json file
-        r = s.get(api_url)
-        r.raise_for_status()
+    raise SourceArgumentNotFoundWithSuggestions(
+        "ortsgemeinde",
+        ortsgemeinde,
+        [option.text for option in select.find_all("option")],
+    )
 
-        soup = BeautifulSoup(r.text, "html.parser")
-        select = soup.find("select", {"class": "form-select"})
 
-        if not select or isinstance(select, NavigableString):
-            raise Exception("Invalid response from API")
+def _feed_params(key: str, **_) -> dict:
+    """The location and the rolling one-year window the feed is asked for."""
+    now = datetime.now()
+    return {
+        "location": key,
+        "startDate": now.strftime("%Y-%m-%d"),
+        "endDate": (now + timedelta(days=365)).strftime("%Y-%m-%d"),
+    }
 
-        pickup_id = None
-        for option in select.find_all("option"):
-            if make_comparable(option.text) == self._ortsgemeinde:
-                pickup_id = option["value"]
-                break
 
-        if not pickup_id:
-            raise SourceArgumentNotFoundWithSuggestions(
-                "ortsgemeinde",
-                self._ortsgemeinde,
-                [option.text for option in select.find_all("option")],
-            )
+@final
+class Source(BaseSource):
+    TITLE = "Landkreis Kusel"
+    DESCRIPTION = "Source for Landkreis Kusel."
+    URL = "https://www.landkreis-kusel.de/"
+    COUNTRY = "de"
 
-        now = datetime.now()
-        start_date: str = now.strftime("%Y-%m-%d")
-        end_date: str = (now + timedelta(days=365)).strftime("%Y-%m-%d")
-        r = s.get(
-            f"{api_url}/ical?location={pickup_id}&startDate={start_date}&endDate={end_date}"
-        )
-        r.raise_for_status()
+    TEST_CASES: ClassVar[dict] = {
+        "Adenbach": {"ortsgemeinde": "Adenbach"},
+        "St. Julian - Eschenau": {"ortsgemeinde": "St. Julian - Eschenau"},
+        "rutsweiler glan (wrong spelling)": {"ortsgemeinde": "rutsweiler glan"},
+        "Kusel": {"ortsgemeinde": "Kusel"},
+    }
 
-        dates = self._ics.convert(r.text)
-        entries = []
-        for d in dates:
-            entries.append(
-                Collection(
-                    d[0], d[1].split(" ")[0], ICON_MAP.get(d[1].split(" ")[0].lower())
-                )
-            )
+    PARAMS = (municipality("ortsgemeinde"),)
 
-        return entries
+    RAISE_ON_EMPTY = True
+
+    retrieve = IcsLookupRetriever(
+        base_url=_API_URL,
+        extract=_pick_location,
+        feed_path="/ical",
+        params=_feed_params,
+        # The site publishes each year on its own host ("abfall26" for 2026)
+        # once the new calendar takes over; merged in when the primary feed has
+        # aged out of the current year.
+        stale_year_base_url=lambda year, **_: _API_URL.replace(
+            "abfallwirtschaft", f"abfall{str(year)[2:]}"
+        ),
+    )
+
+    parse = IcsFeedsParser(parsers.IcsParser())
+
+    transform = ICSTransformer(
+        type_value_map={
+            "Restmüll": wt.GENERAL_WASTE,
+            "LVP-Abfälle": wt.RECYCLABLES,
+            "Glas": wt.GLASS,
+            "Bioabfall": wt.ORGANIC,
+            "Papier": wt.PAPER,
+            "Umweltmobil": wt.BULKY_WASTE,
+        },
+        # The feed's SUMMARY is e.g. "LVP-Abfälle (Gelbe Säcke) ()"; only the
+        # first word identifies the waste type (matches the legacy source's
+        # own ``d[1].split(" ")[0]``).
+        clean=lambda label: label.split(" ")[0],
+    )

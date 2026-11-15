@@ -1,4 +1,5 @@
 import datetime
+from typing import TYPE_CHECKING
 
 from bs4 import BeautifulSoup
 from curl_cffi import requests
@@ -7,7 +8,11 @@ from waste_collection_schedule.exceptions import (
     SourceArgAmbiguousWithSuggestions,
     SourceArgumentNotFoundWithSuggestions,
 )
+from waste_collection_schedule.retrievers import RetrieverFunc
 from waste_collection_schedule.service.ICS import ICS
+
+if TYPE_CHECKING:
+    from waste_collection_schedule.base_source import BaseSource
 
 
 def _mojibake(term: str) -> str:
@@ -102,6 +107,18 @@ class SiteparkIES:
         data = r.json()
         return data if isinstance(data, list) else []
 
+    def street_choices(self, refid: str | None = None) -> list[str]:
+        """Return every street label ("Street (Place)") the installation knows.
+
+        Uses the same autocomplete endpoint as the lookup, with an empty term,
+        which most installations answer with the complete list. The labels are
+        exactly what :meth:`get_pois` matches on, so a picked label resolves
+        back to a single pois. Installations that need a dynamic refid answer
+        an empty term with nothing (``[]``) and are not covered.
+        """
+        labels = {str(item[1]).strip() for item in self.autocomplete("", refid=refid)}
+        return sorted(label for label in labels if label)
+
     def resolve_refid(
         self,
         ort: str,
@@ -179,7 +196,7 @@ class SiteparkIES:
         return candidates[0][0]
 
     def _query(self, term: str | None, refid: str | None) -> list[list]:
-        """Autocomplete with a fallback for terms the endpoint cannot match.
+        """Autocomplete with fallbacks for terms the endpoint cannot match.
 
         The abto endpoint returns an empty result for some inputs: umlauts
         or "ß" on installations affected by the double-decode bug (see
@@ -204,8 +221,14 @@ class SiteparkIES:
             results = self.autocomplete(short, refid=refid)
         return results
 
-    def fetch_ics(self, pois: str) -> list[tuple[datetime.date, str]]:
-        """Download and parse the ICS calendar for a pois id."""
+    def fetch_ics_response(self, pois: str):
+        """Download the raw ICS calendar response for a pois id.
+
+        Split out from :meth:`fetch_ics` so the retrieve and parse steps stay
+        separate: a pipeline source's ``retrieve`` delegates to this and hands
+        the raw response to the shared ``parsers.IcsParser``. Legacy callers keep
+        using :meth:`fetch_ics`, which parses the same response.
+        """
         params = {"ModID": "48", "call": "ical", "pois": pois}
         params.update(self._download_params)
 
@@ -216,7 +239,11 @@ class SiteparkIES:
             timeout=30,
         )
         r.raise_for_status()
-        return self._ics.convert(r.text)
+        return r
+
+    def fetch_ics(self, pois: str) -> list[tuple[datetime.date, str]]:
+        """Download and parse the ICS calendar for a pois id."""
+        return self._ics.convert(self.fetch_ics_response(pois).text)
 
     def fetch(
         self,
@@ -229,3 +256,106 @@ class SiteparkIES:
         if not pois:
             pois = self.get_pois(strasse=strasse, ort=ort, refid=refid)
         return self.fetch_ics(pois)
+
+
+class SiteparkIESRetriever(RetrieverFunc):
+    """Resolve the address to a pois and return the raw ICS response.
+
+    The pipeline retrieve step for Sitepark IES sources. It runs the shared
+    client's autocomplete/pois lookup (including its typed ``SourceArgument*``
+    exceptions on a bad or ambiguous street) and returns the raw ICS response
+    for ``parsers.IcsParser`` to convert. A source built on this needs no
+    ``retrieve`` override and no hand-rolled request params.
+
+    Two flavours of installation are supported:
+
+    * The common one, where the refid is static (a construction-time ``refid``,
+      or none at all) and the Ort, when the user gives one, narrows the
+      autocomplete labels ("Street (Place)") locally.
+    * Installations that require a *dynamic* per-request refid, where the Ort
+      is a ``<select id="sf_locid">`` dropdown on the calendar page rather than
+      a label suffix (e.g. landkreis-wittmund.de). Set ``refid_page_url`` and
+      the Ort is resolved to its refid against that page first, then used for
+      the street lookup. Because the Ort has already selected the district, it
+      is not applied a second time as a label filter.
+
+    Args:
+        base_url: The municipality's Sitepark base URL.
+        refid: Optional static district/municipality id for the autocomplete
+            endpoint.
+        refid_page_url: Optional page carrying the ``sf_locid`` dropdown. When
+            set, the Ort is resolved to a refid there on every request instead
+            of using ``refid``.
+        refid_value_prefix: Optional prefix an ``sf_locid`` option value must
+            start with to be considered (installations that mix other ids into
+            the same dropdown).
+        download_params: Extra query params for the ICS download (e.g. kat/alarm).
+        strasse: The ``source.params`` field holding the street.
+        ort: The ``source.params`` field holding the place/Ortsteil.
+        pois: Optional ``source.params`` field holding a pois id supplied
+            directly by the user (some municipalities print it on the
+            household's collection card). When that field carries a value the
+            address lookup is skipped entirely and the id is downloaded as
+            given. Leave unset on an installation that does not publish the id.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        refid: str | None = None,
+        refid_page_url: str | None = None,
+        refid_value_prefix: str | None = None,
+        download_params: dict | None = None,
+        strasse: str = "strasse",
+        ort: str = "ort",
+        pois: str | None = None,
+    ):
+        self._base_url = base_url
+        self._refid = refid
+        self._refid_page_url = refid_page_url
+        self._refid_value_prefix = refid_value_prefix
+        self._download_params = download_params
+        self._strasse = strasse
+        self._ort = ort
+        self._pois = pois
+
+    def street_choices(self) -> list[str]:
+        """Street labels for a config-flow dropdown (see ``SiteparkIES``).
+
+        Runs before any ``Source`` exists, so it only uses the construction-time
+        ``refid`` and needs no source params.
+        """
+        client = SiteparkIES(self._base_url, refid=self._refid)
+        return client.street_choices()
+
+    def __call__(self, source: "BaseSource"):
+        client = SiteparkIES(
+            self._base_url,
+            refid=self._refid,
+            download_params=self._download_params,
+        )
+        if self._pois is not None:
+            given = source.params.get(self._pois)
+            if given:
+                return client.fetch_ics_response(given)
+        ort = source.params.get(self._ort)
+        refid = None
+        if self._refid_page_url is not None and ort:
+            # Only resolve a refid when an Ort was actually given: an
+            # installation whose Ort is optional (a default district applies
+            # when it's omitted) has no dropdown value to resolve without one,
+            # and should fall through to the static/no-refid lookup below
+            # exactly as it did before refid_page_url was configured.
+            refid = client.resolve_refid(
+                ort, self._refid_page_url, self._refid_value_prefix
+            )
+            # The Ort picked the district; the labels behind that refid do not
+            # repeat it, so filtering on it again would drop every candidate.
+            ort = None
+        pois = client.get_pois(
+            strasse=source.params.get(self._strasse),
+            ort=ort,
+            refid=refid,
+        )
+        return client.fetch_ics_response(pois)

@@ -1,97 +1,93 @@
-import requests
+"""Coburg Entsorgungs- und Baubetrieb CEB (ceb-coburg.de).
+
+Demonstrates ``IcsLookupRetriever``'s ``variants``: the street is resolved to
+a path on the index page once, and the resolved path then serves *two* feeds,
+this year (``getCalendarDates``) and next (``getCalendarDatesNextyear``),
+which ``IcsFeedsParser`` merges and de-duplicates. The resolved key is a path
+segment rather than a query argument, which is what ``feed_path`` takes a
+callable for.
+
+The classification mirrors the legacy source's substring match (a summary
+containing "grün" is a green bin, etc.) via ``clean``, since the raw event
+summaries are not exact matches for a canonical label or alias.
+"""
+
+from typing import ClassVar, final
+
 from bs4 import BeautifulSoup
-from waste_collection_schedule import Collection, Icons  # type: ignore[attr-defined]
-from waste_collection_schedule.exceptions import (
-    SourceArgumentNotFound,
-    SourceArgumentNotFoundWithSuggestions,
-)
-from waste_collection_schedule.service.ICS import ICS
-
-TITLE = "Coburg Entsorgungs- und Baubetrieb CEB"
-DESCRIPTION = "Source for Coburg Entsorgungs- und Baubetrieb CEB."
-URL = "https://www.ceb-coburg.de/"
-TEST_CASES = {
-    "Kanalstraße (Seite HUK)": {"street": "Kanalstraße, Seite HUK"},
-    "Plattenäcker": {"street": "Plattenäcker"},
-}
-
-ICON_MAP = {
-    "Schwarz": Icons.GENERAL_WASTE,
-    "Grün": Icons.PAPER,
-    "Gelb": Icons.RECYCLING,
-}
+from waste_collection_schedule import parsers
+from waste_collection_schedule import waste_types as wt
+from waste_collection_schedule.base_source import BaseSource
+from waste_collection_schedule.config_params import street
+from waste_collection_schedule.exceptions import SourceArgumentNotFoundWithSuggestions
+from waste_collection_schedule.service.ICS import IcsFeedsParser, IcsLookupRetriever
+from waste_collection_schedule.transformers import ICSTransformer
 
 API_URL = "https://abfuhrkalender.ceb-coburg.de/"
 
+# The legacy source classified by substring, not exact match (e.g. a summary
+# reading "Restmüll (Schwarze Tonne)" matches "schwarz"); the confusingly
+# named bin colour is preserved exactly as before: the green bin -> paper.
+_TYPE_VALUE_MAP = {
+    "schwarz": wt.GENERAL_WASTE,
+    "grün": wt.PAPER,
+    "gelb": wt.RECYCLABLES,
+}
 
-class Source:
-    def __init__(self, street: str):
-        self._street: str = street
-        self._ics = ICS()
 
-    def _get_supported_street_map(self) -> dict[str, str]:
-        r = requests.get(API_URL, timeout=30)
-        r.raise_for_status()
+def _clean(label: str) -> str:
+    lowered = label.lower()
+    for keyword in ("grün", "schwarz", "gelb"):
+        if keyword in lowered:
+            return keyword
+    return label
 
-        soup = BeautifulSoup(r.text, "html.parser")
-        streets: dict[str, str] = {}
 
-        streets_ul = soup.select_one("ul#mntc_streets")
-        if not streets_ul:
-            return streets
-
-        for a in streets_ul.select("a.street[href]"):
-            name = a.get_text(strip=True)
-            href = a["href"]
+def _street_path(lookup, source) -> str:
+    """The index page's own path for the configured street."""
+    soup = BeautifulSoup(lookup.text, "html.parser")
+    street_map: dict[str, str] = {}
+    streets_ul = soup.select_one("ul#mntc_streets")
+    if streets_ul:
+        for anchor in streets_ul.select("a.street[href]"):
+            name = anchor.get_text(strip=True)
+            href = anchor["href"]
             if name and href:
-                streets[name] = href
+                street_map[name] = str(href)
 
-        return streets
-
-    def _create_collection(self, d, text: str) -> Collection:
-        s = text.lower()
-
-        if "grün" in s:
-            t = "Grün"
-        elif "schwarz" in s:
-            t = "Schwarz"
-        elif "gelb" in s:
-            t = "Gelb"
-        else:
-            t = text.strip()
-
-        return Collection(
-            date=d,
-            t=t,
-            icon=ICON_MAP.get(t),
+    street_name = source.params["street"]
+    if street_name not in street_map:
+        raise SourceArgumentNotFoundWithSuggestions(
+            "street", street_name, sorted(street_map.keys())
         )
+    return street_map[street_name]
 
-    def fetch(self) -> list[Collection]:
-        street_map = self._get_supported_street_map()
 
-        if self._street not in street_map:
-            raise SourceArgumentNotFoundWithSuggestions(
-                "street",
-                self._street,
-                sorted(street_map.keys()),
-            )
+@final
+class Source(BaseSource):
+    TITLE = "Coburg Entsorgungs- und Baubetrieb CEB"
+    DESCRIPTION = "Source for Coburg Entsorgungs- und Baubetrieb CEB."
+    URL = "https://www.ceb-coburg.de/"
+    COUNTRY = "de"
 
-        street_path = street_map[self._street]
-        base_url = f"{API_URL.rstrip('/')}{street_path}"
+    TEST_CASES: ClassVar[dict] = {
+        "Kanalstraße (Seite HUK)": {"street": "Kanalstraße, Seite HUK"},
+        "Plattenäcker": {"street": "Plattenäcker"},
+    }
 
-        entries: list[Collection] = []
+    PARAMS = (street(),)
+    RAISE_ON_EMPTY = True
 
-        for param in ("getCalendarDates", "getCalendarDatesNextyear"):
-            r = requests.get(base_url, params={param: 1}, timeout=30)
-            r.raise_for_status()
+    transform = ICSTransformer(type_value_map=_TYPE_VALUE_MAP, clean=_clean)
 
-            dates = self._ics.convert(r.text)
+    retrieve = IcsLookupRetriever(
+        base_url=API_URL.rstrip("/"),
+        lookup_path="/",
+        extract=_street_path,
+        feed_path=lambda key, **_: key,
+        params=lambda variant, **_: {variant: 1},
+        variants=("getCalendarDates", "getCalendarDatesNextyear"),
+    )
 
-            for d, text in dates:
-                entries.append(self._create_collection(d, text))
-
-        if not entries:
-            raise SourceArgumentNotFound("street", self._street)
-
-        unique = {(e.date, e.type): e for e in entries}
-        return sorted(unique.values(), key=lambda e: e.date)
+    # The two feeds overlap around the year boundary, repeating collections.
+    parse = IcsFeedsParser(parsers.IcsParser(), dedupe=True)

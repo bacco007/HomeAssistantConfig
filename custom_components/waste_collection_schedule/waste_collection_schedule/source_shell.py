@@ -4,9 +4,10 @@ import importlib
 import logging
 import traceback
 from collections.abc import Iterable
-from typing import Protocol
+from typing import Protocol, cast
 
-from .collection import Collection
+from .collection import Collection, LegacyCollection
+from .colors import validate_color
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,10 +19,32 @@ def _is_glob(key: str) -> bool:
     return any(ch in key for ch in _GLOB_CHARS)
 
 
+def _match_customize_keys(
+    customize: dict[str, "Customize"], keys: list[str]
+) -> "Customize | None":
+    """Return the Customize entry matching any of ``keys``.
+
+    An exact key match always wins and is tried for every candidate key (in the
+    order given) before any glob is considered, so an exact match on one key can
+    never be shadowed by a glob match on another. If no candidate matches
+    exactly, each candidate is matched against every customize key that contains
+    an fnmatch glob wildcard (``*``, ``?`` or ``[...]``); the first such glob key
+    in definition order wins. Matching is case-sensitive, like the exact lookup.
+    """
+    for key in keys:
+        c = customize.get(key)
+        if c is not None:
+            return c
+    for pattern, candidate in customize.items():
+        if _is_glob(pattern) and any(fnmatch.fnmatchcase(k, pattern) for k in keys):
+            return candidate
+    return None
+
+
 def match_customize(
     customize: dict[str, "Customize"], waste_type: str
 ) -> "Customize | None":
-    """Return the Customize entry for a waste type.
+    """Return the Customize entry for a single waste-type key.
 
     An exact key match always wins. If no exact key exists, the waste type is
     matched against any customize key that contains an fnmatch glob wildcard
@@ -29,13 +52,7 @@ def match_customize(
     glob key (in definition order) is used. Matching is case-sensitive, like
     the exact lookup.
     """
-    c = customize.get(waste_type)
-    if c is not None:
-        return c
-    for key, candidate in customize.items():
-        if _is_glob(key) and fnmatch.fnmatchcase(waste_type, key):
-            return candidate
-    return None
+    return _match_customize_keys(customize, [waste_type])
 
 
 class Fetchable(Protocol):
@@ -62,12 +79,14 @@ class Customize:
         picture: str | None = None,
         use_dedicated_calendar: bool = False,
         dedicated_calendar_title: str | None = None,
+        color: str | None = None,
     ):
         self._waste_type = waste_type
         self._alias = alias
         self._show = show
         self._icon = icon
         self._picture = picture
+        self._color = validate_color(color) if color is not None else None
         self._use_dedicated_calendar = use_dedicated_calendar
         self._dedicated_calendar_title = dedicated_calendar_title
 
@@ -92,6 +111,10 @@ class Customize:
         return self._picture
 
     @property
+    def color(self) -> str | None:
+        return self._color
+
+    @property
     def use_dedicated_calendar(self):
         return self._use_dedicated_calendar
 
@@ -103,28 +126,91 @@ class Customize:
         return f"Customize{{waste_type={self._waste_type}, alias={self._alias}, show={self._show}, icon={self._icon}, picture={self._picture}}}"
 
 
+def _get_customize_key(entry: Collection) -> str:
+    """Primary key used to look an entry up in the customize dict.
+
+    New-style sources: the canonical ``WasteType.id`` (e.g. "general_waste"),
+    which is stable and locale-independent.
+    Legacy sources: the display string (e.g. "Refuse").
+    """
+    if isinstance(entry, LegacyCollection):
+        return entry.type
+    return entry.waste_type.id
+
+
+def _customize_keys(entry: Collection) -> list[str]:
+    """Candidate keys to look an entry up in the customize dict.
+
+    Legacy sources are only ever matched by their display string, exactly as
+    before. New-style (pipeline) sources are matched by their canonical
+    ``WasteType.id`` first, then by the localised display name, then by the
+    entry's ``description`` (if any) as a last-resort fallback.
+
+    The display-name fallback is what actually fixes per-type customisation for
+    pipeline sources (issue #6936): the config flow presents, stores and builds
+    sensors from the display labels the user sees, so every customize key the UI
+    writes is a display name, never an id. Accepting both keys lets that stored
+    customisation apply while keeping the id as the preferred, locale-independent
+    key (and the one the library's own tests assert). User-typed fnmatch globs,
+    also written against the displayed labels, keep working for the same reason.
+
+    The ``description`` fallback exists because a ``type_value_map`` can map
+    several distinct provider labels onto one canonical WasteType (e.g.
+    Neunkirchen Siegerland's "Restmülltonne"/"Spartonne Restmüll"/"Container
+    Restmüll" all resolve to General Waste) — the source carries the original
+    label into ``description`` in that case, and matching customize keys
+    against it too is what lets a user hide (or rename/re-icon) just the one
+    variant that doesn't apply to their address, by writing a customize entry
+    keyed on that raw label (exactly or via glob), without losing the other
+    variant(s) they do have.
+    """
+    if isinstance(entry, LegacyCollection):
+        return [entry.type]
+    # id and display name preferred; de-duplicate in case either equals the
+    # description (e.g. an English preserved label, or no description set).
+    keys = [entry.waste_type.id, entry.type]
+    if entry.original_label:
+        keys.append(entry.original_label)
+    if entry.description:
+        keys.append(entry.description)
+    return list(dict.fromkeys(keys))
+
+
 def filter_function(entry: Collection, customize: dict[str, Customize]):
-    c = match_customize(customize, entry.type)
+    c = _match_customize_keys(customize, _customize_keys(entry))
     if c is None:
         return True
     return c.show
 
 
 def customize_function(entry: Collection, customize: dict[str, Customize]):
-    c = match_customize(customize, entry.type)
+    keys = _customize_keys(entry)
+    c = _match_customize_keys(customize, keys)
     if c is not None:
+        entry._customize_key = c.waste_type
         if c.alias is not None:
             entry.set_type(c.alias)
         if c.icon is not None:
             entry.set_icon(c.icon)
         if c.picture is not None:
             entry.set_picture(c.picture)
+    color = _match_customize_keys(
+        {k: v for k, v in customize.items() if v.color is not None},
+        [entry.original_label, *keys] if entry.original_label else keys,
+    )
+    if color is not None:
+        entry.set_color(color.color)
     return entry
 
 
 def apply_day_offset(entry: Collection, day_offset: int) -> Collection:
     entry.set_date(entry.date + datetime.timedelta(days=day_offset))
     return entry
+
+
+def raw_labels_of(entries: Iterable[Collection]) -> list[str]:
+    """Retained provider labels, independently of visible descriptions."""
+    return sorted({e.original_label for e in entries if e.original_label})
 
 
 class SourceShell:
@@ -139,6 +225,7 @@ class SourceShell:
         unique_id: str,
         day_offset: int,
         ignore_duplicates: bool = False,
+        show_original_label: bool = True,
     ):
         self._source = source
         self._customize = customize
@@ -149,8 +236,16 @@ class SourceShell:
         self._unique_id = unique_id
         self._refreshtime: datetime.datetime | None = None
         self._entries: list[Collection] = []
+        self._sensor_entries: list[Collection] = []
         self._day_offset = day_offset
         self._ignore_duplicates = ignore_duplicates
+        self._show_original_label = show_original_label
+        self._raw_labels: list[str] = []
+
+    @property
+    def raw_labels(self) -> list[str]:
+        """Original provider labels seen in the last fetch (#7444)."""
+        return self._raw_labels
 
     @property
     def refreshtime(self):
@@ -192,9 +287,27 @@ class SourceShell:
             return False
         self._refreshtime = datetime.datetime.now()
 
-        # strip whitespaces
+        # Strip incidental whitespace from legacy sources' raw type strings.
+        #
+        # Restricted to LegacyCollection (and only when stripping actually
+        # changes something): calling set_type() unconditionally on every
+        # entry would set Collection._type_override on pipeline-sourced
+        # entries too, which makes Collection._identity_key (and therefore
+        # equality/hashing/dedup) fall back to the localised display string
+        # instead of the locale-independent WasteType.id, defeating its
+        # purpose (#6942). Pipeline entries' display names come from the
+        # controlled WASTE_TYPES catalogue and are not expected to carry
+        # incidental whitespace, so they are left untouched here.
         for e in entries:
-            e.set_type(e.type.strip())
+            if isinstance(e, LegacyCollection):
+                stripped = e.type.strip()
+                if stripped != e.type:
+                    e.set_type(stripped)
+
+        # Remember the raw labels before any of them are hidden below, so the
+        # config flow can offer them in the customize selection (#7444).
+        entries = list(entries)
+        self._raw_labels = raw_labels_of(entries)
 
         # filter hidden entries
         entries = filter(lambda x: filter_function(x, self._customize), entries)
@@ -208,16 +321,50 @@ class SourceShell:
 
         result = list(entries)
 
-        # remove duplicate (date, type) pairs, keeping first occurrence
-        if self._ignore_duplicates:
-            seen: set[tuple] = set()
-            unique: list[Collection] = []
+        # Hide a transformer's auto-carried raw label (carry_raw_label) if the
+        # user doesn't want it — but never a source's own genuine description
+        # (real ICS DESCRIPTION metadata via description_key, say), which
+        # never sets description_is_raw_label_fallback in the first place.
+        # Runs before the dedup merge below so a hidden label isn't folded
+        # into anything.
+        if not self._show_original_label:
             for e in result:
-                key = (e.date, e.type)
-                if key not in seen:
-                    seen.add(key)
-                    unique.append(e)
-            result = unique
+                if e.description_is_raw_label_fallback:
+                    e.set_description(None)
+
+        # Sensor filters need the distinct bins before the calendar's merge.
+        # Copy because merging descriptions below mutates the retained event.
+        from copy import copy
+
+        self._sensor_entries = [copy(e) for e in result]
+
+        # Remove duplicate (date, identity) pairs, folding any distinguishing
+        # description from a discarded duplicate into the entry that's kept
+        # instead of just dropping it.
+        #
+        # Keyed on Collection._identity_key (locale-independent: the
+        # customize alias if one was set, else the canonical WasteType.id),
+        # not the displayed .type — two entries must not compare equal in one
+        # UI language and unequal in another. This also catches a case that
+        # slipping .type in as the key could not: a source's type_value_map
+        # can map several distinct provider labels (e.g. a bin-size or
+        # rhythm variant it can't yet filter by) onto one canonical type, and
+        # where the underlying schedules overlap on some dates, the two
+        # entries for that day would otherwise show up as a visible
+        # duplicate once canonicalisation makes their labels identical (see
+        # abfall_neunkirchen_siegerland_de and koppl_at).
+        if self._ignore_duplicates:
+            by_key: dict[tuple, Collection] = {}
+            order: list[tuple] = []
+            for e in result:
+                key = (e.date, e._identity_key)
+                kept = by_key.get(key)
+                if kept is None:
+                    by_key[key] = e
+                    order.append(key)
+                else:
+                    kept._merge_description(e)
+            result = [by_key[key] for key in order]
 
         self._entries = result
         return True
@@ -252,7 +399,19 @@ class SourceShell:
         if c is not None and c.alias:
             return c.alias
 
-        return type
+        for entry in self._entries:
+            if type in (entry.type, entry.waste_type.id):
+                return entry.type
+        from waste_collection_schedule.waste_types import display_name
+
+        return next(
+            (
+                display_name(t)
+                for t in getattr(self._source, "WASTE_TYPES", ())
+                if t.id == type
+            ),
+            type,
+        )
 
     @staticmethod
     def create(
@@ -261,12 +420,34 @@ class SourceShell:
         source_args,
         calendar_title: str | None = None,
         day_offset: int = 0,
-        ignore_duplicates: bool = False,
+        ignore_duplicates: bool | None = None,
+        show_original_label: bool = True,
     ) -> "SourceShell | None":
+        """Build a SourceShell for ``source_name``.
+
+        ``ignore_duplicates=None`` means "the user hasn't explicitly set this
+        option on this config entry yet" — resolved below to the source's own
+        declared default (``IGNORE_DUPLICATES_DEFAULT``), falling back to
+        ``False`` if it declares none. Pass an explicit ``True``/``False`` to
+        apply the user's stored choice instead, which always wins over the
+        source's default (a user who explicitly wants duplicates merged, or
+        explicitly doesn't, is not overridden by the source's opinion).
+
+        ``show_original_label`` (default ``True``) controls whether a
+        transformer's carry_raw_label fallback is visible in ``description``.
+        Unlike ``ignore_duplicates`` there is no per-source default to
+        resolve: a source either can produce that fallback or it can't, and
+        when it can, showing it is the sensible default the source author
+        already opted into by setting carry_raw_label — the option only ever
+        needs a plain ``True``/``False`` from the config entry.
+        """
         # load source module
         try:
-            source_module: SourceModule = importlib.import_module(
-                f"waste_collection_schedule.source.{source_name}"
+            source_module: SourceModule = cast(
+                SourceModule,
+                importlib.import_module(
+                    f"waste_collection_schedule.source.{source_name}"
+                ),
             )
         except ImportError as e:
             if str(e).startswith(
@@ -294,17 +475,38 @@ class SourceShell:
             )
             return None
 
+        # read metadata from Source class first, fall back to module level
+        source_cls = source_module.Source
+        title: str = (
+            getattr(source_cls, "TITLE", None)
+            or getattr(source_module, "TITLE", "")
+            or ""
+        )
+        description: str = (
+            getattr(source_cls, "DESCRIPTION", None)
+            or getattr(source_module, "DESCRIPTION", "")
+            or ""
+        )
+        url: str = (
+            getattr(source_cls, "URL", None) or getattr(source_module, "URL", "") or ""
+        )
+        if ignore_duplicates is None:
+            ignore_duplicates = _resolve_ignore_duplicates_default(
+                source_cls, source_module
+            )
+
         # create source shell
         g = SourceShell(
             source=source,
             customize=customize,
-            title=source_module.TITLE,
-            description=source_module.DESCRIPTION,
-            url=source_module.URL,
+            title=title,
+            description=description,
+            url=url,
             calendar_title=calendar_title,
             unique_id=calc_unique_source_id(source_name, source_args),
             day_offset=day_offset,
             ignore_duplicates=ignore_duplicates,
+            show_original_label=show_original_label,
         )
 
         return g
@@ -312,3 +514,58 @@ class SourceShell:
 
 def calc_unique_source_id(source_name: str, source_args) -> str:
     return source_name + str(sorted(source_args.items()))
+
+
+def _resolve_ignore_duplicates_default(source_cls, source_module) -> bool:
+    """A source's declared default for the "Ignore Duplicate Entries per Day"
+    option: ``IGNORE_DUPLICATES_DEFAULT`` on the Source class (pipeline) first,
+    else the same name at module level (legacy), else ``False``. Same
+    class-then-module precedence already used for TITLE/DESCRIPTION/URL.
+    """
+    cls_value = getattr(source_cls, "IGNORE_DUPLICATES_DEFAULT", None)
+    if cls_value is not None:
+        return bool(cls_value)
+    return bool(getattr(source_module, "IGNORE_DUPLICATES_DEFAULT", False))
+
+
+def _load_source_class(source_name: str):
+    """Import a source module and return its Source class, or None."""
+    try:
+        source_module: SourceModule = cast(
+            SourceModule,
+            importlib.import_module(f"waste_collection_schedule.source.{source_name}"),
+        )
+        return source_module.Source, source_module
+    except Exception:
+        return None, None
+
+
+def default_ignore_duplicates(source_name: str) -> bool:
+    """The same resolution as ``SourceShell.create``, from just a source name.
+
+    For the config flow to pre-fill the "Ignore Duplicate Entries per Day"
+    option with the source's own opinion before the user has ever set it
+    explicitly on this config entry. Returns ``False`` (never raises) if the
+    source can't be imported — the config flow shouldn't fail over a
+    pre-filled checkbox value.
+    """
+    source_cls, source_module = _load_source_class(source_name)
+    if source_cls is None:
+        return False
+    return _resolve_ignore_duplicates_default(source_cls, source_module)
+
+
+def source_supports_show_original_label(source_name: str) -> bool:
+    """Whether ``source_name``'s transform declares ``carry_raw_label``.
+
+    For the config flow to decide whether the "show original provider
+    label" option is even relevant for this source — most sources never
+    set it, and showing an always-no-op checkbox for them is confusing
+    (#7426). Returns ``False`` (never raises) if the source can't be
+    imported, has no ``transform`` (a ``classify()``-based source), or
+    isn't a pipeline source at all (legacy sources have no transformer
+    concept, so this never applies to them).
+    """
+    source_cls, _ = _load_source_class(source_name)
+    transform = getattr(source_cls, "transform", None)
+    return bool(getattr(transform, "carries_raw_label", False))
