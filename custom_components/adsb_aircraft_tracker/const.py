@@ -7,7 +7,7 @@ DOMAIN = "adsb_aircraft_tracker"
 # Home Assistant reads manifest.json; our code (device sw_version, the
 # route-lookup User-Agent, the card cache-buster) reads this constant.
 # Bump BOTH with scripts/release.sh X.Y.Z — CI fails if they differ.
-INTEGRATION_VERSION = "1.9.0"
+INTEGRATION_VERSION = "1.10.0"
 
 # tar1090-db (Mictronics) military aircraft database
 MILITARY_DB_URL = (
@@ -49,12 +49,15 @@ CONF_EMERGENCY_NOTIFICATIONS = "emergency_notifications"
 CONF_OVERHEAD_ENABLED = "overhead_enabled"
 CONF_OVERHEAD_ANGLE = "overhead_angle"
 CONF_OVERHEAD_MAX_ALTITUDE = "overhead_max_altitude"
+# Watched aircraft: the user's own list of tail numbers, ICAO hex codes or
+# callsigns, as one comma-separated string. Empty = no watchlist alert.
+CONF_WATCHLIST = "watchlist"
 
 # Custom alert wording: alert kind -> (title option, message option).
 # Empty or unset means the built-in text.
 ALERT_TEXT_OPTIONS = {
     kind: (f"{kind}_title", f"{kind}_message")
-    for kind in ("military", "close_aircraft", "overhead", "emergency")
+    for kind in ("military", "close_aircraft", "overhead", "emergency", "watchlist")
 }
 # Contact (email or URL) sent to adsb.im in the User-Agent of route lookups.
 # They ask callers for one; empty = the project URL only, never the author's.
