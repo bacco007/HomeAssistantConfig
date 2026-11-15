@@ -12,6 +12,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from aiohttp import ClientError, ClientTimeout
+
 from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
@@ -21,6 +23,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import (
@@ -51,6 +54,7 @@ from .const import (
     ATTR_BY_CATEGORY,
     ATTR_CATEGORIES,
     ATTR_COMPONENTS,
+    ATTR_DATA_STALE,
     ATTR_DISMISSED_COUNT,
     ATTR_ENTITY_ID,
     ATTR_EXCLUDED_COMPONENTS,
@@ -62,6 +66,9 @@ from .const import (
     ATTR_INSTALL_DATES_SINCE,
     ATTR_ITEMS,
     ATTR_ITEMS_TRUNCATED,
+    ATTR_LAST_SUCCESSFUL_SCAN,
+    ATTR_SCAN_ERROR,
+    ATTR_STORE_STATUS,
     ATTR_SUMMARY,
     ATTR_TOTAL_COMPONENTS,
     ATTR_TOTAL_NEW,
@@ -100,26 +107,39 @@ from .const import (
     NEW_ITEMS_MAX_EXPOSED,
     NEW_ITEMS_MAX_EXPOSED_HIDDEN,
     NEW_ITEMS_WINDOW_DAYS,
+    SCAN_RETRY_INTERVAL,
+    SCAN_RETRY_MAX_INTERVAL,
+    SCAN_STALE_GRACE,
     SENSOR_ALL_COMPONENTS,
     SENSOR_HACS_UPDATES,
     SENSOR_NEW_ITEMS,
     SENSOR_UNUSED_FRONTEND,
     SENSOR_UNUSED_INTEGRATIONS,
     SENSOR_UNUSED_THEMES,
+    TARGET_MANIFEST_BUDGET,
+    TARGET_MANIFEST_CONCURRENCY,
+    TARGET_MANIFEST_MAX_BYTES,
+    TARGET_MANIFEST_TIMEOUT,
+    TARGET_MANIFEST_URL,
 )
 from .compat import (
-    STATE_BLOCKED,
-    STATE_UNKNOWN,
     block_sentence,
     ha_requirement,
     is_blocked,
+    requirement_counts,
     strictest,
+    target_unreadable_requirement,
 )
 from .countries import CountryVerdict, classify, scope_is_foreign
 from .hacs_sync import async_sync_hacs_new
 from .install_dates import InstallDateRegistry
 from .new_items import NewItemRegistry, display_name_for
-from .store import UPDATE_PROVIDERS, async_repository_snapshot
+from .store import (
+    UPDATE_PROVIDERS,
+    StoreUnavailable,
+    async_repository_snapshot,
+    store_status,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -216,6 +236,10 @@ class ComponentScanner:
         self._hacs_repositories: dict[str, Any] | None = None
         self.provider: str | None = None
         self._install_dates = install_dates
+        # (owner/repo, tag) -> that tag's own hacs.json (#115). Successes only,
+        # and only for tags still on offer — see
+        # :meth:`async_verify_update_requirements`.
+        self._target_manifest_cache: dict[tuple[str, str], dict[str, Any]] = {}
 
     # -- storage helpers -----------------------------------------------------
 
@@ -1499,8 +1523,11 @@ class ComponentScanner:
                     ),
                     "current_version": current_version,
                     "available_version": available_version,
-                    # The requirement of the *offered* update, read from the
-                    # repository's hacs.json (#111).
+                    # What HACS's stored hacs.json says (#111). That snapshot
+                    # describes whichever release was last downloaded, so this
+                    # is a starting point, not the answer:
+                    # ``async_verify_update_requirements`` re-reads it from the
+                    # release actually on offer (#115).
                     ATTR_HA_REQUIREMENT: ha_requirement(repo_manifest, HA_VERSION),
                 }
             )
@@ -1511,16 +1538,180 @@ class ComponentScanner:
 
         # Sort alphabetically by type then name
         updates.sort(key=lambda c: (c["type"], c["name"].lower()))
-        states = [
-            (item.get(ATTR_HA_REQUIREMENT) or {}).get("state", STATE_UNKNOWN)
-            for item in updates
-        ]
         return {
             "count": len(updates),
             "updates": updates,
-            "blocked": states.count(STATE_BLOCKED),
-            "unknown_requirement": states.count(STATE_UNKNOWN),
+            **requirement_counts(
+                item.get(ATTR_HA_REQUIREMENT) for item in updates
+            ),
         }
+
+    # -- the OFFERED release's requirement (#115) -----------------------------
+
+    async def async_verify_update_requirements(self, updates: dict[str, Any]) -> None:
+        """Re-read each pending update's requirement from the tag on offer.
+
+        :meth:`scan_updates` can only use what HACS stored, and HACS stores one
+        ``hacs.json`` per repository with nothing saying which release it came
+        from — so after a new release appears it still answers for the version
+        already installed. That is #115: Microsoft 365 Calendar v1.14.0 needs
+        Home Assistant 2026.11.0 and was shown as "needs 2025.6.0 — you have
+        it", which is the installed v1.13.0's requirement, on a 2026.10.4
+        house. Six of the other seven pending updates agreed by coincidence,
+        which is exactly why it went unnoticed.
+
+        Kept out of ``scan_updates`` on purpose. That scan reads local storage
+        and must stay offline: it is called from tests and from paths where a
+        network stall would be felt, and a scan that failed because GitHub was
+        slow would lose every count on the dashboard. So the correction is a
+        separate pass over the rows the scan produced, it never raises, and the
+        counts are recomputed from the rows it leaves behind.
+
+        *updates* is mutated in place.
+        """
+        rows = updates.get("updates") or []
+        if not rows:
+            # Still write the counts: they describe the rows, and the rows are
+            # this function's output — a caller must never have to know which
+            # of the two passes last touched them.
+            updates.update(requirement_counts(()))
+            return
+
+        # A row is only verifiable if we can name both the repository and the
+        # tag being offered. ``available_version`` is used verbatim: HACS
+        # reports the tag, and tags keep whatever "v" prefix they shipped with.
+        keyed: list[tuple[dict[str, Any], tuple[str, str] | None]] = []
+        for row in rows:
+            full_name = repo_key(row.get("repository"))
+            ref = str(row.get("available_version") or "").strip()
+            keyed.append((row, (full_name, ref) if full_name and ref else None))
+
+        # Cache successes for the life of the process — a tag's contents never
+        # change — but only for tags still on offer, so an update the user
+        # installs stops being paid for. Failures are never cached, so the next
+        # scan retries them.
+        wanted = {key for _row, key in keyed if key is not None}
+        self._target_manifest_cache = {
+            key: manifest
+            for key, manifest in self._target_manifest_cache.items()
+            if key in wanted
+        }
+        missing = sorted(wanted - self._target_manifest_cache.keys())
+        if missing:
+            try:
+                self._target_manifest_cache.update(
+                    await self._fetch_target_manifests(missing)
+                )
+            except Exception:  # noqa: BLE001 - a scan is worth more than a fetch
+                _LOGGER.exception(
+                    "Could not read the offered releases' hacs.json files; "
+                    "their requirements are reported as unchecked"
+                )
+
+        for row, key in keyed:
+            manifest = self._target_manifest_cache.get(key) if key else None
+            if manifest is not None:
+                row[ATTR_HA_REQUIREMENT] = ha_requirement(manifest, HA_VERSION)
+                continue
+            # Nothing read this scan. The stale answer is NOT kept: ``met``
+            # from the installed version's manifest is precisely the wrong
+            # answer this exists to stop. ``strictest`` with the fresh dict
+            # first means a previously established ``blocked`` still wins
+            # (more restrictive), a stale ``met`` is discarded, and a tie
+            # against another ``unknown`` keeps the honest reason.
+            row[ATTR_HA_REQUIREMENT] = strictest(
+                [
+                    target_unreadable_requirement(HA_VERSION),
+                    row.get(ATTR_HA_REQUIREMENT),
+                ]
+            )
+
+        updates.update(
+            requirement_counts(row.get(ATTR_HA_REQUIREMENT) for row in rows)
+        )
+
+    async def _fetch_target_manifests(
+        self, keys: Sequence[tuple[str, str]]
+    ) -> dict[tuple[str, str], dict[str, Any]]:
+        """Read ``hacs.json`` at each ``(owner/repo, tag)``, best effort.
+
+        Only an HTTP 200 carrying a JSON object counts as an answer. A 404 is
+        emphatically *not* "this release declares nothing" — the tag may not
+        exist under the name HACS reported, or the repository may keep its
+        manifest elsewhere — and reading it as an empty manifest would turn a
+        blocked update green, which is the fault being fixed. Anything that
+        isn't a clean 200 is simply absent from the result.
+        """
+        session = async_get_clientsession(self.hass)
+        semaphore = asyncio.Semaphore(TARGET_MANIFEST_CONCURRENCY)
+        found: dict[tuple[str, str], dict[str, Any]] = {}
+
+        async def _read_one(key: tuple[str, str]) -> None:
+            full_name, ref = key
+            url = TARGET_MANIFEST_URL.format(full_name=full_name, ref=ref)
+            async with semaphore:
+                try:
+                    async with session.get(
+                        url, timeout=ClientTimeout(total=TARGET_MANIFEST_TIMEOUT)
+                    ) as response:
+                        if response.status != 200:
+                            _LOGGER.debug(
+                                "hacs.json for %s@%s: HTTP %s",
+                                full_name,
+                                ref,
+                                response.status,
+                            )
+                            return
+                        # Bounded, and decoded leniently, for the same reason
+                        # the local bundle scans in this file are: the body is
+                        # a few hundred bytes of JSON if it is what it claims
+                        # to be, and if it is not, neither its size nor its
+                        # encoding should be able to hurt the scan.
+                        raw = b""
+                        async for chunk in response.content.iter_chunked(8192):
+                            raw += chunk
+                            if len(raw) > TARGET_MANIFEST_MAX_BYTES:
+                                _LOGGER.debug(
+                                    "hacs.json for %s@%s is bigger than %d "
+                                    "bytes, so it is not a manifest; ignored",
+                                    full_name,
+                                    ref,
+                                    TARGET_MANIFEST_MAX_BYTES,
+                                )
+                                return
+                except (ClientError, asyncio.TimeoutError, TimeoutError) as err:
+                    _LOGGER.debug(
+                        "hacs.json for %s@%s could not be read: %s",
+                        full_name,
+                        ref,
+                        err,
+                    )
+                    return
+            try:
+                manifest = json.loads(raw.decode("utf-8", errors="ignore"))
+            except ValueError as err:
+                _LOGGER.debug(
+                    "hacs.json for %s@%s is not JSON: %s", full_name, ref, err
+                )
+                return
+            if isinstance(manifest, dict):
+                found[key] = manifest
+
+        tasks = [asyncio.create_task(_read_one(key)) for key in keys]
+        done, pending = await asyncio.wait(tasks, timeout=TARGET_MANIFEST_BUDGET)
+        if pending:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            _LOGGER.debug(
+                "Ran out of time reading %d of %d offered hacs.json files",
+                len(pending),
+                len(tasks),
+            )
+        for task in done:
+            if (err := task.exception()) is not None:
+                _LOGGER.debug("Unexpected error reading an offered hacs.json: %s", err)
+        return found
 
     # -- new in HACS (#95) ----------------------------------------------------
 
@@ -1850,6 +2041,16 @@ class CustomComponentMonitorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Work-to-wall-clock ratio of the last completed pass, used for the
         # ETA. None until a pass has finished.
         self._new_items_ai_duty: float | None = None
+        # Scan health (#114). A failing scan keeps the last good data and says
+        # so, rather than taking all six sensors unavailable and blanking
+        # every card. ``_scan_failures`` drives the retry backoff;
+        # ``_scan_error_logged`` dedupes the log line the same way
+        # ``_note_ai_error`` does, because the 1.19.0 fault logged the same
+        # sentence every 30 seconds for as long as Home Assistant was up.
+        self._scan_failures = 0
+        self._scan_error: str | None = None
+        self._scan_error_logged: str | None = None
+        self._last_successful_scan: str | None = None
         super().__init__(
             hass,
             _LOGGER,
@@ -1975,6 +2176,18 @@ class CustomComponentMonitorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             updates = await self.scanner.scan_updates()
             _LOGGER.debug("Update scan: %d pending updates", updates["count"])
 
+            # The scan can only report what HACS stored, which is the
+            # *installed* version's declared Home Assistant minimum (#115).
+            # Re-read it from the release actually on offer. Never raises, and
+            # a release it cannot read is reported as unchecked rather than
+            # keeping the stale answer.
+            await self.scanner.async_verify_update_requirements(updates)
+            _LOGGER.debug(
+                "Update scan: %d blocked, %d requirement unknown",
+                updates["blocked"],
+                updates["unknown_requirement"],
+            )
+
             # Stamp cached AI summaries + categories on (#67). The AI calls
             # themselves run in a background worker so a cold cache can never
             # stall the refresh — and, at startup, blow the platform setup
@@ -1996,6 +2209,7 @@ class CustomComponentMonitorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.new_items_registry.prune(new_items.pop("known_full_names", set()))
                     await self.async_sync_new_items_hacs(new_items)
 
+            scanned_at = dt_util.now().isoformat()
             data = {
                 "provider": self.scanner.provider,
                 "all_components": all_components,
@@ -2005,14 +2219,24 @@ class CustomComponentMonitorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "updates": updates,
                 "new_items": new_items,
                 "new_items_home_country": new_settings["home_country"],
-                "last_scan": dt_util.now().isoformat(),
+                "last_scan": scanned_at,
                 "install_dates_since": self.install_dates.seeded_at,
+                # Scan health (#114). A successful scan is the only thing that
+                # clears these, and ``last_successful_scan`` is what the stale
+                # path below stands on — so it is written here, with the data
+                # it describes, and never anywhere else.
+                ATTR_DATA_STALE: False,
+                ATTR_LAST_SUCCESSFUL_SCAN: scanned_at,
+                ATTR_SCAN_ERROR: None,
+                ATTR_STORE_STATUS: store_status(self.hass),
             }
         except Exception as exc:
-            self.update_interval = timedelta(seconds=30)
-            _LOGGER.error("Error scanning custom components: %s", exc)
-            raise UpdateFailed(exc) from exc
+            return self._handle_scan_failure(exc)
 
+        self._scan_failures = 0
+        self._scan_error = None
+        self._scan_error_logged = None
+        self._last_successful_scan = scanned_at
         self.update_interval = SCAN_INTERVAL
         # Only wake the worker for updates it would actually attempt. Counting
         # `ai_pending` here instead would re-spawn a no-op task every hour once
@@ -2022,6 +2246,83 @@ class CustomComponentMonitorCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if new_items and any(item.get("ai_pending") for item in new_items.get("items", [])):
             self._schedule_new_items_ai_run()
         return data
+
+    def _handle_scan_failure(self, exc: Exception) -> dict[str, Any]:
+        """Serve the last good scan, marked stale, instead of going blank (#114).
+
+        1.19.0 raised ``UpdateFailed`` on every failure. That is correct for a
+        cold start and wrong for everything else: ``UpdateFailed`` makes all
+        six sensors unavailable, so every card loses the counts it already had
+        and shows its "no data" branch. A HACS that never finished starting
+        made that permanent — the on-disk component data was complete and
+        correct the whole time, and the user was looking at six blank cards.
+
+        So a failure with data behind it keeps that data, flags it
+        ``data_stale`` and publishes the reason, and the coordinator stays
+        successful so the entities stay alive. Three things still fail
+        honestly rather than lying:
+
+        * a cold start (nothing to be stale *about*);
+        * last-good data older than :data:`SCAN_STALE_GRACE`, where "from
+          yesterday" has become "from last week";
+        * an unparseable last-good timestamp, which is a store we no longer
+          understand.
+
+        The last good ``install_dates`` and ``new_items_registry`` are not
+        touched here at all — they are registries on disk, not scan output,
+        and a failed scan is not evidence that anything was uninstalled.
+        """
+        self._scan_failures += 1
+        message = str(exc) or exc.__class__.__name__
+        # What the cards quote. A StoreUnavailable message is written for a
+        # person to read and act on. Anything else reaching here is a bug in
+        # this component, and a raw Python exception string on someone's
+        # dashboard helps nobody — the log keeps the real text.
+        shown = message if isinstance(exc, StoreUnavailable) else (
+            "The component scan failed unexpectedly; check the Home Assistant log."
+        )
+        self._scan_error = shown
+        # 30 s, 60 s, 2 min … capped at the ordinary interval. A transient
+        # startup race recovers in seconds; a permanent fault stops costing a
+        # scan and an error line every 30 seconds for the rest of the uptime.
+        self.update_interval = timedelta(
+            seconds=min(
+                SCAN_RETRY_INTERVAL * 2 ** (self._scan_failures - 1),
+                SCAN_RETRY_MAX_INTERVAL,
+            )
+        )
+        if message != self._scan_error_logged:
+            self._scan_error_logged = message
+            _LOGGER.error("Error scanning custom components: %s", message)
+        else:
+            _LOGGER.debug("Error scanning custom components: %s", message)
+
+        last_good = self.data
+        last_success = (last_good or {}).get(ATTR_LAST_SUCCESSFUL_SCAN)
+        parsed = dt_util.parse_datetime(str(last_success)) if last_success else None
+        if parsed is None:
+            raise UpdateFailed(exc) from exc
+        if (dt_util.now() - parsed).total_seconds() > SCAN_STALE_GRACE:
+            raise UpdateFailed(exc) from exc
+
+        # Shallow on purpose: the sub-dicts (``updates``, ``new_items``, …)
+        # must stay the *same objects*, because the AI workers hold references
+        # to them and check identity to decide whether a newer scan has
+        # replaced the batch they were working on.
+        stale = dict(last_good)
+        stale[ATTR_DATA_STALE] = True
+        stale[ATTR_SCAN_ERROR] = shown
+        # Diagnostics must never escalate a handled failure into an unhandled
+        # one: this runs inside the ``except`` that already caught something,
+        # so a second raise here would leave the coordinator with neither
+        # stale data nor a clean UpdateFailed. Keep the last known status
+        # rather than inventing one.
+        try:
+            stale[ATTR_STORE_STATUS] = store_status(self.hass)
+        except Exception:  # noqa: BLE001 - diagnostics only
+            _LOGGER.debug("Could not read store status while handling a failed scan", exc_info=True)
+            stale[ATTR_STORE_STATUS] = last_good.get(ATTR_STORE_STATUS)
+        return stale
 
     async def async_sync_new_items_hacs(self, new_items: dict[str, Any]) -> None:
         """Reconcile the full rejected set, including pre-upgrade dismissals.
@@ -3622,22 +3923,25 @@ class CustomComponentMonitorSensor(CoordinatorEntity, SensorEntity):
     def native_value(self) -> int:
         """Return the sensor value (count)."""
         key = self.entity_description.key
+        # ``or {}`` throughout: a stale-data scan keeps these entities alive
+        # (#114), and an entity that is alive is asked for its state.
+        coord_data = self.coordinator.data or {}
 
         if key == SENSOR_ALL_COMPONENTS:
-            return len(self.coordinator.data.get("all_components", []))
+            return len(coord_data.get("all_components", []))
 
         # Phases 2-4 will populate these; for now return 0
         if key == SENSOR_UNUSED_INTEGRATIONS:
-            data = self.coordinator.data.get("integrations", {})
+            data = coord_data.get("integrations", {})
             return len(data.get("unused", []))
         if key == SENSOR_UNUSED_THEMES:
-            data = self.coordinator.data.get("themes", {})
+            data = coord_data.get("themes", {})
             return len(data.get("unused", []))
         if key == SENSOR_UNUSED_FRONTEND:
-            data = self.coordinator.data.get("frontend", {})
+            data = coord_data.get("frontend", {})
             return len(data.get("unused", []))
         if key == SENSOR_HACS_UPDATES:
-            data = self.coordinator.data.get("updates", {})
+            data = coord_data.get("updates", {})
             return data.get("count", 0)
 
         return 0
@@ -3646,17 +3950,25 @@ class CustomComponentMonitorSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return state attributes."""
         key = self.entity_description.key
-        attrs: dict[str, Any] = {"component_provider": (self.coordinator.data or {}).get("provider")}
+        coord_data = self.coordinator.data or {}
+        attrs: dict[str, Any] = {
+            "component_provider": coord_data.get("provider"),
+            # Scan health on every sensor, so the cards can say "these counts
+            # are from earlier" instead of either hiding the staleness or
+            # showing nothing at all (#114).
+            ATTR_DATA_STALE: bool(coord_data.get(ATTR_DATA_STALE, False)),
+            ATTR_LAST_SUCCESSFUL_SCAN: coord_data.get(ATTR_LAST_SUCCESSFUL_SCAN),
+            ATTR_SCAN_ERROR: coord_data.get(ATTR_SCAN_ERROR),
+            ATTR_STORE_STATUS: coord_data.get(ATTR_STORE_STATUS),
+        }
 
         if key == SENSOR_ALL_COMPONENTS:
-            components = self.coordinator.data.get("all_components", [])
+            components = coord_data.get("all_components", [])
             attrs[ATTR_TOTAL_COMPONENTS] = len(components)
             attrs[ATTR_COMPONENTS] = components
             # When exact install-date tracking began; the cards use it to
             # explain why older components carry an estimated date (#93).
-            attrs[ATTR_INSTALL_DATES_SINCE] = self.coordinator.data.get(
-                "install_dates_since"
-            )
+            attrs[ATTR_INSTALL_DATES_SINCE] = coord_data.get("install_dates_since")
 
         elif key in (
             SENSOR_UNUSED_INTEGRATIONS,
@@ -3669,14 +3981,14 @@ class CustomComponentMonitorSensor(CoordinatorEntity, SensorEntity):
                 SENSOR_UNUSED_THEMES: "themes",
                 SENSOR_UNUSED_FRONTEND: "frontend",
             }[key]
-            data = self.coordinator.data.get(bucket, {})
+            data = coord_data.get(bucket, {})
             attrs[ATTR_TOTAL_COMPONENTS] = data.get("total", 0)
             attrs[ATTR_USED_COMPONENTS] = len(data.get("used", []))
             attrs[ATTR_UNUSED_COMPONENTS] = data.get("unused", [])
             attrs[ATTR_EXCLUDED_COMPONENTS] = data.get("excluded", [])
 
         elif key == SENSOR_HACS_UPDATES:
-            data = self.coordinator.data.get("updates", {})
+            data = coord_data.get("updates", {})
             attrs[ATTR_UPDATES] = data.get("updates", [])
             # Small scalars, kept recorded so automations can act on the AI
             # backlog and the card can show progress (#91).
@@ -3692,8 +4004,8 @@ class CustomComponentMonitorSensor(CoordinatorEntity, SensorEntity):
                 "unknown_requirement", 0
             )
 
-        if "last_scan" in self.coordinator.data:
-            attrs["last_scan"] = self.coordinator.data["last_scan"]
+        if "last_scan" in coord_data:
+            attrs["last_scan"] = coord_data["last_scan"]
 
         return attrs
 
@@ -3778,8 +4090,14 @@ class HacsNewItemsSensor(CoordinatorEntity, SensorEntity):
             category = item.get("category", NEW_ITEM_CATEGORY_FALLBACK)
             by_category[category] = by_category.get(category, 0) + 1
 
+        coord_data = self.coordinator.data or {}
         attrs: dict[str, Any] = {
-            "component_provider": (self.coordinator.data or {}).get("provider"),
+            "component_provider": coord_data.get("provider"),
+            # Same scan-health block as the other five sensors (#114).
+            ATTR_DATA_STALE: bool(coord_data.get(ATTR_DATA_STALE, False)),
+            ATTR_LAST_SUCCESSFUL_SCAN: coord_data.get(ATTR_LAST_SUCCESSFUL_SCAN),
+            ATTR_SCAN_ERROR: coord_data.get(ATTR_SCAN_ERROR),
+            ATTR_STORE_STATUS: coord_data.get(ATTR_STORE_STATUS),
             ATTR_ITEMS: items,
             ATTR_BY_CATEGORY: by_category,
             ATTR_HIDDEN: hidden,
@@ -3790,9 +4108,7 @@ class HacsNewItemsSensor(CoordinatorEntity, SensorEntity):
             ATTR_TOTAL_NEW: data.get("total_new", 0),
             "hacs_sync_pending": len(self.coordinator.new_items_registry.hacs_pending),
             "hacs_sync_last_error": self.coordinator.hacs_sync_last_error,
-            ATTR_HOME_COUNTRY: (self.coordinator.data or {}).get(
-                "new_items_home_country"
-            ),
+            ATTR_HOME_COUNTRY: coord_data.get("new_items_home_country"),
             ATTR_AI_ENABLED: self.coordinator.ai_enabled,
             # Counted over the full set, not the published slice: this drives
             # the card's "27 still being sorted" line, which is about the
@@ -3808,6 +4124,6 @@ class HacsNewItemsSensor(CoordinatorEntity, SensorEntity):
         pending = attrs[ATTR_AI_PENDING]
         attrs[ATTR_AI_RATE_PER_MINUTE] = self.coordinator.new_items_ai_rate_per_minute
         attrs[ATTR_AI_ETA_SECONDS] = self.coordinator.new_items_ai_eta_seconds(pending)
-        if self.coordinator.data and "last_scan" in self.coordinator.data:
-            attrs["last_scan"] = self.coordinator.data["last_scan"]
+        if "last_scan" in coord_data:
+            attrs["last_scan"] = coord_data["last_scan"]
         return attrs

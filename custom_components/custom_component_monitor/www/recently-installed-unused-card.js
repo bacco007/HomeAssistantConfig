@@ -5,7 +5,7 @@
  * forgot to wire it up" view. It reads the same unused_* sensors as the main
  * Custom Component Monitor card and filters each unused list by days_installed.
  */
-var CARD_VERSION = "1.19.0";
+var CARD_VERSION = "1.21.0";
 
 var RIU_ALL_SECTIONS = ["integrations", "themes", "frontend"];
 var RIU_DEFAULT_WINDOW = 30;
@@ -34,6 +34,39 @@ function _riu_escapeHtml(text) {
   var el = document.createElement("span");
   el.textContent = String(text);
   return el.innerHTML;
+}
+
+/**
+ * How long ago the last good scan was, in words. The integration stops serving
+ * stale counts after 24 hours (SCAN_STALE_GRACE), so minutes and hours cover
+ * every age this can be asked about. See _ccm_staleAgo.
+ */
+function _riu_staleAgo(iso) {
+  var then = Date.parse(iso);
+  if (!iso || isNaN(then)) { return ""; }
+  var mins = Math.round((Date.now() - then) / 60000);
+  if (mins < 1) { return "a moment ago"; }
+  if (mins < 60) { return mins + " minute" + (mins === 1 ? "" : "s") + " ago"; }
+  var hours = Math.round(mins / 60);
+  return hours + " hour" + (hours === 1 ? "" : "s") + " ago";
+}
+
+/** The "these are the last good counts" notice (#114). See _ccm_staleNoticeHtml. */
+function _riu_staleNoticeHtml(attrs) {
+  if (!attrs || !attrs.data_stale) { return ""; }
+  var ago = _riu_staleAgo(attrs.last_successful_scan);
+  var err = attrs.scan_error ? String(attrs.scan_error) : "";
+  return '<div class="stale-note" role="status">' +
+    '<span class="glyph stale"></span>' +
+    "<span><strong>Stale</strong> &mdash; showing the last good scan" +
+    (ago ? " from " + ago : "") + ". The newest scan failed" +
+    (err ? ": " + _riu_escapeHtml(err) : ".") +
+    "</span></div>";
+}
+
+function _riu_staleBadgeHtml(attrs) {
+  if (!attrs || !attrs.data_stale) { return ""; }
+  return '<span class="badge stale"><span class="glyph stale"></span> Stale</span>';
 }
 
 class RecentlyInstalledUnusedCard extends HTMLElement {
@@ -201,6 +234,13 @@ class RecentlyInstalledUnusedCard extends HTMLElement {
       bodyHtml = '<div class="empty-all" role="status">Component data unavailable. HACS or Marketplace may still be starting. Check its integration, then run Scan now. This card will retry automatically.</div>';
     }
 
+    // #114: available, but the newest scan failed - what is listed above is the
+    // last good scan. Never shown alongside "Unavailable": there is no last
+    // good scan to be stale in that case.
+    var healthAttrs = (!unavailable && allComponents) ? allComponents.attributes : null;
+    var staleNoticeHtml = _riu_staleNoticeHtml(healthAttrs);
+    badgeHtml = badgeHtml + _riu_staleBadgeHtml(healthAttrs);
+
     var footerBits = [];
     if (lastScan) { footerBits.push("Last scan: " + this._formatTime(lastScan)); }
     if (totalUnknown > 0) {
@@ -235,6 +275,14 @@ class RecentlyInstalledUnusedCard extends HTMLElement {
       ".badge.clean { background:var(--green); }",
       ".badge.warn { background:var(--orange); }",
       ".badge.alert { background:var(--red); }",
+      /* #114: outlined, so it never reads as a second count pill beside the
+         "N New" one it sits next to. The glyph is drawn rather than typed -
+         see the note in custom-component-monitor-card.js. */
+      ".badge.stale { background:transparent; color:var(--orange); border:1px solid var(--orange); display:inline-flex; align-items:center; gap:4px; }",
+      ".glyph { display:inline-block; width:0.72em; height:0.72em; box-sizing:border-box; border:1.5px solid currentColor; border-radius:50%; flex-shrink:0; position:relative; top:0.1em; }",
+      ".glyph.stale { background:linear-gradient(to right, currentColor 50%, transparent 50%); }",
+      ".stale-note { display:flex; align-items:flex-start; gap:6px; margin:0 0 12px; padding:8px 10px; border-radius:8px; font-size:0.8em; line-height:1.4; color:var(--primary); background:rgba(255,152,0,0.14); border-left:3px solid var(--orange); }",
+      ".stale-note strong { font-weight:600; }",
       ".section { margin-bottom:12px; }",
       ".section-header { display:flex; align-items:center; gap:6px; padding:6px 0; font-weight:500; font-size:0.95em; color:var(--primary); }",
       ".section-header ha-icon { --mdc-icon-size:18px; color:var(--secondary); }",
@@ -259,6 +307,7 @@ class RecentlyInstalledUnusedCard extends HTMLElement {
       "    </div>",
       "  </div>",
       '  <div class="subtitle">Installed in the last ' + this._window + ' days and not yet used</div>',
+      staleNoticeHtml,
       bodyHtml,
       '  <div class="footer">' + footerHtml + "</div>",
       "</ha-card>"

@@ -43,6 +43,19 @@ ATTR_AI_ETA_SECONDS = "ai_eta_seconds"
 # When exact install-date tracking began, surfaced on
 # sensor.hacs_installed_components so the card can explain its "~" marks (#93)
 ATTR_INSTALL_DATES_SINCE = "install_dates_since"
+# Scan health, on every sensor (#114). A failing scan used to make all six
+# sensors unavailable, which blanked every card and told the user nothing —
+# in 1.19.0 a HACS that never finished starting did exactly that, for good.
+# The last good counts are kept and marked instead:
+#   data_stale            True while the last scan failed but earlier data holds
+#   last_successful_scan  when the newest data actually came from
+#   scan_error            the failure in one sentence, for the card's notice
+#   store_status          the provider's own view of itself (store.store_status)
+# All four are small scalars, so they stay recorded.
+ATTR_DATA_STALE = "data_stale"
+ATTR_LAST_SUCCESSFUL_SCAN = "last_successful_scan"
+ATTR_SCAN_ERROR = "scan_error"
+ATTR_STORE_STATUS = "store_status"
 
 # Options
 CONF_EXCLUDE = "exclude"  # user-maintained list of components to treat as used (#70)
@@ -142,6 +155,58 @@ CATEGORY_MAP = {
 
 # Update interval (in seconds)
 DEFAULT_SCAN_INTERVAL = 3600  # 1 hour
+
+# --- Retry pacing after a failed scan (#114) -------------------------------
+# A failed scan used to pin the interval at 30 s and leave it there. When the
+# cause is permanent — a HACS stuck on "starting" for the whole uptime — that
+# is 120 pointless scans an hour, each logging an error. Back off instead:
+# 30 s, 60 s, 2 min … up to the ordinary hourly interval, so a transient
+# startup race still recovers in seconds while a permanent fault settles down
+# to the same cost as a normal scan. Reset to SCAN_INTERVAL on any success.
+SCAN_RETRY_INTERVAL = 30
+SCAN_RETRY_MAX_INTERVAL = DEFAULT_SCAN_INTERVAL
+# How long the last good data may be served as stale before the coordinator
+# gives up on it and goes properly unavailable. A day of "these counts are
+# from yesterday" is more useful than six blank cards; a week of it would be
+# misinformation.
+SCAN_STALE_GRACE = 86400  # 24 hours
+
+# --- Reading the OFFERED release's requirement (#115) ----------------------
+# HACS keeps exactly one hacs.json snapshot per repository, in
+# ``repository_manifest``, with no field recording which release it describes.
+# It only ever gets a ``homeassistant`` key from a direct GitHub read performed
+# for the version being downloaded at the time — HACS's catalogue feeds publish
+# that key for none of their rows — so once a newer release appears the
+# snapshot still answers for the version already installed. v1.19.0 compared
+# that answer against the running HA and labelled the *offered* update with it,
+# which is how Microsoft 365 Calendar v1.14.0 (really 2026.11.0) was shown as
+# "needs 2025.6.0 — you have it" on a 2026.10.4 house.
+#
+# So the requirement is re-read from the offered release's own tag. Tag
+# contents are immutable, so a success is cached for the life of the process
+# and this costs one small read per newly-offered update.
+TARGET_MANIFEST_URL = "https://raw.githubusercontent.com/{full_name}/{ref}/hacs.json"
+# Per request. raw.githubusercontent is usually tens of milliseconds, so this
+# is only reached by a request that is effectively hung.
+TARGET_MANIFEST_TIMEOUT = 10
+# For the whole pass, across every update, and the only number that bounds how
+# long a *user* can be made to wait. The pass runs inside the coordinator
+# refresh, and that refresh is awaited by the config-entry setup and by the
+# install services when they meet an update the last scan had not seen — so
+# with GitHub unreachable this is the worst-case stall on pressing Update, and
+# the worst-case delay to the integration's startup. Deliberately well short of
+# Home Assistant's own slow-setup patience: whatever has not answered by here
+# is reported as "couldn't check" and retried on the next scan, which is the
+# safe direction. Healthy, four at a time, this clears dozens of updates in a
+# couple of seconds.
+TARGET_MANIFEST_BUDGET = 25
+# Reads in flight at once. Small on purpose: these are unauthenticated and a
+# house with thirty pending updates should not look like a scraper.
+TARGET_MANIFEST_CONCURRENCY = 4
+# Stop reading a response after this much. A hacs.json is a few hundred bytes;
+# this is the same bounded-read habit as the local bundle scans in sensor.py,
+# so a misconfigured or hostile body cannot be pulled into memory whole.
+TARGET_MANIFEST_MAX_BYTES = 262_144
 
 # --- Update Action Tracker (merged from HACS-Update-Action-Tracker) ---
 STORAGE_KEY = "custom_component_monitor.update_actions"
