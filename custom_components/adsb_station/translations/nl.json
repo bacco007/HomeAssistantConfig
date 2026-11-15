@@ -5,6 +5,34 @@
         "title": "ADS-B-station",
         "description": "Wat draait er op je ontvanger? Alles wat een aircraft.json aanbiedt werkt: dump1090, dump1090-fa met SkyAware, readsb met tar1090. Kies de Flightradar24-feeder er alleen bij als je daadwerkelijk fr24feed draait.",
         "menu_options": {
+          "search": "Deze host doorzoeken op feeders",
+          "fr24feed": "Flightradar24-feeder (fr24feed)",
+          "piaware": "FlightAware-feeder (PiAware)",
+          "planefinder": "Plane Finder-feeder (pfclient)",
+          "receiver": "Alleen een ADS-B-ontvanger"
+        }
+      },
+      "search": {
+        "title": "Feeders zoeken",
+        "description": "Vul het adres in van de machine waarop je feeders draaien. Home Assistant zoekt fr24feed, PiAware en pfclient op hun gebruikelijke poorten.",
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "Het IP-adres of de hostnaam van het apparaat, bijvoorbeeld 192.168.5.7."
+        }
+      },
+      "found": {
+        "title": "Gevonden feeders",
+        "description": "Kies de feeder die je wilt toevoegen. Zoek opnieuw om er nog een toe te voegen.",
+        "data": {
+          "feeder": "Feeder"
+        }
+      },
+      "nothing_found": {
+        "title": "Niets nieuws gevonden",
+        "description": "Op {host} antwoordde geen feeder die nog niet is ingesteld. Kies zelf wat daar draait.",
+        "menu_options": {
           "fr24feed": "Flightradar24-feeder (fr24feed)",
           "piaware": "FlightAware-feeder (PiAware)",
           "planefinder": "Plane Finder-feeder (pfclient)",
@@ -423,6 +451,32 @@
         "name": "Bereikrecords wissen"
       }
     },
+    "event": {
+      "watchlist": {
+        "name": "Watchlist",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "in_range": "In bereik",
+              "left": "Vertrokken"
+            }
+          }
+        }
+      },
+      "distress": {
+        "name": "Toestel in nood",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "emergency": "Noodgeval",
+              "hijack": "Kaping",
+              "radio_failure": "Radiostoring",
+              "downed": "Neergestort"
+            }
+          }
+        }
+      }
+    },
     "text": {
       "watch": {
         "name": "Watchlist: toevoegen"
@@ -489,11 +543,11 @@
     },
     "speak": {
       "name": "Een antwoord uitspreken",
-      "description": "Geeft één van de vijf gesproken antwoorden als tekst terug, klaar voor een zin-trigger om terug te zeggen. Heeft geen zinsbestanden nodig.",
+      "description": "Geeft één van de zes gesproken antwoorden als tekst terug, klaar voor een zin-trigger om terug te zeggen. Heeft geen zinsbestanden nodig.",
       "fields": {
         "question": {
           "name": "Vraag",
-          "description": "Welke van de vijf beantwoord wordt: wat er overvliegt, hoeveel er zijn, welk toestel het dichtstbij is, of een soort verkeer in bereik is, of waar het toestel boven je heen gaat."
+          "description": "Welke van de zes beantwoord wordt: wat er overvliegt, hoeveel er zijn, welk toestel het dichtstbij is, of een soort verkeer in bereik is, waar het toestel boven je heen gaat, of wat er het laatst overvloog."
         },
         "kind": {
           "name": "Soort",

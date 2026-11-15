@@ -5,6 +5,34 @@
         "title": "ADS-B station",
         "description": "What runs on your receiver? Anything that serves an aircraft.json works: dump1090, dump1090-fa and SkyAware, readsb and tar1090. Add the Flightradar24 feeder on top only if you actually run fr24feed.",
         "menu_options": {
+          "search": "Search this host for feeders",
+          "fr24feed": "Flightradar24 feeder (fr24feed)",
+          "piaware": "FlightAware feeder (PiAware)",
+          "planefinder": "Plane Finder feeder (pfclient)",
+          "receiver": "ADS-B receiver only"
+        }
+      },
+      "search": {
+        "title": "Search for feeders",
+        "description": "Enter the address of the machine running your feeders. Home Assistant looks for fr24feed, PiAware and pfclient on their usual ports.",
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "The IP address or hostname of the device, for example 192.168.5.7."
+        }
+      },
+      "found": {
+        "title": "Feeders found",
+        "description": "Choose the feeder to add. Search again to add another.",
+        "data": {
+          "feeder": "Feeder"
+        }
+      },
+      "nothing_found": {
+        "title": "Nothing new found",
+        "description": "No feeder that is not set up yet answered on {host}. Choose what runs there yourself.",
+        "menu_options": {
           "fr24feed": "Flightradar24 feeder (fr24feed)",
           "piaware": "FlightAware feeder (PiAware)",
           "planefinder": "Plane Finder feeder (pfclient)",
@@ -423,6 +451,32 @@
         "name": "Reset range records"
       }
     },
+    "event": {
+      "watchlist": {
+        "name": "Watchlist",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "in_range": "In range",
+              "left": "Left"
+            }
+          }
+        }
+      },
+      "distress": {
+        "name": "Aircraft in distress",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "emergency": "Emergency",
+              "hijack": "Hijack",
+              "radio_failure": "Radio failure",
+              "downed": "Downed"
+            }
+          }
+        }
+      }
+    },
     "text": {
       "watch": {
         "name": "Watchlist: add"
@@ -489,11 +543,11 @@
     },
     "speak": {
       "name": "Speak an answer",
-      "description": "Returns one of the five spoken answers as text, ready for a sentence trigger to say back. Needs no sentence files.",
+      "description": "Returns one of the six spoken answers as text, ready for a sentence trigger to say back. Needs no sentence files.",
       "fields": {
         "question": {
           "name": "Question",
-          "description": "Which of the five to answer: what is overhead, how many are up there, which is closest, whether a kind of traffic is in range, or where the aircraft overhead is going."
+          "description": "Which of the six to answer: what is overhead, how many are up there, which is closest, whether a kind of traffic is in range, where the aircraft overhead is going, or what came over last."
         },
         "kind": {
           "name": "Kind",

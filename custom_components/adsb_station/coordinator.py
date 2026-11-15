@@ -11,7 +11,7 @@ from typing import Any, Protocol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -41,15 +41,20 @@ from .const import (
     DEFAULT_STATISTICS_INTERVAL,
     DEGREE_METRES,
     DOMAIN,
+    EARTH_RADIUS_METRES,
     EMERGENCY_SQUAWKS,
+    EMERGENCY_STATUSES,
     EVENT_AIRCRAFT_APPROACHING,
+    EVENT_AIRCRAFT_EMERGENCY,
     EVENT_AIRCRAFT_PASSAGE,
+    EVENT_WATCHLIST_LOST,
     EVENT_WATCHLIST_MATCH,
     FEET_TO_METRES,
     GROUND_ALTITUDE,
     KNOTS_TO_METRES_PER_SECOND,
     MAX_PLAUSIBLE_RANGE,
     MISSED_READS_TOLERATED,
+    OUTLINE_INTERVAL,
     PASSAGE_GAP,
     RADIO_HORIZON_ALLOWANCE,
     RADIO_HORIZON_METRES_PER_ROOT_FOOT,
@@ -133,6 +138,9 @@ class AircraftSummary:
     airline_code: str | None = None
     # Lets routeset tell this flight from the same number elsewhere.
     position: tuple[float, float] | None = None
+    # Where to look from the antenna, in degrees: compass and above the horizon.
+    bearing: float | None = None
+    elevation: float | None = None
     # Only for nearby aircraft, when routes are on.
     route: FlightRoute | None = None
     # For nearby and watched aircraft, when photos are on.
@@ -154,9 +162,11 @@ class Passage:
     hex: str
     started_at: datetime
     last_seen: datetime
-    # The aircraft at its closest approach, and how close that was in metres.
+    # The aircraft at its closest approach, how close that was in metres, and
+    # on which poll.
     closest: AircraftSummary
     closest_distance: float
+    closest_at: datetime
     # As on the last poll that saw it.
     current: AircraftSummary
     current_distance: float
@@ -194,6 +204,8 @@ class EmergencyAircraft:
     flight: str | None
     squawk: str | None
     reason: str
+    # How far, how high and what it is, for the event and the attributes.
+    summary: AircraftSummary
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -451,14 +463,25 @@ def sector_from(
     return None if position is None else sector_of(_bearing(*origin, *position))
 
 
+def _elevation(metres: float | None, altitude: float | None) -> float | None:
+    """Return the angle above the horizon from sea level, the curve included."""
+    if metres is None or altitude is None:
+        return None
+    angle = metres / EARTH_RADIUS_METRES
+    above = EARTH_RADIUS_METRES + altitude * FEET_TO_METRES
+    return degrees(atan2(above * cos(angle) - EARTH_RADIUS_METRES, above * sin(angle)))
+
+
 def _summarise(
     entry: dict[str, Any],
     metres: float | None,
     position: tuple[float, float] | None = None,
     reference: ReferenceTables = EMPTY_REFERENCE,
+    bearing: float | None = None,
 ) -> AircraftSummary:
     """Turn one aircraft.json entry into the shape we expose."""
     flight = _as_text(entry.get("flight"))
+    altitude = _altitude(entry)
     aircraft_type = _as_text(entry.get("t"))
     hex_code = str(entry.get("hex", ""))
     military = _military_flag(entry)
@@ -467,7 +490,9 @@ def _summarise(
         flight=flight,
         distance=metres,
         position=position,
-        altitude=_altitude(entry),
+        bearing=bearing,
+        elevation=_elevation(metres, altitude),
+        altitude=altitude,
         speed=_ground_speed(entry),
         track=_as_float(entry.get("track")),
         vertical_rate=_vertical_rate(entry),
@@ -514,6 +539,10 @@ def aircraft_attributes(
             None if summary.distance is None else round(summary.distance / 1000, 1)
         )
     # Left out rather than empty when unknown.
+    if summary.bearing is not None:
+        attributes["bearing"] = round(summary.bearing)
+    if summary.elevation is not None:
+        attributes["elevation"] = round(summary.elevation, 1)
     if summary.registration is not None:
         attributes["registration"] = summary.registration
     if summary.aircraft_type is not None:
@@ -635,11 +664,14 @@ def receivers(
 
 
 def _emergency_reason(entry: dict[str, Any]) -> str | None:
-    """Return why an aircraft counts as an emergency, or None."""
-    # dump1090-fa states it outright; every decoder gives us the squawk.
-    reported = _as_text(entry.get("emergency"))
-    if reported is not None and reported.lower() not in ("none", "no"):
-        return reported.lower()
+    """Return why an aircraft counts as an emergency, or None.
+
+    readsb and dump1090-fa state it outright; every decoder gives the squawk,
+    which still counts when the status is one that is not distress.
+    """
+    reported = (_as_text(entry.get("emergency")) or "").lower()
+    if (reason := EMERGENCY_STATUSES.get(reported)) is not None:
+        return reason
     return EMERGENCY_SQUAWKS.get(str(entry.get("squawk", "")).strip())
 
 
@@ -694,8 +726,9 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self.sector_sensors: list[SectorRangeRecord] = []
         # Aircraft crossing the radius now, by hex, kept across polls.
         self.passages: dict[str, Passage] = {}
-        # The nearest of those on the last poll.
+        # The nearest of those on the last poll, and when that poll was.
         self.overhead: Passage | None = None
+        self.tracked_at: datetime | None = None
         self._previous_messages: tuple[int, float] | None = None
         # Seeded with the start, so a dongle gone from the first poll is noticed.
         self._sampled_at = dt_util.utcnow()
@@ -711,11 +744,19 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self._stats_out = False
         self._antenna: tuple[float, float] | None = None
         self._receiver_reads_left = RECEIVER_READ_ATTEMPTS
+        # readsb's coverage shape, when receiver.json says it writes one.
+        self._has_outline = False
+        self._outline_at: datetime | None = None
+        self.outline: list[tuple[float, float]] | None = None
         self.watchlist = watchlist_of(config_entry, reference.models)
         # To tell a watchlist-only change from one that needs a reload.
         self.started_with = dict(config_entry.options)
-        # Last announcement per watched aircraft, so one flight is one message.
-        self._announced: dict[str, datetime] = {}
+        # And a reconfigured station, which always does.
+        self.started_with_data = dict(config_entry.data)
+        # When each watched aircraft was first and last seen, and as what.
+        self._announced: dict[str, tuple[datetime, datetime, WatchlistMatch]] = {}
+        # The same for aircraft in distress.
+        self._distressed: dict[str, datetime] = {}
         # Polls in a row each aircraft has been approaching, and its last warning.
         self._approaching: dict[str, int] = {}
         self._warned: dict[str, datetime] = {}
@@ -937,12 +978,14 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self._aircraft_misses = 0
 
         await self._async_read_receiver()
+        await self._async_read_outline()
         stats = await self._async_add_routes(self._build_aircraft_stats(data))
         stats = await self._async_add_photos(stats)
         # After routes and photos, so the events carry them.
         self._track_passages(stats)
         self._announce_watched(stats)
         self._announce_approaching(stats)
+        self._announce_emergencies(stats)
         return stats
 
     def _track_passages(self, stats: AircraftStats) -> None:
@@ -963,13 +1006,16 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                 continue
 
             passage = self.passages.get(summary.hex)
-            if passage is None or now - passage.last_seen > PASSAGE_GAP:
+            # The gap plus a poll: at the slowest interval polls are as far
+            # apart as the gap, and every one would start a new passage.
+            if passage is None or now - passage.last_seen > self._remembered():
                 passage = Passage(
                     hex=summary.hex,
                     started_at=now,
                     last_seen=now,
                     closest=summary,
                     closest_distance=metres,
+                    closest_at=now,
                     current=summary,
                     current_distance=metres,
                     peak_rssi=summary.rssi,
@@ -986,6 +1032,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             if metres < passage.closest_distance:
                 passage.closest = summary
                 passage.closest_distance = metres
+                passage.closest_at = now
             if summary.rssi is not None and (
                 passage.peak_rssi is None or summary.rssi > passage.peak_rssi
             ):
@@ -997,14 +1044,69 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             if in_view
             else None
         )
+        self.tracked_at = now
 
         # Forget passages gone longer than the gap.
         for hex_code in [
             hex_code
             for hex_code, passage in self.passages.items()
-            if now - passage.last_seen > PASSAGE_GAP
+            if now - passage.last_seen > self._remembered()
         ]:
             del self.passages[hex_code]
+
+    def _remembered(self) -> timedelta:
+        """Return how long a passage stays in memory after it was last seen.
+
+        The gap, and the poll after it that forgets it: with a slow interval
+        an aircraft is only known to be gone one poll after it went.
+        """
+        return PASSAGE_GAP + (self.update_interval or timedelta())
+
+    def in_view(self, now: datetime) -> bool:
+        """Return True while the last poll that followed the aircraft is recent.
+
+        With the decoder gone that poll stays the last one, and what it saw
+        is no longer up there.
+        """
+        return self.tracked_at is not None and now - self.tracked_at <= (
+            self._remembered()
+        )
+
+    def last_passed(self, now: datetime) -> tuple[Passage, datetime] | None:
+        """Return the aircraft that most recently came past, and when.
+
+        Past means gone, or seen further away than it once was. When is its
+        closest approach; for one that stayed longer than the gap after that
+        and then left, the moment it was last seen. Measured against the
+        clock rather than the last poll, so a memory polls no longer refresh
+        still ages.
+        """
+        in_view = self.in_view(now)
+        found: list[tuple[datetime, Passage]] = []
+        for passage in self.passages.values():
+            when = passage.closest_at
+            if in_view and passage.last_seen == self.tracked_at:
+                # Still in view: past once it is further off than it was, and
+                # overhead rather than past when that was long ago.
+                if passage.current_distance <= passage.closest_distance:
+                    continue
+                if now - when > PASSAGE_GAP:
+                    continue
+            elif now - passage.last_seen > self._remembered():
+                # What the next poll will forget, or would have.
+                continue
+            elif passage.last_seen - when > PASSAGE_GAP:
+                # It stayed; what is recent is that it left.
+                when = passage.last_seen
+            found.append((when, passage))
+
+        if not found:
+            return None
+        # The latest, and of two on the same poll the one that came closer.
+        when, passage = max(
+            found, key=lambda item: (item[0], -item[1].closest_distance)
+        )
+        return passage, when
 
     def _announce_approaching(self, stats: AircraftStats) -> None:
         """Fire an event for an aircraft that is about to come over.
@@ -1040,8 +1142,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             self.hass.bus.async_fire(
                 EVENT_AIRCRAFT_APPROACHING,
                 {
-                    "entry_id": self.config_entry.entry_id,
-                    "station": self.config_entry.title,
+                    **self._event_base(),
                     **aircraft_attributes(summary, include_distance=True),
                 },
             )
@@ -1056,33 +1157,87 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         ]:
             del self._warned[hex_code]
 
+    def _event_base(self) -> dict[str, Any]:
+        """Name the station an event came from, its device for the activity log.
+
+        The first poll runs before the entities register the device.
+        """
+        entry = self.config_entry
+        device = dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={(DOMAIN, entry.unique_id or entry.entry_id)},
+        )
+        return {
+            "entry_id": entry.entry_id,
+            "station": entry.title,
+            "device_id": device.id,
+        }
+
     def _announce_watched(self, stats: AircraftStats) -> None:
-        """Fire an event for each watched aircraft in range, at any distance."""
+        """Fire an event as each watched aircraft comes into range and leaves it.
+
+        Last seen rather than last announced, so one that stays in range for
+        an hour is one flight. The gap plus a poll, or at the slowest interval
+        every poll would look like a return.
+        """
         now = dt_util.utcnow()
-        for match in stats.watched:
-            announced = self._announced.get(match.summary.hex)
-            if announced is not None and now - announced <= PASSAGE_GAP:
+        for hex_code, (first, last, match) in list(self._announced.items()):
+            if now - last <= self._remembered():
                 continue
-            self._announced[match.summary.hex] = now
+            del self._announced[hex_code]
             self.hass.bus.async_fire(
-                EVENT_WATCHLIST_MATCH,
+                EVENT_WATCHLIST_LOST,
                 {
-                    "entry_id": self.config_entry.entry_id,
-                    "station": self.config_entry.title,
-                    "watching": match.entry.line,
-                    "matched_on": match.matched_on,
-                    "squawk": match.squawk,
-                    **aircraft_attributes(match.summary, include_distance=True),
+                    **self._watch_data(match),
+                    "duration": round((last - first).total_seconds()),
                 },
             )
 
-        # Gone longer than the gap: announce it again when it returns.
+        for match in stats.watched:
+            known = self._announced.get(match.summary.hex)
+            first = now if known is None else known[0]
+            self._announced[match.summary.hex] = (first, now, match)
+            if known is None:
+                self.hass.bus.async_fire(EVENT_WATCHLIST_MATCH, self._watch_data(match))
+
+    def _watch_data(self, match: WatchlistMatch) -> dict[str, Any]:
+        """Describe a watched aircraft, as last seen, for an event."""
+        return {
+            **self._event_base(),
+            "watching": match.entry.line,
+            "matched_on": match.matched_on,
+            "squawk": match.squawk,
+            **aircraft_attributes(match.summary, include_distance=True),
+        }
+
+    def _announce_emergencies(self, stats: AircraftStats) -> None:
+        """Fire an event for each aircraft in distress, at any distance or height.
+
+        Once per flight, as the watchlist does. Only its start: an aircraft
+        that leaves range cannot be told from one whose emergency is over.
+        """
+        now = dt_util.utcnow()
+        for emergency in stats.emergencies:
+            seen = self._distressed.get(emergency.hex)
+            self._distressed[emergency.hex] = now
+            if seen is not None and now - seen <= self._remembered():
+                continue
+            self.hass.bus.async_fire(
+                EVENT_AIRCRAFT_EMERGENCY,
+                {
+                    **self._event_base(),
+                    "reason": emergency.reason,
+                    "squawk": emergency.squawk,
+                    **aircraft_attributes(emergency.summary, include_distance=True),
+                },
+            )
+
         for hex_code in [
             hex_code
-            for hex_code, announced in self._announced.items()
-            if now - announced > PASSAGE_GAP
+            for hex_code, seen in self._distressed.items()
+            if now - seen > self._remembered()
         ]:
-            del self._announced[hex_code]
+            del self._distressed[hex_code]
 
     def _announce(self, passage: Passage, metres: float) -> None:
         """Fire the event for a passage that has just begun.
@@ -1092,8 +1247,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self.hass.bus.async_fire(
             EVENT_AIRCRAFT_PASSAGE,
             {
-                "entry_id": self.config_entry.entry_id,
-                "station": self.config_entry.title,
+                **self._event_base(),
                 **aircraft_attributes(passage.closest, include_distance=True),
                 # Through the air; "distance" is across the ground.
                 "slant_distance": round(metres / 1000, 1),
@@ -1232,6 +1386,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             return
 
         self._receiver_reads_left = 0
+        self._has_outline = data.get("outlineJson") is True
 
         # Without a feeder, this names the decoder on the device page.
         version = _as_text(data.get("version"))
@@ -1249,6 +1404,29 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
 
         self._antenna = position
         _LOGGER.debug("Measuring range from the receiver position in receiver.json")
+
+    async def _async_read_outline(self) -> None:
+        """Read the last day's coverage shape, now and then, keeping the last."""
+        now = dt_util.utcnow()
+        if not self._has_outline or (
+            self._outline_at is not None and now - self._outline_at < OUTLINE_INTERVAL
+        ):
+            return
+        self._outline_at = now
+        try:
+            data = await self.client.async_get_outline()
+        except AdsbStationError as err:
+            _LOGGER.debug("Could not read outline.json: %s", err)
+            return
+        day = (data.get("actualRange") or {}).get("last24h") or {}
+        points = [
+            position
+            for point in day.get("points") or []
+            if isinstance(point, list)
+            and len(point) >= 2
+            and (position := _position({"lat": point[0], "lon": point[1]}))
+        ]
+        self.outline = points or None
 
     def _build_aircraft_stats(self, data: dict[str, Any]) -> AircraftStats:
         """Turn a raw aircraft.json document into the figures we expose.
@@ -1281,16 +1459,6 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         emergencies: list[EmergencyAircraft] = []
 
         for entry in aircraft:
-            if (reason := _emergency_reason(entry)) is not None:
-                emergencies.append(
-                    EmergencyAircraft(
-                        hex=str(entry.get("hex", "")),
-                        flight=_as_text(entry.get("flight")),
-                        squawk=_as_text(entry.get("squawk")),
-                        reason=reason,
-                    )
-                )
-
             metres: float | None = None
             if (position := _position(entry)) is not None:
                 metres = distance(origin_latitude, origin_longitude, *position)
@@ -1311,7 +1479,12 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                 else:
                     with_position += 1
 
-            summary = _summarise(entry, metres, position, self.reference)
+            bearing = (
+                None
+                if position is None
+                else _bearing(origin_latitude, origin_longitude, *position)
+            )
+            summary = _summarise(entry, metres, position, self.reference, bearing)
             if (approach := approach_of(self.origin, summary)) is not None:
                 passing, seconds = approach
                 if seconds <= APPROACH_HORIZON.total_seconds():
@@ -1322,6 +1495,17 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                         seconds_to_closest=seconds,
                     )
             heard.append(summary)
+
+            if (reason := _emergency_reason(entry)) is not None:
+                emergencies.append(
+                    EmergencyAircraft(
+                        hex=str(entry.get("hex", "")),
+                        flight=_as_text(entry.get("flight")),
+                        squawk=_as_text(entry.get("squawk")),
+                        reason=reason,
+                        summary=summary,
+                    )
+                )
 
             # First matching line wins, so one aircraft is one match.
             squawk = _as_text(entry.get("squawk")) or ""
@@ -1347,7 +1531,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             ):
                 fastest, fastest_knots = summary, summary.speed
 
-            if metres is None or position is None:
+            if metres is None or position is None or bearing is None:
                 continue
             if furthest_metres is None or metres > furthest_metres:
                 furthest, furthest_metres = summary, metres
@@ -1358,7 +1542,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             if metres <= radius and _under(summary, ceiling):
                 nearby.append(summary)
 
-            sector = sector_of(_bearing(origin_latitude, origin_longitude, *position))
+            sector = sector_of(bearing)
             if sector not in sector_metres or metres > sector_metres[sector]:
                 by_sector[sector], sector_metres[sector] = summary, metres
 

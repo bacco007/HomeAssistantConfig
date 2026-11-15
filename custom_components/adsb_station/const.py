@@ -29,6 +29,8 @@ class FeederKind:
     model: str
     # The device name until the feeder reports a better one.
     default_name: str
+    # Where else the search looks: docker-piaware serves 80, adsb.im 8082.
+    other_ports: tuple[int, ...] = ()
 
 
 FEEDERS: dict[str, FeederKind] = {
@@ -49,6 +51,7 @@ FEEDERS: dict[str, FeederKind] = {
         manufacturer="FlightAware",
         model="PiAware",
         default_name="PiAware feeder",
+        other_ports=(80, 8082),
     ),
     FEEDER_PLANEFINDER: FeederKind(
         key=FEEDER_PLANEFINDER,
@@ -114,6 +117,9 @@ DB_FLAG_LADD = 8
 # Next to aircraft.json in the same data directory.
 STATS_FILENAME = "stats.json"
 RECEIVER_FILENAME = "receiver.json"
+# readsb's furthest position per degree over the last day, for the map.
+OUTLINE_FILENAME = "outline.json"
+OUTLINE_INTERVAL = timedelta(minutes=5)
 
 # fr24feed's fork has no "emergency" field, only the squawk.
 EMERGENCY_SQUAWKS: dict[str, str] = {
@@ -122,8 +128,21 @@ EMERGENCY_SQUAWKS: dict[str, str] = {
     "7700": "emergency",
 }
 
+# Under the squawk's reasons; lifeguard, minfuel and reserved are no distress.
+EMERGENCY_STATUSES: dict[str, str] = {
+    "general": "emergency",
+    "unlawful": "hijack",
+    "nordo": "radio_failure",
+    "downed": "downed",
+}
+
+# Fired once per flight in distress, on the first poll it is heard so.
+EVENT_AIRCRAFT_EMERGENCY = f"{DOMAIN}_aircraft_emergency"
+
 DEFAULT_AIRCRAFT_PORT = 8080
 DEFAULT_HTTP_PORT = 80
+# Where tar1090's installer also serves the map when lighttpd is the web server.
+TAR1090_PORT = 8504
 
 DEFAULT_SCAN_INTERVAL = 15
 MIN_SCAN_INTERVAL = 5
@@ -168,6 +187,8 @@ MISSED_READS_TOLERATED = 2
 # Aircraft to watch for anywhere in range, one per line.
 CONF_WATCHLIST = "watchlist"
 EVENT_WATCHLIST_MATCH = f"{DOMAIN}_watchlist_match"
+# Once it has been out of range for the gap, with how long it was in it.
+EVENT_WATCHLIST_LOST = f"{DOMAIN}_watchlist_lost"
 
 # What a watchlist line can be. A name is compared against both registration
 # and callsign, since N123AB could be either. Anything else is refused.
@@ -183,6 +204,7 @@ FEET_TO_METRES = 0.3048
 KNOTS_TO_METRES_PER_SECOND = 0.514444
 # Length of a degree of latitude.
 DEGREE_METRES = 111_320.0
+EARTH_RADIUS_METRES = 6_371_000.0
 
 # Approach predictions assume a straight line at constant speed; these limits
 # keep that guess from being announced as fact.
@@ -249,4 +271,6 @@ AIRCRAFT_URL_CANDIDATES: tuple[tuple[int, str], ...] = (
     (DEFAULT_AIRCRAFT_PORT, "/dump1090-fa/data/aircraft.json"),
     (DEFAULT_HTTP_PORT, "/skyaware/data/aircraft.json"),
     (DEFAULT_HTTP_PORT, "/dump1090-fa/data/aircraft.json"),
+    (DEFAULT_HTTP_PORT, "/dump1090/data/aircraft.json"),
+    (TAR1090_PORT, "/data/aircraft.json"),
 )

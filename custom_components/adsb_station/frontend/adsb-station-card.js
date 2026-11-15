@@ -8,6 +8,7 @@
 
 const DOMAIN = "adsb_station";
 const CARD = "adsb-station-card";
+const TABLE_CARD = "adsb-station-table-card";
 const SUBSCRIBE = `${DOMAIN}/subscribe_aircraft`;
 const LOOK_UP_ROUTE = `${DOMAIN}/look_up_route`;
 const SVG = "http://www.w3.org/2000/svg";
@@ -27,12 +28,33 @@ const STRINGS = {
     received: "received",
     station: "Station",
     coverage: "furthest heard",
+    coverage_day: "furthest heard, last 24 h",
     no_positions: "No aircraft with a position",
     compass: ["N", "E", "S", "W"],
     sky: "Aircraft around the station",
     show_nearby: "Show the aircraft nearby",
     max_nearby: "How many nearby to show at most",
     show_status: "Show how the station is doing",
+    table_name: "ADS-B Station table",
+    table_description: "Every aircraft the station has a position for, to sort and search.",
+    search: "Search flight, registration or type",
+    col_flight: "Flight",
+    col_altitude: "Height",
+    col_distance: "Distance",
+    col_bearing: "Direction",
+    col_type: "Type",
+    col_rssi: "Signal (dBFS)",
+    col_at: "Time",
+    col_duration: "In view",
+    list: "Show",
+    list_now: "What is in the air now",
+    list_passages: "What came over today",
+    no_passages: "Nothing has come over yet today",
+    watched: "On your watchlist",
+    emergency: "Emergency",
+    hijack: "Hijack",
+    radio_failure: "Emergency: radio failure",
+    downed: "Emergency: downed",
     title: "Title",
     map: "Map",
     map_radar: "Radar",
@@ -61,12 +83,33 @@ const STRINGS = {
     received: "ontvangen",
     station: "Station",
     coverage: "verst gehoord",
+    coverage_day: "verst gehoord, laatste 24 uur",
     no_positions: "Geen toestellen met een positie",
     compass: ["N", "O", "Z", "W"],
     sky: "Toestellen rond het station",
     show_nearby: "Toestellen dichtbij tonen",
     max_nearby: "Hoeveel toestellen dichtbij maximaal",
     show_status: "Tonen hoe het station ervoor staat",
+    table_name: "ADS-B Station tabel",
+    table_description: "Elk toestel waarvan het station een positie heeft, om te sorteren en te doorzoeken.",
+    search: "Zoek vlucht, registratie of type",
+    col_flight: "Vlucht",
+    col_altitude: "Hoogte",
+    col_distance: "Afstand",
+    col_bearing: "Richting",
+    col_type: "Type",
+    col_rssi: "Signaal (dBFS)",
+    col_at: "Tijd",
+    col_duration: "In beeld",
+    list: "Tonen",
+    list_now: "Wat er nu in de lucht is",
+    list_passages: "Wat er vandaag overkwam",
+    no_passages: "Er is vandaag nog niets overgekomen",
+    watched: "Op je watchlist",
+    emergency: "Noodgeval",
+    hijack: "Kaping",
+    radio_failure: "Noodgeval: radiostoring",
+    downed: "Noodgeval: neergestort",
     title: "Titel",
     map: "Kaart",
     map_radar: "Radar",
@@ -91,6 +134,9 @@ const MAP_STYLES = ["radar", "map", "none"];
 
 // A trail goes with its aircraft at once, or it would end in nothing.
 const TRAIL_SECONDS = 300;
+// Between polls each aircraft flies on along its track, redrawn every second,
+// but no further than this past the last sky, in case no more come.
+const FLY_ON_SECONDS = 30;
 // After "no route", a later tap asks again; the integration caches the miss.
 const ROUTE_RETRY_SECONDS = 60;
 // The integration answers within forty seconds; after this the answer is lost.
@@ -99,6 +145,8 @@ const ROUTE_WAIT_SECONDS = 60;
 // fixed: to the aircraft in the sky now, or to the range records as well.
 const RANGE_STEPS = [5, 10, 25, 50, 100, 150, 200, 300, 400, 500];
 const SCALES = ["aircraft", "coverage", "fixed"];
+// What the table card lists: the sky now, or the passage board.
+const LISTS = ["now", "passages"];
 const DEFAULT_FIXED_RANGE = 100;
 // The compass sectors the station keeps a range record for, clockwise from
 // north, each centred on its direction.
@@ -193,6 +241,23 @@ function aircraftIcon(aircraft) {
   if (typeof rate === "number" && rate <= -CLIMB_RATE_SHOWN) return "mdi:airplane-landing";
   return "mdi:airplane";
 }
+
+// Where an aircraft is after flying on for this many seconds.
+function flownOn(plane, seconds) {
+  const { speed, track, latitude, longitude } = plane;
+  if (plane.on_ground || typeof speed !== "number" || typeof track !== "number") return plane;
+  const km = (speed * 1.852 * Math.min(Math.floor(seconds), FLY_ON_SECONDS)) / 3600;
+  if (!km) return plane;
+  const way = (track * Math.PI) / 180;
+  return {
+    ...plane,
+    latitude: latitude + (km * Math.cos(way)) / 111.32,
+    longitude: longitude + (km * Math.sin(way)) / (111.32 * Math.cos((latitude * Math.PI) / 180)),
+  };
+}
+
+// Distress first, then the watchlist: what makes an aircraft stand out.
+const mark = (plane) => (plane.emergency ? "distress" : plane.watched ? "watch" : null);
 
 function altitudeColor(altitude, onGround) {
   if (onGround || typeof altitude !== "number") return GROUND_COLOR;
@@ -570,6 +635,9 @@ class AdsbStationCard extends HTMLElement {
     this._selected = null;
     // hex → { status, points, at }: pending, found, unknown, failed or off.
     this._routes = new Map();
+    this._onlyTable = false;
+    this._sort = { key: "distance", descending: false };
+    this._query = "";
   }
 
   setConfig(config) {
@@ -633,6 +701,7 @@ class AdsbStationCard extends HTMLElement {
       device,
       overhead: overhead[0],
       nearby: on("aircraft_nearby"),
+      passages: on("passages_today"),
       received: on("aircraft_received"),
       rate: on("message_rate"),
       range: on("max_range"),
@@ -654,6 +723,7 @@ class AdsbStationCard extends HTMLElement {
       ? [
           found.overhead,
           found.nearby,
+          found.passages,
           found.received,
           found.rate,
           found.range,
@@ -681,7 +751,9 @@ class AdsbStationCard extends HTMLElement {
       this._card = el("ha-card");
       this._skyBox = el("div", { class: "sky" });
       this._body = el("div", { class: "body" });
-      this._card.append(el("div", { class: "layout" }, this._skyBox, this._body));
+      // Built once and kept, so typing in the search box survives every push.
+      this._tableBox = el("div", { class: "table" });
+      this._card.append(el("div", { class: "layout" }, this._skyBox, this._body), this._tableBox);
       this.shadowRoot.replaceChildren(el("style", {}, STYLE), this._card);
     }
     if (this._config.title) this._card.setAttribute("header", this._config.title);
@@ -694,13 +766,15 @@ class AdsbStationCard extends HTMLElement {
     const body = [];
     if (!found) {
       body.push(el("div", { class: "empty" }, text.no_station));
-    } else {
+    } else if (!this._onlyTable) {
       body.push(this._overhead(found, text));
       if (this._config.show_nearby) body.push(this._nearby(found, text));
       if (this._config.show_status) body.push(this._status(found, text));
     }
     this._body.replaceChildren(...body.filter(Boolean));
     if (showSky) this._drawSky();
+    this._tableBox.hidden = !(found && this._onlyTable);
+    if (!this._tableBox.hidden) this._drawTable(text);
   }
 
   _moreInfo(entry) {
@@ -726,7 +800,12 @@ class AdsbStationCard extends HTMLElement {
 
   _follow(found) {
     const wanted =
-      found && this._config.map !== "none" && this.isConnected && this._hass.connection ? found.device : null;
+      found &&
+      (this._config.map !== "none" || (this._onlyTable && !this._passages())) &&
+      this.isConnected &&
+      this._hass.connection
+        ? found.device
+        : null;
     if (wanted === this._following) return;
     this._unsubscribe();
     if (!wanted) return;
@@ -746,6 +825,8 @@ class AdsbStationCard extends HTMLElement {
   }
 
   _unsubscribe() {
+    clearInterval(this._flying);
+    this._flying = null;
     const subscription = this._subscription;
     this._subscription = null;
     this._following = null;
@@ -754,6 +835,8 @@ class AdsbStationCard extends HTMLElement {
 
   _receive(sky) {
     this._sky = sky;
+    this._receivedAt = Date.now();
+    this._flying ||= setInterval(() => this._skyBox && !this._skyBox.hidden && this._drawSky(), 1000);
     const now = Date.now() / 1000;
     const here = new Set((sky.aircraft || []).map((plane) => plane.hex));
     // The first sky brings where every aircraft has been lately, kept by the
@@ -786,6 +869,7 @@ class AdsbStationCard extends HTMLElement {
       if (!here.has(hex)) this._trails.delete(hex);
     }
     if (this._skyBox && !this._skyBox.hidden) this._drawSky();
+    if (this._tableBox && !this._tableBox.hidden) this._drawTable();
   }
 
   // --- The sky --------------------------------------------------------------
@@ -793,6 +877,8 @@ class AdsbStationCard extends HTMLElement {
   _drawSky() {
     const text = strings(this._hass);
     const streets = this._config.map === "map";
+    // Redrawn every second, so keyboard focus moves to the new marker.
+    const focused = this.shadowRoot.activeElement && this.shadowRoot.activeElement.dataset.hex;
     this._skyBox.replaceChildren(
       ...[
         this._radar(text, streets),
@@ -801,6 +887,10 @@ class AdsbStationCard extends HTMLElement {
         this._picked(text),
       ].filter(Boolean),
     );
+    if (focused) {
+      const marker = this._skyBox.querySelector(`.plane[data-hex="${focused}"]`);
+      if (marker) marker.focus();
+    }
   }
 
   // Which scale the radar keeps. A range set without a scale is taken as a
@@ -819,7 +909,7 @@ class AdsbStationCard extends HTMLElement {
       sky ? sky.radius || 0 : 0,
       ...((sky && sky.aircraft) || []).map((plane) => plane.distance || 0),
       // The records as well, so the whole shape of the coverage fits.
-      ...(mode === "coverage" ? this._coverage() || [] : []),
+      ...(mode === "coverage" ? this._outlineKm(sky) || this._coverage() || [] : []),
     );
     // Held until the sky clearly fits a smaller ring, so one aircraft at the
     // edge coming and going does not make the whole radar breathe.
@@ -830,7 +920,10 @@ class AdsbStationCard extends HTMLElement {
 
   // One drawing for both: on the radar's scope, or on map tiles.
   _radar(text, streets) {
-    const sky = this._sky;
+    const sky = this._sky && {
+      ...this._sky,
+      aircraft: (this._sky.aircraft || []).map((plane) => flownOn(plane, (Date.now() - this._receivedAt) / 1000)),
+    };
     const size = 400;
     const centre = size / 2;
     const reach = 184;
@@ -887,7 +980,16 @@ class AdsbStationCard extends HTMLElement {
       ...distances.map(({ x, y, text }) => svg("text", { class: "distance", x, y }, text)),
     );
     const coverage = this._coverage();
-    if (coverage) {
+    const outline = sky && Array.isArray(sky.outline) && sky.outline.length > 2 ? sky.outline : null;
+    if (outline) {
+      // readsb's own shape, a point per degree, where the decoder keeps one.
+      const corners = outline.map(([lat, lon]) =>
+        project(lat, lon)
+          .map((v) => v.toFixed(1))
+          .join(","),
+      );
+      scope.append(svg("polygon", { class: "coverage", points: corners.join(" "), "clip-path": "url(#scope)" }));
+    } else if (coverage) {
       const corners = coverage.map((km, i) => {
         const bearing = (i * 45 * Math.PI) / 180;
         const out = km * perKm;
@@ -910,11 +1012,17 @@ class AdsbStationCard extends HTMLElement {
 
     if (origin) {
       const trails = svg("g", { class: "trails", "clip-path": "url(#scope)" });
-      for (const trail of this._trails.values()) {
-        for (let i = 1; i < trail.length; i++) {
-          const [x1, y1] = project(trail[i - 1].lat, trail[i - 1].lon);
-          const [x2, y2] = project(trail[i].lat, trail[i].lon);
-          trails.append(svg("line", { x1, y1, x2, y2, stroke: trail[i].color }));
+      const flown = new Map(((sky && sky.aircraft) || []).map((plane) => [plane.hex, plane]));
+      for (const [hex, trail] of this._trails) {
+        // On to where the aircraft has flown since, so it trails no gap.
+        const plane = flown.get(hex);
+        const last = trail.at(-1);
+        const moved = plane && last && (plane.latitude !== last.lat || plane.longitude !== last.lon);
+        const points = moved ? [...trail, { lat: plane.latitude, lon: plane.longitude, color: last.color }] : trail;
+        for (let i = 1; i < points.length; i++) {
+          const [x1, y1] = project(points[i - 1].lat, points[i - 1].lon);
+          const [x2, y2] = project(points[i].lat, points[i].lon);
+          trails.append(svg("line", { x1, y1, x2, y2, stroke: points[i].color }));
         }
       }
       scope.append(trails);
@@ -1012,6 +1120,7 @@ class AdsbStationCard extends HTMLElement {
         },
         svg("title", {}, this._describe(plane, text)),
         selected ? svg("circle", { class: "halo", r: 15 }) : null,
+        mark(plane) ? svg("circle", { class: mark(plane), r: 11 }) : null,
         svg("path", {
           d: path,
           fill: altitudeColor(plane.altitude, plane.on_ground),
@@ -1174,6 +1283,13 @@ class AdsbStationCard extends HTMLElement {
       .join(" · ");
   }
 
+  // How far each point of readsb's outline lies, in km, or null without one.
+  _outlineKm(sky) {
+    if (!sky || !Array.isArray(sky.outline) || sky.outline.length < 3) return null;
+    const across = 111.32 * Math.cos((sky.latitude * Math.PI) / 180);
+    return sky.outline.map(([lat, lon]) => Math.hypot((lon - sky.longitude) * across, (lat - sky.latitude) * 110.574));
+  }
+
   // Range record per sector in km, clockwise from north; needs at least three.
   _coverage() {
     const found = this._found;
@@ -1191,8 +1307,10 @@ class AdsbStationCard extends HTMLElement {
 
   _select(hex) {
     this._selected = this._selected === hex ? null : hex;
-    if (this._selected) this._lookUpRoute(this._selected);
-    this._drawSky();
+    // A route is only asked for where it can be drawn.
+    if (this._selected && !this._skyBox.hidden) this._lookUpRoute(this._selected);
+    if (!this._skyBox.hidden) this._drawSky();
+    if (!this._tableBox.hidden) this._drawTable();
   }
 
   // Both ends of an aircraft's route with where they are, if known: sent
@@ -1236,7 +1354,11 @@ class AdsbStationCard extends HTMLElement {
         "div",
         { class: "keys" },
         el("span", { class: "key" }, el("span", { class: "dot ground" }), text.on_ground),
-        this._coverage() ? el("span", { class: "key" }, el("span", { class: "area" }), text.coverage) : null,
+        this._outlineKm(this._sky)
+          ? el("span", { class: "key" }, el("span", { class: "area" }), text.coverage_day)
+          : this._coverage()
+            ? el("span", { class: "key" }, el("span", { class: "area" }), text.coverage)
+            : null,
       ),
       el(
         "div",
@@ -1271,6 +1393,7 @@ class AdsbStationCard extends HTMLElement {
         [plane.description || plane.aircraft_type, plane.registration].filter(Boolean).join(" · "),
       ),
       this._routeLine(plane, text),
+      mark(plane) ? el("div", { class: `secondary ${mark(plane)}` }, text[plane.emergency || "watched"]) : null,
       el(
         "div",
         { class: "secondary" },
@@ -1413,6 +1536,121 @@ class AdsbStationCard extends HTMLElement {
         ),
       ),
     );
+  }
+
+  // --- Every aircraft, as a table --------------------------------------------
+
+  _passages() {
+    return this._onlyTable && this._config.list === "passages";
+  }
+
+  _columns(text) {
+    const figure = (value, show) => (typeof value === "number" ? show(value) : "");
+    if (this._passages()) {
+      const language = this._hass.locale && this._hass.locale.language;
+      const time = (at) => new Date(at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
+      const minutes = (seconds) => (seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`);
+      return [
+        { key: "at", sort: (p) => p.at, show: (p) => (p.at ? time(p.at) : "") },
+        { key: "flight", sort: (p) => p.flight || p.hex, show: (p) => p.flight || p.hex },
+        { key: "altitude", sort: (p) => p.altitude, show: (p) => this._height(p, text) || "" },
+        { key: "distance", sort: (p) => p.distance, show: (p) => this._distance(p.distance) || "" },
+        { key: "type", sort: (p) => p.aircraft_type, show: (p) => p.aircraft_type || "", wide: true },
+        { key: "duration", sort: (p) => p.duration, show: (p) => figure(p.duration, minutes), wide: true },
+      ];
+    }
+    return [
+      { key: "flight", sort: (p) => p.flight || p.hex, show: (p) => p.flight || p.hex },
+      { key: "altitude", sort: (p) => (p.on_ground ? 0 : p.altitude), show: (p) => this._height(p, text) || "" },
+      { key: "distance", sort: (p) => p.distance, show: (p) => this._distance(p.distance) || "" },
+      { key: "bearing", sort: (p) => p.bearing, show: (p) => figure(p.bearing, (b) => `${b}°`) },
+      { key: "type", sort: (p) => p.aircraft_type, show: (p) => p.aircraft_type || "", wide: true },
+      { key: "rssi", sort: (p) => p.rssi, show: (p) => figure(p.rssi, (r) => this._number(r, 1)), wide: true },
+    ];
+  }
+
+  _drawTable(text = strings(this._hass)) {
+    const columns = this._columns(text);
+    const cell = (column) =>
+      [column.wide && "wide", !["flight", "type", "at"].includes(column.key) && "number"].filter(Boolean).join(" ") ||
+      undefined;
+    const language = this._hass.locale && this._hass.locale.language;
+    if (this._tableLanguage !== language) {
+      this._tableLanguage = language;
+      this._search = el("input", {
+        type: "search",
+        placeholder: text.search,
+        "aria-label": text.search,
+        oninput: (event) => {
+          this._query = event.target.value.trim().toLowerCase();
+          this._drawTable();
+        },
+      });
+      this._search.value = this._query;
+      this._head = el("tr");
+      this._rows = el("tbody");
+      this._tableBox.replaceChildren(
+        this._search,
+        el("div", { class: "scroll" }, el("table", {}, el("thead", {}, this._head), this._rows)),
+      );
+    }
+
+    const { key, descending } = this._sort;
+    this._head.replaceChildren(
+      ...columns.map((column) =>
+        el(
+          "th",
+          {
+            class: cell(column),
+            "aria-sort": column.key === key ? (descending ? "descending" : "ascending") : undefined,
+            onclick: () => {
+              this._sort = { key: column.key, descending: column.key === key && !descending };
+              this._drawTable();
+            },
+          },
+          text[`col_${column.key}`],
+          column.key === key ? (descending ? " ▾" : " ▴") : "",
+        ),
+      ),
+    );
+
+    const by = columns.find((column) => column.key === key).sort;
+    const unknown = (value) => value === undefined || value === null;
+    const query = this._query;
+    const board = this._passages() && this._state(this._found && this._found.passages);
+    const source = this._passages()
+      ? (board && Array.isArray(board.attributes.passages) && board.attributes.passages) || []
+      : (this._sky && this._sky.aircraft) || [];
+    const planes = source
+      .filter(
+        (p) =>
+          !query ||
+          [p.flight, p.registration, p.hex, p.aircraft_type].some((v) => v && v.toLowerCase().includes(query)),
+      )
+      .sort((a, b) => {
+        const [x, y] = [by(a), by(b)];
+        // Unknown last, whichever way round.
+        if (unknown(x) || unknown(y)) return unknown(x) - unknown(y);
+        const order = typeof x === "number" ? x - y : String(x).localeCompare(String(y));
+        return descending ? -order : order;
+      });
+
+    this._rows.replaceChildren(
+      ...planes.map((p) =>
+        el(
+          "tr",
+          {
+            class: [p.hex === this._selected && "selected", mark(p)].filter(Boolean).join(" ") || undefined,
+            onclick: () => this._select(p.hex),
+          },
+          columns.map((column) => el("td", { class: cell(column) }, column.show(p))),
+        ),
+      ),
+    );
+    if (!planes.length) {
+      const none = this._passages() ? text.no_passages : text.no_positions;
+      this._rows.append(el("tr", {}, el("td", { colspan: columns.length, class: "none" }, none)));
+    }
   }
 
   // --- The station ----------------------------------------------------------
@@ -1799,6 +2037,90 @@ const STYLE = css`
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .table {
+    padding: 8px 16px 12px;
+    border-top: 1px solid var(--divider-color);
+  }
+  .table[hidden] {
+    display: none;
+  }
+  .table input {
+    box-sizing: border-box;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--divider-color);
+    border-radius: 8px;
+    background: var(--card-background-color);
+    color: var(--primary-text-color);
+    font: inherit;
+  }
+  .scroll {
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .table table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .table th {
+    position: sticky;
+    top: 0;
+    background: var(--card-background-color);
+    color: var(--secondary-text-color);
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .table th,
+  .table td {
+    padding: 4px 6px;
+    white-space: nowrap;
+  }
+  .table td {
+    border-top: 1px solid var(--divider-color);
+  }
+  .table .number {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .table tbody tr {
+    cursor: pointer;
+  }
+  .radar .distress,
+  .radar .watch {
+    fill: none;
+    stroke-width: 2.5;
+  }
+  .radar .distress,
+  .picked .distress {
+    stroke: var(--error-color, #db4437);
+    color: var(--error-color, #db4437);
+  }
+  .radar .watch,
+  .picked .watch {
+    stroke: var(--primary-color);
+    color: var(--primary-color);
+  }
+  .table tr.distress td:first-child {
+    box-shadow: inset 3px 0 var(--error-color, #db4437);
+  }
+  .table tr.watch td:first-child {
+    box-shadow: inset 3px 0 var(--primary-color);
+  }
+  .table tr.selected td {
+    background: var(--secondary-background-color);
+  }
+  .table .none {
+    color: var(--secondary-text-color);
+    text-align: center;
+  }
+  @container (max-width: 480px) {
+    .table .wide {
+      display: none;
+    }
+  }
   .status {
     display: flex;
     flex-wrap: wrap;
@@ -1834,6 +2156,51 @@ const STYLE = css`
     background: var(--warning-color, #ffa600);
   }
 `;
+
+// The same card with only the table, so it can go anywhere on a dashboard.
+class AdsbStationTableCard extends AdsbStationCard {
+  constructor() {
+    super();
+    this._onlyTable = true;
+  }
+
+  static getConfigForm() {
+    const form = super.getConfigForm();
+    const text = strings(window.__adsbStationHass);
+    const list = {
+      name: "list",
+      selector: {
+        select: { mode: "dropdown", options: LISTS.map((value) => ({ value, label: text[`list_${value}`] })) },
+      },
+    };
+    return { ...form, schema: [...form.schema.filter((field) => ["device_id", "title"].includes(field.name)), list] };
+  }
+
+  setConfig(config) {
+    const list = config && LISTS.includes(config.list) ? config.list : "now";
+    // A board reads newest first; the sky nearest first.
+    if (list !== (this._config && this._config.list)) {
+      this._sort = list === "passages" ? { key: "at", descending: true } : { key: "distance", descending: false };
+    }
+    super.setConfig({ ...(config || {}), list, map: "none" });
+  }
+
+  getCardSize() {
+    return 6;
+  }
+}
+
+if (!customElements.get(TABLE_CARD)) {
+  customElements.define(TABLE_CARD, AdsbStationTableCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: TABLE_CARD,
+    name: STRINGS.en.table_name,
+    description: STRINGS.en.table_description,
+    preview: true,
+    documentationURL: "https://github.com/mirkin-pixel/ha-adsb-station/blob/main/docs/en/dashboards.md",
+  });
+}
 
 if (!customElements.get(CARD)) {
   customElements.define(CARD, AdsbStationCard);
