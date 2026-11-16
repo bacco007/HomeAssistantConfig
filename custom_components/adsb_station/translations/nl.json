@@ -89,20 +89,24 @@
         "title": "ADS-B-ontvanger",
         "description": "Home Assistant kan ook de aircraft.json van je decoder uitlezen voor het aantal ontvangen vliegtuigen, het aantal berichten per seconde en het maximale bereik. Laat het veld leeg om dit over te slaan. Laat het leeg als een andere entry op dit station de decoder al uitleest, anders tellen die vliegtuigen dubbel.",
         "data": {
-          "aircraft_url": "aircraft.json-URL"
+          "aircraft_url": "aircraft.json-URL",
+          "units": "Eenheden"
         },
         "data_description": {
-          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.5.7:8080/dump1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt."
+          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.5.7:8080/dump1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt.",
+          "units": "Waarin hoogtes, snelheden en afstanden staan: bij de sensoren, in hun attributen en events, in gesproken antwoorden en op de kaart, en wat je invult: de straal en de hoogtegrens onder Configureren, en de filters van de acties. Zoals Home Assistant volgt het eenhedenstelsel van Home Assistant: metrisch, of imperiaal bij Amerikaanse eenheden. Luchtvaart is voet, knopen en zeemijl."
         }
       },
       "receiver_url": {
         "title": "aircraft.json",
         "description": "Hier komt alle data vandaan, dus dit veld is verplicht. Elke decoder die een aircraft.json aanbiedt werkt, ongeacht aan welk netwerk je voedt.",
         "data": {
-          "aircraft_url": "aircraft.json-URL"
+          "aircraft_url": "aircraft.json-URL",
+          "units": "Eenheden"
         },
         "data_description": {
-          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.5.7/tar1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt."
+          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.5.7/tar1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt.",
+          "units": "Waarin hoogtes, snelheden en afstanden staan: bij de sensoren, in hun attributen en events, in gesproken antwoorden en op de kaart, en wat je invult: de straal en de hoogtegrens onder Configureren, en de filters van de acties. Zoals Home Assistant volgt het eenhedenstelsel van Home Assistant: metrisch, of imperiaal bij Amerikaanse eenheden. Luchtvaart is voet, knopen en zeemijl."
         }
       }
     },
@@ -132,22 +136,28 @@
           "map_aircraft": "Vliegtuigen op de kaart",
           "look_up_routes": "Vluchtroutes opzoeken",
           "look_up_photos": "Foto's van vliegtuigen opzoeken",
-          "watchlist": "Watchlist"
+          "watchlist": "Watchlist",
+          "aircraft_database": "Vliegtuigdatabase downloaden",
+          "units": "Eenheden",
+          "follow_units": "Sensoren met een eigen eenheid laten meegaan"
         },
         "data_description": {
           "scan_interval": "Hoe vaak de vliegtuigen uitgelezen worden, in seconden. Alles draait op je eigen netwerk, dus een korte tijd kan prima.",
           "statistics_interval": "Hoe vaak de feeder en de statistieken van de decoder uitgelezen worden, in seconden. Dat zijn tellers en gemiddelden over een minuut, dus vaker uitlezen vult vooral de recorder. Een station dat alleen feedt wordt alleen op deze tijd uitgelezen.",
-          "proximity_radius": "Hoe dichtbij een vliegtuig moet zijn om als dichtbij te tellen, in kilometers. Tien is ongeveer wat je kunt zien en horen.",
-          "proximity_max_altitude": "Hoe hoog een toestel mag zitten en toch als dichtbij telt, in voet. Laat je hem leeg, dan bepaalt de straal het in zijn eentje, en dat is het weten waard: een straal is een cirkel op de grond, dus zonder grens hangt een lijnvliegtuig op 36.000 voet boven je. Hij geldt voor wat dichtbij is, wat overhead is en wat als passage telt, en verder nergens voor: het toestel telt nog steeds als ontvangen, zet nog steeds bereikrecords, en een noodsquawk wordt op elke hoogte gemeld.",
+          "proximity_radius": "Hoe dichtbij een vliegtuig moet zijn om als dichtbij te tellen, in de eenheid die ernaast staat. Tien kilometer, zo'n zes mijl, is ongeveer wat je kunt zien en horen.",
+          "proximity_max_altitude": "Hoe hoog een toestel mag zitten en toch als dichtbij telt, in de eenheid die ernaast staat. Laat je hem leeg, dan bepaalt de straal het in zijn eentje, en dat is het weten waard: een straal is een cirkel op de grond, dus zonder grens hangt een lijnvliegtuig op 36.000 voet boven je. Hij geldt voor wat dichtbij is, wat overhead is en wat als passage telt, en verder nergens voor: het toestel telt nog steeds als ontvangen, zet nog steeds bereikrecords, en een noodsquawk wordt op elke hoogte gemeld.",
           "map_aircraft": "Zet elk toestel binnen de nabijheidsradius als eigen entiteit op de kaart, zolang het er is. Er wordt niets geregistreerd en niets bewaard, dus ze laten geen spoor achter als ze zijn doorgevlogen; daardoor kun je ze ook niet los hernoemen of verbergen, en staan ze niet onder het apparaat van dit station.",
           "look_up_routes": "Geen enkel vliegtuig zendt uit waar het vandaan komt of heen gaat, dus dit moet aan een dienst op internet gevraagd worden. Het gebruikt routeset, dezelfde bron als tar1090. Alleen de vliegtuigen binnen de straal 'dichtbij' worden opgezocht, en antwoorden worden een dag bewaard.",
           "look_up_photos": "Voegt een foto toe van elk vliegtuig binnen de straal 'dichtbij', en van elk vliegtuig op de watchlist, van Planespotters.net. Alleen het adres dat het vliegtuig uitzendt wordt verstuurd, en antwoorden worden een dag bewaard. De foto's worden uitgeleend op voorwaarde dat de fotograaf erbij genoemd wordt en dat de foto naar zijn pagina linkt, dus ze komen als attributen voor een dashboardkaart en niet als entiteitsafbeelding.",
-          "watchlist": "Toestellen die je wilt weten zodra ze opduiken, één per regel. Er is geen straal: de vraag is of het toestel überhaupt in de lucht is, hoe ver weg ook. Een regel kan een hexcode zijn (484123), een registratie of callsign (PH-BXA, KLM123), een vliegtuigtype (EC35) of een squawk (7700)."
+          "watchlist": "Toestellen die je wilt weten zodra ze opduiken, één per regel. Er is geen straal: de vraag is of het toestel überhaupt in de lucht is, hoe ver weg ook. Een regel kan een hexcode zijn (484123), een registratie of callsign (PH-BXA, KLM123), een vliegtuigtype (EC35), een squawk (7700), het begin van een registratie of callsign (PH-B*, KLM*), military, helicopter of een land (country:US).",
+          "aircraft_database": "Je decoder noemt zelf geen vliegtuigen, dus registraties en types ontbreken. Dit downloadt de tabel van tar1090-db (gegevens van Mictronics, zo'n 9 MB) rechtstreeks van GitHub naar je Home Assistant, hooguit één keer per week, bewaart hem op schijf, zo'n 26 MB, en zoekt de toestellen die je hoort daarin op. Niets over die toestellen verlaat je netwerk. Uitzetten verwijdert het bestand.",
+          "units": "Waarin hoogtes, snelheden en afstanden staan: bij de sensoren, in hun attributen en events, in gesproken antwoorden en op de kaart, en wat je invult: de straal en de hoogtegrens hier, en de filters van de acties. Zoals Home Assistant volgt het eenhedenstelsel van Home Assistant: metrisch, of imperiaal bij Amerikaanse eenheden. Luchtvaart is voet, knopen en zeemijl.",
+          "follow_units": "Op deze sensoren is met de hand een eenheid gekozen, waardoor ze de eenheden hierboven niet volgen:\n\n{sensors}\n\nVink dit aan en sla op om die eenheid te wissen, zodat ze de eenheden van het station tonen zoals de rest. Dit vakje staat er alleen zolang er zo'n sensor is."
         }
       }
     },
     "error": {
-      "unreadable_watchlist": "Deze regels zijn geen hexcode, registratie of callsign, vliegtuigtype of squawk: {lines}"
+      "unreadable_watchlist": "Deze regels zijn geen hexcode, registratie of callsign, vliegtuigtype, squawk of groep zoals KLM*, military of country:US: {lines}"
     }
   },
   "entity": {
@@ -390,6 +400,9 @@
       },
       "pf_receiver_rate": {
         "name": "Datasnelheid ontvanger"
+      },
+      "gps_interference": {
+        "name": "GPS-storing"
       }
     },
     "binary_sensor": {
@@ -444,6 +457,19 @@
       },
       "watchlist": {
         "name": "Watchlist in bereik"
+      },
+      "gps_interference": {
+        "name": "GPS-storing",
+        "state_attributes": {
+          "level": {
+            "name": "Niveau",
+            "state": {
+              "none": "Geen",
+              "possible": "Mogelijk",
+              "likely": "Waarschijnlijk"
+            }
+          }
+        }
       }
     },
     "button": {
@@ -490,6 +516,41 @@
     "receiver_silent": {
       "title": "{station} hoort niets",
       "description": "De dongle van {station} heeft al {minutes} minuten niets aan de decoder geleverd. Een werkende dongle levert miljoenen samples per seconde, of er nu iets vliegt of niet, dus dit is de dongle en geen rustige lucht: hij is van de USB-bus gevallen, of kwam na een herstart niet terug omdat hij nooit stroomloos is geweest.\n\nTrek de dongle eruit en steek hem er weer in, of herstart de decoder. Deze melding verdwijnt vanzelf zodra de dongle weer levert."
+    },
+    "units_changed": {
+      "title": "Eenheden gewijzigd voor {station}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Eenheden van {station}",
+            "description": "Sinds 1.4 geeft {station} hoogtes, snelheden en afstanden in de eenheden die je hier kiest, overal: de sensoren, hun attributen, de events, de acties, Activiteit, Assist en de kaart. Nu zijn dat {units}; eerst stonden hoogtes in voet, snelheden in knopen en afstanden in kilometers.\n\nGetallen die je zelf ergens opschreef worden ook in deze eenheden gelezen: een automatisering die een hoogte, snelheid of afstand vergelijkt, en map_range en max_altitude op de kaart. Die kan niets voor je omrekenen, dus kijk ze na, of kies Luchtvaart om hoogtes in voet en snelheden in knopen te houden, met afstanden in zeemijl.",
+            "data": {
+              "units": "Eenheden"
+            }
+          }
+        },
+        "abort": {
+          "station_removed": "Het station is verwijderd."
+        }
+      }
+    },
+    "units_set_by_hand": {
+      "title": "Eigen eenheden bij {station}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Eigen eenheden bij {station}",
+            "description": "Op deze sensoren is zelf een eenheid gekozen, waardoor ze de instelling Eenheden niet volgen zoals de rest:\n\n{sensors}\n\nDat is waarschijnlijk gedaan toen hoogtes, snelheden en afstanden nog door elkaar stonden, en Home Assistant heeft geen manier om het terug te draaien. Laat ze de instelling volgen, of houd ze zo; het vakje onder Eenheden bij Configureren kan ze later alsnog laten meegaan.",
+            "menu_options": {
+              "follow": "Laten meegaan met de instelling",
+              "keep": "Zo houden"
+            }
+          }
+        },
+        "abort": {
+          "station_removed": "Het station is verwijderd."
+        }
+      }
     }
   },
   "services": {
@@ -513,15 +574,15 @@
       "fields": {
         "max_distance": {
           "name": "Binnen",
-          "description": "Hoe ver je kijkt, in kilometers. Toestellen die nooit een positie stuurden vallen af, want hoe ver weg die zijn valt niet te zeggen."
+          "description": "Hoe ver je kijkt, in de eenheden van het station. Toestellen die nooit een positie stuurden vallen af, want hoe ver weg die zijn valt niet te zeggen."
         },
         "min_altitude": {
           "name": "Hoger dan",
-          "description": "In voet. Toestellen die geen hoogte melden vallen af."
+          "description": "In de eenheden van het station. Toestellen die geen hoogte melden vallen af."
         },
         "max_altitude": {
           "name": "Lager dan",
-          "description": "In voet. Toestellen die geen hoogte melden vallen af."
+          "description": "In de eenheden van het station. Toestellen die geen hoogte melden vallen af."
         },
         "military": {
           "name": "Militair",
@@ -612,10 +673,20 @@
       "message": "Geen van je ADS-B-stations leest een ontvanger uit, dus er is geen watchlist om te wijzigen."
     },
     "unreadable_watchlist_line": {
-      "message": "{line} is geen hexcode, registratie of callsign, vliegtuigtype of squawk."
+      "message": "{line} is geen hexcode, registratie of callsign, vliegtuigtype, squawk of groep zoals KLM*, military of country:US."
     },
     "not_on_watchlist": {
       "message": "{line} staat niet op de watchlist van {station}."
+    }
+  },
+  "selector": {
+    "units": {
+      "options": {
+        "auto": "Zoals Home Assistant",
+        "nautical": "Luchtvaart (ft, kt, NM)",
+        "metric": "Metrisch (m, km/h, km)",
+        "imperial": "Imperiaal (ft, mph, mi)"
+      }
     }
   }
 }

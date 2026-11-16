@@ -79,6 +79,14 @@ CONF_RECEIVER_FEATURES = "receiver_features"
 # Compass sectors for the range records, each 45 degrees centred on its
 # direction.
 SECTORS: tuple[str, ...] = ("n", "ne", "e", "se", "s", "sw", "w", "nw")
+# The sensors given in the units the station is set to.
+UNIT_SENSOR_KEYS: tuple[str, ...] = (
+    "closest_aircraft",
+    "highest_aircraft",
+    "fastest_aircraft",
+    "max_range",
+    *(f"max_range_{sector}" for sector in SECTORS),
+)
 
 # Optional receiver data, detected in the config flow so no entity is created
 # for data the decoder never sends. Reconfigure picks up new ones.
@@ -196,6 +204,12 @@ WATCHLIST_HEX = "hex"
 WATCHLIST_SQUAWK = "squawk"
 WATCHLIST_TYPE = "aircraft_type"
 WATCHLIST_NAME = "name"
+# Groups: a registration or callsign that starts so (KLM*), every military
+# aircraft or helicopter, or every one registered in a country (country:US).
+WATCHLIST_PREFIX = "prefix"
+WATCHLIST_MILITARY = "military"
+WATCHLIST_HELICOPTER = "helicopter"
+WATCHLIST_COUNTRY = "country"
 
 # Passages kept on the board, written whole to the recorder on each arrival.
 PASSAGE_BOARD_LENGTH = 20
@@ -221,6 +235,16 @@ RADIO_HORIZON_METRES_PER_ROOT_FOOT = 2278.0
 RADIO_HORIZON_ALLOWANCE = 80_000
 # The same limit for aircraft that report no height.
 MAX_PLAUSIBLE_RANGE = 700_000
+
+# GPS interference, after GPSJAM: the share of aircraft heard over a window
+# whose position is uncertain by 4 nmi or more (NACp 2 or less, as readsb
+# itself counts it), one taken off against a single faulty receiver.
+GPS_WINDOW = timedelta(minutes=15)
+GPS_POOR_NAC_P = 2
+# Below this an aircraft may be taxiing or just switched on.
+GPS_MIN_SPEED = 50
+GPS_POSSIBLE = 2.0
+GPS_LIKELY = 10.0
 
 # The altitude every decoder reports for an aircraft on the ground.
 GROUND_ALTITUDE = "ground"
@@ -249,6 +273,15 @@ ROUTE_MAX_LOOKUPS_PER_POLL = 25
 # Photos come from an outside service too, so they are off by default.
 CONF_LOOK_UP_PHOTOS = "look_up_photos"
 DEFAULT_LOOK_UP_PHOTOS = False
+# Nautical, metric or imperial, or "auto" for Home Assistant's own.
+CONF_UNITS = "units"
+# A one-off under Configure: sensors with a unit set by hand follow again.
+CONF_FOLLOW_UNITS = "follow_units"
+# Repairs: the units an upgraded station is now in, and units set by hand.
+ISSUE_UNITS = "units_changed"
+ISSUE_SET_BY_HAND = "units_set_by_hand"
+# Downloaded registrations and types, for a decoder without a database.
+CONF_AIRCRAFT_DATABASE = "aircraft_database"
 
 PHOTO_URL = "https://api.planespotters.net/pub/photos/hex/{hex}"
 # Planespotters and routeset refuse requests that do not say who is asking.

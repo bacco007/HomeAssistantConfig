@@ -18,11 +18,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, FEEDER_FR24, FEEDER_PLANEFINDER
+from .const import DOMAIN, FEEDER_FR24, FEEDER_PLANEFINDER, GPS_LIKELY
 from .coordinator import (
     AdsbStationConfigEntry,
     AdsbStationDataUpdateCoordinator,
     aircraft_attributes,
+    gps_level,
+    kilometres,
     watchlist_signal,
 )
 from .entity import AdsbStationAircraftEntity, AdsbStationEntity
@@ -148,6 +150,7 @@ async def async_setup_entry(
         entities.append(AdsbStationReceiverSilentBinarySensor(coordinator))
     if coordinator.client.aircraft_url:
         entities.append(AdsbStationEmergencyBinarySensor(coordinator))
+        entities.append(AdsbStationGpsInterferenceBinarySensor(coordinator))
         entities.append(AdsbStationNearbyBinarySensor(coordinator))
         # Only where there is a list to watch. An always-off sensor for a
         # feature nobody switched on is an entity nobody asked for.
@@ -229,6 +232,33 @@ class AdsbStationReceiverSilentBinarySensor(AdsbStationEntity, BinarySensorEntit
         return self.coordinator.receiver_silent
 
 
+class AdsbStationGpsInterferenceBinarySensor(
+    AdsbStationAircraftEntity, BinarySensorEntity
+):
+    """On while GPS interference is likely, by GPSJAM's measure."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_translation_key = "gps_interference"
+
+    def __init__(self, coordinator: AdsbStationDataUpdateCoordinator) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(coordinator, "gps_interference")
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True when more than a tenth of the aircraft lost good GPS."""
+        if (aircraft := self.aircraft) is None or aircraft.gps_interference is None:
+            return None
+        return aircraft.gps_interference > GPS_LIKELY
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return none, possible or likely."""
+        if (aircraft := self.aircraft) is None:
+            return None
+        return {"level": gps_level(aircraft.gps_interference)}
+
+
 class AdsbStationEmergencyBinarySensor(AdsbStationAircraftEntity, BinarySensorEntity):
     """On while an aircraft in range is squawking an emergency code."""
 
@@ -251,25 +281,23 @@ class AdsbStationEmergencyBinarySensor(AdsbStationAircraftEntity, BinarySensorEn
         """Return which aircraft are in distress."""
         if (aircraft := self.aircraft) is None:
             return None
-        return {
-            "aircraft": [
-                {
-                    "hex": entry.hex,
-                    "flight": entry.flight,
-                    "squawk": entry.squawk,
-                    "reason": entry.reason,
-                    # Kilometres across the ground, None without a position.
-                    "distance": (
-                        None
-                        if entry.summary.distance is None
-                        else round(entry.summary.distance / 1000, 1)
-                    ),
-                    "altitude": entry.summary.altitude,
-                    "aircraft_type": entry.summary.aircraft_type,
-                }
-                for entry in aircraft.emergencies
-            ]
-        }
+        return self._in_units(
+            {
+                "aircraft": [
+                    {
+                        "hex": entry.hex,
+                        "flight": entry.flight,
+                        "squawk": entry.squawk,
+                        "reason": entry.reason,
+                        # Across the ground, None without a position.
+                        "distance": kilometres(entry.summary.distance),
+                        "altitude": entry.summary.altitude,
+                        "aircraft_type": entry.summary.aircraft_type,
+                    }
+                    for entry in aircraft.emergencies
+                ]
+            }
+        )
 
 
 class AdsbStationWatchlistBinarySensor(AdsbStationAircraftEntity, BinarySensorEntity):
@@ -299,18 +327,20 @@ class AdsbStationWatchlistBinarySensor(AdsbStationAircraftEntity, BinarySensorEn
         """Return what matched, and which line of the list it matched."""
         if (aircraft := self.aircraft) is None:
             return None
-        return {
-            "watching": [entry.line for entry in self.coordinator.watchlist],
-            "aircraft": [
-                {
-                    "watching": match.entry.line,
-                    "matched_on": match.matched_on,
-                    "squawk": match.squawk,
-                    **aircraft_attributes(match.summary, include_distance=True),
-                }
-                for match in aircraft.watched
-            ],
-        }
+        return self._in_units(
+            {
+                "watching": [entry.line for entry in self.coordinator.watchlist],
+                "aircraft": [
+                    {
+                        "watching": match.entry.line,
+                        "matched_on": match.matched_on,
+                        "squawk": match.squawk,
+                        **aircraft_attributes(match.summary, include_distance=True),
+                    }
+                    for match in aircraft.watched
+                ],
+            }
+        )
 
 
 class AdsbStationNearbyBinarySensor(AdsbStationAircraftEntity, BinarySensorEntity):
@@ -334,10 +364,12 @@ class AdsbStationNearbyBinarySensor(AdsbStationAircraftEntity, BinarySensorEntit
         """Return which aircraft are nearby, nearest first."""
         if (aircraft := self.aircraft) is None:
             return None
-        return {
-            "radius": self.coordinator.proximity_radius / 1000,
-            "aircraft": [
-                aircraft_attributes(summary, include_distance=True)
-                for summary in aircraft.nearby
-            ],
-        }
+        return self._in_units(
+            {
+                "radius": self.coordinator.proximity_radius / 1000,
+                "aircraft": [
+                    aircraft_attributes(summary, include_distance=True)
+                    for summary in aircraft.nearby
+                ],
+            }
+        )
