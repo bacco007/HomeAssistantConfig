@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.27.17 (2026-11-01)
+// File: panel.js, Version: 0.28.11 (2026-11-10)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -24,11 +24,10 @@
 
 const TABS = [
   "Daily Brief",
-  "Problem List",
   "Battery Trends",
   "Signal Trends",
-  "Classification",
   "Integrations",
+  "Networks",
   "Devices",
   "Recommendations",
 ];
@@ -36,17 +35,24 @@ const TABS = [
 // and a bookmark all return to the tab that was on screen. The Daily
 // Brief owns the bare address, so opening the dashboard lands on it.
 // The tabs Simple leaves off the row (rule DASH-04).
-const SIMPLE_HIDDEN_TABS = ["Signal Trends", "Classification"];
+const SIMPLE_HIDDEN_TABS = ["Signal Trends"];
 const TAB_SLUG = Object.fromEntries(TABS.map((name) => [name, name.toLowerCase().replace(/ /g, "-")]));
-const TAB_BY_SLUG = Object.fromEntries(TABS.map((name) => [TAB_SLUG[name], name]));
+// The addresses of tabs folded into others, so a bookmark or a back link
+// still lands: Classification into Devices, the Problem List into the
+// Daily Brief (rules DASH-02, DASH-12).
+const OLD_SLUGS = { "classification": "Devices", "problem-list": "Daily Brief" };
+const TAB_BY_SLUG = { ...Object.fromEntries(TABS.map((name) => [TAB_SLUG[name], name])), ...OLD_SLUGS };
 // A type, an area or a battery nobody has set, the same words on
 // every tab, and the Type filters' choice for it (rules DEV-10, DASH-04).
 const NOT_SET = "Not Set";
 const NOT_KNOWN_TYPE = NOT_SET;
-// Classification's TYPE for a device Device Sentinel does not watch and
+// The Devices tab's TYPE for a device Device Sentinel does not watch and
 // knows no type for: nothing to set (rule DEV-12).
 const NOT_WATCHED = "Not Watched";
 // How a battery's readings move, in words a reader can use (rule BAT-02).
+// A Z-Wave controller's Status, in Home Assistant's own words (rule
+// STACK-15).
+const CONTROLLER_STATUS_WORDS = { ready: "Ready", unresponsive: "Unresponsive", jammed: "Jammed" };
 const BATTERY_STEP_WORDS = { Smooth: "small steps", Coarse: "steps of 5% or more", "Not enough data": "not known yet" };
 // Whether a gap taught the device's rhythm, and if not, why (rule FRZ-12).
 const LEARNED_WORDS = {
@@ -75,8 +81,8 @@ const PAGE_SOURCED = new Set(["device_sentinel/device_turn_on", "device_sentinel
 const ACK_HOVER = "Acknowledged. Press to take it back.";
 // Where a "Not Set" was set from, by tab, so the brief says so
 // (rule BRIEF-07).
-const TAB_SOURCE = { "Battery Trends": "battery_trends", "Devices": "devices_tab", "Classification": "classification",
-  "Recommendations": "recommendations", "Problem List": "problem_list" };
+const TAB_SOURCE = { "Battery Trends": "battery_trends", "Devices": "devices_tab",
+  "Recommendations": "recommendations" };
 // A battery level as reported, the same on every surface: "15.5%",
 // "16%", one decimal at most, rounded half up on the number as
 // written, as battery_level.py does, so the brief, the device page and
@@ -108,13 +114,7 @@ const modelPaceWords = (pace) => {
   const said = levelNumber(pace.pace_low) === "0" && range !== high ? `up to ${high}` : range;
   return `Others of this model lose ${said} ${said === "1" || said === "up to 1" ? "point" : "points"} a week.`;
 };
-const BUILT = new Set(["Daily Brief", "Problem List", "Battery Trends", "Signal Trends", "Classification", "Integrations", "Devices", "Recommendations"]);
-const FILTERS = [
-  ["all", "All"],
-  ["watched", "Watched"],
-  ["muted", "Muted"],
-  ["set_aside", "Set aside"],
-];
+const BUILT = new Set(["Daily Brief", "Battery Trends", "Signal Trends", "Integrations", "Networks", "Devices", "Recommendations"]);
 const PROBLEM_FILTERS = [
   ["all", "All"],
   ["open", "Open"],
@@ -147,20 +147,61 @@ const STANDING_MEANING = {
 };
 // An integration's trouble, each kind in the Problem List's words, worst first.
 const TROUBLE_WORDS = [
-  ["flapping", "dropping out"],
   ["unavailable", "unavailable"],
   ["frozen", "frozen"],
   ["unknown", "unknown"],
   ["never_reported", "never reported"],
   ["low_battery", "battery low"],
   ["falling_battery", "battery falling"],
+  // A count of one reads singular: "1 short drop-out" (rule SIG-17).
+  ["short_drop_outs", "short drop-outs", "short drop-out"],
   ["railed_signal", "signal railed"],
 ];
+// The Devices tab's chips (rule DASH-12): it opens on Watched; Set
+// aside is Advanced's.
 const DEVICE_FILTERS = [
-  ["all", "All"],
+  ["all", "Watched"],
   ["problem", "With a problem"],
   ["muted", "Muted"],
+  ["excluded", "Excluded"],
+  ["aside", "Set aside"],
 ];
+// A network page's problem groups, in its tiles' order, and their words
+// (rule DASH-17). The first four always show; the others when counted.
+const NETWORK_GROUPS = [
+  ["frozen", "Frozen"],
+  ["unavailable", "Unavailable"],
+  ["battery", "Battery"],
+  ["signal", "Signal railed"],
+  ["never_reported", "Never reported"],
+  ["drops", "Short drop-outs"],
+];
+// How each group reads in a row's brackets, "(1 frozen, 2 with short drop-outs)",
+// and in the Devices tab's "Showing" line.
+const NETWORK_GROUP_BRACKET = { frozen: "frozen", unavailable: "unavailable", battery: "battery",
+  signal: "signal railed", never_reported: "never reported", drops: "with short drop-outs" };
+const NETWORK_GROUP_SHOWING = { frozen: "that are frozen", unavailable: "that are unavailable",
+  battery: "with a battery problem", signal: "with a railed signal", never_reported: "that never reported",
+  drops: "with short drop-outs" };
+const NETWORK_COLOURS = {
+  ok: "var(--success-color, #43a047)",
+  pairing: "var(--warning-color, #ffa600)",
+  warn: "var(--warning-color, #ffa600)",
+  down: "var(--error-color, #db4437)",
+};
+// Where a network's own settings live in Home Assistant.
+const NETWORK_INTEGRATION = { z2m: "mqtt", zha: "zha", zwave_js: "zwave_js", matter: "matter", mqtt: "mqtt" };
+// A network's own page in Home Assistant, and the app (add-on) whose
+// panel in the sidebar runs it, found by its name (rule DASH-17).
+const NETWORK_PAGES = {
+  zha: ["Open ZHA", "/config/zha/dashboard"],
+  zwave_js: ["Open Z-Wave JS", "/config/zwave_js/dashboard"],
+  matter: ["Open Matter", "/config/matter/dashboard"],
+};
+const NETWORK_APPS = {
+  z2m: ["Open Zigbee2MQTT", ["zigbee2mqtt"]],
+  zwave_js: ["Open Z-Wave JS UI", ["zwavejs2mqtt", "zwave-js-ui", "zwave_js_ui"]],
+};
 // The Area filter's choice for a device with no area (rule DASH-12).
 const NO_AREA = "\u0000no area";
 const RANGES = [["all", "All"], [360, "360 Days"], [180, "180 Days"], [90, "90 Days"], [30, "30 Days"], [14, "14 Days"]];
@@ -174,8 +215,9 @@ const STATUS_WORDS = {
   // Gray, apart from frozen's red: Home Assistant says the device is
   // gone, which is not a freeze (rule DASH-08).
   unavailable: ["Unavailable", UNAVAILABLE_COLOUR],
-  // A device that keeps dropping out (rule UNAV-06).
-  flapping: ["Flapping", "var(--error-color, #db4437)"],
+  // A device with short drop-outs (rule SIG-17): a signal problem, in
+  // the warning colour, since it reports between its drops.
+  short_drop_outs: ["Short drop-outs", "var(--warning-color, #ffa600)"],
   unknown: ["Unknown", "var(--warning-color, #ffa600)"],
   never_reported: ["Never reported", "var(--error-color, #db4437)"],
   // Nobody is watching it, so there is no verdict to give (rule WATCH-03).
@@ -306,6 +348,15 @@ function halves(value, noun) {
   return `${whole} and a half ${noun}s`;
 }
 
+// The Short drop-outs row (rule SIG-16): "3 in the last 12 hours, the
+// longest 21m, the last at 7:41 PM".
+function shortDropWords(drops) {
+  if (!drops || !drops.count) return "None";
+  const last = new Date(drops.last);
+  const at = Number.isNaN(last.getTime()) ? "" : `, the last at ${last.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  return `${drops.count} in the last ${drops.hours || 12} hours, the longest ${span(drops.longest)}${at}`;
+}
+
 function span(seconds) {
   if (seconds < 90) return `${Math.max(0, Math.round(seconds))}s`;
   if (seconds < 5400) return `${Math.round(seconds / 60)}m`;
@@ -339,7 +390,7 @@ const PRINTER_PATH = "M18,3H6V7H18M19,12A1,1 0 0,1 18,11A1,1 0 0,1 19,10A1,1 0 0
 function readOrigin(from) {
   if (!from) return null;
   if (TAB_BY_SLUG[from]) return { tab: TAB_BY_SLUG[from] };
-  const page = /^\/(device|integration)\/([^/?]+)(?:\?(.*))?$/.exec(from);
+  const page = /^\/(device|integration|network)\/([^/?]+)(?:\?(.*))?$/.exec(from);
   if (!page) return null;
   return {
     kind: page[1], id: decodeURIComponent(page[2]), path: from,
@@ -382,16 +433,13 @@ const BATTERY_SHARE = {
   "CELL": 1.2, "MODEL, A WEEK": 1.1,
 };
 const BATTERY_BASE = 13.4;
-// The Devices tab's own widths: ten columns in Advanced, each word whole
-// (rule DASH-04).
+// The Devices tab's own widths: eight columns in Advanced, each word
+// whole, and STANDING wide enough for "Excluded by its integration." on
+// one line on a wide screen (rules DASH-04, DASH-12).
 const DEVICES_SHARE = {
-  "DEVICE": 2.6, "TYPE": 2.4, "AREA": 1.6, "INTEGRATION": 1.6, "STANDING": 1.6, "PROBLEM": 1.6,
-  "BATTERY": 1.15, "LAST REPORT": 1.15, "RHYTHM": 1.1, "WINDOW": 1.5,
+  "DEVICE": 2.6, "TYPE": 2.0, "AREA": 1.5, "INTEGRATION": 1.6, "STANDING": 3.2, "PROBLEM": 1.6,
+  "LAST REPORT": 1.15, "WINDOW": 1.4,
 };
-// The Devices tab's Excluded list: the last column, which has no
-// heading, holds "Cancel the exclusion" or "Open its integration page"
-// on one line (rule DASH-12).
-const EXCLUDED_SHARE = { "DEVICE": 2.6, "INTEGRATION": 1.6, "AREA": 1.4, "EXCLUDED": 1.5, "HISTORY": 1.5, "": 2.2 };
 // The Integrations tab: the five buttons get the room they need, so
 // none breaks inside a word (rule DASH-16).
 const INTEGRATION_SHARE = { "INTEGRATION": 3, "EXCLUDE AND MUTE": 4.6, "SET ASIDE": 0.9, "OUTAGES, 14 DAYS": 1.1, "TROUBLE": 1.6 };
@@ -409,8 +457,7 @@ function pinTable(table) {
   const base = Number(table.dataset.base) || 0;
   const own = table.dataset.shares === "battery" ? BATTERY_SHARE
     : table.dataset.shares === "integrations" ? INTEGRATION_SHARE
-      : table.dataset.shares === "devices" ? DEVICES_SHARE
-        : table.dataset.shares === "excluded" ? EXCLUDED_SHARE : null;
+      : table.dataset.shares === "devices" ? DEVICES_SHARE : null;
   if (own && heads) shares = heads.map((head) => own[head] ?? 1);
   else if (table.classList.contains("days") && count === HISTORY_WIDTHS.length) shares = HISTORY_WIDTHS;
   else if (!heads) shares = count === 2 ? [1, 2] : Array(count).fill(1);
@@ -542,6 +589,16 @@ const STYLE = `
   .head { display: flex; flex-direction: column; gap: 12px; padding: 14px;
     background: var(--secondary-background-color, rgba(127,127,127,0.08)); border: 1px solid var(--divider-color);
     border-radius: var(--ha-card-border-radius, 12px); margin-bottom: 8px; }
+  /* One row where the screen is wide enough: the tiles at their own
+     width on the left, the buttons on the right, falling back to two
+     rows on a narrower screen; the time the figures were read sits in
+     small text at the band's bottom right (rule DASH-02). */
+  .body > .head { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 20px;
+    position: relative; padding-bottom: 22px; }
+  .body > .head > .status { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .body > .head > .status .part { padding: 6px 12px; flex: 0 0 auto; }
+  .body > .head > .actions { flex: 0 1 auto; }
+  .body > .head > .actions .asof { position: absolute; right: 18px; bottom: 4px; font-size: 12px; margin-left: 0; }
   .tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--divider-color); overflow-x: auto;
     background: var(--secondary-background-color, rgba(127,127,127,0.08));
     border-radius: var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; }
@@ -622,6 +679,12 @@ const STYLE = `
   .gaps > div.aside { background: repeating-linear-gradient(45deg, var(--divider-color), var(--divider-color) 3px, transparent 3px, transparent 6px); }
   /* The device page's groups and rule charts. */
   .gaps > div.grey { background: var(--divider-color); }
+  /* A day removed by hand: its own colour, kept at its height, never
+     counted (rule FRZ-25). */
+  .gaps > div.removed { background: var(--warning-color, #ff9800); opacity: 0.75; }
+  .gaps > div.pressable { cursor: pointer; }
+  .gaps > div.pressable:hover, .gaps > div.pressable:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
+  .dayask { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--divider-color); border-radius: 8px; line-height: 1.5; }
   .rulechart { position: relative; height: 110px; }
   .rulechart > .ruleline { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #E24B4A; border-radius: 0; flex: none; background: none; }
   .ruleline > span { position: absolute; right: 0; top: -18px; font-size: 11px; color: #E24B4A; }
@@ -684,6 +747,23 @@ const STYLE = `
   .pagehead h2 { margin: 0; font-size: 22px; font-weight: 500; }
   .links { display: flex; gap: 16px; flex-wrap: wrap; }
   h3.section { margin: 8px 0 0; font-size: 16px; font-weight: 500; }
+  /* The Networks tab and a network's page (rule DASH-17). */
+  .netstate { display: inline-flex; align-items: center; gap: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+  .tile { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px;
+    border-radius: 8px; border: 1px solid var(--divider-color); background: transparent; color: var(--primary-text-color);
+    font: inherit; cursor: pointer; text-align: left; }
+  .tile strong { font-size: 18px; font-weight: 500; }
+  .tile.some strong { color: var(--warning-color, #ffa600); }
+  .kv { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 6px 16px; }
+  .kv > .k { color: var(--secondary-text-color); }
+  .notice { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--warning-color, #ffa600);
+    line-height: 1.5; }
+  .notice strong { color: var(--warning-color, #ffa600); }
+  .offlist { margin: 4px 0 0; padding-left: 18px; line-height: 1.8; }
+  details.devlist > summary { cursor: pointer; color: var(--primary-color); padding: 6px 0; }
+  tr.patternrow td { background: var(--secondary-background-color); line-height: 1.5; }
+  tr.inpattern td:first-child { padding-left: 24px; }
 `;
 
 class DeviceSentinelPanel extends HTMLElement {
@@ -706,7 +786,6 @@ class DeviceSentinelPanel extends HTMLElement {
     // it was. The address's ?open= opens its card once.
     this._openCards = new Set();
     this._openFromAddress = null;
-    this._filter = "all";
     this._problemFilter = "all";
     this._problemSort = null;
     this._integrationFilter = "all";
@@ -719,10 +798,12 @@ class DeviceSentinelPanel extends HTMLElement {
     this._deviceSort = null;
     // The Devices tab's search, area and label (rule DASH-12).
     this._deviceSearch = "";
-    // The watched devices, or the devices on the exclusion lists.
-    this._deviceView = "watched";
     this._deviceArea = "";
     this._deviceLabel = "";
+    // One network and one problem group, set from a network's counts
+    // (rule DASH-17).
+    this._deviceNetwork = "";
+    this._deviceGroup = "";
     // The graphs' range carries from one device page to the next.
     this._range = "all";
     this._hover = null;
@@ -770,9 +851,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const path = (route && route.path) || "";
     const integration = /^\/integration\/([^/]+)/.exec(path);
     const device = /^\/device\/([^/]+)/.exec(path);
+    // A network's page (rule DASH-17).
+    const network = /^\/network\/([^/]+)/.exec(path);
     const next = integration
       ? { kind: "integration", domain: decodeURIComponent(integration[1]) }
-      : device ? { kind: "device", id: decodeURIComponent(device[1]) } : null;
+      : device ? { kind: "device", id: decodeURIComponent(device[1]) }
+        : network ? { kind: "network", id: decodeURIComponent(network[1]) } : null;
     // A device or integration page carries, in its address, the page
     // it was opened from: a tab, or another page with an origin of its
     // own. Its back link leads to that page, and its highlighted tab is
@@ -781,14 +865,42 @@ class DeviceSentinelPanel extends HTMLElement {
     // address names its tab; one that names nothing falls back to the
     // Daily Brief.
     const from = next ? new URLSearchParams(window.location.search).get("from") || "" : "";
+    const slug = path.replace(/^\/+|\/+$/g, "");
+    // A folded tab's old address opens the tab it joined, so a bookmark
+    // still works: Classification's on the devices it listed as set aside
+    // (rule DASH-12), the Problem List's on the Daily Brief (rule DASH-02).
+    if (!next && OLD_SLUGS[slug]) {
+      if (slug === "classification") this._chooseDeviceChip("aside");
+      history.replaceState(null, "", this._tabPath(OLD_SLUGS[slug]));
+      // Home Assistant's router learns the new address, so it never
+      // hands this page the old one again.
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+    }
+    // The notification card's link asks for today once: the marker is
+    // read here and taken off the address, so the link always opens
+    // today's Problem List, and Home Assistant handing the page the same
+    // address again keeps the day shown (rules NOTE-11, DASH-02).
+    const params = new URLSearchParams(window.location.search);
+    const askedToday = !next && params.get("open") === "today";
+    if (askedToday) {
+      params.delete("open");
+      const rest = params.toString();
+      history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+    }
     const tab = next
-      ? rootTab(from) || (next.kind === "device" ? "Devices" : "Integrations")
-      : TAB_BY_SLUG[path.replace(/^\/+|\/+$/g, "")] || "Daily Brief";
+      ? rootTab(from) || ({ device: "Devices", network: "Networks" }[next.kind] || "Integrations")
+      : TAB_BY_SLUG[slug] || "Daily Brief";
     const changed = JSON.stringify(next) !== JSON.stringify(this._view)
       || tab !== this._tab || from !== this._from;
     // The Send to Battery Notes offer belongs to the save that made it:
     // leaving the tab ends it (rule DEV-09).
     if (changed) this._recReport = null;
+    // Coming to the Daily Brief from another tab opens it on today, so
+    // the Problem List is the one to act on; Back, Forward, Refresh and a
+    // page opened from the brief and left keep the day shown (rule DASH-02).
+    const toToday = !next && tab === "Daily Brief" && Boolean(this._briefDay)
+      && (this._tab !== "Daily Brief" || askedToday);
     this._view = next;
     this._tab = tab;
     this._from = from;
@@ -796,6 +908,9 @@ class DeviceSentinelPanel extends HTMLElement {
     if (this._started && changed) {
       this._paintTabs();
       this._openView();
+      if (toToday) this._briefGo(null);
+    } else if (this._started && toToday) {
+      this._briefGo(null);
     }
   }
 
@@ -807,7 +922,7 @@ class DeviceSentinelPanel extends HTMLElement {
   // a tab's slug, or this page's own address with its own origin.
   _here() {
     if (!this._view) return TAB_SLUG[this._tab];
-    const id = this._view.kind === "device" ? this._view.id : this._view.domain;
+    const id = this._view.kind === "integration" ? this._view.domain : this._view.id;
     const own = this._from ? `?from=${encodeURIComponent(this._from)}` : "";
     return `/${this._view.kind}/${encodeURIComponent(id)}${own}`;
   }
@@ -816,8 +931,46 @@ class DeviceSentinelPanel extends HTMLElement {
     return `${this._base}/device/${encodeURIComponent(id)}?from=${encodeURIComponent(this._here())}`;
   }
 
+  // A device's name as a link: to its page here when Device Sentinel has
+  // one, which a watched device has and one it once watched keeps until
+  // its history goes; to Home Assistant's own device page for any other
+  // device still in Home Assistant; and plain words for one removed from
+  // it. So a name never opens "no record", and Previous and Next pass by
+  // what has no page here (rule DASH-12). Without the tab's lists to go
+  // by, the page here.
+  _deviceLink(name, id) {
+    const snap = this._snapshot;
+    if (!snap || !snap.devices || !Array.isArray(snap.devices.rows) || !snap.classification) {
+      return this._link(name, this._devicePath(id));
+    }
+    const excluded = (snap.devices.excluded || []).find((row) => row.device_id === id);
+    const found = (snap.classification.rows || []).find((row) => row.device_id === id);
+    if (snap.devices.rows.some((row) => row.device_id === id) || (excluded && excluded.page) || (found && (found.watched || found.page))) {
+      return this._link(name, this._devicePath(id));
+    }
+    return excluded || found ? this._link(name, `/config/devices/device/${encodeURIComponent(id)}`) : name;
+  }
+
   _integrationPath(domain) {
     return `${this._base}/integration/${encodeURIComponent(domain)}?from=${encodeURIComponent(this._here())}`;
+  }
+
+  _networkPath(key) {
+    return `${this._base}/network/${encodeURIComponent(key)}?from=${encodeURIComponent(this._here())}`;
+  }
+
+  // The Devices tab, filtered to one network and, if given, one problem
+  // group, opened from a network's counts (rule DASH-17).
+  _devicesOnNetwork(key, group, problems = false) {
+    this._deviceFilter = problems ? "problem" : "all";
+    this._chipFinders = {};
+    this._deviceType = "";
+    this._deviceArea = "";
+    this._deviceLabel = "";
+    this._deviceSearch = "";
+    this._deviceNetwork = key || "";
+    this._deviceGroup = group || "";
+    this._navigate(this._tabPath("Devices"));
   }
 
   // The link at the top of a device or integration page: the page it
@@ -826,7 +979,8 @@ class DeviceSentinelPanel extends HTMLElement {
   _backLink() {
     const origin = this._origin;
     if (origin && origin.kind) {
-      const name = origin.kind === "integration" ? this._integrationName(origin.id) : this._deviceName(origin.id);
+      const name = origin.kind === "integration" ? this._integrationName(origin.id)
+        : origin.kind === "network" ? this._networkName(origin.id) : this._deviceName(origin.id);
       return this._link(`\u2039 ${name}`, `${this._base}${origin.path}`);
     }
     return this._link(`\u2039 ${this._tab}`, this._tabPath(this._tab));
@@ -836,6 +990,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const rows = (this._snapshot && this._snapshot.integrations && this._snapshot.integrations.rows) || [];
     const row = rows.find((r) => r.domain === domain);
     return row ? row.name : domain;
+  }
+
+  _networkName(key) {
+    const rows = (this._snapshot && this._snapshot.networks && this._snapshot.networks.rows) || [];
+    const row = rows.find((r) => r.key === key);
+    return row ? row.name : "Network";
   }
 
   _deviceName(id) {
@@ -848,6 +1008,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const view = this._view;
     if (!view) return null;
     try {
+      if (view.kind === "network") return await this._call({ type: "device_sentinel/network", key: view.id });
       return view.kind === "device"
         ? await this._call({ type: "device_sentinel/device", device_id: view.id })
         : await this._call({ type: "device_sentinel/integration", domain: view.domain });
@@ -856,7 +1017,8 @@ class DeviceSentinelPanel extends HTMLElement {
       return {
         error: view.kind === "device"
           ? "Device Sentinel has no record of that device."
-          : "No device belongs to that integration.",
+          : view.kind === "network" ? "This house has no such network."
+            : "No device belongs to that integration.",
       };
     }
   }
@@ -957,7 +1119,37 @@ class DeviceSentinelPanel extends HTMLElement {
     this._body.prepend(this._notice);
   }
 
-  _navigate(path) {
+  // The list a device page's Previous and Next step through, kept by a
+  // page that sets its own order (rule DASH-09).
+  _keepList(key, ids) {
+    this._lists = { ...(this._lists || {}), [key]: ids };
+    this._ownLists = new Set([...(this._ownLists || []), key]);
+  }
+
+  // A device opened from a page that keeps no list of its own steps
+  // through the devices of the list it was pressed in (a table, a list,
+  // a card), in the order shown, so Next never leaves that list; pressed
+  // outside any, through every device the page links to (rule DASH-07).
+  _captureList(path, anchor = null) {
+    const base = `${this._base}/device/`;
+    if (typeof path !== "string" || !path.startsWith(base) || !this._pane) return;
+    const here = this._here();
+    const from = (url) => new URL(url, window.location.origin).searchParams.get("from") || "";
+    if (from(path) !== here || (this._ownLists && this._ownLists.has(here))) return;
+    const section = anchor && typeof anchor.closest === "function" ? anchor.closest("tbody, ul, ol, .kv, article") : null;
+    const scope = section && this._pane.contains(section) ? section : this._pane;
+    const ids = [];
+    for (const a of scope.querySelectorAll("a[href]")) {
+      const href = a.getAttribute("href");
+      if (!href.startsWith(base) || from(href) !== here) continue;
+      const id = decodeURIComponent(href.slice(base.length).split("?")[0]);
+      if (id && !ids.includes(id)) ids.push(id);
+    }
+    if (ids.length) this._lists = { ...(this._lists || {}), [here]: ids };
+  }
+
+  _navigate(path, anchor = null) {
+    this._captureList(path, anchor);
     history.pushState(null, "", path);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
@@ -967,7 +1159,7 @@ class DeviceSentinelPanel extends HTMLElement {
       href: path,
       onclick: (ev) => {
         ev.preventDefault();
-        this._navigate(path);
+        this._navigate(path, ev.currentTarget);
       },
     }, text);
   }
@@ -1069,7 +1261,7 @@ class DeviceSentinelPanel extends HTMLElement {
     // rest of the page is: nothing is written as markup.
     const view = this._view && this._view.kind === "device" && this._page && this._page.identity
       ? this._page.identity.name
-      : this._view && this._view.kind === "integration" && this._page && this._page.name
+      : this._view && (this._view.kind === "integration" || this._view.kind === "network") && this._page && this._page.name
         ? this._page.name
         : this._tab;
     const frame = document.createElement("iframe");
@@ -1120,18 +1312,24 @@ class DeviceSentinelPanel extends HTMLElement {
     this._refreshButton.disabled = true;
     this._areaChoices = null;
     try {
-      const [status, classification, problems, recommendations, integrations, devices, brief, battery, signal] = await Promise.all([
+      const askedDay = this._briefDay;
+      const [status, classification, problems, recommendations, integrations, networks, devices, brief, battery, signal] = await Promise.all([
         this._call({ type: "device_sentinel/status" }),
         this._call({ type: "device_sentinel/classification" }),
         this._call({ type: "device_sentinel/problem_list" }),
         this._call({ type: "device_sentinel/recommendations" }),
         this._call({ type: "device_sentinel/integrations" }),
+        // The Networks tab alone goes without if its answer fails, so
+        // every other tab still draws (rule DASH-17).
+        this._call({ type: "device_sentinel/networks" }).catch(() => ({ rows: [], failed: true })),
         this._call({ type: "device_sentinel/devices" }),
-        this._call({ type: "device_sentinel/brief", ...(this._briefDay ? { day: this._briefDay } : {}) }),
+        this._call({ type: "device_sentinel/brief", ...(askedDay ? { day: askedDay } : {}) }),
         this._call({ type: "device_sentinel/battery_trends" }),
         this._call({ type: "device_sentinel/signal_trends" }),
       ]);
-      this._snapshot = { status, classification, problems, recommendations, integrations, devices, brief, battery, signal, at: new Date() };
+      // A day stepped to while this was asked keeps its own brief.
+      const shownBrief = askedDay === this._briefDay ? brief : (this._snapshot && this._snapshot.brief) || brief;
+      this._snapshot = { status, classification, problems, recommendations, integrations, networks, devices, brief: shownBrief, battery, signal, at: new Date() };
       // An open "Change date" is dropped once its device waits on no
       // detection, answered here or anywhere else.
       if (this._batteryDayOpen) {
@@ -1235,15 +1433,18 @@ class DeviceSentinelPanel extends HTMLElement {
     return {
       lines: (recs.lines || []).filter((line) => !simple || line.simple),
       cards: (recs.devices || []).filter((card) => !simple || card.simple),
+      // Each network's own cards, shown in Simple too (rule DASH-18).
+      networks: (recs.networks || []).filter((row) => row && Array.isArray(row.cards) && row.cards.length),
     };
   }
 
   // What is not acknowledged in the cards and lines this view shows
   // (rule REC-08).
   _activeRecs() {
-    const { lines, cards } = this._recsInView();
+    const { lines, cards, networks } = this._recsInView();
     return lines.filter((line) => !line.acknowledged).length
-      + cards.reduce((n, card) => n + card.devices.filter((row) => !row.acknowledged).length, 0);
+      + cards.reduce((n, card) => n + card.devices.filter((row) => !row.acknowledged).length, 0)
+      + networks.reduce((n, row) => n + row.cards.length, 0);
   }
 
   // Simple or Advanced (rule DASH-03): the switch while it is
@@ -1285,8 +1486,8 @@ class DeviceSentinelPanel extends HTMLElement {
   }
 
   _paintTabs() {
-    // Simple hides Signal Trends and Classification (rule DASH-04); either
-    // still opens from a link, and its tab shows while it is open.
+    // Simple hides Signal Trends (rule DASH-04); it still opens from a
+    // link, and its tab shows while it is open.
     const hidden = this._snapshot && this._isSimple() ? SIMPLE_HIDDEN_TABS : [];
     const shown = TABS.filter((name) => !hidden.includes(name) || name === this._tab);
     this._tabRow.replaceChildren(...shown.map((name) =>
@@ -1295,7 +1496,12 @@ class DeviceSentinelPanel extends HTMLElement {
         onclick: () => {
           // The address moves, and the route that follows paints the
           // tab, the same way a link or the back button does.
-          if (!this._view && name === this._tab) return;
+          // The Daily Brief pressed while it shows a past day opens today,
+          // with the list to act on (rule DASH-02).
+          if (!this._view && name === this._tab) {
+            if (name === "Daily Brief" && this._briefDay) this._briefGo(null);
+            return;
+          }
           this._navigate(this._tabPath(name));
         },
       }, name === "Recommendations" && this._snapshot && this._activeRecs()
@@ -1315,15 +1521,15 @@ class DeviceSentinelPanel extends HTMLElement {
       return;
     }
     if (this._view && this._view.kind === "integration") this._paintIntegrationPage();
+    else if (this._view && this._view.kind === "network") this._paintNetworkPage();
     else if (this._view && this._view.kind === "device") this._paintDevicePage();
+    else if (this._tab === "Networks") this._paintNetworks();
     else if (this._tab === "Devices") this._paintDevices();
     else if (this._tab === "Daily Brief") this._paintBrief();
     else if (this._tab === "Battery Trends") this._paintBatteryTrends();
     else if (this._tab === "Signal Trends") this._paintSignalTrends();
     else if (this._tab === "Integrations") this._paintIntegrations();
-    else if (this._tab === "Problem List") this._paintProblems();
-    else if (this._tab === "Recommendations") this._paintRecommendations();
-    else this._paintClassification();
+    else this._paintRecommendations();
   }
 
   _sortHeader(label, key) {
@@ -1334,13 +1540,17 @@ class DeviceSentinelPanel extends HTMLElement {
       "aria-sort": direction === 1 ? "ascending" : direction === -1 ? "descending" : "none",
       onclick: () => {
         this._problemSort = { key, dir: direction === 1 ? -1 : 1 };
-        this._paintProblems();
+        this._paintBrief();
       },
     }, label);
     return button;
   }
 
-  _paintProblems() {
+  // The Daily Brief's Problem List section for today: every problem
+  // standing now, worst first, with its filters, sorts, ticks and mutes
+  // (rules DASH-02, LIST). Its rows are a list of their own for a device
+  // page's Previous and Next, as each of the brief's tables is.
+  _problemParts() {
     const all = this._snapshot.problems.rows;
     const at = this._snapshot.at.getTime();
     const acked = all.filter((row) => row.acknowledged).length;
@@ -1360,12 +1570,7 @@ class DeviceSentinelPanel extends HTMLElement {
       }[sort.key];
       rows = [...rows].sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * sort.dir);
     }
-    // The order a device page's Previous and Next follow.
-    this._lists = { ...(this._lists || {}), [TAB_SLUG["Problem List"]]: [...new Set(rows.map((row) => row.device_id))] };
-    if (!all.length) {
-      this._pane.replaceChildren(el("p", {}, "Nothing needs attention."));
-      return;
-    }
+    if (!all.length) return [el("p", { class: "muted", style: "margin:0" }, "Nothing needs attention.")];
     const summary = el("p", { style: "margin:0" },
       `${all.length} ${all.length === 1 ? "problem" : "problems"}, worst first. ${acked} acknowledged.`);
     const chips = el("div", { class: "chips" },
@@ -1373,14 +1578,14 @@ class DeviceSentinelPanel extends HTMLElement {
         class: "chip", type: "button", "aria-pressed": String(key === this._problemFilter),
         onclick: () => {
           this._problemFilter = key;
-          this._paintProblems();
+          this._paintBrief();
         },
       }, `${label} ${key === "all" ? all.length : key === "open" ? all.length - acked : acked}`)),
       sort ? el("button", {
         class: "chip", type: "button",
         onclick: () => {
           this._problemSort = null;
-          this._paintProblems();
+          this._paintBrief();
         },
       }, "Worst first") : null);
     const ackHead = this._sortHeader("", "acknowledged");
@@ -1413,10 +1618,10 @@ class DeviceSentinelPanel extends HTMLElement {
         // Brief does (rule LIST-10).
         el("td", {}, row.since ? `${row.never_reported ? "discovered " : ""}${moment(row.since)}` : ""),
         el("td", {}, row.since ? span((at - new Date(row.since).getTime()) / 1000) : "")))));
-    this._pane.replaceChildren(summary, chips, el("div", { class: "scroll" }, table),
+    return [summary, chips, el("div", { class: "scroll" }, table),
       el("p", { class: "muted", style: "margin:0;font-size:13px" },
         "Tick a problem to acknowledge it: it stays listed, but nothing reminds you of it again. "
-        + "Its recovery is still reported, and the same tick shows on the to-do list."));
+        + "Its recovery is still reported, and the same tick shows on the to-do list.")];
   }
 
   // A mute beside a Problem List item: the item leaves the list
@@ -1441,13 +1646,13 @@ class DeviceSentinelPanel extends HTMLElement {
 
   _paintRecommendations() {
     const { closing } = this._snapshot.recommendations;
-    const { lines, cards: devices } = this._recsInView();
+    const { lines, cards: devices, networks } = this._recsInView();
     const report = this._recReport ? el("div", { class: "actrow" },
       el("span", { class: "muted" }, `${this._recReport.name} saved. Battery Notes' library does not list this yet.`),
       el("a", { class: "chip", href: this._recReport.url, target: "_blank", rel: "noopener noreferrer",
         style: "display:inline-flex;align-items:center;text-decoration:none",
         onclick: () => { this._recReport = null; } }, "Send to Battery Notes")) : null;
-    if (!lines.length && !devices.length) {
+    if (!lines.length && !devices.length && !networks.length) {
       this._pane.replaceChildren(el("p", {}, "Nothing to recommend right now."), ...(report ? [report] : []));
       return;
     }
@@ -1468,12 +1673,15 @@ class DeviceSentinelPanel extends HTMLElement {
           devices.length ? el("p", { class: "muted" }, devices.join(", ")) : null,
           el("div", { class: "actrow" },
             el("button", { class: "chip", type: "button", onclick: async (ev) => {
-              ev.target.disabled = true;
+              // Held now: once the click is handled, a shadow root's event
+              // no longer names its target.
+              const btn = ev.target;
+              btn.disabled = true;
               try {
                 await this._call({ type: "device_sentinel/integration_exclude", domain: line.exclude, on: true, source: "recommendations_tab" });
               } catch (err) {
-                ev.target.disabled = false;
-                ev.target.after(el("span", { class: "actnote refused" }, err.message || "Home Assistant refused the change."));
+                btn.disabled = false;
+                btn.after(el("span", { class: "actnote refused" }, err.message || "Home Assistant refused the change."));
                 return;
               }
               await this._refresh();
@@ -1508,6 +1716,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ? `${count} ${count === 1 ? "recommendation" : "recommendations"} to help Device Sentinel run better. None of them is required.`
         : "Nothing to recommend right now."),
       report, ...cards, ...deviceCards,
+      ...networks.flatMap((row) => row.cards.map((card) => this._networkCard(row, card, true))),
       el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" }, closing)));
     const target = scrollTo ? [...this._pane.querySelectorAll("article.rec")].find((a) => a.dataset.kind === scrollTo) : null;
     // A scroll is a nicety; a browser without one still shows the tab.
@@ -1558,7 +1767,7 @@ class DeviceSentinelPanel extends HTMLElement {
       onclick: (ev) => {
         ev.preventDefault();
         // Previous and Next on the device page step through this card.
-        this._lists = { ...(this._lists || {}), [from]: ids };
+        this._keepList(from, ids);
         this._navigate(`${this._base}/device/${encodeURIComponent(row.device_id)}?from=${from}`);
       },
     }, row.name);
@@ -1581,6 +1790,8 @@ class DeviceSentinelPanel extends HTMLElement {
         action = el("span", { class: "actcol" }, el("span", { class: "small" }, `${row.model || "Unknown model"}: ${row.type}`),
           this._recTypePicker(row.device_id, refresh, fail));
       }
+      // The address two devices hold at once (rule UP-19).
+      if (card.kind === "shared_address") action = el("span", { class: "small" }, `Address ${row.detail}`);
       // The switched-off cards (rule REC-05): one device, one kind.
       const TURN_ON = {
         last_seen: ["last_seen", "Turn on its Last Seen"],
@@ -1621,6 +1832,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", { class: "ackhold" }, card.kind === "battery_confirm" ? null
           : this._ackBox(row.acknowledged, { kind: card.kind, device_id: row.device_id })));
     });
+    if (card.grouped) return this._recModelCard(card, open, rows, nameLink, refresh);
     return el("article", { class: "rec", "data-kind": card.kind },
       // The rows not yet ticked, as the tab and the button count them
       // (rule REC-08); no number once every row is ticked.
@@ -1629,6 +1841,82 @@ class DeviceSentinelPanel extends HTMLElement {
       this._recDetails(card.kind, open,
         el("summary", {}, `Show the ${card.devices.length} ${card.devices.length === 1 ? "device" : "devices"}`),
         el("div", { class: "scroll" }, el("table", {}, el("tbody", {}, ...rows)))));
+  }
+
+  // A card whose answer covers a model, one row per model (rules DEV-06,
+  // REC-04): the maker and model, how many devices, one chooser and one
+  // tick for them all, and the devices listed when the row is opened. A
+  // device with no model, or one that stands for none, keeps its own
+  // row, drawn as on any card.
+  _recModelCard(card, open, deviceRows, nameLink, refresh) {
+    const groups = [];
+    const byKey = new Map();
+    card.devices.forEach((row, index) => {
+      if (!row.model_key) { groups.push({ single: deviceRows[index], rows: [row] }); return; }
+      let group = byKey.get(row.model_key);
+      if (!group) { group = { key: row.model_key, model: row.model, rows: [], index }; byKey.set(row.model_key, group); groups.push(group); }
+      group.rows.push(row);
+      group.single = group.rows.length === 1 ? deviceRows[index] : null;
+    });
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const drawn = groups.map((group) => {
+      if (group.single) return group.single;
+      const first = group.rows[0];
+      const note = el("span", { class: "small" }, "");
+      const fail = (err) => { note.textContent = (err && err.message) || "That did not save."; };
+      let action = null;
+      if (card.kind === "power") action = this._recPowerPicker(first.device_id, refresh, fail, group.model);
+      if (card.kind === "type") action = this._recTypePicker(first.device_id, refresh, fail);
+      if (card.kind === "mixed_types") {
+        const counts = {};
+        for (const row of group.rows) counts[row.type] = (counts[row.type] || 0) + 1;
+        const split = Object.keys(counts).sort().map((type) => `${counts[type]} ${type}`).join(", ");
+        action = el("span", { class: "actcol" }, el("span", { class: "small" }, split),
+          this._recTypePicker(first.device_id, refresh, fail, "recommendations", true));
+      }
+      const acked = group.rows.every((row) => row.acknowledged);
+      const list = el("details", {},
+        el("summary", {}, `${group.model}, ${plural(group.rows.length, "device", "devices")}`),
+        el("ul", { class: "modeldevices", style: "margin:4px 0 0;padding-left:18px" },
+          ...group.rows.map((row) => el("li", {}, nameLink(row),
+            card.kind === "mixed_types" ? el("span", { class: "small" }, `, ${row.type}`) : null,
+            row.area ? el("span", { class: "small muted" }, `, ${row.area}`) : null))));
+      return el("tr", acked ? { class: "acked" } : {},
+        el("td", {}, list),
+        el("td", { class: "small" }, ""),
+        el("td", {}, el("div", { class: "actrow" }, action, note)),
+        el("td", { class: "ackhold" }, this._ackGroupBox(acked, card.kind, group.rows.map((row) => row.device_id))));
+    });
+    const left = card.devices.filter((row) => !row.acknowledged);
+    const models = new Set(left.filter((row) => row.model_key).map((row) => row.model_key)).size;
+    const all = new Set(card.devices.filter((row) => row.model_key).map((row) => row.model_key)).size;
+    // The models to answer and the devices they cover (rule REC-08).
+    const counted = left.length
+      ? ` (${models ? `${plural(models, "model", "models")}, ` : ""}${plural(left.length, "device", "devices")})` : "";
+    return el("article", { class: "rec", "data-kind": card.kind },
+      el("h3", {}, `${card.title}${counted}`),
+      el("p", {}, card.body),
+      this._recDetails(card.kind, open,
+        el("summary", {}, `Show the ${all ? `${plural(all, "model", "models")} and ` : ""}${plural(card.devices.length, "device", "devices")}`),
+        el("div", { class: "scroll" }, el("table", {}, el("tbody", {}, ...drawn)))));
+  }
+
+  // One tick for a model's row: each of its devices ticked or unticked
+  // together (rule REC-07).
+  _ackGroupBox(on, kind, ids) {
+    const box = el("input", { type: "checkbox", "aria-label": "Acknowledged", ...(on ? { checked: "" } : {}) });
+    box.addEventListener("change", async () => {
+      box.disabled = true;
+      try {
+        for (const id of ids) await this._call({ type: "device_sentinel/recommendation_ack", on: box.checked, kind, device_id: id });
+        this._snapshot.recommendations = await this._call({ type: "device_sentinel/recommendations" });
+      } catch (err) {
+        box.checked = !box.checked;
+      }
+      this._paintActiveRecs();
+      if (this._tab === "Recommendations" && !this._view) this._paintRecommendations();
+    });
+    return el("label", { class: "ack small", ...(on ? { title: ACK_HOVER } : {}) }, box, " Acknowledged");
   }
 
   // A card's device list, remembered open or closed as the person
@@ -1683,7 +1971,7 @@ class DeviceSentinelPanel extends HTMLElement {
 
   // The Type choices in a list row, as the device page's
   // pencil offers them; Save sets the whole model, as there.
-  _recTypePicker(deviceId, refresh, fail, source = "recommendations") {
+  _recTypePicker(deviceId, refresh, fail, source = "recommendations", wholeModel = false) {
     const kinds = this._snapshot.recommendations.types || { choices: [], other: "Other" };
     const select = el("select", { class: "actinput", "aria-label": "What this device is" },
       el("option", { value: "" }, "Choose…"), ...kinds.choices.map((c) => el("option", { value: c }, c)));
@@ -1694,6 +1982,8 @@ class DeviceSentinelPanel extends HTMLElement {
       // Where it was set, so the log says so (rules BRIEF-07, DEV-07).
       const message = { type: "device_sentinel/device_type", device_id: deviceId, choice: select.value, source };
       if (select.value === kinds.other) message.other = other.value;
+      // A model's row sets the whole model, its devices' own answers with it (rule REC-04).
+      if (wholeModel) message.whole_model = true;
       try { await this._call(message); await refresh(); } catch (err) { fail(err); }
     } }, "Save");
     const repaint = () => {
@@ -1830,7 +2120,8 @@ class DeviceSentinelPanel extends HTMLElement {
         el("td", { class: "trouble" }, row.excluded ? "" : this._troubleText(row))))));
     const note = this._integrationNote && this._integrationNote.domain === "*"
       ? el("p", { class: "actnote refused" }, this._integrationNote.text) : null;
-    this._pane.replaceChildren(...[summary, how, chips, note, el("div", { class: "scroll" }, table)].filter((part) => part));
+    this._pane.replaceChildren(...[summary, how, chips, note, el("div", { class: "scroll" }, table),
+      ...this._expectedOutages()].filter((part) => part));
   }
 
   // An integration's five buttons: one press each, no confirm, and a
@@ -1838,13 +2129,17 @@ class DeviceSentinelPanel extends HTMLElement {
   // lights the three single mutes and holds them; an excluded
   // integration's mutes rest. Unavailable is never muted by
   // integration (rule MUTE-06).
-  _integrationButtons(row) {
+  _integrationButtons(row, source = "integrations_tab") {
     const act = async (message) => {
       this._integrationNote = null;
       try {
         await this._call(message);
       } catch (err) {
-        this._integrationNote = { domain: "*", text: `${row.name}: ${err.message || "Home Assistant refused the change."}` };
+        // On the tab, the refusal names the integration above the table;
+        // on its own page, it sits under its buttons.
+        this._integrationNote = source === "integration_page"
+          ? { domain: row.domain, text: err.message || "Home Assistant refused the change." }
+          : { domain: "*", text: `${row.name}: ${err.message || "Home Assistant refused the change."}` };
       }
       await this._refresh();
     };
@@ -1852,7 +2147,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const exclude = el("button", {
       class: row.excluded ? "chip on" : "chip", type: "button", "aria-pressed": String(Boolean(row.excluded)),
       title: row.excluded ? "History deleted at midnight. Press again before then to keep it." : "",
-      onclick: () => act({ type: "device_sentinel/integration_exclude", domain: row.domain, on: !row.excluded, source: "integrations_tab" }),
+      onclick: () => act({ type: "device_sentinel/integration_exclude", domain: row.domain, on: !row.excluded, source }),
     }, row.excluded ? "✓ Excluded" : "Exclude");
     const mute = (kind, words) => {
       const covered = kind !== "everything" && mutes.everything;
@@ -1863,7 +2158,7 @@ class DeviceSentinelPanel extends HTMLElement {
         ...(resting ? { "aria-disabled": "true" } : {}),
         onclick: () => {
           if (resting) return;
-          act({ type: "device_sentinel/integration_mute", domain: row.domain, kind, on: !mutes[kind] });
+          act({ type: "device_sentinel/integration_mute", domain: row.domain, kind, on: !mutes[kind], source });
         },
       }, lit ? `✓ ${words}` : words);
     };
@@ -1877,9 +2172,9 @@ class DeviceSentinelPanel extends HTMLElement {
   _troubleText(row) {
     const parts = [];
     if (row.down_since) parts.push(`Down since ${moment(row.down_since)}`);
-    for (const [kind, words] of TROUBLE_WORDS) {
+    for (const [kind, words, one] of TROUBLE_WORDS) {
       const n = (row.trouble || {})[kind];
-      if (n) parts.push(`${n} ${words}`);
+      if (n) parts.push(`${n} ${n === 1 && one ? one : words}`);
     }
     return parts.join(", ");
   }
@@ -1938,11 +2233,19 @@ class DeviceSentinelPanel extends HTMLElement {
     // Counted as the Integrations tab counts it: muted from
     // everything, not a battery or signal mute alone.
     const muted = page.devices.filter((d) => (d.muted_global === undefined ? d.muted : d.muted_global)).length;
-    const aside = page.devices.length - watched;
+    // An excluded device is counted and worded as the Devices tab has
+    // it, not as set aside (rules DASH-12, MUTE-03).
+    const isExcluded = (d) => !d.watched && /^excluded\b/.test(d.set_aside || "");
+    const excludedCount = page.devices.filter(isExcluded).length;
+    const aside = page.devices.length - watched - excludedCount;
+    const standingOf = (d) => (d.watched ? (d.muted ? `Watched, muted: ${d.muted}` : "Watched")
+      : isExcluded(d) ? (/^excluded \(integration/.test(d.set_aside) ? "Excluded by its integration."
+        : `Excluded by you, ${d.page === false ? "history deleted" : "history kept until midnight"}.`)
+        : `Set aside: ${d.set_aside}`);
     const open = page.devices.filter((d) => d.problem && !d.acknowledged).length;
     const acked = page.devices.filter((d) => d.acknowledged).length;
     const standingLine = `${this._standingText(page)}. ${watched} watched`
-      + `${muted ? `, ${muted} of them muted` : ""}${aside ? `, ${aside} set aside` : ""}.`;
+      + `${muted ? `, ${muted} of them muted` : ""}${excludedCount ? `, ${excludedCount} excluded` : ""}${aside ? `, ${aside} set aside` : ""}.`;
     const head = el("div", { class: "pagehead" },
       el("div", {},
         el("h2", {}, page.name, " ", el("span", { class: "small" }, page.domain)),
@@ -1952,19 +2255,19 @@ class DeviceSentinelPanel extends HTMLElement {
         this._link("Device Sentinel settings", SETTINGS_PATH)));
     // Exclude the integration, or take it back, here as well as in
     // Settings, in Simple and Advanced alike (rule MUTE-03).
-    const exclusion = el("div", { class: "actrow" },
-      el("button", { class: "chip", type: "button",
-        onclick: async () => {
-          this._integrationNote = null;
-          try {
-            await this._call({ type: "device_sentinel/integration_exclude", domain: page.domain, on: !page.excluded });
-          } catch (err) {
-            this._integrationNote = { domain: page.domain, text: err.message || "Home Assistant refused the change." };
-          }
-          await this._refresh();
-        } }, page.excluded ? "Cancel the exclusion" : "Exclude this integration"),
+    // The Integrations tab's five buttons for this integration, the same
+    // look and the same rules: lit when on, and a second press undoes
+    // each (rules MUTE-03, DASH-16). Lit as the page read them, which is
+    // newer than the tab's list.
+    const tabRow = { domain: page.domain, name: page.name, excluded: page.excluded, mutes: page.mutes || {} };
+    const exclusion = el("div", { style: "display:flex;flex-direction:column;gap:6px" },
+      this._integrationButtons(tabRow, "integration_page"),
+      // Keeping the history is offered only while there is some to keep:
+      // after the midnight that deleted it, the page says so (rule MUTE-03).
       page.excluded
-        ? el("span", { class: "muted" }, "Device Sentinel does not watch its devices, and deletes their history at the midnight after it is excluded.")
+        ? el("span", { class: "muted" }, page.history_kept === false
+          ? "Device Sentinel does not watch its devices. Their history was deleted at the midnight after it was excluded."
+          : "Device Sentinel does not watch its devices, and deletes their history at the midnight after it is excluded. Press Excluded again before then to keep it.")
         : null,
       this._integrationNote && this._integrationNote.domain === page.domain
         ? el("span", { class: "actnote refused" }, this._integrationNote.text) : null);
@@ -1990,8 +2293,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const devices = el("div", { class: "scroll" }, el("table", {},
       el("thead", {}, el("tr", {}, ...["DEVICE", "STANDING", "PROBLEM"].map((h) => el("th", {}, h)))),
       el("tbody", {}, ...page.devices.map((d) => el("tr", {},
-        el("td", {}, this._link(d.name, this._devicePath(d.device_id))),
-        el("td", {}, d.watched ? (d.muted ? `Watched, muted: ${d.muted}` : "Watched") : `Set aside: ${d.set_aside}`),
+        // A device set aside that Device Sentinel never watched has no
+        // page here, so its name opens Home Assistant's own, and
+        // Previous and Next pass it by (rule DASH-12).
+        el("td", {}, d.page === false ? this._link(d.name, `/config/devices/device/${encodeURIComponent(d.device_id)}`)
+          : this._link(d.name, this._devicePath(d.device_id))),
+        el("td", {}, standingOf(d)),
         el("td", {}, d.problem ? `${d.problem}${d.acknowledged ? ", acknowledged" : ""}` : ""))))));
     // Devices another integration owns that reach Home Assistant
     // through the broker, such as Tasmota's, on MQTT's page beneath
@@ -2001,7 +2308,7 @@ class DeviceSentinelPanel extends HTMLElement {
       ? el("div", { class: "scroll" }, el("table", {},
           el("thead", {}, el("tr", {}, ...["DEVICE", "INTEGRATION", "STANDING", "PROBLEM"].map((h) => el("th", {}, h)))),
           el("tbody", {}, ...riders.map((d) => el("tr", {},
-            el("td", {}, this._link(d.name, this._devicePath(d.device_id))),
+            el("td", {}, this._deviceLink(d.name, d.device_id)),
             el("td", {}, d.integration),
             el("td", {}, d.watched ? (d.muted ? `Watched, muted: ${d.muted}` : "Watched") : `Set aside: ${d.set_aside}`),
             el("td", {}, d.problem ? `${d.problem}${d.acknowledged ? ", acknowledged" : ""}` : ""))))))
@@ -2017,23 +2324,466 @@ class DeviceSentinelPanel extends HTMLElement {
         ridersTable] : []));
   }
 
+  // A network's state: its dot and its words, and since when.
+  _networkState(status) {
+    const since = status.since ? ` since ${moment(status.since)}` : "";
+    return el("span", { class: "netstate" },
+      el("span", { class: "dot", style: NETWORK_COLOURS[status.state] ? `background:${NETWORK_COLOURS[status.state]}` : "" }),
+      `${status.words}${since}`);
+  }
+
+  _outageLine(o, days) {
+    if (!o) return el("span", { class: "muted" }, `None in ${days || 30} days`);
+    const how = o.open ? "still down" : o.duration === null || o.duration === undefined ? "length not recorded" : span(o.duration);
+    const devices = o.devices ? `, ${o.devices} ${o.devices === 1 ? "device" : "devices"}` : "";
+    // An outage the person expects is marked so (rule DASH-18).
+    return `${moment(o.went_down)}, ${how}${devices}${o.expected ? " (expected)" : ""}`;
+  }
+
+  _problemWords(counts) {
+    return NETWORK_GROUPS.filter(([key]) => counts && counts[key])
+      .map(([key]) => `${counts[key]} ${NETWORK_GROUP_BRACKET[key]}`).join(", ");
+  }
+
+  // The Networks tab (rule DASH-17): each network the house has, its
+  // state, its devices, those with a problem and its last outage. Simple
+  // leaves out the last outage.
+  _paintNetworks() {
+    const rows = (this._snapshot.networks && this._snapshot.networks.rows) || [];
+    const simple = this._isSimple();
+    const intro = el("p", { style: "margin:0;line-height:1.5" },
+      "The networks your devices report through, and how each is doing. Press a network to see "
+      + (simple ? "its devices and anything to turn on." : "its outages, its devices and its settings."));
+    if (this._snapshot.networks && this._snapshot.networks.failed) {
+      this._pane.replaceChildren(intro, el("p", { class: "error", style: "margin:0" },
+        "Device Sentinel could not load the networks. Press Refresh to try again."));
+      return;
+    }
+    if (!rows.length) {
+      this._pane.replaceChildren(intro, el("p", { class: "muted", style: "margin:0" },
+        "No network found yet. A network appears here once a device reports through it."));
+      return;
+    }
+    const heads = ["NETWORK", "STATUS", "DEVICES", "WITH A PROBLEM", ...(simple ? [] : ["LAST OUTAGE"])];
+    const table = el("table", { "data-shares": "networks" },
+      el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...rows.map((row) => {
+        const words = this._problemWords(row.counts);
+        return el("tr", {},
+          el("td", {}, this._link(row.name, this._networkPath(row.key))),
+          el("td", {}, this._networkState(row.status)),
+          el("td", {}, `${row.watched} ${row.key === "mqtt" ? "through it" : "watched"}`),
+          el("td", {}, row.with_problem
+            ? [el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(row.key, "", true) },
+                String(row.with_problem)), words ? el("span", { class: "muted" }, ` (${words})`) : null]
+            : el("span", { class: "muted" }, "None")),
+          simple ? null : el("td", {}, this._outageLine(row.last_outage, row.window_days)));
+      })));
+    const foot = el("p", { class: "muted", style: "margin:0;line-height:1.5" },
+      "A network appears only where your house has it. Devices that reach Home Assistant through the MQTT broker, "
+      + "such as Tasmota, are counted under the broker as well.");
+    this._pane.replaceChildren(intro, el("div", { class: "scroll" }, table), foot);
+  }
+
+  // A network's page (rule DASH-17). Simple shows its state, its devices
+  // and anything to turn on; Advanced adds its hardware, its outages,
+  // signal health, pairing and, for Wi-Fi, its access points and
+  // shared addresses.
+  // The sidebar panel of the app that runs a network, as [words, path],
+  // or null when no such panel is installed. Matched on the app's name
+  // in its panel address or settings, which differ between versions.
+  _networkApp(key) {
+    const want = NETWORK_APPS[key];
+    const panels = this._hass && this._hass.panels ? Object.values(this._hass.panels) : [];
+    if (!want) return null;
+    for (const panel of panels) {
+      if (!panel || typeof panel.url_path !== "string") continue;
+      const cfg = panel.config && typeof panel.config === "object" ? panel.config : {};
+      const names = [panel.url_path, cfg.addon, cfg.ingress].filter((s) => typeof s === "string").map((s) => s.toLowerCase());
+      if (names.some((s) => want[1].some((w) => s.includes(w)))) return [want[0], `/${panel.url_path}`];
+    }
+    return null;
+  }
+
+  // A network's own recommendation: an outage pattern with its question,
+  // an expected outage that ran long, or Z-Wave radio noise (rule
+  // DASH-18). On the Recommendations tab it names its network.
+  _networkCard(net, card, named = false) {
+    const when = (iso) => {
+      const at = new Date(iso);
+      return Number.isFinite(at.getTime()) ? at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+    };
+    const actions = [];
+    // Only a pattern whose outages have a recorded length can be
+    // expected: without one, no outage could be held to it.
+    if (card.kind === "pattern" && card.usual_words) {
+      actions.push(el("button", { class: "chip", type: "button", onclick: async (ev) => {
+        // Held now: once the click is handled, a shadow root's event
+        // no longer names its target.
+        const btn = ev.target;
+        btn.disabled = true;
+        try {
+          await this._call({ type: "device_sentinel/network_expected", key: net.key, minute: card.minute, on: true });
+        } catch (err) {
+          btn.disabled = false;
+          btn.after(el("span", { class: "actnote refused" }, err.message || "That did not save."));
+          return;
+        }
+        await this._refresh();
+      } }, "Yes, it is expected"));
+    }
+    const book = card.logbook;
+    if (book && book.start && book.end) {
+      // Worded in the house's own time, as the sentence is.
+      actions.push(this._link(`Open the logbook, ${book.words || `${book.day}, ${when(book.start)} to ${when(book.end)}`}`,
+        `/logbook?start_date=${encodeURIComponent(book.start)}&end_date=${encodeURIComponent(book.end)}`));
+    }
+    const app = this._networkApp(net.key);
+    if (app) actions.push(this._link(app[0], app[1]));
+    else if (named) actions.push(this._link(`Open ${net.name}'s page`, this._networkPath(net.key)));
+    // No Acknowledged box: each card is answered by its own button, or
+    // ends by itself (rule DASH-18).
+    return el("article", { class: "rec", "data-kind": `network-${net.key}-${card.kind}-${card.minute ?? card.channel ?? ""}` },
+      named ? el("h3", {}, net.name) : null,
+      el("p", {}, el("strong", {}, card.sentence)),
+      card.question ? el("p", {}, card.question) : null,
+      actions.length ? el("div", { class: "actrow" }, ...actions.flatMap((a, i) => (i ? [" ", a] : [a]))) : null);
+  }
+
+  // The outages a person expects, on the Integrations tab with the
+  // mutes, each to be taken back (rule DASH-18).
+  _expectedOutages() {
+    const rows = (this._snapshot && this._snapshot.integrations && this._snapshot.integrations.expected) || [];
+    if (!rows.length) return [];
+    return [el("h3", { class: "section" }, "Expected Outages"),
+      el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+        "On the Networks tab and each network's page, outages at these times are marked expected and never recommended on, and the Daily Brief says so (for a hub, on its page only). One that runs well past its usual length, or one at another time, is still told."),
+      el("div", { class: "scroll" }, el("table", {},
+        el("thead", {}, el("tr", {}, ...["NETWORK", "AROUND", "USUALLY LASTS", ""].map((h) => el("th", {}, h)))),
+        el("tbody", {}, ...rows.map((row) => el("tr", {},
+          el("td", {}, this._link(row.name, this._networkPath(row.network))),
+          el("td", {}, row.time),
+          el("td", {}, row.usual || "not recorded"),
+          el("td", {}, el("button", { class: "chip", type: "button", onclick: async (ev) => {
+            // Held now: once the click is handled, a shadow root's event
+            // no longer names its target.
+            const btn = ev.target;
+            btn.disabled = true;
+            try {
+              await this._call({ type: "device_sentinel/network_expected", key: row.network, minute: row.minute, on: false });
+            } catch (err) {
+              btn.disabled = false;
+              btn.after(el("span", { class: "actnote refused" }, err.message || "That did not save."));
+              return;
+            }
+            await this._refresh();
+          } }, "Stop expecting this")))))))];
+  }
+
+  _paintNetworkPage() {
+    const page = this._page;
+    const back = el("p", { style: "margin:0" }, this._backLink());
+    if (!page) {
+      this._pane.replaceChildren(back, el("p", { class: "muted" }, "Loading."));
+      return;
+    }
+    if (page.error) {
+      this._pane.replaceChildren(back, el("p", {}, page.error));
+      return;
+    }
+    const simple = this._isSimple();
+    const domain = NETWORK_INTEGRATION[page.key];
+    const hub = page.key.startsWith("hub:") ? page.key.slice(4) : null;
+    const open = domain ? this._link("Open in Home Assistant", `/config/integrations/integration/${encodeURIComponent(domain)}`)
+      : hub ? this._link("Open the hub", this._devicePath(hub)) : null;
+    const own = NETWORK_PAGES[page.key] ? this._link(...NETWORK_PAGES[page.key]) : null;
+    const app = this._networkApp(page.key);
+    const links = [own, app ? this._link(app[0], app[1]) : null, open].filter(Boolean);
+    const head = el("div", { class: "pagehead" },
+      el("div", {}, el("h2", {}, page.name), el("div", {}, this._networkState(page.status))),
+      links.length ? el("div", { class: "links" }, ...links.flatMap((a, i) => (i ? [" \u00b7 ", a] : [a]))) : null);
+    const sections = [back, head];
+
+    // Its own recommendations: outage patterns, an expected outage that
+    // ran long, radio noise. One sentence each, also on the
+    // Recommendations tab (rule DASH-18).
+    const recCards = [...(page.cards || []), ...((page.noise && page.noise.cards) || [])];
+    if (recCards.length) {
+      sections.push(el("h3", { class: "section" }, "Recommendations for This Network"),
+        ...recCards.map((card) => this._networkCard(page, card)));
+    }
+
+    // Its devices: a count per problem group, each opening the Devices
+    // tab on those devices.
+    const tiles = NETWORK_GROUPS.filter(([key], i) => i < 4 || (page.counts && page.counts[key]))
+      .map(([key, words]) => {
+        const n = (page.counts && page.counts[key]) || 0;
+        return el("button", { class: `tile${n ? " some" : ""}`, type: "button",
+          "aria-label": `${words}: ${n}. Show them on the Devices tab.`,
+          onclick: () => this._devicesOnNetwork(page.key, key) }, el("span", {}, words), el("strong", {}, String(n)));
+      });
+    sections.push(el("h3", { class: "section" }, "Its Devices"));
+    if (page.watched) {
+      sections.push(el("p", { style: "margin:0;line-height:1.5" },
+        `${page.watched} ${page.key === "mqtt" ? "reach Home Assistant through it" : "watched"}`
+        + `${page.with_problem ? `, ${page.with_problem} with a problem` : ""}. Press a number to see those devices. `,
+        el("button", { class: "linkbtn", type: "button", onclick: () => this._devicesOnNetwork(page.key, "") },
+          `See all ${page.watched}`)),
+      el("div", { class: "tiles" }, ...tiles));
+    } else {
+      // Nothing to press: no watched device reports through it.
+      sections.push(el("p", { class: "muted", style: "margin:0" }, "No watched device reports through it."));
+    }
+
+    // Every device on it, by name, folded away until asked for (rule
+    // DASH-17); Previous and Next on a device opened here walk this list.
+    const devs = page.devices || [];
+    if (devs.length) {
+      const roles = devs.some((d) => d.role);
+      const cols = [["DEVICE", (d) => this._link(d.name, this._devicePath(d.device_id))],
+        ["MODEL", (d) => d.model || ""],
+        ...(simple ? [] : [["MAKER", (d) => d.maker || ""]]),
+        ...(roles && !simple ? [["IN THE MESH", (d) => d.role || ""]] : []),
+        ...(simple ? [] : [["POWER", (d) => d.power || ""], ["FIRMWARE", (d) => d.firmware || ""]]),
+        ["PROBLEM", (d) => (d.problem ? (NETWORK_GROUPS.find(([key]) => key === d.problem) || [null, d.problem])[1] : "")]];
+      sections.push(el("details", { class: "devlist" },
+        el("summary", {}, `Its ${devs.length} ${devs.length === 1 ? "device" : "devices"}`),
+        el("div", { class: "scroll" }, el("table", {},
+          el("thead", {}, el("tr", {}, ...cols.map(([h]) => el("th", {}, h)))),
+          el("tbody", {}, ...devs.map((d) => el("tr", {}, ...cols.map(([, cell]) => el("td", {}, cell(d))))))))));
+    }
+    if (!simple && page.makeup) {
+      const m = page.makeup;
+      const list = (rows, other = 0) => rows.map((r) => `${r.devices} ${r.name}`).join(", ") + (other ? `, and ${other} more` : "");
+      const kv = el("div", { class: "kv" });
+      if ((m.roles || []).length) kv.append(el("span", { class: "k" }, "In the mesh"), el("span", {}, list(m.roles)));
+      if ((m.power || []).length) kv.append(el("span", { class: "k" }, "Powered by"), el("span", {}, list(m.power)));
+      if ((m.makers || []).length) kv.append(el("span", { class: "k" }, "Makers"), el("span", {}, list(m.makers, m.other_makers || 0)));
+      if (kv.childNodes.length) sections.push(el("h3", { class: "section" }, "What It Is Made Of"), kv);
+    }
+
+    // Status sensors and settings: what is on, and each device with one
+    // switched off, to turn on one at a time (rule REC-05). Never a
+    // setting of the network's own, which only directions point to
+    // (rule STACK-13).
+    const sensorParts = [];
+    for (const notice of page.notices || []) {
+      if (notice.on) {
+        sensorParts.push(el("p", { style: "margin:0" }, notice.words));
+        continue;
+      }
+      // The notice's own app, one press away, when its panel is in the
+      // sidebar (rule DASH-17).
+      const noticeApp = notice.open ? this._networkApp(page.key) : null;
+      sensorParts.push(el("div", { class: "notice" },
+        notice.title ? el("strong", {}, notice.title) : null, " ", notice.words,
+        noticeApp ? el("p", { style: "margin:8px 0 0" }, this._link(noticeApp[0], noticeApp[1])) : null));
+    }
+    if ((page.sensors || []).length) {
+      const kv = el("div", { class: "kv" });
+      for (const row of page.sensors) {
+        kv.append(el("span", { class: "k" }, row.label),
+          el("span", {}, row.off.length ? `${row.on} of ${row.have} on` : `All ${row.have} on`));
+      }
+      sensorParts.push(kv);
+      for (const row of page.sensors) {
+        if (!row.off.length) continue;
+        sensorParts.push(el("p", { style: "margin:8px 0 0" }, `${row.label} switched off:`),
+          el("ul", { class: "offlist" }, ...row.off.map((d) => el("li", {},
+            this._link(d.name, this._devicePath(d.device_id)),
+            d.by === "user" ? el("span", { class: "muted" }, " (switched off by a person)") : null, " ",
+            el("button", { class: "chip", type: "button", onclick: async (ev) => {
+              // Held now: once the click is handled, a shadow root's event
+              // no longer names its target.
+              const btn = ev.target;
+              btn.disabled = true;
+              try {
+                await this._call({ type: "device_sentinel/device_turn_on", device_id: d.device_id, kind: row.kind, source: "network_page" });
+              } catch (err) {
+                btn.replaceWith(el("span", { class: "actnote refused" }, err.message || "Home Assistant refused the change."));
+                return;
+              }
+              await this._refresh();
+            } }, "Turn it on")))));
+      }
+    }
+    if (sensorParts.length) sections.push(el("h3", { class: "section" }, "Status Sensors and Settings"), ...sensorParts);
+
+    if (!simple) {
+      if ((page.hardware || []).length) {
+        const kv = el("div", { class: "kv" });
+        for (const row of page.hardware) {
+          kv.append(el("span", { class: "k" }, row.label),
+            el("span", {}, row.device_id ? this._deviceLink(row.value, row.device_id) : row.value));
+        }
+        sections.push(el("h3", { class: "section" }, hub ? "The Hub" : page.key === "zwave_js" ? "The Controller" : "The Coordinator"), kv);
+      }
+      const outages = page.outages || [];
+      const up = page.up || {};
+      const outageCells = (o) => [
+        el("td", {}, moment(o.went_down)),
+        el("td", {}, o.open ? "still down" : o.duration === null || o.duration === undefined ? "not recorded" : span(o.duration)),
+        el("td", {}, o.devices === null || o.devices === undefined ? "" : String(o.devices)),
+        el("td", {}, o.what, o.expected ? el("span", { class: "muted" }, " (expected)") : null)];
+      // Each pattern's sentence heads the outages it covers, the same
+      // sentence its recommendation shows (rule DASH-18).
+      const inPattern = new Set();
+      const bodyRows = [];
+      for (const pattern of page.patterns || []) {
+        const stop = pattern.expected ? el("button", { class: "chip", type: "button", onclick: async (ev) => {
+          // Held now: once the click is handled, a shadow root's event
+          // no longer names its target.
+          const btn = ev.target;
+          btn.disabled = true;
+          try {
+            await this._call({ type: "device_sentinel/network_expected", key: page.key, minute: pattern.minute, on: false });
+          } catch (err) {
+            btn.disabled = false;
+            btn.after(el("span", { class: "actnote refused" }, err.message || "That did not save."));
+            return;
+          }
+          await this._refresh();
+        } }, "Stop expecting this") : null;
+        bodyRows.push(el("tr", { class: "patternrow" }, el("td", { colspan: "4" },
+          el("strong", {}, pattern.sentence), pattern.expected ? " Expected. " : " ", stop)));
+        // Newest first, as the rest of the table.
+        for (const i of [...pattern.outages].sort((a, b) => a - b)) {
+          if (!outages[i]) continue;
+          inPattern.add(i);
+          bodyRows.push(el("tr", { class: "inpattern" }, ...outageCells(outages[i])));
+        }
+      }
+      outages.forEach((o, i) => { if (!inPattern.has(i)) bodyRows.push(el("tr", {}, ...outageCells(o))); });
+      const upWords = up.back_since ? el("p", { style: "margin:0" }, `Running since its last outage ended, ${moment(up.back_since)}.`) : null;
+      sections.push(el("h3", { class: "section" }, `Outages in the Last ${page.window_days} Days`), upWords,
+        outages.length
+          ? el("div", { class: "scroll" }, el("table", {},
+            el("thead", {}, el("tr", {}, ...["WENT DOWN", "HOW LONG", "DEVICES DOWN", "WHAT WENT DOWN"].map((h) => el("th", {}, h)))),
+            el("tbody", {}, ...bodyRows)))
+          : el("p", { class: "muted", style: "margin:0" }, `None in the last ${page.window_days} days.`));
+      const off = page.offenders || {};
+      if ((off.repeat || []).length || (off.drops || []).length) {
+        sections.push(el("h3", { class: "section" }, "Devices That Keep Failing This Week"));
+        if ((off.repeat || []).length) {
+          sections.push(el("ul", { class: "offlist" }, ...off.repeat.map((r) => el("li", {},
+            this._link(r.name, this._devicePath(r.device_id)), `: ${r.what}, ${r.times} ${r.times === 1 ? "time" : "times"}`))));
+        }
+        if ((off.drops || []).length) {
+          sections.push(el("p", { style: "margin:8px 0 0" }, "Most short drop-outs:"),
+            el("ul", { class: "offlist" }, ...off.drops.map((r) => el("li", {},
+              this._link(r.name, this._devicePath(r.device_id)), `: ${r.drops}`))));
+        }
+      }
+      const sig = page.signal || {};
+      const sigKv = el("div", { class: "kv" },
+        el("span", { class: "k" }, "Devices with a bad-signal day"), el("span", {}, String(sig.weak_week || 0)),
+        el("span", { class: "k" }, "Short drop-outs"),
+        el("span", {}, sig.drops ? `${sig.drops}, on ${sig.drop_devices} ${sig.drop_devices === 1 ? "device" : "devices"}` : "0"),
+        el("span", { class: "k" }, "Signal railed"), el("span", {}, String(sig.railed || 0)));
+      sections.push(el("h3", { class: "section" }, "Signal Health This Week"), sigKv);
+      if (page.pairing) {
+        const p = page.pairing;
+        const last = p.last
+          ? `${moment(p.last.opened)}, ${p.last.open ? "still open"
+            : p.last.duration === null || p.last.duration === undefined ? "length not recorded" : span(p.last.duration)}`
+          : `None in ${page.window_days} days`;
+        // Only Zigbee2MQTT says when pairing opens; the others give the
+        // devices added alone.
+        const windowRows = p.windows === null || p.windows === undefined ? [] : [
+          el("span", { class: "k" }, "Last pairing window"), el("span", {}, last),
+          el("span", { class: "k" }, `Windows in ${page.window_days} days`), el("span", {}, String(p.windows))];
+        sections.push(el("h3", { class: "section" }, "Pairing"), el("div", { class: "kv" }, ...windowRows,
+          el("span", { class: "k" }, `Devices added in ${page.window_days} days`), el("span", {}, String(p.new_devices))));
+      }
+      if (page.wifi) {
+        const w = page.wifi;
+        const kv = el("div", { class: "kv" },
+          el("span", { class: "k" }, "Watched by name"),
+          el("span", {}, w.watched_networks.length ? w.watched_networks.join(", ") : "None chosen in Settings"));
+        sections.push(el("h3", { class: "section" }, "Wi-Fi Networks and Access Points"), kv);
+        if (w.access_points.length) {
+          sections.push(el("div", { class: "scroll" }, el("table", {},
+            el("thead", {}, el("tr", {}, el("th", {}, "ACCESS POINT"), el("th", {}, "DEVICES JOINED"))),
+            el("tbody", {}, ...w.access_points.map((ap) => el("tr", {}, el("td", {}, ap.name), el("td", {}, String(ap.devices))))))));
+        }
+        sections.push(el("h3", { class: "section" }, "Shared Addresses"),
+          w.shared.length
+            ? el("ul", { class: "offlist" }, ...w.shared.map((row) => el("li", {}, `${row.address}: `,
+              ...row.devices.flatMap((d, i) => [i ? ", " : "", this._link(d.name, this._devicePath(d.device_id))]))))
+            : el("p", { class: "muted", style: "margin:0" }, "No address is held by two devices at once."));
+      }
+      const fw = page.firmware || {};
+      if ((fw.updates || []).length || (fw.changed || []).length || (fw.mixed || []).length) {
+        sections.push(el("h3", { class: "section" }, "Firmware"));
+        if ((fw.updates || []).length) {
+          sections.push(el("p", { style: "margin:0" }, `Home Assistant offers an update for ${fw.updates.length} ${fw.updates.length === 1 ? "device" : "devices"}:`),
+            el("ul", { class: "offlist" }, ...fw.updates.map((u) => el("li", {},
+              this._link(u.name, this._devicePath(u.device_id)),
+              u.installed && u.latest ? `: ${u.installed} to ${u.latest}` : u.latest ? `: ${u.latest}` : ""))));
+        }
+        if ((fw.changed || []).length) {
+          sections.push(el("p", { style: "margin:8px 0 0" }, "Changed in the last 30 days:"),
+            el("ul", { class: "offlist" }, ...fw.changed.map((c) => el("li", {},
+              this._link(c.name, this._devicePath(c.device_id)), `: ${c.from} to ${c.to}, ${moment(c.when)}`))));
+        }
+        if ((fw.mixed || []).length) {
+          sections.push(el("p", { style: "margin:8px 0 0" }, "Models whose devices run different versions:"),
+            el("ul", { class: "offlist" }, ...fw.mixed.map((m) => el("li", {},
+              `${m.maker} ${m.model}: ${m.versions.map((v) => `${v.version} on ${v.devices}`).join(", ")}`))));
+        }
+      }
+      if ((page.wifi_changes || []).length) {
+        sections.push(el("h3", { class: "section" }, `Address Changes in the Last ${page.window_days} Days`),
+          el("div", { class: "scroll" }, el("table", {},
+            el("thead", {}, el("tr", {}, ...["DEVICE", "NEW ADDRESSES", "ACCESS POINT MOVES", "LAST CHANGE"].map((h) => el("th", {}, h)))),
+            el("tbody", {}, ...page.wifi_changes.map((r) => el("tr", {},
+              el("td", {}, this._link(r.name, this._devicePath(r.device_id))),
+              el("td", {}, String(r.addresses)), el("td", {}, String(r.moves)), el("td", {}, r.last ? moment(r.last) : "")))))));
+      }
+      if (page.noise && (page.noise.channels || []).length) {
+        const dbm = (v) => (v === null || v === undefined ? "" : `${Math.round(v)} dBm`);
+        sections.push(el("h3", { class: "section" }, "Radio Noise"),
+          el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+            "The radio noise the controller hears on each channel. Lower is quieter. Typical is the middle of its daily readings over 30 days, from Home Assistant's statistics."),
+          el("div", { class: "scroll" }, el("table", {},
+            el("thead", {}, el("tr", {}, ...["CHANNEL", "NOW", "Z-WAVE JS AVERAGE", "TYPICAL"].map((h) => el("th", {}, h)))),
+            el("tbody", {}, ...page.noise.channels.map((c) => el("tr", {},
+              el("td", {}, String(c.channel)), el("td", {}, dbm(c.now)), el("td", {}, dbm(c.average)),
+              el("td", {}, c.typical === null || c.typical === undefined ? el("span", { class: "muted" }, `learning, ${c.days} of 14 days`) : dbm(c.typical))))))));
+      }
+    }
+    // Previous and Next on a device opened from here step through the
+    // devices this page links to, in its order (rule DASH-09).
+    this._pane.replaceChildren(...sections);
+  }
+
   async _briefGo(day) {
     // Stepping to another day asks for that day only; the rest of the
     // snapshot stays as it was.
     this._briefDay = day;
     try {
       const brief = await this._call({ type: "device_sentinel/brief", ...(day ? { day } : {}) });
+      // An older step's reply never overwrites the day now chosen.
+      if (this._briefDay !== day) return;
       this._snapshot.brief = brief;
     } catch (err) {
-      this._snapshot.brief = { error: "That day is no longer kept." };
+      if (this._briefDay !== day) return;
+      this._snapshot.brief = { error: day ? "That day is no longer kept." : "Today's brief could not be read. Press Refresh to try again." };
     }
+    // A reply that comes after another tab, a page or another day was
+    // chosen is not drawn over it.
+    if (this._briefDay !== day || this._view || this._tab !== "Daily Brief") return;
     this._paintBrief();
   }
 
   _paintBrief() {
     const brief = this._snapshot.brief;
     if (!brief || brief.error) {
-      this._pane.replaceChildren(el("p", {}, (brief && brief.error) || "Loading."));
+      // Today's Problem List is read on its own, so it still shows when
+      // the rest of today's brief could not be read.
+      this._pane.replaceChildren(el("p", {}, (brief && brief.error) || "Loading."),
+        this._briefDay ? el("div", { class: "chips" }, el("button", { class: "chip", type: "button", onclick: () => this._briefGo(null) }, "Today")) : null,
+        ...(!this._briefDay && this._snapshot.problems ? [el("h3", { class: "section" }, "Problem List"), ...this._problemParts()] : []));
       return;
     }
     const at = this._snapshot.at.getTime();
@@ -2078,7 +2828,7 @@ class DeviceSentinelPanel extends HTMLElement {
               ...(row.acknowledged ? { checked: "" } : {}),
               onchange: (ev) => this._acknowledge(row.uid, ev.target.checked),
             }))) : null,
-          el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
+          el("td", {}, this._deviceLink(row.name, row.device_id)),
           el("td", {}, row.problem),
           el("td", {}, row.since ? moment(row.since) : ""),
           el("td", {}, row.seconds ? span(row.seconds) : ""))))))
@@ -2096,7 +2846,7 @@ class DeviceSentinelPanel extends HTMLElement {
           el("thead", {}, el("tr", {}, ...["DEVICE", "WHAT HAPPENED", "TIMES", "WHEN", "TYPICAL", "WITH"]
             .map((h) => el("th", {}, h)))),
           el("tbody", {}, ...repeatRows.map((row) => el("tr", {},
-            el("td", {}, row.device_id ? this._link(row.name, this._devicePath(row.device_id)) : row.name),
+            el("td", {}, row.device_id ? this._deviceLink(row.name, row.device_id) : row.name),
             el("td", {}, row.what),
             el("td", {}, String(row.times)),
             el("td", {}, row.when),
@@ -2115,7 +2865,7 @@ class DeviceSentinelPanel extends HTMLElement {
         el("thead", {}, el("tr", {}, ...["TIME", "DEVICE", "WHAT HAPPENED"].map((h) => el("th", {}, h)))),
         el("tbody", {}, ...brief.events.map((row) => el("tr", {},
           el("td", {}, new Date(row.when).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" })),
-          el("td", {}, row.device_id ? this._link(row.who, this._devicePath(row.device_id)) : row.who),
+          el("td", {}, row.device_id ? this._deviceLink(row.who, row.device_id) : row.who),
           el("td", {}, row.what))))))
       : null;
 
@@ -2134,10 +2884,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const confirm = this._recsInView().cards.find((card) => card.kind === "battery_confirm");
     const confirmLine = confirm && confirm.brief ? el("p", { class: "recline", style: "margin:0" }, confirm.brief) : null;
     this._pane.replaceChildren(...[recLine, confirmLine, nav,
-      el("h3", { class: "section" }, "Now"),
-      nowLine ? el("p", { style: "margin:0" }, nowLine) : null, nowTable,
+      // Today's problems are the Problem List itself, to act on; a past
+      // day's are the ones that stood that night, to read (rule DASH-02).
+      el("h3", { class: "section" }, "Problem List"),
+      ...(brief.is_today ? this._problemParts() : [nowLine ? el("p", { style: "margin:0" }, nowLine) : null, nowTable]),
       el("h3", { class: "section" }, "Repeat Offenders"), ...repeat,
-      el("h3", { class: "section" }, "Last 24 Hours"),
+      el("h3", { class: "section" }, "What Happened"),
       el("p", { style: "margin:0" }, eventsLine), eventsTable].filter((part) => part));
   }
 
@@ -2275,6 +3027,24 @@ class DeviceSentinelPanel extends HTMLElement {
         `${NOT_KNOWN_TYPE} ${unknown}`)] : []));
   }
 
+  // "Showing" for a network and problem group chosen from a network's
+  // page, with the way back to every device (rule DASH-17).
+  _networkShowing() {
+    if (!this._deviceNetwork && !this._deviceGroup) return null;
+    const on = this._deviceNetwork ? ` on ${this._networkName(this._deviceNetwork)}` : "";
+    const which = this._deviceGroup ? ` ${NETWORK_GROUP_SHOWING[this._deviceGroup] || ""}`
+      : this._deviceFilter === "problem" ? " with a problem" : "";
+    return el("p", { class: "typeshowing", style: "margin:0" }, `Showing the devices${on}${which} only. `,
+      el("button", { class: "linkbtn", type: "button", onclick: () => {
+        // Every device again, the problem filter a network's count set
+        // included.
+        this._deviceNetwork = "";
+        this._deviceGroup = "";
+        this._chooseDeviceChip("all");
+        this._paintDevices();
+      } }, "Show all"));
+  }
+
   _typeShowing(chosen, pick) {
     return chosen ? el("p", { class: "typeshowing", style: "margin:0" }, `Showing ${chosen} only. `,
       el("button", { class: "linkbtn", type: "button", onclick: () => pick("") }, "Show all")) : null;
@@ -2334,7 +3104,8 @@ class DeviceSentinelPanel extends HTMLElement {
       // type chosen.
       const byModel = new Map();
       for (const cell of cells) {
-        const key = `${cell.maker}\u0000${cell.model}`;
+        // A device that names no product stays a row of its own (rule BAT-18).
+        const key = cell.alone ? `\u0001${cell.device_id}` : `${cell.maker}\u0000${cell.model}`;
         if (!byModel.has(key)) byModel.set(key, []);
         byModel.get(key).push(cell);
       }
@@ -2702,23 +3473,23 @@ class DeviceSentinelPanel extends HTMLElement {
       : el("p", { class: "muted", style: "margin:0" }, "No day had more than one device fall below its line.");
     const unsteady = pick("unsteady");
     const steady = pick("steady");
-    // Devices in a flap (rule UNAV-06): worded as something to check,
-    // because a flap does not prove a weak link.
+    // Devices with short drop-outs (rule SIG-17): worded as something
+    // to check, because short drop-outs do not prove a weak link.
     const flapping = page.dropping_out || [];
     const dropping = flapping.length
       ? el("div", { class: "scroll" }, el("table", {},
-          el("thead", {}, el("tr", {}, el("th", {}, "DEVICE"), el("th", { class: "num" }, "DROPS"),
+          el("thead", {}, el("tr", {}, el("th", {}, "DEVICE"), el("th", { class: "num" }, "LAST 12 HOURS"),
             el("th", {}, "SINCE"), el("th", { class: "num" }, "SIGNAL"))),
           el("tbody", {}, ...flapping.map((row) => el("tr", {},
             el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
             el("td", { class: "num" }, String(row.drops)),
             el("td", {}, row.since ? moment(row.since) : ""),
             el("td", { class: "num" }, row.signal === null || row.signal === undefined ? "" : String(Math.round(row.signal))))))))
-      : el("p", { class: "muted", style: "margin:0" }, "No device is dropping out again and again.");
+      : el("p", { class: "muted", style: "margin:0" }, "No device has short drop-outs.");
     this._pane.replaceChildren(summary,
-      el("h3", { class: "section" }, "Devices That Keep Dropping Out"),
+      el("h3", { class: "section" }, "Devices With Short Drop-Outs"),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
-        "A device that goes unavailable three times in two hours, and stays listed until it holds on longer than it has between drops. Check its signal and the router it connects through."),
+        "A device that went unavailable and came back on its own, each time within its Short Drop-Out Limit, twice in 12 hours. It stays listed until 12 hours pass with none. Check its signal and the router it connects through."),
       dropping,
       el("h3", { class: "section" }, "Days Several Devices Had a Bad Day"),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
@@ -2736,84 +3507,115 @@ class DeviceSentinelPanel extends HTMLElement {
       table(steady));
   }
 
+  // Each Devices chip keeps its own Area, Label and Type choices, so going
+  // back to a chip finds them as they were; a chip not chosen before
+  // starts from the choices showing (rule DASH-12).
+  _chooseDeviceChip(key) {
+    if (key === this._deviceFilter) return;
+    this._chipFinders = { ...(this._chipFinders || {}),
+      [this._deviceFilter]: { area: this._deviceArea, label: this._deviceLabel, type: this._deviceType } };
+    const kept = this._chipFinders[key];
+    if (kept) {
+      this._deviceArea = kept.area;
+      this._deviceLabel = kept.label;
+      this._deviceType = kept.type;
+    }
+    this._deviceFilter = key;
+  }
+
   _paintDevices() {
     const all = this._snapshot.devices.rows;
-    const excludedAll = this._snapshot.devices.excluded || [];
+    const simple = this._isSimple();
+    // The devices Device Sentinel found and does not watch, for a reason
+    // other than an exclusion, with their reason (rule DASH-12); and how
+    // many watched devices share each watched device's name (rule DEV-01).
+    const classRows = (this._snapshot.classification && this._snapshot.classification.rows) || [];
+    const asideAll = classRows.filter((row) => !row.watched && !String(row.set_aside || "").startsWith("excluded"));
+    // An excluded device keeps the type Device Sentinel knows for it
+    // (rule DEV-12).
+    const knownType = Object.fromEntries(classRows.filter((row) => row.type).map((row) => [row.device_id, row.type]));
+    const excludedAll = (this._snapshot.devices.excluded || []).map((row) => ({ ...row, type: row.type || knownType[row.device_id] || null }));
+    const copies = Object.fromEntries(classRows.filter((row) => row.copies > 1).map((row) => [row.device_id, row.copies]));
+    // A hub, and a device judged by its hub, said beside Watched (rule STACK-10).
+    const judged = Object.fromEntries(classRows.filter((row) => row.judged).map((row) => [row.device_id, row.judged]));
     const at = this._snapshot.at.getTime();
+    // The Set aside chip is Advanced's; Simple opens on the watched devices.
+    if (simple && this._deviceFilter === "aside") this._chooseDeviceChip("all");
     const counts = {
       all: all.length,
       problem: all.filter((row) => row.problem).length,
       muted: all.filter((row) => row.muted).length,
+      excluded: excludedAll.length,
+      aside: asideAll.length,
     };
-    // Search, Area and Label narrow either list (rule DASH-12). A chosen
-    // area or label nothing carries any longer goes back to All.
-    const excludedView = this._deviceView === "excluded";
-    const listed = excludedView ? excludedAll : all;
+    // Search, Area and Label narrow every chip's rows (rule DASH-12). A
+    // chosen area or label nothing carries any longer goes back to All.
+    const listed = { excluded: excludedAll, aside: asideAll }[this._deviceFilter] || all;
     const areas = [...new Set(listed.map((row) => row.area).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     const labels = [...new Set(listed.flatMap((row) => row.labels || []))].sort((a, b) => a.localeCompare(b));
     if (this._deviceArea && this._deviceArea !== NO_AREA && !areas.includes(this._deviceArea)) this._deviceArea = "";
     if (this._deviceLabel && !labels.includes(this._deviceLabel)) this._deviceLabel = "";
     const wanted = this._deviceSearch.trim().toLocaleLowerCase();
     const narrow = (list) => list.filter((row) =>
-      (!wanted || row.name.toLocaleLowerCase().includes(wanted))
+      (!wanted || String(row.name || "").toLocaleLowerCase().includes(wanted))
       && (!this._deviceArea || (this._deviceArea === NO_AREA ? !row.area : row.area === this._deviceArea))
-      && (this._isSimple() || !this._deviceLabel || (row.labels || []).includes(this._deviceLabel)));
+      && (simple || !this._deviceLabel || (row.labels || []).includes(this._deviceLabel)));
     const finders = this._deviceFinders(areas, labels, listed);
-    const chipsFor = () => el("div", { class: "chips" }, ...DEVICE_FILTERS.map(([key, label]) =>
+    // The tab opens on Watched; Excluded and Set aside are chips of their
+    // own, so a device not watched shows only when asked for (rule DASH-12).
+    const chips = el("div", { class: "chips" }, ...DEVICE_FILTERS.filter(([key]) => !(simple && key === "aside")).map(([key, label]) =>
       el("button", {
         class: "chip", type: "button", "aria-pressed": String(key === this._deviceFilter),
         onclick: () => {
-          this._deviceFilter = key;
+          this._chooseDeviceChip(key);
           this._paintDevices();
         },
       }, `${label} ${counts[key]}`)));
-    // A view of its own rather than a filter chip: its table has other
-    // columns, and a filter never moves a table's columns.
-    const switchView = (view) => el("button", { class: "linkbtn", type: "button",
-      onclick: () => { this._deviceView = view; this._paintDevices(); } },
-      view === "excluded"
-        ? `Show the ${excludedAll.length} excluded ${excludedAll.length === 1 ? "device" : "devices"}`
-        : "Back to the watched devices");
-    if (excludedView) {
-      this._paintExcludedDevices(narrow(excludedAll), excludedAll.length, switchView("watched"), finders);
-      return;
-    }
-    let rows = narrow(all).filter({
+    let rows = narrow(listed).filter({
       all: () => true,
       problem: (row) => row.problem,
       muted: (row) => row.muted,
-    }[this._deviceFilter]);
-    // The Type filter (rule DEV-12), beside the chips, in both views:
-    // every type a watched device has, then the ones not set.
-    const NOT_KNOWN = NOT_SET;
+      excluded: () => true,
+      aside: () => true,
+    }[this._deviceFilter] || (() => true));
+    // The Type filter (rule DEV-12), beside the chips: every type a
+    // device on the chip has, then the ones not set.
+    // A device not watched with no type reads Not Watched, and the
+    // filter offers it under those words (rule DEV-12).
+    const NOT_KNOWN = this._deviceFilter === "excluded" || this._deviceFilter === "aside" ? NOT_WATCHED : NOT_SET;
+    const typeOf = (row) => row.type || "";
     // Sorted as people read, so an owner's "lamp" sits with the L's.
-    const types = [...new Set(all.map((row) => row.type).filter(Boolean))]
+    const types = [...new Set(listed.map(typeOf).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }) || (a < b ? -1 : a > b ? 1 : 0));
     // A chosen type no device has any longer goes back to All types,
     // Not Set included once every device has a type.
-    if (this._deviceType && (this._deviceType === NOT_KNOWN ? all.every((row) => row.type) : !types.includes(this._deviceType))) {
+    if (this._deviceType && (this._deviceType === NOT_KNOWN ? listed.every((row) => typeOf(row)) : !types.includes(this._deviceType))) {
       this._deviceType = "";
     }
     if (this._deviceType) {
-      rows = rows.filter((row) => (this._deviceType === NOT_KNOWN ? !row.type : row.type === this._deviceType));
+      rows = rows.filter((row) => (this._deviceType === NOT_KNOWN ? !typeOf(row) : typeOf(row) === this._deviceType));
     }
+    // A network's counts open this tab on its devices (rule DASH-17).
+    // Only a watched device is on a network, so the Excluded and Set
+    // aside chips leave a network's filter aside.
+    const onChipWatched = this._deviceFilter !== "excluded" && this._deviceFilter !== "aside";
+    if (onChipWatched && this._deviceNetwork) rows = rows.filter((row) => (row.networks || []).includes(this._deviceNetwork));
+    if (onChipWatched && this._deviceGroup) rows = rows.filter((row) => (row.groups || []).includes(this._deviceGroup));
     const pickType = (type) => { this._deviceType = type; this._paintDevices(); };
     const pickArea = (area) => { this._deviceArea = area; this._paintDevices(); };
     // A sort on a column Simple leaves out does not order Simple's rows.
-    const sort = this._isSimple() && this._deviceSort && ["area", "battery", "last", "rhythm", "window"].includes(this._deviceSort.key)
+    const sort = simple && this._deviceSort && ["area", "last", "window"].includes(this._deviceSort.key)
       ? null : this._deviceSort;
     if (sort) {
       const value = {
-        name: (row) => row.name.toLowerCase(),
-        type: (row) => (row.type || "\uffff").toLowerCase(),
-        integration: (row) => row.integration_name.toLowerCase(),
+        name: (row) => String(row.name || "").toLowerCase(),
+        type: (row) => (typeOf(row) || "\uffff").toLowerCase(),
+        integration: (row) => String(row.integration_name || row.integration || "").toLowerCase(),
         area: (row) => (row.area || "\uffff").toLowerCase(),
-        battery: (row) => (row.battery == null ? 999 : row.battery),
         last: (row) => (row.last_activity ? new Date(row.last_activity).getTime() : 0),
-        rhythm: (row) => row.rhythm || 0,
         window: (row) => row.window || 0,
       }[sort.key];
-      rows = [...rows].sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * sort.dir);
+      if (value) rows = [...rows].sort((a, b) => (value(a) < value(b) ? -1 : value(a) > value(b) ? 1 : 0) * sort.dir);
     }
     const header = (label, key, cls) => {
       const direction = sort && sort.key === key ? sort.dir : null;
@@ -2826,43 +3628,87 @@ class DeviceSentinelPanel extends HTMLElement {
         },
       }, label));
     };
-    // Simple leaves out AREA, BATTERY, LAST REPORT, RHYTHM and WINDOW,
-    // and the label filter; TYPE and its filter show in both (rule DASH-04).
-    const simple = this._isSimple();
+    const watching = this._deviceFilter !== "excluded" && this._deviceFilter !== "aside";
+    // Simple has no Set aside chip, so its count and total leave them out.
+    const total = all.length + excludedAll.length + (simple ? 0 : asideAll.length);
+    // Simple leaves out AREA, LAST REPORT and WINDOW, and the label
+    // filter; TYPE and its filter show in both (rule DASH-04).
     const summary = el("p", { style: "margin:0;line-height:1.5" },
-      `${all.length} devices are watched. ${counts.problem} ${counts.problem === 1 ? "has" : "have"} a problem, `
-      + `${counts.muted} ${counts.muted === 1 ? "is" : "are"} muted.`
-      + (simple ? "" : " Each device's window is how long it may stay quiet before it is called frozen, learned from its own rhythm."));
-    const chips = chipsFor();
+      `Watching ${all.length} of ${total} devices. ${counts.problem} ${counts.problem === 1 ? "has" : "have"} a problem, `
+      + `${counts.muted} ${counts.muted === 1 ? "is" : "are"} muted. `
+      + (simple ? `${counts.excluded} ${counts.excluded === 1 ? "is" : "are"} excluded.`
+        : `${counts.excluded} ${counts.excluded === 1 ? "is" : "are"} excluded and ${counts.aside} ${counts.aside === 1 ? "is" : "are"} set aside.`)
+      + (simple || !watching ? "" : " Each device's window is how long it may stay quiet before it is called frozen, learned from its own rhythm."));
+    // STANDING: watched, muted, excluded with its way back, or set aside
+    // with its reason; and how many watched devices share its name
+    // (rule DASH-12).
+    const standing = (row) => {
+      if (this._deviceFilter === "excluded") {
+        // Information only: the way back is the integration's page or
+        // the device's own (rule DASH-12).
+        if (row.how === "integration") {
+          return ["Excluded by its ", this._link("integration", this._integrationPath(row.integration)), "."];
+        }
+        return [`Excluded by you, ${row.page ? "history kept until midnight" : "history deleted"}.`];
+      }
+      if (this._deviceFilter === "aside") return [`Set aside: ${row.set_aside}`];
+      const more = [judged[row.device_id] === "hub" ? "a hub" : judged[row.device_id] || "",
+        copies[row.device_id] ? `${copies[row.device_id]} copies` : ""].filter(Boolean).join(", ");
+      // A mute's own list holds commas and semicolons, so what follows it
+      // starts a sentence of its own.
+      if (row.muted) return [`Muted: ${row.muted}${more ? `. ${more[0].toUpperCase()}${more.slice(1)}` : ""}`];
+      return [`Watched${more ? `, ${more}` : ""}`];
+    };
+    // A device not watched has no Device Sentinel page once its history
+    // has gone, so its name opens Home Assistant's own.
+    const nameLink = (row) => (!watching && !row.page
+      ? this._link(row.name, `/config/devices/device/${encodeURIComponent(row.device_id)}`)
+      : this._link(row.name, this._devicePath(row.device_id)));
+    const typeCell = (row) => (watching ? this._typeLink(row.type, row.device_id, pickType)
+      : row.type ? row.type : el("span", { class: "muted" }, NOT_WATCHED));
     const table = el("table", { "data-shares": "devices" },
       el("thead", {}, el("tr", {},
         header("DEVICE", "name"), header("TYPE", "type"), simple ? null : header("AREA", "area"),
         header("INTEGRATION", "integration"), el("th", {}, "STANDING"), el("th", {}, "PROBLEM"),
-        ...(simple ? [] : [header("BATTERY", "battery", "num"), header("LAST REPORT", "last"),
-          header("RHYTHM", "rhythm", "num"), header("WINDOW", "window", "num")]))),
+        // LAST REPORT and WINDOW are a watched device's; on the other
+        // chips they are blank, so they do not sort.
+        ...(simple ? [] : watching ? [header("LAST REPORT", "last"), header("WINDOW", "window", "num")]
+          : [el("th", {}, "LAST REPORT"), el("th", { class: "num" }, "WINDOW")]))),
       el("tbody", {}, ...rows.map((row) => el("tr", {},
-        el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
-        el("td", {}, this._typeLink(row.type, row.device_id, pickType)),
+        el("td", {}, nameLink(row)),
+        el("td", {}, typeCell(row)),
         simple ? null : el("td", {}, this._areaWords(row.area, row.device_id, pickArea)),
-        el("td", {}, this._link(row.integration_name, this._integrationPath(row.integration))),
-        el("td", {}, row.muted ? `Muted: ${row.muted}` : "Watched"),
+        el("td", {}, this._link(row.integration_name || row.integration, this._integrationPath(row.integration))),
+        el("td", watching && !row.muted ? {} : { class: "muted" }, ...standing(row)),
         el("td", {}, row.problem ? `${row.problem}${row.acknowledged ? ", acknowledged" : ""}` : ""),
         ...(simple ? [] : [
-          el("td", { class: "num" }, row.battery == null ? "" : `${Math.round(row.battery)}%`),
-          el("td", {}, ago(row.last_activity, at)),
-          el("td", { class: "num" }, row.rhythm ? span(row.rhythm) : ""),
-          el("td", { class: "num" }, row.judged_by ? this._judgedByWords(row.judged_by)
+          el("td", {}, watching ? ago(row.last_activity, at) : ""),
+          el("td", { class: "num" }, !watching ? "" : row.judged_by ? this._judgedByWords(row.judged_by)
             : row.window ? span(row.window) : row.window_learning ? el("span", { class: "muted" }, "learning") : "")])))));
-    // The order a device page's Previous and Next follow.
-    this._lists = { ...(this._lists || {}), [TAB_SLUG.Devices]: rows.map((row) => row.device_id) };
+    // The order a device page's Previous and Next follow: the rows shown
+    // that have a page here.
+    this._keepList(TAB_SLUG.Devices, rows.filter((row) => watching || row.page).map((row) => row.device_id));
     const typeFilter = el("select", { class: "actinput", "aria-label": "Show one type",
       onchange: (ev) => { this._deviceType = ev.target.value; this._paintDevices(); } },
       el("option", { value: "", ...(!this._deviceType ? { selected: "" } : {}) }, "All types"),
       ...[...types, NOT_KNOWN].map((type) => el("option", { value: type, ...(this._deviceType === type ? { selected: "" } : {}) },
-        `${type} ${type === NOT_KNOWN ? all.filter((row) => !row.type).length : all.filter((row) => row.type === type).length}`)));
+        `${type} ${type === NOT_KNOWN ? listed.filter((row) => !typeOf(row)).length : listed.filter((row) => typeOf(row) === type).length}`)));
+    // The key to the reasons, the same words as classification.md's. An
+    // excluded row says which exclusion in its own STANDING, so the
+    // Excluded chip's key is the one line on its history.
+    const meanings = ((this._snapshot.classification && this._snapshot.classification.set_aside_meanings) || [])
+      .filter(([reason]) => reason !== "excluded");
+    const key = this._deviceFilter === "aside" && meanings.length ? el("div", { class: "muted", style: "font-size:13px;line-height:1.5" },
+      el("p", { style: "margin:0 0 4px" }, "Set aside, by reason:"),
+      ...meanings.map(([reason, meaning]) => el("p", { style: "margin:0" }, el("strong", {}, reason), `: ${meaning}`)))
+      : this._deviceFilter === "excluded" ? el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+        "Device Sentinel does not watch an excluded device, and deletes its history at the midnight after it is excluded. "
+        + "To take one back, open its integration's page, or for a device excluded on its own, its page or Exclusions and Muting in Device Sentinel's settings.") : null;
     this._pane.replaceChildren(...[summary, el("div", { class: "actrow" }, chips, typeFilter), finders,
-      excludedAll.length ? el("p", { style: "margin:0" }, switchView("excluded")) : null,
-      this._typeShowing(this._deviceType, pickType), el("div", { class: "scroll" }, table)].filter((part) => part));
+      this._typeShowing(this._deviceType, pickType), watching ? this._networkShowing() : null,
+      rows.length || !listed.length ? el("div", { class: "scroll" }, table)
+        : el("p", { class: "muted", style: "margin:0" }, "No device matches."),
+      key].filter((part) => part));
     this._keepSearchFocus();
   }
 
@@ -2907,48 +3753,6 @@ class DeviceSentinelPanel extends HTMLElement {
     if (!box) return;
     box.focus();
     try { box.setSelectionRange(start, end); } catch (err) { /* a search box that cannot take a range keeps its focus */ }
-  }
-
-  // The Excluded list (rule DASH-12): the devices on the exclusion lists,
-  // as Home Assistant has them now, since nothing of them is recorded. A
-  // device excluded on its own is taken back here; one excluded with its
-  // integration is taken back on that integration's page, because the
-  // broader exclusion covers it (rule MUTE-04). A device whose history
-  // has gone has no Device Sentinel page, so its name opens Home
-  // Assistant's own.
-  _paintExcludedDevices(rows, total, back, finders) {
-    const pickArea = (area) => { this._deviceArea = area; this._paintDevices(); };
-    const summary = el("p", { style: "margin:0;line-height:1.5" },
-      total
-        ? `${total} ${total === 1 ? "device is" : "devices are"} excluded. Device Sentinel does not watch `
-          + `${total === 1 ? "it" : "them"}, and deletes each one's history at the midnight after it is excluded.`
-        : "No device is excluded.");
-    const takeBack = (row) => el("button", { class: "chip", type: "button",
-      onclick: async () => {
-        try {
-          await this._call({ type: "device_sentinel/device_exclude", device_id: row.device_id, on: false, source: "devices_tab" });
-        } catch (err) { /* the refresh shows the list as it stands */ }
-        await this._refresh();
-      } }, "Cancel the exclusion");
-    // Its own widths, so the last column's button and link sit on one
-    // line (rule DASH-12).
-    const table = el("table", { "data-shares": "excluded" },
-      el("thead", {}, el("tr", {}, ...["DEVICE", "INTEGRATION", "AREA", "EXCLUDED", "HISTORY", ""].map((h) => el("th", {}, h)))),
-      el("tbody", {}, ...rows.map((row) => el("tr", {},
-        el("td", {}, row.page
-          ? this._link(row.name, this._devicePath(row.device_id))
-          : this._link(row.name, `/config/devices/device/${encodeURIComponent(row.device_id)}`)),
-        el("td", {}, this._link(row.integration_name, this._integrationPath(row.integration))),
-        el("td", {}, this._areaWords(row.area, row.device_id, pickArea)),
-        el("td", {}, row.how === "integration" ? "With its integration" : "By you"),
-        el("td", {}, row.page ? "Kept until midnight" : "Deleted"),
-        el("td", { style: "white-space:nowrap" }, row.how === "integration"
-          ? this._link("Open its integration page", this._integrationPath(row.integration))
-          : takeBack(row))))));
-    this._pane.replaceChildren(summary, el("p", { style: "margin:0" }, back), finders,
-      rows.length || !total ? el("div", { class: "scroll" }, table)
-        : el("p", { class: "muted", style: "margin:0" }, "No excluded device matches."));
-    this._keepSearchFocus();
   }
 
   _paintReadings() {
@@ -3018,13 +3822,21 @@ class DeviceSentinelPanel extends HTMLElement {
   // from, in the order it was shown, or the Devices tab's own order.
   _navList() {
     const rows = this._snapshot && this._snapshot.devices ? this._snapshot.devices.rows : [];
-    const known = new Set(rows.map((row) => row.device_id));
+    // Every device the house still has, set aside and excluded ones
+    // included: a list may name them, and only a removed one is skipped.
+    const snap = this._snapshot || {};
+    const known = new Set([...rows, ...((snap.devices && snap.devices.excluded) || []),
+      ...((snap.classification && snap.classification.rows) || [])]
+      .map((row) => row && row.device_id).filter(Boolean));
     const kept = this._lists && this._lists[this._from || ""];
     // A device removed since the list was drawn is stepped over, never
     // offered; the page itself stays in the list it came from.
     if (kept && this._view && kept.includes(this._view.id)) {
       return kept.filter((id) => id === this._view.id || known.has(id));
     }
+    // Opened from another page whose list is gone, as after a reload,
+    // it steps nowhere rather than into devices that page never showed.
+    if (this._from && this._from !== TAB_SLUG.Devices && this._view) return [this._view.id];
     return rows.map((row) => row.device_id);
   }
 
@@ -3721,8 +4533,12 @@ class DeviceSentinelPanel extends HTMLElement {
     let [word, colour] = STATUS_WORDS[status.category] || [status.category, "var(--disabled-text-color, #888)"];
     if (status.flap) word = `${word}, ${status.flap}`;
     // Muted: the verdict is true and nobody asked to hear it, so the
-    // word stays and the alarm color goes (rule MUTE-07).
-    if (page.identity && page.identity.muted && status.category !== "set_aside") {
+    // word stays and the alarm color goes (rules MUTE-07, SIG-17).
+    // Only when a mute covers the word shown: a device muted for freeze
+    // alone is still listed with short drop-outs (rule SIG-17). A reply
+    // without the field greys any muted device, as before.
+    const mutedShown = status.muted_shown === undefined ? Boolean(page.identity && page.identity.muted) : status.muted_shown;
+    if (mutedShown && status.category !== "set_aside") {
       word = `${word}, muted`;
       colour = "var(--disabled-text-color, #888)";
     }
@@ -3750,15 +4566,15 @@ class DeviceSentinelPanel extends HTMLElement {
     const clock = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "an unknown time");
     // A verdict of its own, or a mute, is shown as on any page: the hub's
     // words take the place of the plain "reporting" only.
-    const ownVerdict = ["frozen", "unavailable", "unknown", "never_reported", "flapping"].includes(status.category);
-    if (hub && !ownVerdict && !(who && who.muted)) {
-      word = hub.up === false ? "Its hub is down" : "Judged by its hub";
-      colour = hub.up === false ? "var(--error-color, #db4437)" : "var(--success-color, #43a047)";
-    }
-    if (hubSelf) {
-      word = hubSelf.up ? "Up" : "Down";
-      colour = hubSelf.up ? "var(--success-color, #43a047)" : "var(--error-color, #db4437)";
-      if (who && who.muted) {
+    const ownVerdict = ["frozen", "unavailable", "unknown", "never_reported", "short_drop_outs"].includes(status.category);
+    // The hub's words, greyed and said muted when a mute covers what the
+    // page shows, as on any page (rules STACK-10, SIG-17).
+    // A hub with short drop-outs reads them, as the Problem List lists it.
+    if ((hub && !ownVerdict) || (hubSelf && status.category !== "short_drop_outs")) {
+      const up = hubSelf ? hubSelf.up : hub.up !== false;
+      word = hubSelf ? (up ? "Up" : "Down") : (up ? "Judged by its hub" : "Its hub is down");
+      colour = up ? "var(--success-color, #43a047)" : "var(--error-color, #db4437)";
+      if (mutedShown) {
         word = `${word}, muted`;
         colour = "var(--disabled-text-color, #888)";
       }
@@ -3819,6 +4635,19 @@ class DeviceSentinelPanel extends HTMLElement {
     const addressRows = (Array.isArray(who.addresses) ? who.addresses : [])
       .filter((row) => row && ADDRESS_LABELS.includes(row.label) && typeof row.value === "string" && row.value)
       .map((row) => [row.label, row.value]);
+    // The address its router gave it and the access point it is joined
+    // to, each with when it last changed (rule UP-19). Simple shows the
+    // address only while another device holds it too (rule DASH-04).
+    const net = who.address || null;
+    const sinceCell = (value, since, warn) => el("div", { class: "actcol" },
+      el("span", {}, value),
+      ...(since ? [el("span", { class: "small muted" }, `since ${moment(since)}`)] : []),
+      ...(warn ? [el("span", { class: "recommended" }, warn)] : []));
+    const netRows = net ? [
+      ...(net.ip && (!simple || net.shared) ? [["IP Address", sinceCell(net.ip, net.ip_since,
+        net.shared ? "Another device holds this address too. Reserve an address for each one in your router." : null)]] : []),
+      ...(net.ap && !simple ? [["Access Point", sinceCell(net.ap, net.ap_since, null)]] : []),
+    ] : [];
     const acts = who.actions;
     this._readingCells = {};
     const byKind = (kind) => (page.readings || []).filter((r) => r.kind === kind);
@@ -3878,8 +4707,20 @@ class DeviceSentinelPanel extends HTMLElement {
       const last = [...rail].reverse().find((v) => v !== null && v !== undefined);
       return Boolean(last);
     })();
-    const showSignal = !simple || signalTrouble;
+    // Simple also shows it while the device keeps dropping out, for
+    // the Short drop-outs row (rules DASH-04, SIG-16).
+    const showSignal = !simple || signalTrouble || Boolean(who.short_drops && who.dropping_out);
     const nodeTrouble = who.node_status === "dead" || who.node_status === "off";
+    // The newest restart, then the earlier ones folded away (rule DEV-17).
+    const restartCell = (restarts) => {
+      const line = (r) => `${r.value}, ${moment(r.at)}`;
+      const earlier = restarts.slice(1);
+      return earlier.length
+        ? el("div", {}, line(restarts[0]),
+          el("details", { class: "small" }, el("summary", {}, `${earlier.length} earlier`),
+            ...earlier.map((r) => el("div", { class: "muted" }, line(r)))))
+        : line(restarts[0]);
+    };
     const exclusion = (acts && acts.excluded) || {};
     const identity = [
       // No Rename in Simple (rule DASH-04).
@@ -3911,6 +4752,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // One piece of hardware shown as several devices (rule WATCH-06).
       ...(who.same_hardware ? [["Same hardware", this._sameHardwareCell(who)]] : []),
       ...(simple ? [] : addressRows),
+      ...netRows,
       group("Power"),
       ...(byKind("battery").length ? [["Battery level", valueCell("battery")]] : []),
       ...(byKind("battery").length ? [["Battery sensor", sensorLinks("battery")]]
@@ -3928,6 +4770,10 @@ class DeviceSentinelPanel extends HTMLElement {
         ...(byKind("signal").length ? [["Signal", valueCell("signal")]] : []),
         ...(byKind("signal").length ? [["Signal sensor", sensorLinks("signal")]]
           : acts && acts.signal_off ? [["Signal sensor", this._switchedOffCell(who, "signal", "signalsensor")]] : []),
+        // Each time it went unavailable and came back within its freeze
+        // window, over the last 12 hours (rule SIG-16).
+        // Simple: only while it keeps dropping out (rule DASH-04).
+        ...(who.short_drops && (!simple || who.dropping_out) ? [["Short drop-outs", shortDropWords(who.short_drops)]] : []),
       ] : []),
       // Not on a hub's page (rule DASH-08): a Lutron hub's only entity
       // changes at a restart, so its Last seen would read as a fault
@@ -3942,6 +4788,13 @@ class DeviceSentinelPanel extends HTMLElement {
         // Device Sentinel a Z-Wave device has become unavailable. Simple:
         // only when the node is dead or its sensor is off (rule DASH-04).
         ...(who.node_status && (!simple || nodeTrouble) ? [["Z-Wave status", this._nodeStatusCell(who, acts)]] : []),
+        // A Z-Wave controller's own Status, with when it began (rule
+        // STACK-15). Simple: only when it is not Ready (rule DASH-04).
+        ...(who.controller_status && (!simple || who.controller_status.value !== "ready")
+          ? [["Controller status", `${CONTROLLER_STATUS_WORDS[who.controller_status.value] || who.controller_status.value}, ${who.controller_status.first ? "first read" : "since"} ${moment(who.controller_status.since)}`]] : []),
+        // A Tasmota device's last restart and why, with the earlier ones
+        // folded under it, in Advanced only (rules DEV-17, DASH-04).
+        ...(who.restarts && who.restarts.length && !simple ? [["Last restart", restartCell(who.restarts)]] : []),
         ...(who.first_observed ? [["First seen", moment(who.first_observed)]] : []),
         ["Events seen", who.event_count != null ? Number(who.event_count).toLocaleString() : "0"],
       ]),
@@ -3975,36 +4828,86 @@ class DeviceSentinelPanel extends HTMLElement {
     // In a block of its own: page.rhythm's "trimmed" and
     // "lognormal" are the History chart's series, not these figures.
     const rhythmBox = (page.rhythm && page.rhythm.rules) || {};
-    const ruleChart = (title, inUse, note, gaps, aside, asideClass, rawLine, from) => {
+    // A finished day can be removed from both rules by hand, and counted
+    // again, by pressing its bar: Advanced only, for a person who may act,
+    // and only after the warning beneath the chart (rule FRZ-25).
+    const pressDays = Boolean(acts) && !simple;
+    const dayLabel = (day) => new Date(`${day}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric" });
+    const dayAsk = (chart) => {
+      const ask = this._dayAsk;
+      if (!ask || ask.device !== who.device_id || ask.chart !== chart) return null;
+      const send = () => {
+        this._dayAsk = null;
+        this._deviceAct({ type: "device_sentinel/device_day", device_id: who.device_id, day: ask.day, removed: ask.remove }, "day");
+      };
+      const cancel = () => { this._dayAsk = null; this._paintDevicePage(); };
+      return ask.remove
+        ? el("div", { class: "dayask", role: "alertdialog" },
+          el("strong", {}, `Remove ${dayLabel(ask.day)} from this device's rhythm?`),
+          el("p", { class: "small", style: "margin:4px 0 8px" },
+            "Do this only if you know what you are doing. Remove this day only when you know why the device was quiet longer than normal, and that the cause will not come back."),
+          el("div", { class: "actrow" },
+            el("button", { class: "chip", type: "button", onclick: send }, "Remove this day"),
+            el("button", { class: "chip", type: "button", onclick: cancel }, "Keep it")))
+        : el("div", { class: "dayask", role: "alertdialog" },
+          el("strong", {}, `Count ${dayLabel(ask.day)} again?`),
+          el("p", { class: "small", style: "margin:4px 0 8px" }, "Both rules count it again, and the wait changes at once."),
+          el("div", { class: "actrow" },
+            el("button", { class: "chip", type: "button", onclick: send }, "Count it again"),
+            el("button", { class: "chip", type: "button", onclick: cancel }, "Cancel")));
+    };
+    const ruleChart = (title, inUse, note, gaps, aside, asideClass, rawLine, from, days, removed, chart) => {
       // Only a real number draws the line; anything else draws none,
       // so a wrong value can never blank the bars.
       const line = typeof rawLine === "number" && Number.isFinite(rawLine) ? rawLine : null;
       gaps = (gaps || []).map((g) => (typeof g === "number" && Number.isFinite(g) ? g : 0));
       if (!gaps.length) return null;
-      const top = Math.max(...gaps.filter((g, i) => !aside.includes(i)), line || 0, 1) * 1.15;
-      const bars = el("div", { class: "gaps rulechart", role: "img",
+      days = Array.isArray(days) && days.length === gaps.length ? days : null;
+      removed = Array.isArray(removed) ? removed : [];
+      // A removed day is drawn in its own colour and, like a set-aside
+      // day, does not set the chart's scale (rule FRZ-25).
+      const top = Math.max(...gaps.filter((g, i) => !aside.includes(i) && !removed.includes(i)), line || 0, 1) * 1.15;
+      const pressable = pressDays && days !== null;
+      const press = (i) => {
+        this._dayAsk = { device: who.device_id, chart, day: days[i], remove: !removed.includes(i) };
+        this._paintDevicePage();
+      };
+      const bars = el("div", { class: "gaps rulechart", role: pressable ? "group" : "img",
         "aria-label": `${title}: longest gap each day${line ? `, line at ${span(line)}` : ""}` },
-        ...gaps.map((g, i) => el("div", {
-          class: aside.includes(i) ? asideClass : "",
-          style: `height:${Math.max(2, Math.min(100, (g / top) * 100)).toFixed(1)}%`,
-          title: `${span(g)}${aside.includes(i) ? ", set aside" : ""}`,
-        })),
+        ...gaps.map((g, i) => {
+          const gone = removed.includes(i);
+          const what = gone ? ", removed by hand, not counted" : aside.includes(i) ? ", set aside" : "";
+          return el("div", {
+            class: [gone ? "removed" : aside.includes(i) ? asideClass : "", pressable ? "pressable" : ""].filter(Boolean).join(" "),
+            style: `height:${Math.max(2, Math.min(100, (g / top) * 100)).toFixed(1)}%`,
+            title: `${days ? `${dayLabel(days[i])}: ` : ""}${span(g)}${what}${pressable ? (gone ? ". Press to count it again" : ". Press to remove this day") : ""}`,
+            ...(pressable ? { role: "button", tabindex: "0",
+              "aria-label": `${dayLabel(days[i])}, ${span(g)}${what}`,
+              onclick: () => press(i),
+              onkeydown: (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); press(i); } } } : {}),
+          });
+        }),
         line ? el("div", { class: "ruleline", style: `bottom:${Math.min(100, (line / top) * 100).toFixed(1)}%` },
           el("span", {}, span(line))) : null);
+      const removedNote = removed.length ? " Orange days were removed by hand and are not counted." : "";
+      const pressNote = pressable ? " Press a bar to remove its day from the count." : "";
       return el("div", { class: "rulebox" },
         el("div", { class: "ruletitle" }, title, inUse ? el("span", { class: "inuse" }, "in use") : null),
-        el("p", { class: "small", style: "margin:0 0 6px;line-height:1.5" }, note),
+        el("p", { class: "small", style: "margin:0 0 6px;line-height:1.5" }, note + removedNote + pressNote),
         bars,
-        el("div", { class: "statusline small" }, el("span", {}, from), el("span", {}, "yesterday")));
+        el("div", { class: "statusline small" }, el("span", {}, from), el("span", {}, "yesterday")),
+        dayAsk(chart));
     };
     const trimmedDays = rhythmBox.trimmed_days || (page.rhythm.gaps || []).length;
     const charts = [
       ruleChart(`${trimmedDays}-Day Trimmed Maximum`, rhythmBox.in_use === "trimmed",
         "Each bar is one day's longest gap. The hatched day is set aside as a possible fluke; the red line is the longest of the rest.",
-        page.rhythm.gaps || [], page.rhythm.set_aside || [], "aside", rhythmBox.trimmed, `${(page.rhythm.gaps || []).length} days ago`),
+        page.rhythm.gaps || [], page.rhythm.set_aside || [], "aside", rhythmBox.trimmed, `${(page.rhythm.gaps || []).length} days ago`,
+        page.rhythm.gap_days, page.rhythm.gaps_removed, "trimmed"),
       rhythmBox.lognormal_days ? ruleChart(`${rhythmBox.lognormal_days}-Day Log-Normal Percentile`, rhythmBox.in_use === "lognormal",
         "Each bar is one day's longest gap. Grey days sit too far from the device's usual to count; the red line is the gap it stays under on nine days out of ten.",
-        rhythmBox.lognormal_gaps || [], rhythmBox.lognormal_set_aside || [], "grey", rhythmBox.lognormal, `${rhythmBox.lognormal_days} days ago`) : null,
+        rhythmBox.lognormal_gaps || [], rhythmBox.lognormal_set_aside || [], "grey", rhythmBox.lognormal, `${rhythmBox.lognormal_days} days ago`,
+        rhythmBox.lognormal_dates, rhythmBox.lognormal_removed, "lognormal") : null,
     ].filter(Boolean);
     // Where the 42-day chart stood while it counts again (rule FRZ-22).
     const again = !rhythmBox.lognormal_days && rhythmBox.counting_again;
@@ -4029,7 +4932,7 @@ class DeviceSentinelPanel extends HTMLElement {
       // rhythm from (rule STACK-07).
       ...(status.connection ? [el("p", { style: "margin:0;line-height:1.5" }, "Judged by its connection: no rhythm to learn.")]
         : judged ? [el("p", { style: "margin:0;line-height:1.5" }, this._judgedByWords(judged, "."))]
-        : charts.length ? charts : [el("p", { style: "margin:0;line-height:1.5" }, "Not enough days yet to learn its rhythm.")]),
+        : charts.length ? [...charts, this._actNote("day")] : [el("p", { style: "margin:0;line-height:1.5" }, "Not enough days yet to learn its rhythm.")]),
       charts.length > 1 && !again && !judged ? el("p", { class: "small", style: "margin:8px 0 0;line-height:1.6" },
         `Device Sentinel uses whichever of the two is shorter. The 14-day rule adjusts to a change within days, and the 42-day rule within weeks. A change to the device or the mesh around it, such as a firmware update, a new battery, a re-pair or a new router nearby, can leave the 42-day rule out of date.${
           // The button is not offered in Simple, so nor is the advice
@@ -4841,88 +5744,6 @@ class DeviceSentinelPanel extends HTMLElement {
         el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.2" }),
           "the same, during maintenance")),
       toggle, table);
-  }
-
-  _paintClassification() {
-    const data = this._snapshot.classification;
-    // One type at a time (rule DEV-12), together with the chips: the counts
-    // on the chips follow the type chosen.
-    // A device not watched with no type reads "Not Watched", so the
-    // filter counts and finds it under those words, and "Not Set" holds
-    // only watched devices whose type nobody has set (rule DEV-12).
-    const typeOf = (row) => row.type || (row.watched ? "" : NOT_WATCHED);
-    const types = this._countTypes(data.rows.map((row) => ({ type: typeOf(row) })));
-    let chosen = this._classType || "";
-    if (chosen && !data.rows.some((row) => this._typeMatch(chosen, typeOf(row)))) chosen = this._classType = "";
-    const pick = (type) => { this._classType = type; this._paintClassification(); };
-    const ofType = data.rows.filter((row) => this._typeMatch(chosen, typeOf(row)));
-    const counts = {
-      all: ofType.length,
-      watched: ofType.filter((row) => row.watched).length,
-      muted: ofType.filter((row) => row.muted).length,
-      set_aside: ofType.filter((row) => !row.watched).length,
-    };
-    const keep = {
-      all: () => true,
-      watched: (row) => row.watched,
-      muted: (row) => row.muted,
-      set_aside: (row) => !row.watched,
-    }[this._filter];
-    this._classSort = this._classSort || { key: null, dir: 1 };
-    const again = () => this._paintClassification();
-    const rows = this._sortRows(ofType.filter(keep), this._classSort, {
-      name: (row) => (row.name || "").toLowerCase(),
-      // By the name shown, as the Daily Brief names it (rule GEN-07).
-      integration: (row) => (row.integration_name || row.integration || "").toLowerCase(),
-      type: (row) => (row.type || "\uffff").toLowerCase(),
-      watched: (row) => (row.watched ? 0 : 1),
-      muted: (row) => (row.muted || "\uffff").toLowerCase(),
-      set_aside: (row) => (row.set_aside || "\uffff").toLowerCase(),
-      copies: (row) => -(row.copies || 1),
-    });
-    // All seven reasons, and no count of entities with no device: those
-    // are never watched, so "seen only as entities" would mislead (rule GEN-03).
-    const summary = el("p", { style: "margin:0;line-height:1.5" },
-      `Watching ${data.watched} of ${data.rows.length} devices. ${data.set_aside} are set aside: integrations you `
-      + "excluded, service devices, disabled devices, duplicate coordinators, hardware already watched through "
-      + "another device, devices with nothing switched on that can report, and devices with no entities. MUTED "
-      + "names every mute on a device and its source.");
-    const chips = el("div", { class: "chips" }, ...FILTERS.map(([key, label]) =>
-      el("button", {
-        class: "chip", type: "button", "aria-pressed": String(key === this._filter),
-        onclick: () => {
-          this._filter = key;
-          this._paintClassification();
-        },
-      }, `${label} ${counts[key]}`)));
-    const showCopies = data.rows.some((row) => row.copies > 1);
-    const head = (label, key) => this._sortHead(this._classSort, label, key, again);
-    const table = el("table", {},
-      el("thead", {}, el("tr", {}, head("DEVICE", "name"), head("INTEGRATION", "integration"), head("TYPE", "type"),
-        head("WATCHED", "watched"), head("MUTED", "muted"), head("SET ASIDE", "set_aside"),
-        showCopies ? head("COPIES", "copies") : null)),
-      el("tbody", {}, ...rows.map((row) => el("tr", {},
-        el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
-        // The integration's name; its id still opens its page (rule GEN-07).
-        el("td", {}, this._link(row.integration_name || row.integration, this._integrationPath(row.integration))),
-        // A device Device Sentinel does not watch has nothing to set:
-        // its type, if known, else "Not Watched" in grey (rule DEV-12).
-        el("td", {}, row.watched || row.type ? this._typeLink(row.type, row.device_id, pick)
-          : el("span", { class: "muted" }, NOT_WATCHED)),
-        el("td", {}, row.watched ? (row.judged ? `\u2713 ${row.judged}` : "\u2713") : ""),
-        el("td", {}, row.muted),
-        el("td", {}, row.set_aside),
-        showCopies ? el("td", {}, row.copies > 1 ? String(row.copies) : "") : null))));
-    // The key to SET ASIDE, the same words as classification.md's.
-    const key = el("div", { class: "muted", style: "font-size:13px;line-height:1.5" },
-      el("p", { style: "margin:0 0 4px" }, "Set aside, by reason:"),
-      ...(data.set_aside_meanings || []).map(([reason, meaning]) =>
-        el("p", { style: "margin:0" }, el("strong", {}, reason), `: ${meaning}`)));
-    this._pane.replaceChildren(...[summary,
-      el("div", { class: "actrow" }, chips, this._typePicker(types, chosen, pick)),
-      this._typeShowing(chosen, pick),
-      el("div", { class: "scroll" }, table),
-      el("p", { class: "muted", style: "margin:0;font-size:13px" }, `${rows.length} shown.`), key].filter((part) => part));
   }
 
   async _maintenance() {

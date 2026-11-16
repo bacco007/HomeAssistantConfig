@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: detect_freeze.py, Version: 0.27.16 (2026-10-31)
+# File: detect_freeze.py, Version: 0.28.12 (2026-11-11)
 
 """Freeze: the learned rhythm, the window, and the verdict.
 
@@ -30,6 +30,7 @@ coordinator throughout and nothing here stands alone.
 from __future__ import annotations
 
 import math
+from datetime import date
 from typing import Any
 from homeassistant.const import (
     STATE_UNKNOWN,
@@ -43,11 +44,14 @@ from .records import BAD_STATES, restart_lognormal
 from .outage_detail import parse_detail
 from .stacks import available_speaks, node_dead, node_up, reader_for_domain
 
+from .removed_days import REMOVED, counted_gaps, set_removed
 from .rhythm_rules import lognormal_days, lognormal_rhythm
 from .const import (
+    TODO_KIND_UNAVAILABLE,
     CONF_UNAVAILABLE_MUTED_LABELS,
     EVENT_RESTING,
     DEV_LOGNORMAL_DAYS,
+    DEV_REMOVED_DAYS,
     LOGNORMAL_RESTART_BY_HAND,
     RULE_LOGNORMAL,
     RULE_TRIMMED,
@@ -62,6 +66,8 @@ from .const import (
     SYS_BROKER_UP,
     SYS_BROKER_DOWN,
     SYS_INTEGRATION_UP,
+    SYS_CLOCK_RESET,
+    SYS_RELOAD,
     SYS_RESTART,
     SYS_UNCLEAN_RESTART,
     SYS_INTEGRATION_DOWN,
@@ -142,23 +148,30 @@ class FreezeMixin:
         if not daily_maximum_gaps:
             return None, set()
         if not all(
-            isinstance(gap, (int, float)) and not isinstance(gap, bool) and math.isfinite(gap)
+            gap is REMOVED
+            or (isinstance(gap, (int, float)) and not isinstance(gap, bool) and math.isfinite(gap))
             for gap in daily_maximum_gaps
         ):
             # Anything but a number gives no rhythm, as an empty history does,
             # rather than a failure.
             return None, set()
-        if len(daily_maximum_gaps) < TRIM_MIN_SAMPLES:
-            return max(daily_maximum_gaps), set()
+        # A day removed by hand reads REMOVED: it keeps its place among
+        # the 14 and is not counted, so with one removed the trim reads 13
+        # and keeps 12 (rule FRZ-25).
+        counted = [index for index, gap in enumerate(daily_maximum_gaps) if gap is not REMOVED]
+        if not counted:
+            return None, set()
+        if len(counted) < TRIM_MIN_SAMPLES:
+            return max(daily_maximum_gaps[index] for index in counted), set()
         by_value_descending = sorted(
-            range(len(daily_maximum_gaps)),
+            counted,
             key=lambda index: daily_maximum_gaps[index],
             reverse=True,
         )
         set_aside_indices = set(by_value_descending[:TRIM_TOP_K])
         survivors = [
-            gap
-            for index, gap in enumerate(daily_maximum_gaps)
+            daily_maximum_gaps[index]
+            for index in counted
             if index not in set_aside_indices
         ]
         return max(survivors), set_aside_indices
@@ -420,11 +433,15 @@ class FreezeMixin:
         if not isinstance(daily, list):
             return self._compute_freeze_rhythm(record)
         since = record.get(DEV_LOGNORMAL_DAYS)
+        removed = record.get(DEV_REMOVED_DAYS)
         stamp = (
             len(daily),
             daily[-1] if daily else None,
             since if isinstance(since, (int, float, type(None))) else repr(since),
             self._freeze_deltas(),
+            # A day removed or counted again changes the wait at once
+            # (rule FRZ-25).
+            tuple(removed) if isinstance(removed, list) else repr(removed),
         )
         # One entry per device record, which lives as long as the device, so a
         # replaced day list overwrites the device's entry rather than leaving
@@ -467,11 +484,14 @@ class FreezeMixin:
         it read, bad days included, as its name gives them: "14-Day Trimmed
         Maximum", "37-Day Log-Normal Percentile" (rule FRZ-04).
         """
-        daily = record.get(DEV_DAILY_MAX) or []
-        if len(daily) < FREEZE_ARMING_DAYS:
+        # Days removed by hand read REMOVED in place, and the days needed
+        # before a device is judged are counted days (rule FRZ-25).
+        daily = counted_gaps(record)
+        if sum(1 for gap in daily if gap is not REMOVED) < FREEZE_ARMING_DAYS:
             return None
         if not all(
-            isinstance(gap, (int, float)) and not isinstance(gap, bool) and math.isfinite(gap)
+            gap is REMOVED
+            or (isinstance(gap, (int, float)) and not isinstance(gap, bool) and math.isfinite(gap))
             for gap in daily
         ):
             # A history holding anything but a number cannot be judged, so the
@@ -591,6 +611,36 @@ class FreezeMixin:
             RULE_TRIMMED,
         )
         return True
+
+    def set_day_removed(self, device_id: str, day: str, removed: bool) -> dict[str, Any]:
+        """Remove one day of a device's gap history from both freeze
+        rules, or count it again, from the device page's chart.
+
+        The day keeps its figure and its place; the wait changes at once,
+        as the rules read the days again. KeyError for a device with no
+        record, ValueError for a day the history does not hold
+        (rule FRZ-25).
+        """
+        record = self.data[DATA_DEVICES].get(device_id)
+        if record is None or self.is_held(device_id):  # type: ignore[attr-defined]
+            # A removed device's held record has no page (rule WATCH-07).
+            raise KeyError(device_id)
+        try:
+            when = date.fromisoformat(day)
+        except (TypeError, ValueError) as err:
+            raise ValueError("That day is not one of this device's learned days.") from err
+        if set_removed(record, when, removed):
+            self._mark_cold_dirty()
+            self._mark_changed()
+            # Kept in the log: a person changed what a device has learned,
+            # and this line says who did what to which day (rule GEN-10).
+            LOGGER.info(
+                "%s: the day %s %s by hand",
+                self._device_name(device_id),
+                when.isoformat(),
+                "removed from its learned rhythm" if removed else "counted again in its learned rhythm",
+            )
+        return {"removed": removed}
 
     @staticmethod
     def rule_label(found: dict[str, Any] | None) -> str | None:
@@ -1279,8 +1329,18 @@ class FreezeMixin:
         Without the hold, a device frozen before a bridge went down turns
         unavailable the moment the bridge goes, its frozen record closes, the
         bus hears it recover, and the brief tells one silence twice.
+
+        A bridge read down but still inside its wait holds its devices
+        too: the outage it may become is dated from that first reading,
+        and one that ends inside the wait leaves its devices as they
+        were (rule UP-03).
         """
-        return self.upstream_down_since(device_id) is not None
+        if self.upstream_down_since(device_id) is not None:
+            return True
+        pending = getattr(self, "_bridge_down_pending", None)
+        if not pending:
+            return False
+        return self._stack_for_device(device_id) in pending  # type: ignore[attr-defined]
 
     def _observed_silence(
         self,
@@ -1326,13 +1386,15 @@ class FreezeMixin:
         back = record.get(DEV_WATCHED_FROM)
         if isinstance(back, (int, float)) and not isinstance(back, bool) and last < back <= now:
             last = float(back)
-        spans: list[tuple[float, float]] = []
-        if (
-            self._downtime > 0.0
-            and self._last_alive is not None
-            and last <= self._last_alive
-        ):
-            spans.append((self._last_alive, self._last_alive + self._downtime))
+        # Every stop of Device Sentinel since the device was last heard,
+        # not only the one before this run: time it was stopped counts
+        # against no device, however many restarts came after (rule
+        # FRZ-10). The current run's own stop is among them.
+        spans: list[tuple[float, float]] = [
+            (max(start, float(last)), end)
+            for start, end in self._stop_spans()
+            if end > last
+        ]
         if device_id is not None:
             spans.extend(self._outage_spans_for(device_id, last, window))
         return float(last), spans
@@ -1550,8 +1612,15 @@ class FreezeMixin:
         if cached is None or cached[0] != key:
             spans: list[tuple[float, float]] = []
             for row in events:
+                if isinstance(row, dict) and row.get(SYS_KIND) == SYS_CLOCK_RESET:
+                    # A stop before the clock was set was measured in the
+                    # old clock, and every device clock was restarted at
+                    # the step, so it has nothing left to cover (rule
+                    # FRZ-21).
+                    spans = []
+                    continue
                 if not isinstance(row, dict) or row.get(SYS_KIND) not in (
-                    SYS_RESTART, SYS_UNCLEAN_RESTART
+                    SYS_RESTART, SYS_UNCLEAN_RESTART, SYS_RELOAD
                 ):
                     continue
                 when, duration = row.get(SYS_WHEN), row.get(SYS_DURATION)
@@ -1658,7 +1727,15 @@ class FreezeMixin:
         # (rule UP-15), and a device whose upstream has not loaded yet waits for
         # it (rule UP-04).
         held = self.wifi_burst_held() | self.loading_held()
+        now = dt_util.utcnow().timestamp()
         for row in self.frozen_devices_list:
+            # A device with short drop-outs that went unavailable waits
+            # one freeze window, since the drop may still prove short
+            # (rule SIG-17).
+            if row.get("category") == TODO_KIND_UNAVAILABLE and self.short_drop_waiting(  # type: ignore[attr-defined]
+                row["device_id"], row.get("since"), now
+            ):
+                continue
             upstream = self.upstream_down_since(row["device_id"])
             if upstream is None:
                 if row["device_id"] not in held:

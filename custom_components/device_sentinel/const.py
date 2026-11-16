@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.27.17 (2026-11-01)
+# File: const.py, Version: 0.28.12 (2026-11-11)
 
 """Constants for the Device Sentinel integration."""
 
@@ -99,6 +99,14 @@ WIFI_DISPLAY_NAME = "WiFi"
 # lists them beneath its own, because the broker failing takes them down
 # too. Tasmota is the one Home Assistant ships that works no other way.
 BROKER_RIDER_DOMAINS = ("tasmota",)
+# MQTT's dispatcher signal for its connection to the broker, and how long
+# after a reconnect a value an MQTT entity writes back is taken as handed
+# back, not heard (rule UNAV-05).
+MQTT_CONNECTION_SIGNAL = "mqtt_connection_state"
+MQTT_HANDBACK_SECONDS = 60.0
+# How long before MQTT's own word an entity may have written unavailable:
+# each entity hears the signal first or after Device Sentinel (rule UNAV-05).
+MQTT_SIGNAL_SLACK_SECONDS = 5.0
 
 # What a stack is called when a person reads it (rule UP-11). The
 # internal key is the domain the stacks module uses; a row saying
@@ -318,6 +326,14 @@ ZHA_DOWN_DWELL_SECONDS = 60.0
 # and are the case it is built for.
 INTEGRATION_DOWN_DWELL_SECONDS = 60.0
 
+# How long a bridge must read down before its outage is written down and
+# announced. A bridge that goes down in the seconds before Home Assistant
+# stops is the restart, not an outage of its own, and one back inside
+# this wait leaves nothing behind (rule UP-03). An integration entry
+# already waits INTEGRATION_DOWN_DWELL_SECONDS and a hub
+# HUB_DOWN_CONFIRM_SECONDS, to the same end.
+BRIDGE_DOWN_WAIT_SECONDS = 60.0
+
 # The dispatcher signal ZHA's split library emits gateway messages on,
 # and the three message types that mean a device arrived. Named here
 # rather than imported from ZHA, because a plain string cannot break on
@@ -462,6 +478,12 @@ DEV_LOGNORMAL_DAYS = "lognormal_days"
 # reset is recorded, or for a reset saved before the field existed, and the page
 # then lists the possible reasons.
 DEV_LOGNORMAL_REASON = "lognormal_reason"
+# The days a person removed from the device's learned history by hand,
+# on the device page: ISO dates, oldest first, or None when there are
+# none. A removed day keeps its figure and its place, and neither freeze
+# rule counts it; pressed again, it counts again. Its date leaves the
+# list when the day leaves the history (rule FRZ-25).
+DEV_REMOVED_DAYS = "removed_days"
 LOGNORMAL_RESTART_BATTERY = "battery"
 LOGNORMAL_RESTART_REPAIR = "repair"
 LOGNORMAL_RESTART_FIRMWARE = "firmware"
@@ -670,7 +692,7 @@ STANDING_MEANINGS: tuple[tuple[str, str], ...] = (
 # What each reason means, in the order the classification ladder tries
 # them: a person's exclusion first, since a decision outranks a fact
 # about the device, then the facts, with no entities last. The key under
-# the Classification tab and in classification.md, so the two say the
+# the Devices tab's Set aside chip and in classification.md, so the two say the
 # same thing and a person can see which reasons exist (rule WATCH-03).
 SET_ASIDE_MEANINGS: tuple[tuple[str, str], ...] = (
     (
@@ -916,6 +938,12 @@ WIFI_FALLEN_UNUSABLE_SECONDS = 2 * 3600.0
 # after the network did.
 WIFI_LOOKBACK_SECONDS = 300.0
 
+# What a Wi-Fi outage claims: a device that fails in its first 15
+# minutes, which covers the 41 seconds to four minutes its devices take
+# to show the outage, with room. A device that fails later fails on its
+# own, however long the outage stands (rule UP-15).
+WIFI_CLAIM_SECONDS = 900.0
+
 # The same window for a bridge (rule UP-08). A bridge claim that ends
 # the instant the bridge comes back orphans devices still rejoining the
 # mesh, as the network window does for Wi-Fi. Three minutes to start,
@@ -959,6 +987,15 @@ RETIRED_DEVICE_FIELDS = frozenset(
         "signal_repeat_count",
         "signal_sum",
         "signal_sum_sq",
+        # Battery day fields from interim builds of this release that no
+        # release wrote (rule BAT-06).
+        "battery_day_high",
+        "battery_day_high2",
+        "battery_day_count",
+        "battery_day_above",
+        "battery_day_before_high",
+        "battery_recent_highs",
+        "battery_recent_starts",
     }
 )
 
@@ -1136,6 +1173,11 @@ LEARNING_MIN_DAYS = 7
 # Storage save cadence: at most one write per render tick when dirty.
 RENDER_TICK_SECONDS = 60
 
+# How often, during the startup grace only, each upstream's first load
+# is looked for, so the diagnostics give its real load time rather than
+# the first minute check's (rule UP-04).
+LOAD_MEASURE_SECONDS = 5
+
 # Freeze detection. The freeze window is the learned rhythm plus a grace
 # margin, and the margin follows a power curve of the rhythm shaped by
 # two user sliders (rule FRZ-06). grace = a * rhythm^p, where a and p are
@@ -1254,11 +1296,13 @@ REPORT_BRIEF_HTML = "daily_brief.html"
 # /device-sentinel/device/<id>. The brief's device names link there, to
 # the page that says why a device is listed (rule BRIEF-13).
 PANEL_URL_PATH = "device-sentinel"
-# The Problem List tab's own address, the panel's slug for the tab. The
-# persistent card links there whenever it lists anything, because the
-# card names a few devices and counts the rest, and the list holds them
-# all (rule NOTE-11).
-PROBLEM_LIST_PATH = f"/{PANEL_URL_PATH}/problem-list"
+# Where the Problem List is: the top of the Daily Brief tab, the
+# dashboard's own address (rule DASH-02). The persistent card links there
+# whenever it lists anything, because the card names a few devices and
+# counts the rest, and the list holds them all (rule NOTE-11). The marker
+# asks the dashboard for today once, so the link opens today's list even
+# when the tab is already showing an earlier day (rule DASH-02).
+PROBLEM_LIST_PATH = f"/{PANEL_URL_PATH}?open=today"
 # Which dashboard file Home Assistant serves this run, the hash in its
 # address. The dashboard reads it from the status reply and the change
 # marker, so a tab left open across an update can tell that the file it
@@ -1290,16 +1334,33 @@ SIGNAL_TREND_MIN_DAYS = 21
 # was 11.5 points, a sag under load recovering, so twenty-five is twice
 # that with margin (rule BAT-06).
 BATTERY_REPLACED_RISE = 25.0
-# The other way a replacement looks: a cell that was at or below the
-# second figure and lands at or above the first. A cell at 80 replaced
-# reads 100, a rise of twenty, which the first test misses. The lower
-# bound stops a cell already near full from qualifying by drifting: a
-# cell going 94 to 99.5 on its own starts above ninety, so it is not one.
-# No cell has been seen to cross from at or below ninety to at or above
-# ninety-five naturally. Both figures come from data and stay open to a
-# counterexample (rule BAT-06).
+# The other way a replacement looks: a rise that lands at or above this
+# level, a full cell, and gains BATTERY_FULL_RISE or more. A cell at 80
+# replaced reads 100, a rise of twenty, which the first test misses
+# (rule BAT-06).
 BATTERY_REPLACED_LANDS = 95.0
-BATTERY_REPLACED_FROM_BELOW = 90.0
+# A new cell's first whole day must stay this far above the old cell's
+# high, its lowest level against the highest of the window before the
+# rise (rule BAT-06).
+BATTERY_REPLACED_CLEAR = 2.0
+# A rise that lands at or above BATTERY_REPLACED_LANDS is a candidate
+# when it gains at least this much, so a cell changed at 80 or 85 is
+# found and one drifting from 92 to 96 on a warm day is not (rule BAT-06).
+BATTERY_FULL_RISE = 10.0
+# A level counts toward a day's low or high once the device has been
+# heard holding it at this many moments, so a value held for seconds,
+# as a reconnect can give, decides nothing (rule BAT-06).
+BATTERY_SAMPLE_REPEATS = 2
+# Days of lows and highs kept. A day keeps each whole-number level it
+# was heard at, at most 101, and drops none, so a battery that passes
+# through every level in a day, as a charging one does, keeps its true
+# low and high (rule BAT-06).
+BATTERY_RANGE_DAYS = 3
+BATTERY_DAY_LEVELS_KEPT = 101
+# The device speaking is a moment heard at its level at most once a
+# minute, so one message that changes several entities is one moment
+# (rule BAT-06).
+BATTERY_SAMPLE_SPACING = 60.0
 # On a replacement the daily series starts again at day one. The
 # series it replaces is kept under this key and never read, so the
 # history survives and the trend, the projection and every chart
@@ -1312,6 +1373,20 @@ DEV_BATTERY_REPLACED_AT = "battery_replaced_at"
 # suspected replacement waits for a second sample to confirm it (rule
 # BAT-06). None when nothing is pending.
 DEV_BATTERY_REPLACED_PENDING = "battery_replaced_pending"
+# The levels the battery was heard holding today, each with how many
+# moments it was heard at, from its own reports and every time the
+# device spoke (rule BAT-06).
+DEV_BATTERY_DAY_LEVELS = "battery_day_levels"
+DEV_BATTERY_DAY_COUNTS = "battery_day_counts"
+# Each of the last three days' lowest and highest level, oldest first
+# (rule BAT-06).
+DEV_BATTERY_RANGE_LOWS = "battery_range_lows"
+DEV_BATTERY_RANGE_HIGHS = "battery_range_highs"
+# The old cell's highest level over the window before a suspected
+# replacement, held with it: the new cell is confirmed only when its next
+# whole day stays above it (rule BAT-06). None when nothing is pending,
+# or when no day before was kept.
+DEV_BATTERY_PENDING_HIGH = "battery_pending_high"
 # How many day-to-day falls of BATTERY_COARSE_STEP or more a cell has
 # made since it last showed a smaller change (rule BAT-09). Stored
 # because a cell that reports in 10-point steps may step once a month or
@@ -1335,6 +1410,11 @@ DEV_BATTERY_RAW_SCALE = "battery_raw_scale"
 # The local day of the first reading that would prove the raw scale,
 # as an ISO date, or None. A reading on a different day confirms it.
 DEV_BATTERY_RAW_FIRST_DAY = "battery_raw_first_day"
+# Set when a raw-scale mark is cleared, at a battery change or a firmware
+# update: everything stored since is in percent, since a reading over 100
+# is ignored until the scale is proved again, so proving it again halves
+# nothing (rule BAT-02).
+DEV_BATTERY_RAW_CLEARED = "battery_raw_cleared"
 BATTERY_RAW_PROOF = 110.0
 # The highest reading the raw scale gives; past it a reading is not a
 # battery level on either scale and is ignored (rule BAT-02).
@@ -1354,6 +1434,29 @@ DEV_FLAP_LONGEST = "flap_longest"
 # always stays, and an older one goes once the version that replaced it
 # was first seen before the window opened.
 DEV_FIRMWARE_HISTORY = "firmware_history"
+# A Z-Wave controller's own status, as Z-Wave JS reports it on the
+# controller's Status sensor (ready, unresponsive or jammed): each change
+# as a [status, when] pair, oldest first, the newest
+# CONTROLLER_STATUS_KEPT kept. Recorded and shown, never judged: naming
+# the controller as an outage's cause waits for real readings (rule
+# STACK-15).
+DEV_CONTROLLER_STATUS = "controller_status"
+CONTROLLER_STATUS_KEPT = 20
+# Each restart a Tasmota device reported, as a [reason, restarted at]
+# pair from its Restart Reason and Last Restart Time sensors, oldest
+# first, the newest RESTARTS_KEPT kept. It explains a gap; it never
+# decides one (rule DEV-17).
+DEV_RESTARTS = "restarts"
+RESTARTS_KEPT = 10
+# Tasmota works out its restart time from its uptime each time it
+# reports, so one restart can read a second or two apart; a time this
+# close to the last one recorded is the same restart.
+RESTART_SAME_SECONDS = 120.0
+# How long after a restart its reason may still correct the reason
+# recorded with it. A Tasmota device sends both readings within moments of
+# connecting; a new reason paired with a time older than this is a new
+# restart whose own time has not arrived yet (rule DEV-17).
+RESTART_FRESH_SECONDS = 600.0
 # Each battery forecast, made at the midnight fold for a battery judged
 # falling or accelerating, and scored when the battery reaches the level
 # it ran to (rule BAT-15, battery_forecasts.py): rows of [day, level,
@@ -1630,14 +1733,22 @@ EPOCH_KEPT = (
     DEV_BATTERY_FIRST_LOW,
     DEV_BATTERY_EVIDENCE,
     DEV_BATTERY_REPLACED_PENDING,
+    DEV_BATTERY_PENDING_HIGH,
+    DEV_BATTERY_DAY_LEVELS,
+    DEV_BATTERY_DAY_COUNTS,
+    DEV_BATTERY_RANGE_LOWS,
+    DEV_BATTERY_RANGE_HIGHS,
     DEV_BATTERY_COARSE_DROPS,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_RAW_FIRST_DAY,
+    DEV_BATTERY_RAW_CLEARED,
     DEV_FLAP_DROPS,
     DEV_FLAP_SINCE,
     DEV_FLAP_BACK,
     DEV_FLAP_LONGEST,
     DEV_FIRMWARE_HISTORY,
+    DEV_CONTROLLER_STATUS,
+    DEV_RESTARTS,
     DEV_BATTERY_FORECASTS,
     DEV_SIGNAL_READS,
     DEV_SET_ASIDE_SINCE,
@@ -1763,6 +1874,17 @@ CONF_BADDAY_SENSITIVITY = "badday_sensitivity"
 DEFAULT_BADDAY_SENSITIVITY = 4.0
 BADDAY_SENSITIVITY_MIN = 2.0
 BADDAY_SENSITIVITY_MAX = 8.0
+
+# The Short Drop-Out Limit, in minutes, on the Signal Strength screen
+# (rule SIG-16). A drop is short when the device is back within its
+# freeze margin and never later than this. Thirty fits every short
+# drop-out on the second house, whose real outages all ran past 100
+# minutes.
+CONF_SHORT_DROP_LIMIT = "short_drop_limit"
+DEFAULT_SHORT_DROP_LIMIT = 30
+SHORT_DROP_LIMIT_MIN = 10
+SHORT_DROP_LIMIT_MAX = 60
+SHORT_DROP_LIMIT_STEP = 5
 
 # How many folded days form the normal a day is judged against (rule
 # SIG-08). Seven is a starting figure, not a measured one.
@@ -1906,6 +2028,10 @@ DEFAULT_REPORT_LINKS = REPORT_LINKS_NONE
 # configuration screens to learn how a target is spelled.
 NOTIFY_DOMAIN = "notify"
 PERSISTENT_TARGET = "persistent_notification"
+# Home Assistant's notify action for the same drawer, offered beside the
+# notify actions; it shows its message as Markdown too.
+PERSISTENT_NOTIFY_TARGET = "notify.persistent_notification"
+PERSISTENT_TARGETS = (PERSISTENT_TARGET, PERSISTENT_NOTIFY_TARGET)
 
 # An SMTP recipient, chosen as its notify entity and sent through
 # smtp.send_message, the action that still carries the HTML page (rule
@@ -2057,16 +2183,17 @@ TODO_KIND_UNAVAILABLE = FREEZE_CATEGORY_UNAVAILABLE
 TODO_KIND_UNKNOWN = FREEZE_CATEGORY_UNKNOWN
 TODO_KIND_NEVER_REPORTED = FREEZE_CATEGORY_NEVER_REPORTED
 TODO_KIND_RAILED_SIGNAL = "railed_signal"
-# A device that keeps dropping out (rule UNAV-06). A door sensor can go
-# unavailable for a few minutes dozens of times a day, each drop past the
-# three-minute wait, each opening and closing a problem. Three drops in
-# two hours make a device flapping; it stays so until it has stayed back
-# longer than the longest it stayed back between drops, plus the freeze
-# grace for a gap that size. One item, one push when it starts and one
-# when it clears; each drop is still recorded.
-TODO_KIND_FLAPPING = "flapping"
-FLAP_DROPS_TO_START = 3
-FLAP_WINDOW_SECONDS = 2.0 * 3600.0
+# A device with short drop-outs (rule SIG-17). A door sensor can go
+# unavailable for a few minutes dozens of times a day and come back on
+# its own each time. Two short drops (rule SIG-16) within 12 hours add
+# it, and 12 hours with none remove it. One item, one push when it is
+# added and one when it is removed. The kind is "short_drop_outs" on
+# the list, the bus and in storage; the constant keeps its older name,
+# which the code knows it by.
+TODO_KIND_FLAPPING = "short_drop_outs"
+# The kind's older spelling, removed from the list at load (rule SIG-17).
+RETIRED_KIND_DROPPING_OUT = "flapping"
+SHORT_DROPS_TO_START = 2
 FLAP_CHECK_WORDS = "Check its signal and the router it connects through."
 # The signal problem rows tag a railed link with the kind above and
 # leave a merely low one untagged. This names that default so the
@@ -2090,6 +2217,9 @@ LEGACY_KIND_RENAMES = {
     "signal": TODO_KIND_RAILED_SIGNAL,
     "rail": TODO_KIND_RAILED_SIGNAL,
     "not_reported": TODO_KIND_NEVER_REPORTED,
+    # Past dropping-out incidents read as short drop-outs; a standing
+    # item is removed before this runs (rule SIG-17).
+    RETIRED_KIND_DROPPING_OUT: TODO_KIND_FLAPPING,
 }
 # Not a TODO_KIND_: those are device faults, and every one has a route to
 # the card, an event wording, and a state template, which a test asserts.
@@ -2104,13 +2234,13 @@ UPSTREAM_KIND = "upstream"
 # hand would miss it too. Anything that maps kinds reads this (rule
 # LIST-02).
 TODO_KINDS_ALL = (
-    TODO_KIND_FLAPPING,
     TODO_KIND_FROZEN,
     TODO_KIND_UNAVAILABLE,
     TODO_KIND_UNKNOWN,
     TODO_KIND_NEVER_REPORTED,
     TODO_KIND_LOW_BATTERY,
     TODO_KIND_FALLING_BATTERY,
+    TODO_KIND_FLAPPING,
     TODO_KIND_RAILED_SIGNAL,
 )
 
@@ -2125,7 +2255,8 @@ TODO_KINDS_ALL = (
 # A battery and a signal are their own families, because a cell dying on
 # a device that is already silent is new and a person wants to hear it.
 TODO_KIND_FAMILIES = {
-    TODO_KIND_FLAPPING: "down",
+    # Its own family: a long drop beside it is news (rule SIG-17).
+    TODO_KIND_FLAPPING: "drop_outs",
     TODO_KIND_FROZEN: "down",
     TODO_KIND_UNAVAILABLE: "down",
     TODO_KIND_UNKNOWN: "down",
@@ -2150,6 +2281,8 @@ EVENT_ACKNOWLEDGED = "device_sentinel_acknowledged"
 EVENT_WITHDRAWN = "device_sentinel_withdrawn"
 WITHDRAWN_REASON_SET_ASIDE = "set_aside"
 WITHDRAWN_REASON_MUTED = "muted"
+# A dropping-out item replaced by short drop-outs (rule SIG-17).
+WITHDRAWN_REASON_REPLACED = "replaced"
 # A device removed from Home Assistant, its record held (rule WATCH-07).
 WITHDRAWN_REASON_REMOVED = "removed"
 
@@ -2276,7 +2409,71 @@ STUDIABLE = {
     "smartthings": "SmartThings",
     "tuya": "Tuya",
     "lutron_caseta": "Lutron Caséta",
+    # A cloud poller, recorded from Home Assistant's own data and never
+    # from tado (rule STACK-11).
+    "tado": "Tado",
+    # Not a stack: every problem sensor, and which integrations update
+    # in lockstep, recorded on any house (rule STACK-14).
+    "problem_polling": "Problem Sensors and Polling",
 }
+# Offered on every house, since they are not hardware a house may lack
+# (rule STACK-14).
+STUDY_ALWAYS_OFFERED = {"problem_polling"}
+WATCH_KEY = "problem_polling"
+# The Tado recording's key (rule STACK-11).
+TADO_KEY = "tado"
+# Lockstep: an integration with at least this many devices measurable
+# over this many days, of which at least this share keep each day's
+# longest gap within this tolerance of the integration's median that
+# day. A tester's Alarm.com: 15 of 15 within 1% over 5 days; nothing else
+# on three houses (rule STACK-14). Never closer than WATCH_LOCKSTEP_FLOOR
+# seconds: at a 30-second poll 1% is a third of a second, finer than the
+# few seconds a cloud takes to write all its devices, and the same
+# Alarm.com read 8 of 15. At 2 seconds it reads 13 of 15, while devices
+# that report on their own stay apart (a tester's TP-Link, every 10 seconds,
+# 54%; ESPHome under 10%; nothing new on four more houses).
+WATCH_LOCKSTEP_DAYS = 5
+WATCH_LOCKSTEP_MIN_DEVICES = 3
+WATCH_LOCKSTEP_TOLERANCE = 0.01
+WATCH_LOCKSTEP_FLOOR = 2.0
+# The floor is never more than this share of the day's middle, so a
+# fast reporter's few seconds of scatter still count against it.
+WATCH_LOCKSTEP_FLOOR_SHARE = 0.1
+# A device is measured on at least this many dates it shares with
+# WATCH_LOCKSTEP_MIN_DEVICES of the others; with fewer, it is left out.
+WATCH_LOCKSTEP_MIN_DATES = 3
+WATCH_LOCKSTEP_SHARE = 0.8
+# A stop of a lockstep integration's updates: no device of it heard for
+# this many times its usual longest gap, and never less than the floor.
+WATCH_STOP_FACTOR = 2.0
+WATCH_STOP_FLOOR = 600.0
+
+# The poller verdict that lasts (rule UP-17). Taken at each midnight on
+# every house, whether or not the study is on: an integration whose
+# devices move together over WATCH_LOCKSTEP_DAYS, or whose storm tally
+# holds at least POLLER_STORMS_PER_DAY storms on POLLER_STORM_DAYS of the
+# last POLLER_LOOKBACK_DAYS days. Kept across a restart and dropped after
+# POLLER_KEEP_DAYS days in which neither holds. Brian's Alarm.com: in
+# step on 5 days, about 240 storms a day; a tester's Tado: about 200
+# storms a day, through its 30-minute nights.
+DATA_POLLERS = "pollers"
+POLLER_SINCE = "since"
+POLLER_SEEN = "seen"
+POLLER_BASIS = "basis"
+POLLER_GAP = "gap"
+# The devices found in step, for a poller known by them: a stop is
+# judged on these, so a device of the same entry on a timer of its own,
+# as Alarm.com's cameras are, cannot hide one.
+POLLER_DEVICES = "devices"
+POLLER_BASIS_LOCKSTEP = "lockstep"
+POLLER_BASIS_STORMS = "storms"
+POLLER_STORMS_PER_DAY = 48
+POLLER_STORM_DAYS = 2
+POLLER_LOOKBACK_DAYS = 7
+POLLER_KEEP_DAYS = 7
+# Ended stops kept for the download, and problem sensors listed in it.
+WATCH_STOPS_KEPT = 20
+WATCH_PROBLEM_CAP = 200
 
 # A study keeps the shapes it has seen, not every reading: one stored
 # example per distinct transition, counted thereafter. Capped so a
@@ -2296,16 +2493,14 @@ SUMMARY_NAMES = 3
 # puts it above frozen: an unavailable device is honestly absent and a
 # frozen one is lying (rule LIST-02).
 TODO_KIND_SEVERITY = (
-    # First, so a drop while flapping is never announced as news and a
-    # return between drops is never a recovery: the flap is the problem, and
-    # it outranks each of its drops (rule UNAV-06).
-    TODO_KIND_FLAPPING,
     TODO_KIND_UNAVAILABLE,
     TODO_KIND_FROZEN,
     TODO_KIND_UNKNOWN,
     TODO_KIND_NEVER_REPORTED,
     TODO_KIND_LOW_BATTERY,
     TODO_KIND_FALLING_BATTERY,
+    # A signal problem (rule SIG-17).
+    TODO_KIND_FLAPPING,
     TODO_KIND_RAILED_SIGNAL,
 )
 
@@ -2318,7 +2513,7 @@ UNASSIGNED_AREA = "Unassigned"
 # kind maps to its own family, and anything else is a freeze-family
 # event. This is the map from a problem kind to its notification family.
 NOTIFY_KIND_FAMILY = {
-    TODO_KIND_FLAPPING: NOTIFY_FAMILY_FREEZE,
+    TODO_KIND_FLAPPING: NOTIFY_FAMILY_SIGNAL,
     TODO_KIND_LOW_BATTERY: NOTIFY_FAMILY_BATTERY,
     TODO_KIND_FALLING_BATTERY: NOTIFY_FAMILY_BATTERY,
     TODO_KIND_RAILED_SIGNAL: NOTIFY_FAMILY_SIGNAL,
@@ -2541,6 +2736,10 @@ SYS_DETAIL = "detail"
 SYS_DURATION = "duration"
 
 SYS_RESTART = "restart"
+# Device Sentinel reloaded while Home Assistant ran on: from its menu,
+# or turned off and on. Not a restart of the system: it ends no outage
+# and forgets no short drop-out (rule UP-06).
+SYS_RELOAD = "reload"
 # The system clock moved while Device Sentinel ran (rule FRZ-21): the
 # detail says how far and which way, the duration is the size.
 SYS_CLOCK_RESET = "clock_reset"
@@ -2774,11 +2973,15 @@ REPAIR_CLOCKS_RESET = "clocks_reset"
 # A retired card for a system clock step, which the brief tells now
 # (rule FRZ-21). Named so it can be cleared (rule REP-02).
 REPAIR_CLOCK_RESET = "clock_reset"
+# Two devices holding one network address at once, a fault in the house's
+# network serious enough to be told at once; acknowledge only (rule UP-19).
+REPAIR_SHARED_ADDRESS = "shared_address"
 REPAIRS_ALL = (
     REPAIR_STORAGE_REPAIRED,
     REPAIR_CONTAINERS_REPAIRED,
     REPAIR_NOTIFY_TARGET_MISSING,
     REPAIR_STORAGE_RESTORED,
+    REPAIR_SHARED_ADDRESS,
 )
 # Retired cards: a card is for what stops Device Sentinel working now, or
 # a repair it made (rule REP-01). Switched-off sensors moved to the
@@ -2863,6 +3066,97 @@ EPISODE_KEEP_DAYS = 14
 # history retention setting rather than the fourteen-day episode trim
 # (rule STOR-14). Episodes explain two weeks; the anchor needs seasons.
 DATA_SIGNAL_STRESS = "signal_stress"
+
+# Each drop a device made on its own, kept to the History setting
+# (rule SIG-16): when it went, how long it was gone, the freeze window it
+# was judged against, and the signal at the drop, at the recovery and as
+# usual. A drop no longer than its window is a short drop.
+DATA_SHORT_DROPS = "short_drops"
+DROP_DEVICE_ID = "device_id"
+DROP_WENT = "went"
+DROP_LENGTH = "length"
+DROP_WINDOW = "window"
+DROP_SIGNAL_WENT = "signal_went"
+DROP_SIGNAL_BACK = "signal_back"
+DROP_SIGNAL_USUAL = "signal_usual"
+# The device page's row counts the last 12 hours (rule SIG-16).
+SHORT_DROP_HOURS = 12
+# The first signal reading this soon after a return is its recovery
+# signal; one later says nothing about the return (rule SIG-16).
+SHORT_DROP_SIGNAL_BACK_SECONDS = 600.0
+# The device's usual signal: the middle of its last 30 daily typical
+# readings (rule SIG-16).
+SHORT_DROP_USUAL_DAYS = 30
+# Each drop is kept as recorded for 7 days, then folded at midnight into
+# one row per device per day, held to the History setting (rule SIG-16).
+SHORT_DROP_KEEP_DAYS = 7
+# At most this many drops are kept one by one per device per day; the
+# rest count in that day's row only (rule SIG-16).
+SHORT_DROP_DAY_LIMIT = 100
+DATA_SHORT_DROP_DAYS = "short_drop_days"
+DROP_DAY = "day"
+DROP_DAY_DROPS = "drops"
+DROP_DAY_SHORT = "short"
+DROP_DAY_TOTAL = "total"
+DROP_DAY_LONGEST = "longest"
+DROP_DAY_SIGNAL_WENT_N = "signal_went_n"
+DROP_DAY_SIGNAL_BACK_N = "signal_back_n"
+
+# Outages a person marked as expected, such as a nightly backup's
+# (rule DASH-18): one row per network and time of day, with the usual
+# length the pattern had when marked and when it was marked.
+DATA_EXPECTED_OUTAGES = "expected_outages"
+EXP_NETWORK = "network"
+EXP_MINUTE = "minute"
+EXP_LENGTH = "length"
+EXP_SET_AT = "set_at"
+# An outage is the expected one when it begins within this many minutes
+# of the expected time of day, runs no longer than this many times its
+# usual length, and the expected time has seen an outage within this
+# many days; past that the row is forgotten (rule DASH-18).
+EXPECTED_MINUTES = 15
+EXPECTED_LENGTH_TIMES = 2.0
+EXPECTED_FORGET_DAYS = 14
+# A pattern is outages on this many days at one time of day, making up
+# at least one in PATTERN_SHARE of the network's outages in the window;
+# a network with more than PATTERN_MAX_OUTAGES outages has none.
+PATTERN_MIN_TIMES = 3
+PATTERN_SHARE = 3
+PATTERN_MAX_OUTAGES = 120
+# How long an expected outage that ran long stays on the page.
+PATTERN_LONGER_DAYS = 7
+# The most rows a network page lists of each kind of repeat trouble.
+OFFENDER_ROWS = 10
+# A Z-Wave controller's radio noise (rule DASH-18): a channel that has
+# read at least NOISE_ABOVE_DB above its typical day for the last
+# NOISE_RECENT_DAYS days, once NOISE_MIN_DAYS days are on record, is
+# raised. Z-Wave JS turns a reading the radio could not make into
+# unknown, so no floor value is judged.
+NOISE_ABOVE_DB = 10.0
+NOISE_RECENT_DAYS = 3
+NOISE_MIN_DAYS = 14
+
+# Each Wi-Fi device's address and access point as its router's tracker
+# gives them, one row per change, kept to the History setting
+# (rule UP-19). `ip` is every router tracker's own attribute; `ap_mac`
+# is UniFi's.
+DATA_ADDRESS_CHANGES = "address_changes"
+ADDR_DEVICE_ID = "device_id"
+ADDR_WHEN = "when"
+ADDR_IP = "ip"
+ADDR_AP = "ap"
+TRACKER_ATTR_IP = "ip"
+TRACKER_ATTR_AP = "ap_mac"
+# Two devices holding one address at once for this long are flagged
+# (rule UP-19).
+SHARED_ADDRESS_SECONDS = 600.0
+# The most address rows one device keeps: a device on a mesh network can
+# move between access points every minute, and its oldest changes say
+# nothing a drop needs (rule UP-19).
+ADDRESS_ROWS_PER_DEVICE = 200
+# The longest address or access point kept: an IPv6 address is at most
+# 45 characters, so anything much longer is not one (rule UP-19).
+ADDRESS_MAX_LENGTH = 64
 # The key the stack probe's lines were once stored under. The lines are
 # now appended to stack_probe.md (below), and any stored here are moved
 # into the file once, at the first start that finds them (rule STACK-12).
@@ -3103,6 +3397,7 @@ def _wiki_link(page: str | None = None) -> str:
 
 WIKI_LINK_HOME = _wiki_link()
 WIKI_LINK_NOTIFICATIONS = _wiki_link("Notifications-and-Daily-Brief")
+WIKI_LINK_BRIEF_EMAIL = _wiki_link("Sending-the-Daily-Brief-by-Email")
 WIKI_LINK_ADVANCED = _wiki_link("Advanced")
 WIKI_LINK_WIFI = _wiki_link("WiFi")
 WIKI_LINK_EXTENDED = _wiki_link("Extended-Diagnostics")

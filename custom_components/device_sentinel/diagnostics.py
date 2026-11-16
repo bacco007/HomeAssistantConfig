@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.27.17 (2026-11-01)
+# File: diagnostics.py, Version: 0.28.12 (2026-11-11)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -31,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import inspect
+import ipaddress
 import os
 import re
 from collections.abc import Callable
@@ -43,8 +44,13 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from . import DeviceSentinelConfigEntry, history_file
+from .removed_days import counted_gaps
 from .const import (
     DATA_SIGNAL_STRESS,
+    DATA_ADDRESS_CHANGES,
+    DATA_EXPECTED_OUTAGES,
+    DATA_SHORT_DROP_DAYS,
+    DATA_SHORT_DROPS,
     BROKER_SCOPE,
     INFRASTRUCTURE_DEVICE_CAP,
     ROUTER_DOMAINS,
@@ -53,6 +59,7 @@ from .const import (
     EP_LEARNED,
     BATTERY_CLEAR_MARGIN,
     CONF_BRIEF_TARGETS,
+    CONF_WIFI_NETWORKS,
     CONF_HIGH_PRIORITY_TARGETS,
     CONF_NORMAL_PRIORITY_TARGETS,
     DAILY_MAX_KEEP,
@@ -77,6 +84,7 @@ from .const import (
     STARTUP_GRACE_SECONDS,
     STORM_DEVICE_THRESHOLD,
     STORM_EXEMPT_PER_HOUR,
+    DATA_POLLERS,
     STORM_RELEASE_SECONDS,
     STORM_WINDOW_SECONDS,
     TAINT_FLOOR_MINUTES,
@@ -105,7 +113,52 @@ TO_REDACT = {
     CONF_BRIEF_TARGETS,
     CONF_HIGH_PRIORITY_TARGETS,
     CONF_NORMAL_PRIORITY_TARGETS,
+    # A house's Wi-Fi names, which public maps of networks can place
+    # (rule STOR-21).
+    CONF_WIFI_NETWORKS,
 }
+
+
+def _network_names(coordinator: Any) -> list[str]:
+    """Every Wi-Fi network the house names or hears, in one order, so
+    each has the same stand-in everywhere in a download (rule STOR-21)."""
+    names: list[str] = []
+    scan = getattr(coordinator, "wifi_scan_diagnostics", None)
+    lists: list[Any] = [coordinator.entry.options.get(CONF_WIFI_NETWORKS)]
+    if isinstance(scan, dict):
+        lists += [scan.get("networks"), scan.get("heard"), scan.get("missing")]
+    for value in lists:
+        for name in value if isinstance(value, (list, tuple, set)) else ():
+            if isinstance(name, str) and name.strip() and name not in names:
+                names.append(name)
+    return names
+
+
+def _wifi_scan_hidden(scan: Any, order: Any = ()) -> Any:
+    """The Wi-Fi scan with each network's name replaced by a stand-in,
+    the same throughout: the house's own and every neighbour's the host
+    hears, which public maps of networks can place (rule STOR-21). What
+    the scan found stays readable: which chosen networks were heard."""
+    if not isinstance(scan, dict):
+        return scan
+    names: dict[str, str] = {}
+    for name in order or ():
+        if isinstance(name, str) and name not in names:
+            names[name] = f"SSID-{len(names) + 1:02d}"
+
+    def stand_in(name: Any) -> Any:
+        if not isinstance(name, str):
+            return name
+        if name not in names:
+            names[name] = f"SSID-{len(names) + 1:02d}"
+        return names[name]
+
+    hidden = dict(scan)
+    for field in ("networks", "missing", "heard"):
+        value = hidden.get(field)
+        if isinstance(value, (list, tuple, set)):
+            hidden[field] = [stand_in(name) for name in value]
+    return hidden
 
 
 def _taint_reasons(episodes: list[dict[str, Any]]) -> dict[str, int]:
@@ -251,9 +304,17 @@ def _infrastructure(
             for device in dr.async_entries_for_config_entry(
                 device_registry, entry.entry_id
             ):
+                # A router's devices are mostly the house's clients,
+                # named by their hostnames, often a person's ("Janes-
+                # iPhone"): only what the hardware is goes out
+                # (rule STOR-21). A UniFi Wi-Fi network's name is hidden
+                # as a network's.
+                name = device.name_by_user or device.name
+                if domain in ROUTER_DOMAINS and device.model != "UniFi WLAN":
+                    name = f"{domain} device {len(hardware) + 1}"
                 hardware.append(
                     {
-                        "name": device.name_by_user or device.name,
+                        "name": name,
                         "manufacturer": device.manufacturer,
                         "model": device.model,
                         "sw_version": device.sw_version,
@@ -262,7 +323,10 @@ def _infrastructure(
                     }
                 )
         out[domain] = {
-            "entries": [entry.title for entry in entries],
+            # An entry's title is often its host, a broker's or a
+            # router's, which can be a public name or address: each is
+            # its domain and number instead (rule STOR-21).
+            "entries": [f"{domain} entry {n}" for n, _entry in enumerate(entries, 1)],
             "state": [str(entry.state) for entry in entries],
             "devices": hardware[:INFRASTRUCTURE_DEVICE_CAP],
             "device_count": len(hardware),
@@ -316,16 +380,87 @@ _IPV4 = re.compile(
     r"|\b(?:10|127)(?:\." + _OCTET + r"){3}"
     r"|\b172\.(?:1[6-9]|2\d|3[01])(?:\." + _OCTET + r"){2}"
     r"|\b192\.168(?:\." + _OCTET + r"){2}"
-    r"|\b169\.254(?:\." + _OCTET + r"){2})\b"
+    r"|\b169\.254(?:\." + _OCTET + r"){2}"
+    # The carrier-grade range a mesh VPN such as Tailscale hands out.
+    r"|(?<![\d.])100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])(?:\." + _OCTET + r"){2}(?!\.?\d))\b"
+)
+# An IPv6 address: hex groups and colons, at least two colons, taken only
+# when it parses as one, so a time or a Zigbee address is never taken for
+# it. A router reports a device's global IPv6 address, which carries the
+# house's own prefix (rule STOR-21).
+_URL_USERINFO = re.compile(r"://[^/@\s]{1,256}@")
+_EMAIL = re.compile(r"(?<![\w.+/-])[\w.+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+")
+_IPV6_CANDIDATE = re.compile(
+    # The look-ahead is held to an address's own group length, so a long
+    # run of hex and colons cannot make the search slow.
+    r"(?<![0-9A-Za-z.])(?=[0-9A-Fa-f]{0,4}:[0-9A-Fa-f]{0,4}:)[0-9A-Fa-f:]{2,39}"
+    # An IPv4 tail, as in ::ffff:192.168.1.5, belongs to the address.
+    r"(?:(?<=:)\d{1,3}(?:\.\d{1,3}){3})?"
+    r"(?:%[0-9A-Za-z_.-]+)?(?![0-9A-Za-z]|:[0-9A-Fa-f]|\.[0-9A-Za-z])"
 )
 
 
-def _redact_addresses(payload: Any) -> Any:
+# How Device Sentinel's own sentences name Wi-Fi networks: quoted.
+_WIFI_WORDS = re.compile(r"\bWi-?Fi\b")
+_STAND_IN = re.compile(r"SSID-\d+")
+_TRACKER = re.compile(r"\bdevice_tracker\.[a-z0-9_]+")
+_QUOTED = re.compile(r"(['\u2018])([^'\u2018\u2019]{1,64})(['\u2019])")
+# Keys whose value is a Wi-Fi network's name, as routers publish it.
+_NETWORK_KEYS = frozenset({"essid", "ssid", "wifi_network", "network_name"})
+# Values that are states and words before they are anyone's network
+# name: a network called "home" is hidden under its key and where it is
+# quoted, never in every tracker state that reads "home".
+_COMMON_WORDS = frozenset({
+    "home", "not_home", "away", "on", "off", "unknown", "unavailable",
+    "none", "true", "false", "wifi", "iot", "guest",
+})
+
+
+def _redact_addresses(payload: Any, networks: Any = ()) -> Any:
     """Return the payload with every MAC address and every home-network
     or web-host IPv4 address replaced; a version that looks like an
-    address is left alone."""
+    address is left alone. Each Wi-Fi network named in `networks`, or
+    under a key that names one, is replaced by a stand-in, the same
+    throughout: a whole value, or a name quoted in a sentence, as the
+    Problem List words a Wi-Fi outage (rule STOR-21)."""
     macs: dict[str, str] = {}
     ips: dict[str, str] = {}
+    ssids: dict[str, str] = {}
+
+    def ssid(name: str) -> str:
+        if name not in ssids:
+            ssids[name] = f"SSID-{len(ssids) + 1:02d}"
+        return ssids[name]
+
+    for name in networks or ():
+        if isinstance(name, str) and name.strip():
+            ssid(name)
+
+    trackers: dict[str, str] = {}
+
+    def tracker(match: re.Match[str]) -> str:
+        whole = match.group(0)
+        if whole not in trackers:
+            trackers[whole] = f"device_tracker.tracker_{len(trackers) + 1:02d}"
+        return trackers[whole]
+
+    def collect(value: Any) -> None:
+        # First pass: every network named anywhere, so a name met as a
+        # whole value before its key is replaced too. UniFi makes a
+        # device of each Wi-Fi network, named after it.
+        if isinstance(value, dict):
+            if value.get("model") == "UniFi WLAN" and isinstance(value.get("name"), str):
+                ssid(value["name"])
+            for key, inner in value.items():
+                if key in _NETWORK_KEYS and isinstance(inner, str) and inner.strip():
+                    ssid(inner)
+                else:
+                    collect(inner)
+        elif isinstance(value, (list, tuple, set)):
+            for inner in value:
+                collect(inner)
+
+    collect(payload)
 
     def stand_in(hex12: str) -> str:
         """Every spelling of one address gets the one stand-in."""
@@ -352,10 +487,57 @@ def _redact_addresses(payload: Any) -> Any:
             ips[whole] = f"IP-{len(ips) + 1:02d}"
         return ips[whole]
 
+    def ipv6(match: re.Match[str]) -> str:
+        token = match.group(0)
+        # A colon after an address, "at 2001:db8::5:", is the sentence's.
+        tail = ""
+        while token.endswith(":") and not token.endswith("::"):
+            token, tail = token[:-1], ":" + tail
+        bare = token.split("%", 1)[0]
+        groups = bare.split(":")
+        # A Zigbee address is eight pairs, which also parses as IPv6;
+        # it is kept whole (rule STOR-21). "::" alone names nothing.
+        if "::" not in bare and all(len(group) == 2 for group in groups):
+            return token + tail
+        if not any(ch not in ":" for ch in bare):
+            return token + tail
+        try:
+            ipaddress.IPv6Address(bare)
+        except ValueError:
+            return token + tail
+        if token not in ips:
+            ips[token] = f"IP-{len(ips) + 1:02d}"
+        return ips[token] + tail
+
     def text(value: str) -> str:
+        if value in ssids and value.casefold() not in _COMMON_WORDS:
+            return ssids[value]
+        # Known names first, whole, so a name holding an apostrophe is
+        # hidden whole before the quoted pass could split it.
+        for name, stand in list(ssids.items()):
+            if name in value:
+                for quote in ("'", '"', "\u2018", "\u201c"):
+                    closing = {"\u2018": "\u2019", "\u201c": "\u201d"}.get(quote, quote)
+                    value = value.replace(f"{quote}{name}{closing}", f"{quote}{stand}{closing}")
+        # A network no longer chosen still named in an old sentence:
+        # in a sentence about Wi-Fi, every quoted name is a network's.
+        if _WIFI_WORDS.search(value):
+            value = _QUOTED.sub(
+                lambda m: m.group(0) if _STAND_IN.fullmatch(m.group(2))
+                else f"{m.group(1)}{ssid(m.group(2))}{m.group(3)}",
+                value,
+            )
+        # A router names a client's tracker after its hostname, often a
+        # person's: each tracker is a stand-in, the same throughout.
+        value = _TRACKER.sub(tracker, value)
+        # A web address's user and password, and an email address, are
+        # never a fault report's business (rule STOR-21).
+        value = _URL_USERINFO.sub("://USER@", value)
+        value = _EMAIL.sub("EMAIL", value)
         value = _MAC.sub(mac, value)
         value = _MAC_DOTTED.sub(mac_dotted, value)
         value = _MAC_BARE.sub(mac_bare, value)
+        value = _IPV6_CANDIDATE.sub(ipv6, value)
         return _IPV4.sub(ip, value)
 
     def walk(value: Any) -> Any:
@@ -363,7 +545,10 @@ def _redact_addresses(payload: Any) -> Any:
             return text(value)
         if isinstance(value, dict):
             return {
-                (text(k) if isinstance(k, str) else k): walk(v)
+                (text(k) if isinstance(k, str) else k): (
+                    ssid(v) if k in _NETWORK_KEYS and isinstance(v, str) and v.strip()
+                    else walk(v)
+                )
                 for k, v in value.items()
             }
         if isinstance(value, (list, tuple, set)):
@@ -405,9 +590,8 @@ async def async_get_config_entry_diagnostics(
         device = device_registry.async_get(device_id)
         # The judgment window, so the indices returned line up with
         # what a reader sees rather than with the whole series.
-        daily_maximum_gaps = (record.get("daily_max") or [])[
-            -DAILY_MAX_KEEP:
-        ]
+        # Days removed by hand read REMOVED in place (rule FRZ-25).
+        daily_maximum_gaps = counted_gaps(record)[-DAILY_MAX_KEEP:]
         window_basis, set_aside_indices = coordinator._trimmed_maximum(
             daily_maximum_gaps
         )
@@ -599,7 +783,7 @@ async def async_get_config_entry_diagnostics(
             "storms": len(coordinator.data.get(DATA_STORMS) or []),
             "broker_state": coordinator.broker_state,
             "wifi": coordinator.wifi_diagnostics,
-            "wifi_scan": coordinator.wifi_scan_diagnostics,
+            "wifi_scan": _wifi_scan_hidden(coordinator.wifi_scan_diagnostics, _network_names(coordinator)),
             "study_hardware": list(
                 entry.options.get(CONF_STUDY_HARDWARE) or []
             ),
@@ -648,6 +832,8 @@ async def async_get_config_entry_diagnostics(
                 for stack in coordinator.bridge_stacks
             },
             "muted_devices": coordinator._muted_devices,
+            # The lasting poller verdicts, taken each midnight (rule UP-17).
+            "pollers": dict(sorted((coordinator.data.get(DATA_POLLERS) or {}).items())),
             "storm_exempt_entries": sorted(
                 {
                     row.get("entry_id")
@@ -732,6 +918,16 @@ async def async_get_config_entry_diagnostics(
         # and how it ended, the evidence a later signal alert needs
         # (rule SIG-11).
         "signal_stress": coordinator.data.get(DATA_SIGNAL_STRESS, []),
+        # Each drop a device made on its own (rule SIG-16).
+        "short_drops": coordinator.data.get(DATA_SHORT_DROPS, []),
+        "short_drop_days": coordinator.data.get(DATA_SHORT_DROP_DAYS, []),
+        # Each Wi-Fi device's address and access point as they changed,
+        # and any address two devices hold at once (rule UP-19); the
+        # addresses themselves are replaced below.
+        "address_changes": coordinator.data.get(DATA_ADDRESS_CHANGES, []),
+        # The outages the person expects (rule DASH-18).
+        "expected_outages": coordinator.data.get(DATA_EXPECTED_OUTAGES, []),
+        "shared_addresses": coordinator.shared_addresses(),
         # The storage split, so its state travels with an issue
         # report rather than needing a terminal. The split keeps the
         # fast-changing clock fields in a small companion file
@@ -768,13 +964,11 @@ async def async_get_config_entry_diagnostics(
             "orphan_episodes": coordinator.orphan_episodes,
             # How long each bridge, broker and integration took to
             # load after this start (rule UP-04).
-            "upstreams_loaded_after": dict(
-                coordinator.upstreams_loaded_after
-            ),
+            "upstreams_loaded_after": coordinator.upstream_load_times(),
         },
         # Records of devices removed from Home Assistant, held 30 days
         # in case the device comes back (rule WATCH-07).
         "held_records": coordinator.held_records(),
         "devices": devices,
     }
-    return _redact_addresses(payload)
+    return _redact_addresses(payload, _network_names(coordinator))

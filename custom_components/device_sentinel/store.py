@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: store.py, Version: 0.27.10 (2026-10-27)
+# File: store.py, Version: 0.28.12 (2026-11-11)
 
 """Storage: the files, the merge, and the unclean restart.
 
@@ -19,7 +19,7 @@ coordinator throughout and nothing here stands alone.
 from __future__ import annotations
 
 from typing import Any
-from homeassistant.core import Event, callback
+from homeassistant.core import CoreState, Event, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from . import history_file
@@ -29,6 +29,7 @@ from .backup import (
     copy_main_over_last_good,
 )
 from .normalise import check_records, damaged_rows
+from .repairs import async_clear_corruption_of
 from .records import (
     _new_device_record,
     _reset_signal_day,
@@ -37,6 +38,7 @@ from .records import (
 )
 
 from .const import (
+    BACKUP_LAST_GOOD_SUFFIX,
     RETIRED_DEVICE_FIELDS,
     DATA_INCIDENTS,
     DATA_SYSTEM_EVENTS,
@@ -47,7 +49,12 @@ from .const import (
     SYS_OPTIONS_CHANGED,
     DATA_TODO_JOURNAL,
     INC_KIND,
+    DEV_FLAP_BACK,
+    DEV_FLAP_DROPS,
+    DEV_FLAP_LONGEST,
+    DEV_FLAP_SINCE,
     LEGACY_KIND_RENAMES,
+    RETIRED_KIND_DROPPING_OUT,
     TODO_KINDS,
     DEV_SIGNAL_COUNT,
     DEV_SIGNAL_DAILY_MAX,
@@ -150,6 +157,7 @@ class StorageMixin:
     _history_writes: int
     _history_body: dict[str, Any]
     _rotation_armed: bool
+    _fresh_beside_kept: bool
 
     @staticmethod
     def _reconcile_records(
@@ -250,6 +258,50 @@ class StorageMixin:
                 _reset_signal_day(record)
                 reset += 1
         return converted, reset
+
+    def _retire_dropping_out(self, loaded: dict[str, Any]) -> list[tuple[str, str]]:
+        """Take the dropping-out kind off every stored item (rule SIG-17).
+
+        Short drop-outs replace it and count afresh from the next drop,
+        so a standing dropping-out item leaves the list with no recovery
+        and no push. Each item that leaves is returned, as (device id,
+        name), for one withdrawn event once the startup grace closes, so
+        an automation that paired a fault with it gets its answer.
+        Judged on the items, so it is the same on every load.
+        """
+        gone: list[tuple[str, str]] = []
+        # The older rule learned how long the device stayed back between
+        # drops; short drop-outs never do. A record still carrying it
+        # holds the older run, which is cleared so the device is not
+        # listed again with no short drop to count.
+        for record in (loaded.get(DATA_DEVICES) or {}).values():
+            if not isinstance(record, dict):
+                continue
+            longest = record.get(DEV_FLAP_LONGEST)
+            if isinstance(longest, (int, float)) and not isinstance(longest, bool) and longest > 0:
+                record[DEV_FLAP_SINCE] = None
+                record[DEV_FLAP_DROPS] = []
+                record[DEV_FLAP_BACK] = None
+                record[DEV_FLAP_LONGEST] = 0.0
+        items = loaded.get(DATA_TODO_ITEMS)
+        if not isinstance(items, list):
+            return gone
+        kept = []
+        for item in items:
+            kinds = item.get(TODO_KINDS) if isinstance(item, dict) else None
+            if not isinstance(kinds, dict) or RETIRED_KIND_DROPPING_OUT not in kinds:
+                kept.append(item)
+                continue
+            rest = {kind: when for kind, when in kinds.items() if kind != RETIRED_KIND_DROPPING_OUT}
+            device_id = item.get("device_id")
+            if rest:
+                item[TODO_KINDS] = rest
+                kept.append(item)
+            elif isinstance(device_id, str):
+                gone.append((device_id, str(item.get("name") or device_id)))
+        if len(kept) != len(items):
+            loaded[DATA_TODO_ITEMS] = kept
+        return gone
 
     def _rename_stored_kinds(self, loaded: dict[str, Any]) -> int:
         """Bring stored history onto the one kind vocabulary (rule LIST-02).
@@ -634,7 +686,7 @@ class StorageMixin:
             clean = not check_records(
                 self.data.get(DATA_DEVICES)
             ) and not damaged_rows(self.data)
-        elif self._rotation_armed:
+        elif self._rotation_armed and not self._fresh_beside_kept:
             await async_rotate_last_good(self.hass)
             self._last_good_taken = dt_util.utcnow().timestamp()
         await self._write_main_files(clean=clean and self._rotation_armed)
@@ -667,6 +719,13 @@ class StorageMixin:
         save. An empty older part deletes both history files.
         """
         payload = self._data_to_save()
+        if self._fresh_beside_kept:
+            # An empty start beside history files it could not use never
+            # writes history, which would rotate over them: the main file
+            # is written whole for this session (rule STOR-08).
+            payload.pop(DATA_HISTORY_GENERATION, None)
+            await self._store.async_save(payload)  # type: ignore[attr-defined]
+            return
         view, part = history_file.split(payload)
         stamp = history_file.digest(part)
         if stamp == self._history_digest:  # type: ignore[attr-defined]
@@ -736,7 +795,7 @@ class StorageMixin:
         restored to a copy the history files match, or, when the
         history files were removed, to one that joins nothing.
         """
-        if not clean:
+        if not clean or self._fresh_beside_kept:
             return
         try:
             await self.hass.async_add_executor_job(  # type: ignore[attr-defined]
@@ -754,10 +813,10 @@ class StorageMixin:
         """Steps 1 and 2: last-good, then the new file, read back."""
         hass = self.hass  # type: ignore[attr-defined]
         try:
-            await hass.async_add_executor_job(history_file.rename_to_last_good, hass)
+            await hass.async_add_executor_job(history_file.keep_last_good, hass)
         except OSError as err:
             LOGGER.warning(
-                "The history file could not be moved to its last-good "
+                "The history file could not be kept as its last-good "
                 "copy, so the storage file is written whole: %s",
                 err,
             )
@@ -869,7 +928,18 @@ class StorageMixin:
                     )
                 else:
                     state["mended"] = "last-good" if which == "live" else "live"
+                    # The copy just written is whole again: Home
+                    # Assistant's card about it is wrong now (rule REP-08).
+                    async_clear_corruption_of(
+                        hass,
+                        f"{STORAGE_HISTORY_KEY}.{BACKUP_LAST_GOOD_SUFFIX}"
+                        if which == "live" else STORAGE_HISTORY_KEY,
+                    )
             if which != "live":
+                # Home Assistant's own card for the file it set aside
+                # tells a person to restore the whole system; the file
+                # is back (rule REP-08).
+                async_clear_corruption_of(hass, STORAGE_HISTORY_KEY)
                 LOGGER.warning(
                     "The history file could not be used (%s), so its "
                     "last-good copy of the same generation was joined",
@@ -1248,7 +1318,7 @@ class StorageMixin:
         )
 
     @staticmethod
-    def _count_orphan_episodes(loaded: dict[str, Any]) -> dict[str, Any]:
+    def _count_orphan_episodes(loaded: dict[str, Any], reloaded: bool = False) -> dict[str, Any]:
         """Count episodes with no ending, and report nothing else.
 
         Observation only: a non-zero count is a finding to read rather
@@ -1293,7 +1363,17 @@ class StorageMixin:
             "devices": len({episode.get(EP_DEVICE_ID) for episode in orphans}),
             "oldest_seconds": oldest,
         }
-        if orphans:
+        if orphans and reloaded:
+            # A reload, or an unload, leaves each silence open, and rightly:
+            # the silence goes on. Only a Home Assistant stop closes them,
+            # and it leaves none open, so open ones beside a clean stop are
+            # a reload's, not a lost closing (rules STOR-18, GEN-10).
+            LOGGER.debug(
+                "Episode integrity: %d silence episode(s) open across a reload",
+                len(orphans),
+            )
+            return {"count": 0, "devices": 0, "oldest_seconds": None}
+        elif orphans:
             LOGGER.warning(
                 "Episode integrity: %d silence episode(s) across %d "
                 "device(s) carry no ending, the oldest %s old. A closing "
@@ -1376,9 +1456,30 @@ class StorageMixin:
         # raise, so the save below always follows.
         await self.async_probe_stop()  # type: ignore[attr-defined]
         await self._save_now()
+        # Home Assistant holds every save back while it stops, until its
+        # final write. A container killed before then, as Docker does
+        # ten seconds after it asks, kept a file with no clean-stop
+        # marker, and the next start read an ordinary restart as a power
+        # cut. So the stop's own save is written now, the main file
+        # before the clocks (rules FRZ-20, STOR-02).
+        await self._write_held(self._store)  # type: ignore[attr-defined]
+        await self._write_held(self._clock_store)  # type: ignore[attr-defined]
         # A pencil answer still inside its one-second wait (rule STOR-20):
         # only the unload wrote it, and a restart is not an unload.
         await self.async_flush_answers()  # type: ignore[attr-defined]
+
+    async def _write_held(self, store: Any) -> None:
+        """Write a save Home Assistant is holding for its final write,
+        while it stops (rule FRZ-20)."""
+        if self.hass.state is not CoreState.stopping:
+            return
+        write = getattr(store, "_async_handle_write_data", None)
+        if write is None:
+            return
+        try:
+            await write()
+        except Exception as err:  # noqa: BLE001 - the final write still follows
+            LOGGER.warning("device_sentinel: the stop's save waits for Home Assistant's final write: %s", err)
 
     @property
     def downtime(self) -> float:

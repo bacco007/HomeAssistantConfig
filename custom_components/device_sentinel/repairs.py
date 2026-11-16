@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: repairs.py, Version: 0.27.10 (2026-10-27)
+# File: repairs.py, Version: 0.28.12 (2026-11-11)
 
 """What Device Sentinel asks a person to fix, and the flows that fix it.
 
@@ -71,6 +71,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
+from .notifier import _card_text
 from .const import (
     SMTP_DOMAIN,
     SMTP_SEND_MESSAGE,
@@ -87,11 +88,13 @@ from .const import (
     REPAIR_MOMENT_BRIEF,
     REPAIR_MOMENT_GRACE,
     REPAIR_NOTIFY_TARGET_MISSING,
+    REPAIR_SHARED_ADDRESS,
     REPAIR_STORAGE_SHAPE,
     REPAIR_STORAGE_REPAIRED,
     REPAIR_CONTAINERS_REPAIRED,
     WIKI_LINK_NOTIFICATIONS,
     WIKI_LINK_REPAIRS,
+    WIKI_LINK_WIFI,
     REPAIR_STORAGE_RESTORED,
     STORAGE_KEY,
 )
@@ -393,6 +396,39 @@ def async_evaluate(
     )
 
 
+@callback
+def async_evaluate_shared_addresses(
+    hass: HomeAssistant, entry: Any, shared: dict[str, list[str]]
+) -> None:
+    """Raise or clear the shared-address card, at once (rule UP-19).
+
+    The one card about the house's network rather than Device
+    Sentinel's own working, and the one raised the moment its condition
+    is found rather than at the grace or the brief: two devices that
+    answer to one address make either one look dead, and a person
+    should hear it at once (rules REP-01, REP-07). Acknowledge only: there is nothing Device Sentinel can fix,
+    so the card carries the advice and Home Assistant's own Ignore.
+    """
+    if not shared:
+        _clear(hass, REPAIR_SHARED_ADDRESS)
+        return
+    # A card is shown as Markdown: each name is escaped, so one cannot
+    # draw a link or load a picture (rule CODE-10).
+    lines = [
+        f"{_english_list([_card_text(name) for name in names])} share {_card_text(ip)}"
+        for ip, names in sorted(shared.items())
+    ]
+    _raise(
+        hass,
+        REPAIR_SHARED_ADDRESS,
+        severity=ir.IssueSeverity.WARNING,
+        is_fixable=False,
+        learn_more_url=WIKI_LINK_WIFI,
+        placeholders={"detail": "; ".join(lines)},
+        data={"entry_id": entry.entry_id},
+    )
+
+
 # ---------------------------------------------------------- fix flows
 
 
@@ -622,6 +658,25 @@ def async_raise_restored(
 
 
 @callback
+def async_clear_corruption_of(hass: HomeAssistant, key: str) -> int:
+    """Remove Home Assistant's own storage-corruption issues for one of
+    Device Sentinel's own files, once Device Sentinel has put that file
+    back: its advice, to restore the whole system, is wrong then
+    (rule REP-08). Only issues named for that key are touched."""
+    prefixes = tuple({
+        f"storage_corruption_{key}_",
+        f"storage_corruption_{key.replace('-', '_')}_",
+    })
+    registry = ir.async_get(hass)
+    found = [
+        issue_id for (domain, issue_id) in list(registry.issues)
+        if domain == HOMEASSISTANT_DOMAIN and issue_id.startswith(prefixes)
+    ]
+    for issue_id in found:
+        ir.async_delete_issue(hass, HOMEASSISTANT_DOMAIN, issue_id)
+    return len(found)
+
+
 def async_clear_home_assistant_corruption(
     hass: HomeAssistant, corrupt_names: list[str]
 ) -> int:

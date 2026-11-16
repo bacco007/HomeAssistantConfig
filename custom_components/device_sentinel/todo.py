@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: todo.py, Version: 0.27.10 (2026-10-27)
+# File: todo.py, Version: 0.28.12 (2026-11-11)
 
 """Todo platform for the Device Sentinel integration.
 
@@ -51,6 +51,8 @@ the list shows age natively.
 
 from __future__ import annotations
 
+import sys
+
 from datetime import datetime
 
 from homeassistant.components.todo import (
@@ -59,7 +61,14 @@ from homeassistant.components.todo import (
     TodoListEntity,
     TodoListEntityFeature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.components.homeassistant.const import DATA_EXPOSED_ENTITIES
+from homeassistant.components.homeassistant.exposed_entities import (
+    KNOWN_ASSISTANTS,
+    async_expose_entity,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -79,6 +88,19 @@ from .const import (
 from .coordinator import DeviceSentinelCoordinator
 
 
+def _called_by_assist() -> bool:
+    """Whether Home Assistant's to-do intents are making this call."""
+    frame = sys._getframe(1)
+    for _ in range(12):
+        if frame is None:
+            return False
+        name = frame.f_code.co_filename.replace("\\", "/")
+        if name.endswith("components/todo/intent.py"):
+            return True
+        frame = frame.f_back
+    return False
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: DeviceSentinelConfigEntry,
@@ -86,6 +108,38 @@ async def async_setup_entry(
 ) -> None:
     """Set up the Device Sentinel problem list."""
     async_add_entities([DeviceSentinelTodoList(entry.runtime_data)])
+
+
+# Marked on the entity's own registry options once it has been hidden,
+# so a person who later shows it to Assist keeps that choice.
+_ASSIST_HIDDEN = "assist_hidden"
+
+
+@callback
+def hide_from_assistants_once(hass: HomeAssistant, entity_id: str) -> None:
+    """Hide the Problem List from Assist and the voice assistants, once.
+
+    Home Assistant shows a to-do list to Assist by default, and with it
+    any conversation agent, an AI one included: one could read the
+    house's problems, and mark an item done, which takes it off the
+    card and out of the alerts (rule NOTE-08). So it is hidden the first
+    time the list is set up on this release, and a person who wants
+    Assist to see it turns that on under Settings, Voice assistants,
+    Expose. Done once, never again, so that choice is kept (rule
+    LIST-14). Where Home Assistant's exposure settings are not loaded,
+    nothing is marked and it is tried at the next start.
+    """
+    registry = er.async_get(hass)
+    entry = registry.async_get(entity_id)
+    if entry is None or DATA_EXPOSED_ENTITIES not in hass.data:
+        return
+    own = dict(entry.options.get(DOMAIN) or {})
+    if own.get(_ASSIST_HIDDEN):
+        return
+    for assistant in KNOWN_ASSISTANTS:
+        async_expose_entity(hass, assistant, entity_id, False)
+    own[_ASSIST_HIDDEN] = True
+    registry.async_update_entity_options(entity_id, DOMAIN, own)
 
 
 class DeviceSentinelTodoList(TodoListEntity):
@@ -129,6 +183,7 @@ class DeviceSentinelTodoList(TodoListEntity):
         self.async_on_remove(
             self._coordinator.async_add_listener(self._handle_refresh)
         )
+        hide_from_assistants_once(self.hass, self.entity_id)
 
     def _handle_refresh(self) -> None:
         """Reflect the stored items."""
@@ -167,6 +222,33 @@ class DeviceSentinelTodoList(TodoListEntity):
             for record in self._coordinator.todo_items
         ]
 
+    async def _refuse_a_non_admin(self) -> None:
+        """Only an admin acts on the Problem List; an automation that
+        runs on its own carries no user and still may. A script a person
+        starts acts as that person (rule LIST-03).
+
+        Ticking an item is the acknowledgment: its pushes stop and it
+        leaves the card and the brief. The dashboard's own acknowledge
+        is admin only, and the list is held to the same rule.
+        """
+        if _called_by_assist():
+            # Assist's to-do intents call in directly, with no user to
+            # check and the context of whatever call came before: a
+            # person who shows the list to Assist lets it read the list
+            # but not tick or delete (rule LIST-03).
+            raise Unauthorized()
+        # Every other way in is Home Assistant's service call, which sets
+        # the entity's context, the caller's, just before it calls in.
+        context = self._context
+        if context is None:
+            return
+        user_id = context.user_id
+        if user_id is None:
+            return
+        user = await self.hass.auth.async_get_user(user_id)
+        if user is None or not user.is_admin:
+            raise Unauthorized(context=context)
+
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Apply a user edit, meaning the check that acknowledges.
 
@@ -181,6 +263,7 @@ class DeviceSentinelTodoList(TodoListEntity):
         # folding None into needs_action here would defeat that guard,
         # and a caller that updates text alone would silently reopen
         # the item.
+        await self._refuse_a_non_admin()
         status: str | None = None
         if item.status is not None:
             status = (
@@ -195,4 +278,5 @@ class DeviceSentinelTodoList(TodoListEntity):
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         """Delete items a user removed by hand."""
+        await self._refuse_a_non_admin()
         await self._coordinator.async_todo_delete(uids)

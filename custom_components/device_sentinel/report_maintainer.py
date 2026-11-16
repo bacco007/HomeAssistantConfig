@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_maintainer.py, Version: 0.27.10 (2026-10-27)
+# File: report_maintainer.py, Version: 0.28.11 (2026-11-10)
 
 """The Markdown files written for whoever maintains the system:
 device telemetry, silence episodes, classification, and the stack
@@ -28,6 +28,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from .battery_level import level_text
+from .removed_days import counted_gaps, is_counted
 from .const import (
     CONF_UNAVAILABLE_MUTED_LABELS,
     CONF_BATTERY_MUTED_DEVICES,
@@ -79,6 +80,9 @@ from .const import (
     REPORT_STACK_PROBE,
     REPORT_EPISODES,
     REPORT_TELEMETRY,
+    DATA_DEVICES,
+    DEV_CONTROLLER_STATUS,
+    DEV_RESTARTS,
     SIGNAL_DAYS_KEEP,
     STARTUP_GRACE_SECONDS,
     STORM_DEVICE_THRESHOLD,
@@ -266,8 +270,13 @@ class MaintainerReportMixin:
             "Device Sentinel's view of the same device at that moment, and "
             "AGREES whether the two agree it is quiet. Lines for a "
             "controller, bridge, hub, server or cloud say whether the stack "
-            "itself is there. Neither side acts on the other: these are the "
-            "readers in shadow. At "
+            "itself is there. With Problem Sensors and Polling chosen, a "
+            "NODE of problem is a device's problem sensor, on or off, and "
+            "polling is an integration that updates all its devices at "
+            "once: lockstep or independent each day, and each time its "
+            "updates stopped and started again, with how many of its "
+            "devices Device Sentinel listed. Neither side acts on the "
+            "other: these are the readers in shadow. At "
             f"{PROBE_FILE_MAX_BYTES // 1_000_000} MB this file becomes "
             f"stack_probe.md.1, and older ones move up to .{PROBE_FILE_ROLLS}.",
             "",
@@ -335,7 +344,10 @@ class MaintainerReportMixin:
                             os.replace(f"{path}.{index}", f"{path}.{index + 1}")
                     os.replace(path, f"{path}.1")
             fresh = not os.path.exists(path)
-            with open(path, "a", encoding="utf-8") as handle:
+            # Appended to the file itself, never through a link left at
+            # its name (rule CODE-10).
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+            with os.fdopen(os.open(path, flags, 0o644), "a", encoding="utf-8") as handle:
                 if fresh:
                     handle.write("\n".join(self._probe_header()) + "\n")
                 handle.write(body)
@@ -399,7 +411,9 @@ class MaintainerReportMixin:
             *working,
         ]
 
-    def _format_maxima_cell(self, daily_maximum_gaps: list[float]) -> str:
+    def _format_maxima_cell(
+        self, daily_maximum_gaps: list[Any], stored: list[float] | None = None
+    ) -> str:
         """Render the maxima list newest-first with the trim visible.
 
         Set-aside outliers are struck through (muted from the
@@ -410,6 +424,9 @@ class MaintainerReportMixin:
         # The series holds up to a year; this cell shows the last two
         # weeks, and the indices below are into that window.
         daily_maximum_gaps = list(daily_maximum_gaps)[-DAILY_MAX_KEEP:]
+        # A day removed by hand reads REMOVED here and shows its stored
+        # figure, marked, from the history as stored (rule FRZ-25).
+        stored = list(stored if stored is not None else daily_maximum_gaps)[-DAILY_MAX_KEEP:]
         if not daily_maximum_gaps:
             return "-"
         operative, set_aside_indices = self._trimmed_maximum(
@@ -418,12 +435,16 @@ class MaintainerReportMixin:
         # Bold exactly one survivor equal to the operative rhythm.
         operative_index = None
         for index, gap in enumerate(daily_maximum_gaps):
-            if index not in set_aside_indices and gap == operative:
+            if is_counted(gap) and index not in set_aside_indices and gap == operative:
                 operative_index = index
                 break
         parts = []
         # Storage appends oldest-to-newest; display newest first.
         for index in reversed(range(len(daily_maximum_gaps))):
+            if not is_counted(daily_maximum_gaps[index]):
+                held = stored[index] if index < len(stored) else None
+                parts.append(f"{self._fmt_gap(held) if held is not None else '-'} (removed by hand)")
+                continue
             text = self._fmt_gap(daily_maximum_gaps[index])
             if index in set_aside_indices:
                 parts.append(f"~~{text}~~")
@@ -523,7 +544,7 @@ class MaintainerReportMixin:
         dropping = sorted(self.flapping_list, key=lambda r: (r["name"] or "").lower())
         dropping_lines = [
             f"- **{self._report_cell(row['name'] or row['device_id'])}** "
-            f"(dropped out {row['drops']} times) for {_age_from_epoch(row.get('since'))} "
+            f"({row['drops']} short drop-out{'' if row['drops'] == 1 else 's'} in the last 12 hours) for {_age_from_epoch(row.get('since'))} "
             f"{self._todo_tag_of(row['device_id'])}"
             for row in dropping
         ]
@@ -541,7 +562,7 @@ class MaintainerReportMixin:
                 "## Devices With a Fault (0)",
                 "",
                 f"As of {as_of}, nothing is frozen, unavailable, "
-                f"unknown, dropping out, low on battery, or railed.",
+                f"unknown, having short drop-outs, low on battery, or railed.",
                 "",
             ]
         out = [
@@ -558,12 +579,50 @@ class MaintainerReportMixin:
         if freeze_lines:
             out += ["### Freeze", "", *freeze_lines, ""]
         if dropping_lines:
-            out += ["### Dropping Out", "", *dropping_lines, ""]
+            out += ["### Short Drop-Outs", "", *dropping_lines, ""]
         if battery_lines:
             out += ["### Battery", "", *battery_lines, ""]
         if signal_lines:
             out += ["### Signal", "", *signal_lines, ""]
         return out
+
+    def _status_reading_lines(self) -> list[str]:
+        """Each controller status and Tasmota restart recorded, newest first.
+
+        Recorded and shown, never judged (rules STACK-15, DEV-17): a
+        section of its own rather than two more columns on every row,
+        since only a few devices have either. Empty when none has.
+        """
+        found: list[tuple[str, str, list[Any]]] = []
+        for device_id, record in self.data[DATA_DEVICES].items():
+            if not isinstance(record, dict):
+                continue
+            for field, words in (
+                (DEV_CONTROLLER_STATUS, "Controller status"),
+                (DEV_RESTARTS, "Restart"),
+            ):
+                pairs = record.get(field)
+                if isinstance(pairs, list) and pairs:
+                    found.append((self._device_name(device_id), words, pairs))
+        if not found:
+            return []
+        lines = [
+            "",
+            "## Controller Status and Restarts",
+            "",
+            "| DEVICE | READING | NEWEST FIRST |",
+            "|---|---|---|",
+        ]
+        for name, words, pairs in sorted(found, key=lambda row: (row[0].lower(), row[1])):
+            cells = [
+                f"{pair[0]} {self._format_report_time(dt_util.as_local(dt_util.utc_from_timestamp(pair[1])))}"
+                for pair in reversed(pairs)
+                if isinstance(pair, list) and len(pair) == 2 and isinstance(pair[1], (int, float))
+            ]
+            lines.append(
+                f"| {self._report_cell(name)} | {words} | {self._report_cell('; '.join(cells))} |"
+            )
+        return lines
 
     def _write_telemetry(
         self, report_directory: str, trigger: str
@@ -674,12 +733,14 @@ class MaintainerReportMixin:
             device_name = self._device_name(device_id)
             integration = self._watched.get(device_id, "?")
             device_label = f"{self._report_cell(device_name)} ({integration})"
-            daily_maximum_gaps = record.get(DEV_DAILY_MAX) or []
+            # Days removed by hand read REMOVED in place (rule FRZ-25).
+            daily_maximum_gaps = counted_gaps(record)
+            stored_gaps = record.get(DEV_DAILY_MAX) or []
             rows.append(
                 (
                     device_label,
                     self._device_status(device_id),
-                    self._format_maxima_cell(daily_maximum_gaps),
+                    self._format_maxima_cell(daily_maximum_gaps, stored_gaps),
                     self._rhythm_cells(record, device_id),
                     "seen"
                     if device_id in self._last_seen_entity
@@ -735,6 +796,7 @@ class MaintainerReportMixin:
             )
         lines.append("")
         lines.append(f"{len(rows)} watched devices.")
+        lines += self._status_reading_lines()
         path = os.path.join(report_directory, REPORT_TELEMETRY)
         self._write_file(path, "\n".join(lines) + "\n")
         LOGGER.debug("Telemetry report written to %s", path)
@@ -800,7 +862,7 @@ class MaintainerReportMixin:
     def _family_mute_texts(self, device_id: str) -> list[str]:
         """Freeze, battery, signal and unavailable mutes, each with its source.
 
-        Shown on Classification so a device muted for battery alone
+        Shown on the Devices tab so a device muted for battery alone
         does not read as if nothing were muted. In the order freeze,
         battery, signal, unavailable (rule MUTE-10).
         """
@@ -829,8 +891,8 @@ class MaintainerReportMixin:
     def mute_text(self, device_id: str) -> str:
         """Every mute on a device, global first, each with its source.
 
-        The one wording behind Classification, classification.md, a
-        device's page, the Devices tab and an integration's device
+        The one wording behind classification.md, a device's page,
+        the Devices tab and an integration's device
         list, so a device reads the same wherever it is named. Empty
         when nothing is muted (rule MUTE-10).
         """
@@ -844,7 +906,8 @@ class MaintainerReportMixin:
         """Return one row per device, watched and set aside together.
 
         The one builder behind classification.md and the dashboard's
-        Classification tab, so the two can never disagree. A watched
+        Devices tab (its STANDING and Set aside chip), so the two can
+        never disagree. A watched
         device's MUTED cell holds every mute that applies to it, the
         global one first and then freeze, battery, signal and unavailable, each
         naming its source; a set-aside device carries why it was set

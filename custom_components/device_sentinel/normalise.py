@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: normalise.py, Version: 0.27.16 (2026-10-31)
+# File: normalise.py, Version: 0.28.12 (2026-11-11)
 
 """Check every stored record against its expected shape, and name
 what is wrong so the storage boundary can repair it (rule STOR-09).
@@ -53,6 +53,9 @@ from .const import (
     FORECAST_OUTCOMES,
     DEV_LOGNORMAL_DAYS,
     DEV_LOGNORMAL_REASON,
+    DEV_REMOVED_DAYS,
+    DEV_CONTROLLER_STATUS,
+    DEV_RESTARTS,
     RETIRED_DEVICE_FIELDS,
     DEV_BATTERY_DAILY,
     DEV_BATTERY_LOW,
@@ -61,9 +64,15 @@ from .const import (
     DEV_BATTERY_EVIDENCE,
     DEV_BATTERY_FIRST_LOW,
     DEV_BATTERY_REPLACED_PENDING,
+    DEV_BATTERY_DAY_LEVELS,
+    DEV_BATTERY_DAY_COUNTS,
+    DEV_BATTERY_RANGE_LOWS,
+    DEV_BATTERY_RANGE_HIGHS,
+    DEV_BATTERY_PENDING_HIGH,
     DEV_BATTERY_COARSE_DROPS,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_RAW_FIRST_DAY,
+    DEV_BATTERY_RAW_CLEARED,
     DEV_FLAP_BACK,
     DEV_FIRMWARE_HISTORY,
     DEV_BATTERY_FORECASTS,
@@ -141,6 +150,14 @@ from .const import (
     BACKUP_TAKEN_KEY,
     DATA_ASIDE_SEEN,
     DATA_SIGNAL_STRESS,
+    DATA_SHORT_DROP_DAYS,
+    DATA_SHORT_DROPS,
+    DATA_ADDRESS_CHANGES,
+    DATA_EXPECTED_OUTAGES,
+    EXP_LENGTH,
+    EXP_MINUTE,
+    EXP_NETWORK,
+    EXP_SET_AT,
     PROBE_AGREES,
     PROBE_DETAIL,
     PROBE_SENTINEL,
@@ -238,6 +255,9 @@ TEXT = "string"
 # occurred (rule STOR-05).
 REAL_NUMBER = "number, not None"
 TEXT_LIST = "list of strings"
+# Days removed by hand from a gap history (rule FRZ-25): None, or a list
+# of distinct ISO dates.
+DAY_LIST = "None or a list of days"
 MAPPING = "mapping"
 NULLABLE_MAPPING = "None or a mapping"
 # The device's saved outage start and the state it read (rule UNAV-04).
@@ -264,6 +284,7 @@ EXPECTED: dict[str, str] = {
     DEV_DAILY_MAX: GAP_SERIES,
     DEV_LOGNORMAL_DAYS: NONNEGATIVE,
     DEV_LOGNORMAL_REASON: STRING,
+    DEV_REMOVED_DAYS: DAY_LIST,
     DEV_DAILY_DATES: NULLABLE_MAPPING,
     DEV_TODAY_MAX: GAP,
     DEV_FIRST_OBSERVED: STRING,
@@ -303,14 +324,24 @@ EXPECTED: dict[str, str] = {
     DEV_BATTERY_REPLACED_AT: STRING,
     DEV_BATTERY_FIRST_LOW: STRING,
     DEV_BATTERY_REPLACED_PENDING: LEVEL,
+    DEV_BATTERY_DAY_LEVELS: LEVEL_SERIES,
+    DEV_BATTERY_DAY_COUNTS: INT_SERIES,
+    DEV_BATTERY_RANGE_LOWS: LEVEL_SERIES,
+    DEV_BATTERY_RANGE_HIGHS: LEVEL_SERIES,
+    DEV_BATTERY_PENDING_HIGH: LEVEL,
     DEV_BATTERY_COARSE_DROPS: INTEGER,
     DEV_BATTERY_RAW_SCALE: BOOLEAN,
     DEV_BATTERY_RAW_FIRST_DAY: STRING,
+    DEV_BATTERY_RAW_CLEARED: BOOLEAN,
     DEV_FLAP_DROPS: MOMENT_SERIES,
     DEV_FLAP_SINCE: MOMENT,
     DEV_FLAP_BACK: MOMENT,
     DEV_FLAP_LONGEST: SPAN,
     DEV_FIRMWARE_HISTORY: VERSION_HISTORY,
+    # The same shape: a reading and the moment it began (rules STACK-15,
+    # DEV-17).
+    DEV_CONTROLLER_STATUS: VERSION_HISTORY,
+    DEV_RESTARTS: VERSION_HISTORY,
     DEV_BATTERY_FORECASTS: FORECAST_LOG,
     DEV_BATTERY_EVIDENCE: EVIDENCE_LOG,
     DEV_FROZEN_CATEGORY: STRING,
@@ -711,6 +742,17 @@ def _fault(kind: str, value: Any) -> str | None:
         if bad:
             return f"{len(bad)} bad element(s), first {_describe(bad[0])}"
         return None
+    if kind == DAY_LIST:
+        if value is None:
+            return None
+        if not isinstance(value, list):
+            return _describe(value)
+        bad = [x for x in value if not _is_day(x)]
+        if bad:
+            return f"{len(bad)} bad element(s), first {_describe(bad[0])}"
+        if len(set(value)) != len(value):
+            return "a day listed twice"
+        return None
     if kind == MAPPING:
         return None if isinstance(value, dict) else _describe(value)
     if kind == DOWN_SINCE:
@@ -845,6 +887,38 @@ STRESS_SHAPE: dict[str, str] = {
     "signal": NULLABLE_MAPPING,
 }
 
+ADDRESS_SHAPE: dict[str, str] = {
+    "device_id": TEXT,
+    "when": REAL_MOMENT,
+    "ip": STRING,
+    "ap": STRING,
+}
+
+DROP_SHAPE: dict[str, str] = {
+    "device_id": TEXT,
+    "went": REAL_MOMENT,
+    "length": REAL_SPAN,
+    "window": SPAN,
+    "signal_went": READING,
+    "signal_back": READING,
+    "signal_usual": READING,
+}
+
+# One device's drops on one day, folded after 7 days (rule SIG-16).
+DROP_DAY_SHAPE: dict[str, str] = {
+    "device_id": TEXT,
+    "day": TEXT,
+    "drops": INTEGER,
+    "short": INTEGER,
+    "total": REAL_SPAN,
+    "longest": REAL_SPAN,
+    "signal_went": READING,
+    "signal_went_n": INTEGER,
+    "signal_back": READING,
+    "signal_back_n": INTEGER,
+    "signal_usual": READING,
+}
+
 SYSTEM_EVENT_SHAPE: dict[str, str] = {
     "kind": TEXT,
     "when": REAL_MOMENT,
@@ -914,6 +988,15 @@ TABLES: dict[str, tuple[dict[str, str], frozenset[str]]] = {
     DATA_INCIDENTS: (INCIDENT_SHAPE, frozenset({"superseded", "signal"})),
     DATA_EPISODES: (EPISODE_SHAPE, frozenset()),
     DATA_SIGNAL_STRESS: (STRESS_SHAPE, frozenset()),
+    DATA_SHORT_DROPS: (DROP_SHAPE, frozenset()),
+    DATA_SHORT_DROP_DAYS: (DROP_DAY_SHAPE, frozenset()),
+    DATA_ADDRESS_CHANGES: (ADDRESS_SHAPE, frozenset()),
+    # The outages a person expects (rule DASH-18); a row whose usual
+    # length was never recorded holds None.
+    DATA_EXPECTED_OUTAGES: (
+        {EXP_NETWORK: TEXT, EXP_MINUTE: INTEGER, EXP_LENGTH: SPAN, EXP_SET_AT: REAL_MOMENT},
+        frozenset(),
+    ),
     # The shadow readers' two keys: absent from every older line,
     # which is not damage.
     DATA_STACK_PROBE: (PROBE_SHAPE, frozenset({PROBE_SENTINEL, PROBE_AGREES})),
@@ -952,6 +1035,8 @@ SCALARS: dict[str, str] = {
     # What the bus and the phone have heard of each integration entry
     # outage; each value is checked as it is read (rules UP-10, STOR-07).
     "integration_seen": MAPPING,
+    # The lasting poller verdicts, each read with care (rule UP-17).
+    "pollers": MAPPING,
     # The migration markers. Both hold a version-like string that the
     # load compares against an expected mark, and a marker that does
     # not match runs a one-time conversion over data that has already

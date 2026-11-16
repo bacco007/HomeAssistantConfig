@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: report_brief.py, Version: 0.27.17 (2026-11-01)
+# File: report_brief.py, Version: 0.28.12 (2026-11-11)
 
 """The daily brief: the one report written for a person.
 
@@ -114,6 +114,7 @@ from .const import (
     SYS_BATTERY_REPLACED,
     SYS_DEVICE_HANDLED,
     SYS_PAIRING_OPEN,
+    SYS_RELOAD,
     SYS_RESTART,
     SYS_SCOPE,
     SYS_SCOPE_SYSTEM,
@@ -138,7 +139,7 @@ from .const import (
     SYS_RECOMMENDATIONS_TAB,
     SYS_DEVICE_ID,
 )
-from .outage_detail import FAILED, REMOVED, UNWATCHED, parse_detail
+from .outage_detail import FAILED, REMOVED, STALLED, UNWATCHED, parse_detail
 
 
 def _plural(count: int) -> str:
@@ -154,7 +155,7 @@ def _plural(count: int) -> str:
 # divides table cells as distinct from the one a name carries. The
 # page escapes for HTML itself, so the backslashes come off first.
 _UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
-_MARKDOWN_ESCAPED = re.compile(r"\\([|<>\[\]])")
+_MARKDOWN_ESCAPED = re.compile(r"\\([\\|<>\[\]])")
 
 
 def _markdown_unescaped(text: str) -> str:
@@ -357,7 +358,7 @@ class BriefMixin:
             return self._battery_phrase(row[INC_DEVICE_ID], False, crossed_at=crossed)
         hub = self.unavailable_words(row.get(INC_DEVICE_ID))  # type: ignore[attr-defined]
         wording = {
-            TODO_KIND_FLAPPING: "started dropping out again and again",
+            TODO_KIND_FLAPPING: "started having short drop-outs",
             TODO_KIND_FROZEN: "stopped reporting",
             TODO_KIND_NEVER_REPORTED: "has never reported",
             # A hub went down (rule STACK-10).
@@ -420,9 +421,6 @@ class BriefMixin:
                 if kind == TODO_KIND_FLAPPING and hub_down and TODO_KIND_UNAVAILABLE in kinds:
                     # A hub that is down is named for that (rule STACK-10).
                     continue
-                if kind == TODO_KIND_UNAVAILABLE and TODO_KIND_FLAPPING in kinds and not hub_down:
-                    # The flap is the row; its drops are not.
-                    continue
                 problem = {
                     TODO_KIND_FLAPPING: self.flap_words(device_id),
                     TODO_KIND_FROZEN: "stopped reporting",
@@ -481,6 +479,11 @@ class BriefMixin:
         return f"{count} of {total} {noun} went down"
 
     def _system_event_sentence(self, row: dict[str, Any]) -> str:
+        """One thing that happened to the house, as a sentence, saying
+        so when it was an outage the person expects (rule DASH-18)."""
+        return self._expected_words(self._system_event_sentence_plain(row), row)
+
+    def _system_event_sentence_plain(self, row: dict[str, Any]) -> str:
         """One thing that happened to the house, as a sentence.
 
         Deliberately plain. These sit above the device lines and
@@ -493,6 +496,8 @@ class BriefMixin:
         span = row.get(SYS_DURATION)
         held = self._human_span(span) if span else None
         kind = row.get(SYS_KIND)
+        if kind == SYS_RELOAD:
+            return f"Device Sentinel was reloaded at {when}."
         if kind == SYS_RESTART:
             if held:
                 return (
@@ -524,6 +529,18 @@ class BriefMixin:
                 else f"{device} is back: its {title} connection came back at {when}."
             )
             return f"{said} {worst}" if worst else said
+        # A poller loaded but silent: what was seen, its devices not
+        # heard, never a cause (rule UP-17).
+        if kind == SYS_INTEGRATION_DOWN and parse_detail(detail)[2] == STALLED:
+            count = row.get(SYS_DEVICES)
+            size = f", {_plural(count)}" if isinstance(count, int) and not isinstance(count, bool) and count > 0 else ""
+            return f"{self._integration_title(str(scope))} stopped updating at {when}{size}."
+        if kind == SYS_INTEGRATION_UP and parse_detail(detail)[2] == STALLED:
+            return (
+                f"{self._integration_title(str(scope))} was updating again at {when}, after {held}."
+                if held
+                else f"{self._integration_title(str(scope))} was updating again at {when}."
+            )
         if kind == SYS_INTEGRATION_DOWN:
             return f"The {self._integration_title(str(scope))} integration went down at {when}."
         worst = self._worst_words(row, sentence=True)
@@ -557,16 +574,14 @@ class BriefMixin:
         # The broker names itself rather than its scope, because a
         # house has one and "the mqtt broker" reads as a stack name
         # to somebody who does not know the difference.
+        # A burst of updates is told as what was seen: an integration
+        # writing many devices at once. Device Sentinel cannot know
+        # whether it reloaded, reconnected or polled, so it says none of
+        # them, and the size comes from the burst's own end (rule UP-17).
         if kind == SYS_STORM_OPEN:
-            return f"The {self._integration_title(str(scope))} integration reloaded at {when}."
+            return f"{self._storm_words(row)} at {when}."
         if kind == SYS_STORM_CLOSED:
-            count = row.get(SYS_DEVICES)
-            if count:
-                return (
-                    f"It settled after {held or 'a moment'}, "
-                    f"{_plural(count)} affected."
-                )
-            return f"It settled after {held or 'a moment'}."
+            return ""
         if kind == SYS_WIFI_DOWN:
             count = row.get(SYS_DEVICES)
             if count:
@@ -819,7 +834,36 @@ class BriefMixin:
             device_id = str(row.get(SYS_DETAIL) or "").split(" ", 1)[0]
         return str(device_id) if device_id else None
 
+    def _storm_words(self, row: dict[str, Any]) -> str:
+        """One burst of updates, sized by its own end when it has one:
+        "Alarm.com updated 15 devices at once" (rule UP-17). The end is
+        looked for among the rows being told first, then in the log."""
+        scope = row.get(SYS_SCOPE)
+        when = row.get(SYS_WHEN)
+        size = None
+        if isinstance(when, (int, float)):
+            told = getattr(self, "_storm_rows_told", None) or []
+            for later in [*told, *(self.data.get(DATA_SYSTEM_EVENTS) or [])]:
+                if (
+                    isinstance(later, dict)
+                    and later.get(SYS_KIND) == SYS_STORM_CLOSED
+                    and later.get(SYS_SCOPE) == scope
+                    and isinstance(later.get(SYS_WHEN), (int, float))
+                    and later[SYS_WHEN] >= when
+                ):
+                    size = later.get(SYS_DEVICES)
+                    break
+        title = self._integration_title(str(scope))
+        if isinstance(size, int) and not isinstance(size, bool) and size > 0:
+            return f"{title} updated {_plural(size)} at once"
+        return f"{title} updated its devices all at once"
+
     def _system_event_phrase(self, row: dict[str, Any]) -> str:
+        """The same event as a table cell, marked when expected (rule DASH-18)."""
+        said = self._system_event_phrase_plain(row)
+        return f"{said}, as expected" if self.system_row_expected(row) else said  # type: ignore[attr-defined]
+
+    def _system_event_phrase_plain(self, row: dict[str, Any]) -> str:
         """The same event as a table cell rather than a sentence."""
         if row.get(SYS_KIND) == SYS_DEVICE_PAGE:
             # Its detail is already the cell: "battery muted, from its
@@ -851,10 +895,20 @@ class BriefMixin:
                 if held
                 else f"{device} back, its {title} connection came back"
             ) + tail
+        if kind == SYS_RELOAD:
+            return "reloaded Device Sentinel"
         if kind == SYS_RESTART:
             # The row's device column already reads "The system" (rule
             # BRIEF-07).
             return f"restarted, {held} unwatched" if held else "restarted"
+        if kind == SYS_INTEGRATION_DOWN and parse_detail(detail)[2] == STALLED:
+            return f"{self._integration_title(str(scope))} stopped updating"
+        if kind == SYS_INTEGRATION_UP and parse_detail(detail)[2] == STALLED:
+            return (
+                f"{self._integration_title(str(scope))} updating again after {held}"
+                if held
+                else f"{self._integration_title(str(scope))} updating again"
+            )
         if kind == SYS_INTEGRATION_DOWN:
             return f"{self._integration_title(str(scope))} integration went down"
         if kind == SYS_INTEGRATION_UP and parse_detail(detail)[2] == REMOVED:
@@ -876,15 +930,9 @@ class BriefMixin:
                 else f"{self._integration_title(str(scope))} bridge came back"
             ) + tail
         if kind == SYS_STORM_OPEN:
-            return f"{self._integration_title(str(scope))} integration reloaded"
+            return self._storm_words(row)
         if kind == SYS_STORM_CLOSED:
-            count = row.get(SYS_DEVICES)
-            return (
-                f"{self._integration_title(str(scope))} integration settled after {held}, "
-                f"{_plural(count)}"
-                if held and count
-                else f"{self._integration_title(str(scope))} integration settled"
-            )
+            return ""
         if kind == SYS_WIFI_DOWN:
             return "WiFi network went down"
         if kind == SYS_WIFI_RECOVERING:
@@ -1160,14 +1208,17 @@ class BriefMixin:
             worst = max(days, key=lambda row: int(row.get(STORM_DAY_COUNT) or 0))
             every = self._plain_interval(worst.get(STORM_DAY_INTERVAL))
             cadence = f"every {every}" if every else "over and over"
+            # What is true, and no advice to exclude: Device Sentinel
+            # hears the integration's update, not each device, so it can
+            # tell when the whole integration stops and not when one of
+            # its devices fails. Excluding stays the person's choice
+            # (rules UP-18, MUTE-02).
+            title = self._integration_title(domain)
             said.append((f"noisy:{domain}",
-                f"One of the integrations being monitored by Device "
-                f"Sentinel is a polling integration and consuming "
-                f"resources: the {domain} integration is a poller and is "
-                f"publishing its fleet data {cadence}. Device Sentinel "
-                f"can learn nothing useful from a poller integration and "
-                f"it should be excluded from the Exclusions and Muting "
-                f"settings screen."
+                f"{title} updates all its devices at once, {cadence}. "
+                f"Device Sentinel hears {title}'s regular update, not each "
+                f"device. It tells you when the whole integration stops "
+                f"updating, but not when one of its devices fails."
             ))
         return said
 
@@ -1511,17 +1562,29 @@ class BriefMixin:
             ):
                 scopes.append(scope)
         for scope in scopes:
-            worst = self._longest(rows, SYS_BRIDGE_UP, scope)
+            worst = self._longest_told(rows, SYS_BRIDGE_UP, scope)
             if worst is not None:
-                said.append(
+                said.append(self._expected_words(
                     self._outage_span_sentence(
                         f"The {self._integration_title(str(scope))} bridge", worst
-                    )
-                )
-        worst = self._longest(rows, SYS_BROKER_UP)
+                    ), worst,
+                ))
+        worst = self._longest_told(rows, SYS_BROKER_UP)
         if worst is not None:
-            said.append(self._outage_span_sentence("The MQTT broker", worst))
+            said.append(self._expected_words(self._outage_span_sentence("The MQTT broker", worst), worst))
         return said
+
+    def _longest_told(self, rows: list[dict[str, Any]], kind: str, scope: str | None = None) -> dict[str, Any] | None:
+        """The longest outage worth telling, one the person does not
+        expect first: an expected one is told only when nothing else is,
+        so it never stands in for a real outage (rule DASH-18)."""
+        unexpected = [row for row in rows if not self.system_row_expected(row)]  # type: ignore[attr-defined]
+        return self._longest(unexpected, kind, scope) or self._longest(rows, kind, scope)
+
+    def _expected_words(self, said: str, row: dict[str, Any]) -> str:
+        """A sentence about an outage the person expects, saying so
+        (rule DASH-18)."""
+        return f"{said} It was expected." if self.system_row_expected(row) else said  # type: ignore[attr-defined]
 
     def _outage_span_sentence(self, subject: str, row: dict[str, Any]) -> str:
         """Say how long an upstream was down, from when until when.
@@ -1654,6 +1717,21 @@ class BriefMixin:
                 else:
                     pending[scope] -= 1
         said: list[str] = []
+        self._storm_rows_told: list[dict[str, Any]] | None = rows
+        try:
+            said = self._storm_sentences_told(rows, storms, orphans)
+        finally:
+            self._storm_rows_told = None
+        return said
+
+    def _storm_sentences_told(
+        self,
+        rows: list[dict[str, Any]],
+        storms: dict[str, list[dict[str, Any]]],
+        orphans: set[int],
+    ) -> list[str]:
+        """The storm sentences, each burst sized by its own end."""
+        said: list[str] = []
         grouped: set[str] = set()
         for row in rows:
             kind, scope = row[SYS_KIND], row[SYS_SCOPE]
@@ -1663,7 +1741,10 @@ class BriefMixin:
                 continue
             opens = storms.get(scope) or []
             if len(opens) < 2:
-                said.append(self._system_event_sentence(row))
+                # One sentence for one burst: its end gives the size and
+                # says nothing of its own (rule UP-17).
+                if kind == SYS_STORM_OPEN:
+                    said.append(self._system_event_sentence(row))
                 continue
             if scope in grouped:
                 continue
@@ -1695,7 +1776,7 @@ class BriefMixin:
         # the biggest burst seen: a five-device poller and a
         # fifty-device hub reconnect wear the same word otherwise
         # (rule BRIEF-03).
-        tail = f", the largest affecting {_plural(most)}" if most else ""
+        tail = f", as many as {most} at a time" if most else ""
         # A run inside one minute names its minute once (rule BRIEF-03),
         # because "between 5:11 PM and 5:11 PM" reads as a mistake.
         # Decided on the printed minutes, so a run from 5:11:50 to
@@ -1708,7 +1789,7 @@ class BriefMixin:
             else f"between {first} and {last}"
         )
         return (
-            f"The {self._integration_title(str(scope))} integration reloaded {len(opens)} times "
+            f"{self._integration_title(str(scope))} updated its devices all at once {len(opens)} times "
             f"{when}{tail}."
         )
 
@@ -2062,6 +2143,14 @@ class BriefMixin:
         """Return one sentence for a device that went and came back
         more than once: how often, and how long it was gone in all."""
         name = self._told_name(members[0][0])
+        recovered = sum(1 for _o, r in members if r is not None)
+        count = "twice" if len(members) == 2 else f"{len(members)} times"
+        if members[0][0].get(INC_KIND) == TODO_KIND_FLAPPING:
+            # A listing's length is time on the list, not time offline,
+            # so none is given (rule SIG-17).
+            if recovered == len(members):
+                return f"{name} had short drop-outs {count}, and each time they stopped."
+            return f"{name} had short drop-outs {count}, and still has them."
         went, state = self._flap_verbs(members[0][0])
         total = sum(
             (resolved.get(INC_DURATION) or 0.0)
@@ -2100,6 +2189,10 @@ class BriefMixin:
             return "battery read low", "low"
         if kind == TODO_KIND_FALLING_BATTERY:
             return "battery fell", "falling"
+        # A device with short drop-outs reports between its drops, so
+        # the silence verbs would say the opposite (rule SIG-17).
+        if kind == TODO_KIND_FLAPPING:
+            return "had short drop-outs", "having short drop-outs"
         return "went silent", "silent"
 
     def _compose_flood(
@@ -2326,6 +2419,8 @@ class BriefMixin:
             return "became unavailable"
         if kind == TODO_KIND_RAILED_SIGNAL:
             return "signal railed"
+        if kind == TODO_KIND_FLAPPING:
+            return "had short drop-outs"
         noun = _REPEAT_NOUNS.get(kind)
         if noun:
             return noun
@@ -2412,9 +2507,9 @@ class BriefMixin:
         that opened before the mute goes with it.
 
         Mute everything covers every kind; a freeze mute covers frozen
-        and never reported; an unavailable mute covers unavailable,
-        unknown and dropping out; the battery and signal mutes cover
-        their own.
+        and never reported; an unavailable mute covers unavailable and
+        unknown; the battery mute covers its own, and the signal mute
+        covers a railed signal and short drop-outs (rule SIG-17).
         """
         if not isinstance(device_id, str):
             return False
@@ -2422,11 +2517,11 @@ class BriefMixin:
             return True
         if kind in (TODO_KIND_FROZEN, TODO_KIND_NEVER_REPORTED):
             return bool(self._freeze_muted(device_id))  # type: ignore[attr-defined]
-        if kind in (TODO_KIND_UNAVAILABLE, TODO_KIND_UNKNOWN, TODO_KIND_FLAPPING):
+        if kind in (TODO_KIND_UNAVAILABLE, TODO_KIND_UNKNOWN):
             return bool(self._unavailable_muted(device_id))  # type: ignore[attr-defined]
         if kind in (TODO_KIND_LOW_BATTERY, TODO_KIND_FALLING_BATTERY):
             return bool(self._battery_muted(device_id))  # type: ignore[attr-defined]
-        if kind == TODO_KIND_RAILED_SIGNAL:
+        if kind in (TODO_KIND_RAILED_SIGNAL, TODO_KIND_FLAPPING):
             return bool(self._signal_muted(device_id))  # type: ignore[attr-defined]
         return False
 
@@ -2792,6 +2887,8 @@ class BriefMixin:
                  self._system_event_who(row),
                  self._report_cell(self._system_event_phrase(row)))
                 for row in sys_events
+                # A burst's end is told with its start (rule UP-17).
+                if row.get(SYS_KIND) != SYS_STORM_CLOSED
             ]
             merged.sort(key=lambda item: item[0], reverse=True)
             # Each name noted with its device, or none, in the order the

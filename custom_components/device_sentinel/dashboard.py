@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.27.17 (2026-11-01)
+# File: dashboard.py, Version: 0.28.11 (2026-11-10)
 
 """What the dashboard reads from the coordinator.
 
@@ -44,13 +44,13 @@ from .report_battery import (
     battery_trend,
 )
 from . import stacks
+from .removed_days import counted_gaps, gap_dates, is_counted, removed_dates
 from .const import (
     AUTO_EXCLUDED_INTEGRATIONS,
     CONF_BATTERY_MUTED_INTEGRATIONS,
     CONF_FREEZE_MUTED_INTEGRATIONS,
     CONF_SIGNAL_MUTED_INTEGRATIONS,
     EXCLUDE_GROUP_COPIES,
-    EXCLUDE_GROUP_POLLER,
     EXCLUDE_GROUP_REASONS,
     EXCLUDE_GROUPS,
     EXCLUDE_MEDIA_MORE,
@@ -94,6 +94,7 @@ from .const import (
     INCIDENT_RESOLVED,
     REPEAT_WINDOW_DAYS,
     TODO_KINDS,
+    TODO_KIND_FAMILIES,
     TODO_KIND_FALLING_BATTERY,
     TODO_KIND_FROZEN,
     TODO_KIND_LOW_BATTERY,
@@ -108,6 +109,7 @@ from .const import (
     SYS_MAINTENANCE_CLOSED,
     SYS_MAINTENANCE_OPEN,
     SYS_RESTART,
+    SYS_STORM_CLOSED,
     SYS_UNCLEAN_RESTART,
     DAILY_MAX_KEEP,
     DATA_DEVICES,
@@ -118,7 +120,10 @@ from .const import (
     DEV_DAILY_MAX,
     DEV_EVENT_COUNT,
     DEV_FIRMWARE_HISTORY,
+    DEV_CONTROLLER_STATUS,
+    DEV_RESTARTS,
     DEV_FIRST_OBSERVED,
+    DEV_DOWN_FROM,
     DEV_FROZEN_CATEGORY,
     DEV_DOWN_BEGAN_AS,
     FREEZE_CATEGORY_FROZEN,
@@ -166,6 +171,8 @@ from .const import (
     SYS_KIND,
     SYS_SCOPE,
     SYS_WHEN,
+    SYS_WIFI_DOWN,
+    SYS_WIFI_UP,
     SYS_WORST,
     TODO_DEVICE_ID,
     TODO_SORT_NAME,
@@ -183,10 +190,51 @@ from .const import (
     RELEASE_NOTES_URL,
 )
 from .escalation import fold, withdrawals_once
-from .outage_detail import pair_key
+from .networks import problem_groups
+from .outage_detail import STALLED, pair_key, parse_detail
 from .report_brief import REPEAT_PARAGRAPH
 from .device_fields import device_field
+from .power_source import stands_for_none
 
+
+
+def _good_pair(pair: Any) -> bool:
+    """A [reading, moment] pair as the record keeps them."""
+    return (
+        isinstance(pair, list)
+        and len(pair) == 2
+        and isinstance(pair[0], str)
+        and isinstance(pair[1], (int, float))
+        and not isinstance(pair[1], bool)
+    )
+
+
+def _latest_pair(pairs: Any) -> dict[str, Any] | None:
+    """The newest reading and when it began, or None (rule STACK-15)."""
+    if not isinstance(pairs, list):
+        return None
+    good = [pair for pair in pairs if _good_pair(pair)]
+    if not good:
+        return None
+    # The first reading is dated when Device Sentinel first read it, at
+    # an install or an upgrade, not when it began, so the page says "first
+    # read" for it.
+    return {
+        "value": good[-1][0],
+        "since": dt_util.utc_from_timestamp(good[-1][1]).isoformat(),
+        "first": len(good) == 1,
+    }
+
+
+def _newest_pairs(pairs: Any) -> list[dict[str, Any]]:
+    """Every recorded reading, newest first (rule DEV-17)."""
+    if not isinstance(pairs, list):
+        return []
+    return [
+        {"value": pair[0], "at": dt_util.utc_from_timestamp(pair[1]).isoformat()}
+        for pair in reversed(pairs)
+        if _good_pair(pair)
+    ]
 
 class DashboardMixin:
     """The change marker and the header status."""
@@ -355,6 +403,9 @@ _OPENERS = {
     SYS_BRIDGE_DOWN: SYS_BRIDGE_UP,
     SYS_BROKER_DOWN: SYS_BROKER_UP,
     SYS_INTEGRATION_DOWN: SYS_INTEGRATION_UP,
+    # Wi-Fi belongs to no integration; its outages show on the Networks
+    # tab only (rule DASH-17).
+    SYS_WIFI_DOWN: SYS_WIFI_UP,
 }
 _CLOSERS = {closer: opener for opener, closer in _OPENERS.items()}
 OUTAGE_WINDOW_DAYS = 14
@@ -377,11 +428,16 @@ class IntegrationViewMixin:
             return BRIDGE_SENSOR_NAMES.get(scope, f"{scope} Bridge")
         if kind in (SYS_BROKER_DOWN, SYS_BROKER_UP):
             return BROKER_SENSOR_NAME
+        if kind in (SYS_WIFI_DOWN, SYS_WIFI_UP):
+            return WIFI_BAND_NAME
         # One device's own entry: named by the device, whose connection
         # it is, rather than as the whole integration.
         device = self.outage_device_name(detail)
         if device is not None:
             return f"{device} ({self._integration_title(str(scope))} connection)"
+        # A poller that stopped updating while loaded (rule UP-17).
+        if parse_detail(detail)[2] == STALLED:
+            return f"{self._integration_title(str(scope))} stopped updating"
         return f"{self._integration_title(str(scope))} integration"
 
     def integration_outages(self) -> dict[str, list[dict[str, Any]]]:
@@ -391,45 +447,62 @@ class IntegrationViewMixin:
         return carries the length and how many devices the outage took;
         an outage with no return yet is open. Newest first (rule UP-11).
         """
+        by_owner: dict[str, list[dict[str, Any]]] = {}
+        for kind, scope, outage in self.paired_outages(OUTAGE_WINDOW_DAYS):
+            owner = self._outage_owner(kind, scope)
+            if owner is not None:
+                by_owner.setdefault(owner, []).append(outage)
+        return by_owner
+
+    def paired_outages(self, days: int) -> list[tuple[str, Any, dict[str, Any]]]:
+        """Every outage that began in the last `days` days, newest first,
+        each with the kind of its down and its scope.
+
+        Bridges, the broker, integrations and Wi-Fi. Each down is paired
+        with its own return by kind, scope and entry (rule UP-11).
+        """
         now = dt_util.utcnow().timestamp()
-        since = now - OUTAGE_WINDOW_DAYS * 86400.0
+        since = now - days * 86400.0
         rows = sorted(
             (row for row in self.data.get(DATA_SYSTEM_EVENTS) or [] if isinstance(row, dict)),
             key=lambda row: row.get(SYS_WHEN) or 0,
         )
         open_rows: dict[tuple[str, Any, Any], dict[str, Any]] = {}
-        found: list[tuple[str, dict[str, Any]]] = []
+        found: list[tuple[str, Any, dict[str, Any]]] = []
         for row in rows:
             kind, scope, when = row.get(SYS_KIND), row.get(SYS_SCOPE), row.get(SYS_WHEN)
-            if not isinstance(when, (int, float)):
+            if not isinstance(when, (int, float)) or isinstance(when, bool):
+                continue
+            if not isinstance(kind, str) or not (kind in _OPENERS or kind in _CLOSERS):
                 continue
             # Paired by entry too, so two entries of one integration
             # are two outages.
             entry = pair_key(kind, scope, row.get(SYS_DETAIL))[2]
             if kind in _OPENERS:
                 open_rows[(kind, scope, entry)] = row
-            elif kind in _CLOSERS:
-                opened = open_rows.pop((_CLOSERS[kind], scope, entry), None)
-                duration = row.get(SYS_DURATION)
-                went_down = (
-                    opened[SYS_WHEN] if opened is not None
-                    else when - duration if isinstance(duration, (int, float))
-                    else when
-                )
-                owner = self._outage_owner(kind, scope)
-                if owner is None or went_down < since:
-                    continue
-                found.append((owner, {
-                    "went_down": dt_util.utc_from_timestamp(went_down).isoformat(),
-                    "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)),
-                    "duration": duration if isinstance(duration, (int, float)) else None,
-                    "devices": row.get(SYS_DEVICES),
-                    "worst": row.get(SYS_WORST),
-                    "open": False,
-                }))
+                continue
+            opener = _CLOSERS[kind]
+            opened = open_rows.pop((opener, scope, entry), None)
+            duration = row.get(SYS_DURATION)
+            if isinstance(duration, bool):
+                duration = None
+            went_down = (
+                opened[SYS_WHEN] if opened is not None
+                else when - duration if isinstance(duration, (int, float))
+                else when
+            )
+            if went_down < since:
+                continue
+            found.append((opener, scope, {
+                "went_down": dt_util.utc_from_timestamp(went_down).isoformat(),
+                "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)),
+                "duration": duration if isinstance(duration, (int, float)) else None,
+                "devices": row.get(SYS_DEVICES),
+                "worst": row.get(SYS_WORST),
+                "open": False,
+            }))
         for (kind, scope, entry), row in open_rows.items():
-            owner = self._outage_owner(kind, scope)
-            if owner is None or row[SYS_WHEN] < since:
+            if row[SYS_WHEN] < since:
                 continue
             # An older integration outage names no entry and never meets
             # its return, so it would read "still down" while its devices
@@ -437,15 +510,22 @@ class IntegrationViewMixin:
             # its outages (rule UP-05).
             if kind == SYS_INTEGRATION_DOWN and entry is None:
                 continue
-            found.append((owner, {
+            # A Wi-Fi outage is open only while one stands: a down left
+            # without its return by a restart is not still down.
+            if kind == SYS_WIFI_DOWN and self.wifi_down_at is None:  # type: ignore[attr-defined]
+                continue
+            found.append((kind, scope, {
                 "went_down": dt_util.utc_from_timestamp(row[SYS_WHEN]).isoformat(),
                 "what": self._outage_label(kind, scope, row.get(SYS_DETAIL)),
-                "duration": None, "devices": None, "worst": None, "open": True,
+                "duration": None,
+                # Wi-Fi's down carries the devices it watches; the
+                # others say how many went only with their return.
+                "devices": row.get(SYS_DEVICES) if kind == SYS_WIFI_DOWN else None,
+                "worst": None,
+                "open": True,
             }))
-        by_owner: dict[str, list[dict[str, Any]]] = {}
-        for owner, outage in sorted(found, key=lambda pair: pair[1]["went_down"], reverse=True):
-            by_owner.setdefault(owner, []).append(outage)
-        return by_owner
+        found.sort(key=lambda item: item[2]["went_down"], reverse=True)
+        return found
 
     def _is_helper(self, domain: str) -> bool:
         """Return whether Home Assistant marks this integration a helper.
@@ -559,12 +639,38 @@ class IntegrationViewMixin:
             )
         return ", ".join(aged)
 
+    def lead_since(self, item: dict[str, Any]) -> float | None:
+        """When the problem a row names first began (rule LIST-10).
+
+        A row says its problems worst first, and its SINCE belongs to
+        the first: "unavailable, battery 0%" is dated from when the
+        device went, not from the older battery fault. Read through the
+        same matcher that ages each phrase, so the row and its phrases
+        cannot disagree. A summary no phrase matches falls back to the
+        oldest problem, as before.
+        """
+        name = item.get(TODO_SORT_NAME) or ""
+        summary = item.get(TODO_SUMMARY) or ""
+        text = summary[len(name) + 2:] if summary.startswith(f"{name}: ") else summary
+        kinds = item.get(TODO_KINDS) or {}
+        for part in text.split(", "):
+            since = self._problem_since(part, kinds)
+            if since is not None:
+                return float(since)
+        return min(
+            (v for v in kinds.values() if isinstance(v, (int, float)) and not isinstance(v, bool)),
+            default=None,
+        )
+
     def _problems_by_device(self) -> dict[str, dict[str, Any]]:
         found: dict[str, dict[str, Any]] = {}
         for item in self.todo_items:
             found[item[TODO_DEVICE_ID]] = {
                 "problem": self._problem_text(item),
                 "acknowledged": item.get(TODO_STATUS) == "completed",
+                # Its problem groups, for the Devices tab's Problem
+                # filter (rule DASH-17).
+                "groups": problem_groups(item.get(TODO_KINDS)),
             }
         return found
 
@@ -583,8 +689,9 @@ class IntegrationViewMixin:
     def exclusion_reason(self, domain: str, noisy: set[str] | None = None) -> str | None:
         """Why Device Sentinel recommends excluding this integration, or
         None: one reason, from the one list the Recommendations tab
-        reads too (rule MUTE-02). A poller is named only when its storms
-        have been measured (rule UP-18)."""
+        reads too (rule MUTE-02). A poller is never recommended for
+        exclusion: it is watched as a whole, and its line on the
+        Recommendations tab says what that covers (rule UP-18)."""
         if domain in ROUTER_INTEGRATIONS:
             return EXCLUSION_OFFER_REASONS["router"]
         if domain in EXCLUSION_OFFER_REASONS:
@@ -600,10 +707,6 @@ class IntegrationViewMixin:
             return EXCLUSION_OFFER_REASONS["media"]
         if self._is_helper(domain):
             return EXCLUDE_GROUP_REASONS[EXCLUDE_GROUP_COPIES]
-        if noisy is None:
-            noisy = self._noisy_domains()
-        if domain in noisy:
-            return EXCLUDE_GROUP_REASONS[EXCLUDE_GROUP_POLLER]
         return None
 
     def recommended_exclusions(self) -> dict[str, str]:
@@ -761,6 +864,7 @@ class IntegrationViewMixin:
         if not devices:
             return None
         problems = self._problems_by_device()
+        records = self.data.get(DATA_DEVICES) or {}
         listed = []
         for row in devices:
             problem = problems.get(row["device_id"])
@@ -768,6 +872,10 @@ class IntegrationViewMixin:
                 "device_id": row["device_id"],
                 "name": row["name"],
                 "watched": row["watched"],
+                # Whether Device Sentinel has a page for it: a watched
+                # device, or one it once watched and keeps a record for
+                # (rule DASH-12).
+                "page": row["watched"] or (row["device_id"] in records and not self.is_held(row["device_id"])),  # type: ignore[attr-defined]
                 "muted": row["muted"],
                 # The global mute alone, which the Integrations tab
                 # counts (rule DASH-16).
@@ -810,9 +918,27 @@ class IntegrationViewMixin:
             and domain not in self.exclusion_offers()
             and domain in self.excluded_integrations,
             "devices": listed,
-            # On the exclusion list, so the page offers to take it back;
-            # otherwise it offers to exclude it (rule MUTE-03).
+            # Its exclusion and its four mutes as they stand, read when
+            # the page is opened, so its five buttons are lit as they are
+            # (rule MUTE-03).
             "excluded": domain in self.excluded_integrations,
+            # Whether any of its devices still has the history the
+            # midnight after an exclusion deletes, so the page offers to
+            # keep it only while there is something to keep (rule MUTE-03).
+            "history_kept": domain in self.excluded_integrations and any(
+                device_id in (self.data.get(DATA_DEVICES) or {}) and not self.is_held(device_id)  # type: ignore[attr-defined]
+                for device_id, (_name, owner, reason) in self._set_aside.items()
+                if owner == domain and reason == SET_ASIDE_EXCLUDED
+            ),
+            "mutes": {
+                kind: domain in set(self.entry.options.get(key, []) or [])
+                for kind, key in (
+                    ("everything", CONF_MUTED_INTEGRATIONS),
+                    ("freeze", CONF_FREEZE_MUTED_INTEGRATIONS),
+                    ("battery", CONF_BATTERY_MUTED_INTEGRATIONS),
+                    ("signal", CONF_SIGNAL_MUTED_INTEGRATIONS),
+                )
+            },
             "behind_broker": behind_broker,
             "outages": self.integration_outages().get(domain, []),
             "bursts": self._bursts(domain),
@@ -878,7 +1004,9 @@ def _firmware(device: Any, record: dict[str, Any]) -> dict[str, Any] | None:
 
 class DeviceViewMixin:
 
-    def _went_at(self, record: dict[str, Any]) -> str | None:
+    def _went_at(
+        self, record: dict[str, Any], device_id: str | None = None
+    ) -> str | None:
         """When an unavailable or unknown device went, else None (rule DASH-08).
 
         The device's saved outage start first, which is set when it went
@@ -886,6 +1014,10 @@ class DeviceViewMixin:
         that began this way. A device frozen before it went keeps its
         freeze as the verdict's start, hours earlier, so without a saved
         outage start it gives no time and the page keeps its freeze line.
+        A hub is the exception: its unavailable verdict is dated from its
+        connection loss, even when its trouble began as frozen and its
+        entities do not all read unavailable, so its page reads that
+        moment (rules DASH-08, STACK-10).
         """
         category = record.get(DEV_FROZEN_CATEGORY)
         if category not in (FREEZE_CATEGORY_UNAVAILABLE, FREEZE_CATEGORY_UNKNOWN):
@@ -893,16 +1025,31 @@ class DeviceViewMixin:
         saved = self._saved_down_since(record)  # type: ignore[attr-defined]
         if saved is not None:
             return _iso(saved[0])
-        if record.get(DEV_DOWN_BEGAN_AS) != category:
+        hub = device_id is not None and self.is_hub(device_id)  # type: ignore[attr-defined]
+        if record.get(DEV_DOWN_BEGAN_AS) != category and not hub:
             return None
         verdict = self._verdict_start(record)  # type: ignore[attr-defined]
         return _iso(verdict[0]) if verdict is not None else None
     """The Devices tab and each device's page."""
 
     def _device_rhythm(self, record: dict[str, Any]) -> tuple[float | None, list[int]]:
-        gaps = (record.get(DEV_DAILY_MAX) or [])[-DAILY_MAX_KEEP:]
+        # Days removed by hand read REMOVED in place, so the hatched day is
+        # the one the rule really sets aside (rule FRZ-25).
+        gaps = counted_gaps(record)[-DAILY_MAX_KEEP:]
         rhythm, set_aside = self._trimmed_maximum(gaps)
         return rhythm, sorted(set_aside)
+
+    @staticmethod
+    def _gap_days(record: dict[str, Any]) -> dict[str, list[Any]]:
+        """The 14-day chart's days, and which of them were removed by
+        hand, as positions in its bars (rule FRZ-25)."""
+        daily = record.get(DEV_DAILY_MAX) or []
+        dates = gap_dates(record, len(daily))[-DAILY_MAX_KEEP:]
+        removed = removed_dates(record)
+        return {
+            "gap_days": [d.isoformat() for d in dates],
+            "gaps_removed": [i for i, d in enumerate(dates) if d in removed],
+        }
 
     def _rhythm_in_use(self, record: dict[str, Any]) -> float | None:
         """The rhythm of the rule the wait is built from.
@@ -944,16 +1091,23 @@ class DeviceViewMixin:
         out: dict[str, Any] = {
             "trimmed": None, "trimmed_days": None, "lognormal": None,
             "lognormal_days": None, "lognormal_gaps": [], "lognormal_set_aside": [],
+            "lognormal_dates": [], "lognormal_removed": [],
             "in_use": None, "counting_again": None,
         }
         # The Log-Normal Percentile counting again after a reset:
         # where its chart stood, the page says since when and how many
         # days are left, rather than leaving the space empty.
         since_reset = record.get(DEV_LOGNORMAL_DAYS)
+        # The days counted since, less any removed by hand, since the
+        # rule needs its days counted (rule FRZ-25).
+        counted_since = None
+        if isinstance(since_reset, (int, float)) and not isinstance(since_reset, bool) and since_reset >= 0:
+            tail = counted_gaps(record)[-int(since_reset):] if since_reset else []
+            counted_since = int(since_reset) - sum(1 for value in tail if not is_counted(value))
         if (
-            isinstance(since_reset, (int, float))
-            and not isinstance(since_reset, bool)
-            and 0 <= since_reset < CLIP_START_DAYS
+            counted_since is not None
+            and isinstance(since_reset, (int, float))
+            and counted_since < CLIP_START_DAYS
             and len(daily) > since_reset
         ):
             since_reset = int(since_reset)
@@ -968,7 +1122,7 @@ class DeviceViewMixin:
             reason = record.get(DEV_LOGNORMAL_REASON)
             out["counting_again"] = {
                 "since": restarted.isoformat(),
-                "to_go": CLIP_START_DAYS - since_reset,
+                "to_go": CLIP_START_DAYS - counted_since,
                 "reason": reason if reason in LOGNORMAL_RESTART_REASONS else None,
             }
         if not found:
@@ -986,6 +1140,13 @@ class DeviceViewMixin:
             out["lognormal_set_aside"] = sorted(
                 i - start for i in fit.get("set_aside", []) if isinstance(i, int) and i >= start
             )
+            # Each bar's day, and the days removed by hand, so the page
+            # can mark them and send the day back when one is pressed
+            # (rule FRZ-25).
+            dates = gap_dates(record, len(daily))[start:]
+            removed = removed_dates(record)
+            out["lognormal_dates"] = [d.isoformat() for d in dates]
+            out["lognormal_removed"] = [i for i, d in enumerate(dates) if d in removed]
         return out
 
     def _rhythm_on_days(self, record: dict[str, Any]) -> dict[str, list[Any]]:
@@ -1040,9 +1201,10 @@ class DeviceViewMixin:
         # running matters more than browsing. A year of history costs
         # about 71 ms per request; with no page open it costs nothing,
         # and no history sits in memory.
-        source = record.get(DEV_DAILY_MAX)
+        # Days removed by hand read REMOVED in place, so every day's waits
+        # are drawn as the rules read them now (rule FRZ-25).
         since = record.get(DEV_LOGNORMAL_DAYS)
-        daily = list(source or [])
+        daily = list(counted_gaps(record))
         out: dict[str, list[Any]] = {
             "windows": [], "trimmed": [], "lognormal": [], "rule": [],
             "deciding": [], "aside": [],
@@ -1075,7 +1237,7 @@ class DeviceViewMixin:
             window = prefix[-DAILY_MAX_KEEP:]
             offset = len(prefix) - len(window)
             _rhythm, aside = self._trimmed_maximum(window)
-            survivors = [i for i in range(len(window)) if i not in aside]
+            survivors = [i for i in range(len(window)) if i not in aside and is_counted(window[i])]
             deciding = max(survivors, key=lambda i: window[i]) if survivors else None
             out["deciding"].append(None if deciding is None else deciding + offset)
             out["aside"].append(sorted(i + offset for i in aside))
@@ -1083,28 +1245,69 @@ class DeviceViewMixin:
 
     def _rhythm_scale(self, record: dict[str, Any]) -> float | None:
         """The tallest figure worth drawing a rhythm chart against."""
+        # Days removed by hand read REMOVED and, like the days each rule
+        # sets aside, do not set the scale (rule FRZ-25).
+        counted = counted_gaps(record)
         daily = [
             value
-            for value in (record.get(DEV_DAILY_MAX) or [])
-            if isinstance(value, (int, float))
+            for value in counted
+            if isinstance(value, (int, float)) and not isinstance(value, bool)
         ]
         if not daily:
             return None
         # The days the two rules read, less the days each sets aside,
         # so one very long old day does not set the scale of every
         # chart after it.
-        _rhythm, aside = self._trimmed_maximum(daily[-DAILY_MAX_KEEP:])
-        recent = daily[-DAILY_MAX_KEEP:]
-        kept = [value for index, value in enumerate(recent) if index not in aside]
+        recent = counted[-DAILY_MAX_KEEP:]
+        _rhythm, aside = self._trimmed_maximum(recent)
+        kept = [
+            value for index, value in enumerate(recent)
+            if index not in aside and isinstance(value, (int, float)) and not isinstance(value, bool)
+        ]
         rules = self._both_rules(record)
         gaps = rules.get("lognormal_gaps") or []
         set_aside = set(rules.get("lognormal_set_aside") or [])
+        # The Log-Normal days as the rules read them, so a day removed
+        # by hand, stored as it was, does not set the scale either.
+        read = counted[len(counted) - len(gaps):] if len(gaps) <= len(counted) else gaps
         kept += [
             value for index, value in enumerate(gaps)
-            if index not in set_aside and isinstance(value, (int, float))
+            if index not in set_aside
+            and isinstance(value, (int, float)) and not isinstance(value, bool)
+            and isinstance(read[index], (int, float)) and not isinstance(read[index], bool)
         ]
         window = self._freeze_window(record)
         return max([*kept, window] if window is not None else kept or [0.0])
+
+    def _hub_down_for(self, device_id: str) -> bool:
+        """Whether the hub that judges this device is down (rule STACK-10)."""
+        # Only a hub Device Sentinel watches puts "Its hub is down" on the
+        # page; any other leaves the page an ordinary one.
+        hub = self.hub_of(device_id)  # type: ignore[attr-defined]
+        return (
+            hub is not None
+            and hub in self._watched
+            and self.hub_down_since(hub) is not None  # type: ignore[attr-defined]
+        )
+
+    def _mute_covers(self, device_id: str, category: str, problem: bool = True) -> bool:
+        """Whether a mute covers the status the device page shows: Mute
+        everything any of them; the freeze mute frozen and never
+        reported; the unavailable mute unavailable and unknown; the
+        signal mute short drop-outs. A word that is no problem, such as
+        reporting or a never reported with no verdict yet, is greyed by
+        any mute, as before."""
+        if device_id in self._muted_devices:
+            return True
+        if not problem:
+            return bool(self.mute_text(device_id))
+        if category in (TODO_KIND_FROZEN, TODO_KIND_NEVER_REPORTED):
+            return bool(self._freeze_muted(device_id))  # type: ignore[attr-defined]
+        if category in (TODO_KIND_UNAVAILABLE, TODO_KIND_UNKNOWN):
+            return bool(self._unavailable_muted(device_id))  # type: ignore[attr-defined]
+        if category == TODO_KIND_FLAPPING:
+            return bool(self._signal_muted(device_id))  # type: ignore[attr-defined]
+        return bool(self.mute_text(device_id))
 
     def _page_status(self, device_id: str, record: dict[str, Any]) -> str:
         """The stored verdict the Problem List reads, or what else is
@@ -1114,26 +1317,41 @@ class DeviceViewMixin:
         nobody watches has no verdict to give, and one that has never
         reported has not reported.
         """
-        # A device in a flap reads as the flap, the same word the list
-        # gives it, whether or not it is down this minute. A device
-        # muted for unavailable, or for everything, is off the list and
-        # reads no flap either (rule MUTE-10).
-        if (
-            device_id in self._watched
-            and device_id not in self._muted_devices
-            and not self._unavailable_muted(device_id)  # type: ignore[attr-defined]
-            and self.is_flapping(device_id)
-        ):
-            return TODO_KIND_FLAPPING
         verdict = record.get(DEV_FROZEN_CATEGORY)
         # A verdict held behind a down upstream is kept while the device
         # is not judged, but one its mutes cover is not shown.
-        if verdict and device_id not in self._muted_devices and self._muted_away(  # type: ignore[attr-defined]
-            verdict,
-            self._freeze_muted(device_id),  # type: ignore[attr-defined]
-            self._unavailable_muted(device_id),  # type: ignore[attr-defined]
+        shown = (
+            verdict
+            if verdict and device_id not in self._muted_devices and self._muted_away(  # type: ignore[attr-defined]
+                verdict,
+                self._freeze_muted(device_id),  # type: ignore[attr-defined]
+                self._unavailable_muted(device_id),  # type: ignore[attr-defined]
+            )
+            else None
+        )
+        # A device with short drop-outs reads so, the same word the list
+        # gives it, unless the verdict shown is the worse news: frozen,
+        # never reported, or unavailable past its wait, as the list says
+        # too (rule SIG-17). A verdict its mutes hide is not shown, so the
+        # device reads short drop-outs, as it is listed (rule MUTE-06). A
+        # device muted for signal, or for everything, is off the list and
+        # reads no short drop-outs either (rule MUTE-10).
+        if (
+            device_id in self._watched
+            and device_id not in self._muted_devices
+            and not self._signal_muted(device_id)  # type: ignore[attr-defined]
+            and self.is_flapping(device_id)
+            and shown not in (TODO_KIND_FROZEN, TODO_KIND_NEVER_REPORTED)
+            and not (
+                shown == TODO_KIND_UNAVAILABLE
+                and not self.short_drop_waiting(  # type: ignore[attr-defined]
+                    device_id, record.get(DEV_DOWN_FROM), dt_util.utcnow().timestamp()
+                )
+            )
         ):
-            return verdict
+            return TODO_KIND_FLAPPING
+        if shown:
+            return shown
         if device_id not in self._watched:
             return STATUS_SET_ASIDE
         if self._connection_only(device_id) or self.judged_by_hub(device_id):  # type: ignore[attr-defined]
@@ -1222,6 +1440,10 @@ class DeviceViewMixin:
                 "battery": _battery_percent(record.get(DEV_BATTERY_VALUE)),
                 # For the tab's Area and Label filters (rule DASH-12).
                 **self._area_and_labels(device_id),
+                # For the tab's Network and Problem filters, which a
+                # network page's counts open (rule DASH-17).
+                "networks": self.device_networks(device_id),  # type: ignore[attr-defined]
+                "groups": problem["groups"] if problem else [],
             })
         rows.sort(key=lambda row: row["name"].lower())
         return rows
@@ -1419,6 +1641,11 @@ class DeviceViewMixin:
                 # reads, "off" when it is switched off, or None for a
                 # device without one (rule STACK-05).
                 "node_status": self._node_status_view(device_id),
+                # A Z-Wave controller's own Status, newest change, and a
+                # Tasmota device's restarts, newest first: recorded and
+                # shown, never judged (rules STACK-15, DEV-17).
+                "controller_status": _latest_pair(record.get(DEV_CONTROLLER_STATUS)),
+                "restarts": _newest_pairs(record.get(DEV_RESTARTS)),
                 # Battery Last Replaced: None on mains (rule BAT-07).
                 "battery_replaced": self.battery_replacement_view(device_id),  # type: ignore[attr-defined]
                 "watched": device_id in self._watched,
@@ -1446,18 +1673,43 @@ class DeviceViewMixin:
                     if record.get(DEV_BATTERY_VALUE) is not None
                     else ""
                 ),
+                # The Short drop-outs row: how many short drops in the
+                # last 12 hours, the longest and the last, or None; and
+                # whether the device is dropping out, which Simple shows
+                # it for (rules SIG-16, DASH-04, DASH-08).
+                "short_drops": self.short_drops_of(device_id),
+                "address": self.address_of(device_id),
+                "dropping_out": self.is_flapping(device_id),
             },
             "readings": readings,
             "status": {
-                "category": self._page_status(device_id, record),
-                # How big the flap is, beside the word.
-                # Not for a device muted for unavailable or for
-                # everything, which reads no flap (rule MUTE-10).
+                "category": (category := self._page_status(device_id, record)),
+                # Whether a mute covers the word shown, so the page greys
+                # it and says "muted" only then: a device muted for freeze
+                # alone is still listed with short drop-outs, and reads
+                # them in the warning colour (rules MUTE-07, SIG-17).
+                # A device whose hub is down, with no verdict of its own,
+                # reads "Its hub is down", the hub's row on the list: the
+                # unavailable mute covers it, as it covers the hub.
+                "muted_shown": (
+                    self._mute_covers(device_id, TODO_KIND_UNAVAILABLE)
+                    if self._hub_down_for(device_id)
+                    and category != TODO_KIND_FLAPPING
+                    and record.get(DEV_FROZEN_CATEGORY) != category
+                    else self._mute_covers(
+                        device_id, category,
+                        problem=category == TODO_KIND_FLAPPING or record.get(DEV_FROZEN_CATEGORY) == category,
+                    )
+                ),
+                # How many, beside the word: "3 in the last 12 hours".
+                # Not for a device muted for signal or for everything
+                # (rules MUTE-10, SIG-17).
                 "flap": (
-                    self.flap_words(device_id).removeprefix("flapping, ")
-                    if self.is_flapping(device_id)
+                    self.short_drop_count_words(device_id)  # type: ignore[attr-defined]
+                    if category == TODO_KIND_FLAPPING
+                    and self.is_flapping(device_id)
                     and device_id not in self._muted_devices
-                    and not self._unavailable_muted(device_id)  # type: ignore[attr-defined]
+                    and not self._signal_muted(device_id)  # type: ignore[attr-defined]
                     else ""
                 ),
                 "last_activity": _iso(record.get(DEV_LAST_ACTIVITY)),
@@ -1467,7 +1719,7 @@ class DeviceViewMixin:
                 # start comes first: a device frozen before it went keeps
                 # its freeze as the verdict's start, which is not when it
                 # went.
-                "since": self._went_at(record),
+                "since": self._went_at(record, device_id),
                 # A device judged by its connection alone: "connected" or
                 # "dropped", else None.
                 # "not known" when it cannot be read, or the device
@@ -1501,6 +1753,10 @@ class DeviceViewMixin:
             "rhythm": {
                 "gaps": list((record.get(DEV_DAILY_MAX) or [])[-DAILY_MAX_KEEP:]),
                 "set_aside": set_aside,
+                # Each bar's day and the bars removed by hand, so the
+                # page can mark them and send the day back when one is
+                # pressed (rule FRZ-25).
+                **self._gap_days(record),
                 # Both rules side by side: each one's figure and days,
                 # which one is in use, and the Log-Normal Percentile's
                 # own days with those it set aside, for its chart beneath
@@ -1797,11 +2053,44 @@ class BriefViewMixin:
                 opened[key] = row
             elif row.get(INC_EVENT) == INCIDENT_RESOLVED:
                 opened.pop(key, None)
+        # A problem the list still holds has held it without a break
+        # since that kind's own start, whatever the incident log says:
+        # the log reopens an unavailable device at a restart or a bridge
+        # outage, and keeps 14 days, so an older fault would read as
+        # starting on its last reopening or not at all. The list's start
+        # is the true one (rule DASH-02).
+        held: dict[tuple[Any, Any], float] = {}
+        for item in self.todo_items:
+            device_id = item.get(TODO_DEVICE_ID)
+            # A device's problems only: an outage's row is told by the
+            # day's events, not as a device.
+            if not isinstance(device_id, str) or device_id.startswith("upstream:"):
+                continue
+            for kind, start in (item.get(TODO_KINDS) or {}).items():
+                if kind not in TODO_KIND_FAMILIES:
+                    continue
+                if (
+                    isinstance(start, (int, float))
+                    and not isinstance(start, bool)
+                    and start <= moment
+                ):
+                    held[(item.get(TODO_DEVICE_ID), kind)] = float(start)
+                    if (item.get(TODO_DEVICE_ID), kind) not in opened:
+                        opened[(item.get(TODO_DEVICE_ID), kind)] = {
+                            INC_DEVICE_ID: item.get(TODO_DEVICE_ID),
+                            INC_KIND: kind,
+                            INC_EVENT: INCIDENT_OPENED,
+                            INC_WHEN: float(start),
+                            INC_NAME: item.get(TODO_SORT_NAME),
+                        }
         rows = []
         for (device_id, kind), row in opened.items():
             if self._brief_muted(device_id, kind):  # type: ignore[attr-defined]
                 # The kinds its mutes cover, as the written brief (rule BRIEF-08).
                 continue
+            began = self._began_at(row)  # type: ignore[attr-defined]
+            if (device_id, kind) in held:
+                began = min(began, held[(device_id, kind)])
             rows.append({
                 "device_id": device_id,
                 # The name it has today, as every surface (rule DEV-02);
@@ -1814,9 +2103,10 @@ class BriefViewMixin:
                 # The words the brief used when it opened: a past day
                 # has no record of the level it read that night.
                 "problem": self._brief_phrase(row),
-                # From when it went, as the events beside it.
-                "since": _iso(self._began_at(row)),  # type: ignore[attr-defined]
-                "seconds": moment - self._began_at(row),  # type: ignore[attr-defined]
+                # From when it went, as the events beside it, or from the
+                # list's own start where that is earlier.
+                "since": _iso(began),
+                "seconds": moment - began,
                 "acknowledged": False,
                 "uid": None,
             })
@@ -1834,8 +2124,7 @@ class BriefViewMixin:
             if not device_id or device_id in self._muted_devices:
                 continue
             name = item.get(TODO_SORT_NAME) or ""
-            kinds = item[TODO_KINDS]
-            since = min((v for v in kinds.values() if isinstance(v, (int, float))), default=None)
+            since = self.lead_since(item)
             rows.append({
                 "device_id": device_id,
                 "name": name,
@@ -1890,6 +2179,8 @@ class BriefViewMixin:
                 "what": self._system_event_phrase(row),
             }
             for row in system
+            # A burst's end is told with its start (rule UP-17).
+            if row.get(SYS_KIND) != SYS_STORM_CLOSED
         ]
         events.sort(key=lambda row: row["when"] or "", reverse=True)
         # Repeat offenders look back seven days from the day shown, so
@@ -1997,10 +2288,14 @@ class TrendsViewMixin:
         groups: dict[tuple[str, str], list[tuple[str, float | None]]] = {}
         for device_id, _record, series in self._battery_cells():
             device = registry.async_get(device_id)
-            key = (
-                device_field(device, "manufacturer") or "not reported",
-                device_field(device, "model") or "not reported",
-            )
+            maker = device_field(device, "manufacturer")
+            model = device_field(device, "model")
+            # No model, or one that names no product, has no sisters to
+            # pace against: unrelated batteries would be pooled (rule
+            # DEV-06).
+            if not maker or not model or stands_for_none(maker, model):
+                continue
+            key = (maker, model)
             drop = battery_month_drop(series)
             groups.setdefault(key, []).append(
                 (device_id, drop / 3 if drop is not None else None)
@@ -2028,7 +2323,7 @@ class TrendsViewMixin:
     def battery_trends(self) -> dict[str, Any]:
         """The battery fleet: the bank, every model, and the report's groups."""
         registry = dr.async_get(self.hass)
-        groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
         bank = [0] * 10
         # Each device's type, read once: the tab narrows to one
         # type, and By Model lists the types a model's cells have.
@@ -2046,10 +2341,13 @@ class TrendsViewMixin:
             level = float(record[DEV_BATTERY_VALUE])
             bank[min(9, int(level // 10))] += 1
             device = registry.async_get(device_id)
-            key = (
-                device_field(device, "manufacturer") or "not reported",
-                device_field(device, "model") or "not reported",
-            )
+            maker = device_field(device, "manufacturer")
+            model = device_field(device, "model")
+            key = (maker or "not reported", model or "not reported")
+            # A device that names no product is a row of its own, not
+            # pooled with unrelated hardware that also names none, as its
+            # pace is not (rule DEV-06).
+            alone = not maker or not model or stands_for_none(maker, model)
             cell = {
                 "device_id": device_id,
                 "name": self._device_name(device_id),
@@ -2060,10 +2358,12 @@ class TrendsViewMixin:
                 "rate": -(battery_month_drop(series) or 0.0) / 3,
                 "type": type_of(device_id),
             }
-            groups.setdefault(key, []).append(cell)
-            cell_rows.append({**cell, "maker": key[0], "model": key[1]})
+            groups.setdefault((*key, device_id if alone else ""), []).append(cell)
+            # "alone" tells the page to keep this cell a row of its own
+            # when it regroups by type, as here.
+            cell_rows.append({**cell, "maker": key[0], "model": key[1], "alone": alone})
         models = []
-        for (maker, model), cells in groups.items():
+        for (maker, model, _alone), cells in groups.items():
             lowest = min(cells, key=lambda cell: cell["level"])
             kinds: dict[str, int] = {}
             for cell in cells:

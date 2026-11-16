@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: interventions.py, Version: 0.27.17 (2026-11-01)
+# File: interventions.py, Version: 0.28.12 (2026-11-11)
 
 """Interventions and upstreams: the broker, the bridges and the integrations
 above the devices, their outages and recoveries, a person's hand on a
@@ -34,6 +34,7 @@ from homeassistant.loader import async_get_loaded_integration
 from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 from .stacks import (
+    availability_view,
     make_join_observer,
     make_reader,
     reader_for_domain,
@@ -43,6 +44,8 @@ from .normalise import COUNT_HIGHEST, MOMENT_HIGHEST, MOMENT_LOWEST
 from .records import restart_lognormal
 
 from .const import (
+    RETIRED_KIND_DROPPING_OUT,
+    WITHDRAWN_REASON_REPLACED,
     LOGNORMAL_RESTART_REPAIR,
     FLAP_CHECK_WORDS,
     SYS_DETAIL,
@@ -54,6 +57,7 @@ from .const import (
     SYS_KIND,
     SYS_MAINTENANCE_CLOSED,
     SYS_MAINTENANCE_OPEN,
+    SYS_RELOAD,
     SYS_RESTART,
     SYS_SCOPE,
     SYS_WHEN,
@@ -65,6 +69,7 @@ from .const import (
     REPAIR_MOMENT_GRACE,
     BROKER_DOWN,
     BROKER_RUNNING,
+    BROKER_RIDER_DOMAINS,
     BROKER_SCOPE,
     BROKER_TOPIC_UPTIME,
     BROKER_UNKNOWN,
@@ -76,6 +81,7 @@ from .const import (
     ATTR_BROKER_UPTIME,
     DATA_BROKER_SEEN,
     INTEGRATION_DOWN_DWELL_SECONDS,
+    BRIDGE_DOWN_WAIT_SECONDS,
     SYS_INTEGRATION_DOWN,
     SYS_INTEGRATION_UP,
     UPSTREAM_INTEGRATION,
@@ -87,6 +93,9 @@ from .const import (
     BRIDGE_DOWN,
     BRIDGE_HANDBACK_SECONDS,
     DATA_DEVICES,
+    DEV_LAST_ACTIVITY,
+    WATCH_STOP_FACTOR,
+    WATCH_STOP_FLOOR,
     DEV_REMOVED_NAME,
     BROKER_LABEL,
     BRIDGE_SEEN_SINCE,
@@ -124,7 +133,7 @@ from .const import (
     SYS_PAIRING_CLOSED,
     SYS_PAIRING_OPEN,
 )
-from .outage_detail import DOWN, FAILED, REMOVED, UNWATCHED, make_detail, pair_key, parse_detail
+from .outage_detail import DOWN, FAILED, REMOVED, STALLED, UNWATCHED, make_detail, pair_key, parse_detail
 
 
 def _spell_minutes(minutes: int) -> str:
@@ -144,6 +153,44 @@ def _spell_minutes(minutes: int) -> str:
     shown = int(days) if float(days).is_integer() else round(days, 1)
     return f"{shown} days"
 
+
+def _spell_ago(seconds: float) -> str:
+    """Return how long ago something happened, as a person would say it."""
+    minutes = int(max(0.0, seconds) // 60)
+    if minutes < 1:
+        return "less than a minute ago"
+    if minutes == 1:
+        return "1 minute ago"
+    return f"{_spell_minutes(minutes)} ago"
+
+
+def zha_phrase(view: dict[str, Any] | None, now: float) -> str | None:
+    """Return the sentence a person reads beside a verdict on a ZHA device.
+
+    ZHA's own judgment, with its timeout, as Zigbee2MQTT's is given: ZHA
+    calls a battery device available for six hours of silence by default,
+    so "available" alone would tell a person a dead sensor is fine (rule
+    STACK-04). None when ZHA cannot be read.
+    """
+    if not isinstance(view, dict) or not isinstance(view.get("available"), bool):
+        return None
+    if not view["available"]:
+        return "ZHA confirms it is unavailable."
+    seen = view.get("last_seen")
+    heard = (
+        f" and last heard from it {_spell_ago(now - seen)}"
+        if isinstance(seen, (int, float)) and not isinstance(seen, bool)
+        else ""
+    )
+    sentence = f"ZHA reads it as available{heard}."
+    timeout = view.get("timeout_seconds")
+    if isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0:
+        kind = "a battery device" if view.get("class") == "battery" else "a mains device"
+        sentence += (
+            f" ZHA waits {_spell_minutes(timeout // 60)} of silence from "
+            f"{kind} before it marks it unavailable."
+        )
+    return sentence
 
 
 def _median(values: list[float]) -> float:
@@ -235,6 +282,18 @@ def _pairing_moment(reader: Any, now: float, after: float | None = None) -> floa
     ):
         return float(at)
     return now
+
+
+def _reader_onset(reader: Any) -> float | None:
+    """When a reader says its upstream went down, if it keeps that
+    moment, else None (rule UP-03)."""
+    try:
+        onset = getattr(reader, "down_since", None)
+    except Exception:  # noqa: BLE001 - never break the tick
+        return None
+    if isinstance(onset, (int, float)) and not isinstance(onset, bool) and onset > 0:
+        return float(onset)
+    return None
 
 
 def _reader_loaded(reader: Any) -> bool:
@@ -508,7 +567,12 @@ class InterventionMixin:
             return FLAP_CHECK_WORDS
         seen = self.reachability(device_id)
         if seen is None:
-            return None
+            # ZHA keeps its own judgment of each device, read from its
+            # own objects; any other stack has none (rule STACK-04).
+            return zha_phrase(
+                availability_view(self.hass, self._watched.get(device_id), device_id),
+                dt_util.utcnow().timestamp(),
+            )
         if seen.get("state") == "offline":
             return "Zigbee2MQTT confirms it is offline."
         minutes = seen.get("timeout_minutes")
@@ -674,6 +738,7 @@ class InterventionMixin:
                 # Read while the broker still claims its devices.
                 ended = self._upstream_ended(BROKER_LABEL)
                 self._broker_down_at = None
+                self._broker_back_at = now
                 since = stored.pop(BRIDGE_SEEN_SINCE, None)
                 stored.pop(_SEEN_DEVICES, None)
                 stored.pop(_SEEN_WORST, None)
@@ -1008,12 +1073,61 @@ class InterventionMixin:
             if loaded:
                 self._entry_seen_loaded.add(entry_id)
                 self._note_loaded(entry.domain, now)
+                # A poller loaded but silent past its usual gap has
+                # stopped updating: an outage of its own kind, told and
+                # pushed as any, and closed at the first device heard
+                # (rule UP-17).
+                was_stalled = (
+                    parse_detail(self._integration_detail.get(entry_id))[2] == STALLED
+                    and entry_id in self._integration_told
+                )
+                # An entry told as down that has loaded again is back,
+                # whatever its devices have said yet: its silence while
+                # down is not a stop (rule UP-17).
+                was_down = entry_id in self._integration_told and not was_stalled
+                stalled = None if was_down else self._poller_stalled(entry, now)
+                if stalled is not None:
+                    if entry_id not in self._integration_told:
+                        self._entry_down_at[entry_id] = stalled
+                        self._integration_gone(
+                            entry, stalled, behind[entry_id], how=STALLED
+                        )
+                    continue
+                if was_stalled:
+                    # Held through the startup grace, when nothing is
+                    # heard yet; after it, only a device heard since it
+                    # began ends it. A restart's young run, or a verdict
+                    # dropped, is not the poller updating again.
+                    if self._in_startup_grace():
+                        continue
+                    since = self._entry_down_at.get(entry_id)
+                    if since is None:
+                        # No start to measure from: not told as a stop
+                        # any longer, rather than one that never ends.
+                        self._integration_told.discard(entry_id)
+                        self._integration_detail.pop(entry_id, None)
+                        continue
+                    if not self._poller_heard_since(entry_id, since):
+                        continue
+                    self._entry_down_at.pop(entry_id, None)
+                    self._integration_back(entry, since, now)
+                    continue
                 since = self._entry_down_at.pop(entry_id, None)
                 if since is not None and now - since >= (
                     INTEGRATION_DOWN_DWELL_SECONDS
                 ):
                     self._integration_back(entry, since, now)
                 continue
+            if (
+                entry is not None
+                and entry.state in _FAILED_SETUP
+                and entry_id in self._integration_told
+                and parse_detail(self._integration_detail.get(entry_id))[2] == STALLED
+            ):
+                # A stop that became a failure is the same outage, from
+                # the same start, now said as what it is: failed, not
+                # stopped updating (rule UP-17).
+                self._restate_outage(entry, FAILED)
             if entry_id not in self._entry_seen_loaded:
                 # Not loaded since Home Assistant started. While the
                 # grace lasts it is still starting (rule UP-04). Once
@@ -1140,7 +1254,139 @@ class InterventionMixin:
         """True the first time an outage passes the dwell."""
         return entry_id not in self._integration_told
 
-    def _integration_gone(self, entry, since: float, behind: int) -> None:
+    def _poller_scope(self, entry_id: str, domain: str) -> list[str]:
+        """The watched devices a stop of this entry is judged on: those
+        found in step, when the poller is known by them and any of them
+        is this entry's; otherwise all its watched devices. A device on
+        a timer of its own, as Alarm.com's cameras are, cannot then keep
+        a stop from being seen (rule UP-17)."""
+        own = [
+            device_id for device_id in self._watched
+            if self._entry_of_device.get(device_id) == entry_id
+        ]
+        in_step = self.poller_devices(domain)  # type: ignore[attr-defined]
+        if in_step:
+            chosen = [device_id for device_id in own if device_id in in_step]
+            if chosen:
+                return chosen
+        return own
+
+    def _poller_floor(self, entry: Any = None) -> float:
+        """No silence is counted from before this run's start, or a clock
+        step in it; for an entry, nor from before it last came back, or
+        the broker its devices ride did (rule UP-17)."""
+        floor = self._run_start()
+        if self._heard_floor is not None:
+            floor = max(floor, self._heard_floor)
+        if entry is not None:
+            back = self._entry_back_at.get(entry.entry_id)
+            if back is not None:
+                floor = max(floor, back)
+            if self._broker_back_at is not None and (
+                entry.domain in BROKER_RIDER_DOMAINS or entry.domain == BROKER_SCOPE
+            ):
+                floor = max(floor, self._broker_back_at)
+        return floor
+
+    def _poller_heard(self, device_id: str) -> float | None:
+        """When a device was last heard, for a poller's stop. A real
+        report in this run; before one, the stored stamp, never later
+        than the run's start, since a restart or a clock step may have
+        rewritten it without a report (rule UP-17)."""
+        heard = self._heard_at.get(device_id)
+        if heard is not None:
+            return heard
+        stamp = ((self.data.get(DATA_DEVICES) or {}).get(device_id) or {}).get(DEV_LAST_ACTIVITY)
+        if not isinstance(stamp, (int, float)) or isinstance(stamp, bool):
+            return None
+        return min(float(stamp), self._poller_floor())
+
+    def _poller_stalled(self, entry, now: float) -> float | None:
+        """When a loaded poller's silence began, if it has been silent
+        past its threshold; None otherwise (rule UP-17).
+
+        Twice its usual longest gap, and never under ten minutes, the
+        measure the Problem Sensors and Polling study proved on a
+        tester's Alarm.com. Outside the startup grace only, since
+        nothing is heard while Home Assistant starts. An entry that is
+        its device's only one is that device, judged on its own.
+        """
+        if self._in_startup_grace():
+            return None
+        if not self.is_known_poller(entry.domain):  # type: ignore[attr-defined]
+            return None
+        if self._entry_only_device.get(entry.entry_id):
+            return None
+        # The broker down is its own outage, told once: an integration
+        # whose devices ride it, as Tasmota's and MQTT's own do, going
+        # quiet with it is not a second one (rule UP-17).
+        if self._broker_down_at is not None and (
+            entry.domain in BROKER_RIDER_DOMAINS or entry.domain == BROKER_SCOPE
+        ):
+            return None
+        gap = self.poller_gap(entry.domain)  # type: ignore[attr-defined]
+        if gap is None:
+            return None
+        threshold = max(WATCH_STOP_FLOOR, WATCH_STOP_FACTOR * gap)
+        heard = [
+            stamp
+            for device_id in self._poller_scope(entry.entry_id, entry.domain)
+            for stamp in (self._poller_heard(device_id),)
+            if stamp is not None
+        ]
+        if not heard:
+            return None
+        # The silence is counted from this run's start at the earliest:
+        # time Home Assistant was down is not the poller stopping, and its
+        # first poll after a restart may be one of its slow ones. The stop
+        # is dated from there too, not from before the restart.
+        counted_from = max(float(max(heard)), self._poller_floor(entry))
+        return counted_from if now - counted_from > threshold else None
+
+    def _poller_heard_since(self, entry_id: str, since: float) -> bool:
+        """Whether a device a stop of this entry is judged on has been
+        heard after `since`, by a real report. An entry with none of
+        them left has nothing to wait for, and reads as heard (rule
+        UP-17)."""
+        domain = self._integration_domain.get(entry_id) or ""
+        scope = self._poller_scope(entry_id, domain)
+        if not scope:
+            return True
+        return any(
+            (heard := self._heard_at.get(device_id)) is not None and heard > since
+            for device_id in scope
+        )
+
+    def integration_stalled(self, domain: str) -> bool:
+        """Whether an entry of this integration has stopped updating and
+        is told as such (rule UP-17)."""
+        for entry_id in self._integration_told:
+            if self._integration_domain.get(entry_id) != domain:
+                continue
+            if parse_detail(self._integration_detail.get(entry_id))[2] == STALLED:
+                return True
+        return False
+
+    def _restate_outage(self, entry, how: str) -> None:
+        """Say an open outage as another kind, keeping its start: its
+        detail in memory and on its opening row (rule UP-17)."""
+        detail = make_detail(
+            entry.entry_id, self._entry_only_device.get(entry.entry_id), how
+        )
+        self._integration_detail[entry.entry_id] = detail
+        for row in reversed(self.data.get(DATA_SYSTEM_EVENTS) or []):
+            if (
+                isinstance(row, dict)
+                and row.get(SYS_KIND) == SYS_INTEGRATION_DOWN
+                and parse_detail(row.get(SYS_DETAIL))[0] == entry.entry_id
+            ):
+                row[SYS_DETAIL] = detail
+                self._dirty = True
+                break
+
+    def _integration_gone(
+        self, entry, since: float, behind: int, how: str | None = None
+    ) -> None:
         """Record and announce an integration that has gone."""
         self._integration_told.add(entry.entry_id)
         self._begin_upstream_peak(entry.domain)
@@ -1148,7 +1394,7 @@ class InterventionMixin:
         detail = make_detail(
             entry.entry_id,
             self._entry_only_device.get(entry.entry_id),
-            FAILED if entry.state in _FAILED_SETUP else DOWN,
+            how or (FAILED if entry.state in _FAILED_SETUP else DOWN),
         )
         self._integration_detail[entry.entry_id] = detail
         # Dated from when it went down rather than from when the dwell
@@ -1237,13 +1483,19 @@ class InterventionMixin:
             return
         domain = entry.domain
         self._upstream_from_start.discard(domain)
-        # The window closes on the wall clock, for the reason the
-        # Wi-Fi hand-back gives: the claim is asked without a clock,
-        # so a sample's own time would be compared against another.
-        self._integration_handback[entry.entry_id] = (
-            since, dt_util.utcnow().timestamp()
-        )
-        self._integration_recovering_at[domain] = now
+        self._entry_back_at[entry.entry_id] = now
+        # A poller that stopped updating returns in one update, all its
+        # devices at once, so it holds none of them back afterwards and
+        # has no recovering phase (rule UP-17).
+        stalled = parse_detail(self._integration_detail.get(entry.entry_id))[2] == STALLED
+        if not stalled:
+            # The window closes on the wall clock, for the reason the
+            # Wi-Fi hand-back gives: the claim is asked without a clock,
+            # so a sample's own time would be compared against another.
+            self._integration_handback[entry.entry_id] = (
+                since, dt_util.utcnow().timestamp()
+            )
+            self._integration_recovering_at[domain] = now
         # What went down is the most the outage had down at once: by
         # the time the entry reads loaded, its devices may already read
         # back, and the recovering row would wait for none (rule UP-08).
@@ -1284,6 +1536,10 @@ class InterventionMixin:
         seen = self._entry_outages().get(key)
         if isinstance(seen, dict):
             seen[_SEEN_BACK] = now
+            if stalled:
+                # So the over push says it was updating again, as the
+                # brief does, not that it came back (rule UP-17).
+                seen[_SEEN_ENDED] = STALLED
         self._record_system_event(
             SYS_INTEGRATION_UP,
             scope=domain,
@@ -1832,7 +2088,7 @@ class InterventionMixin:
             back = _moment(seen.get(_SEEN_BACK))
             ends.append(back if back is not None and back >= since else now)
             ended_how = seen.get(_SEEN_ENDED)
-            hows.add(ended_how if ended_how in (REMOVED, UNWATCHED) else None)
+            hows.add(ended_how if ended_how in (REMOVED, UNWATCHED, STALLED) else None)
             devices += _count(seen.get(_SEEN_DEVICES)) or 0
             worst += _count(seen.get(_SEEN_WORST)) or 0
         if not starts:
@@ -1840,9 +2096,14 @@ class InterventionMixin:
             # names the integration from its latest return instead.
             return None
         detail = None
-        if None not in hows:
-            how = REMOVED if hows == {REMOVED} else UNWATCHED
-            detail = make_detail("", None, how)
+        if hows == {STALLED}:
+            detail = make_detail("", None, STALLED)
+        else:
+            # A stop beside another ending is told by the other endings.
+            others = hows - {STALLED}
+            if None not in others:
+                how = REMOVED if others == {REMOVED} else UNWATCHED
+                detail = make_detail("", None, how)
         end = max(ends)
         ended: dict[str, Any] = {
             SYS_KIND: SYS_INTEGRATION_UP,
@@ -2193,15 +2454,31 @@ class InterventionMixin:
         # router integration and a dead MQTT broker says nothing
         # about them.
         self._sample_wifi(now)
+        # Each tied device's address and access point (rule UP-19).
+        try:
+            self._sample_addresses(now)  # type: ignore[attr-defined]
+        except Exception as err:  # noqa: BLE001 - never break the tick
+            LOGGER.debug("Device Sentinel could not read the addresses: %s", err)
+        # A wait for a down that no reader now confirms ends: a pending
+        # down holds its stack's devices, and one the reader stopped
+        # saying, or a reader that went away, must not hold them for
+        # good. A broker outage ends it too: the broker is the cause, and
+        # the bridge is judged afresh once it is back (rule UP-03).
+        for stack in list(self._bridge_down_pending):
+            if stack not in self._bridge_readers:
+                self._bridge_down_pending.pop(stack, None)
         broker = self._sample_broker(now)
         if broker == BROKER_DOWN:
+            self._bridge_down_pending.clear()
             return
         for stack, reader in self._bridge_readers.items():
             sample = self._read_bridge(stack, reader)
             if sample is None:
+                self._bridge_down_pending.pop(stack, None)
                 continue
             state, pairing = sample
             if state == BRIDGE_UNKNOWN:
+                self._bridge_down_pending.pop(stack, None)
                 continue
             # A reader that cannot say whether it loaded is taken as
             # established.
@@ -2209,7 +2486,27 @@ class InterventionMixin:
                 stack, _reader_loaded(reader), state == BRIDGE_DOWN, now
             )
             if loading:
+                self._bridge_down_pending.pop(stack, None)
                 continue
+            # A bridge newly down waits before it is believed: one that
+            # goes down in the seconds before Home Assistant stops is the
+            # restart, and one back inside the wait was never an outage.
+            # Held in memory alone, so a stop inside the wait leaves no
+            # trace; once the wait is over the outage is dated from the
+            # first check that saw it. A reader that dates its own outage
+            # has already waited (ZHA's dwell), so it is believed at once
+            # (rule UP-03).
+            if (
+                state == BRIDGE_DOWN
+                and from_start is None
+                and self._bridge_seen.get(stack) not in (None, BRIDGE_DOWN)
+                and _reader_onset(reader) is None
+            ):
+                first = self._bridge_down_pending.setdefault(stack, now)
+                if now - first < BRIDGE_DOWN_WAIT_SECONDS:
+                    continue
+            elif state != BRIDGE_DOWN:
+                self._bridge_down_pending.pop(stack, None)
             was = self._bridge_seen.get(stack)
             self._bridge_seen[stack] = state
             self._remember_bridge_state(stack, state)
@@ -2235,7 +2532,7 @@ class InterventionMixin:
                     # suppresses the whole fleet's rows behind a
                     # cause, which is the one direction this feature
                     # must never fail in.
-                    began = now
+                    began = self._bridge_down_pending.pop(stack, now)
                     onset = getattr(reader, "down_since", None)
                     if from_start is not None:
                         began = from_start
@@ -2264,8 +2561,10 @@ class InterventionMixin:
                     else:
                         seen.pop(_SEEN_PUSHED, None)
                     self._begin_upstream_peak(stack)
+                    # Dated from when it went down, not from the check
+                    # that ended the wait (rule UP-03).
                     self._record_system_event(
-                        SYS_BRIDGE_DOWN, scope=stack
+                        SYS_BRIDGE_DOWN, scope=stack, when=began
                     )
                     self._say_upstream_down(
                         UPSTREAM_BRIDGE, stack, stack, began, behind
@@ -2333,6 +2632,10 @@ class InterventionMixin:
     _integration_resumed: bool
     _broker_reader: Any | None
     _broker_down_at: float | None
+    _broker_back_at: float | None
+    _entry_back_at: dict[str, float]
+    _heard_at: dict[str, float]
+    _heard_floor: float | None
 
     def _storm_feed(
         self, entry_id: str | None, device_id: str, now: float
@@ -2539,6 +2842,11 @@ class InterventionMixin:
         is the same reason the storage split reads whether clocks are
         present rather than trusting a version number.
         """
+        # The lasting verdict first: taken at midnight from five days of
+        # gaps or a week of storms, so neither a restart nor a slower
+        # night loses it (rule UP-17).
+        if self.is_known_poller(self._entry_domain(entry_id)):  # type: ignore[attr-defined]
+            return True
         cutoff = now - STORM_HISTORY_SECONDS
         # Only finished storms count. A row left open by a crash
         # cannot be updated by anything, so counting it would let a
@@ -2637,7 +2945,7 @@ class InterventionMixin:
         rows = self.data.setdefault(DATA_STORM_DAYS, [])
         del rows[:-keep]
 
-    def _storm_explained(self, start: float) -> bool:
+    def _storm_explained(self, start: float, domain: str | None = None) -> bool:
         """Return whether a storm that began at `start` has a cause.
 
         Read from the system events log, which already holds every
@@ -2648,6 +2956,11 @@ class InterventionMixin:
         opener is paired with its own closer by kind and scope, so a
         bridge that came back does not close a broker outage that is
         still open (rule UP-17).
+
+        An integration's own outage still open explains only that
+        integration's storms: one plug's integration down for a week
+        must not keep every other poller's storms out of the tally, or a
+        poller known by its storms would lose its verdict (rule UP-17).
         """
         opens = {
             SYS_BRIDGE_DOWN: SYS_BRIDGE_UP,
@@ -2673,9 +2986,13 @@ class InterventionMixin:
                 open_now[(closes[kind], scope, entry)] = False
                 if start - when <= STORM_EXPLAINED_SECONDS:
                     return True
-            elif kind == SYS_RESTART and start - when <= STORM_EXPLAINED_SECONDS:
+            elif kind in (SYS_RESTART, SYS_RELOAD) and start - when <= STORM_EXPLAINED_SECONDS:
                 return True
-        return any(open_now.values())
+        return any(
+            still
+            for (kind, scope, _entry), still in open_now.items()
+            if kind != SYS_INTEGRATION_DOWN or domain is None or scope == domain
+        )
 
     def _end_storm(
         self, entry_id: str, storm: dict[str, Any], now: float
@@ -2701,7 +3018,7 @@ class InterventionMixin:
             # recovering, and the tally is what the noisy-integration
             # advice reads (rules UP-17, UP-18). The raw row above is kept
             # either way, since the polling verdict needs every burst.
-            if not self._storm_explained(storm["start"]):
+            if not self._storm_explained(storm["start"], domain):
                 self._storm_day.setdefault(
                     self._entry_domain(entry_id), []
                 ).append((now, len(storm["devices"]), duration))
@@ -2738,6 +3055,63 @@ class InterventionMixin:
                 self._end_storm(entry_id, storm, now)
 
     @callback
+    def _measure_loading(self, _now: Any = None) -> None:
+        """Time each upstream's first load to a few seconds, for the
+        diagnostics download (rule UP-04).
+
+        Read every few seconds while the startup grace lasts, then
+        stopped. The bridges and the broker by their readers, each
+        integration entry with a watched device by its state. Nothing
+        judges from these times: the outage rules keep reading
+        `upstreams_loaded_after`, taken on the minute check, so this
+        changes no verdict.
+        """
+        if not self._in_startup_grace():  # type: ignore[attr-defined]
+            self._stop_measuring_loads()
+            return
+        now = dt_util.utcnow().timestamp()
+        start = self._run_start()
+        measured = self.upstreams_load_measured  # type: ignore[attr-defined]
+
+        def note(name: str) -> None:
+            if name not in measured:
+                measured[name] = round(max(0.0, now - start), 1)
+
+        try:
+            for stack, reader in list(self._bridge_readers.items()):
+                if reader is not None and _reader_loaded(reader):
+                    sample = self._read_bridge(stack, reader)
+                    if sample is not None and sample[0] not in (BRIDGE_DOWN, BRIDGE_UNKNOWN):
+                        note(stack)
+            broker = getattr(self, "_broker_reader", None)
+            if broker is not None and _reader_loaded(broker) and self.broker_state == BROKER_RUNNING:
+                note(BROKER_LABEL)
+            for device_id in list(self._watched):
+                entry_id = self._entry_of_device.get(device_id)
+                if entry_id is None:
+                    continue
+                entry = self.hass.config_entries.async_get_entry(entry_id)
+                if entry is not None and entry.state is ConfigEntryState.LOADED:
+                    note(entry.domain)
+        except Exception as err:  # noqa: BLE001 - a measurement never breaks a start
+            LOGGER.debug("Device Sentinel could not time the loads: %s", err)
+
+    def _stop_measuring_loads(self) -> None:
+        """Stop the load timing; safe to call more than once."""
+        unsub = getattr(self, "_load_measure_unsub", None)
+        self._load_measure_unsub = None
+        if unsub is not None:
+            unsub()
+
+    def upstream_load_times(self) -> dict[str, float]:
+        """Each upstream's load time for the diagnostics: measured where
+        the grace's own check saw it, the minute check's otherwise
+        (rule UP-04)."""
+        times = dict(self.upstreams_loaded_after)  # type: ignore[attr-defined]
+        times.update(self.upstreams_load_measured)  # type: ignore[attr-defined]
+        return times
+
+    @callback
     def _on_grace_closed(self, _now: Any) -> None:
         """Log the startup grace summary and re-read the registry.
 
@@ -2753,6 +3127,11 @@ class InterventionMixin:
         # this close announces, so the bus keeps their order
         # (rule WATCH-10).
         self._release_held_recoveries()
+        # Each dropping-out item the upgrade removed gets its closing
+        # event (rule SIG-17).
+        for device_id, name in getattr(self, "_dropping_out_retired", None) or []:
+            self.fire_withdrawn(device_id, name, [RETIRED_KIND_DROPPING_OUT], WITHDRAWN_REASON_REPLACED)
+        self._dropping_out_retired: list[tuple[str, str]] = []
         self._rebuild_registry_view()
         # After the rebuild, so the awaiting-enable counts are taken
         # against the registry view this close has just corrected

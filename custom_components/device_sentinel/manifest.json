@@ -5,6 +5,7 @@
     "esphome",
     "lutron_caseta",
     "mqtt",
+    "recorder",
     "zha"
   ],
   "codeowners": [
@@ -22,5 +23,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/TheThinkingHome/device_sentinel/issues",
   "single_config_entry": true,
-  "version": "0.27.17"
+  "version": "0.28.13"
 }

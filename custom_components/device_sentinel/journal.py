@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: journal.py, Version: 0.27.17 (2026-11-01)
+# File: journal.py, Version: 0.28.4 (2026-11-07)
 
 """The forensic record: silence episodes, incidents, system events.
 
@@ -30,6 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .normalise import row_damage
 from . import attribution
+from .removed_days import counted_gaps, is_counted
 from .const import (
     DATA_DEVICES,
     DEV_DOWN_BEGAN_AS,
@@ -45,8 +46,10 @@ from .const import (
     DATA_EPISODES,
     DATA_INCIDENTS,
     DATA_SIGNAL_STRESS,
+    DATA_ADDRESS_CHANGES,
+    ADDR_DEVICE_ID,
+    ADDR_WHEN,
     DATA_SYSTEM_EVENTS,
-    DEV_DAILY_MAX,
     DEV_LAST_ACTIVITY,
     DEV_SIGNAL_VALUE,
     EP_AT,
@@ -237,8 +240,9 @@ class JournalMixin:
             last = record.get(DEV_LAST_ACTIVITY)
             if last is None:
                 continue
-            daily = record.get(DEV_DAILY_MAX) or []
-            if len(daily) < FREEZE_ARMING_DAYS:
+            # Days removed by hand are not counted (rule FRZ-25).
+            daily = counted_gaps(record)
+            if sum(1 for gap in daily if is_counted(gap)) < FREEZE_ARMING_DAYS:
                 continue
             # The rhythm of the rule in use, the one the freeze line is
             # built from, so the episode always opens before the device
@@ -664,7 +668,7 @@ class JournalMixin:
             mark()
 
     def _trim_house_tables(self, now: float) -> None:
-        """Hold the house events and the signal stress rows to the
+        """Hold the house events, the signal stress rows and the drops to the
         history length, at the midnight run only (rule STOR-14): a lower
         setting takes effect at the next midnight, as it does for the
         daily histories, so a mistake saved by hand can be undone."""
@@ -687,9 +691,33 @@ class JournalMixin:
             or not isinstance(row.get(EP_SINCE) or now, (int, float))
             or (row.get(EP_SINCE) or now) >= cutoff
         ]
-        if len(kept) != len(events) or len(stress) != len(rows):
+        # Each drop older than 7 days is folded into its day's row, and
+        # the day rows are held to the history length (rule SIG-16).
+        drops_changed = self._fold_short_drops(now, cutoff)  # type: ignore[attr-defined]
+        changes = self.data.setdefault(DATA_ADDRESS_CHANGES, [])
+        # An address change is held to it as well, except each device's
+        # latest, which is what it holds now (rule UP-19).
+        latest: dict[str, int] = {}
+        for at, row in enumerate(changes):
+            if isinstance(row, dict) and isinstance(row.get(ADDR_DEVICE_ID), str):
+                latest[row[ADDR_DEVICE_ID]] = at
+        current = set(latest.values())
+        moved = [
+            row for at, row in enumerate(changes)
+            if at in current
+            or not isinstance(row, dict)
+            or not isinstance(row.get(ADDR_WHEN), (int, float))
+            or isinstance(row.get(ADDR_WHEN), bool)
+            or row[ADDR_WHEN] >= cutoff
+        ]
+        if (
+            len(kept) != len(events) or len(stress) != len(rows)
+            or drops_changed or len(moved) != len(changes)
+        ):
             self.data[DATA_SYSTEM_EVENTS] = kept
             self.data[DATA_SIGNAL_STRESS] = stress
+            self.data[DATA_ADDRESS_CHANGES] = moved
+            self._forget_address_index()  # type: ignore[attr-defined]
             self._mark_cold_dirty()
 
     def _incident_opened_at(

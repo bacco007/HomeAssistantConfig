@@ -62,7 +62,7 @@
             },
             "data_description": {
               "daily_reminder_mode": "The brief file is written either way; this decides whether it is sent.",
-              "brief_document_targets": "Email or other services that can carry the whole document.",
+              "brief_document_targets": "The email or other services that will be used to send the Daily Brief. Choose them from the list. An email address typed here will not work: to send by email, set up Home Assistant's SMTP integration first, and its recipients will appear in the list. [Sending the Daily Brief by Email]({email_link})",
               "report_link_address": "Device names in the daily brief can become links to that device's page on the Device Sentinel dashboard. The brief is emailed and can be forwarded, so a link carries your house's address with it. Choose the address the links use, or None for no links. If the internal or external URLs are not set, they can be configured in Home Assistant's [Network Settings](/config/network)."
             }
           }
@@ -137,18 +137,20 @@
           "badday_drop_lqi": "Bad Day Drop, LQI",
           "badday_drop_rssi": "Bad Day Drop, RSSI",
           "badday_sensitivity": "Bad Day Sensitivity",
-          "badday_baseline_days": "Days of Signal History"
+          "badday_baseline_days": "Days of Signal History",
+          "short_drop_limit": "Short Drop-Out Limit (Minutes)"
         },
         "data_description": {
           "badday_drop_lqi": "Sets the fall in LQI points required to flag a bad signal day. A day counts as bad only when it breaches both this threshold and the sensitivity setting below. Raise it to flag fewer days.",
           "badday_drop_rssi": "Sets the same fall in decibels for devices that report in dBm. It works exactly like the LQI slider above.",
           "badday_sensitivity": "Scales the required drop against the device's own historical jitter, which keeps erratic sensors from being flagged daily. A steady sensor is governed by the drop sliders above. At a setting of 4, a jittery sensor that routinely swings 10 points needs a 40-point plunge to trigger. Lower it to flag more days.",
-          "badday_baseline_days": "This setting defines how many past days are used to calculate what is typical for a device. Today's signal is compared against that typical level, and a fall below it, as set above, is flagged."
+          "badday_baseline_days": "This setting defines how many past days are used to calculate what is typical for a device. Today's signal is compared against that typical level, and a fall below it, as set above, is flagged.",
+          "short_drop_limit": "A device that goes unavailable and comes back on its own within this many minutes has made a short drop-out. Two in 12 hours add it to the Problem List as a signal problem. While a device has short drop-outs, a drop longer than this is reported as unavailable. A device that reports often may use a shorter limit of its own. Lower it to hear about an outage sooner; raise it if a device's drop-outs are still being reported as unavailable."
         },
         "sections": {
           "signal_muting": {
             "name": "Signal Muting",
-            "description": "Which devices are left out of signal reporting. Signal keeps being recorded for anything named here, so re-including a device brings its history back at once. The three lists run broad to narrow: integration, label, device. Mute at a higher level and save, and everything it covers disappears as a choice from the lists below it.",
+            "description": "Which devices are left out of signal reporting, short drop-outs included. Signal keeps being recorded for anything named here, so re-including a device brings its history back at once. The three lists run broad to narrow: integration, label, device. Mute at a higher level and save, and everything it covers disappears as a choice from the lists below it.",
             "data": {
               "signal_muted_integrations": "Integrations Muted for Signal Reporting",
               "signal_muted_labels": "Labels Muted for Signal Reporting",
@@ -176,7 +178,7 @@
         "sections": {
           "freeze_muting": {
             "name": "Freeze Muting",
-            "description": "Which devices are never called frozen or not reported. Device Sentinel still reports a device muted here when it becomes unavailable or keeps dropping out; to stop that, use Unavailable Muting below. Each keeps its clock and its learned rhythm, so re-including one is instant. The three lists run broad to narrow: integration, label, device. Mute at a higher level and save, and everything it covers disappears as a choice from the lists below it.",
+            "description": "Which devices are never called frozen or not reported. Device Sentinel still reports a device muted here when it becomes unavailable; to stop that, use Unavailable Muting below. Each keeps its clock and its learned rhythm, so re-including one is instant. The three lists run broad to narrow: integration, label, device. Mute at a higher level and save, and everything it covers disappears as a choice from the lists below it.",
             "data": {
               "freeze_muted_integrations": "Integrations Muted for Freeze Reporting",
               "freeze_muted_labels": "Labels Muted for Freeze Reporting",
@@ -190,14 +192,14 @@
           },
           "unavailable_muting": {
             "name": "Unavailable Muting",
-            "description": "Which devices are never called unavailable or dropping out. Use it for a device that goes unavailable on purpose, such as a TV switched off at the wall. Device Sentinel still reports a device muted here when it is frozen or never reports; to stop that, use Freeze Muting above. The two lists run broad to narrow: label, device. Mute by label and save, and the devices it covers disappear as a choice from the list below it. The device list is the same one the Mute unavailable button on a device's page sets.",
+            "description": "Which devices are never called unavailable. Use it for a device that goes unavailable on purpose, such as a TV switched off at the wall. Device Sentinel still reports a device muted here when it is frozen or never reports; to stop that, use Freeze Muting above. The two lists run broad to narrow: label, device. Mute by label and save, and the devices it covers disappear as a choice from the list below it. The device list is the same one the Mute unavailable button on a device's page sets.",
             "data": {
               "unavailable_muted_labels": "Labels Muted for Unavailable Reporting",
               "unavailable_muted_devices": "Devices Muted for Unavailable Reporting"
             },
             "data_description": {
-              "unavailable_muted_labels": "Devices carrying a ticked label stop being called unavailable or dropping out. Set the label on the device's own page and it applies here.",
-              "unavailable_muted_devices": "A ticked device is never called unavailable or dropping out. It keeps its clock and rhythm, so re-including it is instant."
+              "unavailable_muted_labels": "Devices carrying a ticked label stop being called unavailable. Set the label on the device's own page and it applies here.",
+              "unavailable_muted_devices": "A ticked device is never called unavailable. It keeps its clock and rhythm, so re-including it is instant."
             }
           }
         }
@@ -253,13 +255,17 @@
           "study_hardware": "Hardware to Study"
         },
         "data_description": {
-          "study_hardware": "Only hardware found on your system appears here, and only where support is still being built. Choosing something changes nothing about how Device Sentinel behaves."
+          "study_hardware": "Only hardware found on your system appears here, and only where support is still being built. Problem Sensors and Polling appears on every system: it records each device's problem sensors and which integrations update all their devices at once. Choosing something changes nothing about how Device Sentinel behaves."
         }
       }
     },
     "error": {
       "internal_url_not_set": "Home Assistant has no internal URL, so nothing would be linked. Set one under Settings, System, Network, or choose None.",
-      "external_url_not_set": "Home Assistant has no external URL, so nothing would be linked. Set one under Settings, System, Network, or choose None."
+      "external_url_not_set": "Home Assistant has no external URL, so nothing would be linked. Set one under Settings, System, Network, or choose None.",
+      "priority_target_is_address": "High-Priority Targets and Normal-Priority Targets need a notify action, such as your phone's Companion app, not an email address. Choose them from the list.",
+      "priority_target_is_persistent": "High-Priority Targets and Normal-Priority Targets need a notify action, such as your phone's Companion app. Alerts are not sent to the persistent notification; turn on Create a Persistent Notification below instead.",
+      "brief_target_is_address": "Send the Full Brief To needs an email service, not an email address. Set up Home Assistant's SMTP integration, then choose its recipient from the list.",
+      "brief_target_is_phone": "The full brief goes to mail or a persistent notification, not a phone, which cannot show it. Your phone gets the live alerts from High-Priority Targets and Normal-Priority Targets."
     }
   },
   "selector": {
@@ -279,20 +285,20 @@
   },
   "issues": {
     "notify_target_missing": {
-      "title": "A Device Sentinel Notification Target No Longer Exists",
+      "title": "A Device Sentinel Notification Target Does Not Exist",
       "fix_flow": {
         "step": {
           "init": {
-            "title": "Remove Notification Targets That No Longer Exist",
-            "description": "{count} notification {targets} in Device Sentinel's settings point at a service Home Assistant no longer has: {detail}.\n\nNotifications sent to those targets fail and are written to the log, and Device Sentinel is oblivious to the failures. This usually means a companion app was removed or renamed.\n\nRemove Them takes them out of Device Sentinel's settings and leaves the existing targets alone. If this leaves you with none, set a new one in Notifications and Daily Brief. Ignore hides this card until you choose to show ignored issues again.",
+            "title": "Remove Notification Targets That Do Not Exist",
+            "description": "{count} notification {targets} in Device Sentinel's settings name a service Home Assistant does not have: {detail}.\n\nNotifications sent to those targets fail and are written to the log, and Device Sentinel is oblivious to the failures. This usually means a companion app was removed or renamed, or an email address was typed where a service belongs. Choose a service from the list in Notifications and Daily Brief.\n\nRemove Them takes them out of Device Sentinel's settings and leaves the existing targets alone. If this leaves you with none, set a new one in Notifications and Daily Brief. Ignore hides this card until you choose to show ignored issues again.",
             "menu_options": {
               "confirm": "Remove Them",
               "ignore": "Ignore"
             }
           },
           "confirm": {
-            "title": "Remove Notification Targets That No Longer Exist",
-            "description": "{count} notification {targets} in Device Sentinel's settings point at a service Home Assistant no longer has: {detail}.\n\nNotifications sent to those targets fail and are written to the log, and Device Sentinel is oblivious to the failures. This usually means a companion app was removed or renamed.\n\nRemove Them takes them out of Device Sentinel's settings and leaves the existing targets alone. If this leaves you with none, set a new one in Notifications and Daily Brief. Ignore hides this card until you choose to show ignored issues again."
+            "title": "Remove Notification Targets That Do Not Exist",
+            "description": "{count} notification {targets} in Device Sentinel's settings name a service Home Assistant does not have: {detail}.\n\nNotifications sent to those targets fail and are written to the log, and Device Sentinel is oblivious to the failures. This usually means a companion app was removed or renamed, or an email address was typed where a service belongs. Choose a service from the list in Notifications and Daily Brief.\n\nRemove Them takes them out of Device Sentinel's settings and leaves the existing targets alone. If this leaves you with none, set a new one in Notifications and Daily Brief. Ignore hides this card until you choose to show ignored issues again."
           }
         }
       }
@@ -329,6 +335,10 @@
           }
         }
       }
+    },
+    "shared_address": {
+      "title": "Two Devices Share One Network Address",
+      "description": "{detail}. Two devices answering to one address make either one look like it has stopped working. To fix it, reserve an address for each device in your router's DHCP settings, so the router gives each one its own. This card goes away by itself once each device has its own address."
     }
   },
   "entity": {

@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.27.10 (2026-10-27)
+# File: config_flow.py, Version: 0.28.12 (2026-11-11)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -58,6 +58,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 
 from .naming import display_name
+from .notifier import notify_platform
 from .wifi import scan_networks, wireless_interfaces
 
 from .const import (
@@ -71,6 +72,7 @@ from .const import (
     REPORT_LINKS_NONE,
     CONF_STUDY_HARDWARE,
     STUDIABLE,
+    STUDY_ALWAYS_OFFERED,
     CONF_WIFI_CONFIRM_SECONDS,
     CONF_WIFI_NETWORKS,
     DEFAULT_WIFI_CONFIRM_SECONDS,
@@ -123,6 +125,11 @@ from .const import (
     CONF_BADDAY_DROP_LQI,
     CONF_BADDAY_DROP_RSSI,
     CONF_BADDAY_SENSITIVITY,
+    CONF_SHORT_DROP_LIMIT,
+    DEFAULT_SHORT_DROP_LIMIT,
+    SHORT_DROP_LIMIT_MAX,
+    SHORT_DROP_LIMIT_MIN,
+    SHORT_DROP_LIMIT_STEP,
     DEFAULT_BATTERY_DAYS,
     DEFAULT_COALESCE_MINUTES,
     DEFAULT_REPEAT_FLOOR,
@@ -156,6 +163,7 @@ from .const import (
     MAINTENANCE_MINUTES_STEP,
     NOTIFY_DOMAIN,
     PERSISTENT_TARGET,
+    PERSISTENT_TARGETS,
     REMINDER_MODE_DAILY,
     REMINDER_MODE_NONE,
     REMINDER_MODE_OVERNIGHT,
@@ -175,6 +183,7 @@ from .const import (
     WIKI_LINK_EXCLUSIONS,
     WIKI_LINK_FREEZE,
     WIKI_LINK_HOME,
+    WIKI_LINK_BRIEF_EMAIL,
     WIKI_LINK_NOTIFICATIONS,
     WIKI_LINK_SIGNAL,
 )
@@ -672,7 +681,8 @@ def _studiable(hass) -> list[str]:
         entry.domain for entry in hass.config_entries.async_entries()
     }
     return [
-        label for domain, label in STUDIABLE.items() if domain in present
+        label for domain, label in STUDIABLE.items()
+        if domain in present or domain in STUDY_ALWAYS_OFFERED
     ]
 
 
@@ -1129,6 +1139,23 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                             mode=selector.NumberSelectorMode.SLIDER,
                         )
                     ),
+                    # How long a drop may last and still be a short
+                    # drop-out (rule SIG-16).
+                    vol.Required(
+                        CONF_SHORT_DROP_LIMIT,
+                        default=options.get(
+                            CONF_SHORT_DROP_LIMIT,
+                            DEFAULT_SHORT_DROP_LIMIT,
+                        ),
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=SHORT_DROP_LIMIT_MIN,
+                            max=SHORT_DROP_LIMIT_MAX,
+                            step=SHORT_DROP_LIMIT_STEP,
+                            unit_of_measurement="min",
+                            mode=selector.NumberSelectorMode.SLIDER,
+                        )
+                    ),
                     # The three muting lists move into a section of their
                     # own (rule CFG-02). Collapsed, because a person
                     # opening Signal Strength came for the bad-day
@@ -1210,6 +1237,7 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             CONF_BADDAY_DROP_LQI,
             CONF_BADDAY_DROP_RSSI,
             CONF_BADDAY_BASELINE_DAYS,
+            CONF_SHORT_DROP_LIMIT,
         ):
             if key in pruned:
                 pruned[key] = int(pruned[key])
@@ -1782,6 +1810,39 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                     flat.update(value)
                 else:
                     flat[key] = value
+            # An email address is not a notify action either: every alert
+            # to it would be lost. Checked on what was entered, before an
+            # address in both lists is dropped from Normal (rule NOTE-02).
+            typed_address = any(
+                "@" in str(target)
+                for key in (CONF_HIGH_PRIORITY_TARGETS, CONF_NORMAL_PRIORITY_TARGETS)
+                for target in flat.get(key, [])
+            )
+            # Nor is the persistent notification: a push goes to notify
+            # actions, so chosen here it reaches nobody, and the card has
+            # its own switch below (rules NOTE-02, NOTE-11).
+            # One saved before stays until a person takes it out, so the
+            # rest of the screen can still be saved: only one added now
+            # is refused (rule NOTE-02).
+            saved_targets = {
+                str(target)
+                for key in (CONF_HIGH_PRIORITY_TARGETS, CONF_NORMAL_PRIORITY_TARGETS)
+                for target in (self.config_entry.options.get(key) or [])
+            }
+            typed_persistent = any(
+                (
+                    str(target).strip().casefold() in PERSISTENT_TARGETS
+                    or str(target).strip().casefold().startswith(f"{PERSISTENT_TARGET}.")
+                )
+                and str(target) not in saved_targets
+                for key in (CONF_HIGH_PRIORITY_TARGETS, CONF_NORMAL_PRIORITY_TARGETS)
+                for target in flat.get(key, [])
+            )
+            saved_brief = {
+                str(target) for target in (self.config_entry.options.get(CONF_BRIEF_TARGETS) or [])
+            }
+            # What was entered, for the screen to show after a refusal.
+            entered = dict(flat)
             high = list(flat.get(CONF_HIGH_PRIORITY_TARGETS, []))
             flat[CONF_NORMAL_PRIORITY_TARGETS] = [
                 target
@@ -1789,23 +1850,60 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                 if target not in high
             ]
             wanted = flat.get(CONF_REPORT_LINKS, DEFAULT_REPORT_LINKS)
-            if wanted != REPORT_LINKS_NONE and not _house_url(
+            if typed_address:
+                # Shown above the instant alerts' section, as the brief's
+                # is above its own.
+                errors["instant"] = "priority_target_is_address"
+            elif typed_persistent:
+                errors["instant"] = "priority_target_is_persistent"
+            if any("@" in str(target) for target in flat.get(CONF_BRIEF_TARGETS, [])):
+                # An email address is not a service: the brief would be
+                # handed to an action that does not exist and never sent
+                # (rule BRIEF-11). Home Assistant cannot mark
+                # a field inside a section, so the error names the
+                # field and shows above the Daily Brief section.
+                errors["brief"] = "brief_target_is_address"
+            elif any(
+                str(target) not in saved_brief
+                and notify_platform(self.hass, str(target)) == "mobile_app"
+                for target in flat.get(CONF_BRIEF_TARGETS, [])
+            ):
+                # The full brief is for mail or a card: a phone's push
+                # relay will not carry it, and a phone gets the live
+                # pushes. One saved before is skipped at sending, so
+                # the rest of the screen can still be saved
+                # (rule BRIEF-11).
+                errors["brief"] = "brief_target_is_phone"
+            elif wanted != REPORT_LINKS_NONE and not _house_url(
                 self.hass, wanted
             ):
                 # Saving a choice Home Assistant cannot serve would
                 # leave a person thinking the links are on while every
                 # report prints plain names (rule BRIEF-13).
                 errors["base"] = f"{wanted}_url_not_set"
-            else:
+            elif not errors:
                 return await self._save_and_return(flat)
-        options = self.config_entry.options
+        # After a refusal the screen shows what was entered, so nothing
+        # but the refused value has to be chosen again.
+        options = (
+            {**self.config_entry.options, **entered}
+            if user_input is not None
+            else self.config_entry.options
+        )
         discovered = _discover_notify_targets(self.hass)
 
-        def target_selector() -> selector.SelectSelector:
-            """A multi-select of discovered targets, typing allowed."""
+        def target_selector(saved: Any = ()) -> selector.SelectSelector:
+            """A multi-select of discovered targets, typing allowed.
+
+            Not the persistent notification: a push is a notify action,
+            and the card has its own switch below (rule NOTE-11), so
+            chosen here it reached nobody. One already saved keeps its
+            place, so the screen shows what the setting holds.
+            """
+            held = saved if isinstance(saved, list) else []
             return selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=discovered,
+                    options=[t for t in discovered if t not in PERSISTENT_TARGETS or t in held],
                     multiple=True,
                     custom_value=True,
                     mode=selector.SelectSelectorMode.LIST,
@@ -1844,13 +1942,13 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                 vol.Optional(
                     CONF_HIGH_PRIORITY_TARGETS,
                     default=options.get(CONF_HIGH_PRIORITY_TARGETS, []),
-                ): target_selector(),
+                ): target_selector(options.get(CONF_HIGH_PRIORITY_TARGETS, [])),
                 vol.Optional(
                     CONF_NORMAL_PRIORITY_TARGETS,
                     default=options.get(
                         CONF_NORMAL_PRIORITY_TARGETS, []
                     ),
-                ): target_selector(),
+                ): target_selector(options.get(CONF_NORMAL_PRIORITY_TARGETS, [])),
                 vol.Required(
                     CONF_PERSISTENT_ENABLED,
                     default=options.get(
@@ -1924,15 +2022,22 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="notifications",
             errors=errors,
-            description_placeholders={"wiki_link": WIKI_LINK_NOTIFICATIONS},
+            # Links reach the strings as placeholders: Home Assistant
+            # refuses a URL written into a translation.
+            description_placeholders={
+                "wiki_link": WIKI_LINK_NOTIFICATIONS,
+                "email_link": WIKI_LINK_BRIEF_EMAIL,
+            },
             data_schema=vol.Schema(
                 {
                     vol.Required("instant"): section(instant_section, {}),
                     vol.Required("quiet"): section(
                         quiet_section, {"collapsed": True}
                     ),
+                    # Open when its own value was refused, so the value
+                    # to remove is in sight.
                     vol.Required("brief"): section(
-                        brief_section, {"collapsed": True}
+                        brief_section, {"collapsed": "brief" not in errors}
                     ),
                 }
             ),

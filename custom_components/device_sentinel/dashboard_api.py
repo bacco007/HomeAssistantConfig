@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.27.14 (2026-10-29)
+# File: dashboard_api.py, Version: 0.28.10 (2026-11-10)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -38,8 +38,11 @@ from .device_type import TYPE_CHOICES, TYPE_OTHER
 from .power_source import power_choices
 from .report_brief import RECOMMENDATIONS_CLOSING
 from .const import (
+    DATA_DEVICES,
     DATA_PANEL_FILE,
     DOMAIN,
+    LOGGER,
+    STACK_ZWAVE,
     TODO_DEVICE_ID,
     TODO_KINDS,
     TODO_SORT_NAME,
@@ -67,15 +70,16 @@ ACT_SOURCES = list(MUTE_SOURCES_SAID)
 def mutes_for_kinds(kinds: Any) -> list[str]:
     """The mutes offered beside a Problem List item, one per kind it has.
 
-    A silence is the freeze mute's; a device gone, or dropping out, the
-    unavailable mute's; then battery and signal (rule MUTE-06).
+    A silence is the freeze mute's; a device gone the unavailable
+    mute's; then battery, and signal, short drop-outs among it (rules
+    MUTE-06, SIG-17).
     """
     silence = (TODO_KIND_FROZEN, TODO_KIND_NEVER_REPORTED)
     wanted = (
         ("freeze", lambda k: k in silence),
         ("unavailable", lambda k: TODO_KIND_FAMILIES.get(k) == "down" and k not in silence),
         ("battery", lambda k: TODO_KIND_FAMILIES.get(k) == "battery"),
-        ("signal", lambda k: TODO_KIND_FAMILIES.get(k) == "signal"),
+        ("signal", lambda k: TODO_KIND_FAMILIES.get(k) in ("signal", "drop_outs")),
     )
     return [mute for mute, test in wanted if any(test(kind) for kind in kinds)]
 
@@ -104,9 +108,14 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_recommendations)
     websocket_api.async_register_command(hass, ws_integrations)
     websocket_api.async_register_command(hass, ws_integration)
+    # The Networks tab and each network's page (rule DASH-17).
+    websocket_api.async_register_command(hass, ws_networks)
+    websocket_api.async_register_command(hass, ws_network)
+    websocket_api.async_register_command(hass, ws_network_expected)
     websocket_api.async_register_command(hass, ws_devices)
     websocket_api.async_register_command(hass, ws_device)
     websocket_api.async_register_command(hass, ws_use_trimmed_maximum)
+    websocket_api.async_register_command(hass, ws_device_day)
     # The device page's actions (rule DASH-09).
     websocket_api.async_register_command(hass, ws_device_choices)
     websocket_api.async_register_command(hass, ws_device_rename)
@@ -230,7 +239,7 @@ def ws_classification(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Return the Classification tab: every device's standing, and totals.
+    """Return every device's standing, and totals, for the Devices tab.
 
     The rows come from the same builder as classification.md, so the
     tab and the file can never disagree.
@@ -240,6 +249,15 @@ def ws_classification(
         _not_loaded(connection, msg["id"])
         return
     rows = coordinator.classification_rows()
+    # For the Devices tab's Set aside chip: each device's area and labels,
+    # read live from the registries here on the event loop, and whether
+    # Device Sentinel has a page for it, which only a device it once
+    # watched has (rule DASH-12). classification.md has no use for them.
+    records = coordinator.data.get(DATA_DEVICES) or {}
+    for row in rows:
+        if not row["watched"]:
+            row.update(coordinator._area_and_labels(row["device_id"]))
+            row["page"] = row["device_id"] in records and not coordinator.is_held(row["device_id"])
     connection.send_result(
         msg["id"],
         {
@@ -278,7 +296,8 @@ def ws_problem_list(
         summary = item[TODO_SUMMARY]
         problem = summary[len(name) + 2:] if summary.startswith(f"{name}: ") else summary
         kinds = item[TODO_KINDS]
-        since = min((v for v in kinds.values() if isinstance(v, (int, float))), default=None)
+        # Dated from the problem it names first (rule LIST-10).
+        since = coordinator.lead_since(item)
         rows.append({
             "uid": item[TODO_UID],
             "device_id": item[TODO_DEVICE_ID],
@@ -358,9 +377,25 @@ async def ws_recommendations(
         _not_loaded(connection, msg["id"])
         return
     await coordinator.async_check_unused_adapter()
+    # Each network's outage patterns and, for Z-Wave, its radio noise,
+    # the cards its own page shows (rule DASH-18).
+    networks = coordinator.network_recommendations()
+    if STACK_ZWAVE in coordinator.network_keys():
+        try:
+            noise = await coordinator.async_network_noise()
+        except Exception as err:  # noqa: BLE001 - the tab still shows without it
+            LOGGER.debug("Radio noise not read: %s", err)
+            noise = None
+        if noise and noise["cards"]:
+            row = next((r for r in networks if r["key"] == STACK_ZWAVE), None)
+            if row is None:
+                row = {"key": STACK_ZWAVE, "name": coordinator.network_name(STACK_ZWAVE), "cards": []}
+                networks.append(row)
+            row["cards"].extend(noise["cards"])
     connection.send_result(
         msg["id"],
         {
+            "networks": networks,
             # Each written line with its key, whether Simple shows it,
             # and whether it is acknowledged (rules REC-09, REC-07).
             "lines": coordinator.recommendation_lines(),
@@ -388,7 +423,10 @@ def ws_integrations(
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
-    connection.send_result(msg["id"], {"rows": coordinator.dashboard_integrations()})
+    # The outages the person expects, listed with the mutes so each can
+    # be taken back (rule DASH-18).
+    connection.send_result(msg["id"], {"rows": coordinator.dashboard_integrations(),
+                                       "expected": coordinator.expected_list()})
 
 
 @websocket_api.require_admin
@@ -411,6 +449,82 @@ def ws_integration(
         connection.send_error(msg["id"], "not_found", "No device belongs to that integration")
         return
     connection.send_result(msg["id"], page)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "device_sentinel/networks"})
+@callback
+def ws_networks(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the Networks tab: one row per network the house has."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    connection.send_result(msg["id"], {"rows": coordinator.dashboard_networks()})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): "device_sentinel/network", vol.Required("key"): str}
+)
+@websocket_api.async_response
+async def ws_network(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return one network's page."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    # A network's key is a few words or a hub's device id; anything
+    # longer names no network.
+    page = coordinator.dashboard_network(msg["key"]) if len(msg["key"]) <= 80 else None
+    if page is None:
+        connection.send_error(msg["id"], "not_found", "This house has no such network")
+        return
+    if msg["key"] == STACK_ZWAVE:
+        # The controller's radio noise, read from Home Assistant's
+        # statistics away from the event loop (rule DASH-18).
+        try:
+            page["noise"] = await coordinator.async_network_noise()
+        except Exception as err:  # noqa: BLE001 - the page still shows without it
+            LOGGER.debug("Radio noise not read: %s", err)
+    connection.send_result(msg["id"], page)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/network_expected",
+        vol.Required("key"): vol.All(str, vol.Length(max=80)),
+        vol.Required("minute"): vol.All(int, vol.Range(min=0, max=1439)),
+        vol.Required("on"): bool,
+    }
+)
+@callback
+def ws_network_expected(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Mark a network's outages at one time of day as expected, or stop
+    expecting them (rule DASH-18). Admin only."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_loaded(connection, msg["id"])
+        return
+    try:
+        coordinator.set_outage_expected(msg["key"], msg["minute"], msg["on"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.require_admin
@@ -479,6 +593,30 @@ def ws_use_trimmed_maximum(
         connection.send_error(msg["id"], "not_found", "Device Sentinel has no record of that device")
         return
     connection.send_result(msg["id"], {})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/device_day",
+        vol.Required("device_id"): str,
+        vol.Required("day"): str,
+        vol.Required("removed"): bool,
+    }
+)
+@callback
+def ws_device_day(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """A bar on the device page's freeze charts pressed: remove that day
+    from both rules, or count it again. Admin only, as every act on the
+    dashboard is (rule FRZ-25)."""
+    _page_act(
+        hass, connection, msg,
+        lambda c: c.set_day_removed(msg["device_id"], msg["day"], msg["removed"]),
+    )
 
 
 def _page_act(
@@ -584,6 +722,7 @@ def ws_device_power(
         vol.Required("device_id"): str,
         vol.Optional("choice"): vol.Any(str, None),
         vol.Optional("other"): vol.Any(str, None),
+        vol.Optional("whole_model", default=False): bool,
         vol.Optional("source", default="device_page"): vol.In(ACT_SOURCES),
     }
 )
@@ -597,7 +736,9 @@ def ws_device_type(
         hass, connection, msg,
         lambda c: c.page_from(
             msg["source"],
-            lambda: c.page_set_type(msg["device_id"], msg.get("choice"), msg.get("other")),
+            lambda: c.page_set_type(
+                msg["device_id"], msg.get("choice"), msg.get("other"), msg["whole_model"],
+            ),
         ),
     )
 
@@ -733,7 +874,7 @@ def ws_recommendation_ack(
     {
         vol.Required("type"): "device_sentinel/device_turn_on",
         vol.Required("device_id"): str,
-        vol.Required("kind"): vol.In(["last_seen", "node_status", "battery", "signal", "voltage"]),
+        vol.Required("kind"): vol.In(["last_seen", "node_status", "battery", "signal", "voltage", "firmware"]),
         vol.Optional("source", default="device_page"): vol.In(ACT_SOURCES),
     }
 )
@@ -838,6 +979,7 @@ def ws_integration_exclude(
         vol.Required("domain"): str,
         vol.Required("kind"): vol.In(["everything", "freeze", "battery", "signal"]),
         vol.Required("on"): bool,
+        vol.Optional("source", default="integrations_tab"): vol.In(["integrations_tab", "integration_page"]),
     }
 )
 @callback
@@ -845,7 +987,7 @@ def ws_integration_mute(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Mute a whole integration for one kind, or lift it, from the
-    Integrations tab (rule MUTE-03)."""
+    Integrations tab or the integration's page (rule MUTE-03)."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
@@ -854,7 +996,7 @@ def ws_integration_mute(
         connection.send_error(msg["id"], "not_found", "No device belongs to that integration")
         return
     try:
-        coordinator.page_set_integration_mute(msg["domain"], msg["kind"], msg["on"])
+        coordinator.page_set_integration_mute(msg["domain"], msg["kind"], msg["on"], msg["source"])
     except ValueError as err:
         connection.send_error(msg["id"], "refused", str(err))
         return

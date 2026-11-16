@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_actions.py, Version: 0.27.15 (2026-10-30)
+# File: custom_components/device_sentinel/device_actions.py, Version: 0.28.9 (2026-11-10)
 
 """Acting from the device page (rule DASH-09).
 
@@ -29,6 +29,7 @@ from __future__ import annotations
 import unicodedata
 
 from collections.abc import Callable
+import re
 from typing import Any
 
 from homeassistant.helpers import area_registry as ar
@@ -68,6 +69,7 @@ TURN_ON_WORDS = {
     "battery": "Battery sensor",
     "signal": "Signal sensor",
     "voltage": "Battery voltage sensor",
+    "firmware": "Firmware update check",
 }
 
 # Each mute kind's three settings lists, in the order every mute is
@@ -84,6 +86,8 @@ MUTE_SOURCES_SAID: dict[str, str] = {
     "devices_tab": "from the Devices tab",
     "battery_trends": "from the Battery Trends tab",
     "classification": "from the Classification tab",
+    # A network's Status Sensors and Settings (rule DASH-17).
+    "network_page": "from the Networks tab",
 }
 
 MUTE_KINDS: dict[str, tuple[str, str, str]] = {
@@ -104,6 +108,18 @@ class NameInUse(Exception):
         super().__init__(name)
         self.name = name
         self.area = area
+
+
+def _is_update(ent: Any) -> bool:
+    """A firmware update entity: Home Assistant's update domain, never a
+    beta channel's, such as a first-generation Shelly's second one."""
+    entity_id = getattr(ent, "entity_id", "")
+    if not isinstance(entity_id, str) or not entity_id.startswith("update."):
+        return False
+    # A beta channel by Home Assistant's own marks, never by a name a
+    # person gave: "beta" as a word of the unique id or translation key.
+    marks = (str(getattr(ent, "unique_id", "") or ""), str(getattr(ent, "translation_key", "") or ""))
+    return not any(re.search(r"(^|[._\-])beta($|[._\-])", mark.lower()) for mark in marks)
 
 
 def _is_voltage(ent: Any) -> bool:
@@ -148,7 +164,7 @@ class DeviceActionsMixin:
 
         The source is the one the reports name (`_mute_source`, the
         ladder every mute uses), so the page cannot disagree with
-        Classification. "here" is whether the device is on the kind's own
+        the Devices tab. "here" is whether the device is on the kind's own
         list, whatever else also mutes it, since that is what its button
         lifts; one from a label, an integration or a hub is lifted where
         it was set (rule MUTE-09). "labels" holds the ids of the labels
@@ -264,6 +280,8 @@ class DeviceActionsMixin:
             "battery": self._is_battery_percentage,  # type: ignore[attr-defined]
             "signal": self._is_signal,  # type: ignore[attr-defined]
             "voltage": _is_voltage,
+            # Home Assistant's firmware update entity (rule REC-05).
+            "firmware": _is_update,
         }[kind]
         return [
             ent
@@ -558,9 +576,12 @@ class DeviceActionsMixin:
         )
         self._mark_changed()  # type: ignore[attr-defined]
 
-    def page_set_integration_mute(self, domain: str, kind: str, on: bool) -> None:
+    def page_set_integration_mute(
+        self, domain: str, kind: str, on: bool, source: str = "integrations_tab"
+    ) -> None:
         """Set or lift one kind's mute on a whole integration, from the
-        Integrations tab, in the list Settings writes (rule MUTE-03).
+        Integrations tab or the integration's page, in the list Settings
+        writes, and the brief names where it was pressed (rule MUTE-03).
         Nothing narrower is cleared, so a second press undoes it exactly;
         a Settings save settles the ladder (rule MUTE-04). Unavailable is
         never muted by integration (rule MUTE-06), and an excluded
@@ -580,7 +601,7 @@ class DeviceActionsMixin:
         self._page_option_keys.add(key)
         self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, key: current})
         self._record_system_event(  # type: ignore[attr-defined]
-            SYS_INTEGRATIONS_TAB,
+            SYS_INTEGRATION_PAGE if source == "integration_page" else SYS_INTEGRATIONS_TAB,
             scope=domain,
             detail=f"muted for {kind}" if on else f"{kind} mute lifted",
         )

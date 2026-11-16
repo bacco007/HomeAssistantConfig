@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: problem_list.py, Version: 0.27.15 (2026-10-30)
+# File: problem_list.py, Version: 0.28.10 (2026-11-10)
 
 """The problem list: the single memory every channel renders.
 
@@ -46,6 +46,7 @@ from .battery_level import level_text
 from .events import sort_kinds
 from .narrative import BRIEF_EVENT_WORDS, BRIEF_STATE_WORDS
 from .normalise import row_damage
+from .removed_days import counted_gaps
 from .const import (
     INCIDENT_SETTLE_SECONDS,
     TODO_KIND_FLAPPING,
@@ -62,7 +63,6 @@ from .const import (
     DATA_TODO_ITEMS,
     DATA_TODO_JOURNAL,
     SETTLE_SHARE_PCT,
-    DEV_DAILY_MAX,
     FREEZE_CATEGORY_NEVER_REPORTED,
     INCIDENT_ACTION,
     INCIDENT_OPENED,
@@ -115,8 +115,8 @@ _EVENT_WORD = {
 # which of them ended (rule NOTE-10).
 _FAULT_LINE = {
     TODO_KIND_FLAPPING: (
-        "{name} keeps dropping out",
-        "{name} keeps dropping out",
+        "{name} has short drop-outs",
+        "{name} has short drop-outs",
     ),
     TODO_KIND_FALLING_BATTERY: (
         "{name} battery is running down, {left}",
@@ -124,7 +124,7 @@ _FAULT_LINE = {
     ),
 }
 _RECOVERY_LINE = {
-    TODO_KIND_FLAPPING: "{name} has stopped dropping out",
+    TODO_KIND_FLAPPING: "{name} no longer has short drop-outs",
     TODO_KIND_LOW_BATTERY: "{name} battery is no longer low",
     TODO_KIND_FALLING_BATTERY: "{name} battery is no longer running down",
 }
@@ -518,6 +518,23 @@ class ProblemListMixin:
         )
         if name == WIFI_KEY:
             return self._wifi_item_text(devices, behind, when)
+        # A poller loaded but silent: its devices are not heard, and none
+        # is down, so it is told as stopping, by its own name (rule UP-17).
+        if self.integration_stalled(name):  # type: ignore[attr-defined]
+            title = self._integration_title(name)  # type: ignore[attr-defined]
+            noun = "device" if behind == 1 else "devices"
+            summary = f"{title} stopped updating: {behind} {noun} not heard from"
+            opening = (
+                f"{title} stopped updating at {when}."
+                if when
+                else f"{title} has stopped updating."
+            )
+            return summary, (
+                f"{opening} Device Sentinel hears {title}'s regular update, "
+                f"not each device, so its {behind} {noun} are counted here "
+                f"instead of listed. A device still silent after {title} "
+                f"updates again is listed on its own."
+            )
         if self.upstream_recovering_at(name) is not None:
             return self._bridge_recovering_text(name, display, behind)
         # The total named as the total, so it cannot be read as the
@@ -743,10 +760,6 @@ class ProblemListMixin:
         )
         if hub_words:
             order = [kind for kind in order if kind != TODO_KIND_FLAPPING]
-        if TODO_KIND_FLAPPING in order:
-            # The flap is the problem; a drop inside it is not listed
-            # beside it, whether or not the device is down this minute.
-            order = [kind for kind in order if kind != TODO_KIND_UNAVAILABLE]
         words = [
             self.flap_words(device_id)
             if kind == TODO_KIND_FLAPPING and device_id is not None
@@ -1098,11 +1111,6 @@ class ProblemListMixin:
         not stopped running down in any sense a person would accept
         (rule LIST-07).
         """
-        # A drop inside a flap is recorded, never announced: the flap
-        # was, once, and will be again when it ends. Otherwise a
-        # flapping device pushes every drop and every return.
-        if kind == TODO_KIND_UNAVAILABLE and self.is_flapping(device_id):
-            return
         key = (device_id, kind)
         if not final and self._todo_status_of(device_id) == "completed":
             # Ticked: nothing reaches the phone until the item leaves
@@ -1126,7 +1134,7 @@ class ProblemListMixin:
             words = self.unavailable_words(device_id)  # type: ignore[attr-defined]
             said = words[0] if words else None
         elif not recovery and kind == TODO_KIND_FLAPPING:
-            said = self.flap_words(device_id)  # type: ignore[attr-defined]
+            said = f"has {self.flap_words(device_id)}. Check its signal"  # type: ignore[attr-defined]
         elif not recovery and kind == TODO_KIND_LOW_BATTERY:
             # A low battery reads as the brief says it, "battery
             # crossed the threshold on <date>. Its current level is
@@ -1512,9 +1520,19 @@ class ProblemListMixin:
             replaced = self._overtaken(kind, gained) or self._still_down(
                 kind, new_kinds
             )
+            # A drop while the dropping-out item stands is a real return,
+            # though the item stays: it is timed from when the device
+            # went, as any other drop, not left to its listing (rules
+            # UNAV-07, SIG-16). Only the headline fires the recovered
+            # event, below.
+            drop_back = (
+                kind == TODO_KIND_UNAVAILABLE
+                and top == TODO_KIND_FLAPPING
+                and TODO_KIND_UNAVAILABLE not in new_kinds
+            )
             down = (
                 self._down_for(device_id, kind, opened, now)
-                if kind == top and not replaced
+                if (kind == top and not replaced) or drop_back
                 else None
             )
             self._resolve_incident(
@@ -2077,7 +2095,8 @@ class ProblemListMixin:
         record = self.data[DATA_DEVICES].get(device_id)
         if record is None:
             return 0.0
-        basis, _ = self._trimmed_maximum(record[DEV_DAILY_MAX])
+        # Days removed by hand are not counted (rule FRZ-25).
+        basis, _ = self._trimmed_maximum(counted_gaps(record))
         if basis is None or basis <= 0:
             return 0.0
         return basis * self.notification_debounce
