@@ -52,6 +52,7 @@
           "icon": "Ikon",
           "picture": "Billede",
           "use_dedicated_calendar": "Brug dedikeret kalender",
+          "day_offset": "Dagsforskydning (kun denne type)",
           "dedicated_calendar_title": "Dedikeret kalender titel",
           "color": "Farve (#RRGGBB; tom = standard)"
         },
@@ -61,6 +62,7 @@
           "icon": "Ikonet for afhentnings typen. (kun hvis du vil ændre det)",
           "picture": "Stien til et billede for afhentnings typen.",
           "use_dedicated_calendar": "Marker hvis denne afhentnings type skal have sin egen kalender entitet.",
+          "day_offset": "Forskyder datoerne for denne affaldstype med dette antal dage (kan være negativ, f.eks. -1 = en dag tidligere). Erstatter kildens dagsforskydning for denne type. Lad feltet være tomt for at bruge kildens dagsforskydning.",
           "dedicated_calendar_title": "Titlen til den dedikerede kalender entitet."
         }
       },
@@ -87,7 +89,8 @@
           "ort": "Distrikt",
           "realmid": "Realm ID",
           "split_bins": "Opdel beholdere i fraktioner",
-          "wasteTypes": "Affaldstyper"
+          "wasteTypes": "Affaldstyper",
+          "zip": "Postnummer"
         },
         "data_description": {
           "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
@@ -6727,47 +6730,25 @@
           "sector": "Dette er standardsektoren."
         }
       },
-      "args_ics_laval_ca": {
+      "args_laval_ca": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {
           "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
         }
       },
-      "reconfigure_ics_laval_ca": {
+      "reconfigure_laval_ca": {
         "title": "Omkonfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {}
       },
@@ -10727,49 +10708,36 @@
           "strasse": "Dit gadenavn"
         }
       },
-      "args_ics_abfallwirtschaft_sonneberg_de": {
+      "args_abfallwirtschaft_sonneberg_de": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Kommune",
+          "stadtteil": "Distrikt",
+          "strasse": "Gade"
         },
         "data_description": {
-          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
+          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
+          "ort": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
+          "stadtteil": "Dit distrikt eller del af kommunen",
+          "strasse": "Dit gadenavn"
         }
       },
-      "reconfigure_ics_abfallwirtschaft_sonneberg_de": {
+      "reconfigure_abfallwirtschaft_sonneberg_de": {
         "title": "Omkonfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Kommune",
+          "stadtteil": "Distrikt",
+          "strasse": "Gade"
         },
-        "data_description": {}
+        "data_description": {
+          "ort": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
+          "stadtteil": "Dit distrikt eller del af kommunen",
+          "strasse": "Dit gadenavn"
+        }
       },
       "args_abfallwirtschaft_fuerth_eu": {
         "title": "Konfigurer Kilde",
@@ -14366,47 +14334,23 @@
           "street": "Dit gadenavn"
         }
       },
-      "args_ics_gigu_de": {
+      "args_gigu_de": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "District"
         },
         "data_description": {
           "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
         }
       },
-      "reconfigure_ics_gigu_de": {
+      "reconfigure_gigu_de": {
         "title": "Omkonfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "District"
         },
         "data_description": {}
       },
@@ -15243,49 +15187,36 @@
         },
         "data_description": {}
       },
-      "args_ics_abfall_hdh_de": {
+      "args_abfall_hdh_de": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Kommune",
+          "ortsteil": "Distrikt",
+          "strasse": "Gade"
         },
         "data_description": {
-          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
+          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
+          "gemeinde": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
+          "ortsteil": "Dit distrikt eller del af kommunen",
+          "strasse": "Dit gadenavn"
         }
       },
-      "reconfigure_ics_abfall_hdh_de": {
+      "reconfigure_abfall_hdh_de": {
         "title": "Omkonfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Kommune",
+          "ortsteil": "Distrikt",
+          "strasse": "Gade"
         },
-        "data_description": {}
+        "data_description": {
+          "gemeinde": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
+          "ortsteil": "Dit distrikt eller del af kommunen",
+          "strasse": "Dit gadenavn"
+        }
       },
       "args_landkreis_helmstedt_de": {
         "title": "Konfigurer Kilde",
@@ -20410,6 +20341,37 @@
           "street": "Dit gadenavn"
         }
       },
+      "args_luxembourg_lu": {
+        "title": "Konfigurer Kilde",
+        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "commune": "Kommune",
+          "localite": "Distrikt",
+          "rue": "Gade"
+        },
+        "data_description": {
+          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
+          "commune": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
+          "localite": "Dit distrikt eller del af kommunen",
+          "rue": "Dit gadenavn"
+        }
+      },
+      "reconfigure_luxembourg_lu": {
+        "title": "Omkonfigurer Kilde",
+        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "commune": "Kommune",
+          "localite": "Distrikt",
+          "rue": "Gade"
+        },
+        "data_description": {
+          "commune": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
+          "localite": "Dit distrikt eller del af kommunen",
+          "rue": "Dit gadenavn"
+        }
+      },
       "args_ics_bettembourg_lu": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
@@ -20509,37 +20471,6 @@
           "calendar_title": "Kalender Titel"
         },
         "data_description": {}
-      },
-      "args_luxembourg_lu": {
-        "title": "Konfigurer Kilde",
-        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "commune": "Kommune",
-          "localite": "Distrikt",
-          "rue": "Gade"
-        },
-        "data_description": {
-          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
-          "commune": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
-          "localite": "Dit distrikt eller del af kommunen",
-          "rue": "Dit gadenavn"
-        }
-      },
-      "reconfigure_luxembourg_lu": {
-        "title": "Omkonfigurer Kilde",
-        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "commune": "Kommune",
-          "localite": "Distrikt",
-          "rue": "Gade"
-        },
-        "data_description": {
-          "commune": "Navnet på din kommune, som vist på din leverandørs hjemmeside.",
-          "localite": "Dit distrikt eller del af kommunen",
-          "rue": "Dit gadenavn"
-        }
       },
       "args_sica_lu": {
         "title": "Konfigurer Kilde",
@@ -24941,10 +24872,11 @@
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "street_address": "Street Address"
+          "street_address": "Adresse"
         },
         "data_description": {
-          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
+          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
+          "street_address": "Din fulde adresse"
         }
       },
       "reconfigure_lerum_se": {
@@ -24952,9 +24884,11 @@
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
         "data": {
           "calendar_title": "Kalender Titel",
-          "street_address": "Street Address"
+          "street_address": "Adresse"
         },
-        "data_description": {}
+        "data_description": {
+          "street_address": "Din fulde adresse"
+        }
       },
       "args_ljusdalenergi_se": {
         "title": "Konfigurer Kilde",
@@ -25986,50 +25920,6 @@
         },
         "data_description": {}
       },
-      "args_ics_openerz_metaodi_ch": {
-        "title": "Konfigurer Kilde",
-        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {
-          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
-        }
-      },
-      "reconfigure_ics_openerz_metaodi_ch": {
-        "title": "Omkonfigurer Kilde",
-        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Parametre",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "Url",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {}
-      },
       "args_bern_ch": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
@@ -26266,6 +26156,26 @@
         },
         "data_description": {}
       },
+      "args_gwpzh_ch": {
+        "title": "Konfigurer Kilde",
+        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "zone": "Zone"
+        },
+        "data_description": {
+          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer."
+        }
+      },
+      "reconfigure_gwpzh_ch": {
+        "title": "Omkonfigurer Kilde",
+        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "zone": "Zone"
+        },
+        "data_description": {}
+      },
       "args_ics_gossau_zh_ch": {
         "title": "Konfigurer Kilde",
         "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
@@ -26483,6 +26393,33 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_openerz_metaodi_ch": {
+        "title": "Konfigurer Kilde",
+        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postnummer"
+        },
+        "data_description": {
+          "calendar_title": "Et mere læsevenligt eller brugervenligt navn til affaldskalenderen. Hvis der ikke angives noget, bruges det navn, som kilden returnerer.",
+          "zip": "Dit postnummer"
+        }
+      },
+      "reconfigure_openerz_metaodi_ch": {
+        "title": "Omkonfigurer Kilde",
+        "description": "Konfigurer din service udbyder. {howto}Flere detaljer: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postnummer"
+        },
+        "data_description": {
+          "zip": "Dit postnummer"
+        }
       },
       "args_rapperswil_be_ch": {
         "title": "Konfigurer Kilde",
@@ -36348,6 +36285,7 @@
           "icon": "Ikon",
           "picture": "Billede",
           "use_dedicated_calendar": "Brug dedikeret kalender",
+          "day_offset": "Dagsforskydning (kun denne type)",
           "dedicated_calendar_title": "Dedikeret kalender titel",
           "color": "Farve (#RRGGBB; tom = standard)"
         },
@@ -36358,6 +36296,7 @@
           "icon": "Ikonet for afhentnings typen. (kun hvis du vil ændre det)",
           "picture": "Stien til et billede for afhentnings typen.",
           "use_dedicated_calendar": "Marker hvis denne afhentnings type skal have sin egen kalender entitet.",
+          "day_offset": "Forskyder datoerne for denne affaldstype med dette antal dage (kan være negativ, f.eks. -1 = en dag tidligere). Erstatter kildens dagsforskydning for denne type. Lad feltet være tomt for at bruge kildens dagsforskydning.",
           "dedicated_calendar_title": "Titlen til den dedikerede kalender entitet."
         }
       },
@@ -36478,6 +36417,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Tilføj brugerdefineret sensor",
         "save": "Gem",
         "reset": "Gendan standarder",
@@ -36537,6 +36479,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Tilføj brugerdefineret sensor",
         "save": "Gem",
         "reset": "Gendan standarder",
@@ -36577,6 +36522,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Tilføj brugerdefineret sensor",
         "save": "Gem",
         "reset": "Gendan standarder",
@@ -36617,6 +36565,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Tilføj brugerdefineret sensor",
         "save": "Gem",
         "reset": "Gendan standarder",
@@ -36657,6 +36608,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Tilføj brugerdefineret sensor",
         "save": "Gem",
         "reset": "Gendan standarder",
@@ -36697,6 +36651,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Tilføj brugerdefineret sensor",
         "save": "Gem",
         "reset": "Gendan standarder",
@@ -36754,6 +36711,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Tilføj brugerdefineret sensor",
           "save": "Gem",
           "reset": "Gendan standarder",
@@ -36795,6 +36755,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Tilføj brugerdefineret sensor",
           "save": "Gem",
           "reset": "Gendan standarder",
@@ -36836,6 +36799,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Tilføj brugerdefineret sensor",
           "save": "Gem",
           "reset": "Gendan standarder",
@@ -36877,6 +36843,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Tilføj brugerdefineret sensor",
           "save": "Gem",
           "reset": "Gendan standarder",

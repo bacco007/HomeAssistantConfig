@@ -52,6 +52,7 @@
           "icon": "Ikon",
           "picture": "Bild",
           "use_dedicated_calendar": "Använd egen kalender",
+          "day_offset": "Dagsförskjutning (endast denna typ)",
           "dedicated_calendar_title": "Namn på egen kalender",
           "color": "Färg (#RRGGBB; tomt = standard)"
         },
@@ -61,6 +62,7 @@
           "icon": "Ikon för hämtningstypen (bara om du vill ändra den).",
           "picture": "Sökväg till en bild för hämtningstypen.",
           "use_dedicated_calendar": "Markera om hämtningstypen ska ha en egen kalenderentitet.",
+          "day_offset": "Flyttar datumen för denna avfallstyp med så många dagar (kan vara negativt, t.ex. -1 = en dag tidigare). Ersätter källans dagsförskjutning för denna typ. Lämna tomt för att använda källans dagsförskjutning.",
           "dedicated_calendar_title": "Namnet på den egna kalenderentiteten."
         }
       },
@@ -87,7 +89,8 @@
           "ort": "Distrikt",
           "realmid": "Realm-ID",
           "split_bins": "Dela upp kärl i fraktioner",
-          "wasteTypes": "Avfallstyper"
+          "wasteTypes": "Avfallstyper",
+          "zip": "Postnummer"
         },
         "data_description": {
           "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
@@ -6727,47 +6730,25 @@
           "sector": "Detta är standardsektorn."
         }
       },
-      "args_ics_laval_ca": {
+      "args_laval_ca": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {
           "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
         }
       },
-      "reconfigure_ics_laval_ca": {
+      "reconfigure_laval_ca": {
         "title": "Konfigurera om källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {}
       },
@@ -10727,49 +10708,36 @@
           "strasse": "Ditt gatunamn."
         }
       },
-      "args_ics_abfallwirtschaft_sonneberg_de": {
+      "args_abfallwirtschaft_sonneberg_de": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Kommun",
+          "stadtteil": "Distrikt",
+          "strasse": "Gata"
         },
         "data_description": {
-          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
+          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
+          "ort": "Namnet på din kommun, som det visas på leverantörens webbplats.",
+          "stadtteil": "Ditt distrikt eller del av kommunen.",
+          "strasse": "Ditt gatunamn."
         }
       },
-      "reconfigure_ics_abfallwirtschaft_sonneberg_de": {
+      "reconfigure_abfallwirtschaft_sonneberg_de": {
         "title": "Konfigurera om källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Kommun",
+          "stadtteil": "Distrikt",
+          "strasse": "Gata"
         },
-        "data_description": {}
+        "data_description": {
+          "ort": "Namnet på din kommun, som det visas på leverantörens webbplats.",
+          "stadtteil": "Ditt distrikt eller del av kommunen.",
+          "strasse": "Ditt gatunamn."
+        }
       },
       "args_abfallwirtschaft_fuerth_eu": {
         "title": "Konfigurera källa",
@@ -14366,47 +14334,23 @@
           "street": "Ditt gatunamn."
         }
       },
-      "args_ics_gigu_de": {
+      "args_gigu_de": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "Distrikt"
         },
         "data_description": {
           "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
         }
       },
-      "reconfigure_ics_gigu_de": {
+      "reconfigure_gigu_de": {
         "title": "Konfigurera om källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "Distrikt"
         },
         "data_description": {}
       },
@@ -15243,49 +15187,36 @@
         },
         "data_description": {}
       },
-      "args_ics_abfall_hdh_de": {
+      "args_abfall_hdh_de": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Kommun",
+          "ortsteil": "Distrikt",
+          "strasse": "Gata"
         },
         "data_description": {
-          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
+          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
+          "gemeinde": "Namnet på din kommun, som det visas på leverantörens webbplats.",
+          "ortsteil": "Ditt distrikt eller del av kommunen.",
+          "strasse": "Ditt gatunamn."
         }
       },
-      "reconfigure_ics_abfall_hdh_de": {
+      "reconfigure_abfall_hdh_de": {
         "title": "Konfigurera om källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Kommun",
+          "ortsteil": "Distrikt",
+          "strasse": "Gata"
         },
-        "data_description": {}
+        "data_description": {
+          "gemeinde": "Namnet på din kommun, som det visas på leverantörens webbplats.",
+          "ortsteil": "Ditt distrikt eller del av kommunen.",
+          "strasse": "Ditt gatunamn."
+        }
       },
       "args_landkreis_helmstedt_de": {
         "title": "Konfigurera källa",
@@ -20410,6 +20341,37 @@
           "street": "Ditt gatunamn."
         }
       },
+      "args_luxembourg_lu": {
+        "title": "Konfigurera källa",
+        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalendernamn",
+          "commune": "Kommun",
+          "localite": "Distrikt",
+          "rue": "Gata"
+        },
+        "data_description": {
+          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
+          "commune": "Namnet på din kommun, som det visas på leverantörens webbplats.",
+          "localite": "Ditt distrikt eller del av kommunen.",
+          "rue": "Ditt gatunamn."
+        }
+      },
+      "reconfigure_luxembourg_lu": {
+        "title": "Konfigurera om källa",
+        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalendernamn",
+          "commune": "Kommun",
+          "localite": "Distrikt",
+          "rue": "Gata"
+        },
+        "data_description": {
+          "commune": "Namnet på din kommun, som det visas på leverantörens webbplats.",
+          "localite": "Ditt distrikt eller del av kommunen.",
+          "rue": "Ditt gatunamn."
+        }
+      },
       "args_ics_bettembourg_lu": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
@@ -20509,37 +20471,6 @@
           "calendar_title": "Kalendernamn"
         },
         "data_description": {}
-      },
-      "args_luxembourg_lu": {
-        "title": "Konfigurera källa",
-        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalendernamn",
-          "commune": "Kommun",
-          "localite": "Distrikt",
-          "rue": "Gata"
-        },
-        "data_description": {
-          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
-          "commune": "Namnet på din kommun, som det visas på leverantörens webbplats.",
-          "localite": "Ditt distrikt eller del av kommunen.",
-          "rue": "Ditt gatunamn."
-        }
-      },
-      "reconfigure_luxembourg_lu": {
-        "title": "Konfigurera om källa",
-        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalendernamn",
-          "commune": "Kommun",
-          "localite": "Distrikt",
-          "rue": "Gata"
-        },
-        "data_description": {
-          "commune": "Namnet på din kommun, som det visas på leverantörens webbplats.",
-          "localite": "Ditt distrikt eller del av kommunen.",
-          "rue": "Ditt gatunamn."
-        }
       },
       "args_sica_lu": {
         "title": "Konfigurera källa",
@@ -24941,10 +24872,11 @@
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "street_address": "Street Address"
+          "street_address": "Adress"
         },
         "data_description": {
-          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
+          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
+          "street_address": "Din fullständiga adress."
         }
       },
       "reconfigure_lerum_se": {
@@ -24952,9 +24884,11 @@
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
         "data": {
           "calendar_title": "Kalendernamn",
-          "street_address": "Street Address"
+          "street_address": "Adress"
         },
-        "data_description": {}
+        "data_description": {
+          "street_address": "Din fullständiga adress."
+        }
       },
       "args_ljusdalenergi_se": {
         "title": "Konfigurera källa",
@@ -25986,50 +25920,6 @@
         },
         "data_description": {}
       },
-      "args_ics_openerz_metaodi_ch": {
-        "title": "Konfigurera källa",
-        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {
-          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
-        }
-      },
-      "reconfigure_ics_openerz_metaodi_ch": {
-        "title": "Konfigurera om källa",
-        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalendernamn",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {}
-      },
       "args_bern_ch": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
@@ -26266,6 +26156,26 @@
         },
         "data_description": {}
       },
+      "args_gwpzh_ch": {
+        "title": "Konfigurera källa",
+        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalendernamn",
+          "zone": "Zon"
+        },
+        "data_description": {
+          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger."
+        }
+      },
+      "reconfigure_gwpzh_ch": {
+        "title": "Konfigurera om källa",
+        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalendernamn",
+          "zone": "Zon"
+        },
+        "data_description": {}
+      },
       "args_ics_gossau_zh_ch": {
         "title": "Konfigurera källa",
         "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
@@ -26483,6 +26393,33 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_openerz_metaodi_ch": {
+        "title": "Konfigurera källa",
+        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalendernamn",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postnummer"
+        },
+        "data_description": {
+          "calendar_title": "Ett mer lättläst namn på avfallskalendern. Lämnas fältet tomt används namnet som källan anger.",
+          "zip": "Ditt postnummer."
+        }
+      },
+      "reconfigure_openerz_metaodi_ch": {
+        "title": "Konfigurera om källa",
+        "description": "Konfigurera din avfallsleverantör. {howto}Mer information: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalendernamn",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postnummer"
+        },
+        "data_description": {
+          "zip": "Ditt postnummer."
+        }
       },
       "args_rapperswil_be_ch": {
         "title": "Konfigurera källa",
@@ -36348,6 +36285,7 @@
           "icon": "Ikon",
           "picture": "Bild",
           "use_dedicated_calendar": "Använd egen kalender",
+          "day_offset": "Dagsförskjutning (endast denna typ)",
           "dedicated_calendar_title": "Namn på egen kalender",
           "color": "Färg (#RRGGBB; tomt = standard)"
         },
@@ -36358,6 +36296,7 @@
           "icon": "Ikon för hämtningstypen (bara om du vill ändra den).",
           "picture": "Sökväg till en bild för hämtningstypen.",
           "use_dedicated_calendar": "Markera om hämtningstypen ska ha en egen kalenderentitet.",
+          "day_offset": "Flyttar datumen för denna avfallstyp med så många dagar (kan vara negativt, t.ex. -1 = en dag tidigare). Ersätter källans dagsförskjutning för denna typ. Lämna tomt för att använda källans dagsförskjutning.",
           "dedicated_calendar_title": "Namnet på den egna kalenderentiteten."
         }
       },
@@ -36478,6 +36417,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lägg till egen sensor",
         "save": "Spara",
         "reset": "Återställ standardvärden",
@@ -36537,6 +36479,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lägg till egen sensor",
         "save": "Spara",
         "reset": "Återställ standardvärden",
@@ -36577,6 +36522,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lägg till egen sensor",
         "save": "Spara",
         "reset": "Återställ standardvärden",
@@ -36617,6 +36565,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lägg till egen sensor",
         "save": "Spara",
         "reset": "Återställ standardvärden",
@@ -36657,6 +36608,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lägg till egen sensor",
         "save": "Spara",
         "reset": "Återställ standardvärden",
@@ -36697,6 +36651,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lägg till egen sensor",
         "save": "Spara",
         "reset": "Återställ standardvärden",
@@ -36754,6 +36711,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lägg till egen sensor",
           "save": "Spara",
           "reset": "Återställ standardvärden",
@@ -36795,6 +36755,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lägg till egen sensor",
           "save": "Spara",
           "reset": "Återställ standardvärden",
@@ -36836,6 +36799,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lägg till egen sensor",
           "save": "Spara",
           "reset": "Återställ standardvärden",
@@ -36877,6 +36843,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lägg till egen sensor",
           "save": "Spara",
           "reset": "Återställ standardvärden",

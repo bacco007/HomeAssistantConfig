@@ -52,6 +52,7 @@
           "icon": "Icône",
           "picture": "Image",
           "use_dedicated_calendar": "Utiliser un calendrier dédié",
+          "day_offset": "Décalage en jours (ce type uniquement)",
           "dedicated_calendar_title": "Titre du calendrier dédié",
           "color": "Couleur (#RRGGBB ; vide = valeur par défaut)"
         },
@@ -61,6 +62,7 @@
           "icon": "L'icône du type de collecte. (seulement si vous souhaitez la modifier)",
           "picture": "Le chemin d'une image pour le type de collecte.",
           "use_dedicated_calendar": "Cochez si ce type de collecte doit avoir une entité de calendrier dédiée.",
+          "day_offset": "Décale les dates de ce type de collecte de ce nombre de jours (peut être négatif, p. ex. -1 = un jour plus tôt). Remplace le décalage en jours de la source pour ce type. Laisser vide pour utiliser le décalage de la source.",
           "dedicated_calendar_title": "Le titre de l'entité de calendrier dédiée."
         }
       },
@@ -87,7 +89,8 @@
           "ort": "Quartier",
           "realmid": "ID du domaine",
           "split_bins": "Diviser les bacs en fractions",
-          "wasteTypes": "Types de déchets"
+          "wasteTypes": "Types de déchets",
+          "zip": "Code postal"
         },
         "data_description": {
           "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
@@ -6727,47 +6730,25 @@
           "sector": "Ce secteur est utilisé par défault"
         }
       },
-      "args_ics_laval_ca": {
+      "args_laval_ca": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {
           "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
         }
       },
-      "reconfigure_ics_laval_ca": {
+      "reconfigure_laval_ca": {
         "title": "Reconfigurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {}
       },
@@ -10727,49 +10708,36 @@
           "strasse": "Le nom de votre rue."
         }
       },
-      "args_ics_abfallwirtschaft_sonneberg_de": {
+      "args_abfallwirtschaft_sonneberg_de": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Commune",
+          "stadtteil": "Quartier",
+          "strasse": "Rue"
         },
         "data_description": {
-          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
+          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
+          "ort": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+          "stadtteil": "Votre quartier ou partie de la commune.",
+          "strasse": "Le nom de votre rue."
         }
       },
-      "reconfigure_ics_abfallwirtschaft_sonneberg_de": {
+      "reconfigure_abfallwirtschaft_sonneberg_de": {
         "title": "Reconfigurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Commune",
+          "stadtteil": "Quartier",
+          "strasse": "Rue"
         },
-        "data_description": {}
+        "data_description": {
+          "ort": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+          "stadtteil": "Votre quartier ou partie de la commune.",
+          "strasse": "Le nom de votre rue."
+        }
       },
       "args_abfallwirtschaft_fuerth_eu": {
         "title": "Configurer la Source",
@@ -14366,47 +14334,23 @@
           "street": "Le nom de votre rue."
         }
       },
-      "args_ics_gigu_de": {
+      "args_gigu_de": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "District"
         },
         "data_description": {
           "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
         }
       },
-      "reconfigure_ics_gigu_de": {
+      "reconfigure_gigu_de": {
         "title": "Reconfigurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "District"
         },
         "data_description": {}
       },
@@ -15243,49 +15187,36 @@
         },
         "data_description": {}
       },
-      "args_ics_abfall_hdh_de": {
+      "args_abfall_hdh_de": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Commune",
+          "ortsteil": "Quartier",
+          "strasse": "Rue"
         },
         "data_description": {
-          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
+          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
+          "gemeinde": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+          "ortsteil": "Votre quartier ou partie de la commune.",
+          "strasse": "Le nom de votre rue."
         }
       },
-      "reconfigure_ics_abfall_hdh_de": {
+      "reconfigure_abfall_hdh_de": {
         "title": "Reconfigurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Commune",
+          "ortsteil": "Quartier",
+          "strasse": "Rue"
         },
-        "data_description": {}
+        "data_description": {
+          "gemeinde": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+          "ortsteil": "Votre quartier ou partie de la commune.",
+          "strasse": "Le nom de votre rue."
+        }
       },
       "args_landkreis_helmstedt_de": {
         "title": "Configurer la Source",
@@ -20410,6 +20341,37 @@
           "street": "Le nom de votre rue."
         }
       },
+      "args_luxembourg_lu": {
+        "title": "Configurer la Source",
+        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
+        "data": {
+          "calendar_title": "Titre du Calendrier",
+          "commune": "Commune",
+          "localite": "Quartier",
+          "rue": "Rue"
+        },
+        "data_description": {
+          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
+          "commune": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+          "localite": "Votre quartier ou partie de la commune.",
+          "rue": "Le nom de votre rue."
+        }
+      },
+      "reconfigure_luxembourg_lu": {
+        "title": "Reconfigurer la Source",
+        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
+        "data": {
+          "calendar_title": "Titre du Calendrier",
+          "commune": "Commune",
+          "localite": "Quartier",
+          "rue": "Rue"
+        },
+        "data_description": {
+          "commune": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
+          "localite": "Votre quartier ou partie de la commune.",
+          "rue": "Le nom de votre rue."
+        }
+      },
       "args_ics_bettembourg_lu": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
@@ -20509,37 +20471,6 @@
           "calendar_title": "Titre du Calendrier"
         },
         "data_description": {}
-      },
-      "args_luxembourg_lu": {
-        "title": "Configurer la Source",
-        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
-        "data": {
-          "calendar_title": "Titre du Calendrier",
-          "commune": "Commune",
-          "localite": "Quartier",
-          "rue": "Rue"
-        },
-        "data_description": {
-          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
-          "commune": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
-          "localite": "Votre quartier ou partie de la commune.",
-          "rue": "Le nom de votre rue."
-        }
-      },
-      "reconfigure_luxembourg_lu": {
-        "title": "Reconfigurer la Source",
-        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
-        "data": {
-          "calendar_title": "Titre du Calendrier",
-          "commune": "Commune",
-          "localite": "Quartier",
-          "rue": "Rue"
-        },
-        "data_description": {
-          "commune": "Le nom de votre commune, tel qu'il apparaît sur le site du fournisseur.",
-          "localite": "Votre quartier ou partie de la commune.",
-          "rue": "Le nom de votre rue."
-        }
       },
       "args_sica_lu": {
         "title": "Configurer la Source",
@@ -24941,10 +24872,11 @@
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "street_address": "Adresse de rue"
+          "street_address": "Adresse"
         },
         "data_description": {
-          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
+          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
+          "street_address": "Votre adresse complète."
         }
       },
       "reconfigure_lerum_se": {
@@ -24952,9 +24884,11 @@
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
         "data": {
           "calendar_title": "Titre du Calendrier",
-          "street_address": "Adresse de rue"
+          "street_address": "Adresse"
         },
-        "data_description": {}
+        "data_description": {
+          "street_address": "Votre adresse complète."
+        }
       },
       "args_ljusdalenergi_se": {
         "title": "Configurer la Source",
@@ -25986,50 +25920,6 @@
         },
         "data_description": {}
       },
-      "args_ics_openerz_metaodi_ch": {
-        "title": "Configurer la Source",
-        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
-        "data": {
-          "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {
-          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
-        }
-      },
-      "reconfigure_ics_openerz_metaodi_ch": {
-        "title": "Reconfigurer la Source",
-        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
-        "data": {
-          "calendar_title": "Titre du Calendrier",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Méthode",
-          "offset": "Offset",
-          "params": "Paramètres",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {}
-      },
       "args_bern_ch": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
@@ -26266,6 +26156,26 @@
         },
         "data_description": {}
       },
+      "args_gwpzh_ch": {
+        "title": "Configurer la Source",
+        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
+        "data": {
+          "calendar_title": "Titre du Calendrier",
+          "zone": "Zone"
+        },
+        "data_description": {
+          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé."
+        }
+      },
+      "reconfigure_gwpzh_ch": {
+        "title": "Reconfigurer la Source",
+        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
+        "data": {
+          "calendar_title": "Titre du Calendrier",
+          "zone": "Zone"
+        },
+        "data_description": {}
+      },
       "args_ics_gossau_zh_ch": {
         "title": "Configurer la Source",
         "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
@@ -26483,6 +26393,33 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_openerz_metaodi_ch": {
+        "title": "Configurer la Source",
+        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
+        "data": {
+          "calendar_title": "Titre du Calendrier",
+          "area": "Area",
+          "region": "Région",
+          "zip": "Code postal"
+        },
+        "data_description": {
+          "calendar_title": "Un nom plus lisible ou convivial pour le calendrier des déchets. Si aucun n'est fourni, le nom renvoyé par la source sera utilisé.",
+          "zip": "Votre code postal."
+        }
+      },
+      "reconfigure_openerz_metaodi_ch": {
+        "title": "Reconfigurer la Source",
+        "description": "Configurez votre fournisseur de services. {howto}Plus de détails : {docs_url}.",
+        "data": {
+          "calendar_title": "Titre du Calendrier",
+          "area": "Area",
+          "region": "Région",
+          "zip": "Code postal"
+        },
+        "data_description": {
+          "zip": "Votre code postal."
+        }
       },
       "args_rapperswil_be_ch": {
         "title": "Configurer la Source",
@@ -36355,6 +36292,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Ajouter un capteur personnalisé",
         "save": "Enregistrer",
         "reset": "Rétablir les valeurs par défaut",
@@ -36395,6 +36335,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Ajouter un capteur personnalisé",
         "save": "Enregistrer",
         "reset": "Rétablir les valeurs par défaut",
@@ -36435,6 +36378,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Ajouter un capteur personnalisé",
         "save": "Enregistrer",
         "reset": "Rétablir les valeurs par défaut",
@@ -36475,6 +36421,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Ajouter un capteur personnalisé",
         "save": "Enregistrer",
         "reset": "Rétablir les valeurs par défaut",
@@ -36515,6 +36464,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Ajouter un capteur personnalisé",
         "save": "Enregistrer",
         "reset": "Rétablir les valeurs par défaut",
@@ -36555,6 +36507,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Ajouter un capteur personnalisé",
         "save": "Enregistrer",
         "reset": "Rétablir les valeurs par défaut",
@@ -36679,6 +36634,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Ajouter un capteur personnalisé",
           "save": "Enregistrer",
           "reset": "Rétablir les valeurs par défaut",
@@ -36720,6 +36678,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Ajouter un capteur personnalisé",
           "save": "Enregistrer",
           "reset": "Rétablir les valeurs par défaut",
@@ -36761,6 +36722,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Ajouter un capteur personnalisé",
           "save": "Enregistrer",
           "reset": "Rétablir les valeurs par défaut",
@@ -36802,6 +36766,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Ajouter un capteur personnalisé",
           "save": "Enregistrer",
           "reset": "Rétablir les valeurs par défaut",

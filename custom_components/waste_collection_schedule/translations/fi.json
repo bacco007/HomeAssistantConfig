@@ -52,6 +52,7 @@
           "icon": "Kuvake",
           "picture": "Kuva",
           "use_dedicated_calendar": "Käytä omaa kalenteria",
+          "day_offset": "Päivämäärän siirto (vain tämä tyyppi)",
           "dedicated_calendar_title": "Oman kalenterin nimi",
           "color": "Väri (#RRGGBB; tyhjä = oletus)"
         },
@@ -61,6 +62,7 @@
           "icon": "Jätelajin kuvake (vain jos haluat muuttaa sitä).",
           "picture": "Jätelajin kuvan polku.",
           "use_dedicated_calendar": "Valitse, jos tällä jätelajilla tulee olla oma kalenterientiteetti.",
+          "day_offset": "Siirtää tämän jätetyypin päivämääriä näin monella päivällä (voi olla negatiivinen, esim. -1 = yhtä päivää aiemmin). Korvaa tälle tyypille lähteen päivämäärän siirron. Jätä tyhjäksi käyttääksesi lähteen päivämäärän siirtoa.",
           "dedicated_calendar_title": "Oman kalenterientiteetin nimi."
         }
       },
@@ -87,7 +89,8 @@
           "ort": "Alue",
           "realmid": "Realm-tunnus",
           "split_bins": "Jaa astiat jätelajeihin",
-          "wasteTypes": "Jätelajit"
+          "wasteTypes": "Jätelajit",
+          "zip": "Postinumero"
         },
         "data_description": {
           "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
@@ -6727,47 +6730,25 @@
           "sector": "Tämä on oletusalue."
         }
       },
-      "args_ics_laval_ca": {
+      "args_laval_ca": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {
           "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
         }
       },
-      "reconfigure_ics_laval_ca": {
+      "reconfigure_laval_ca": {
         "title": "Määritä lähde uudelleen",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "codeZone": "Code Zone",
+          "matricule": "Matricule"
         },
         "data_description": {}
       },
@@ -10732,49 +10713,36 @@
           "strasse": "Kadun nimi."
         }
       },
-      "args_ics_abfallwirtschaft_sonneberg_de": {
+      "args_abfallwirtschaft_sonneberg_de": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Kunta",
+          "stadtteil": "Kaupunginosa",
+          "strasse": "Katu"
         },
         "data_description": {
-          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
+          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
+          "ort": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+          "stadtteil": "Kaupunginosasi tai kunnan osa.",
+          "strasse": "Kadun nimi."
         }
       },
-      "reconfigure_ics_abfallwirtschaft_sonneberg_de": {
+      "reconfigure_abfallwirtschaft_sonneberg_de": {
         "title": "Määritä lähde uudelleen",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "ort": "Kunta",
+          "stadtteil": "Kaupunginosa",
+          "strasse": "Katu"
         },
-        "data_description": {}
+        "data_description": {
+          "ort": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+          "stadtteil": "Kaupunginosasi tai kunnan osa.",
+          "strasse": "Kadun nimi."
+        }
       },
       "args_abfallwirtschaft_fuerth_eu": {
         "title": "Määritä lähde",
@@ -14371,47 +14339,23 @@
           "street": "Kadun nimi."
         }
       },
-      "args_ics_gigu_de": {
+      "args_gigu_de": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "Alue"
         },
         "data_description": {
           "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
         }
       },
-      "reconfigure_ics_gigu_de": {
+      "reconfigure_gigu_de": {
         "title": "Määritä lähde uudelleen",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "district": "Alue"
         },
         "data_description": {}
       },
@@ -15248,49 +15192,36 @@
         },
         "data_description": {}
       },
-      "args_ics_abfall_hdh_de": {
+      "args_abfall_hdh_de": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Kunta",
+          "ortsteil": "Kaupunginosa",
+          "strasse": "Katu"
         },
         "data_description": {
-          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
+          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
+          "gemeinde": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+          "ortsteil": "Kaupunginosasi tai kunnan osa.",
+          "strasse": "Kadun nimi."
         }
       },
-      "reconfigure_ics_abfall_hdh_de": {
+      "reconfigure_abfall_hdh_de": {
         "title": "Määritä lähde uudelleen",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "gemeinde": "Kunta",
+          "ortsteil": "Kaupunginosa",
+          "strasse": "Katu"
         },
-        "data_description": {}
+        "data_description": {
+          "gemeinde": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+          "ortsteil": "Kaupunginosasi tai kunnan osa.",
+          "strasse": "Kadun nimi."
+        }
       },
       "args_landkreis_helmstedt_de": {
         "title": "Määritä lähde",
@@ -20415,6 +20346,37 @@
           "street": "Kadun nimi."
         }
       },
+      "args_luxembourg_lu": {
+        "title": "Määritä lähde",
+        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalenterin nimi",
+          "commune": "Kunta",
+          "localite": "Kaupunginosa",
+          "rue": "Katu"
+        },
+        "data_description": {
+          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
+          "commune": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+          "localite": "Kaupunginosasi tai kunnan osa.",
+          "rue": "Kadun nimi."
+        }
+      },
+      "reconfigure_luxembourg_lu": {
+        "title": "Määritä lähde uudelleen",
+        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalenterin nimi",
+          "commune": "Kunta",
+          "localite": "Kaupunginosa",
+          "rue": "Katu"
+        },
+        "data_description": {
+          "commune": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
+          "localite": "Kaupunginosasi tai kunnan osa.",
+          "rue": "Kadun nimi."
+        }
+      },
       "args_ics_bettembourg_lu": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
@@ -20514,37 +20476,6 @@
           "calendar_title": "Kalenterin nimi"
         },
         "data_description": {}
-      },
-      "args_luxembourg_lu": {
-        "title": "Määritä lähde",
-        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalenterin nimi",
-          "commune": "Kunta",
-          "localite": "Kaupunginosa",
-          "rue": "Katu"
-        },
-        "data_description": {
-          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
-          "commune": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
-          "localite": "Kaupunginosasi tai kunnan osa.",
-          "rue": "Kadun nimi."
-        }
-      },
-      "reconfigure_luxembourg_lu": {
-        "title": "Määritä lähde uudelleen",
-        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalenterin nimi",
-          "commune": "Kunta",
-          "localite": "Kaupunginosa",
-          "rue": "Katu"
-        },
-        "data_description": {
-          "commune": "Kuntasi nimi palveluntarjoajan verkkosivuston mukaisesti.",
-          "localite": "Kaupunginosasi tai kunnan osa.",
-          "rue": "Kadun nimi."
-        }
       },
       "args_sica_lu": {
         "title": "Määritä lähde",
@@ -24946,10 +24877,11 @@
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "street_address": "Street Address"
+          "street_address": "Osoite"
         },
         "data_description": {
-          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
+          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
+          "street_address": "Koko osoitteesi."
         }
       },
       "reconfigure_lerum_se": {
@@ -24957,9 +24889,11 @@
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
         "data": {
           "calendar_title": "Kalenterin nimi",
-          "street_address": "Street Address"
+          "street_address": "Osoite"
         },
-        "data_description": {}
+        "data_description": {
+          "street_address": "Koko osoitteesi."
+        }
       },
       "args_ljusdalenergi_se": {
         "title": "Määritä lähde",
@@ -25991,50 +25925,6 @@
         },
         "data_description": {}
       },
-      "args_ics_openerz_metaodi_ch": {
-        "title": "Määritä lähde",
-        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {
-          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
-        }
-      },
-      "reconfigure_ics_openerz_metaodi_ch": {
-        "title": "Määritä lähde uudelleen",
-        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
-        "data": {
-          "calendar_title": "Kalenterin nimi",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {}
-      },
       "args_bern_ch": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
@@ -26271,6 +26161,26 @@
         },
         "data_description": {}
       },
+      "args_gwpzh_ch": {
+        "title": "Määritä lähde",
+        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalenterin nimi",
+          "zone": "Vyöhyke"
+        },
+        "data_description": {
+          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä."
+        }
+      },
+      "reconfigure_gwpzh_ch": {
+        "title": "Määritä lähde uudelleen",
+        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalenterin nimi",
+          "zone": "Vyöhyke"
+        },
+        "data_description": {}
+      },
       "args_ics_gossau_zh_ch": {
         "title": "Määritä lähde",
         "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
@@ -26488,6 +26398,33 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_openerz_metaodi_ch": {
+        "title": "Määritä lähde",
+        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalenterin nimi",
+          "area": "Area",
+          "region": "Alue",
+          "zip": "Postinumero"
+        },
+        "data_description": {
+          "calendar_title": "Jätekalenterin selkeämpi nimi. Jos nimi jätetään tyhjäksi, käytetään lähteen antamaa nimeä.",
+          "zip": "Postinumerosi."
+        }
+      },
+      "reconfigure_openerz_metaodi_ch": {
+        "title": "Määritä lähde uudelleen",
+        "description": "Määritä palveluntarjoajasi. {howto}Lisätietoja: {docs_url}.",
+        "data": {
+          "calendar_title": "Kalenterin nimi",
+          "area": "Area",
+          "region": "Alue",
+          "zip": "Postinumero"
+        },
+        "data_description": {
+          "zip": "Postinumerosi."
+        }
       },
       "args_rapperswil_be_ch": {
         "title": "Määritä lähde",
@@ -36347,6 +36284,7 @@
           "icon": "Kuvake",
           "picture": "Kuva",
           "use_dedicated_calendar": "Käytä omaa kalenteria",
+          "day_offset": "Päivämäärän siirto (vain tämä tyyppi)",
           "dedicated_calendar_title": "Oman kalenterin nimi",
           "color": "Väri (#RRGGBB; tyhjä = oletus)"
         },
@@ -36357,6 +36295,7 @@
           "icon": "Jätelajin kuvake (vain jos haluat muuttaa sitä).",
           "picture": "Jätelajin kuvan polku.",
           "use_dedicated_calendar": "Valitse, jos tällä jätelajilla tulee olla oma kalenterientiteetti.",
+          "day_offset": "Siirtää tämän jätetyypin päivämääriä näin monella päivällä (voi olla negatiivinen, esim. -1 = yhtä päivää aiemmin). Korvaa tälle tyypille lähteen päivämäärän siirron. Jätä tyhjäksi käyttääksesi lähteen päivämäärän siirtoa.",
           "dedicated_calendar_title": "Oman kalenterientiteetin nimi."
         }
       },
@@ -36477,6 +36416,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lisää mukautettu anturi",
         "save": "Tallenna",
         "reset": "Palauta oletukset",
@@ -36536,6 +36478,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lisää mukautettu anturi",
         "save": "Tallenna",
         "reset": "Palauta oletukset",
@@ -36576,6 +36521,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lisää mukautettu anturi",
         "save": "Tallenna",
         "reset": "Palauta oletukset",
@@ -36616,6 +36564,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lisää mukautettu anturi",
         "save": "Tallenna",
         "reset": "Palauta oletukset",
@@ -36656,6 +36607,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lisää mukautettu anturi",
         "save": "Tallenna",
         "reset": "Palauta oletukset",
@@ -36696,6 +36650,9 @@
         "fi": "Suomi",
         "sv": "Svenska",
         "nb": "Norsk bokmål",
+        "sk": "Slovenčina",
+        "hr": "Hrvatski",
+        "pl": "Polski",
         "add_custom": "Lisää mukautettu anturi",
         "save": "Tallenna",
         "reset": "Palauta oletukset",
@@ -36753,6 +36710,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lisää mukautettu anturi",
           "save": "Tallenna",
           "reset": "Palauta oletukset",
@@ -36794,6 +36754,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lisää mukautettu anturi",
           "save": "Tallenna",
           "reset": "Palauta oletukset",
@@ -36835,6 +36798,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lisää mukautettu anturi",
           "save": "Tallenna",
           "reset": "Palauta oletukset",
@@ -36876,6 +36842,9 @@
           "fi": "Suomi",
           "sv": "Svenska",
           "nb": "Norsk bokmål",
+          "sk": "Slovenčina",
+          "hr": "Hrvatski",
+          "pl": "Polski",
           "add_custom": "Lisää mukautettu anturi",
           "save": "Tallenna",
           "reset": "Palauta oletukset",

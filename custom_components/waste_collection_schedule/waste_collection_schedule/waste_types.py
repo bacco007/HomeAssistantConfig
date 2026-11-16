@@ -23,7 +23,21 @@ _LOGGER = logging.getLogger(__name__)
 # would only cover a fixed value set and not these surfaces. Any HA language
 # outside this set falls back to English. Add a language here AND to the
 # config-flow allowlist (update_docu_links.LANGUAGES) to keep the two in step.
-SUPPORTED_LANGUAGES = ("en", "de", "fr", "it", "nl", "sl", "da", "fi", "sv", "nb")
+SUPPORTED_LANGUAGES = (
+    "en",
+    "de",
+    "fr",
+    "it",
+    "nl",
+    "sl",
+    "da",
+    "fi",
+    "sv",
+    "nb",
+    "sk",
+    "hr",
+    "pl",
+)
 
 
 @dataclass(frozen=True)
@@ -46,28 +60,30 @@ class WasteType:
     auto_resolve: bool = True
 
 
-# Display language for WasteType names. Defaults to English for standalone
-# library use; the Home Assistant integration sets it to the UI language at
-# startup. Collection.type reads it, so a source's displayed label and any
-# type-based filtering speak one language (e.g. a French HA instance shows
-# "Ordures ménagères", not "General Waste").
-_display_language = "en"
+DEFAULT_DISPLAY_LANGUAGE = "en"
 
 
-def set_display_language(language: str | None) -> None:
-    """Set the language used for WasteType display names (falls back to English).
+def normalize_language(language: str | None) -> str:
+    """Base language code for display names (``"fr-CA"`` -> ``"fr"``).
 
-    Accepts a full locale (``"fr-CA"``) or bare code (``"fr"``); only the base
-    language is used.
+    Empty or ``None`` means English.
     """
-    global _display_language
-    _display_language = (language or "en").split("-")[0].lower()
+    return (language or DEFAULT_DISPLAY_LANGUAGE).split("-")[0].lower()
 
 
-def display_name(waste_type: "WasteType") -> str:
-    """A WasteType's name in the configured display language, else English."""
+def display_name(
+    waste_type: "WasteType", language: str | None = DEFAULT_DISPLAY_LANGUAGE
+) -> str:
+    """A WasteType's name in ``language``, else English, else its id.
+
+    The language is always passed explicitly; there is no process-wide
+    display language (#7025). Home Assistant reads it from
+    ``hass.config.language`` on the event loop and hands it to the
+    ``SourceShell``, which binds it to the collections it fetched, so a fetch
+    on an executor thread cannot see another entry's language.
+    """
     names = waste_type.names
-    return names.get(_display_language) or names.get("en") or waste_type.id
+    return names.get(normalize_language(language)) or names.get("en") or waste_type.id
 
 
 GENERAL_WASTE = WasteType(
@@ -85,6 +101,9 @@ GENERAL_WASTE = WasteType(
         "nl": "Restafval",
         "sl": "Mešani komunalni odpadki",
         "da": "Restaffald",
+        "sk": "Zmesový komunálny odpad",
+        "hr": "Miješani komunalni otpad",
+        "pl": "Zmieszane odpady komunalne",
     },
     aliases={
         "en": [
@@ -110,6 +129,13 @@ GENERAL_WASTE = WasteType(
         "sl": ["mešani komunalni odpadki", "mešani odpadki", "mesani", "mko", "ost."],
         "da": ["restaffald", "rest affald", "rest efter sortering", "rest"],
         "nb": ["restavfall", "restavfall til forbrenning"],
+        "hr": [
+            "miješani komunalni otpad (mko)",
+            "mko",
+            "miješani otpad",
+            "ostali komunalni otpad",
+            "komunalni otpad",
+        ],
     },
 )
 
@@ -128,6 +154,9 @@ RECYCLABLES = WasteType(
         "nl": "Recycling",
         "sl": "Mešana embalaža",
         "da": "Genanvendeligt affald",
+        "sk": "Recyklovateľný odpad",
+        "hr": "Ambalažni otpad",
+        "pl": "Odpady recyklingowe",
     },
     aliases={
         "en": [
@@ -164,6 +193,12 @@ RECYCLABLES = WasteType(
         "nl": ["pmd", "plastic", "verpakkingen", "plastic verpakkingen"],
         "sl": ["mešana embalaža", "embalaža", "embalaza", "emb", "emb."],
         "da": ["genbrug"],
+        "hr": [
+            "reciklabilni otpad",
+            "ambalaža",
+            "reciklaža",
+            "miješana ambalaža",
+        ],
     },
 )
 
@@ -182,6 +217,9 @@ ORGANIC = WasteType(
         "nl": "GFT-afval",
         "sl": "Biološki odpadki",
         "da": "Organisk affald",
+        "sk": "Biologický odpad",
+        "hr": "Biorazgradivi otpad",
+        "pl": "Odpady biodegradowalne",
     },
     aliases={
         "en": ["organic", "biowaste", "fogo", "food and garden"],
@@ -198,6 +236,11 @@ ORGANIC = WasteType(
             "bio.",
         ],
         "da": ["organisk"],
+        "hr": [
+            "biootpad",
+            "biološki otpad",
+            "organski otpad",
+        ],
     },
 )
 
@@ -216,6 +259,9 @@ PAPER = WasteType(
         "nl": "Papier en karton",
         "sl": "Papir",
         "da": "Pap og papir",
+        "sk": "Papier",
+        "hr": "Papir i karton",
+        "pl": "Papier i tektura",
     },
     aliases={
         "en": ["paper", "cardboard", "paper and card", "blue bin"],
@@ -247,6 +293,11 @@ PAPER = WasteType(
             "papir, papp og kartong",
             "papp, papir og kartong",
         ],
+        "hr": [
+            "papir",
+            "karton",
+            "papir i karton",
+        ],
     },
 )
 
@@ -265,6 +316,9 @@ GLASS = WasteType(
         "nl": "Glas",
         "sl": "Steklo",
         "da": "Glas",
+        "sk": "Sklo",
+        "hr": "Staklo",
+        "pl": "Szkło",
     },
     aliases={
         "en": ["glass bottles"],
@@ -273,6 +327,10 @@ GLASS = WasteType(
         "nl": ["glasbak"],
         "sl": ["steklo", "stek."],
         "da": ["glasflasker", "glasbeholdere"],
+        "hr": [
+            "staklena ambalaža",
+            "staklo",
+        ],
     },
 )
 
@@ -291,6 +349,9 @@ FOOD_WASTE = WasteType(
         "nl": "Etensresten",
         "sl": "Ostanki hrane",
         "da": "Madaffald",
+        "sk": "Kuchynský bioodpad",
+        "hr": "Kuhinjski otpad",
+        "pl": "Odpady kuchenne",
     },
     aliases={
         "en": ["food", "food scraps", "food caddy"],
@@ -300,6 +361,12 @@ FOOD_WASTE = WasteType(
         "sl": ["ostanki hrane", "kuhinjski odpadki"],
         "da": ["mad", "madaffald"],
         "nb": ["matavfall", "våtorganisk", "våtorganisk avfall"],
+        "hr": [
+            "prehrambeni otpad",
+            "biootpad iz kuhinje",
+            "kuhinjski biootpad",
+            "ostaci hrane",
+        ],
     },
 )
 
@@ -318,6 +385,9 @@ GARDEN_WASTE = WasteType(
         "nl": "Tuinafval",
         "sl": "Zeleni odrez",
         "da": "Haveaffald",
+        "sk": "Záhradný bioodpad",
+        "hr": "Vrtni otpad",
+        "pl": "Odpady zielone",
     },
     aliases={
         "en": [
@@ -355,6 +425,13 @@ GARDEN_WASTE = WasteType(
         "sl": ["zeleni odrez", "vrtni odpadki", "vejevje", "listje"],
         "da": ["blade", "have affald"],
         "nb": ["hageavfall"],
+        "hr": [
+            "zeleni otpad",
+            "zelena biomasa",
+            "otpad iz vrta",
+            "zeleno rezanje",
+            "lišće",
+        ],
     },
 )
 
@@ -373,6 +450,9 @@ BULKY_WASTE = WasteType(
         "nl": "Grofvuil",
         "sl": "Kosovni odpadki",
         "da": "Storskrald",
+        "sk": "Objemný odpad",
+        "hr": "Glomazni otpad",
+        "pl": "Odpady wielkogabarytowe",
     },
     aliases={
         "en": ["bulky", "bulk waste", "hard waste", "large items"],
@@ -383,6 +463,10 @@ BULKY_WASTE = WasteType(
         "sl": ["kosovni odpadki", "kosovni"],
         "da": ["stort affald"],
         "nb": ["grovavfall"],
+        "hr": [
+            "glomazni",
+            "krupni otpad",
+        ],
     },
 )
 
@@ -401,6 +485,9 @@ HAZARDOUS = WasteType(
         "nl": "Klein chemisch afval",
         "sl": "Nevarni odpadki",
         "da": "Farligt affald",
+        "sk": "Nebezpečný odpad",
+        "hr": "Opasni otpad",
+        "pl": "Odpady niebezpieczne",
     },
     aliases={
         "en": ["hazardous", "household hazardous waste", "hhw", "chemicals"],
@@ -422,6 +509,10 @@ HAZARDOUS = WasteType(
         "sl": ["nevarni odpadki"],
         "da": ["kemisk affald", "maling"],
         "nb": ["farlig avfall", "spesialavfall"],
+        "hr": [
+            "opasni kućanski otpad",
+            "kemikalije",
+        ],
     },
 )
 
@@ -440,6 +531,9 @@ ELECTRONICS = WasteType(
         "nl": "Elektronisch afval",
         "sl": "Elektronski odpadki",
         "da": "Elektronikaffald",
+        "sk": "Elektroodpad",
+        "hr": "Elektronički otpad",
+        "pl": "Elektroodpady",
     },
     aliases={
         "en": ["electronics", "e-waste", "weee", "white goods", "appliances"],
@@ -459,6 +553,12 @@ ELECTRONICS = WasteType(
         "sl": ["elektronski odpadki", "e-odpadki", "odpadna električna oprema"],
         "da": ["gammel elektronik", "elektronik til genbrug"],
         "nb": ["ee-avfall", "elektrisk og elektronisk avfall"],
+        "hr": [
+            "ee otpad",
+            "e-otpad",
+            "električni i elektronički otpad",
+            "elektronika",
+        ],
     },
 )
 
@@ -482,6 +582,9 @@ TEXTILES = WasteType(
         "nl": "Textiel",
         "sl": "Tekstil",
         "da": "Tekstiler",
+        "sk": "Textil",
+        "hr": "Tekstil",
+        "pl": "Tekstylia",
     },
     aliases={
         "en": [
@@ -510,6 +613,10 @@ TEXTILES = WasteType(
         "sl": ["tekstil", "oblačila", "stara oblačila"],
         "da": ["tekstil", "stof"],
         "nb": ["tekstiler", "klær og sko", "tekstiler, klær og sko"],
+        "hr": [
+            "tekstilni otpad",
+            "odjeća",
+        ],
     },
 )
 
@@ -538,6 +645,9 @@ METAL = WasteType(
         "nl": "Metaal",
         "sl": "Kovina",
         "da": "Metal",
+        "sk": "Kovy",
+        "hr": "Metal",
+        "pl": "Metale",
     },
     aliases={},
     auto_resolve=False,
@@ -558,6 +668,9 @@ PLASTIC = WasteType(
         "nl": "Plastic",
         "sl": "Plastika",
         "da": "Plastik",
+        "sk": "Plast",
+        "hr": "Plastika",
+        "pl": "Tworzywa sztuczne",
     },
     aliases={},
     auto_resolve=False,
@@ -578,6 +691,9 @@ CARTONS = WasteType(
         "nl": "Drank- en voedselkartons",
         "sl": "Kartonska embalaža za živila in pijače",
         "da": "Mad- og drikkekartoner",
+        "sk": "Nápojové kartóny",
+        "hr": "Kartonska ambalaža za piće",
+        "pl": "Kartony po napojach",
     },
     aliases={},
     auto_resolve=False,
@@ -598,6 +714,9 @@ OTHER = WasteType(
         "nl": "Overig",
         "sl": "Drugo",
         "da": "Andet",
+        "sk": "Iné",
+        "hr": "Ostalo",
+        "pl": "Inne",
     },
     auto_resolve=False,
 )
