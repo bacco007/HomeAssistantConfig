@@ -5,10 +5,12 @@ from datetime import timedelta
 from homeassistant.const import Platform
 
 DOMAIN = "feedparser"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 CONF_FEED_URL = "feed_url"
+# entity whose state is the feed URL, used instead of CONF_FEED_URL
+CONF_FEED_URL_ENTITY = "feed_url_entity"
 CONF_DATE_FORMAT = "date_format"
 CONF_LOCAL_TIME = "local_time"
 CONF_INCLUSIONS = "inclusions"
@@ -19,6 +21,7 @@ CONF_REMOVE_SUMMARY_IMAGE = "remove_summary_image"
 CONF_USER_AGENT = "user_agent"
 CONF_MATCH = "match"
 CONF_EXCLUDE_MATCH = "exclude_match"
+CONF_PROXY = "proxy"
 
 # Entry data flag: True while the entry follows configuration.yaml, False once the
 # user moved it to the UI. Missing on UI entries and on entries imported by 1.0.0.
@@ -45,4 +48,5 @@ OPTION_KEYS: list[str] = [
     CONF_USER_AGENT,
     CONF_MATCH,
     CONF_EXCLUDE_MATCH,
+    CONF_PROXY,
 ]
