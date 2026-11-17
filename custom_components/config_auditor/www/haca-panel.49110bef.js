@@ -1,4 +1,4 @@
-// HACA-BUILD: 77d8464b  2026-09-23T18:50:00Z
+// HACA-BUILD: 49110bef  2026-10-17T06:41:00Z
 // ── config_tab.js ──────────────────────────────────────────
 // ── config_tab.js ─────────────────────────────────────────────────────────
 // Onglet Configuration du panel HACA
@@ -31,6 +31,7 @@ var ISSUE_TYPES_BY_CATEGORY = [
       { id: 'probable_duplicate_automation', fixable: false },
       { id: 'ghost_automation', fixable: false },
       { id: 'never_triggered', fixable: false },
+      { id: 'disabled_automation', fixable: false },
       { id: 'excessive_delay', fixable: false },
       { id: 'wait_template_vs_wait_for_trigger', fixable: false },
       { id: 'zone_no_entity', fixable: false },
@@ -228,6 +229,10 @@ function renderConfigTab(options, lang, t) {
     '<div class="cfg-row">' +
     '<div class="cfg-row-label"><span>' + t('config.startup_scan') + '</span><span class="cfg-row-hint">' + t('config.startup_scan_hint') + '</span></div>' +
     '<label class="cfg-toggle"><input type="checkbox" id="cfg-startup-scan"' + (options.startup_scan_enabled !== false ? ' checked' : '') + '><span class="cfg-toggle-slider"></span></label>' +
+    '</div>' +
+    '<div class="cfg-row" style="align-items:flex-start;">' +
+    '<div class="cfg-row-label"><span>' + t('config.ignore_off_automations') + '</span><span class="cfg-row-hint">' + t('config.ignore_off_automations_hint') + '</span></div>' +
+    '<label class="cfg-toggle"><input type="checkbox" id="cfg-ignore-off-automations"' + (options.ignore_off_automations === true ? ' checked' : '') + '><span class="cfg-toggle-slider"></span></label>' +
     '</div>' +
     '</div>' +
 
@@ -504,6 +509,7 @@ var DEFAULT_OPTIONS = {
   scan_interval: 60,
   startup_delay_seconds: 60,
   startup_scan_enabled: true,
+  ignore_off_automations: false,
   event_monitoring_enabled: true,
   event_debounce_seconds: 30,
   excluded_issue_types: [],
@@ -542,6 +548,7 @@ function collectFormOptions(root) {
     scan_interval: (function () { var el = q('#cfg-scan-interval'); if (!el) return 60; var v = parseInt(el.value, 10); return isNaN(v) ? 60 : Math.max(0, v); })(),
     startup_delay_seconds: num('#cfg-startup-delay', 60),
     startup_scan_enabled: bool('#cfg-startup-scan', true),
+    ignore_off_automations: bool('#cfg-ignore-off-automations', false),
     event_monitoring_enabled: bool('#cfg-event-monitoring', true),
     event_debounce_seconds: num('#cfg-event-debounce', 30),
     excluded_issue_types: excluded,
@@ -590,7 +597,7 @@ function _updateTypeCounts(el) {
 (function () {
   'use strict';
   if (customElements.get('haca-panel')) return; // already loaded, skip entirely
-  const HACA_VERSION = '1.8.1'; // build marker
+  const HACA_VERSION = '1.8.2'; // build marker
 
   // Dans l'iframe (embed_iframe:true), ha-icon n'est pas enregistré.
   // On copie la définition depuis le document parent où HA l'a déjà défini.
@@ -6698,6 +6705,10 @@ function _updateTypeCounts(el) {
       return diag(`haca_get_automation("${eid}")`, 'no_description', 'no_description');
     if (t === 'never_triggered' || t === 'ghost_automation')
       return diagAction(`haca_get_automation("${eid}")`, 'never_triggered', 'never_triggered');
+    // Never loaded, so it has no state: haca_get_automation cannot find it,
+    // the entity detail reads the registry entry that disables it.
+    if (t === 'disabled_automation')
+      return diagAction(`ha_get_entity_detail("${eid}")`, 'disabled_automation', 'disabled_automation');
     if (t === 'duplicate_automation' || t === 'probable_duplicate_automation')
       return diagAction(`haca_get_automation("${eid}")`, 'duplicate', 'duplicate');
     if (t === 'device_id_in_trigger' || t === 'device_id_in_action' ||

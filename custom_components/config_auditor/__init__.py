@@ -645,6 +645,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     await entity_analyzer.analyze_all(
                         automation_analyzer.automation_configs,
                         automation_analyzer.script_configs,
+                        automation_analyzer.off_automation_ids,
                     )
                     if "entities" not in excluded else []
                 )
@@ -665,7 +666,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 return []
             with timer.overlapping("performance"):
                 return await performance_analyzer.analyze_all(
-                    automation_analyzer.automation_configs
+                    automation_analyzer.running_automation_configs
                 )
 
         async def _safe_security() -> list:
@@ -816,7 +817,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 with timer.stage("area complexity"):
                     area_complexity_data = await area_complexity_analyzer.async_analyze(
-                        automation_configs=automation_analyzer.automation_configs,
+                        automation_configs=automation_analyzer.running_automation_configs,
                         complexity_scores=automation_analyzer.complexity_scores,
                     )
             except Exception as ac_err:
@@ -828,7 +829,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 with timer.stage("redundancy"):
                     redundancy_data = await redundancy_analyzer.async_analyze(
-                        automation_configs=automation_analyzer.automation_configs,
+                        automation_configs=automation_analyzer.running_automation_configs,
                         blueprint_stats=automation_analyzer.blueprint_stats,
                         complexity_scores=automation_analyzer.complexity_scores,
                     )
@@ -866,7 +867,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 with timer.stage("recorder impact"):
                     recorder_impact_data = await recorder_impact_analyzer.async_analyze(
-                        automation_configs=automation_analyzer.automation_configs,
+                        automation_configs=automation_analyzer.running_automation_configs,
                         complexity_scores=automation_analyzer.complexity_scores,
                     )
             except Exception as ri_err:
@@ -1361,9 +1362,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not entry.options.get("repairs_enabled", True):
             return
         if _session_scan_number() <= 1:
-            # Scan de référence : on ne touche pas au panneau Réparations, qui
-            # garde donc les entrées du dernier scan d'avant le redémarrage
-            # jusqu'à ce que le deuxième scan les remplace en bloc.
+            # Scan de référence : on ne touche pas au panneau Réparations.
+            # Après un redémarrage de HA, les entrées du dernier scan sont
+            # rechargées inactives (masquées) ; le deuxième scan réactive
+            # celles qui sont toujours signalées et supprime les autres.
             _LOGGER.info(
                 "[HACA] First scan of the session: Repairs left untouched "
                 "(baseline scan) — entries are refreshed at the next scan"

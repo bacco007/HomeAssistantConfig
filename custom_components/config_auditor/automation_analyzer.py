@@ -19,6 +19,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.util import slugify as ha_slugify
 
 from . import device_conversion
+from .registry_utils import disabled_automation_ids
 from .translation_utils import TranslationHelper
 from .yaml_sources import (
     iter_domain_files,
@@ -64,6 +65,36 @@ def _collect_blueprint_inputs(declared: Any, required: set, entity: set) -> None
             entity.add(key)
 
 
+# An automation's entity id, wherever a config spells it out.
+_AUTOMATION_ID_RE = re.compile(r"\bautomation\.[a-z0-9_]+")
+
+# Real configs nest a handful of levels; this only stops a pathological one.
+_MAX_CONFIG_DEPTH = 30
+
+
+def _automation_names_in(node: Any, found: set[str], depth: int = 0) -> None:
+    """Add to ``found`` every ``automation.*`` id a config names, keys included.
+
+    Read as text rather than from ``entity_id:`` fields alone: an id handed to
+    ``automation.turn_on`` through a template or a blueprint input names the
+    automation just as much, and a scene names it as a key of its entities.
+    """
+    if depth > _MAX_CONFIG_DEPTH:
+        return
+    if isinstance(node, str):
+        if "automation." in node:
+            found.update(_AUTOMATION_ID_RE.findall(node))
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key == "_source_file":  # HACA's own note, not the user's config
+                continue
+            _automation_names_in(key, found, depth + 1)
+            _automation_names_in(value, found, depth + 1)
+    elif isinstance(node, list):
+        for item in node:
+            _automation_names_in(item, found, depth + 1)
+
+
 class AutomationAnalyzer:
     """Analyze automations for best practice violations."""
 
@@ -95,6 +126,10 @@ class AutomationAnalyzer:
         self._registered_floor_ids: set[str] = set()
         self._registered_label_ids: set[str] = set()
         self._ignored_entity_ids: set[str] = set()
+        # Automations Home Assistant never loads — see _load_disabled_automations.
+        self._disabled_automation_ids: set[str] = set()
+        # Turned off, and skipped at the user's request — see _load_off_automations.
+        self._off_automation_ids: set[str] = set()
         # One entry per blueprint file, kept across scans — see
         # _read_blueprint. Bounded by the blueprint paths the config refers to.
         self._blueprint_cache: dict[
@@ -116,6 +151,26 @@ class AutomationAnalyzer:
     def automation_configs(self) -> dict[str, dict]:
         """Public view of loaded automation configurations."""
         return self._automation_configs
+
+    @property
+    def running_automation_configs(self) -> dict[str, dict]:
+        """The loaded automations minus those Home Assistant never loads, and
+        minus the turned-off ones the ``ignore_off_automations`` option skips.
+
+        What an analysis of run-time behaviour — performance, overlapping
+        triggers, recorder writes — should look at. One reading what the
+        files contain, such as the secrets scan, keeps automation_configs.
+        """
+        return {
+            eid: cfg for eid, cfg in self._automation_configs.items()
+            if eid not in self._disabled_automation_ids
+            and eid not in self._off_automation_ids
+        }
+
+    @property
+    def off_automation_ids(self) -> set[str]:
+        """The turned-off automations this scan skipped, for the entity checks."""
+        return set(self._off_automation_ids)
 
     @property
     def script_configs(self) -> dict[str, dict]:
@@ -158,12 +213,15 @@ class AutomationAnalyzer:
             await self._load_registered_services()
             await self._load_registered_areas_floors_labels()
             await self._load_ignored_entities()
+            self._load_disabled_automations()
 
         # Load configurations
         with steps.stage("read config"):
             await self._load_automation_configs()
             await self._load_script_configs()
             await self._load_scene_configs()
+            # Needs every config read: what names an automation keeps it audited.
+            await self._load_off_automations()
 
         _LOGGER.debug("Analyzing %d automations, %d scripts, %d scenes",
                      len(self._automation_configs), len(self._script_configs), len(self._scene_configs))
@@ -171,7 +229,14 @@ class AutomationAnalyzer:
         # Analyze each automation
         with steps.stage("automations"):
             for idx, (entity_id, config) in enumerate(self._automation_configs.items()):
-                if self._is_ignored(entity_id): continue
+                if entity_id in self._ignored_entity_ids: continue
+                # Turned off, and the user asked for those to be left alone.
+                if entity_id in self._off_automation_ids: continue
+                if entity_id in self._disabled_automation_ids:
+                    # One finding saying so, instead of the checks of code
+                    # that cannot run.
+                    self._report_disabled_automation(entity_id, config)
+                    continue
                 self._analyze_automation(entity_id, config)
                 if idx % 10 == 0: await asyncio.sleep(0)
 
@@ -360,9 +425,92 @@ class AutomationAnalyzer:
         from .translation_utils import async_get_haca_ignored_entity_ids
         self._ignored_entity_ids = await async_get_haca_ignored_entity_ids(self.hass)
 
+    def _load_disabled_automations(self) -> None:
+        """Cache the automations whose entity is disabled in the registry.
+
+        Home Assistant never loads them, so every check that judges what an
+        automation does skips them, like a haca_ignore label would.
+        """
+        try:
+            self._disabled_automation_ids = disabled_automation_ids(er.async_get(self.hass))
+        except Exception as e:
+            _LOGGER.error("Error reading disabled automations from the entity registry: %s", e)
+            self._disabled_automation_ids = set()
+
+    def _ignore_off_automations(self) -> bool:
+        """The ``ignore_off_automations`` option, off when there is no entry."""
+        from .const import DEFAULT_IGNORE_OFF_AUTOMATIONS, DOMAIN, OPT_IGNORE_OFF_AUTOMATIONS
+        for entry in self.hass.config_entries.async_entries(DOMAIN):
+            return bool(entry.options.get(OPT_IGNORE_OFF_AUTOMATIONS, DEFAULT_IGNORE_OFF_AUTOMATIONS))
+        return DEFAULT_IGNORE_OFF_AUTOMATIONS
+
+    async def _load_off_automations(self) -> None:
+        """Cache the turned-off automations the user asked HACA to skip.
+
+        Only with the ``ignore_off_automations`` option. Turned off is not
+        disabled: the automation is loaded, and a click or an
+        ``automation.turn_on`` runs it again. So one that another automation, a
+        script or a scene names stays audited — that may be what turns it back
+        on. Its own name in its own config does not count.
+        """
+        self._off_automation_ids = set()
+        try:
+            if not self._ignore_off_automations():
+                return
+            off = set()
+            for entity_id in self._automation_configs:
+                state = self.hass.states.get(entity_id)
+                if state is not None and state.state == "off":
+                    off.add(entity_id)
+            if not off:
+                return
+            named: set[str] = set()
+            for configs in (self._automation_configs, self._script_configs, self._scene_configs):
+                for idx, (owner, config) in enumerate(configs.items()):
+                    found: set[str] = set()
+                    _automation_names_in(config, found)
+                    found.discard(owner)
+                    named |= found
+                    if idx % 50 == 0: await asyncio.sleep(0)
+            self._off_automation_ids = off - named
+        except Exception as e:
+            _LOGGER.error("Error reading the turned-off automations: %s", e)
+            self._off_automation_ids = set()
+
     def _is_ignored(self, entity_id: str) -> bool:
-        """Return True if this entity should be skipped (has haca_ignore label)."""
-        return entity_id in self._ignored_entity_ids
+        """Return True if this entity should be skipped: it has the haca_ignore
+        label, it is an automation Home Assistant never loads, or one turned
+        off that the ignore_off_automations option skips."""
+        return (
+            entity_id in self._ignored_entity_ids
+            or entity_id in self._disabled_automation_ids
+            or entity_id in self._off_automation_ids
+        )
+
+    def _report_disabled_automation(self, entity_id: str, config: dict[str, Any]) -> None:
+        """The one finding a disabled automation gets.
+
+        It is not deleted, and it is not an orphan: the registry entry and the
+        configuration both exist. It is a leftover the user can no longer see in
+        the automation list, which is worth knowing at a low severity — and
+        nothing more, since none of it can run.
+        """
+        t = self._translator.t
+        alias = config.get("alias", "")
+        self.issues.append({
+            "entity_id": entity_id,
+            "alias": alias or entity_id,
+            "automation_id": str(config.get("id") or ""),
+            "type": "disabled_automation",
+            "severity": "low",
+            "message": t(
+                "disabled_automation",
+                file=config.get("_source_file") or "automations.yaml",
+            ),
+            "location": "root",
+            "recommendation": t("disabled_automation_recommendation"),
+            "fix_available": False,
+        })
 
     async def _load_automation_configs(self) -> None:
         """Load automation configurations from all sources:
