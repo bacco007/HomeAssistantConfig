@@ -822,7 +822,7 @@ var SESSION_STORAGE_PLAYER_ID = "sonos-card-player-id";
 var HASS_MORE_INFO = "hass-more-info";
 var listStyle = i$8`
   .list {
-    --mdc-theme-primary: var(--accent-color);
+    --mdc-theme-primary: var(--primary-color);
     --mdc-list-vertical-padding: 0px;
     overflow: hidden;
   }
@@ -1392,7 +1392,7 @@ function findPlayer(mediaPlayers, playerId) {
 function delay(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
-// \0@oxc-project+runtime@0.155.0/helpers/esm/decorate.js
+// \0@oxc-project+runtime@0.156.0/helpers/esm/decorate.js
 function __decorate$1(decorators, target, key, desc) {
 	var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
 	if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -1543,9 +1543,6 @@ var PlayerFavoriteButton = class extends i$5 {
       [hidden] {
         display: none !important;
       }
-      .favorite-button.is-favorite {
-        color: var(--accent-color);
-      }
       .favorite-button.loading {
         opacity: 0.5;
       }
@@ -1646,6 +1643,9 @@ var PlayerControls = class extends i$5 {
         display: flex;
         align-items: center;
       }
+      .icons:first-child {
+        color: var(--secondary-text-color);
+      }
       .icons * {
         color: var(--controls-color, inherit);
       }
@@ -1653,6 +1653,7 @@ var PlayerControls = class extends i$5 {
         display: none !important;
       }
       .big-icon {
+        color: var(--controls-color, var(--primary-color));
         --icon-button-size: 5rem;
         --icon-size: 5rem;
       }
@@ -1900,7 +1901,7 @@ var PlayerHeader = class extends i$5 {
         text-overflow: ellipsis;
         font-size: calc(var(--sonos-font-size, 1rem) * 1.15);
         font-weight: 400;
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
 
       .artist-album {
@@ -1999,7 +2000,7 @@ var PlayerProgress = class extends i$5 {
       }
 
       .progress-bar {
-        background-color: var(--accent-color);
+        background-color: var(--primary-color);
         height: 50%;
         transition: width 0.1s linear;
       }
@@ -2031,7 +2032,9 @@ var Volume = class extends i$5 {
 		this.playerConfig = this.config.player ?? {};
 		this.mediaControlService = this.store.mediaControlService;
 		const volume = this.player.getVolume();
-		const max = this.getMax();
+		const dynamicThreshold = Math.max(0, Math.min(this.config.dynamicVolumeSliderThreshold ?? 20, 100));
+		const max = this.getMax(dynamicThreshold);
+		const overThreshold = this.config.dynamicVolumeSlider && volume >= dynamicThreshold;
 		const muteIcon = (this.updateMembers ? this.player.isGroupMuted() : this.player.isMemberMuted()) ? mdiVolumeMute : mdiVolumeHigh;
 		const disabled = this.player.ignoreVolume;
 		const globalSliderHeight = this.config.volumeSliderHeight;
@@ -2056,7 +2059,7 @@ var Volume = class extends i$5 {
             @value-changed=${this.volumeChanged}
             @slider-moved=${this.sliderMoved}
             .disabled=${disabled}
-            class=${this.config.dynamicVolumeSlider && max === 100 ? "over-threshold" : ""}
+            class=${overThreshold ? "over-threshold" : ""}
             style=${sliderStyle}
           ></ha-control-slider>
           <div class="volume-level" hide=${this.isPlayer && this.playerConfig.hideVolumePercentage || A}>
@@ -2070,9 +2073,8 @@ var Volume = class extends i$5 {
       </div>
     `;
 	}
-	getMax() {
+	getMax(dynamicThreshold) {
 		const volume = this.sliderMoving ? this.startVolumeSliderMoving : this.player.getVolume();
-		const dynamicThreshold = Math.max(0, Math.min(this.config.dynamicVolumeSliderThreshold ?? 20, 100));
 		const dynamicMax = Math.max(0, Math.min(this.config.dynamicVolumeSliderMax ?? 30, 100));
 		return volume < dynamicThreshold && this.config.dynamicVolumeSlider ? dynamicMax : 100;
 	}
@@ -2098,11 +2100,11 @@ var Volume = class extends i$5 {
 	static get styles() {
 		return i$8`
       ha-control-slider {
-        --control-slider-color: var(--accent-color);
+        --control-slider-color: var(--sonos-volume-slider-color, var(--primary-color));
       }
 
       ha-control-slider.over-threshold {
-        --control-slider-color: var(--primary-text-color);
+        --control-slider-color: var(--error-color);
       }
 
       ha-control-slider[disabled] {
@@ -3114,6 +3116,20 @@ var MediaControlService = class {
 		await this.hassService.callMediaService(service, { entity_id: mediaPlayer.id });
 	}
 };
+// src/utils/group-member-utils.ts
+function isGroupPlayer(hassEntity) {
+	const groupMembers = hassEntity.attributes.group_members?.filter((id) => id !== null && id !== void 0) ?? [];
+	return groupMembers.length > 0 && !groupMembers.includes(hassEntity.entity_id);
+}
+function getGroupMemberCandidates(config, hass, mainHassEntity, mediaPlayerHassEntities) {
+	if (!config.allowGroupMembersOutsideOfEntities || !hass || !isGroupPlayer(mainHassEntity)) return mediaPlayerHassEntities;
+	return mainHassEntity.attributes.group_members.map((id) => hass.states[id]).filter((hassEntity) => hassEntity !== void 0);
+}
+function getAllMediaPlayers(groups, config) {
+	const players = groups.flatMap((group) => group.members);
+	if (!config.allowGroupMembersOutsideOfEntities) return players;
+	return players.filter((player, index) => players.findIndex((other) => other.id === player.id) === index);
+}
 // src/utils/entity-name-utils.ts
 var FIRST_SUPPORTED_MAJOR = 2026;
 var FIRST_SUPPORTED_MINOR = 4;
@@ -3178,7 +3194,7 @@ var MediaPlayer = class MediaPlayer {
 	}
 	createGroupMembers(mainHassEntity, mediaPlayerHassEntities) {
 		const groupPlayerIds = getGroupPlayerIds(mainHassEntity);
-		return mediaPlayerHassEntities.reduce((players, hassEntity) => {
+		return getGroupMemberCandidates(this.config, this.hass, mainHassEntity, mediaPlayerHassEntities).reduce((players, hassEntity) => {
 			if (groupPlayerIds.includes(hassEntity.entity_id)) return [...players, new MediaPlayer(hassEntity, this.config, void 0, this.hass)];
 			return players;
 		}, []);
@@ -3221,7 +3237,7 @@ var Store = class {
 		this.config = config;
 		const mediaPlayerHassEntities = this.getMediaPlayerHassEntities(this.hass);
 		this.allGroups = this.createPlayerGroups(mediaPlayerHassEntities);
-		this.allMediaPlayers = this.allGroups.reduce((previousValue, currentValue) => [...previousValue, ...currentValue.members], []);
+		this.allMediaPlayers = getAllMediaPlayers(this.allGroups, this.config);
 		this.activePlayer = this.determineActivePlayer(activePlayerId);
 		this.hassService = new HassService(this.hass, currentSection, card);
 		this.mediaControlService = new MediaControlService(this.hassService, config);
@@ -3295,7 +3311,7 @@ var Store = class {
 			const isGrouped = groupIds?.length > 1;
 			const isMainInGroup = isGrouped && groupIds && groupIds[0] === hassEntity.entity_id;
 			const available = this.hass.states[hassEntity.entity_id]?.state !== "unavailable";
-			return (!isGrouped || isMainInGroup) && available;
+			return (this.config.allowGroupMembersOutsideOfEntities && isGroupPlayer(hassEntity) || !isGrouped || isMainInGroup) && available;
 		} catch (e) {
 			console.error("Failed to determine main player", JSON.stringify(hassEntity), e);
 			return false;
@@ -3353,7 +3369,7 @@ var SectionButton = class extends i$5 {
 	static get styles() {
 		return i$8`
       :host > *[selected] {
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
     `;
 	}
@@ -3721,6 +3737,11 @@ var COMMON_SCHEMA = [
 	},
 	{
 		name: "adjustVolumeRelativeToMainPlayer",
+		selector: { boolean: {} }
+	},
+	{
+		name: "allowGroupMembersOutsideOfEntities",
+		help: "Show members of group players (e.g. Music Assistant sync groups) in volumes and grouping, even if they are not in the entities list",
 		selector: { boolean: {} }
 	},
 	{
@@ -5290,7 +5311,7 @@ var Card = class extends i$5 {
         --mdc-icon-size: 2rem;
       }
       ha-circular-progress {
-        --md-sys-color-primary: var(--accent-color);
+        --md-sys-color-primary: var(--primary-color);
       }
       .loader {
         position: absolute;
@@ -5298,7 +5319,7 @@ var Card = class extends i$5 {
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
-        --mdc-theme-primary: var(--accent-color);
+        --mdc-theme-primary: var(--primary-color);
       }
       .title {
         margin: 0.4rem 0;
@@ -5357,7 +5378,7 @@ var groupingSectionStyles = [listStyle, i$8`
       padding-top: 0.5rem;
     }
     .apply {
-      --control-button-background-color: var(--accent-color);
+      --control-button-background-color: var(--primary-color);
     }
     [hidden] {
       display: none !important;
@@ -5436,11 +5457,11 @@ var GroupingButton = class extends i$5 {
 		return i$8`
       ha-control-button {
         width: fit-content;
-        --control-button-background-color: var(--secondary-text-color);
-        --control-button-icon-color: var(--secondary-text-color);
+        --control-button-background-color: var(--grouping-button-color, var(--accent-color));
+        --control-button-icon-color: var(--grouping-button-color, var(--accent-color));
       }
       ha-control-button[selected] {
-        --control-button-icon-color: var(--accent-color);
+        --control-button-background-opacity: 0.3;
       }
 
       span {
@@ -5469,6 +5490,7 @@ var GroupingActions = class extends i$5 {
 		return b`
       <div class="predefined-groups" compact=${isCompact}>
         <sonos-grouping-button
+          class="select-all"
           ?hidden=${hideUngroupButtons || !notJoinedCount}
           @click=${() => this.dispatch({ type: "select-all" })}
           .icon=${joinAllIcon}
@@ -5476,6 +5498,7 @@ var GroupingActions = class extends i$5 {
           .fontSize=${fontSize}
         ></sonos-grouping-button>
         <sonos-grouping-button
+          class="select-none"
           ?hidden=${hideUngroupButtons || !joinedCount}
           @click=${() => this.dispatch({ type: "deselect-all" })}
           .icon=${unJoinAllIcon}
@@ -5508,6 +5531,12 @@ var GroupingActions = class extends i$5 {
 	}
 	static get styles() {
 		return i$8`
+      .select-all {
+        --grouping-button-color: var(--primary-color);
+      }
+      .select-none {
+        --grouping-button-color: var(--error-color);
+      }
       .predefined-groups {
         margin: 1rem;
         display: flex;
@@ -5533,9 +5562,13 @@ var GroupingItemRow = class extends i$5 {
 	}
 	render() {
 		const { item, applying, store } = this;
+		const isModified = item.isModified || A;
+		const isDisabled = item.isDisabled || applying || A;
+		const isCompact = store.config.grouping?.compact || A;
+		const isSelected = item.isSelected || A;
 		return b`
-      <div class="item" modified=${item.isModified || A} disabled=${item.isDisabled || applying || A} compact=${store.config.grouping?.compact || A}>
-        <ha-icon class="icon" selected=${item.isSelected || A} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>
+      <div class="item" selected=${isSelected} modified=${isModified} disabled=${isDisabled} compact=${isCompact}>
+        <ha-icon class="icon" selected=${isSelected} .icon="mdi:${item.icon}" @click=${this.handleToggle}></ha-icon>
         <div class="name-and-volume">
           <span class="name">${item.name}</span>
           <sonos-volume
@@ -5574,7 +5607,7 @@ var GroupingItemRow = class extends i$5 {
         padding-right: 0.5rem;
         flex-shrink: 0;
       }
-      .icon[selected] {
+      .item[selected] .icon {
         color: var(--accent-color);
       }
       .item[modified] .name {
@@ -5589,8 +5622,8 @@ var GroupingItemRow = class extends i$5 {
         flex-direction: column;
         flex: 1;
       }
-      .volume {
-        --accent-color: var(--secondary-text-color);
+      .item[selected] .volume {
+        --sonos-volume-slider-color: var(--accent-color);
       }
     `;
 	}
@@ -5889,11 +5922,18 @@ var Group = class extends i$5 {
 	static get styles() {
 		return i$8`
       mwc-list-item {
+        --group-color: var(--primary-color);
+        --mdc-theme-primary: var(--group-color);
         height: fit-content;
         margin: 1rem;
         border-radius: 1rem;
-        background: var(--secondary-background-color);
+        color: var(--secondary-text-color);
+        background: color-mix(in srgb, var(--group-color) 12%, var(--secondary-background-color));
         padding-left: 0;
+      }
+
+      mwc-list-item[selected] {
+        --group-color: var(--accent-color);
       }
 
       mwc-list-item.compact {
@@ -5901,6 +5941,7 @@ var Group = class extends i$5 {
       }
 
       .row {
+        color: var(--secondary-text-color);
         display: flex;
         margin: 1em 0;
         align-items: center;
@@ -5916,12 +5957,10 @@ var Group = class extends i$5 {
         white-space: initial;
         font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
         font-weight: bold;
-        color: var(--secondary-text-color);
       }
 
       .song-title {
         font-size: calc(var(--sonos-font-size, 1rem) * 0.9);
-        font-weight: bold;
       }
 
       .compact ha-icon {
@@ -5958,14 +5997,65 @@ var Groups = class extends i$5 {
 	}
 };
 __decorate$1([n$5({ attribute: false })], Groups.prototype, "store", void 0);
+// src/sections/media-browser/favorites/favorites-utils.ts
+function getFavoriteItems(items, config) {
+	const favorites = itemsWithFallbacks(items, config);
+	if (config.mediaBrowser?.favorites?.sortByType) favorites.sort((a, b) => (a.favoriteType ?? "").localeCompare(b.favoriteType ?? "") || a.title.localeCompare(b.title));
+	return favorites;
+}
+// src/sections/media-browser/favorites/favorite-type-header.ts
+var _FavoriteTypeHeader;
+var FavoriteTypeHeader = class extends i$5 {
+	willUpdate() {
+		this.hidden = !this.store.config.mediaBrowser?.favorites?.sortByType || !this.favoriteType || this.favoriteType === this.previousType;
+	}
+	render() {
+		const config = this.store.config.mediaBrowser?.favorites;
+		return b`
+      <div
+        style=${o$1({
+			color: config?.typeColor,
+			fontSize: config?.typeFontSize,
+			fontWeight: config?.typeFontWeight,
+			marginBottom: config?.typeMarginBottom
+		})}
+      >
+        ${this.favoriteType}
+      </div>
+    `;
+	}
+};
+_FavoriteTypeHeader = FavoriteTypeHeader;
+_FavoriteTypeHeader.styles = i$8`
+    :host {
+      display: block;
+      width: 100%;
+      margin-top: 0.2rem;
+      margin-left: 15px;
+      font-weight: bold;
+    }
+
+    :host([hidden]) {
+      display: none;
+    }
+  `;
+__decorate$1([n$5({ attribute: false })], FavoriteTypeHeader.prototype, "store", void 0);
+__decorate$1([n$5({ type: String })], FavoriteTypeHeader.prototype, "favoriteType", void 0);
+__decorate$1([n$5({ type: String })], FavoriteTypeHeader.prototype, "previousType", void 0);
+customElements.define("sonos-favorite-type-header", FavoriteTypeHeader);
 // src/sections/media-browser/favorites/favorites-list.ts
 var FavoritesList = class extends i$5 {
 	render() {
-		this.config = this.store.config;
+		const items = getFavoriteItems(this.items, this.store.config);
 		return b`
       <mwc-list multi class="list">
-        ${itemsWithFallbacks(this.items, this.config).map((item) => {
+        ${items.map((item, index) => {
 			return b`
+            <sonos-favorite-type-header
+              .store=${this.store}
+              .favoriteType=${item.favoriteType}
+              .previousType=${items[index - 1]?.favoriteType}
+            ></sonos-favorite-type-header>
             <sonos-media-row @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))} .item=${item} .store=${this.store}></sonos-media-row>
           `;
 		})}
@@ -5973,7 +6063,16 @@ var FavoritesList = class extends i$5 {
     `;
 	}
 	static get styles() {
-		return listStyle;
+		return [listStyle, i$8`
+        sonos-favorite-type-header {
+          margin-top: 1.2rem;
+          margin-left: 0;
+        }
+
+        sonos-favorite-type-header:first-child {
+          margin-top: 0.5rem;
+        }
+      `];
 	}
 };
 __decorate$1([n$5({ attribute: false })], FavoritesList.prototype, "store", void 0);
@@ -6084,25 +6183,10 @@ var FavoritesIcons = class extends i$5 {
 	render() {
 		const mediaBrowserConfig = this.store.config.mediaBrowser ?? {};
 		const favoritesConfig = this.store.config.mediaBrowser?.favorites ?? {};
-		const items = itemsWithFallbacks(this.items, this.store.config);
-		let prevType = "";
-		this.sortItemsByFavoriteTypeIfConfigured(items, favoritesConfig);
-		const typeColor = favoritesConfig.typeColor;
-		const typeFontSize = favoritesConfig.typeFontSize;
-		const typeFontWeight = favoritesConfig.typeFontWeight;
-		const typeMarginBottom = favoritesConfig.typeMarginBottom;
+		const items = getFavoriteItems(this.items, this.store.config);
 		return b`
-      <style>
-        .favorite-type {
-          ${typeColor ? `color: ${typeColor};` : ""}
-          ${typeFontSize ? `font-size: ${typeFontSize};` : ""}
-          ${typeFontWeight ? `font-weight: ${typeFontWeight};` : ""}
-          ${typeMarginBottom ? `margin-bottom: ${typeMarginBottom};` : ""}
-        }
-      </style>
       <div class="icons">
-        ${items.map((item) => {
-			const showFavoriteType = favoritesConfig.sortByType && item.favoriteType !== prevType || A;
+        ${items.map((item, index) => {
 			const showTitle = !item.thumbnail || !favoritesConfig.hideTitleForThumbnailIcons;
 			const thumbnailInset = favoritesConfig.iconPadding !== void 0 ? `${favoritesConfig.iconPadding}rem` : void 0;
 			const imageStyle = [thumbnailInset ? `top:${thumbnailInset};right:${thumbnailInset};bottom:${thumbnailInset};left:${thumbnailInset};` : "", item.thumbnail ? `background-image:url("${item.thumbnail}")` : ""].join(" ");
@@ -6110,8 +6194,12 @@ var FavoritesIcons = class extends i$5 {
 				color: favoritesConfig.iconTitleColor ?? "",
 				backgroundColor: favoritesConfig.iconTitleBackgroundColor ?? ""
 			});
-			const toRender = b`
-            <div class="favorite-type" show=${showFavoriteType}>${item.favoriteType}</div>
+			return b`
+            <sonos-favorite-type-header
+              .store=${this.store}
+              .favoriteType=${item.favoriteType}
+              .previousType=${items[index - 1]?.favoriteType}
+            ></sonos-favorite-type-header>
             <div style=${this.buttonStyle(mediaBrowserConfig.itemsPerRow || 4)}>
               ${renderMediaGridCard({
 				item,
@@ -6122,16 +6210,9 @@ var FavoritesIcons = class extends i$5 {
 			})}
             </div>
           `;
-			prevType = item.favoriteType;
-			return toRender;
 		})}
       </div>
     `;
-	}
-	sortItemsByFavoriteTypeIfConfigured(items, config) {
-		if (config.sortByType) items.sort((a, b) => {
-			return a.favoriteType?.localeCompare(b.favoriteType ?? "") || a.title.localeCompare(b.title);
-		});
 	}
 	buttonStyle(favoritesItemsPerRow) {
 		const margin = `${this.store.config.mediaBrowser?.favorites?.iconMarginPercentage ?? 1}%`;
@@ -6152,18 +6233,6 @@ var FavoritesIcons = class extends i$5 {
 
         .image-placeholder {
           background: var(--secondary-background-color);
-        }
-
-        .favorite-type {
-          width: 100%;
-          display: none;
-          margin-top: 0.2rem;
-          margin-left: 15px;
-          font-weight: bold;
-        }
-
-        .favorite-type[show] {
-          display: block;
         }
       `
 		];
@@ -7351,8 +7420,14 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 				if (cspNonce) link.setAttribute("nonce", cspNonce);
 				document.head.appendChild(link);
 				if (isCss) return new Promise((res, rej) => {
-					link.addEventListener("load", res);
-					link.addEventListener("error", () => rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`)));
+					const handleSettle = (e) => {
+						link.removeEventListener("load", handleSettle);
+						link.removeEventListener("error", handleSettle);
+						if (e.type === "error") rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
+						else res(e);
+					};
+					link.addEventListener("load", handleSettle);
+					link.addEventListener("error", handleSettle);
 				});
 			});
 		}).filter((p) => p !== void 0));
@@ -9555,10 +9630,10 @@ var mediaBrowserStyles = i$8`
     margin-top: 50%;
   }
   sonos-icon-button.startpath-active {
-    color: var(--accent-color);
+    color: var(--primary-color);
   }
   sonos-icon-button.shortcut-active {
-    color: var(--accent-color);
+    color: var(--primary-color);
   }
   .play-all-warning {
     padding: 8px 12px;
@@ -9599,7 +9674,7 @@ var mediaBrowserStyles = i$8`
   }
 `;
 // src/sections/media-browser/layout-menu.ts
-var selectedStyle = { color: "var(--accent-color)" };
+var selectedStyle = { color: "var(--primary-color)" };
 function renderLayoutMenu(layout, onSelect) {
 	return b`
     <ha-dropdown @wa-select=${onSelect}>
@@ -9971,7 +10046,7 @@ var OperationOverlay = class extends i$5 {
         color: var(--primary-text-color, #fff);
       }
       .accent {
-        --control-button-background-color: var(--accent-color);
+        --control-button-background-color: var(--primary-color);
       }
     `;
 	}
@@ -10171,7 +10246,7 @@ var queueSearchStyles = i$8`
     display: contents;
   }
   :host > sonos-icon-button[selected] {
-    color: var(--accent-color);
+    color: var(--primary-color);
   }
   .search-row {
     display: flex;
@@ -10196,7 +10271,7 @@ var queueSearchStyles = i$8`
   }
   input:focus {
     outline: none;
-    border-color: var(--accent-color, #03a9f4);
+    border-color: var(--primary-color, #03a9f4);
   }
   input.no-match {
     border-color: var(--error-color, red);
@@ -10212,7 +10287,7 @@ var queueSearchStyles = i$8`
     --icon-size: 1.2rem;
   }
   .search-row sonos-icon-button[selected] {
-    color: var(--accent-color);
+    color: var(--primary-color);
   }
 `;
 // src/sections/queue/queue-search-panel.ts
@@ -10319,7 +10394,7 @@ _QueueSearchPanel.styles = i$8`
     }
     input:focus {
       outline: none;
-      border-color: var(--accent-color, #03a9f4);
+      border-color: var(--primary-color, #03a9f4);
     }
     input.no-match {
       border-color: var(--error-color, red);
@@ -10335,7 +10410,7 @@ _QueueSearchPanel.styles = i$8`
       --icon-size: 1.2rem;
     }
     .search-row sonos-icon-button[selected] {
-      color: var(--accent-color);
+      color: var(--primary-color);
     }
   `;
 __decorate$1([n$5()], QueueSearchPanel.prototype, "searchText", void 0);
@@ -10880,7 +10955,7 @@ var MediaRow = class extends i$5 {
         }
 
         .button.search-highlight {
-          outline: 2px solid var(--accent-color, #03a9f4);
+          outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: -2px;
         }
 
@@ -10950,7 +11025,7 @@ var MediaRow = class extends i$5 {
         }
 
         .badges ha-svg-icon.accent {
-          color: var(--accent-color, #03a9f4);
+          color: var(--primary-color, #03a9f4);
           opacity: 1;
         }
 
@@ -11182,7 +11257,7 @@ var sectionCommonStyles = i$8`
     --icon-size: 1em;
   }
   sonos-icon-button[selected] {
-    color: var(--accent-color);
+    color: var(--primary-color);
   }
   .loading {
     display: flex;
@@ -12215,7 +12290,7 @@ var searchStyles = [sectionCommonStyles, i$8`
       align-items: center;
     }
     .media-type-icons sonos-icon-button[selected] {
-      color: var(--accent-color);
+      color: var(--primary-color);
     }
     .separator {
       width: 1px;
@@ -12229,7 +12304,7 @@ var searchStyles = [sectionCommonStyles, i$8`
       cursor: pointer;
     }
     .library-filter-btn sonos-icon-button[selected] {
-      color: var(--accent-color);
+      color: var(--primary-color);
     }
     .library-filter-btn .overlay-icon {
       position: absolute;
@@ -12237,7 +12312,7 @@ var searchStyles = [sectionCommonStyles, i$8`
       right: 2px;
       width: 14px;
       height: 14px;
-      fill: var(--accent-color);
+      fill: var(--primary-color);
       pointer-events: none;
     }
     .search-bar {
@@ -12303,7 +12378,7 @@ var searchStyles = [sectionCommonStyles, i$8`
       display: inline-flex;
     }
     .filter-menu-anchor sonos-icon-button[selected] {
-      color: var(--accent-color);
+      color: var(--primary-color);
     }
     .filter-menu {
       position: absolute;
@@ -12338,7 +12413,7 @@ var searchStyles = [sectionCommonStyles, i$8`
     }
     .filter-menu-item .check {
       --mdc-icon-size: 18px;
-      color: var(--accent-color);
+      color: var(--primary-color);
     }
     .filter-menu-divider {
       height: 1px;
@@ -12351,7 +12426,7 @@ var searchStyles = [sectionCommonStyles, i$8`
       justify-content: center;
       padding: 8px 16px;
       cursor: pointer;
-      color: var(--accent-color);
+      color: var(--primary-color);
       font-size: 0.9rem;
       font-weight: 500;
     }
@@ -12441,7 +12516,7 @@ var SearchFilterMenu = class extends i$5 {
       }
       .filter-menu-item .check {
         --mdc-icon-size: 18px;
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
       .filter-menu-divider {
         height: 1px;
@@ -12454,7 +12529,7 @@ var SearchFilterMenu = class extends i$5 {
         justify-content: center;
         padding: 8px 16px;
         cursor: pointer;
-        color: var(--accent-color);
+        color: var(--primary-color);
         font-size: 0.9rem;
         font-weight: 500;
       }
@@ -12702,7 +12777,7 @@ var SearchHeader = class extends i$5 {
         align-items: center;
       }
       .media-type-icons sonos-icon-button[selected] {
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
       .separator {
         width: 1px;
@@ -12715,7 +12790,7 @@ var SearchHeader = class extends i$5 {
         display: inline-flex;
       }
       .filter-menu-anchor sonos-icon-button[selected] {
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
     `;
 	}
@@ -13049,7 +13124,7 @@ var SearchResults = class extends i$5 {
           outline: 2px solid var(--divider-color, rgba(255, 255, 255, 0.2));
         }
         .grid-tile.selected {
-          outline: 2px solid var(--accent-color);
+          outline: 2px solid var(--primary-color);
         }
         .grid-checkbox {
           position: absolute;
@@ -13285,6 +13360,8 @@ var Search = class extends i$5 {
 		this.results = [];
 		this.loading = false;
 		this.error = null;
+		this.massConfigEntryId = "";
+		this.massQueueConfigEntryId = "";
 		this.discoveryComplete = false;
 		this.browsingItem = null;
 		this.selectMode = false;
@@ -13312,9 +13389,15 @@ var Search = class extends i$5 {
 	}
 	async discoverConfigEntry() {
 		const { massConfigEntryId: configuredId } = this.searchConfig;
-		this.massConfigEntryId = configuredId ?? await this.musicAssistantService.discoverConfigEntryId();
-		this.massQueueConfigEntryId = await this.musicAssistantService.discoverMassQueueConfigEntryId() ?? "";
-		this.discoveryComplete = true;
+		try {
+			this.massConfigEntryId = configuredId ?? await this.musicAssistantService.discoverConfigEntryId();
+			this.massQueueConfigEntryId = await this.musicAssistantService.discoverMassQueueConfigEntryId() ?? "";
+		} catch (error) {
+			console.warn("Failed to discover Music Assistant configuration:", error);
+			this.massQueueConfigEntryId = "";
+		} finally {
+			this.discoveryComplete = true;
+		}
 		if (this.searchText && this.massConfigEntryId) this.searchService.execute(this.searchText, this.mediaTypes, this.libraryFilter, this.searchConfig);
 	}
 	render() {
@@ -13478,7 +13561,7 @@ var SleepTimer = class extends i$5 {
       }
 
       #sleepTimerSubmit {
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
 
       #sleepTimer > label {
@@ -13651,7 +13734,7 @@ var Volumes = class extends i$5 {
       }
 
       *[show-switches] {
-        color: var(--accent-color);
+        color: var(--primary-color);
       }
 
       [hidden] {
