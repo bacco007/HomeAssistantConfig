@@ -1,5 +1,6 @@
 """Websocket API for Node-RED."""
 
+from collections.abc import Callable
 import contextlib
 import json
 import logging
@@ -67,6 +68,7 @@ from .const import (
     WEBHOOKS,
 )
 from .discovery import async_discover, async_get_entity
+from .entity import NodeRedEntity
 from .sentence import websocket_sentence, websocket_sentence_response
 from .utils import NodeRedJSONEncoder
 
@@ -120,11 +122,11 @@ async def websocket_device_action(
 ) -> None:
     """Execute a device action."""
     context = connection.context(msg)
-    platform = await device_automation.async_get_device_automation_platform(
-        hass, msg["action"][CONF_DOMAIN], DeviceAutomationType.ACTION
-    )
 
     try:
+        platform = await device_automation.async_get_device_automation_platform(
+            hass, msg["action"][CONF_DOMAIN], DeviceAutomationType.ACTION
+        )
         if "entity_id" in msg["action"]:
             entity_registry = async_get(hass)
             entity_entry = entity_registry.async_get(msg["action"]["entity_id"])
@@ -167,7 +169,7 @@ async def websocket_device_remove(
 ) -> None:
     """Remove a device."""
     device_registry = dr.async_get(hass)
-    device = device_registry.async_get_device({(DOMAIN, msg[CONF_NODE_ID])})
+    device = _async_get_device(hass, device_registry, msg[CONF_NODE_ID])
     if device is not None:
         entity_registry = async_get(hass)
         entries = async_entries_for_device(entity_registry, device.id)
@@ -180,6 +182,24 @@ async def websocket_device_remove(
         device_registry.async_remove_device(device.id)
 
     connection.send_message(result_message(msg[CONF_ID]))
+
+
+@callback
+def _async_get_device(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry, node_id: str
+) -> dr.DeviceEntry | None:
+    """Return the Node-RED config entry's device for the node id."""
+    identifier = (DOMAIN, node_id)
+    # Home Assistant before 2026.8 has no async_get_device_by_identifier
+    if not hasattr(device_registry, "async_get_device_by_identifier"):
+        return device_registry.async_get_device({identifier})
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        device = device_registry.async_get_device_by_identifier(
+            identifier, entry.entry_id
+        )
+        if device is not None:
+            return device
+    return None
 
 
 @require_admin
@@ -222,13 +242,7 @@ def websocket_entity(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
-    entity = async_get_entity(hass, msg[CONF_SERVER_ID], msg[CONF_NODE_ID])
-    if entity is not None:
-        try:
-            entity.handle_entity_update(msg)
-        except Exception:
-            _LOGGER.exception("Error updating %s", entity.entity_id)
-    connection.send_message(result_message(msg[CONF_ID]))
+    _async_handle_update(hass, connection, msg, NodeRedEntity.handle_entity_update)
 
 
 @require_admin
@@ -244,12 +258,23 @@ def websocket_config_update(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Sensor command."""
+    _async_handle_update(hass, connection, msg, NodeRedEntity.handle_config_update)
+
+
+@callback
+def _async_handle_update(
+    hass: HomeAssistant,
+    connection: ActiveConnection,
+    msg: dict[str, Any],
+    handler: Callable[[NodeRedEntity, dict[str, Any]], None],
+) -> None:
+    """Apply an update to its node's entity, if there is one, and reply.
+
+    If the update raises, the websocket API replies with the error instead.
+    """
     entity = async_get_entity(hass, msg[CONF_SERVER_ID], msg[CONF_NODE_ID])
     if entity is not None:
-        try:
-            entity.handle_config_update(msg)
-        except Exception:
-            _LOGGER.exception("Error updating %s", entity.entity_id)
+        handler(entity, msg)
     connection.send_message(result_message(msg[CONF_ID]))
 
 
@@ -398,12 +423,6 @@ async def websocket_device_trigger(
             json.dumps(message, cls=NodeRedJSONEncoder, allow_nan=False),
         )
 
-    def unsubscribe() -> None:
-        """Remove device trigger."""
-        if remove_trigger is not None:
-            remove_trigger()
-        _LOGGER.info("Device trigger removed: %s", node_id)
-
     try:
         trigger_config = await trigger.async_validate_trigger_config(
             hass, [trigger_data]
@@ -416,18 +435,8 @@ async def websocket_device_trigger(
             DOMAIN,
             _LOGGER.log,
         )
-    except vol.MultipleInvalid as err:
-        _LOGGER.exception("Error initializing device trigger for node_id: %s", node_id)
-        connection.send_message(
-            error_message(
-                msg[CONF_ID],
-                "invalid_trigger",
-                str(err),
-            )
-        )
-        return
     except vol.Invalid as err:
-        _LOGGER.exception("Error initializing device trigger for node_id: %s", node_id)
+        _LOGGER.error("Invalid device trigger config for node_id %s: %s", node_id, err)
         connection.send_message(
             error_message(
                 msg[CONF_ID],
@@ -446,6 +455,22 @@ async def websocket_device_trigger(
             )
         )
         return
+
+    # async_initialize_triggers logs the reason and returns None if attaching failed
+    if remove_trigger is None:
+        connection.send_message(
+            error_message(
+                msg[CONF_ID],
+                "trigger_not_attached",
+                "Device trigger could not be attached, check the Home Assistant log",
+            )
+        )
+        return
+
+    def unsubscribe() -> None:
+        """Remove device trigger."""
+        remove_trigger()
+        _LOGGER.info("Device trigger removed: %s", node_id)
 
     _LOGGER.info("Device trigger created: %s", node_id)
     _LOGGER.debug("Device trigger config for %s: %s", node_id, trigger_data)
