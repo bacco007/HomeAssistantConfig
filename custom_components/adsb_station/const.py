@@ -86,6 +86,9 @@ UNIT_SENSOR_KEYS: tuple[str, ...] = (
     "fastest_aircraft",
     "max_range",
     *(f"max_range_{sector}" for sector in SECTORS),
+    "range_record",
+    "altitude_record",
+    "speed_record",
 )
 
 # Optional receiver data, detected in the config flow so no entity is created
@@ -127,6 +130,10 @@ STATS_FILENAME = "stats.json"
 RECEIVER_FILENAME = "receiver.json"
 # readsb's furthest position per degree over the last day, for the map.
 OUTLINE_FILENAME = "outline.json"
+# readsb's Prometheus page, beside stats.json: one line per --net-connector.
+PROMETHEUS_FILENAME = "stats.prom"
+# readsb sets it for a tuner that receives 1090 MHz badly.
+ISSUE_BAD_TUNER = "bad_tuner"
 OUTLINE_INTERVAL = timedelta(minutes=5)
 
 # fr24feed's fork has no "emergency" field, only the squawk.
@@ -188,6 +195,15 @@ PASSAGE_GAP = timedelta(minutes=10)
 # back within a minute. Messages cannot tell, a quiet night has none for long.
 RECEIVER_SILENT_AFTER = timedelta(minutes=3)
 
+# A feeder status page whose own time stands still this long, while the
+# feeder still answers, is frozen; at least three reads at the slowest.
+STATUS_STALE_AFTER = timedelta(minutes=5)
+# The field each feeder writes its time into, and how many per second.
+STATUS_TIME_FIELDS = {
+    FEEDER_FR24: ("time_update_utc", 1),
+    FEEDER_PIAWARE: ("time", 1000),
+}
+
 # Missed reads in a row before entities go unavailable. One blip should not
 # leave a gap in graphs or re-trigger automations.
 MISSED_READS_TOLERATED = 2
@@ -210,6 +226,27 @@ WATCHLIST_PREFIX = "prefix"
 WATCHLIST_MILITARY = "military"
 WATCHLIST_HELICOPTER = "helicopter"
 WATCHLIST_COUNTRY = "country"
+
+# An aircraft the station has never heard before; bus only, as dozens a day
+# would bury Activity.
+EVENT_NEW_AIRCRAFT = f"{DOMAIN}_new_aircraft"
+
+# Once per aircraft that beats the furthest, highest or fastest ever heard.
+EVENT_RECORD_BROKEN = f"{DOMAIN}_record_broken"
+RECORD_RANGE = "range"
+RECORD_ALTITUDE = "altitude"
+RECORD_SPEED = "speed"
+# The first day nearly every aircraft beats the last, so breaking a record is
+# news only once the records have been kept this long.
+RECORD_SETTLING = timedelta(days=1)
+# Announced once the aircraft has not bettered it for this long, or is gone:
+# a ground speed wavers by a few knots, and would beat it again and again.
+RECORD_SETTLED_AFTER = timedelta(minutes=5)
+
+# Days the passages are kept after the board starts over; 0 keeps none.
+CONF_KEEP_PASSAGES = "keep_passages"
+DEFAULT_KEEP_PASSAGES = 30
+MAX_KEEP_PASSAGES = 365
 
 # Passages kept on the board, written whole to the recorder on each arrival.
 PASSAGE_BOARD_LENGTH = 20

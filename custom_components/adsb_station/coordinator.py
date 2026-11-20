@@ -27,6 +27,7 @@ from .const import (
     APPROACH_POLLS,
     CATEGORY_ROTORCRAFT,
     CONF_AIRCRAFT_DATABASE,
+    CONF_KEEP_PASSAGES,
     CONF_LOOK_UP_PHOTOS,
     CONF_LOOK_UP_ROUTES,
     CONF_PROXIMITY_MAX_ALTITUDE,
@@ -38,6 +39,7 @@ from .const import (
     DB_FLAG_LADD,
     DB_FLAG_MILITARY,
     DB_FLAG_PIA,
+    DEFAULT_KEEP_PASSAGES,
     DEFAULT_LOOK_UP_PHOTOS,
     DEFAULT_LOOK_UP_ROUTES,
     DEFAULT_PROXIMITY_RADIUS,
@@ -51,6 +53,8 @@ from .const import (
     EVENT_AIRCRAFT_APPROACHING,
     EVENT_AIRCRAFT_EMERGENCY,
     EVENT_AIRCRAFT_PASSAGE,
+    EVENT_NEW_AIRCRAFT,
+    EVENT_RECORD_BROKEN,
     EVENT_WATCHLIST_LOST,
     EVENT_WATCHLIST_MATCH,
     FEET_TO_METRES,
@@ -60,6 +64,7 @@ from .const import (
     GPS_POSSIBLE,
     GPS_WINDOW,
     GROUND_ALTITUDE,
+    ISSUE_BAD_TUNER,
     KNOTS_TO_METRES_PER_SECOND,
     MAX_PLAUSIBLE_RANGE,
     MISSED_READS_TOLERATED,
@@ -70,6 +75,8 @@ from .const import (
     RECEIVER_READ_ATTEMPTS,
     RECEIVER_SILENT_AFTER,
     SECTORS,
+    STATUS_STALE_AFTER,
+    STATUS_TIME_FIELDS,
     TRAFFIC_AIRLINE,
     TRAFFIC_HELICOPTER,
     TRAFFIC_MILITARY,
@@ -83,6 +90,7 @@ from .const import (
     WATCHLIST_SQUAWK,
     WATCHLIST_TYPE,
 )
+from .passage_log import PassageLog
 from .photo import AircraftPhoto, build_photo_lookup, photo_attributes
 from .reference import (
     EMPTY as EMPTY_REFERENCE,
@@ -93,17 +101,18 @@ from .reference import (
     watch_value,
 )
 from .route import FlightPosition, FlightRoute, build_route_lookup, route_attributes
+from .sightings import Sightings
 from .trails import SkyTrails
 from .units import Units, converted, unit_attributes, units_of
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class SectorRangeRecord(Protocol):
-    """A sector range sensor, as far as the reset button needs to know."""
+class ResettableRecord(Protocol):
+    """A record sensor, as far as the reset button needs to know."""
 
     def reset(self) -> None:
-        """Forget the record this sector holds."""
+        """Forget the record it holds."""
 
 
 type AdsbStationConfigEntry = ConfigEntry[AdsbStationDataUpdateCoordinator]
@@ -647,6 +656,36 @@ def aircraft_attributes(
     return attributes
 
 
+def passage_entry(passage: Passage) -> dict[str, Any]:
+    """Describe one passage for the board and the log: at its closest approach."""
+    entry: dict[str, Any] = {
+        "at": passage.started_at.isoformat(),
+        "hex": passage.hex,
+        "flight": passage.closest.flight,
+        "altitude": passage.closest.altitude,
+        "distance": kilometres(passage.closest_distance),
+        # Both grow until the aircraft has gone.
+        "duration": round((passage.last_seen - passage.started_at).total_seconds()),
+    }
+    for key, value in (
+        ("peak_rssi", passage.peak_rssi),
+        ("airline", passage.closest.airline),
+        ("registration", passage.closest.registration),
+        ("aircraft_type", passage.closest.aircraft_type),
+        ("description", passage.closest.description),
+        (
+            "route",
+            None if passage.closest.route is None else passage.closest.route.label,
+        ),
+    ):
+        if value is not None:
+            entry[key] = value
+    # Reused by others, so no photo can be trusted to show this one.
+    if passage.closest.pia:
+        entry["pia"] = True
+    return entry
+
+
 def traffic_kind(summary: AircraftSummary) -> str:
     """Return which of the four traffic counters an aircraft counts under.
 
@@ -665,6 +704,11 @@ def traffic_kind(summary: AircraftSummary) -> str:
 def count_of(stats: AircraftStats, kind: str) -> int:
     """Return how many of the aircraft heard this poll are of one kind."""
     return sum(1 for summary in stats.heard if traffic_kind(summary) == kind)
+
+
+def connectors_signal(entry_id: str) -> str:
+    """Return what is sent when readsb lists a connection not seen before."""
+    return f"{DOMAIN}_connectors_{entry_id}"
 
 
 def sky_signal(entry_id: str) -> str:
@@ -813,8 +857,16 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self._gps: dict[str, tuple[datetime, bool]] = {}
         # Whether aircraft.json itself names aircraft; None until any are heard.
         self.decoder_has_database: bool | None = None
-        # Registered by the sector sensors, for the reset button.
-        self.sector_sensors: list[SectorRangeRecord] = []
+        # Registered by the sector and record sensors, for the reset button.
+        self.sector_sensors: list[ResettableRecord] = []
+        self.record_sensors: list[ResettableRecord] = []
+        # Loaded from its file before the first poll.
+        self.sightings = Sightings(hass, config_entry.entry_id)
+        self.passage_log = PassageLog(
+            hass,
+            config_entry.entry_id,
+            int(config_entry.options.get(CONF_KEEP_PASSAGES, DEFAULT_KEEP_PASSAGES)),
+        )
         # Aircraft crossing the radius now, by hex, kept across polls.
         self.passages: dict[str, Passage] = {}
         # The nearest of those on the last poll, and when that poll was.
@@ -828,6 +880,15 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         # Reads in a row each endpoint has missed; see MISSED_READS_TOLERATED.
         self._feeder_misses = 0
         self._aircraft_misses = 0
+        # The feeder's own time on its status page, and when it last moved.
+        self._status_time: float | None = None
+        self._status_moved_at = dt_util.utcnow()
+        # What receiver.json says the decoder is and can do, for diagnostics.
+        self.receiver_info: dict[str, Any] = {}
+        # Each connection readsb makes, by host:port, and whether it is up.
+        self.connectors: dict[str, bool] = {}
+        # Until stats.prom turns out not to be served.
+        self._has_prometheus = True
         self._stats_misses = 0
         # Unavailable right now, for the log's warning and all-clear. Without a
         # last answer to keep, that is from the first miss.
@@ -939,6 +1000,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                 feeder = self.data.feeder
             else:
                 self._feeder_misses = 0
+                self._follow_status_time(feeder)
 
         aircraft = await self._async_get_aircraft(required=not self.client.has_feeder)
         data = AdsbStationData(
@@ -946,8 +1008,57 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             aircraft=self._count_messages(aircraft, sample=True),
             stats=await self._async_get_stats(),
         )
+        await self._async_read_connectors()
         self._statistics_read_at = dt_util.utcnow()
         return data
+
+    async def _async_read_connectors(self) -> None:
+        """Read readsb's connections to the networks it feeds, from stats.prom.
+
+        Only readsb serves it; a decoder that does not is not asked again
+        until a reload. One that cannot be read keeps the last answer.
+        """
+        if not self.client.stats_url or not self._has_prometheus:
+            return
+        try:
+            connectors = await self.client.async_get_connectors()
+        except AdsbStationError as err:
+            _LOGGER.debug("Could not read stats.prom, keeping the last: %s", err)
+            return
+        if connectors is None:
+            self._has_prometheus = False
+            return
+        new = connectors.keys() - self.connectors.keys()
+        self.connectors = connectors
+        if new:
+            async_dispatcher_send(
+                self.hass, connectors_signal(self.config_entry.entry_id)
+            )
+
+    def status_time_of(self, payload: dict[str, Any]) -> float | None:
+        """Return the time the feeder wrote on its status page, in seconds."""
+        field, per_second = STATUS_TIME_FIELDS.get(self.feeder_type or "", ("", 1))
+        written = _as_float(payload.get(field)) if field else None
+        return None if written is None else written / per_second
+
+    def _follow_status_time(self, payload: dict[str, Any]) -> None:
+        """Note when the feeder's own time last moved on.
+
+        Moving rather than recent, so a clock that differs from ours raises
+        nothing.
+        """
+        written = self.status_time_of(payload)
+        if written is not None and written != self._status_time:
+            self._status_time = written
+            self._status_moved_at = dt_util.utcnow()
+
+    @property
+    def status_stale(self) -> bool:
+        """Return True when the feeder answers but its status no longer moves."""
+        if self._status_time is None:
+            return False
+        limit = max(STATUS_STALE_AFTER, 3 * self.statistics_interval)
+        return dt_util.utcnow() - self._status_moved_at > limit
 
     def _count_messages(
         self, aircraft: AircraftStats | None, *, sample: bool
@@ -1094,7 +1205,22 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self._announce_watched(stats)
         self._announce_approaching(stats)
         self._announce_emergencies(stats)
+        self._announce_new(stats)
         return stats
+
+    def _announce_new(self, stats: AircraftStats) -> None:
+        """Fire an event for each aircraft the station has never heard before."""
+        by_hex = {summary.hex: summary for summary in stats.heard}
+        for sighting in self.sightings.note(stats.heard, dt_util.now().date()):
+            self._fire(
+                EVENT_NEW_AIRCRAFT,
+                {
+                    **self._event_base(),
+                    **aircraft_attributes(by_hex[sighting.hex], include_distance=True),
+                    "first_of_type": sighting.first_of_type,
+                    "first_of_airline": sighting.first_of_airline,
+                },
+            )
 
     def _gps_interference(self, aircraft: list[Any]) -> float | None:
         """Return the share of aircraft over the window whose GPS was poor."""
@@ -1224,6 +1350,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             if now - passage.last_seen > self._remembered()
         ]:
             del self.passages[hex_code]
+        self.passage_log.note(passage_entry(passage) for passage in in_view)
 
     def _remembered(self) -> timedelta:
         """Return how long a passage stays in memory after it was last seen.
@@ -1410,6 +1537,15 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         ]:
             del self._distressed[hex_code]
 
+    def announce_record(
+        self, record: str, holder: dict[str, Any], previous: dict[str, Any]
+    ) -> None:
+        """Fire the event for an aircraft that has set a record."""
+        self._fire(
+            EVENT_RECORD_BROKEN,
+            {**self._event_base(), "record": record, **holder, "previous": previous},
+        )
+
     def _announce(self, passage: Passage) -> None:
         """Fire the event for a passage that has just begun.
 
@@ -1530,7 +1666,29 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self._stats_misses = 0
 
         self._check_samples(data)
+        self._check_tuner(data)
         return self._build_receiver_stats(data)
+
+    def _check_tuner(self, data: dict[str, Any]) -> None:
+        """Raise a repair while readsb says the dongle's tuner is a bad one.
+
+        It knows the FC0012, FC0013 and FC2580 receive 1090 MHz badly. The
+        flag goes with the dongle.
+        """
+        entry = self.config_entry
+        issue_id = f"{ISSUE_BAD_TUNER}_{entry.entry_id}"
+        if data.get("bad_tuner") is not True:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_BAD_TUNER,
+            translation_placeholders={"station": entry.title},
+        )
 
     async def _async_read_receiver(self) -> None:
         """Read receiver.json once: the antenna position and the decoder version.
@@ -1558,6 +1716,13 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
 
         self._receiver_reads_left = 0
         self._has_outline = data.get("outlineJson") is True
+        # Where the antenna is stays out: diagnostics get pasted in public.
+        self.receiver_info = {
+            key: value
+            for key, value in data.items()
+            if key not in ("lat", "lon", "alt_m_amsl")
+            and isinstance(value, bool | int | float | str)
+        }
 
         # Without a feeder, this names the decoder on the device page.
         version = _as_text(data.get("version"))

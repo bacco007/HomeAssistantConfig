@@ -133,6 +133,7 @@
           "statistics_interval": "Statistics interval",
           "proximity_radius": "Nearby radius",
           "proximity_max_altitude": "Overhead ceiling",
+          "keep_passages": "Keep passages",
           "map_aircraft": "Aircraft on the map",
           "look_up_routes": "Look up flight routes",
           "look_up_photos": "Look up aircraft photos",
@@ -146,6 +147,7 @@
           "statistics_interval": "How often the feeder and the decoder's statistics are read, in seconds. Those are counters and averages over a minute, so reading them more often mostly fills the recorder. A station that only feeds is read at this interval alone.",
           "proximity_radius": "How close an aircraft has to be to count as nearby, in the unit shown beside it. Ten kilometres, about six miles, is roughly what you can see and hear.",
           "proximity_max_altitude": "How high an aircraft may be and still count as nearby, in the unit shown beside it. Leave it empty and the radius alone decides, which is worth knowing about: a radius is a circle on the ground, so without a ceiling an airliner at 36,000 feet is overhead. It applies to what is nearby, what is overhead and what counts as a passage, and to nothing else: the aircraft still counts as received, still sets range records, and an emergency squawk is still reported at any height.",
+          "keep_passages": "How many days the passages are kept after the board on Passages today starts over at midnight, to look them up with the List passages action. 0 keeps none. They are kept in a file of their own under .storage, about 200 bytes a passage, written at most every quarter of an hour.",
           "map_aircraft": "Puts every aircraft inside the nearby radius on the map as its own entity, for as long as it is there. Nothing is registered and nothing is kept, so they leave no trace once they have flown on; that also means they cannot be renamed or hidden individually, and they are not listed under this station's device.",
           "look_up_routes": "No aircraft broadcasts where it is flying from or to, so this has to be asked of a service on the internet. It uses routeset, the same source tar1090 does. Only the aircraft inside the nearby radius are looked up, and answers are kept for the day.",
           "look_up_photos": "Adds a photo of each aircraft inside the nearby radius, and of each one on the watchlist, from Planespotters.net. Only the address the aircraft broadcasts is sent, and answers are kept for a day. The photos are lent on condition that the photographer is named beside one and that it links to its page, so they come as attributes for a dashboard card rather than as entity pictures.",
@@ -194,6 +196,9 @@
       },
       "last_connected": {
         "name": "Last connected"
+      },
+      "last_disconnected": {
+        "name": "Last disconnected"
       },
       "cpu_temperature": {
         "name": "CPU temperature"
@@ -276,6 +281,9 @@
       "heard_today": {
         "name": "Heard today"
       },
+      "aircraft_ever_heard": {
+        "name": "Aircraft ever heard"
+      },
       "highest_aircraft": {
         "name": "Highest aircraft"
       },
@@ -338,6 +346,15 @@
       },
       "max_range_nw": {
         "name": "Range record northwest"
+      },
+      "range_record": {
+        "name": "Range record"
+      },
+      "altitude_record": {
+        "name": "Altitude record"
+      },
+      "speed_record": {
+        "name": "Speed record"
       },
       "piaware_radio": {
         "name": "Radio",
@@ -434,6 +451,16 @@
           "on": "Silent"
         }
       },
+      "status_stale": {
+        "name": "Status page frozen",
+        "state": {
+          "off": "Updating",
+          "on": "Frozen"
+        }
+      },
+      "connector": {
+        "name": "Connection {connection}"
+      },
       "emergency": {
         "name": "Emergency squawk",
         "state": {
@@ -474,7 +501,7 @@
     },
     "button": {
       "reset_range": {
-        "name": "Reset range records"
+        "name": "Reset records"
       }
     },
     "event": {
@@ -501,6 +528,18 @@
             }
           }
         }
+      },
+      "records": {
+        "name": "Records",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "range": "Range",
+              "altitude": "Altitude",
+              "speed": "Speed"
+            }
+          }
+        }
       }
     },
     "text": {
@@ -516,6 +555,10 @@
     "receiver_silent": {
       "title": "{station} hears nothing",
       "description": "The dongle of {station} has delivered nothing to the decoder for {minutes} minutes. A working dongle hands over millions of samples a second, whether or not anything is flying, so this is the dongle and not a quiet sky: it dropped off the USB bus, or it did not come back after a reboot because it never lost power.\n\nUnplug the dongle and plug it back in, or restart the decoder. This message goes away by itself as soon as the dongle delivers again."
+    },
+    "bad_tuner": {
+      "title": "The dongle of {station} has a tuner that hears 1090 MHz badly",
+      "description": "readsb reports that the dongle of {station} has an FC0012, FC0013 or FC2580 tuner. Those come from cheap TV sticks and receive 1090 MHz badly, so the station hears far fewer aircraft, and far less far, than it could. Nothing is broken; it is the wrong kind of dongle.\n\nUse a dongle made for ADS-B, or one with an R820T, R828D or R860 tuner. This message goes away by itself once readsb no longer reports it."
     },
     "units_changed": {
       "title": "Units changed for {station}",
@@ -561,6 +604,28 @@
         "aircraft": {
           "name": "Aircraft",
           "description": "The hex code or the callsign, in either case. An aircraft this station is not hearing answers with nothing, which is not an error."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Which station to ask. Only needed when more than one of your entries carries a receiver."
+        }
+      }
+    },
+    "list_passages": {
+      "name": "List passages",
+      "description": "Answers with the passages this station has kept that match, most recent first. How many days are kept is set under Configure.",
+      "fields": {
+        "aircraft": {
+          "name": "Aircraft",
+          "description": "A hex code, callsign or registration. Leave it empty for every aircraft."
+        },
+        "start": {
+          "name": "From",
+          "description": "Only passages that began at or after this moment."
+        },
+        "end": {
+          "name": "Until",
+          "description": "Only passages that began at or before this moment."
         },
         "config_entry": {
           "name": "Station",
@@ -677,6 +742,12 @@
     },
     "not_on_watchlist": {
       "message": "{line} is not on the watchlist of {station}."
+    },
+    "no_passage_station": {
+      "message": "None of your ADS-B stations reads a receiver, so there are no passages to look up."
+    },
+    "passages_not_kept": {
+      "message": "{station} keeps no passages beyond today's board. Set how many days to keep under Configure."
     }
   },
   "selector": {

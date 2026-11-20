@@ -133,6 +133,7 @@
           "statistics_interval": "Ververstijd statistieken",
           "proximity_radius": "Straal dichtbij",
           "proximity_max_altitude": "Hoogtegrens overhead",
+          "keep_passages": "Passages bewaren",
           "map_aircraft": "Vliegtuigen op de kaart",
           "look_up_routes": "Vluchtroutes opzoeken",
           "look_up_photos": "Foto's van vliegtuigen opzoeken",
@@ -146,6 +147,7 @@
           "statistics_interval": "Hoe vaak de feeder en de statistieken van de decoder uitgelezen worden, in seconden. Dat zijn tellers en gemiddelden over een minuut, dus vaker uitlezen vult vooral de recorder. Een station dat alleen feedt wordt alleen op deze tijd uitgelezen.",
           "proximity_radius": "Hoe dichtbij een vliegtuig moet zijn om als dichtbij te tellen, in de eenheid die ernaast staat. Tien kilometer, zo'n zes mijl, is ongeveer wat je kunt zien en horen.",
           "proximity_max_altitude": "Hoe hoog een toestel mag zitten en toch als dichtbij telt, in de eenheid die ernaast staat. Laat je hem leeg, dan bepaalt de straal het in zijn eentje, en dat is het weten waard: een straal is een cirkel op de grond, dus zonder grens hangt een lijnvliegtuig op 36.000 voet boven je. Hij geldt voor wat dichtbij is, wat overhead is en wat als passage telt, en verder nergens voor: het toestel telt nog steeds als ontvangen, zet nog steeds bereikrecords, en een noodsquawk wordt op elke hoogte gemeld.",
+          "keep_passages": "Hoeveel dagen de passages bewaard blijven nadat het bord van Passages vandaag om middernacht opnieuw begint, om ze terug te zoeken met de actie Passages opzoeken. 0 bewaart er geen. Ze staan in een eigen bestand onder .storage, zo'n 200 bytes per passage, en dat wordt hooguit elk kwartier geschreven.",
           "map_aircraft": "Zet elk toestel binnen de nabijheidsradius als eigen entiteit op de kaart, zolang het er is. Er wordt niets geregistreerd en niets bewaard, dus ze laten geen spoor achter als ze zijn doorgevlogen; daardoor kun je ze ook niet los hernoemen of verbergen, en staan ze niet onder het apparaat van dit station.",
           "look_up_routes": "Geen enkel vliegtuig zendt uit waar het vandaan komt of heen gaat, dus dit moet aan een dienst op internet gevraagd worden. Het gebruikt routeset, dezelfde bron als tar1090. Alleen de vliegtuigen binnen de straal 'dichtbij' worden opgezocht, en antwoorden worden een dag bewaard.",
           "look_up_photos": "Voegt een foto toe van elk vliegtuig binnen de straal 'dichtbij', en van elk vliegtuig op de watchlist, van Planespotters.net. Alleen het adres dat het vliegtuig uitzendt wordt verstuurd, en antwoorden worden een dag bewaard. De foto's worden uitgeleend op voorwaarde dat de fotograaf erbij genoemd wordt en dat de foto naar zijn pagina linkt, dus ze komen als attributen voor een dashboardkaart en niet als entiteitsafbeelding.",
@@ -194,6 +196,9 @@
       },
       "last_connected": {
         "name": "Laatst verbonden"
+      },
+      "last_disconnected": {
+        "name": "Laatst verbroken"
       },
       "cpu_temperature": {
         "name": "CPU-temperatuur"
@@ -276,6 +281,9 @@
       "heard_today": {
         "name": "Vandaag gehoord"
       },
+      "aircraft_ever_heard": {
+        "name": "Ooit gehoorde toestellen"
+      },
       "highest_aircraft": {
         "name": "Hoogste vliegtuig"
       },
@@ -338,6 +346,15 @@
       },
       "max_range_nw": {
         "name": "Bereikrecord noordwest"
+      },
+      "range_record": {
+        "name": "Bereikrecord"
+      },
+      "altitude_record": {
+        "name": "Hoogterecord"
+      },
+      "speed_record": {
+        "name": "Snelheidsrecord"
       },
       "piaware_radio": {
         "name": "Radio",
@@ -434,6 +451,16 @@
           "on": "Stil"
         }
       },
+      "status_stale": {
+        "name": "Statuspagina bevroren",
+        "state": {
+          "off": "Wordt bijgewerkt",
+          "on": "Bevroren"
+        }
+      },
+      "connector": {
+        "name": "Verbinding {connection}"
+      },
       "emergency": {
         "name": "Noodsquawk",
         "state": {
@@ -474,7 +501,7 @@
     },
     "button": {
       "reset_range": {
-        "name": "Bereikrecords wissen"
+        "name": "Records wissen"
       }
     },
     "event": {
@@ -501,6 +528,18 @@
             }
           }
         }
+      },
+      "records": {
+        "name": "Records",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "range": "Bereik",
+              "altitude": "Hoogte",
+              "speed": "Snelheid"
+            }
+          }
+        }
       }
     },
     "text": {
@@ -516,6 +555,10 @@
     "receiver_silent": {
       "title": "{station} hoort niets",
       "description": "De dongle van {station} heeft al {minutes} minuten niets aan de decoder geleverd. Een werkende dongle levert miljoenen samples per seconde, of er nu iets vliegt of niet, dus dit is de dongle en geen rustige lucht: hij is van de USB-bus gevallen, of kwam na een herstart niet terug omdat hij nooit stroomloos is geweest.\n\nTrek de dongle eruit en steek hem er weer in, of herstart de decoder. Deze melding verdwijnt vanzelf zodra de dongle weer levert."
+    },
+    "bad_tuner": {
+      "title": "De dongle van {station} heeft een tuner die 1090 MHz slecht hoort",
+      "description": "readsb meldt dat de dongle van {station} een FC0012-, FC0013- of FC2580-tuner heeft. Die komen uit goedkope tv-sticks en ontvangen 1090 MHz slecht, dus het station hoort veel minder vliegtuigen, en veel minder ver, dan het zou kunnen. Er is niets kapot; het is het verkeerde soort dongle.\n\nGebruik een dongle die voor ADS-B gemaakt is, of een met een R820T-, R828D- of R860-tuner. Deze melding verdwijnt vanzelf zodra readsb het niet meer meldt."
     },
     "units_changed": {
       "title": "Eenheden gewijzigd voor {station}",
@@ -561,6 +604,28 @@
         "aircraft": {
           "name": "Vliegtuig",
           "description": "De hexcode of de callsign, hoofdletters maken niet uit. Een toestel dat dit station niet hoort levert geen antwoord op, en dat is geen fout."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Welk station je vraagt. Alleen nodig als meer dan één van je entries een ontvanger draagt."
+        }
+      }
+    },
+    "list_passages": {
+      "name": "Passages opzoeken",
+      "description": "Antwoordt met de bewaarde passages van dit station die passen, de nieuwste eerst. Hoeveel dagen bewaard blijven, stel je in onder Configureren.",
+      "fields": {
+        "aircraft": {
+          "name": "Toestel",
+          "description": "Een hexcode, roepnaam of registratie. Laat leeg voor alle toestellen."
+        },
+        "start": {
+          "name": "Vanaf",
+          "description": "Alleen passages die op of na dit moment begonnen."
+        },
+        "end": {
+          "name": "Tot",
+          "description": "Alleen passages die op of voor dit moment begonnen."
         },
         "config_entry": {
           "name": "Station",
@@ -677,6 +742,12 @@
     },
     "not_on_watchlist": {
       "message": "{line} staat niet op de watchlist van {station}."
+    },
+    "no_passage_station": {
+      "message": "Geen van je ADS-B-stations leest een ontvanger uit, dus er zijn geen passages om op te zoeken."
+    },
+    "passages_not_kept": {
+      "message": "{station} bewaart geen passages buiten het bord van vandaag. Stel onder Configureren in hoeveel dagen je wilt bewaren."
     }
   },
   "selector": {

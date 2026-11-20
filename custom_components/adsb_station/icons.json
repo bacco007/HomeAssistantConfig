@@ -28,6 +28,9 @@
       "last_connected": {
         "default": "mdi:clock-check-outline"
       },
+      "last_disconnected": {
+        "default": "mdi:clock-alert-outline"
+      },
       "cpu_temperature": {
         "default": "mdi:thermometer"
       },
@@ -205,8 +208,20 @@
       "max_range_nw": {
         "default": "mdi:compass-outline"
       },
+      "range_record": {
+        "default": "mdi:trophy-outline"
+      },
+      "altitude_record": {
+        "default": "mdi:trophy-outline"
+      },
+      "speed_record": {
+        "default": "mdi:trophy-outline"
+      },
       "gps_interference": {
         "default": "mdi:crosshairs-gps"
+      },
+      "aircraft_ever_heard": {
+        "default": "mdi:book-open-variant"
       }
     },
     "binary_sensor": {
@@ -214,6 +229,18 @@
         "default": "mdi:antenna",
         "state": {
           "on": "mdi:access-point-off"
+        }
+      },
+      "status_stale": {
+        "default": "mdi:file-document-check-outline",
+        "state": {
+          "on": "mdi:file-document-alert-outline"
+        }
+      },
+      "connector": {
+        "default": "mdi:lan-connect",
+        "state": {
+          "off": "mdi:lan-disconnect"
         }
       },
       "nearby": {
@@ -240,6 +267,9 @@
       },
       "distress": {
         "default": "mdi:alert-octagon"
+      },
+      "records": {
+        "default": "mdi:trophy"
       }
     },
     "text": {
