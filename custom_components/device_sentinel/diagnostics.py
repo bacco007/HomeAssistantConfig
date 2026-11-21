@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: diagnostics.py, Version: 0.28.12 (2026-11-11)
+# File: diagnostics.py, Version: 0.29.8 (2026-11-19)
 
 """Diagnostics support for the Device Sentinel integration.
 
@@ -17,9 +17,13 @@ rather than description.
 
 It complements device_telemetry.md rather than repeating it: the
 Markdown file is human triage for the owner, this is the complete
-machine-readable record for the maintainer. Device names are included
-because a report without them is unreadable. Network addresses are
-not: the file is often attached to a public issue, so every MAC address
+machine-readable record for the maintainer. Device, entity, area and
+label names are included, since a report without them is hard to
+follow, unless the person turns Share Names in Diagnostics off; then
+each is shown by a stand-in, such as Device 57 (rule STOR-21). Wi-Fi
+network names and router trackers are always stand-ins, and network
+addresses are never included: the file is often attached to a public
+issue, so every MAC address
 keeps only its maker's half and every home-network address becomes a
 stand-in, the same one throughout the file (rule STOR-21). The config entry
 is redacted as a matter of course, since it carries the user's
@@ -28,6 +32,7 @@ notification targets.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import inspect
@@ -53,9 +58,16 @@ from .const import (
     DATA_SHORT_DROPS,
     BROKER_SCOPE,
     INFRASTRUCTURE_DEVICE_CAP,
+    LOGGER,
+    REPORT_DIR,
     ROUTER_DOMAINS,
     CONF_STUDY_HARDWARE,
+    CONF_SHARE_NAMES,
+    DEFAULT_SHARE_NAMES,
+    DATA_STORM_DAYS,
     DATA_STORMS,
+    DATA_WIFI_MEDIUM,
+    DATA_WIFI_MEDIUM_REJECTED,
     EP_LEARNED,
     BATTERY_CLEAR_MARGIN,
     CONF_BRIEF_TARGETS,
@@ -102,7 +114,16 @@ from .study_stacks import (
     matter_study,
     zwave_study,
 )
-from .device_fields import device_field
+from .device_fields import area_name_of, device_field
+from .diagnostics_names import hide_names
+from .stand_ins import (
+    KEY_FILE,
+    StandInBook,
+    async_load_book,
+    async_save_book,
+    book_lock,
+    key_text,
+)
 
 # The notification targets are the user's own device names; they add
 # nothing to a diagnosis and are redacted by default. The brief's
@@ -134,7 +155,7 @@ def _network_names(coordinator: Any) -> list[str]:
     return names
 
 
-def _wifi_scan_hidden(scan: Any, order: Any = ()) -> Any:
+def _wifi_scan_hidden(scan: Any, order: Any = (), book: StandInBook | None = None) -> Any:
     """The Wi-Fi scan with each network's name replaced by a stand-in,
     the same throughout: the house's own and every neighbour's the host
     hears, which public maps of networks can place (rule STOR-21). What
@@ -142,16 +163,18 @@ def _wifi_scan_hidden(scan: Any, order: Any = ()) -> Any:
     if not isinstance(scan, dict):
         return scan
     names: dict[str, str] = {}
-    for name in order or ():
-        if isinstance(name, str) and name not in names:
-            names[name] = f"SSID-{len(names) + 1:02d}"
 
     def stand_in(name: Any) -> Any:
         if not isinstance(name, str):
             return name
         if name not in names:
-            names[name] = f"SSID-{len(names) + 1:02d}"
+            # Kept in the book, so a network keeps its number in every
+            # download (rule STOR-21).
+            names[name] = book.word("network", name) if book is not None else f"SSID-{len(names) + 1:02d}"
         return names[name]
+
+    for name in order or ():
+        stand_in(name)
 
     hidden = dict(scan)
     for field in ("networks", "missing", "heard"):
@@ -159,6 +182,13 @@ def _wifi_scan_hidden(scan: Any, order: Any = ()) -> Any:
         if isinstance(value, (list, tuple, set)):
             hidden[field] = [stand_in(name) for name in value]
     return hidden
+
+
+def _radio_channels(coordinator: Any) -> Any:
+    try:
+        return coordinator.radio_diagnostics()
+    except Exception as err:  # noqa: BLE001 - one section never breaks the download
+        return {"error": type(err).__name__}
 
 
 def _taint_reasons(episodes: list[dict[str, Any]]) -> dict[str, int]:
@@ -328,6 +358,14 @@ def _infrastructure(
             # its domain and number instead (rule STOR-21).
             "entries": [f"{domain} entry {n}" for n, _entry in enumerate(entries, 1)],
             "state": [str(entry.state) for entry in entries],
+            # How each entry came to be, and whether it is switched off: an
+            # ignored discovery is an entry too, never loaded, and reads as
+            # one here rather than as a second integration that failed.
+            "source": [str(entry.source) for entry in entries],
+            "disabled_by": [
+                str(entry.disabled_by.value) if entry.disabled_by is not None else None
+                for entry in entries
+            ],
             "devices": hardware[:INFRASTRUCTURE_DEVICE_CAP],
             "device_count": len(hardware),
         }
@@ -360,10 +398,18 @@ async def _studied(read: Callable[[], Any]) -> dict[str, Any]:
 # Exactly six pairs: a pair and a separator before the first, or a
 # separator and a pair after the sixth, means a longer run, such as
 # ZHA's eight-pair Zigbee address, which is kept whole rather than
-# half hidden (rule STOR-21).
+# half hidden. A neighbour counts as a pair only when it stands alone:
+# the "ac" of "mac:" and the "ad" of "-adapter" are parts of words, so
+# the address beside them is still hidden. Any character that is not a
+# hex digit may touch the address, so "_rssi" after it does not shield
+# it (rule STOR-21).
+_HEX_PAIR_ALONE_BEFORE = r"(?<![0-9A-Za-z_])[0-9A-Fa-f]{2}[:-]"
+_HEX_PAIR_ALONE_AFTER = r"[:-][0-9A-Fa-f]{2}(?![0-9A-Za-z_])"
 _MAC = re.compile(
-    r"(?<![0-9A-Fa-f]{2}[:-])\b([0-9A-Fa-f]{2})([:-])([0-9A-Fa-f]{2})\2([0-9A-Fa-f]{2})"
-    r"(?:\2[0-9A-Fa-f]{2}){3}\b(?![:-][0-9A-Fa-f]{2})"
+    r"(?<![0-9A-Fa-f])(?<!" + _HEX_PAIR_ALONE_BEFORE + r")"
+    r"([0-9A-Fa-f]{2})([:-])([0-9A-Fa-f]{2})\2([0-9A-Fa-f]{2})"
+    r"(?:\2[0-9A-Fa-f]{2}){3}"
+    r"(?![0-9A-Fa-f])(?!" + _HEX_PAIR_ALONE_AFTER + r")"
 )
 # The same address without separators, and in the dotted form, as some
 # integrations register a device. A bare token counts only with a
@@ -416,20 +462,22 @@ _COMMON_WORDS = frozenset({
 })
 
 
-def _redact_addresses(payload: Any, networks: Any = ()) -> Any:
+def _redact_addresses(payload: Any, networks: Any = (), book: StandInBook | None = None) -> Any:
     """Return the payload with every MAC address and every home-network
     or web-host IPv4 address replaced; a version that looks like an
     address is left alone. Each Wi-Fi network named in `networks`, or
     under a key that names one, is replaced by a stand-in, the same
     throughout: a whole value, or a name quoted in a sentence, as the
-    Problem List words a Wi-Fi outage (rule STOR-21)."""
+    Problem List words a Wi-Fi outage (rule STOR-21). Given the book, a
+    network and a tracker keep their numbers from one download to the
+    next; an address is given a fresh one each time."""
     macs: dict[str, str] = {}
     ips: dict[str, str] = {}
     ssids: dict[str, str] = {}
 
     def ssid(name: str) -> str:
         if name not in ssids:
-            ssids[name] = f"SSID-{len(ssids) + 1:02d}"
+            ssids[name] = book.word("network", name) if book is not None else f"SSID-{len(ssids) + 1:02d}"
         return ssids[name]
 
     for name in networks or ():
@@ -441,7 +489,10 @@ def _redact_addresses(payload: Any, networks: Any = ()) -> Any:
     def tracker(match: re.Match[str]) -> str:
         whole = match.group(0)
         if whole not in trackers:
-            trackers[whole] = f"device_tracker.tracker_{len(trackers) + 1:02d}"
+            trackers[whole] = (
+                book.word("tracker", whole) if book is not None
+                else f"device_tracker.tracker_{len(trackers) + 1:02d}"
+            )
         return trackers[whole]
 
     def collect(value: Any) -> None:
@@ -576,10 +627,56 @@ def _addresses(device: Any, key: bytes) -> list[str]:
     return sorted(found)
 
 
+def names_shared(entry: Any) -> bool:
+    """Whether the person shares the house's names in the download (rule
+    STOR-21): on unless Share Names in Diagnostics was turned off."""
+    return bool((entry.options or {}).get(CONF_SHARE_NAMES, DEFAULT_SHARE_NAMES))
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: DeviceSentinelConfigEntry
 ) -> dict[str, Any]:
-    """Return the integration's learned state as diagnostics."""
+    """Return the integration's learned state as diagnostics, with no
+    address, no Wi-Fi network name and no router tracker in it (rule STOR-21).
+
+    The house's device, entity, area and label names are shown as Home
+    Assistant names them unless the person turned Share Names in
+    Diagnostics off; then each is shown by its stand-in, which keeps its
+    number from one download to the next. The names are worked out either
+    way, so the key in the reports folder is always whole and a number
+    never changes when the setting does.
+    """
+    coordinator = entry.runtime_data
+    async with book_lock(hass):
+        book = await async_load_book(hass)
+        payload = await _learned_state(hass, entry, book)
+        payload = _redact_addresses(payload, _network_names(coordinator), book)
+        hidden, entity_words = hide_names(
+            hass, copy.deepcopy(payload), book, coordinator._registry_devices(dr.async_get(hass))
+        )
+        try:
+            await async_save_book(hass, book)
+        except Exception as err:  # noqa: BLE001 - the download must still arrive
+            LOGGER.warning("Device Sentinel could not keep the diagnostics stand-ins: %s", err)
+        text = key_text(book, entity_words, str(coordinator.version), dt_util.now())
+        path = os.path.join(hass.config.path(REPORT_DIR), KEY_FILE)
+        try:
+            await hass.async_add_executor_job(_write_key, coordinator, path, text)
+        except OSError as err:
+            LOGGER.warning("Device Sentinel could not write %s: %s", path, err)
+    return payload if names_shared(entry) else hidden
+
+
+def _write_key(coordinator: Any, path: str, text: str) -> None:
+    """The key beside the reports, owner only, written whole or not at all."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    coordinator._write_file(path, text)
+
+
+async def _learned_state(
+    hass: HomeAssistant, entry: DeviceSentinelConfigEntry, book: StandInBook
+) -> dict[str, Any]:
+    """The download before any name or address is taken out."""
     coordinator = entry.runtime_data
     device_registry = dr.async_get(hass)
     # Fingerprints match inside this download only.
@@ -610,6 +707,11 @@ async def async_get_config_entry_diagnostics(
             # their fleet at all (rule DEV-16).
             # A child device carries none of these, and reads
             # None through device_field rather than a deprecation line.
+            # Its area, as a stand-in, so devices that share one show it
+            # (rule STOR-21).
+            # A child device with none of its own is in its parent's
+            # (rule DEV-18).
+            "area": area_name_of(hass, device) if device is not None else None,
             "manufacturer": device_field(device, "manufacturer"),
             "model": device_field(device, "model"),
             # Finer than the display name where a device gives it, and
@@ -652,6 +754,9 @@ async def async_get_config_entry_diagnostics(
             # Only how many it holds (rule WATCH-12).
             "statistics": {k: v for k, v in record.items() if k != DEV_HELD_VALUES},
             "held_value_count": len(record.get(DEV_HELD_VALUES) or {}),
+            # Whether the person wrote a note, never its words: a note can
+            # hold anything (rules DEV-19, STOR-21).
+            "has_note": coordinator.device_note(device_id) is not None,
             # Weekly averages and the trend read from them (rule BAT-18).
             "battery_trend": coordinator.battery_trend_summary(record),
             # What powers it and where that came from (rule DEV-06).
@@ -781,9 +886,23 @@ async def async_get_config_entry_diagnostics(
             # back (rule WATCH-12).
             "held_values": coordinator.held_diagnostics(),
             "storms": len(coordinator.data.get(DATA_STORMS) or []),
+            # Each integration's daily storm tally, the noisy-integration
+            # advice's evidence (rules UP-17, UP-18, STOR-21).
+            "storm_days": list(coordinator.data.get(DATA_STORM_DAYS) or []),
+            # How each router-tracked device was classed, wired or
+            # wireless, which decides the Wi-Fi outage ties, and the
+            # readings the classing set aside (rules UP-12, UP-14,
+            # STOR-21). Each tracker is named by its stand-in.
+            "wifi_medium": dict(coordinator.data.get(DATA_WIFI_MEDIUM) or {}),
+            "wifi_medium_rejected": dict(coordinator.data.get(DATA_WIFI_MEDIUM_REJECTED) or {}),
             "broker_state": coordinator.broker_state,
             "wifi": coordinator.wifi_diagnostics,
-            "wifi_scan": _wifi_scan_hidden(coordinator.wifi_scan_diagnostics, _network_names(coordinator)),
+            "wifi_scan": _wifi_scan_hidden(coordinator.wifi_scan_diagnostics, _network_names(coordinator), book),
+            # The channel each network uses and every network the server
+            # heard at its last scan, with the cards they make (rules
+            # SIG-19, REC-13). Each name is a stand-in under its "ssid"
+            # key and each access point an address stand-in (rule STOR-21).
+            "radio_channels": _radio_channels(coordinator),
             "study_hardware": list(
                 entry.options.get(CONF_STUDY_HARDWARE) or []
             ),
@@ -867,6 +986,9 @@ async def async_get_config_entry_diagnostics(
         # Sentinel does not watch, in one place, so an excluded
         # device's answers can be seen before it is watched again.
         "answers": coordinator.answers_diagnostics(),
+        # The integrations and models taken as reporting cached values
+        # after a restart, and each case counted (rule WATCH-12).
+        "restart_values": coordinator.restart_diagnostics(),
         # One piece of hardware shown as several devices: each group of
         # registry devices found to be one device, and each copy set
         # aside with the device it is watched through (rule WATCH-06).
@@ -971,4 +1093,4 @@ async def async_get_config_entry_diagnostics(
         "held_records": coordinator.held_records(),
         "devices": devices,
     }
-    return _redact_addresses(payload, _network_names(coordinator))
+    return payload

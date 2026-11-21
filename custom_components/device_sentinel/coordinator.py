@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: coordinator.py, Version: 0.28.12 (2026-11-11)
+# File: coordinator.py, Version: 0.29.6 (2026-11-17)
 
 """Coordinator for the Device Sentinel integration.
 
@@ -126,6 +126,7 @@ from .daily_dates import (
     FAMILY_SIGNAL_ALT,
 )
 from .device_actions import DeviceActionsMixin
+from .device_notes import DeviceNotesMixin
 from .pollers import PollerMixin
 from .power_source import PowerMixin
 from .device_type import TypeMixin
@@ -158,7 +159,6 @@ from .const import (
     SLOWDOWN_DAYS,
     DAILY_SERIES_FIELDS,
     COMMANDED_RECOVERY_SECONDS,
-    FETCHING_INTEGRATIONS,
     FREEZE_CATEGORY_UNAVAILABLE,
     FREEZE_CATEGORY_UNKNOWN,
     DEFAULT_RETENTION_DAYS,
@@ -252,6 +252,7 @@ from .const import (
     INC_CAUSE,
     LEARNED_DISABLED,
     LEARNED_COMMANDED,
+    LEARNED_CONFIRMED,
     LEARNED_MAINTENANCE,
     LEARNED_HANDLED,
     LEARNED_DOWNTIME_OUT,
@@ -311,7 +312,14 @@ from .const import (
     PAIRING_GRACE_SECONDS_DEFAULT,
     WATCH_STOPS_KEPT,
 )
-from .detect_battery import BatteryMixin, mark_raw_battery, note_battery_sample, raw_battery_history
+from .detect_battery import (
+    BatteryMixin,
+    mark_raw_battery,
+    note_battery_sample,
+    note_battery_volts,
+    raw_battery_history,
+    ranges_from_old_lists,
+)
 from .flapping import FlapMixin
 from .model_groups import ModelGroupMixin
 from .detect_freeze import FreezeMixin
@@ -325,7 +333,9 @@ from .naming import display_name
 from .router_ties import RouterTiesMixin
 from .study import StudyMixin
 from .study_tado import TadoStudyMixin
+from .study_sonos import SonosStudyMixin
 from .study_watch import WatchStudyMixin
+from .radio_channels import RadioChannelsMixin
 from .wifi import WifiScanMixin
 from .dashboard import (
     BriefViewMixin,
@@ -368,6 +378,8 @@ from .status_readings import (
 )
 from .stacks import reader_for_domain
 from .stacks import last_heard as stack_last_heard
+from .firmware_updates import FirmwareUpdatesMixin
+from .restart_values import RESTORES_BEHIND_ITS_CLOCK, RestartValuesMixin
 from .store import StorageMixin, _watched_seconds
 
 
@@ -413,9 +425,12 @@ SETUP_MARK = "device_sentinel_set_up"
 
 
 class DeviceSentinelCoordinator(
+    RestartValuesMixin,
+    FirmwareUpdatesMixin,
     PollerMixin,
     HubMixin,
     DeviceActionsMixin,
+    DeviceNotesMixin,
     PowerMixin,
     TypeMixin,
     AnswersMixin,
@@ -441,9 +456,11 @@ class DeviceSentinelCoordinator(
     InterventionMixin,
     RouterTiesMixin,
     WifiScanMixin,
+    RadioChannelsMixin,
     StudyMixin,
     WatchStudyMixin,
     TadoStudyMixin,
+    SonosStudyMixin,
     DashboardMixin,
     IntegrationViewMixin,
     NetworksMixin,
@@ -716,6 +733,14 @@ class DeviceSentinelCoordinator(
         # by (device_id, kind). A hold is cancelled by its own
         # recovery, so anything still here is still true.
         self._held_events: dict[tuple[str, str], Any] = {}
+        # Each held fault as stored, so a restart or reload inside its
+        # hold still sends it when the next grace closes (rule NOTE-06):
+        # key -> [device_id, kind, family, line, release_at].
+        self._held_fault_rows: dict[tuple[str, str], list[Any]] = {}
+        # The last recovery line of each family that fell inside the
+        # startup grace, sent when it closes so the phone's summary is
+        # not left claiming a problem that cleared (rule NOTE-03).
+        self._grace_recoveries: dict[str, str] = {}
         # Items whose last problem cleared, kept on the list for a
         # minute before they leave (rule LIST-06): when it cleared, and
         # the timer that comes back to retire them.
@@ -819,6 +844,14 @@ class DeviceSentinelCoordinator(
         self._unheld_own: set[str] = set()
         self._last_good: dict[str, str] = {}
         self._on_watch: dict[str, set[str]] = {}
+        # When each watch began, the restarts counted from them, and the
+        # devices already counted this time down (rule WATCH-12).
+        self._restart_arms: dict[str, float] = {}
+        self._restart_noted: set[tuple[str, float | None]] = set()
+        self._setup_moment: float = dt_util.utcnow().timestamp()
+        self._return_watch: dict[str, float] = {}
+        self._confirming: dict[str, str | None] = {}
+        self._confirmed: dict[str, tuple[str | None, float]] = {}
         # The devices set aside at the last registry rebuild, so a
         # return and a new stretch are each seen once, as they happen
         # (rule WATCH-08). None before the first rebuild, which reads
@@ -882,6 +915,7 @@ class DeviceSentinelCoordinator(
         # A wireless adapter nothing is watching with, read before
         # each report write for the brief's recommendations.
         self._wifi_adapter_unused: str | None = None
+        self._wifi_adapter_off = False
         self._wifi_device_of: dict[str, str] = {}
         self._wifi_not_home: dict[str, float] = {}
         self._wifi_burst: list[float] = []
@@ -1676,6 +1710,26 @@ class DeviceSentinelCoordinator(
             # them.
             loaded.pop("pre_split_backup_taken", None)
             loaded.pop("phase_b_backup_taken", None)
+            # The three-day battery lows and highs an older release kept
+            # become dated day ranges before the reconciler removes them:
+            # the newest is the day of the last midnight before the file
+            # was saved (rules BAT-06, STOR-19).
+            saved = loaded.get(DATA_SAVED_AT)
+            saved_day = (
+                dt_util.as_local(dt_util.utc_from_timestamp(float(saved))).date()
+                if isinstance(saved, (int, float)) and not isinstance(saved, bool) and math.isfinite(saved)
+                else dt_util.now().date()
+            )
+            made = sum(
+                1 for record in loaded[DATA_DEVICES].values()
+                if isinstance(record, dict) and ranges_from_old_lists(record, saved_day - timedelta(days=1))
+            )
+            if made:
+                LOGGER.info(
+                    "Storage upgrade: the last three days' battery lows and "
+                    "highs of %d device(s) kept as dated day ranges",
+                    made,
+                )
             # Before the reconciler, which is the last moment the legacy
             # signal accumulators exist: it removes the retired fields,
             # these among them (RETIRED_DEVICE_FIELDS, rule STOR-19).
@@ -2014,6 +2068,7 @@ class DeviceSentinelCoordinator(
         # fold cannot detect a new cell over a replacement not yet
         # stored (rule BAT-07).
         self._settle_battery_entries()
+        self._settle_notes()
         await self._fold_if_a_midnight_was_missed()
         # A router integration seen for the first time, or Music
         # Assistant or a television integration, is excluded on a new
@@ -2030,6 +2085,7 @@ class DeviceSentinelCoordinator(
         # still waits would otherwise write the stored list with only
         # itself, and the earlier ones would be lost (rule WATCH-10).
         self._restore_held_recoveries()
+        self._restore_held_faults()
         # This start is a restart or a reload: each device with held
         # values has its entities put on watch before the first state
         # is heard (rule WATCH-12).
@@ -2277,6 +2333,7 @@ class DeviceSentinelCoordinator(
         # an older release or after a downgrade, is dated once and
         # stored (rule BAT-07).
         self._settle_battery_entries()
+        self._settle_notes()
         await self._write_reports_guarded("setup")
 
 
@@ -2648,7 +2705,7 @@ class DeviceSentinelCoordinator(
             entry_id = self._primary_entry(device)
             if entry_id is not None:
                 entry_of[device.id] = entry_id
-            name = display_name(device, domain, device.id)
+            name = display_name(device, domain, device.id, dev_reg)
             owning_domains.add(domain)
             # Which coordinator stacks the house runs, read from the
             # same walk. Which device proves which stack is each stack
@@ -3456,30 +3513,12 @@ class DeviceSentinelCoordinator(
         """Whether this device keeps its last good values while a
         verdict stands (rule WATCH-12).
 
-        Not a device with a Last Seen entity, which is the stack's own
-        record of hearing it; not one whose stack keeps that clock for
-        it, as ZHA does, asked of the stack itself so this file names
-        none; and not one on an integration that fetches its readings
-        from the device, whose reading is the device answering. A stack
-        clock that cannot be read leaves the device judged as one
-        without (rule STACK-04).
+        Every device the cached-values list can apply to: one with no
+        Last Seen entity and no stack clock, Z-Wave JS apart. The values
+        are what a return after a restart is compared with, on the list
+        or off it.
         """
-        domain = self._watched.get(device_id)
-        return (
-            domain is not None
-            and device_id not in self._last_seen_entity
-            and not self._fetches_readings(domain)
-            and stack_last_heard(self.hass, domain, device_id) is None
-        )
-
-    @staticmethod
-    def _fetches_readings(domain: str | None) -> bool:
-        """Whether the integration asks the device for each reading:
-        ESPHome and HomeKit Device as they connect, and the pollers of a
-        printer, a NAS or a UPS that restore nothing. What it shows
-        after a restart is the device answering, not a value handed
-        back (rules WATCH-12, UP-06)."""
-        return domain in FETCHING_INTEGRATIONS
+        return self._restart_scope(device_id)
 
     def _held_entities(self, device_id: str) -> dict[str, str]:
         """The device's entities that can hold a value, each with its
@@ -3533,6 +3572,8 @@ class DeviceSentinelCoordinator(
         or the device has spoken, or it is no longer watched (rule
         WATCH-12)."""
         self._on_watch.pop(device_id, None)
+        self._restart_arms.pop(device_id, None)
+        self._return_watch.pop(device_id, None)
         if record.get(DEV_HELD_VALUES) is not None:
             record[DEV_HELD_VALUES] = None
             self._dirty = True
@@ -3540,8 +3581,17 @@ class DeviceSentinelCoordinator(
     def _arm_held_watches(self) -> None:
         """Put each held entity on watch at setup, which follows a
         restart or a reload (rule WATCH-12). Held values with no verdict
-        behind them, or on a device that no longer keeps them, go."""
+        behind them, or on a device that no longer keeps them, go.
+
+        Only a device taken as reporting cached values is watched. One
+        that is not is taken at its word, and the restart is remembered
+        so its return with the same values can be told later.
+        """
         self._on_watch = {}
+        self._restart_arms = {}
+        self._restart_noted = set()
+        self._setup_moment = dt_util.utcnow().timestamp()
+        self._restart_load()
         records = self.data.get(DATA_DEVICES) or {}
         for device_id, record in records.items():
             if not isinstance(record, dict) or record.get(DEV_HELD_VALUES) is None:
@@ -3551,6 +3601,9 @@ class DeviceSentinelCoordinator(
                 continue
             if record.get(DEV_FROZEN_CATEGORY) is None or not self._holds_values(device_id):
                 self._release_values(device_id, record)
+                continue
+            if not self._reports_cached(device_id):
+                self._restart_watch_return(device_id, record)
                 continue
             entities = {
                 entity_id: key
@@ -3570,6 +3623,7 @@ class DeviceSentinelCoordinator(
                 continue
             if entities:
                 self._on_watch[device_id] = set(entities.values())
+                self._restart_arms[device_id] = self._setup_moment
 
     def _arm_entity_watch(self, entity_id: str) -> None:
         """Put one entity on watch when it is removed, or Home Assistant
@@ -3584,8 +3638,13 @@ class DeviceSentinelCoordinator(
         if not isinstance(record, dict) or record.get(DEV_FROZEN_CATEGORY) is None:
             return
         held = record.get(DEV_HELD_VALUES)
-        if isinstance(held, dict) and key in held and self._holds_values(device_id):
-            self._on_watch.setdefault(device_id, set()).add(key)
+        if not (isinstance(held, dict) and key in held and self._holds_values(device_id)):
+            return
+        if not self._reports_cached(device_id):
+            self._restart_watch_return(device_id, record)
+            return
+        self._on_watch.setdefault(device_id, set()).add(key)
+        self._restart_arms.setdefault(device_id, dt_util.utcnow().timestamp())
 
     @staticmethod
     def _same_value(held: str, state: str) -> bool:
@@ -4115,7 +4174,9 @@ class DeviceSentinelCoordinator(
         # speaking (rule WATCH-12).
         reading = self._read_on_watch(device_id, entity_id, new_state.state)
         self._note_good(entity_id, new_state.state)
+        self._restart_return_spoke(device_id, entity_id, new_state.state)
         if reading == "cache":
+            self._restart_note_pending(device_id)
             if new_state.state not in BAD_STATES:
                 self._record_activity(
                     device_id, entry_id, entity_id, new_state.state, foreign=True
@@ -4182,6 +4243,11 @@ class DeviceSentinelCoordinator(
             self._mqtt_disconnected_at = now
             self._mqtt_reconnected_at = None
 
+    def _rides_broker(self, device_id: str) -> bool:
+        """Whether the device's values come through the MQTT broker."""
+        domain = self._watched.get(device_id)
+        return domain == BROKER_SCOPE or domain in BROKER_RIDER_DOMAINS
+
     def _mqtt_handing_back(self, device_id: str, old_state: Any, now: float) -> bool:
         """Whether a device that rides the broker is handing back what
         it held after MQTT lost the broker (rule UNAV-05).
@@ -4243,9 +4309,9 @@ class DeviceSentinelCoordinator(
         Home Assistant's own restart. Three devices are exempt. One with
         a last-seen clock: its clock is the stack's own record of
         hearing it, so a restored old time cannot move it and a new one
-        is the device speaking (rule FRZ-11). One on an integration that
-        fetches its readings from the device itself, polling it or asking
-        as it connects, whose reading is the device answering. And one Device Sentinel
+        is the device speaking (rule FRZ-11). One that is not on the list
+        of integrations and models that report cached values, which is
+        taken at its word (rule WATCH-12). And one Device Sentinel
         had judged unavailable: its stack now saying it is available is
         a genuine recovery (rule UP-06).
         """
@@ -4264,10 +4330,20 @@ class DeviceSentinelCoordinator(
             return False
         if device_id in self._last_seen_entity:
             return False
-        if self._fetches_readings(self._watched.get(device_id)):
-            # Fetched from the device, not restored from a cache: the
-            # device answering (rule UP-06).
-            return False
+        # Not on the list of integrations and models that report cached
+        # values, and with no stack clock: taken at its word, the device
+        # answering (rules WATCH-12, UP-06). One thing still stands for
+        # it, read below: a value written back while its MQTT broker or
+        # its Zigbee2MQTT bridge is down or just back is the broker's
+        # retained copy, known from the broker's own word (rule UNAV-05).
+        # A ZHA device whose stack clock cannot be read this once is not
+        # taken at its word either: ZHA restores each entity's last state
+        # from Home Assistant's store (rule STACK-04).
+        at_its_word = (
+            not self._reports_cached(device_id)
+            and self._watched.get(device_id) not in RESTORES_BEHIND_ITS_CLOCK
+            and stack_last_heard(self.hass, self._watched.get(device_id), device_id) is None
+        )
         record = self.data.get(DATA_DEVICES, {}).get(device_id) or {}
         # The stack's own Last Seen clock, as ZHA keeps (rule STACK-04):
         # a value is the device speaking only if the radio has heard it
@@ -4293,12 +4369,16 @@ class DeviceSentinelCoordinator(
             bridge_lost = None
             handing_back = False
             held = False
-            if not self._in_startup_grace():
+            if at_its_word or not self._in_startup_grace():
                 return False
         else:
             bridge_lost = self._bridge_handing_back(device_id, old_state, now)
             handing_back = self._mqtt_handing_back(device_id, old_state, now) or bridge_lost is not None
             held = self._held_by_upstream(device_id, now) or handing_back
+            if at_its_word and not (handing_back or (held and self._rides_broker(device_id))):
+                # Only the broker's and the bridge's own copies are
+                # still told from the device (rule UNAV-05).
+                return False
             if not (self._in_startup_grace() or held):
                 return False
         if was_gone is not None and self._unavailable_muted(device_id):
@@ -4473,12 +4553,25 @@ class DeviceSentinelCoordinator(
         record = self.data.get(DATA_DEVICES, {}).get(device_id)
         if record is None or self._stopped:
             return
+        # The voltage at every moment the device speaks, read once this
+        # message's entities are written, so a voltage that came with a
+        # battery report is its new one. The minute's spacing below is
+        # for the level's moments, which count; a voltage only widens the
+        # day's lowest and highest (rule BAT-16).
+        self._note_battery_volts(device_id, record)
         now = dt_util.utcnow().timestamp()
         last = self._battery_sampled_at.get(device_id)
         if last is not None and 0.0 <= now - last < BATTERY_SAMPLE_SPACING:
             return
         self._battery_sampled_at[device_id] = now
         note_battery_sample(record, record.get(DEV_BATTERY_VALUE))
+
+    @callback
+    def _note_battery_volts(self, device_id: str, record: dict[str, Any]) -> None:
+        """The battery voltage a battery device that spoke holds, for the
+        day's lowest and highest (rule BAT-16)."""
+        if device_id in self._battery_entity:
+            note_battery_volts(record, self.battery_voltage_now(device_id))
 
     def _record_activity(
         self,
@@ -4756,6 +4849,13 @@ class DeviceSentinelCoordinator(
                 "gap discarded as a commanded recovery",
                 device_id,
             )
+        if device_id in self._confirming and learned in ("yes", LEARNED_DOWNTIME_OUT):
+            # No report at all: a person pressed It's Back. The silence
+            # up to the press is not a gap the device made, so it is not
+            # learned (rule WATCH-12).
+            learned = LEARNED_CONFIRMED
+            if learned_gap is not None:
+                self._retract_today_max(record, learned_gap, today_before)
         self._close_episode(device_id, stamp, learned, taint_seconds)
 
         record[DEV_LAST_ACTIVITY] = stamp
@@ -5964,6 +6064,7 @@ class DeviceSentinelCoordinator(
         # midnight, never at the catch-up fold a start runs, when the
         # readers have not all been heard yet.
         self._settle_battery_entries()
+        self._settle_notes()
         if _now is not None:
             self.prune_recommendation_acks()
         await self._write_reports_guarded()
@@ -6070,7 +6171,7 @@ class DeviceSentinelCoordinator(
         registry = dr.async_get(self.hass)
         device = registry.async_get(device_id)
         domain = self._primary_domain(device) if device is not None else None  # type: ignore[arg-type]
-        return display_name(device, domain, device_id)
+        return display_name(device, domain, device_id, registry)
 
     @property
     def episode_share(self) -> float:
@@ -6134,6 +6235,13 @@ class DeviceSentinelCoordinator(
         # than run inside the synchronous judgment below.
         await self._detect_clock_reset()
         await self.async_sweep_wifi()
+        # The channels each network uses: the network the server is
+        # joined to, and, where no Wi-Fi network is chosen, an hourly
+        # scan of its own (rule SIG-19). Never breaks the minute.
+        try:
+            await self.async_sweep_air()
+        except Exception as err:  # noqa: BLE001
+            LOGGER.debug("device_sentinel: radio channels not read: %s", err)
         self._sweep_storms(dt_util.utcnow().timestamp())
         self.probe_tick(dt_util.utcnow().timestamp())
         # Firmware that has held ten minutes, once the restart's stale
@@ -6147,6 +6255,9 @@ class DeviceSentinelCoordinator(
         # (rule STACK-09).
         self._sample_hubs(dt_util.utcnow().timestamp())
         self._judge_all_devices()
+        # A device on the list found still listed with its values back
+        # is counted (rule WATCH-12).
+        self.restart_sweep()
         self._wifi_backdate()
         self._note_upstream_peaks()
         # The sync follows the sweep every tick, so a freeze the
@@ -6627,6 +6738,9 @@ class DeviceSentinelCoordinator(
         )
         self._schedule_brief()
         self._evaluate_all_batteries()
+        # An integration unticked from those that report cached values:
+        # its devices leave their watch (rule WATCH-12).
+        self.restart_settle()
         # A device muted here leaves the down list at once
         # (frozen_devices_list and the held kinds read the mutes), so
         # the sync deletes its items now. Its verdict clears on the next

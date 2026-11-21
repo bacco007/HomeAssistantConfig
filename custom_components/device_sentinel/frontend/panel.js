@@ -2,7 +2,7 @@
 // Licensed under GPL-3.0-or-later. See the LICENSE file in this repository.
 // Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 //   Repository: https://github.com/TheThinkingHome/device_sentinel
-// File: panel.js, Version: 0.28.11 (2026-11-10)
+// File: panel.js, Version: 0.29.8 (2026-11-19)
 //
 // The Device Sentinel dashboard. One plain custom element: no framework,
 // no build step. Data comes from the integration's WebSocket commands
@@ -58,7 +58,7 @@ const BATTERY_STEP_WORDS = { Smooth: "small steps", Coarse: "steps of 5% or more
 const LEARNED_WORDS = {
   yes: "Yes", "yes (downtime out)": "Yes, less Device Sentinel's own stops", "yes (truncated)": "Yes, up to the intervention",
   "no (pairing)": "No, re-paired", "no (maintenance)": "No, maintenance", "no (disabled)": "No, it was set aside",
-  "no (handled)": "No, handled by hand", "no (commanded)": "No, a command woke it", "no (unavailable)": "No, it was unavailable",
+  "no (handled)": "No, handled by hand", "no (commanded)": "No, a command woke it", "no (confirmed)": "No, marked back by hand", "no (unavailable)": "No, it was unavailable",
   "no (unknown)": "No, it read unknown", "no (bridge down)": "No, its bridge was down",
   "no (upstream down)": "No, its integration or network was down", "no (clock jump)": "No, the clock jumped",
   "no (unclean shutdown)": "No, Home Assistant stopped unexpectedly",
@@ -79,6 +79,12 @@ const PAGE_SOURCED = new Set(["device_sentinel/device_turn_on", "device_sentinel
   "device_sentinel/device_area", "device_sentinel/device_new_area", "device_sentinel/device_rename"]);
 // The hover on a ticked acknowledgment, wherever it sits (rule REC-07).
 const ACK_HOVER = "Acknowledged. Press to take it back.";
+// What a Zigbee2MQTT row on the firmware card asks for (rule REC-12):
+// Zigbee2MQTT finds a model's update on one device at a time, so a check
+// of every device finds the rest.
+const FIRMWARE_Z2M_WORDS = ", select OTA, tick the box that selects all devices and press Check selected. "
+  + "Zigbee2MQTT finds updates one device at a time, so checking them all finds the update on "
+  + "every device of this model. Each one then offers its update.";
 // Where a "Not Set" was set from, by tab, so the brief says so
 // (rule BRIEF-07).
 const TAB_SOURCE = { "Battery Trends": "battery_trends", "Devices": "devices_tab",
@@ -92,6 +98,70 @@ const levelNumber = (v) => {
   return Number.isInteger(tenth) ? String(Math.abs(tenth) === 0 ? 0 : tenth) : tenth.toFixed(1);
 };
 const levelText = (v) => (typeof v === "number" && Number.isFinite(v) ? `${levelNumber(v)}%` : "");
+// The battery's smoothed line (rule BAT-17): a local straight-line fit
+// at each kept day, each neighbour weighted by its distance, fifteen
+// days either side. Simple's chart and Advanced's long views draw the
+// same line. Points are [index, level], index in days.
+const smoothBattery = (points) => points.map(([i]) => {
+  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (const [j, v] of points) {
+    const d = Math.abs(j - i) / 15;
+    if (d >= 1) continue;
+    const w = (1 - d * d * d) ** 3;
+    sw += w; sx += w * j; sy += w * v; sxx += w * j * j; sxy += w * j * v;
+  }
+  const den = sw * sxx - sx * sx;
+  const b = Math.abs(den) < 1e-9 ? 0 : (sw * sxy - sx * sy) / den;
+  const a = (sy - b * sx) / sw;
+  return [i, a + b * i];
+});
+// The kept days split where a smoothed line must not run across
+// (rule BAT-17): a gap of more than three days with no reading, which
+// a line would bridge as if it were data. A new battery needs no split
+// here: the history the charts draw is the battery in the device,
+// started again at each replacement detected or entered (rules BAT-06,
+// BAT-07), so a rise left in it is one Device Sentinel did not count
+// as a new battery. Each stretch is smoothed on its own.
+const batteryStretches = (points) => {
+  const stretches = [];
+  let run = [];
+  for (const point of points) {
+    const last = run[run.length - 1];
+    if (last && point[0] - last[0] > 4) {
+      stretches.push(run);
+      run = [];
+    }
+    run.push(point);
+  }
+  if (run.length) stretches.push(run);
+  return stretches;
+};
+// The usual bounce around the smoothed line (rule BAT-17): at each day,
+// the 10th to the 90th percentile of the readings' distance from the
+// line, weighted the same way, fifteen days either side. Returns
+// [index, low, high].
+const bounceBand = (points, smooth) => {
+  const fit = new Map(smooth);
+  const away = points.map(([j, v]) => [j, v - fit.get(j)]);
+  const quantile = (pairs, p) => {
+    const sorted = pairs.slice().sort((a, b) => a[0] - b[0]);
+    const total = sorted.reduce((sum, [, w]) => sum + w, 0);
+    let seen = 0;
+    for (const [r, w] of sorted) {
+      seen += w;
+      if (seen >= p * total) return r;
+    }
+    return sorted[sorted.length - 1][0];
+  };
+  return smooth.map(([i, centre]) => {
+    const near = [];
+    for (const [j, r] of away) {
+      const d = Math.abs(j - i) / 15;
+      if (d < 1) near.push([r, (1 - d * d * d) ** 3]);
+    }
+    return [i, centre + quantile(near, 0.1), centre + quantile(near, 0.9)];
+  });
+};
 // A lithium cell's level holds near full until its end (rule BAT-16): said
 // whenever the cell is not falling, so a steady reading is not taken
 // for a healthy one.
@@ -559,6 +629,9 @@ const STYLE = `
   .rec.acked > :not(:has(.ack)) { opacity: 0.75; }
   .rec.acked .actrow:has(> .ack) > :not(.ack) { opacity: 0.75; }
   label.ack { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; }
+  /* A card's heading with the tick that silences the whole card (rule REC-07). */
+  .rechead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .rec.acked .rechead > h3 { opacity: 0.75; }
   .maint { display: flex; align-items: center; border: 1px solid var(--divider-color); border-radius: 22px;
     background: var(--card-background-color); }
   .maint .pill { border: 0; background: transparent; }
@@ -634,6 +707,8 @@ const STYLE = `
   .actnote.ask { background: rgba(255, 152, 0, 0.12); color: var(--warning-color, #b26a00); }
   .actinput { min-height: 30px; padding: 0 8px; border: 1px solid var(--divider-color); border-radius: 6px;
     background: transparent; color: var(--primary-text-color); font: inherit; min-width: 240px; }
+  .noteinput { flex: 1 1 320px; min-width: 200px; }
+  .note { overflow-wrap: anywhere; }
   .pick { display: flex; align-items: center; gap: 8px; min-height: 30px; }
   .chip[aria-pressed="true"] { color: var(--primary-color); border-color: var(--primary-color); }
   .scroll { overflow-x: auto; }
@@ -663,6 +738,14 @@ const STYLE = `
   .devstatus { border: 1px solid var(--divider-color); border-radius: 10px; padding: 14px 16px; display: flex;
     flex-direction: column; gap: 8px; }
   .statusline { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  /* A trend tab still learning (rules BAT-19, SIG-18). */
+  .learnbox { border: 1px solid var(--primary-color, #03a9f4); border-radius: 12px; padding: 16px 20px; margin: 0 0 18px;
+    background: rgba(3, 169, 244, 0.07); }
+  .learntitle { font-size: 18px; margin-bottom: 8px; }
+  .learnbar { margin: 14px 0 4px; max-width: 640px; }
+  .learnbar .statusline { color: var(--secondary-text-color); margin-bottom: 6px; }
+  .learntrack { height: 10px; border-radius: 5px; background: var(--divider-color, #333); overflow: hidden; }
+  .learntrack > div { height: 10px; border-radius: 5px; background: var(--primary-color, #03a9f4); }
   .bar { height: 10px; border-radius: 5px; background: var(--divider-color); overflow: hidden; }
   .bar > div { height: 100%; }
   .readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -691,7 +774,7 @@ const STYLE = `
   .rulebox { margin-bottom: 28px; }
   .ruletitle { font-weight: 500; font-size: 16px; margin-bottom: 4px; }
   .inuse { font-size: 11px; padding: 1px 8px; margin-left: 8px; border-radius: 10px; background: var(--success-color, #43a047); color: #fff; }
-  .kv tr.kvgroup td { padding-top: 14px; font-weight: 500; color: var(--primary-text-color); border-bottom: 1px solid var(--divider-color); }
+  .kv tr.kvgroup td { padding-top: 14px; font-size: 16px; font-weight: 500; color: var(--primary-text-color); border-bottom: 1px solid var(--divider-color); }
   .kv tr.kvsub td { background: var(--secondary-background-color, rgba(127,127,127,.06)); }
   .kv tr.kvsub td:first-child { padding-left: 10px; }
   .entitylink { font-family: var(--code-font-family, monospace); font-size: 12px; color: var(--primary-color); text-decoration: none; word-break: break-all; }
@@ -702,6 +785,10 @@ const STYLE = `
     flex-direction: column; gap: 8px; }
   .chart svg { width: 100%; height: auto; }
   .chart .axis { fill: var(--secondary-text-color); font-size: 11px; }
+  .airbox { max-width: 940px; }
+  .airchart .netname { font-size: 12px; font-weight: 500; paint-order: stroke;
+    stroke: var(--card-background-color, #1c1c1c); stroke-width: 3px; stroke-linejoin: round; }
+  .airchart text { font-family: inherit; }
   .chip[aria-disabled="true"] { opacity: 0.4; cursor: default; border-style: dashed; }
   /* A mute that is on (rule MUTE-09): filled, with its check mark, and
      still filled when it is set elsewhere and cannot be pressed here. */
@@ -755,7 +842,9 @@ const STYLE = `
     font: inherit; cursor: pointer; text-align: left; }
   .tile strong { font-size: 18px; font-weight: 500; }
   .tile.some strong { color: var(--warning-color, #ffa600); }
-  .kv { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 6px 16px; }
+  /* The two-column list on a network's page. Never the device page's
+     table: as a grid, its rows sat one column to the right of Identity. */
+  div.kv { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 6px 16px; }
   .kv > .k { color: var(--secondary-text-color); }
   .notice { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--warning-color, #ffa600);
     line-height: 1.5; }
@@ -1443,8 +1532,8 @@ class DeviceSentinelPanel extends HTMLElement {
   _activeRecs() {
     const { lines, cards, networks } = this._recsInView();
     return lines.filter((line) => !line.acknowledged).length
-      + cards.reduce((n, card) => n + card.devices.filter((row) => !row.acknowledged).length, 0)
-      + networks.reduce((n, row) => n + row.cards.length, 0);
+      + cards.reduce((n, card) => n + (card.card_acknowledged ? 0 : card.devices.filter((row) => !row.acknowledged).length), 0)
+      + networks.reduce((n, row) => n + row.cards.filter((card) => !card.acknowledged).length, 0);
   }
 
   // Simple or Advanced (rule DASH-03): the switch while it is
@@ -1741,13 +1830,14 @@ class DeviceSentinelPanel extends HTMLElement {
 
   // The acknowledgment tick (rule REC-07): one device on one card, or
   // one written line, and it can be unticked again.
-  _ackBox(on, which) {
+  _ackBox(on, which, after = null) {
     const box = el("input", { type: "checkbox", "aria-label": "Acknowledged", ...(on ? { checked: "" } : {}) });
     box.addEventListener("change", async () => {
       box.disabled = true;
       try {
         await this._call({ type: "device_sentinel/recommendation_ack", on: box.checked, ...which });
         this._snapshot.recommendations = await this._call({ type: "device_sentinel/recommendations" });
+        if (after) await after();
       } catch (err) {
         box.checked = !box.checked;
       }
@@ -1760,7 +1850,9 @@ class DeviceSentinelPanel extends HTMLElement {
 
   _recDeviceCard(card, open) {
     const ids = card.devices.map((row) => row.device_id);
-    const unticked = card.devices.filter((row) => !row.acknowledged).length;
+    // A whole card ticked counts nothing until it is unticked or opened
+    // (rule REC-07).
+    const unticked = card.card_acknowledged ? 0 : card.devices.filter((row) => !row.acknowledged).length;
     const from = TAB_SLUG.Recommendations;
     const nameLink = (row) => el("a", {
       href: `${this._base}/device/${encodeURIComponent(row.device_id)}?from=${from}`,
@@ -1772,8 +1864,12 @@ class DeviceSentinelPanel extends HTMLElement {
       },
     }, row.name);
     // A save on a card reads everything again, so a new name, area or
-    // type shows on the other tabs at once (rule DASH-11).
-    const refresh = () => this._refresh();
+    // type shows on the other tabs at once (rule DASH-11). Working on a
+    // row takes the whole card's tick off (rule REC-07).
+    const refresh = async () => {
+      if (card.card_acknowledged) await this._untickCard(card);
+      return this._refresh();
+    };
     const rows = card.devices.map((row) => {
       const note = el("span", { class: "small" }, "");
       const fail = (err) => { note.textContent = (err && err.message) || "That did not save."; };
@@ -1816,6 +1912,21 @@ class DeviceSentinelPanel extends HTMLElement {
       // A device slow to judge for freeze (rule REC-06): the
       // same mute its device page offers, in the list. The device
       // leaves the card once muted.
+      // A model that may report live, or cached values, after a restart
+      // (rule WATCH-12): what was seen, the button that sets the model,
+      // and what the setting does.
+      if (card.kind === "restart_live" || card.kind === "restart_cached") {
+        action = el("div", { class: "actcol" },
+          el("span", {}, row.text),
+          el("div", { class: "actrow" }, el("button", { class: "chip", type: "button", onclick: async () => {
+            try { await this._call({ type: "device_sentinel/device_restart", device_id: row.device_id, mode: row.mode, source: "recommendations" }); await refresh(); } catch (err) { fail(err); }
+          } }, row.button)),
+          el("span", { class: "small muted" }, row.under));
+      }
+      // A model with devices behind on firmware (rule REC-12): what is
+      // behind, the devices to open in Home Assistant, where the update
+      // is installed, and for Zigbee2MQTT how to have every device checked.
+      if (card.kind === "firmware") action = this._recFirmware(row);
       if (card.kind === "slow") {
         action = el("button", { class: "chip", type: "button", onclick: async () => {
           try { await this._call({ type: "device_sentinel/device_mute", device_id: row.device_id, kind: "freeze", on: true, source: "recommendations" }); await refresh(); } catch (err) { fail(err); }
@@ -1826,6 +1937,8 @@ class DeviceSentinelPanel extends HTMLElement {
         // The area, or "Not Set" to set it; on the area card the row's own
         // chooser does that (rule DASH-04).
         el("td", { class: "small" }, card.kind === "area" ? el("span", { class: "muted" }, NOT_SET)
+          // A row for a model has no area of its own.
+          : card.kind.startsWith("restart_") || card.kind === "firmware" ? null
           : this._areaWords(row.area, row.device_id)),
         el("td", {}, el("div", { class: "actrow" }, action, note)),
         // A battery replacement is answered, not ticked (rule REC-07).
@@ -1833,14 +1946,42 @@ class DeviceSentinelPanel extends HTMLElement {
           : this._ackBox(row.acknowledged, { kind: card.kind, device_id: row.device_id })));
     });
     if (card.grouped) return this._recModelCard(card, open, rows, nameLink, refresh);
-    return el("article", { class: "rec", "data-kind": card.kind },
+    return el("article", { class: card.card_acknowledged ? "rec acked" : "rec", "data-kind": card.kind },
       // The rows not yet ticked, as the tab and the button count them
       // (rule REC-08); no number once every row is ticked.
-      el("h3", {}, unticked ? `${card.title} (${unticked})` : card.title),
-      el("p", {}, card.body),
-      this._recDetails(card.kind, open,
-        el("summary", {}, `Show the ${card.devices.length} ${card.devices.length === 1 ? "device" : "devices"}`),
+      this._recHead(card, unticked ? `${card.title} (${unticked})` : card.title),
+      card.body ? el("p", {}, card.body) : null,
+      this._recDetails(card.kind, open, card,
+        el("summary", {}, card.kind.startsWith("restart_") || card.kind === "firmware"
+          ? `Show the ${card.devices.length} ${card.devices.length === 1 ? "model" : "models"}`
+          : `Show the ${card.devices.length} ${card.devices.length === 1 ? "device" : "devices"}`),
         el("div", { class: "scroll" }, el("table", {}, el("tbody", {}, ...rows)))));
+  }
+
+  // The firmware card's row (rule REC-12). Each device behind opens its
+  // Home Assistant device page, where the update entity's Install button
+  // is. Zigbee2MQTT finds updates a device at a time, so its rows say how
+  // to have it check them all, with a link to its dashboard where one is
+  // in the sidebar.
+  _recFirmware(row) {
+    const devices = (row.behind || []).map((item) => el("li", {},
+      el("a", { href: `/config/devices/device/${encodeURIComponent(item.device_id)}` }, item.name),
+      item.installed ? el("span", { class: "small muted" }, ` ${item.installed}`) : null));
+    let z2m = null;
+    if (row.zigbee2mqtt) {
+      // The same lookup the network page uses for the app's link.
+      const found = this._networkApp("z2m");
+      const where = found
+        ? el("a", { href: found[1] }, "Open the Zigbee2MQTT dashboard")
+        : "Open the Zigbee2MQTT dashboard";
+      z2m = el("span", { class: "small" }, where, FIRMWARE_Z2M_WORDS);
+    }
+    return el("div", { class: "actcol" },
+      el("span", {}, row.text),
+      el("details", {}, el("summary", { class: "small" },
+        `Show the ${devices.length} ${devices.length === 1 ? "device" : "devices"} to update`),
+        el("ul", { class: "small" }, ...devices)),
+      z2m);
   }
 
   // A card whose answer covers a model, one row per model (rules DEV-06,
@@ -1891,12 +2032,12 @@ class DeviceSentinelPanel extends HTMLElement {
     const models = new Set(left.filter((row) => row.model_key).map((row) => row.model_key)).size;
     const all = new Set(card.devices.filter((row) => row.model_key).map((row) => row.model_key)).size;
     // The models to answer and the devices they cover (rule REC-08).
-    const counted = left.length
+    const counted = left.length && !card.card_acknowledged
       ? ` (${models ? `${plural(models, "model", "models")}, ` : ""}${plural(left.length, "device", "devices")})` : "";
-    return el("article", { class: "rec", "data-kind": card.kind },
-      el("h3", {}, `${card.title}${counted}`),
+    return el("article", { class: card.card_acknowledged ? "rec acked" : "rec", "data-kind": card.kind },
+      this._recHead(card, `${card.title}${counted}`),
       el("p", {}, card.body),
-      this._recDetails(card.kind, open,
+      this._recDetails(card.kind, open, card,
         el("summary", {}, `Show the ${all ? `${plural(all, "model", "models")} and ` : ""}${plural(card.devices.length, "device", "devices")}`),
         el("div", { class: "scroll" }, el("table", {}, el("tbody", {}, ...drawn)))));
   }
@@ -1921,13 +2062,44 @@ class DeviceSentinelPanel extends HTMLElement {
 
   // A card's device list, remembered open or closed as the person
   // leaves it (rule REC-11).
-  _recDetails(kind, open, ...children) {
+  _recDetails(kind, open, card, ...children) {
     const details = el("details", open ? { open: "" } : {}, ...children);
-    details.addEventListener("toggle", () => {
+    // A card drawn again already open reports a toggle in some browsers;
+    // only a card the person opens counts as opened.
+    let wasOpen = Boolean(open);
+    details.addEventListener("toggle", async () => {
+      const opened = details.open && !wasOpen;
+      wasOpen = details.open;
       if (details.open) this._openCards.add(kind);
       else this._openCards.delete(kind);
+      // Opening a ticked card is working on it again: the whole card's
+      // tick comes off and its count returns (rule REC-07).
+      if (opened && card && card.card_acknowledged) {
+        await this._untickCard(card);
+        this._paintActiveRecs();
+        if (this._tab === "Recommendations" && !this._view) this._paintRecommendations();
+      }
     });
     return details;
+  }
+
+  // A card's heading, with the tick that silences the whole card, closed
+  // or open (rule REC-07). A battery replacement is answered, not ticked.
+  _recHead(card, title) {
+    const head = el("h3", {}, title);
+    if (card.kind === "battery_confirm") return head;
+    return el("div", { class: "rechead" }, head, this._ackBox(Boolean(card.card_acknowledged), { card: card.kind }));
+  }
+
+  async _untickCard(card) {
+    card.card_acknowledged = false;
+    try {
+      await this._call({ type: "device_sentinel/recommendation_ack", on: false, card: card.kind });
+      this._snapshot.recommendations = await this._call({ type: "device_sentinel/recommendations" });
+    } catch (err) {
+      // The card was taken back on the server, or is gone: the next
+      // reading shows it as it is.
+    }
   }
 
   // The Power choices in a list row, as the device page's pencil
@@ -2009,7 +2181,7 @@ class DeviceSentinelPanel extends HTMLElement {
   // DASH-10). The device leaves the card once no other device shares
   // its name.
   _recRename(row, refresh, fail) {
-    const input = el("input", { class: "actinput", type: "text", "aria-label": `A new name for ${row.name}`, value: row.name || "" });
+    const input = el("input", { class: "actinput", type: "text", "aria-label": `A new name for ${row.name}`, value: row.own_name || row.name || "" });
     const ask = el("span", { class: "actrow" });
     const send = async (confirm) => {
       ask.replaceChildren();
@@ -2113,7 +2285,10 @@ class DeviceSentinelPanel extends HTMLElement {
           // What Device Sentinel recommends, under the name (rule MUTE-02).
           row.recommended
             ? el("div", { class: "recommended" }, "Recommended: ", el("strong", {}, "Exclude"), `, ${row.recommended}`)
-            : null),
+            : null,
+          // A polling integration's note, under the name: what Device
+          // Sentinel can and cannot see through it (rule UP-18).
+          row.note ? el("div", { class: "small", style: "margin-top:2px;line-height:1.4" }, row.note) : null),
         el("td", {}, owns(row) ? this._integrationButtons(row) : null),
         simple ? null : el("td", { class: "num" }, row.set_aside ? String(row.set_aside) : ""),
         simple ? null : el("td", { class: "num" }, row.outages ? String(row.outages) : ""),
@@ -2249,7 +2424,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const head = el("div", { class: "pagehead" },
       el("div", {},
         el("h2", {}, page.name, " ", el("span", { class: "small" }, page.domain)),
-        el("div", { class: "muted" }, standingLine)),
+        el("div", { class: "muted" }, standingLine),
+        // A polling integration's note (rule UP-18).
+        page.note ? el("p", { class: "small", style: "margin:6px 0 0;line-height:1.5" }, page.note) : null),
       el("div", { class: "links" },
         this._link("Open in Home Assistant", `/config/integrations/integration/${encodeURIComponent(page.domain)}`),
         this._link("Device Sentinel settings", SETTINGS_PATH)));
@@ -2348,6 +2525,130 @@ class DeviceSentinelPanel extends HTMLElement {
   // The Networks tab (rule DASH-17): each network the house has, its
   // state, its devices, those with a problem and its last outage. Simple
   // leaves out the last outage.
+  // The Networks tab's radio chart, Advanced only (rule DASH-19): the
+  // 2.4 GHz band at the server's last scan, each Wi-Fi network as wide
+  // as its channel and as tall as its signal, and each Zigbee and Thread
+  // channel as a bar. Red where the house's own Wi-Fi, or a neighbour's
+  // heard at 50% or more, covers a Zigbee or Thread channel.
+  _airChart(air) {
+    if (!air) return null;
+    const wifi = (air.wifi || []).filter((r) => r.band === "2.4 GHz");
+    const bars = [...(air.zigbee || []).map((z) => ({ ...z, label: z.name, colour: "var(--success-color, #43a047)" })),
+      ...(air.thread || []).map((t) => ({ ...t, label: "Thread", colour: "var(--info-color, #039be5)" }))];
+    if (!wifi.length && !bars.length) return null;
+    // Drawn at its own size: wider than this, the lettering would grow
+    // with the page and the band would read thin.
+    const W = 900, H = 300, L = 40, R = 16, T = 58, B = 46;
+    const lo = 2397, hi = 2486;
+    const x = (mhz) => L + ((mhz - lo) / (hi - lo)) * (W - L - R);
+    const y = (pct) => T + (1 - pct / 100) * (H - T - B);
+    const own = "var(--primary-color, #03a9f4)";
+    const other = "var(--secondary-text-color, #727272)";
+    const bad = "var(--error-color, #db4437)";
+    const zigbeeColour = "var(--success-color, #43a047)";
+    const parts = [];
+    for (const pct of [0, 50, 100]) {
+      parts.push(svg("line", { x1: L, x2: W - R, y1: y(pct), y2: y(pct), stroke: "var(--divider-color, #ccc)",
+        "stroke-width": 1, "stroke-dasharray": pct === 50 ? "4 3" : null }));
+      parts.push(svg("text", { class: "axis", x: L - 6, y: y(pct) + 4, "text-anchor": "end" }, `${pct}%`));
+    }
+    // Every Zigbee and Thread channel along the top, the ones in use
+    // named and in colour, so a free channel can be read off the chart.
+    const used = new Map(bars.map((b) => [b.channel, b]));
+    parts.push(svg("text", { class: "axis", x: L - 6, y: T - 10, "text-anchor": "end" }, "Zigbee"));
+    for (let c = 11; c <= 26; c += 1) {
+      const mhz = 2405 + 5 * (c - 11);
+      const bar = used.get(c);
+      parts.push(svg("text", { class: "axis", x: x(mhz), y: T - 10, "text-anchor": "middle",
+        style: bar ? `fill:${bar.colour};font-weight:600` : null }, String(c)));
+      parts.push(svg("line", { x1: x(mhz), x2: x(mhz), y1: T - 4, y2: T, stroke: "var(--divider-color, #ccc)", "stroke-width": 1 }));
+    }
+    for (let c = 1; c <= 13; c += 1) {
+      parts.push(svg("text", { class: "axis", x: x(2407 + 5 * c), y: H - B + 16, "text-anchor": "middle" }, String(c)));
+    }
+    parts.push(svg("text", { class: "axis", x: (L + W - R) / 2, y: H - B + 34, "text-anchor": "middle" }, "Wi-Fi channel"));
+    // One shape a network, weakest first so a strong one is drawn over a
+    // weak one; one name a channel and owner, over its highest shape.
+    // A router's main, guest, IoT and hidden networks on one radio come
+    // in a point or two apart: one shape, at the strongest, so their
+    // fills do not pile up and its tooltip names them all.
+    const groups = new Map();
+    const shapes = [];
+    for (const r of [...wifi].sort((a, b) => (b.signal || 0) - (a.signal || 0))) {
+      const shape = shapes.find((s) => s.mhz === r.mhz && s.own === r.own && s.bad === r.bad
+        && (s.signal || 0) - (r.signal || 0) <= 4);
+      if (shape) shape.names.push(r.ssid || "(hidden network)");
+      else shapes.push({ ...r, names: [r.ssid || "(hidden network)"] });
+    }
+    for (const r of [...shapes].sort((a, b) => (a.signal || 0) - (b.signal || 0))) {
+      const top = y(r.signal || 0), base = y(0);
+      const colour = r.bad ? bad : r.own ? own : other;
+      const name = r.names.join(", ");
+      parts.push(svg("path", {
+        d: `M${x(r.mhz - 11)},${base} L${x(r.mhz - 9)},${top} L${x(r.mhz + 9)},${top} L${x(r.mhz + 11)},${base} Z`,
+        fill: colour, "fill-opacity": r.own ? 0.14 : 0.06, stroke: colour, "stroke-width": r.bad ? 1.5 : 1,
+        "stroke-linejoin": "round",
+      }, svg("title", {}, `${name}, ${r.own ? "yours" : "a neighbour's"}, channel ${r.channel}, ${r.signal ?? "?"}%`)));
+      const key = `${r.mhz}|${r.own ? 1 : 0}`;
+      const group = groups.get(key) || { mhz: r.mhz, own: r.own, bad: false, top: Infinity, names: [] };
+      group.top = Math.min(group.top, top);
+      group.bad = group.bad || r.bad;
+      group.names.push(...r.names.map((n) => (n === "(hidden network)" ? "" : n)));
+      groups.set(key, group);
+    }
+    const placed = [];
+    const short = (s) => (s.length > 20 ? `${s.slice(0, 19)}…` : s);
+    for (const g of [...groups.values()].sort((a, b) => a.top - b.top)) {
+      // The shortest name leads, which for a router's main, guest and
+      // IoT networks is the main one; the rest are counted once each.
+      const named = [...new Set(g.names.filter(Boolean))].sort((a, b) => a.length - b.length || a.localeCompare(b));
+      const rest = named.length - 1 + (g.names.some((n) => !n) ? 1 : 0);
+      const words = named.length ? `${short(named[0])}${rest > 0 ? ` +${rest}` : ""}` : "(hidden)";
+      const width = words.length * 6.4;
+      const cx = Math.min(Math.max(x(g.mhz), L + width / 2), W - R - width / 2);
+      // Too near the top for the line above it: inside the shape instead.
+      let ty = g.top - 6 < T + 12 ? g.top + 16 : g.top - 6;
+      // A label that would sit on another moves down a line.
+      while (placed.some((p) => Math.abs(p.y - ty) < 13 && Math.abs(p.x - cx) < (p.w + width) / 2 + 4)) ty += 14;
+      placed.push({ x: cx, y: ty, w: width });
+      parts.push(svg("text", { class: "netname", x: cx, y: ty, "text-anchor": "middle",
+        style: `fill:${g.bad ? bad : g.own ? own : other}` }, words));
+    }
+    for (const b of bars) {
+      parts.push(svg("rect", { x: x(b.mhz) - 1.5, y: y(100), width: 3, height: y(0) - y(100), fill: b.colour },
+        svg("title", {}, `${b.label}, channel ${b.channel}`)));
+    }
+    // The names of the Zigbee and Thread networks, beside the row of channels.
+    const zNames = bars.map((b) => `${b.label} on ${b.channel}`).join(" · ");
+    parts.push(svg("text", { class: "axis", x: L, y: 14, style: `fill:${zigbeeColour}` }, zNames));
+    const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "airchart",
+      "aria-label": "The 2.4 GHz band as the server hears it: each Wi-Fi network, and each Zigbee and Thread channel" }, ...parts);
+    const swatch = (colour, text, fill) => el("span", {},
+      el("span", { class: "swatch", style: `width:12px;height:10px;border:1px solid ${colour};background:${fill ? colour : "none"}` }), text);
+    const legend = el("div", { class: "legend" },
+      swatch(own, "Your Wi-Fi"), swatch(other, "A neighbour's Wi-Fi"),
+      ...(wifi.some((r) => r.bad) ? [swatch(bad, "Covers a Zigbee or Thread channel")] : []), swatch(zigbeeColour, "Zigbee", true),
+      ...((air.thread || []).length ? [swatch("var(--info-color, #039be5)", "Thread", true)] : []));
+    const when = air.scanned_at ? new Date(air.scanned_at) : null;
+    const note = air.scan === "ok" && when && Number.isFinite(when.getTime())
+      ? `Last scan ${when.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}`
+      : "";
+    const why = {
+      no_adapter: "This server has no Wi-Fi adapter, so only the Zigbee and Thread channels are shown.",
+      adapter_off: "This server's Wi-Fi adapter is turned off in Settings, System, Network, so only the Zigbee and Thread channels are shown.",
+      no_supervisor: "Device Sentinel hears Wi-Fi only on Home Assistant OS or Supervised, so only the Zigbee and Thread channels are shown.",
+      not_yet: "The first Wi-Fi scan has not run yet. It runs about a minute after Home Assistant starts.",
+    }[air.scan];
+    return el("div", { class: "chart airbox", "data-chart": "air" },
+      el("div", { class: "statusline" }, el("strong", {}, "What the Server Hears"), el("span", { class: "small" }, note)),
+      chart, legend,
+      el("p", { class: "muted", style: "margin:0;line-height:1.5" },
+        "Zigbee, Thread and 2.4 GHz Wi-Fi share one band. A Wi-Fi network over a Zigbee or Thread channel can drown it out. "
+        + "This is what the server hears where it stands; a coordinator in another room can hear something else. "
+        + "Point at a shape to see each network on it."),
+      why ? el("p", { class: "muted", style: "margin:0" }, why) : null);
+  }
+
   _paintNetworks() {
     const rows = (this._snapshot.networks && this._snapshot.networks.rows) || [];
     const simple = this._isSimple();
@@ -2382,7 +2683,9 @@ class DeviceSentinelPanel extends HTMLElement {
     const foot = el("p", { class: "muted", style: "margin:0;line-height:1.5" },
       "A network appears only where your house has it. Devices that reach Home Assistant through the MQTT broker, "
       + "such as Tasmota, are counted under the broker as well.");
-    this._pane.replaceChildren(intro, el("div", { class: "scroll" }, table), foot);
+    // The radio chart first: it is about every network at once.
+    const air = simple ? null : this._airChart(this._snapshot.networks.air);
+    this._pane.replaceChildren(...(air ? [air] : []), intro, el("div", { class: "scroll" }, table), foot);
   }
 
   // A network's page (rule DASH-17). Simple shows its state, its devices
@@ -2441,9 +2744,14 @@ class DeviceSentinelPanel extends HTMLElement {
     const app = this._networkApp(net.key);
     if (app) actions.push(this._link(app[0], app[1]));
     else if (named) actions.push(this._link(`Open ${net.name}'s page`, this._networkPath(net.key)));
-    // No Acknowledged box: each card is answered by its own button, or
-    // ends by itself (rule DASH-18).
-    return el("article", { class: "rec", "data-kind": `network-${net.key}-${card.kind}-${card.minute ?? card.channel ?? ""}` },
+    // The Acknowledged tick, as on every recommendation (rule REC-07):
+    // a ticked card stays, faded, and leaves the count. On the network's
+    // own page the page is read again.
+    if (card.ack_key) {
+      actions.push(this._ackBox(Boolean(card.acknowledged), { line: card.ack_key }, named ? null : () => this._refresh()));
+    }
+    return el("article", { class: card.acknowledged ? "rec acked" : "rec",
+      "data-kind": `network-${net.key}-${card.kind}-${card.minute ?? card.channel ?? ""}` },
       named ? el("h3", {}, net.name) : null,
       el("p", {}, el("strong", {}, card.sentence)),
       card.question ? el("p", {}, card.question) : null,
@@ -2512,7 +2820,6 @@ class DeviceSentinelPanel extends HTMLElement {
       sections.push(el("h3", { class: "section" }, "Recommendations for This Network"),
         ...recCards.map((card) => this._networkCard(page, card)));
     }
-
     // Its devices: a count per problem group, each opening the Devices
     // tab on those devices.
     const tiles = NETWORK_GROUPS.filter(([key], i) => i < 4 || (page.counts && page.counts[key]))
@@ -2739,6 +3046,36 @@ class DeviceSentinelPanel extends HTMLElement {
             el("tbody", {}, ...page.wifi_changes.map((r) => el("tr", {},
               el("td", {}, this._link(r.name, this._devicePath(r.device_id))),
               el("td", {}, String(r.addresses)), el("td", {}, String(r.moves)), el("td", {}, r.last ? moment(r.last) : "")))))));
+      }
+      // Every Wi-Fi network the server heard at its last scan, and a
+      // Matter network's Thread channels (rule DASH-19).
+      const radio = page.radio || {};
+      if ((radio.heard || []).length) {
+        sections.push(el("h3", { class: "section" }, "Networks the Server Hears"),
+          el("p", { class: "muted", style: "margin:0;font-size:13px;line-height:1.5" },
+            "Each Wi-Fi network the server heard at its last scan, strongest first on each channel. "
+            + "Red: your own Wi-Fi, or a neighbour's heard at 50% or more, over a Zigbee or Thread channel."),
+          el("div", { class: "scroll" }, el("table", { "data-shares": "heard" },
+            el("thead", {}, el("tr", {}, ...["NETWORK", "YOURS", "BAND", "CHANNEL", "SIGNAL"].map((h) => el("th", {}, h)))),
+            el("tbody", {}, ...radio.heard.map((r) => el("tr", {},
+              el("td", {}, r.ssid || el("span", { class: "muted" }, "Hidden network")),
+              el("td", {}, r.own ? "Yes" : ""),
+              el("td", {}, r.band),
+              el("td", { style: r.bad ? "color:var(--error-color, #db4437);font-weight:600" : null }, String(r.channel)),
+              el("td", {}, r.signal === null || r.signal === undefined ? "" : `${r.signal}%`)))))));
+      } else if (page.key === "wifi" && radio.scan && radio.scan !== "ok") {
+        sections.push(el("h3", { class: "section" }, "Networks the Server Hears"),
+          el("p", { class: "muted", style: "margin:0" }, radio.scan === "not_yet"
+            ? "The first scan has not run yet."
+            : radio.scan === "adapter_off"
+              ? "The server's Wi-Fi adapter is turned off in Settings, System, Network."
+              : "The server cannot scan for Wi-Fi: it has no Wi-Fi adapter, or it does not run Home Assistant OS or Supervised."));
+      }
+      if ((radio.thread || []).length) {
+        sections.push(el("h3", { class: "section" }, "Thread Channels"),
+          el("div", { class: "kv" }, ...radio.thread.flatMap((t) => [
+            el("span", { class: "k" }, `Channel ${t.channel}`),
+            el("span", {}, `${t.devices} ${t.devices === 1 ? "device reports" : "devices report"} it`)])));
       }
       if (page.noise && (page.noise.channels || []).length) {
         const dbm = (v) => (v === null || v === undefined ? "" : `${Math.round(v)} dBm`);
@@ -2990,15 +3327,25 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     const select = el("select", { class: "actinput", "aria-label": "Which area" },
       el("option", { value: "" }, "Choose…"), ...(choices.areas || []).map((a) => el("option", { value: a.id }, a.name)));
-    const save = el("button", { class: "chip", type: "button", disabled: "", onclick: async () => {
+    // A move that leaves the device beside one of the same name is held
+    // for a yes, as on the device page (rules REC-04, DASH-10).
+    const ask = el("span", { class: "actrow" });
+    const send = async (confirm) => {
       if (!select.value) return;
+      ask.replaceChildren();
       try {
-        await this._call({ type: "device_sentinel/device_area", device_id: deviceId, area_id: select.value, source });
+        await this._call({ type: "device_sentinel/device_area", device_id: deviceId, area_id: select.value, confirm, source });
         await done();
-      } catch (err) { fail(err); }
-    } }, "Save");
-    select.addEventListener("change", () => { save.disabled = !select.value; });
-    return el("span", { class: "actrow" }, select, save);
+      } catch (err) {
+        if (err && err.code === "name_in_use") {
+          ask.replaceChildren(el("span", { class: "small" }, err.message),
+            el("button", { class: "chip", type: "button", onclick: () => send(true) }, "Save anyway"));
+        } else fail(err);
+      }
+    };
+    const save = el("button", { class: "chip", type: "button", disabled: "", onclick: () => send(false) }, "Save");
+    select.addEventListener("change", () => { save.disabled = !select.value; ask.replaceChildren(); });
+    return el("span", { class: "actcol" }, el("span", { class: "actrow" }, select, save), ask);
   }
 
   // A device's area in a list: set, its name; else "Not Set" to set it.
@@ -3114,6 +3461,7 @@ class DeviceSentinelPanel extends HTMLElement {
         return { maker: group[0].maker, model: group[0].model, cells: group.length,
           rate: middle(group.map((c) => c.rate)), typical: middle(group.map((c) => c.level)),
           lowest: lowest.level, lowest_name: lowest.name, lowest_id: lowest.device_id,
+          learning: group.every((c) => c.learning), alone: !!group[0].alone,
           types: [[group[0].type || "", group.length]] };
       }).sort((a, b) => a.rate - b.rate || b.cells - a.cells);
     }
@@ -3124,7 +3472,22 @@ class DeviceSentinelPanel extends HTMLElement {
     // The total counted from the same cells as its parts (rule BAT-18):
     // a new cell, or one just replaced, is in both or neither.
     const cellCount = falling.length + lowOnly + steadyAll.length;
-    const summary = el("p", { style: "margin:0;line-height:1.5" },
+    // While no battery has four weeks heard, a box says when forecasts
+    // start, and the headline says only what is known (rule BAT-19).
+    const learn = page.learning;
+    const atOrUnder = low.length;
+    const learnBox = learn ? this._learningBox(
+      "Battery forecasts start on ", learn.start,
+      ["Device Sentinel needs four weeks of readings to tell a battery that is falling from one that only "
+        + "wobbles, and to forecast its time left. Until then each level is shown as it is read, and a "
+        + `battery at or under your threshold of ${page.threshold}% is reported from the first day: `,
+      el("strong", {}, learn.low_now === 0 ? "none are now" : learn.low_now === 1 ? "1 is now" : `${learn.low_now} are now`), "."],
+      learn.day, learn.need) : null;
+    const summary = learn ? el("p", { style: "margin:0;line-height:1.5" },
+      `${cellCount} ${cellCount === 1 ? "battery reports" : "batteries report"} a level: ${atOrUnder} at or under your `
+      + `threshold of ${page.threshold}%, ${cellCount - atOrUnder} above it. ${noBattery} watched `
+      + `${noBattery === 1 ? "device reports" : "devices report"} no battery at all.`)
+    : el("p", { style: "margin:0;line-height:1.5" },
       `${cellCount} ${cellCount === 1 ? "cell reports" : "cells report"} a level. ${falling.length} falling, `
       + (lowOnly ? `${lowOnly} at or under your threshold of ${page.threshold}% and not falling, ` : "")
       + `${steadyAll.length} not falling or not yet judged. ${noBattery} watched `
@@ -3172,10 +3535,15 @@ class DeviceSentinelPanel extends HTMLElement {
           this._sortHead(this._modelSort, "LOWEST CELL", "lowest", again, "num"),
           el("th", {}, "WHICH ONE")]))),
       el("tbody", {}, ...models.map((row) => el("tr", {},
-        el("td", {}, `${row.maker} ${row.model}`),
+        // A device that names no product is a row of its own: it is
+        // named, as WHICH ONE is not shown in Simple (rule BAT-18).
+        el("td", {}, `${row.maker} ${row.model}`, ...(row.alone
+          ? [" (", this._link(row.lowest_name, this._devicePath(row.lowest_id)), ")"] : [])),
         el("td", {}, typeCell(row)),
         el("td", { class: "num" }, String(row.cells)),
-        el("td", { class: "num", style: row.rate <= -1 ? "color:var(--error-color, #db4437)" : "" }, perWeek(row.rate)),
+        // Under four weeks heard, a rate says nothing yet (rule BAT-19).
+        row.learning ? el("td", { class: "num muted" }, "learning")
+          : el("td", { class: "num", style: row.rate <= -1 ? "color:var(--error-color, #db4437)" : "" }, perWeek(row.rate)),
         ...(fewer ? [] : [
           el("td", { class: "num" }, pct(row.typical)),
           el("td", { class: "num" }, pct(row.lowest)),
@@ -3286,7 +3654,7 @@ class DeviceSentinelPanel extends HTMLElement {
     const cellTotal = modelRows.reduce((sum, row) => sum + row.cells, 0);
     // Empty parts are left out before the page is filled: the browser
     // writes a missing one as the word "null", and two read "nullnull".
-    this._pane.replaceChildren(...[summary,
+    this._pane.replaceChildren(...[learnBox, summary,
       el("div", { class: "actrow" }, this._typePicker(types, chosen, pick)),
       this._typeShowing(chosen, pick),
       el("h3", { class: "section" }, "The Bank"), bank,
@@ -3486,11 +3854,49 @@ class DeviceSentinelPanel extends HTMLElement {
             el("td", {}, row.since ? moment(row.since) : ""),
             el("td", { class: "num" }, row.signal === null || row.signal === undefined ? "" : String(Math.round(row.signal))))))))
       : el("p", { class: "muted", style: "margin:0" }, "No device has short drop-outs.");
-    this._pane.replaceChildren(summary,
+    // Devices with a signal and too few days for a trend (rule SIG-18):
+    // the day each one's trend starts. Until one device has its days,
+    // the tab is a box saying when, the drop-outs, and this list.
+    const learning = page.learning || [];
+    const need = page.need || 21;
+    const signalWords = (row) => {
+      if (row.now === null || row.now === undefined) return "";
+      const label = { lqi: "LQI", rssi: "RSSI" }[row.scale] || "";
+      const value = Math.round(row.now);
+      return `${label} ${value < 0 ? `\u2212${-value}` : value}`.trim();
+    };
+    const stillLearning = learning.length ? [
+      el("h3", { class: "section" }, "Still Learning ",
+        el("span", { class: "small" }, `${learning.length} ${learning.length === 1 ? "device" : "devices"}`)),
+      el("div", { class: "scroll" }, el("table", {},
+        el("thead", {}, el("tr", {}, el("th", {}, "DEVICE"), el("th", { class: "num" }, "SIGNAL TODAY"),
+          el("th", { class: "num" }, "DAYS RECORDED"), el("th", { class: "num" }, "TREND FROM"))),
+        el("tbody", {}, ...learning.map((row) => el("tr", {},
+          el("td", {}, this._link(row.name, this._devicePath(row.device_id))),
+          el("td", { class: "num" }, signalWords(row)),
+          el("td", { class: "num" }, String(row.days)),
+          el("td", { class: "num" }, this._learningDay(row.from, "short"))))))),
+    ] : [];
+    const dropParts = [
       el("h3", { class: "section" }, "Devices With Short Drop-Outs"),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
         "A device that went unavailable and came back on its own, each time within its Short Drop-Out Limit, twice in 12 hours. It stays listed until 12 hours pass with none. Check its signal and the router it connects through."),
-      dropping,
+      dropping];
+    if (!page.devices.length && learning.length) {
+      const most = Math.max(...learning.map((row) => row.days));
+      const start = learning.reduce((a, b) => (b.from < a.from ? b : a)).from;
+      this._pane.replaceChildren(
+        this._learningBox("Signal trends start on ", start,
+          [el("strong", {}, `${learning.length} ${learning.length === 1 ? "device reports" : "devices report"} a signal.`),
+            ` Device Sentinel needs ${need} days of readings from each device to learn its own normal, so a weakening `
+            + "link can be told apart from an ordinary bad day. Until then each device's signal is shown on its own "
+            + "page, and short drop-outs are reported from the first day."],
+          most, need),
+        ...dropParts, ...stillLearning);
+      return;
+    }
+    this._pane.replaceChildren(summary,
+      ...dropParts,
       el("h3", { class: "section" }, "Days Several Devices Had a Bad Day"),
       el("p", { class: "small", style: "margin:0;line-height:1.5" },
         "One device having a bad day is its own business. Several on the same day usually means something happened to the mesh or the house."),
@@ -3504,7 +3910,29 @@ class DeviceSentinelPanel extends HTMLElement {
       el("h3", { class: "section" }, "Devices With Unsteady Signals ", el("span", { class: "small" }, `${unsteady.length} shown`)),
       table(unsteady),
       el("h3", { class: "section" }, "Devices With Steady Signals ", el("span", { class: "small" }, `${steady.length} shown`)),
-      table(steady));
+      table(steady), ...stillLearning);
+  }
+
+  // A day from the server, written as the month and the day.
+  _learningDay(iso, size = "long") {
+    const [y, m, d] = String(iso || "").split("-").map(Number);
+    if (!y || !m || !d) return "";
+    return new Date(y, m - 1, d).toLocaleDateString([], { month: size, day: "numeric" });
+  }
+
+  // The box at the top of a trend tab while it is still learning
+  // (rules BAT-19, SIG-18): when the trends start, why there is a wait,
+  // what works already, and how far along the house is.
+  _learningBox(title, startIso, body, day, need) {
+    const done = Math.max(0, Math.min(day, need));
+    const left = need - done;
+    return el("div", { class: "learnbox" },
+      el("div", { class: "learntitle" }, title, el("strong", {}, this._learningDay(startIso))),
+      el("div", { style: "line-height:1.5" }, ...body),
+      el("div", { class: "learnbar" },
+        el("div", { class: "statusline small" }, el("span", {}, `Day ${done} of ${need}`),
+          el("span", {}, `${left} ${left === 1 ? "day" : "days"} to go`)),
+        el("div", { class: "learntrack" }, el("div", { style: `width:${Math.round((done / need) * 100)}%` }))));
   }
 
   // Each Devices chip keeps its own Area, Label and Type choices, so going
@@ -3930,7 +4358,9 @@ class DeviceSentinelPanel extends HTMLElement {
     } catch (err) {
       const base = this._edit(device) || { device, row };
       if (err && err.code === "name_in_use") {
-        this._devEdit = { ...base, row, clash: err.message, error: null };
+        // Kept, so "Move anyway" can send the same act with a yes
+        // (rule DASH-10).
+        this._devEdit = { ...base, row, clash: err.message, error: null, pending: message };
       } else {
         this._devEdit = { ...base, row, errorRow: row, clash: null,
           error: (err && err.message) || "Home Assistant refused the change." };
@@ -3966,13 +4396,41 @@ class DeviceSentinelPanel extends HTMLElement {
           row.since ? `${row.version}, first seen ${moment(row.since)}` : row.version))) : null);
   }
 
+  // The Notes row (rule DEV-19): the person's own line about the
+  // device, empty until they write one. Device Sentinel says nothing
+  // about what goes in it.
+  _noteCell(who) {
+    const e = this._edit(who.device_id);
+    if (!e || e.row !== "note") {
+      return el("div", { class: "actcol" }, el("div", { class: "actrow" },
+        who.note ? el("span", { class: "note" }, who.note) : null,
+        this._editMark(who.note ? "Edit the note" : "Write a note", () => {
+          this._devEdit = { device: who.device_id, row: "note", value: who.note || "" };
+          this._paintDevicePage();
+          const box = this._pane.querySelector("input.noteinput");
+          if (box) box.focus();
+        })), this._actNote("note"));
+    }
+    const input = el("input", { class: "actinput noteinput", type: "text", "aria-label": "Notes", maxlength: "500",
+      value: e.value || "" });
+    input.addEventListener("input", () => { e.value = input.value; });
+    const save = (note) => this._deviceAct({ type: "device_sentinel/device_note", device_id: who.device_id, note }, "note");
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") save(input.value); });
+    return el("div", { class: "actcol" },
+      el("div", { class: "actrow" }, input,
+        el("button", { class: "chip", type: "button", onclick: () => save(input.value) }, "Save"),
+        who.note ? el("button", { class: "chip", type: "button", onclick: () => save("") }, "Clear") : null,
+        el("button", { class: "chip", type: "button", onclick: () => { this._devEdit = null; this._paintDevicePage(); } }, "Cancel")),
+      this._actNote("note"));
+  }
+
   _nameCell(who) {
     const acts = who.actions;
     const e = this._edit(who.device_id);
     if (!e || e.row !== "name") {
       return el("div", { class: "actcol" }, el("div", { class: "actrow" }, el("span", {}, who.name),
         this._editMark("Rename", () => {
-          this._devEdit = { device: who.device_id, row: "name", value: acts.name_by_user || who.name };
+          this._devEdit = { device: who.device_id, row: "name", value: acts.name_by_user || acts.integration_name || who.name };
           this._paintDevicePage();
         })), this._actNote("name"));
     }
@@ -4312,6 +4770,8 @@ class DeviceSentinelPanel extends HTMLElement {
       const openArea = () => { this._areaClearAsk = null; this._openPicker(who, "area"); };
       return el("div", { class: "actcol" }, el("div", { class: "actrow" },
         who.area ? el("span", {}, who.area) : el("button", { class: "linkbtn", type: "button", onclick: openArea }, NOT_SET),
+        // A child device in its parent's area says so (rule DEV-18).
+        who.area && acts.area_from && !acts.area_id ? el("span", { class: "muted" }, `, from ${acts.area_from}`) : null,
         this._editMark("Change area", openArea)), this._actNote("area"));
     }
     const choose = (area_id) => this._deviceAct(
@@ -4324,7 +4784,9 @@ class DeviceSentinelPanel extends HTMLElement {
       el("input", { type: "radio", name: "ds-area",
         ...((asking ? id === null : (acts.area_id || null) === id) ? { checked: "" } : {}),
         onchange: () => {
-          if (id === null && acts.area_id) {
+          // A child device's first choice puts it in its parent's area,
+          // which takes it out of no area, so it does not ask (rule DEV-18).
+          if (id === null && acts.area_id && !acts.area_from) {
             this._areaClearAsk = who.device_id;
             this._paintDevicePage();
             return;
@@ -4339,10 +4801,24 @@ class DeviceSentinelPanel extends HTMLElement {
           onclick: () => { this._areaClearAsk = null; choose(null); } }, "Remove from area"),
         el("button", { class: "chip", type: "button",
           onclick: () => { this._areaClearAsk = null; this._paintDevicePage(); } }, "Keep its area"))) : null;
+    // A move that leaves the device beside one of the same name asks
+    // first, as a rename does (rules REC-04, DASH-10).
+    const clash = e.clash ? el("div", { class: "actcol" },
+      el("div", { class: "actnote ask", role: "alert" }, e.clash),
+      el("div", { class: "actrow" },
+        el("button", { class: "chip", type: "button",
+          onclick: () => { this._devEdit = { ...e, clash: null, pending: null }; this._paintDevicePage(); } }, "Choose another area"),
+        el("button", { class: "chip", type: "button",
+          onclick: () => this._deviceAct({ ...e.pending, confirm: true }, "area") }, "Move anyway"))) : null;
     return el("div", { class: "actcol" },
+      clash,
       el("fieldset", { style: "border:none;margin:0;padding:0" },
         el("legend", { class: "muted", style: "padding:0 0 4px" }, "Area"),
-        option(null, "No area"), ask, ...this._choices.areas.map((a) => option(a.id, a.name))),
+        // A child device with no area of its own is in its parent's, so
+        // its "No area" keeps that, and choosing an area gives it one of
+        // its own (rule DEV-18).
+        option(null, acts.area_from ? `Same as ${acts.area_from}${acts.area_from_area ? ` (${acts.area_from_area})` : ""}` : "No area"), ask,
+        ...this._choices.areas.map((a) => option(a.id, a.name))),
       this._newNameRow("New area", "Create and move here",
         (name) => this._deviceAct({ type: "device_sentinel/device_new_area", device_id: who.device_id, name }, "area")),
       el("div", { class: "actrow" }, el("button", { class: "chip", type: "button",
@@ -4506,6 +4982,48 @@ class DeviceSentinelPanel extends HTMLElement {
     }
     parts.push(this._actNote("excluded"));
     return el("div", { class: "actcol" }, ...parts);
+  }
+
+  // How the device's model is read after a restart (rule WATCH-12):
+  // its integration's setting, or the model's own, the one in use
+  // highlighted, with the sentence for it underneath.
+  _restartCell(who) {
+    const r = who.actions.restart;
+    const act = (mode) => this._deviceAct({ type: "device_sentinel/device_restart", device_id: who.device_id, mode }, "restart");
+    const current = r.mode || "same";
+    const choice = (mode, words) => el("button", {
+      class: current === mode ? "chip on" : "chip", type: "button",
+      "aria-pressed": current === mode ? "true" : "false",
+      ...(r.can_set ? {} : { "aria-disabled": "true", disabled: "" }),
+      onclick: () => { if (r.can_set && current !== mode) act(mode); },
+    }, words);
+    return el("div", { class: "actcol" },
+      el("div", { class: "actrow" },
+        choice("same", r.same_label || `Same as ${r.integration}`),
+        choice("live", "Reports live"),
+        choice("cached", "Reports cached values")),
+      el("span", { class: "small" }, r.words),
+      this._actNote("restart"));
+  }
+
+  // The note for a device whose reading after a restart may be wrong,
+  // with how often it has happened and what a person can do (rule
+  // WATCH-12).
+  _restartNoteCell(who) {
+    const note = who.actions.restart.note;
+    const act = (button) => {
+      if (button.action === "cached") {
+        return this._deviceAct({ type: "device_sentinel/device_restart", device_id: who.device_id, mode: "cached" }, "restartnote");
+      }
+      return this._deviceAct({ type: "device_sentinel/device_confirm_back", device_id: who.device_id, live: button.action === "back_live" }, "restartnote");
+    };
+    return el("div", { class: "actcol" },
+      el("span", {}, note.text),
+      el("span", { class: "small" }, note.count),
+      ...note.buttons.map((button) => el("div", { class: "actcol" },
+        el("div", { class: "actrow" }, el("button", { class: "chip", type: "button", onclick: () => act(button) }, button.label)),
+        el("span", { class: "small muted" }, button.under))),
+      this._actNote("restartnote"));
   }
 
   _paintDevicePage() {
@@ -4753,6 +5271,14 @@ class DeviceSentinelPanel extends HTMLElement {
       ...(who.same_hardware ? [["Same hardware", this._sameHardwareCell(who)]] : []),
       ...(simple ? [] : addressRows),
       ...netRows,
+      // The channel its radio uses and where that was learned, with a
+      // warning where a strong network overlaps it. Advanced only
+      // (rule SIG-19).
+      ...(who.radio && !simple ? [["Radio Channel", el("span", {}, who.radio.words,
+        who.radio.warn ? el("div", { class: "recommended" }, who.radio.warn) : null)]] : []),
+      // The person's own note, last in the first group, in Simple and
+      // Advanced alike (rule DEV-19).
+      ...(acts ? [["Notes", this._noteCell(who)]] : who.note ? [["Notes", who.note]] : []),
       group("Power"),
       ...(byKind("battery").length ? [["Battery level", valueCell("battery")]] : []),
       ...(byKind("battery").length ? [["Battery sensor", sensorLinks("battery")]]
@@ -4807,6 +5333,10 @@ class DeviceSentinelPanel extends HTMLElement {
       // Simple hides Exclude this device (rule MUTE-03); an exclusion already
       // made still shows, with its way back.
       ...(acts && (!simple || exclusion.here || exclusion.integration) ? [["Excluded", this._excludedCell(who)]] : []),
+      // How its model is read after a restart, and the note when that
+      // reading may be wrong, in Simple too (rule WATCH-12).
+      ...(acts && acts.restart && acts.restart.note ? [[acts.restart.note.name, this._restartNoteCell(who)]] : []),
+      ...(acts && acts.restart ? [[acts.restart.name, this._restartCell(who)]] : []),
     ];
     // A group left with no rows under it is not drawn either.
     const ungrouped = new Set();
@@ -5073,15 +5603,30 @@ class DeviceSentinelPanel extends HTMLElement {
     ahead = Math.min(ahead, 3 * 365);
     // A little room after the last day drawn, so the far end's empty
     // day is not drawn on the chart's edge.
-    const total = Math.max(1, n + ahead + (ahead > 0 ? Math.max(2, Math.round(ahead / 20)) : 0));
+    // Today sits at slot n, one past the last kept day, so the slots
+    // run to n even when no fall is drawn: otherwise today's line, its
+    // dot and its label fall past the right edge (rule BAT-17).
+    const total = Math.max(1, n + 1 + ahead + (ahead > 0 ? Math.max(2, Math.round(ahead / 20)) : 2));
     const left = 44;
     const right = 1090;
     const x = (i) => left + (i / Math.max(1, total - 1)) * (right - left);
-    const y = (v) => 190 - (Math.max(0, Math.min(100, v)) / 100) * 170;
+    // The scale fits what is drawn (rule BAT-17): from empty to the
+    // highest kept day, today's reading, the start of the fall or the
+    // low line, rounded up to the next 20% so its four steps read as
+    // whole numbers, and a battery between 30% and empty fills the
+    // chart rather than its bottom third.
+    const tallest = Math.max(
+      ...daily.filter((v) => typeof v === "number" && Number.isFinite(v)),
+      level !== null ? level : 0,
+      proj && typeof proj.start === "number" ? proj.start : 0,
+      typeof battery.threshold === "number" ? battery.threshold : 0,
+    );
+    const top = Math.min(100, Math.max(20, Math.ceil(tallest / 20) * 20));
+    const y = (v) => 190 - (Math.max(0, Math.min(top, v)) / top) * 170;
     const g = svg("svg", { viewBox: "0 0 1100 220", role: "img", "aria-label": "Battery level, with its expected fall" });
-    for (const v of [0, 25, 50, 75, 100]) {
+    for (const v of [0, top / 4, top / 2, (3 * top) / 4, top]) {
       g.append(svg("line", { x1: left, y1: y(v), x2: right, y2: y(v), stroke: "var(--divider-color)" }),
-        svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, `${v}%`));
+        svg("text", { x: 38, y: y(v) + 4, class: "axis", "text-anchor": "end" }, `${levelNumber(v)}%`));
     }
     // Month ticks across history and future, today at slot n.
     const today = new Date();
@@ -5100,28 +5645,35 @@ class DeviceSentinelPanel extends HTMLElement {
     for (const [i, v] of points) {
       g.append(svg("circle", { cx: x(i), cy: y(v), r: 2.2, fill: "var(--primary-color, #03a9f4)", "fill-opacity": 0.28 }));
     }
-    const smooth = points.map(([i]) => {
-      let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-      for (const [j, v] of points) {
-        const d = Math.abs(j - i) / 15;
-        if (d >= 1) continue;
-        const w = (1 - d * d * d) ** 3;
-        sw += w; sx += w * j; sy += w * v; sxx += w * j * j; sxy += w * j * v;
-      }
-      const den = sw * sxx - sx * sx;
-      const b = Math.abs(den) < 1e-9 ? 0 : (sw * sxy - sx * sy) / den;
-      const a = (sy - b * sx) / sw;
-      return [i, a + b * i];
-    });
-    // The history runs into today: today's reading is the line's last
-    // point, where the expected fall begins (rule BAT-17).
-    if (level !== null && n > 0) smooth.push([n, level]);
-    if (smooth.length > 1) {
+    // One smoothed line for each stretch, so it never runs across a new
+    // battery or a gap in the readings (rule BAT-17).
+    const lines = batteryStretches(points).map((stretch) => smoothBattery(stretch));
+    // Where the expected fall begins: the fit's value today when there is
+    // a range, since the time left starts there (rule BAT-13), or else
+    // today's reading. The newest stretch runs into it, and today's
+    // reading is a dot of its own (rule BAT-17).
+    const from = proj && typeof proj.start === "number" ? proj.start : level;
+    if (from !== null && n > 0) {
+      // Joined to today only where the newest stretch reaches it: not
+      // across days with no reading, nor up to a battery put in today
+      // (rule BAT-17).
+      const newest = lines.length ? lines[lines.length - 1] : null;
+      const last = newest ? newest[newest.length - 1] : null;
+      const joins = last && n - last[0] <= 4 && from - last[1] < 15;
+      if (joins) newest.push([n, from]);
+    }
+    for (const smooth of lines) {
+      if (smooth.length < 2) continue;
       g.append(svg("polyline", { fill: "none", stroke: "var(--primary-color, #03a9f4)", "stroke-width": 2.4,
         points: smooth.map(([i, v]) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ") }));
     }
+    // The word "today" sits right of the line, or left of it where the
+    // line is near the right edge, as when no fall is drawn and the
+    // history is long (rule BAT-17).
+    const wordLeft = x(n) + 35 > right + 10;
     g.append(svg("line", { x1: x(n), y1: 20, x2: x(n), y2: 190, stroke: "var(--secondary-text-color)", "stroke-opacity": 0.6 }),
-      svg("text", { x: x(n) + 4, y: 32, class: "axis" }, "today"));
+      svg("text", { x: wordLeft ? x(n) - 4 : x(n) + 4, y: 32, class: "axis",
+        "text-anchor": wordLeft ? "end" : "start" }, "today"));
     let lowest = points.length ? Math.min(...points.map(([, v]) => v)) : 100;
     // Each zero falls on its own day, said under the axis (rule BAT-17).
     const zeroes = [];
@@ -5129,11 +5681,11 @@ class DeviceSentinelPanel extends HTMLElement {
     // left reaches (rule BAT-13), or empty for a cell already under it.
     const floor = proj && typeof proj.target === "number" && proj.target > 0 ? proj.target : 0;
     if (ahead > 0) {
-      const path = (p) => (d) => level + p[0] * d + p[1] * d * d;
+      const path = (p) => (d) => from + p[0] * d + p[1] * d * d;
       // Each end drawn until it reaches its floor, and no further: the two
       // lines never run together along it (rule BAT-17).
       const run = (fn) => {
-        const line = [[n, level]];
+        const line = [[n, from]];
         for (let d = 1; d <= ahead; d += 1) {
           const v = fn(d);
           if (v <= floor) {
@@ -5193,6 +5745,24 @@ class DeviceSentinelPanel extends HTMLElement {
         svg("text", { x: left + 6, y: y(threshold) - 4, class: "axis", fill: "var(--error-color, #db4437)" },
           `low battery ${threshold}%`));
     }
+    // Today's reading, drawn last so it sits on the lines: solid and
+    // ringed, with its level beside it, so how far it sits from the
+    // line the fall starts from can be seen (rule BAT-17).
+    if (level !== null && n > 0) {
+      g.append(svg("circle", { class: "todaydot", cx: x(n), cy: y(level), r: 4.5,
+        fill: "var(--primary-color, #03a9f4)", stroke: "#fff", "stroke-width": 1.6 }),
+      // Left of the dot, or right of it where the history is too short
+      // to hold the words; moved down, clear of the word "today", where
+      // both sit on one side of the line at its height (rule BAT-17).
+      svg("text", { class: "axis todaylabel", x: x(n) - 8 < left + 80 ? x(n) + 8 : x(n) - 8,
+        y: (() => {
+          const under = Math.min(186, y(level) + 18);
+          const labelLeft = !(x(n) - 8 < left + 80);
+          return labelLeft === wordLeft && Math.abs(under - 32) < 14 ? Math.min(186, 48) : under;
+        })(),
+        "text-anchor": x(n) - 8 < left + 80 ? "start" : "end" },
+        `today ${levelText(level)}`));
+    }
     // Simple says why the fall stops at the threshold (rule BAT-13); Advanced
     // says it in the sentence above its table.
     const why = future === "simple" && floor > 0 ? " Many devices stop working before their battery reaches 0%." : "";
@@ -5244,7 +5814,9 @@ class DeviceSentinelPanel extends HTMLElement {
       const back = Math.round((end - noon) / 86400000);
       if (back < 0 || back >= days) return null;
       const centre = x(back) + ((start.getHours() + start.getMinutes() / 60) / 24 - 0.5) * step;
-      return { back, o, x: centre, w: Math.max(3, (o.minutes / 1440) * step) };
+      // At least 1.5 wide so a short outage still shows, and no wider,
+      // so a month of restarts does not bar the chart (rule BAT-17).
+      return { back, o, x: centre, w: Math.max(1.5, (o.minutes / 1440) * step) };
     }).filter(Boolean);
     const outagesOn = (back) => bands.filter((b) => b.back === back).map((b) =>
       `${b.o.what} down ${b.o.minutes < 90 ? `${b.o.minutes}m` : span(b.o.minutes * 60)}${b.o.worst != null ? `, ${b.o.worst} of ${b.o.devices} devices went down` : ""}${b.o.maintenance ? " (during maintenance)" : ""}`);
@@ -5305,7 +5877,7 @@ class DeviceSentinelPanel extends HTMLElement {
       const g = svg("svg", { viewBox: "0 0 1100 220", role: "img", "aria-label": label });
       for (const b of bands) {
         g.append(svg("rect", { x: b.x, y: 20, width: b.w, height: 170,
-          fill: "var(--info-color, #4f7cac)", "fill-opacity": b.o.maintenance ? 0.2 : 0.45 }));
+          fill: "var(--info-color, #4f7cac)", "fill-opacity": b.o.maintenance ? 0.15 : 0.3 }));
       }
       for (const [v, text] of labels) {
         g.append(svg("line", { x1: 44, y1: y(v), x2: 1090, y2: y(v), stroke: "var(--divider-color)" }),
@@ -5349,8 +5921,9 @@ class DeviceSentinelPanel extends HTMLElement {
       }
     };
     const LOGNORMAL_COLOUR = "#2a78d6";
-    const key = (colour, text, dashed, dot, ring) => el("span", {},
-      ring ? el("span", { class: "swatch", style: `width:8px;height:8px;border-radius:5px;border:1px solid ${colour};background:none` })
+    const key = (colour, text, dashed, dot, ring, band) => el("span", {},
+      band ? el("span", { class: "swatch", style: `height:10px;background:${band};border-top:1.5px solid ${colour}` })
+        : ring ? el("span", { class: "swatch", style: `width:8px;height:8px;border-radius:5px;border:1px solid ${colour};background:none` })
         : dot ? el("span", { class: "swatch", style: `width:10px;height:10px;border-radius:5px;background:${colour}` })
         : el("span", { class: "swatch", style: `border-top:2px ${dashed ? "dashed" : "solid"} ${colour}` }), text);
     const card = (title, note, ...body) => el("div", { class: "chart" },
@@ -5386,7 +5959,32 @@ class DeviceSentinelPanel extends HTMLElement {
         svg("text", { x: 1086, y: bat.y(b.threshold) - 5, class: "axis", "text-anchor": "end", fill: "var(--error-color, #db4437)" },
           `your threshold, ${b.threshold}%`));
       }
-      bat.g.append(svg("path", { d: pathOf(battery, bat.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 2.2 }));
+      // At 90 days and longer, the usual bounce as a shaded band, under
+      // the daily level, around the smoothed line Simple draws, so the
+      // trend reads through the day-to-day swing (rule BAT-17).
+      let smoothed = null;
+      if (days >= 90) {
+        const kept = battery.map((v, i) => [i, v])
+          .filter(([i, v]) => typeof v === "number" && Number.isFinite(v) && battery.length - 1 - i < days);
+        const at = (i) => x(battery.length - 1 - i);
+        const inside = (v) => bat.y(Math.max(lowAxis, Math.min(highB, v)));
+        smoothed = [];
+        for (const stretch of batteryStretches(kept)) {
+          if (stretch.length < 3) continue;
+          const smooth = smoothBattery(stretch);
+          const band = bounceBand(stretch, smooth);
+          bat.g.append(svg("polygon", { class: "bounceband", fill: "var(--primary-text-color)", "fill-opacity": 0.12,
+            points: band.map(([i, lo]) => `${at(i).toFixed(1)},${inside(lo).toFixed(1)}`)
+              .concat(band.slice().reverse().map(([i, , hi]) => `${at(i).toFixed(1)},${inside(hi).toFixed(1)}`)).join(" ") }));
+          smoothed.push(smooth.map(([i, v]) => `${at(i).toFixed(1)},${inside(v).toFixed(1)}`).join(" "));
+        }
+        if (!smoothed.length) smoothed = null;
+      }
+      bat.g.append(svg("path", { d: pathOf(battery, bat.y), fill: "none", stroke: "var(--primary-color)", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+      for (const points of smoothed || []) {
+        bat.g.append(svg("polyline", { class: "smoothline", points, fill: "none",
+          stroke: "var(--primary-text-color)", "stroke-opacity": 0.9, "stroke-width": 1.2 }));
+      }
       // The last five weeks' average levels, in orange over the daily
       // line, and the fitted line on a falling cell, drawn only at 30
       // and 14 days: those are the weeks the table and the falling rule
@@ -5394,6 +5992,10 @@ class DeviceSentinelPanel extends HTMLElement {
       // Counted back from the newest day, as the rules count them; a
       // week partly off the left edge is cut there (rule BAT-11).
       const legend = [key("var(--primary-color)", "Daily level")];
+      if (smoothed) {
+        legend.push(key("var(--primary-text-color)", "Smoothed"),
+          key("var(--primary-text-color)", "Usual bounce", false, false, false, "rgba(127, 127, 127, 0.25)"));
+      }
       const WEEK = "#E8A33D";
       if (days <= 30) {
         let drawn = 0;
@@ -5405,9 +6007,9 @@ class DeviceSentinelPanel extends HTMLElement {
           const avg = week.reduce((a, v) => a + v, 0) / 7;
           const startAgo = Math.min(endAgo + 6, days - 1);
           bat.g.append(svg("line", { x1: x(startAgo), y1: bat.y(avg), x2: x(endAgo), y2: bat.y(avg),
-            stroke: WEEK, "stroke-width": 5, "stroke-linecap": "round" }),
-          svg("text", { x: (x(startAgo) + x(endAgo)) / 2, y: bat.y(avg) - 9, class: "axis", "text-anchor": "middle",
-            fill: "#b86e00", "font-weight": 700, "paint-order": "stroke", stroke: "var(--card-background-color, #fff)", "stroke-width": 4 },
+            stroke: WEEK, "stroke-width": 3, "stroke-linecap": "butt" }),
+          svg("text", { x: (x(startAgo) + x(endAgo)) / 2, y: bat.y(avg) - 7, class: "axis", "text-anchor": "middle",
+            fill: WEEK, "font-weight": 600, "paint-order": "stroke", stroke: "var(--card-background-color, #fff)", "stroke-width": 3 },
           avg.toFixed(1)));
           drawn += 1;
         }
@@ -5430,7 +6032,7 @@ class DeviceSentinelPanel extends HTMLElement {
           }
           if (points.length >= 2) {
             bat.g.append(svg("polyline", { points: points.map(([ago, v]) => `${x(ago)},${bat.y(v)}`).join(" "),
-              fill: "none", stroke: colour, "stroke-width": 2, "stroke-dasharray": "7 5" }));
+              fill: "none", stroke: colour, "stroke-width": 1.3, "stroke-dasharray": "6 5" }));
             legend.push(key(colour, "Falling at an even pace.", true));
           }
         }
@@ -5739,9 +6341,9 @@ class DeviceSentinelPanel extends HTMLElement {
     return el("div", { style: "display:flex;flex-direction:column;gap:16px" },
       el("h3", { class: "section" }, "History"), buttons, readout, batteryCard, signalCard, rhythmCard,
       el("div", { class: "legend" },
-        el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.45" }),
+        el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.3" }),
           "an outage on this device's path (its bridge, broker or integration), not caused by a restart"),
-        el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.2" }),
+        el("span", {}, el("span", { class: "swatch", style: "height:12px;background:var(--info-color, #4f7cac);opacity:0.15" }),
           "the same, during maintenance")),
       toggle, table);
   }

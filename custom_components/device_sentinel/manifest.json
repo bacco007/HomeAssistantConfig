@@ -23,5 +23,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/TheThinkingHome/device_sentinel/issues",
   "single_config_entry": true,
-  "version": "0.28.13"
+  "version": "0.29.8"
 }

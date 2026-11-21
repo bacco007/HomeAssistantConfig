@@ -212,14 +212,16 @@
           "repeat_floor": "Repeat Offender Threshold",
           "storage_write_minutes": "Storage Write Interval",
           "history_days": "How Much History to Keep",
-          "maintenance_minutes": "Maintenance Window in Minutes"
+          "maintenance_minutes": "Maintenance Window in Minutes",
+          "cached_integrations": "Integrations That Report Cached Values"
         },
         "data_description": {
           "dashboard_mode": "The dashboard each window opens in. Simple shows what is broken and what to do about it; Advanced adds the trends, charts and setup. The switch on the dashboard changes it until you leave the dashboard.",
           "repeat_floor": "How many unexplained interruptions in a week put a device in the daily brief's Repeat Offenders section. An interruption is unexplained when no restart, outage, reload, or pairing window accounts for it. Lower names devices sooner; higher waits for a stronger pattern.",
           "storage_write_minutes": "The amount of time routine activity is held in memory before it is written to disk. Set longer for slower hardware and hubs writing data to an SD card. Longer risks losing timer data should your system suffer a power loss. Events are written when they happen, so risk is minimal.",
           "history_days": "How many days of daily battery, signal, and unavailable and freeze gap records are kept for studying long trends. 30 days is necessary, but some trends can only be seen with longer time periods.",
-          "maintenance_minutes": "How long the Maintenance Mode button declares you at work on the hardware. A device that recovers inside the window is treated as your fix, and its silence is not learned as normal."
+          "maintenance_minutes": "How long the Maintenance Mode button declares you at work on the hardware. A device that recovers inside the window is treated as your fix, and its silence is not learned as normal.",
+          "cached_integrations": "After a restart, these integrations can report a device's last values before the device has had a chance to wake and speak, so a device that was down is not treated as back until one of its values changes. Untick an integration only if you're sure its devices report live. If you tick one by mistake, a working device that was down during a restart could remain listed as down. Each device's make and model can be set on its device detail page."
         },
         "sections": {
           "data_trim": {
@@ -250,12 +252,14 @@
       },
       "extended": {
         "title": "Extended Diagnostics",
-        "description": "Device Sentinel supports some hardware only after seeing how it behaves on a real system, and nobody working on Device Sentinel owns one of everything. Turning a toggle on here adds raw readings about that hardware to your diagnostics download. Nothing is transmitted. If you want support for hardware listed here, turn this toggle on and wait 48 hours. Then, download your diagnostics from the Device Sentinel integration page and open an issue with the diagnostic file attached, saying what you would like built. [Extended Diagnostics on the wiki]({wiki_link})",
+        "description": "The settings on this page change what goes into your diagnostics download. Share Names in Diagnostics decides whether your device, entity, area and label names are included. Hardware to Study adds raw readings about hardware Device Sentinel is still learning to support. [Extended Diagnostics on the wiki]({wiki_link})",
         "data": {
+          "share_names": "Share Names in Diagnostics",
           "study_hardware": "Hardware to Study"
         },
         "data_description": {
-          "study_hardware": "Only hardware found on your system appears here, and only where support is still being built. Problem Sensors and Polling appears on every system: it records each device's problem sensors and which integrations update all their devices at once. Choosing something changes nothing about how Device Sentinel behaves."
+          "share_names": "The authors of Device Sentinel respect your privacy. Your diagnostics download never includes your email addresses, your home network addresses, your Wi-Fi network names, or the full MAC address of any of your devices. But your device, entity, area and label names may be needed when asking for support, so sharing them is on by default.\n\nOn: sharing is turned on. Device, entity, area and label names will be visible in the diagnostics download.\n\nOff: device, entity, area and label names will be hidden. They will not appear in the diagnostics download. Instead, they will be replaced with anonymized placeholders, such as Device 12, Area 51 and Label 3. Asking for support may be more difficult.",
+          "study_hardware": "Device Sentinel needs to study the devices it watches and how they work in a real system before some of them can be fully supported, and nobody working on Device Sentinel owns one of everything. Only hardware found on your system appears here, and only where support is still being built. If you want support for hardware listed here, choose it and wait 48 hours. Then, download your diagnostics from the Device Sentinel integration page and open an issue with the diagnostic file attached, saying what you would like built. Problem Sensors and Polling appears on every system: it records each device's problem sensors and which integrations update all their devices at once. Choosing something changes nothing about how Device Sentinel behaves."
         }
       }
     },

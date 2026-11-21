@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.28.10 (2026-11-10)
+# File: custom_components/device_sentinel/device_recommendations.py, Version: 0.29.8 (2026-11-19)
 
 """Recommendations about single devices, for the Recommendations tab.
 
@@ -37,7 +37,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 
 from .const import (
@@ -48,6 +47,8 @@ from .const import (
     RECOMMENDATION_LIBRARY,
     SLOW_REPORTER_SECONDS,
 )
+from .device_fields import area_name_of
+from .naming import devices_sharing_a_name
 
 KIND_POWER = "power"
 KIND_AREA = "area"
@@ -62,6 +63,8 @@ KIND_NODE_STATUS_OFF = "node_status_off"
 # A battery device's own voltage sensor, all switched off, listed only
 # for a device with a battery reading.
 KIND_VOLTAGE_OFF = "voltage_off"
+# Models with devices behind on firmware, one row a model (rule REC-12).
+KIND_FIRMWARE = "firmware"
 
 # The switched-off cards and the kind of sensor each one turns on
 # (rule REC-05).
@@ -81,9 +84,17 @@ KIND_BATTERY_CONFIRM = "battery_confirm"
 # Two devices holding one network address at once (rule UP-19): in
 # Simple too, because it makes a working device look dead.
 KIND_SHARED_ADDRESS = "shared_address"
+# A model that may report live, or may report cached values, after a
+# restart (rule WATCH-12): in Simple too, because a wrong setting lists
+# a working device or misses a dead one.
+KIND_RESTART_LIVE = "restart_live"
+KIND_RESTART_CACHED = "restart_cached"
+# A device behind on firmware is in Simple too: a firmware update
+# changes how the device works (rule REC-09).
 SIMPLE_CARDS = frozenset({
     KIND_LAST_SEEN, KIND_BATTERY_OFF, KIND_NODE_STATUS_OFF, KIND_NAMES, KIND_SLOW,
     KIND_BATTERY_CONFIRM, KIND_SIGNAL_OFF, KIND_VOLTAGE_OFF, KIND_SHARED_ADDRESS,
+    KIND_RESTART_LIVE, KIND_RESTART_CACHED, KIND_FIRMWARE,
 })
 
 
@@ -149,17 +160,23 @@ class DeviceRecommendationsMixin:
         """Each kind that applies, with its devices in name order."""
         hass = self.hass  # type: ignore[attr-defined]
         devices = dr.async_get(hass)
-        areas = ar.async_get(hass)
         watched = [d for d in self._watched if devices.async_get(d) is not None]  # type: ignore[attr-defined]
 
         def area_of(device_id: str) -> str | None:
+            # The area Home Assistant places it in, a child device's
+            # parent's when it has none of its own (rule DEV-18).
             entry = devices.async_get(device_id)
-            area = areas.async_get_area(entry.area_id) if entry and entry.area_id else None
-            return area.name if area else None
+            return area_name_of(hass, entry) if entry is not None else None
+
+        def own_name(device_id: str) -> str:
+            # What a rename box starts from: the device's own name, never
+            # the parent's put before it (rule DEV-18).
+            entry = devices.async_get(device_id)
+            return str((entry.name_by_user or entry.name or "") if entry is not None else "")
 
         def rows(ids: list[str]) -> list[dict[str, Any]]:
             listed = [
-                {"device_id": d, "name": self._device_name(d), "area": area_of(d)}  # type: ignore[attr-defined]
+                {"device_id": d, "name": self._device_name(d), "area": area_of(d), "own_name": own_name(d)}  # type: ignore[attr-defined]
                 for d in ids
             ]
             return sorted(listed, key=lambda row: (str(row["name"]).casefold(), row["device_id"]))
@@ -298,11 +315,6 @@ class DeviceRecommendationsMixin:
                     "them from the Recommendations tab."
                 ),
             })
-        by_name: dict[str, list[str]] = {}
-        for device_id in watched:
-            name = str(self._device_name(device_id) or "").strip().casefold()  # type: ignore[attr-defined]
-            if name:
-                by_name.setdefault(name, []).append(device_id)
         # Devices holding one network address at once, each row naming the
         # address it shares (rule UP-19).
         shared_ips = self.shared_addresses()  # type: ignore[attr-defined]
@@ -328,21 +340,30 @@ class DeviceRecommendationsMixin:
                     "router's DHCP settings."
                 ),
             })
-        shared = [d for ids in by_name.values() if len(ids) > 1 for d in ids]
+        # Devices of one name are told apart by their areas, as Home
+        # Assistant names them: only a device sharing its name and its
+        # area with another, or one with no area, is listed (rule REC-04).
+        shared = devices_sharing_a_name({
+            d: (str(self._device_name(d) or ""), area_of(d))  # type: ignore[attr-defined]
+            for d in watched
+        })
         if shared:
             cards.append({
                 "kind": KIND_NAMES,
                 "title": "Devices Sharing A Name",
                 "body": (
-                    f"{_count(len(shared), 'device shares', 'devices share')} a name with "
-                    "another. In the Daily Brief and in notifications they cannot be told "
-                    "apart. Rename each one here."
+                    f"{_count(len(shared), 'device has', 'devices have')} the same name as "
+                    "another device in the same area, or no area to tell "
+                    f"{'it' if len(shared) == 1 else 'them'} apart. In notifications and "
+                    "the Daily Brief they cannot be told apart. Give each its own name "
+                    "here, or set the area where it reads Not Set."
                 ),
                 "devices": rows(shared),
                 "brief_words": lambda n: (
-                    f"{_count(n, 'device shares', 'devices share')} a name with "
-                    "another, so they cannot be told apart in this brief or in "
-                    "notifications. Rename them from the Recommendations tab."
+                    f"{_count(n, 'device has', 'devices have')} the same name as another "
+                    "device in the same area, or no area, so they cannot be told apart in "
+                    "this brief or in notifications. Rename them, or set their areas, from "
+                    "the Recommendations tab."
                 ),
             })
         # A device slow to judge for freeze: its wait in use is over
@@ -369,6 +390,43 @@ class DeviceRecommendationsMixin:
                     "battery runs low."
                 ),
                 "devices": rows(slow),
+            })
+        # A model whose devices were marked back by a person, or were
+        # reported back at a restart and then listed frozen unchanged,
+        # often enough to offer its setting (rule WATCH-12). One row a
+        # model, set from the row.
+        found = self.restart_recommendations()  # type: ignore[attr-defined]
+        for kind, mode, title in (
+            (KIND_RESTART_LIVE, "live", "Models That May Report Live"),
+            (KIND_RESTART_CACHED, "cached", "Models That May Report Cached Values"),
+        ):
+            listed = [
+                {
+                    "device_id": row["device_id"], "name": row["model"], "area": None,
+                    "text": row["text"], "button": row["button"], "under": row["under"],
+                    "mode": mode,
+                }
+                for row in found if row["card"] == mode
+            ]
+            if listed:
+                listed.sort(key=lambda row: (str(row["name"]).casefold(), row["device_id"]))
+                cards.append({"kind": kind, "title": title, "body": "", "devices": listed})
+        # Models with devices behind on firmware, one row a model, opened
+        # to the devices that are behind (rule REC-12). In the brief,
+        # because a device behind is something to put right.
+        firmware = self.firmware_rows()  # type: ignore[attr-defined]
+        if firmware:
+            cards.append({
+                "kind": KIND_FIRMWARE,
+                "title": "Firmware Updates",
+                "body": "",
+                "devices": [
+                    {**row, "area": None} for row in firmware
+                ],
+                "brief_words": lambda n: (
+                    f"{_count(n, 'model has', 'models have')} devices that need a firmware "
+                    "update. See them on the Recommendations tab."
+                ),
             })
         # Last: a missing or mixed type. The type decides a Matter
         # device's freeze rule (rule STACK-06); for any other it changes
@@ -426,7 +484,7 @@ class DeviceRecommendationsMixin:
         """The acknowledgements, read from the answers file (rule REC-07)."""
         found = getattr(self, "_recommendation_acks", None)
         if not isinstance(found, dict):
-            found = {"devices": {}, "lines": {}}
+            found = {"devices": {}, "lines": {}, "cards": {}}
             self._recommendation_acks = found
         return found
 
@@ -443,6 +501,7 @@ class DeviceRecommendationsMixin:
         Assistant's own thread, never changes them.
         """
         kept: dict[str, dict[str, bool]] = self._acks().get("devices") or {}
+        whole: dict[str, bool] = self._acks().get("cards") or {}
         for card in cards:
             kind = card["kind"]
             own = kept.get(kind) or {}
@@ -456,10 +515,16 @@ class DeviceRecommendationsMixin:
                 )
                 if not row["acknowledged"]:
                     active += 1
+            # The whole card ticked silences every row in it, rows added
+            # later included, until it is unticked or opened (rule
+            # REC-07). The rows keep their own ticks underneath.
+            card["card_acknowledged"] = kind != KIND_BATTERY_CONFIRM and bool(whole.get(kind, False))
+            if card["card_acknowledged"]:
+                active = 0
             card["active"] = active
             card["simple"] = kind in SIMPLE_CARDS
             words = card.pop("brief_words", None)
-            if words is not None:
+            if callable(words):
                 card["brief"] = words(active) if active else None
         return cards
 
@@ -506,7 +571,12 @@ class DeviceRecommendationsMixin:
             for kind, ticks in old_devices.items()
         }
         devices = {kind: ticks for kind, ticks in devices.items() if ticks}
+        # A whole card's tick, kept while the card is shown.
+        old_cards: dict[str, bool] = acks.get("cards") or {}
+        whole = {kind: on for kind, on in old_cards.items() if kind in cards}
         present = {entry["key"] for entry in self._recommendation_entries()}  # type: ignore[attr-defined]
+        # A network card's tick, kept while the card is shown (rule REC-07).
+        present |= self.network_ack_present()  # type: ignore[attr-defined]
         old_lines: dict[str, bool] = acks.get("lines") or {}
         lines = {key: on for key, on in old_lines.items() if key in present}
         # A library line's tick moves onto each card it answers, then
@@ -515,32 +585,45 @@ class DeviceRecommendationsMixin:
             carried = self._library_tick(key, old_lines)
             if carried is not None:
                 lines[key] = carried
-        if devices != old_devices or lines != old_lines:
+        if devices != old_devices or lines != old_lines or whole != old_cards:
             acks["devices"] = devices
             acks["lines"] = lines
+            acks["cards"] = whole
             self._answers_save()  # type: ignore[attr-defined]
 
     def set_recommendation_ack(
         self, on: bool, *, kind: str | None = None, device_id: str | None = None,
-        line: str | None = None,
+        line: str | None = None, card: str | None = None,
     ) -> None:
-        """Tick or untick one device on one card, or one written line.
+        """Tick or untick one device on one card, a whole card, or one
+        written line.
 
         Kept as the person left it, true or false, so a sensor they
-        switched off can be unticked to count again.
+        switched off can be unticked to count again. Ticking or unticking
+        one device takes the whole card's tick off, since the person is
+        working on that card again (rule REC-07).
         """
         acks = self._acks()
-        if line is not None:
+        if card is not None:
+            shown = {c["kind"] for c in self.device_recommendations()}
+            if card not in shown or card == KIND_BATTERY_CONFIRM:
+                raise ValueError("That recommendation is no longer shown")
+            acks.setdefault("cards", {})[card] = bool(on)
+        elif line is not None:
             present = {entry["key"] for entry in self._recommendation_entries()}  # type: ignore[attr-defined]
+            # A network card's tick, every recommendation having one
+            # (rule REC-07).
+            present |= self.network_ack_present()  # type: ignore[attr-defined]
             if line not in present:
                 raise ValueError("That recommendation is no longer shown")
             acks.setdefault("lines", {})[line] = bool(on)
         else:
-            cards = {card["kind"]: card for card in self.device_recommendations()}
-            card = cards.get(kind or "")
-            if card is None or device_id not in {row["device_id"] for row in card["devices"]}:
+            cards = {c["kind"]: c for c in self.device_recommendations()}
+            shown = cards.get(kind or "")
+            if shown is None or device_id not in {row["device_id"] for row in shown["devices"]}:
                 raise ValueError("That device is no longer on that card")
             acks.setdefault("devices", {}).setdefault(str(kind), {})[str(device_id)] = bool(on)
+            acks.setdefault("cards", {}).pop(str(kind), None)
         self._answers_save()  # type: ignore[attr-defined]
         self._mark_changed()  # type: ignore[attr-defined]
 
@@ -575,7 +658,18 @@ class DeviceRecommendationsMixin:
                     dropped += 1
         else:
             dropped += 1
-        self._recommendation_acks = {"devices": devices, "lines": lines}
+        # Whole cards; a file written before they existed has none.
+        cards: dict[str, bool] = {}
+        raw_cards = payload.get("cards", {})
+        if isinstance(raw_cards, dict):
+            for key, value in raw_cards.items():
+                if isinstance(value, bool):
+                    cards[str(key)] = value
+                else:
+                    dropped += 1
+        else:
+            dropped += 1
+        self._recommendation_acks = {"devices": devices, "lines": lines, "cards": cards}
         return dropped
 
     def _acks_payload(self) -> dict[str, Any]:
@@ -583,6 +677,7 @@ class DeviceRecommendationsMixin:
         return {
             "devices": {kind: dict(ticks) for kind, ticks in acks.get("devices", {}).items() if ticks},
             "lines": dict(acks.get("lines", {})),
+            "cards": {kind: on for kind, on in (acks.get("cards") or {}).items()},
         }
 
     def _slow_reporter(self, device_id: str) -> bool:

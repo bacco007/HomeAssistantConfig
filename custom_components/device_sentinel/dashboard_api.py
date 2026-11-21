@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard_api.py, Version: 0.28.10 (2026-11-10)
+# File: dashboard_api.py, Version: 0.29.8 (2026-11-19)
 
 """The WebSocket commands behind the dashboard, admins only.
 
@@ -101,6 +101,7 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     hass.data[_REGISTERED] = True
     websocket_api.async_register_command(hass, ws_status)
     websocket_api.async_register_command(hass, ws_action)
+    websocket_api.async_register_command(hass, ws_device_note)
     websocket_api.async_register_command(hass, ws_subscribe_changes)
     websocket_api.async_register_command(hass, ws_classification)
     websocket_api.async_register_command(hass, ws_problem_list)
@@ -128,6 +129,8 @@ def async_register_dashboard_api(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_device_battery)
     websocket_api.async_register_command(hass, ws_device_mute)
     websocket_api.async_register_command(hass, ws_device_exclude)
+    websocket_api.async_register_command(hass, ws_device_restart)
+    websocket_api.async_register_command(hass, ws_device_confirm_back)
     websocket_api.async_register_command(hass, ws_integration_exclude)
     websocket_api.async_register_command(hass, ws_integration_mute)
     websocket_api.async_register_command(hass, ws_device_power)
@@ -391,7 +394,7 @@ async def ws_recommendations(
             if row is None:
                 row = {"key": STACK_ZWAVE, "name": coordinator.network_name(STACK_ZWAVE), "cards": []}
                 networks.append(row)
-            row["cards"].extend(noise["cards"])
+            row["cards"].extend(coordinator.mark_network_cards(STACK_ZWAVE, noise["cards"]))
     connection.send_result(
         msg["id"],
         {
@@ -464,7 +467,8 @@ def ws_networks(
     if coordinator is None:
         _not_loaded(connection, msg["id"])
         return
-    connection.send_result(msg["id"], {"rows": coordinator.dashboard_networks()})
+    # The radio chart at the top of the tab, Advanced only (rule DASH-19).
+    connection.send_result(msg["id"], {"rows": coordinator.dashboard_networks(), "air": coordinator.air_view_safe()})
 
 
 @websocket_api.require_admin
@@ -493,6 +497,8 @@ async def ws_network(
         # statistics away from the event loop (rule DASH-18).
         try:
             page["noise"] = await coordinator.async_network_noise()
+            if page["noise"]:
+                coordinator.mark_network_cards(msg["key"], page["noise"]["cards"])
         except Exception as err:  # noqa: BLE001 - the page still shows without it
             LOGGER.debug("Radio noise not read: %s", err)
     connection.send_result(msg["id"], page)
@@ -749,6 +755,7 @@ def ws_device_type(
         vol.Required("type"): "device_sentinel/device_area",
         vol.Required("device_id"): str,
         vol.Optional("area_id"): vol.Any(str, None),
+        vol.Optional("confirm", default=False): bool,
         vol.Optional("source", default="device_page"): vol.In(ACT_SOURCES),
     }
 )
@@ -757,11 +764,30 @@ def ws_device_area(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Move a device to an area, or to none, recorded with where it was
-    pressed (rule BRIEF-07)."""
+    pressed (rule BRIEF-07). A move that leaves it beside a device of
+    the same name is held for a yes (rule DASH-10)."""
     _page_act(
         hass, connection, msg,
-        lambda c: c.page_from(msg["source"], lambda: c.page_set_area(msg["device_id"], msg.get("area_id"))),
+        lambda c: c.page_from(
+            msg["source"], lambda: c.page_set_area(msg["device_id"], msg.get("area_id"), msg["confirm"])
+        ),
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/device_note",
+        vol.Required("device_id"): str,
+        vol.Optional("note"): vol.Any(str, None),
+    }
+)
+@callback
+def ws_device_note(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Write, change or clear a device's note; empty clears it (rule DEV-19)."""
+    _page_act(hass, connection, msg, lambda c: c.page_set_note(msg["device_id"], msg.get("note")))
 
 
 @websocket_api.require_admin
@@ -790,6 +816,7 @@ def ws_device_label(
         vol.Required("type"): "device_sentinel/device_new_area",
         vol.Required("device_id"): str,
         vol.Required("name"): str,
+        vol.Optional("confirm", default=False): bool,
         vol.Optional("source", default="device_page"): vol.In(ACT_SOURCES),
     }
 )
@@ -800,7 +827,9 @@ def ws_device_new_area(
     """Make an area and move a device into it."""
     _page_act(
         hass, connection, msg,
-        lambda c: c.page_from(msg["source"], lambda: c.page_new_area(msg["device_id"], msg["name"])),
+        lambda c: c.page_from(
+            msg["source"], lambda: c.page_new_area(msg["device_id"], msg["name"], msg["confirm"])
+        ),
     )
 
 
@@ -840,21 +869,26 @@ def ws_device_battery(
     )
 
 
+# One device on a card, a whole card, or one written line: one of the
+# three, never two (rule REC-07).
+_ACK_SCHEMA: dict[Any, Any] = {
+    vol.Required("type"): "device_sentinel/recommendation_ack",
+    vol.Required("on"): bool,
+    vol.Exclusive("line", "which"): str,
+    vol.Exclusive("kind", "which"): str,
+    vol.Exclusive("card", "which"): str,
+    vol.Optional("device_id"): str,
+}
+
+
 @websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        vol.Required("type"): "device_sentinel/recommendation_ack",
-        vol.Required("on"): bool,
-        vol.Exclusive("line", "which"): str,
-        vol.Exclusive("kind", "which"): str,
-        vol.Optional("device_id"): str,
-    }
-)
+@websocket_api.websocket_command(_ACK_SCHEMA)
 @callback
 def ws_recommendation_ack(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Tick or untick one device on one card, or one written line (rule REC-07)."""
+    """Tick or untick one device on one card, a whole card, or one
+    written line (rule REC-07)."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_loaded(connection, msg["id"])
@@ -862,6 +896,7 @@ def ws_recommendation_ack(
     try:
         coordinator.set_recommendation_ack(
             msg["on"], kind=msg.get("kind"), device_id=msg.get("device_id"), line=msg.get("line"),
+            card=msg.get("card"),
         )
     except ValueError as err:
         connection.send_error(msg["id"], "not_found", str(err))
@@ -916,6 +951,59 @@ def ws_device_mute(
     _page_act(
         hass, connection, msg,
         lambda c: c.page_set_mute(msg["device_id"], msg["kind"], msg["on"], msg["source"]),
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/device_restart",
+        vol.Required("device_id"): str,
+        # "live", "cached", or "same" for its integration's setting.
+        vol.Required("mode"): vol.In(["same", "live", "cached"]),
+        vol.Optional("source", default="device_page"): vol.In(["device_page", "recommendations"]),
+    }
+)
+@callback
+def ws_device_restart(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set how the device's model is read after a restart (rule WATCH-12)."""
+    mode = None if msg["mode"] == "same" else msg["mode"]
+    _page_act(
+        hass, connection, msg,
+        lambda c: c.page_from(
+            msg["source"], lambda: c.page_set_restart(msg["device_id"], mode)
+        ),
+    )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "device_sentinel/device_confirm_back",
+        vol.Required("device_id"): str,
+        # Also set its model to report live.
+        vol.Optional("live", default=False): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_device_confirm_back(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """It's Back: a person says the device is working (rule WATCH-12).
+
+    The Home Assistant user who pressed it is named in the alert and
+    the Daily Brief; a press with no user is told as made on the
+    dashboard.
+    """
+    who = None
+    user = connection.user
+    if user is not None and not user.system_generated and user.name:
+        who = str(user.name)
+    _page_act(
+        hass, connection, msg,
+        lambda c: c.page_confirm_back(msg["device_id"], who, msg["live"]),
     )
 
 

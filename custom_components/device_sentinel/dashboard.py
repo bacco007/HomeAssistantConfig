@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: dashboard.py, Version: 0.28.11 (2026-11-10)
+# File: dashboard.py, Version: 0.29.6 (2026-11-17)
 
 """What the dashboard reads from the coordinator.
 
@@ -24,7 +24,6 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import callback
-from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
@@ -115,6 +114,7 @@ from .const import (
     DATA_DEVICES,
     DATA_EPISODES,
     DEV_BATTERY_DAILY,
+    DEV_BATTERY_LOW,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_VALUE,
     DEV_DAILY_MAX,
@@ -193,7 +193,7 @@ from .escalation import fold, withdrawals_once
 from .networks import problem_groups
 from .outage_detail import STALLED, pair_key, parse_detail
 from .report_brief import REPEAT_PARAGRAPH
-from .device_fields import device_field
+from .device_fields import area_name_of, device_field
 from .power_source import stands_for_none
 
 
@@ -543,7 +543,6 @@ class IntegrationViewMixin:
     def _rider_devices(self, domain: str) -> list[dict[str, Any]]:
         """The watched devices an integration with no hardware adds
         entities to, each with its area and those entities."""
-        areas = ar.async_get(self.hass)
         devices = dr.async_get(self.hass)
         listed = []
         for device_id, by_platform in self._foreign_ids.items():
@@ -551,15 +550,11 @@ class IntegrationViewMixin:
             if not entities or device_id not in self._watched:
                 continue
             device = devices.async_get(device_id)
-            area = (
-                areas.async_get_area(device.area_id)
-                if device is not None and device.area_id
-                else None
-            )
+            area_name = area_name_of(self.hass, device)
             listed.append({
                 "device_id": device_id,
                 "name": self._device_name(device_id),
-                "area": area.name if area else None,
+                "area": area_name,
                 "entities": sorted(entities),
             })
         listed.sort(key=lambda row: str(row["name"]).lower())
@@ -737,6 +732,17 @@ class IntegrationViewMixin:
         settled |= {key.split(":", 1)[1] for key in ticked if key.startswith(("noisy:", "offer:"))}
         return settled
 
+    def poller_notes(self) -> dict[str, str]:
+        """What Device Sentinel can and cannot see through each polling
+        integration, by domain: a note on its row of the Integrations
+        tab and on its own page, never a recommendation, since there is
+        nothing to act on (rule UP-18)."""
+        return {
+            key.split(":", 1)[1]: text
+            for key, text in self._noisy_integration_entries()  # type: ignore[attr-defined]
+            if key.startswith("noisy:")
+        }
+
     def _noisy_domains(self) -> set[str]:
         return {
             key.split(":", 1)[1]
@@ -800,7 +806,8 @@ class IntegrationViewMixin:
             )
         }
         excluded = self.excluded_integrations
-        noisy = self._noisy_domains()
+        notes = self.poller_notes()
+        noisy = set(notes)
         trouble = self._integration_trouble()
         settled = self._exclusion_settled()
         for domain, count in domains.items():
@@ -822,6 +829,7 @@ class IntegrationViewMixin:
                 ),
                 "trouble": trouble.get(domain, {}),
                 "down_since": down["went_down"] if down else None,
+                "note": notes.get(domain),
             })
         # An integration with no hardware owns no row above; it is
         # listed so a person can see it and why its entities are not
@@ -922,6 +930,9 @@ class IntegrationViewMixin:
             # the page is opened, so its five buttons are lit as they are
             # (rule MUTE-03).
             "excluded": domain in self.excluded_integrations,
+            # A polling integration's note: what Device Sentinel can and
+            # cannot see through it (rule UP-18).
+            "note": self.poller_notes().get(domain),
             # Whether any of its devices still has the history the
             # midnight after an exclusion deletes, so the page offers to
             # keep it only while there is something to keep (rule MUTE-03).
@@ -1454,10 +1465,7 @@ class DeviceViewMixin:
         device = dr.async_get(self.hass).async_get(device_id)
         if device is None:
             return {"area": None, "labels": []}
-        area = None
-        if device.area_id:
-            entry = ar.async_get(self.hass).async_get_area(device.area_id)
-            area = entry.name if entry else None
+        area = area_name_of(self.hass, device)
         labels_reg = lr.async_get(self.hass)
         labels = sorted(
             (
@@ -1523,10 +1531,7 @@ class DeviceViewMixin:
             # Removed from Home Assistant, its record held in case it
             # comes back: there is no device to show (rule WATCH-07).
             return None
-        area_name = None
-        if device is not None and device.area_id:
-            area = ar.async_get(self.hass).async_get_area(device.area_id)
-            area_name = area.name if area else None
+        area_name = area_name_of(self.hass, device) if device is not None else None
         domain = self._watched.get(device_id) or (
             self._set_aside.get(device_id) or (None, None, None)
         )[1]
@@ -1648,6 +1653,8 @@ class DeviceViewMixin:
                 "restarts": _newest_pairs(record.get(DEV_RESTARTS)),
                 # Battery Last Replaced: None on mains (rule BAT-07).
                 "battery_replaced": self.battery_replacement_view(device_id),  # type: ignore[attr-defined]
+                # The person's own note, or None (rule DEV-19).
+                "note": self.device_note(device_id),  # type: ignore[attr-defined]
                 "watched": device_id in self._watched,
                 "set_aside": (self._set_aside.get(device_id) or (None, None, ""))[2],
                 "muted": self.mute_text(device_id),
@@ -1680,6 +1687,10 @@ class DeviceViewMixin:
                 "short_drops": self.short_drops_of(device_id),
                 "address": self.address_of(device_id),
                 "dropping_out": self.is_flapping(device_id),
+                # The Radio channel row: the channel and where it was
+                # learned, with a warning where a strong network
+                # overlaps it (rule SIG-19).
+                "radio": self.device_radio_safe(device_id),
             },
             "readings": readings,
             "status": {
@@ -2357,13 +2368,16 @@ class TrendsViewMixin:
                 # hungriest model first.
                 "rate": -(battery_month_drop(series) or 0.0) / 3,
                 "type": type_of(device_id),
+                # Under four weeks heard, its rate reads "learning"
+                # (rule BAT-19).
+                "learning": battery_heard_days(series) < BATTERY_FIT_MIN_DAYS,
             }
             groups.setdefault((*key, device_id if alone else ""), []).append(cell)
             # "alone" tells the page to keep this cell a row of its own
             # when it regroups by type, as here.
             cell_rows.append({**cell, "maker": key[0], "model": key[1], "alone": alone})
         models = []
-        for (maker, model, _alone), cells in groups.items():
+        for (maker, model, alone_id), cells in groups.items():
             lowest = min(cells, key=lambda cell: cell["level"])
             kinds: dict[str, int] = {}
             for cell in cells:
@@ -2377,6 +2391,11 @@ class TrendsViewMixin:
                 "lowest": lowest["level"],
                 "lowest_name": lowest["name"],
                 "lowest_id": lowest["device_id"],
+                "learning": all(cell["learning"] for cell in cells),
+                # A device that names no product is a row of its own, and
+                # the page names the device so two such rows can be told
+                # apart (rule BAT-18).
+                "alone": bool(alone_id),
                 # Each type its cells have and how many, most first;
                 # "" for cells with no type.
                 "types": sorted(kinds.items(), key=lambda item: (-item[1], item[0])),
@@ -2448,12 +2467,42 @@ class TrendsViewMixin:
             "threshold": self.low_threshold,
             # The level a cell is judged falling at or under (rule BAT-10).
             "ceiling": self.battery_ceiling,  # type: ignore[attr-defined]
+            "learning": self._battery_learning(),
         }
+
+    def _battery_learning(self) -> dict[str, Any] | None:
+        """While no battery has four weeks heard, the box at the top of
+        Battery Trends: the day the first forecast can come, how far the
+        house has got, and how many batteries are marked low now
+        (rule BAT-19). None once one battery has its four
+        weeks, or when no battery reports a level."""
+        most = -1
+        low_now = 0
+        for device_id, record in self.watched_records():
+            if device_id in self._muted_devices or self._battery_muted(device_id):
+                continue
+            level = record.get(DEV_BATTERY_VALUE)
+            if not isinstance(level, (int, float)) or isinstance(level, bool) or float(level) > BATTERY_READABLE_MAX:
+                continue
+            heard = battery_heard_days(record.get(DEV_BATTERY_DAILY) or [])
+            if heard >= BATTERY_FIT_MIN_DAYS:
+                return None
+            most = max(most, heard)
+            # Marked low, as the Problem List and the headline count it.
+            if record.get(DEV_BATTERY_LOW):
+                low_now += 1
+        if most < 0:
+            return None
+        start = dt_util.now().date() + timedelta(days=BATTERY_FIT_MIN_DAYS - most)
+        return {"day": most, "need": BATTERY_FIT_MIN_DAYS, "start": start.isoformat(), "low_now": low_now}
 
     def signal_trends(self) -> dict[str, Any]:
         """The signal fleet: where each link sits against its own normal,
         and the days several devices had a bad one together."""
         devices = []
+        # A device with a signal and fewer days than a trend needs: listed
+        # under Still Learning with the day its trend starts (rule SIG-18).
+        learning = []
         scales: dict[str, int] = {}
         bad_by_day: dict[str, int] = {}
         today = dt_util.now().date()
@@ -2465,6 +2514,16 @@ class TrendsViewMixin:
                 if isinstance(value, (int, float))
             ]
             if len(daily) < SIGNAL_TREND_MIN_DAYS:
+                now_value = record.get(DEV_SIGNAL_VALUE)
+                if daily or (isinstance(now_value, (int, float)) and not isinstance(now_value, bool)):
+                    learning.append({
+                        "device_id": device_id,
+                        "name": self._device_name(device_id),
+                        "scale": record.get(DEV_SIGNAL_SCALE) or "unknown",
+                        "now": now_value,
+                        "days": len(daily),
+                        "from": (today + timedelta(days=SIGNAL_TREND_MIN_DAYS - len(daily))).isoformat(),
+                    })
                 continue
             older = daily[:-7] or daily[-7:]
             now = _middle(daily[-7:])
@@ -2526,9 +2585,12 @@ class TrendsViewMixin:
                 "days": len(daily),
             })
         devices.sort(key=lambda row: (row["spreads"] if row["spreads"] is not None else 0))
+        learning.sort(key=lambda row: (-row["days"], str(row["name"]).casefold(), row["device_id"]))
         unsteady = sum(1 for row in devices if row["bad_days"])
         return {
             "devices": devices,
+            "learning": learning,
+            "need": SIGNAL_TREND_MIN_DAYS,
             "scales": scales,
             "bad_days": sorted(
                 ({"day": day, "devices": count} for day, count in bad_by_day.items() if count > 1),

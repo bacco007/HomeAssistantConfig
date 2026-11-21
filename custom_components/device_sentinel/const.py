@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: const.py, Version: 0.28.12 (2026-11-11)
+# File: const.py, Version: 0.29.8 (2026-11-19)
 
 """Constants for the Device Sentinel integration."""
 
@@ -235,6 +235,9 @@ MAINTENANCE_MINUTES_STEP = 5
 # happened to follow a command, the same safe direction pairing takes.
 COMMANDED_RECOVERY_SECONDS = 60.0
 LEARNED_COMMANDED = "no (commanded)"
+# A person pressed It's Back: their word that the device was working is
+# not the device's own rhythm, so the gap is not learned (rule WATCH-12).
+LEARNED_CONFIRMED = "no (confirmed)"
 
 # A device whose wait in use is longer than this is slow to judge for
 # freeze: it reports on a person's habits rather than a rhythm, so a
@@ -996,6 +999,9 @@ RETIRED_DEVICE_FIELDS = frozenset(
         "battery_day_before_high",
         "battery_recent_highs",
         "battery_recent_starts",
+        # Made into the dated day ranges (rule BAT-06).
+        "battery_range_lows",
+        "battery_range_highs",
     }
 )
 
@@ -1351,10 +1357,11 @@ BATTERY_FULL_RISE = 10.0
 # heard holding it at this many moments, so a value held for seconds,
 # as a reconnect can give, decides nothing (rule BAT-06).
 BATTERY_SAMPLE_REPEATS = 2
-# Days of lows and highs kept. A day keeps each whole-number level it
-# was heard at, at most 101, and drops none, so a battery that passes
-# through every level in a day, as a charging one does, keeps its true
-# low and high (rule BAT-06).
+# Days of lows and highs the replacement rule reads, the newest kept
+# rows. A day keeps each whole-number level it was heard at, at most
+# 101, and drops none, so a battery that passes through every level in
+# a day, as a charging one does, keeps its true low and high (rule
+# BAT-06).
 BATTERY_RANGE_DAYS = 3
 BATTERY_DAY_LEVELS_KEPT = 101
 # The device speaking is a moment heard at its level at most once a
@@ -1378,8 +1385,16 @@ DEV_BATTERY_REPLACED_PENDING = "battery_replaced_pending"
 # device spoke (rule BAT-06).
 DEV_BATTERY_DAY_LEVELS = "battery_day_levels"
 DEV_BATTERY_DAY_COUNTS = "battery_day_counts"
-# Each of the last three days' lowest and highest level, oldest first
-# (rule BAT-06).
+# The lowest and highest battery voltage heard today, from the device's
+# own entities, None until one is heard (rule BAT-16).
+DEV_BATTERY_VOLTS_TODAY_LOW = "battery_volts_today_low"
+DEV_BATTERY_VOLTS_TODAY_HIGH = "battery_volts_today_high"
+# Each day's lowest and highest level and voltage, one row a day the
+# device was heard, oldest first, kept for How Much History to Keep
+# (rules BAT-06, BAT-16). The replacement rule reads the newest rows.
+DEV_BATTERY_DAY_RANGES = "battery_day_ranges"
+# The three-day lows and highs the day ranges replaced. Read once at
+# load, made into dated rows, and removed (rule STOR-19).
 DEV_BATTERY_RANGE_LOWS = "battery_range_lows"
 DEV_BATTERY_RANGE_HIGHS = "battery_range_highs"
 # The old cell's highest level over the window before a suspected
@@ -1736,8 +1751,9 @@ EPOCH_KEPT = (
     DEV_BATTERY_PENDING_HIGH,
     DEV_BATTERY_DAY_LEVELS,
     DEV_BATTERY_DAY_COUNTS,
-    DEV_BATTERY_RANGE_LOWS,
-    DEV_BATTERY_RANGE_HIGHS,
+    DEV_BATTERY_VOLTS_TODAY_LOW,
+    DEV_BATTERY_VOLTS_TODAY_HIGH,
+    DEV_BATTERY_DAY_RANGES,
     DEV_BATTERY_COARSE_DROPS,
     DEV_BATTERY_RAW_SCALE,
     DEV_BATTERY_RAW_FIRST_DAY,
@@ -1822,6 +1838,14 @@ CLOCK_FIELDS = (
     # each routine save: kept only in the main file, a start already cleared
     # could come back after a power cut (rule UNAV-04).
     DEV_DOWN_SINCE,
+    # The battery levels and voltages heard today change at each moment
+    # the device speaks: kept only in the main file, a power cut would
+    # lose the day's samples back to the last cold save (rules STOR-15,
+    # BAT-06).
+    DEV_BATTERY_DAY_LEVELS,
+    DEV_BATTERY_DAY_COUNTS,
+    DEV_BATTERY_VOLTS_TODAY_LOW,
+    DEV_BATTERY_VOLTS_TODAY_HIGH,
 )
 
 SENTINEL_TYPE_LOW_BATTERIES = "low_batteries"
@@ -2040,6 +2064,13 @@ PERSISTENT_TARGETS = (PERSISTENT_TARGET, PERSISTENT_NOTIFY_TARGET)
 # those for SMTP in 2027.3, and until then both may exist side by side,
 # the old one chosen and working as before.
 SMTP_TARGET_PREFIX = "smtp:"
+# Any other notify entity, such as a Telegram chat, an ntfy topic or a
+# Discord channel, chosen where the integration has no old-style notify
+# action of its own (rule NOTE-02). Stored as "entity:notify.<entity>"
+# for the same reason as an SMTP recipient.
+ENTITY_TARGET_PREFIX = "entity:"
+TELEGRAM_BOT_DOMAIN = "telegram_bot"
+NOTIFY_ENTITY_SEND = "send_message"
 SMTP_DOMAIN = "smtp"
 SMTP_SEND_MESSAGE = "send_message"
 PERSISTENT_CREATE = "create"
@@ -2374,6 +2405,13 @@ WIFI_SCAN_SECONDS = 60.0
 # `study_stacks.py`, for the diagnostics download (rule STACK-11).
 CONF_STUDY_HARDWARE = "study_hardware"
 
+# Whether the diagnostics download carries the house's device, entity,
+# area and label names. On, the default, they are shown as Home Assistant
+# names them; off, each is shown by a stand-in such as Device 12. Wi-Fi
+# network names and router trackers are stand-ins either way (rule STOR-21).
+CONF_SHARE_NAMES = "share_names"
+DEFAULT_SHARE_NAMES = True
+
 # The router integrations whose device trackers the tie reader can use,
 # named so the diagnostics can say which one a house runs (rule DEV-16).
 # Wider than what is supported today on purpose: a report from a router
@@ -2412,6 +2450,9 @@ STUDIABLE = {
     # A cloud poller, recorded from Home Assistant's own data and never
     # from tado (rule STACK-11).
     "tado": "Tado",
+    # Read from what Home Assistant's Sonos integration holds; no
+    # speaker is asked anything (rule STACK-11).
+    "sonos": "Sonos",
     # Not a stack: every problem sensor, and which integrations update
     # in lockstep, recorded on any house (rule STACK-14).
     "problem_polling": "Problem Sensors and Polling",
@@ -2422,6 +2463,8 @@ STUDY_ALWAYS_OFFERED = {"problem_polling"}
 WATCH_KEY = "problem_polling"
 # The Tado recording's key (rule STACK-11).
 TADO_KEY = "tado"
+# The Sonos recording's key (rule STACK-11).
+SONOS_KEY = "sonos"
 # Lockstep: an integration with at least this many devices measurable
 # over this many days, of which at least this share keep each day's
 # longest gap within this tolerance of the integration's median that
@@ -2644,27 +2687,13 @@ RECOVERY_CAUSE_PAIRING = "pairing window"
 RECOVERY_CAUSES_INTERVENTION = frozenset(
     {"handled at the device", RECOVERY_CAUSE_PAIRING}
 )
-# Integrations whose reading after a restart or a reconnect is fetched
-# from the device itself, so it is the device answering (rule FRZ-11).
-# Each is here only because its source shows it: HomeKit Device polls
-# every characteristic from the accessory when it connects
-# (homekit_controller/connection.py, async_setup), and an ESPHome device
-# sends its current states when its connection opens (esphome/manager.py,
-# on_connect). ZHA restores each entity's last state from Home
-# Assistant's store, Zigbee2MQTT's broker hands back retained messages,
-# and Matter and Z-Wave serve their own caches, so none of those is here.
-# Any integration not listed gets the literal reading: a value it
-# restores is not the device speaking (rule UNAV-05).
-FETCHING_INTEGRATIONS = frozenset({
-    "homekit_controller", "esphome",
-    # Integrations that poll a printer, a NAS or a UPS on the local
-    # network and restore nothing at a start, each checked in Home
-    # Assistant's source: what they show after a restart is the device
-    # answering (rule WATCH-12). A poller that restores its last value,
-    # as Modbus does, or reads a hub's cache, as FRITZ!Box DECT does, is
-    # left off.
-    "brother", "ipp", "nut", "apcupsd", "synology_dsm", "qnap", "glances",
-})
+# Which integrations report cached values after a restart is kept in
+# restart_values.py (CACHED_VALUE_INTEGRATIONS), with the person's own
+# ticks and unticks saved here, apart from ours (rule WATCH-12). The
+# first is the settings screen's field, never stored.
+CONF_CACHED_INTEGRATIONS = "cached_integrations"
+CONF_CACHED_ADDED = "cached_integrations_added"
+CONF_CACHED_REMOVED = "cached_integrations_removed"
 # The restart and outage causes still stored on older incidents,
 # recognized so they are told plainly rather than credited (rule UP-06).
 RECOVERY_CAUSES_RESTART = frozenset(

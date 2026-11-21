@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: config_flow.py, Version: 0.28.12 (2026-11-11)
+# File: config_flow.py, Version: 0.29.8 (2026-11-19)
 
 """Config and options flows for the Device Sentinel integration.
 
@@ -65,12 +65,19 @@ from .const import (
     CONF_UNAVAILABLE_MUTED_LABELS,
     SMTP_DOMAIN,
     SMTP_TARGET_PREFIX,
+    ENTITY_TARGET_PREFIX,
+    TELEGRAM_BOT_DOMAIN,
     CONF_REPORT_LINKS,
     DEFAULT_REPORT_LINKS,
     REPORT_LINKS_EXTERNAL,
     REPORT_LINKS_INTERNAL,
     REPORT_LINKS_NONE,
     CONF_STUDY_HARDWARE,
+    CONF_SHARE_NAMES,
+    DEFAULT_SHARE_NAMES,
+    CONF_CACHED_ADDED,
+    CONF_CACHED_INTEGRATIONS,
+    CONF_CACHED_REMOVED,
     STUDIABLE,
     STUDY_ALWAYS_OFFERED,
     CONF_WIFI_CONFIRM_SECONDS,
@@ -239,6 +246,53 @@ def _smtp_recipients(hass: Any) -> list[selector.SelectOptionDict]:
     return sorted(options, key=lambda option: option["label"].lower())
 
 
+def _notify_entities(hass: Any) -> list[selector.SelectOptionDict]:
+    """Return the notify entities that have no old-style action of their
+    own, such as a Telegram chat, an ntfy topic or a Discord channel,
+    each labeled by its integration and name (rule NOTE-02).
+
+    Home Assistant moves notify targets to entities; a Telegram chat now
+    has only its entity, so it was offered nowhere before. An SMTP
+    recipient is offered on its own, the Companion app keeps its own
+    action, and an entity whose old-style action of the same name
+    exists is that action, so none is offered twice.
+    """
+    options: list[selector.SelectOptionDict] = []
+    names: dict[str, str] = {}
+    for entry in er.async_get(hass).entities.values():
+        if entry.domain != NOTIFY_DOMAIN or entry.disabled_by is not None:
+            continue
+        if entry.platform in (SMTP_DOMAIN, "mobile_app"):
+            continue
+        object_id = entry.entity_id.split(".", 1)[1]
+        if hass.services.has_service(NOTIFY_DOMAIN, object_id):
+            continue
+        if entry.platform not in names:
+            names[entry.platform] = _integration_title(hass, entry.platform)
+        state = hass.states.get(entry.entity_id)
+        name = (entry.name or (state.attributes.get("friendly_name") if state else None)
+                or entry.original_name or object_id)
+        options.append(
+            selector.SelectOptionDict(
+                value=f"{ENTITY_TARGET_PREFIX}{entry.entity_id}",
+                label=f"{names[entry.platform]}: {name} ({entry.entity_id})",
+            )
+        )
+    return sorted(options, key=lambda option: option["label"].lower())
+
+
+def _integration_title(hass: Any, domain: str) -> str:
+    """An integration's name as Home Assistant shows it, or its domain."""
+    if domain == TELEGRAM_BOT_DOMAIN:
+        return "Telegram"
+    from homeassistant.loader import async_get_loaded_integration
+
+    try:
+        return str(async_get_loaded_integration(hass, domain).name)
+    except Exception:  # noqa: BLE001 - a name only; the domain will do
+        return domain
+
+
 def _device_options(
     rows: list[dict[str, Any]],
     picks: list[str],
@@ -295,7 +349,7 @@ def _device_options(
         name = (
             name_for(device_id)
             if name_for is not None
-            else display_name(device, None, device_id)
+            else display_name(device, None, device_id, dev_reg)
         )
         options.append(
             selector.SelectOptionDict(
@@ -1901,9 +1955,18 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             place, so the screen shows what the setting holds.
             """
             held = saved if isinstance(saved, list) else []
+            entity_options = _notify_entities(self.hass)
+            offered = {option["value"] for option in entity_options}
             return selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[t for t in discovered if t not in PERSISTENT_TARGETS or t in held],
+                    options=[
+                        *(selector.SelectOptionDict(value=t, label=t)
+                          for t in discovered if t not in PERSISTENT_TARGETS or t in held),
+                        *entity_options,
+                        # One saved whose entity has gone keeps its place.
+                        *(selector.SelectOptionDict(value=t, label=t) for t in held
+                          if isinstance(t, str) and t.startswith(ENTITY_TARGET_PREFIX) and t not in offered),
+                    ],
                     multiple=True,
                     custom_value=True,
                     mode=selector.SelectSelectorMode.LIST,
@@ -1918,11 +1981,12 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             it holds, as the device pickers do.
             """
             smtp = _smtp_recipients(self.hass)
-            offered = {option["value"] for option in smtp}
+            entity_options = _notify_entities(self.hass)
+            offered = {option["value"] for option in [*smtp, *entity_options]}
             held = [
                 selector.SelectOptionDict(value=value, label=value)
                 for value in options.get(CONF_BRIEF_TARGETS, [])
-                if value.startswith(SMTP_TARGET_PREFIX) and value not in offered
+                if value.startswith((SMTP_TARGET_PREFIX, ENTITY_TARGET_PREFIX)) and value not in offered
             ]
             plain = [
                 selector.SelectOptionDict(value=value, label=value)
@@ -1930,7 +1994,7 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             ]
             return selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[*plain, *smtp, *held],
+                    options=[*plain, *smtp, *entity_options, *held],
                     multiple=True,
                     custom_value=True,
                     mode=selector.SelectSelectorMode.LIST,
@@ -2133,6 +2197,11 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
         changes no behaviour: it adds readings to the diagnostics
         download, which the person then attaches to an issue
         themselves. Nothing is transmitted.
+
+        Share Names in Diagnostics comes first, since it shapes every
+        download whatever hardware is chosen: on, the default, the
+        download carries the house's device, entity, area and label
+        names; off, each is shown by a stand-in (rule STOR-21).
         """
         if user_input is not None:
             return await self._save_and_return(dict(user_input))
@@ -2148,6 +2217,10 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Optional(
+                        CONF_SHARE_NAMES,
+                        default=bool(options.get(CONF_SHARE_NAMES, DEFAULT_SHARE_NAMES)),
+                    ): selector.BooleanSelector(),
+                    vol.Optional(
                         CONF_STUDY_HARDWARE, default=chosen
                     ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
@@ -2159,6 +2232,32 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                 }
             ),
         )
+
+    def _cached_changes(self, ticked: set[str]) -> dict[str, list[str]]:
+        """The person's ticks as changes to our list (rule WATCH-12).
+
+        Only the integrations the screen offered are judged: one of
+        ours left unticked is removed, one of theirs ticked is added.
+        An integration not on this system keeps what was stored for it,
+        so a change made before it was removed comes back with it.
+        """
+        from .restart_values import CACHED_VALUE_INTEGRATIONS, stored_domains
+
+        coordinator = self.config_entry.runtime_data
+        offered = {row["domain"] for row in coordinator.restart_settings_rows()}
+        options = self.config_entry.options
+        added = stored_domains(options, CONF_CACHED_ADDED)
+        removed = stored_domains(options, CONF_CACHED_REMOVED)
+        ours = set(CACHED_VALUE_INTEGRATIONS)
+        for domain in offered:
+            on = domain in ticked
+            if domain in ours:
+                added.discard(domain)
+                (removed.discard if on else removed.add)(domain)
+            else:
+                removed.discard(domain)
+                (added.add if on else added.discard)(domain)
+        return {CONF_CACHED_ADDED: sorted(added), CONF_CACHED_REMOVED: sorted(removed)}
 
     async def async_step_advanced(
         self, user_input: dict[str, Any] | None = None
@@ -2184,8 +2283,16 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                     flat.update(value)
                 else:
                     flat[key] = value
+            # The ticked integrations are stored as the person's changes
+            # to our list, never the list itself, so an integration we
+            # add in a later release still reaches them (rule WATCH-12).
+            ticked = flat.pop(CONF_CACHED_INTEGRATIONS, None)
+            if ticked is not None:
+                flat.update(self._cached_changes(set(ticked)))
             return await self._save_and_return(flat)
         options = self.config_entry.options
+        cached_rows = self.config_entry.runtime_data.restart_settings_rows()
+        cached_now = self.config_entry.runtime_data.cached_integrations()
         # The trim pickers offer everything the integration knows,
         # unfiltered, and are shown empty every time: they name what
         # to erase on this save, not a setting the entry holds
@@ -2287,6 +2394,29 @@ class DeviceSentinelOptionsFlow(OptionsFlow):
                             step=MAINTENANCE_MINUTES_STEP,
                             unit_of_measurement="min",
                             mode=selector.NumberSelectorMode.SLIDER,
+                        )
+                    ),
+                    # The integrations that report cached values after
+                    # a restart (rule WATCH-12): those on this system,
+                    # ours ticked, each naming the models set on their
+                    # device pages.
+                    vol.Optional(
+                        CONF_CACHED_INTEGRATIONS,
+                        default=sorted(
+                            row["domain"] for row in cached_rows
+                            if row["domain"] in cached_now
+                        ),
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                selector.SelectOptionDict(
+                                    value=row["domain"], label=row["label"]
+                                )
+                                for row in cached_rows
+                            ],
+                            multiple=True,
+                            custom_value=False,
+                            mode=selector.SelectSelectorMode.LIST,
                         )
                     ),
                     # Optional rather than required: a save that

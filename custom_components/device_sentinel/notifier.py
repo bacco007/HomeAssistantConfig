@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: notifier.py, Version: 0.28.12 (2026-11-11)
+# File: notifier.py, Version: 0.29.7 (2026-11-18)
 
 """The event notification engine: per-family pushes and the card.
 
@@ -47,13 +47,17 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import persistent_notification
+from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .battery_level import level_text
 from .narrative import BRIEF_STATE_WORDS
 from .const import (
+    ENTITY_TARGET_PREFIX,
+    NOTIFY_ENTITY_SEND,
     PERSISTENT_TARGETS,
+    TELEGRAM_BOT_DOMAIN,
     BROKER_LABEL,
     BROKER_SCOPE,
     DATA_SYSTEM_EVENTS,
@@ -93,6 +97,9 @@ from .const import (
     TODO_KIND_UNAVAILABLE,
     STACK_DISPLAY_NAMES,
 )
+from homeassistant.helpers import device_registry as dr
+from .device_fields import area_name_of
+from .naming import with_area
 
 async def async_notify(hass: Any, domain: str, service: str, payload: dict[str, Any]) -> None:
     """Call a notify action, and once more without `data` where the
@@ -188,13 +195,85 @@ def _notify_service(hass: Any, service: str) -> tuple[str, Any] | None:
     return None
 
 
+def as_entity_target(hass: Any, target: str) -> str:
+    """A target typed or saved as "notify.<name>" that names no notify
+    action but a notify entity, such as a Telegram chat typed into the
+    list, is that entity (rule NOTE-02); any other target is itself."""
+    domain, _, name = target.partition(".")
+    has_service = getattr(getattr(hass, "services", None), "has_service", None)
+    if domain != "notify" or not name or not callable(has_service) or has_service(domain, name):
+        return target
+    from homeassistant.helpers import entity_registry as er
+
+    try:
+        entry = er.async_get(hass).async_get(target)
+    except Exception:  # noqa: BLE001 - no registry to ask: the target as it is
+        return target
+    return f"{ENTITY_TARGET_PREFIX}{target}" if entry is not None else target
+
+
+def entity_platform(hass: Any, target: str) -> str | None:
+    """The integration of a notify entity chosen as a target, or None."""
+    if not target.startswith(ENTITY_TARGET_PREFIX):
+        return None
+    from homeassistant.helpers import entity_registry as er
+
+    entry = er.async_get(hass).async_get(target[len(ENTITY_TARGET_PREFIX):])
+    return str(entry.platform) if entry is not None else None
+
+
+async def async_send(hass: Any, target: str, payload: dict[str, Any]) -> bool:
+    """Send one message to one target, and say whether it was a target
+    at all (rule NOTE-02).
+
+    An old-style notify action is called by its own name. A notify
+    entity goes through its integration's own action where that keeps
+    what the message needs (a Telegram chat: plain text, and silent for
+    a recovery), and through notify.send_message, which takes a title
+    and a message only, for any other."""
+    target = as_entity_target(hass, target)
+    if target.startswith(ENTITY_TARGET_PREFIX):
+        entity_id = target[len(ENTITY_TARGET_PREFIX):]
+        message = str(payload.get("message") or "")
+        title = payload.get("title")
+        if entity_platform(hass, target) == TELEGRAM_BOT_DOMAIN:
+            raw = payload.get("data")
+            data: dict[str, Any] = raw if isinstance(raw, dict) else {}
+            call: dict[str, Any] = {"entity_id": entity_id, "message": message,
+                                    "parse_mode": data.get("parse_mode", "plain_text")}
+            if title:
+                call["title"] = str(title)
+            if data.get("disable_notification"):
+                call["disable_notification"] = True
+            await hass.services.async_call(TELEGRAM_BOT_DOMAIN, "send_message", call, blocking=True)
+            return True
+        call = {"message": message}
+        if title:
+            call["title"] = str(title)
+        await hass.services.async_call(
+            "notify", NOTIFY_ENTITY_SEND, call, blocking=True, target={"entity_id": entity_id},
+        )
+        return True
+    domain, _, service = target.partition(".")
+    if not service:
+        return False
+    await async_notify(hass, domain, service, payload)
+    return True
+
+
 def notify_platform(hass: Any, target: str) -> str | None:
     """The integration behind a legacy notify action, such as mobile_app,
-    group, telegram or smtp; None when it cannot be told.
+    group, telegram or smtp; None when it cannot be told. A Telegram
+    chat chosen as its notify entity is told as Telegram, so it is
+    fitted the same.
 
     A group whose members are all of one kind, a group of phones say, is
     that kind, because each member gets the message as the group sends
     it (rule NOTE-02)."""
+    target = as_entity_target(hass, target)
+    if target.startswith(ENTITY_TARGET_PREFIX):
+        platform = entity_platform(hass, target)
+        return "telegram" if platform == TELEGRAM_BOT_DOMAIN else platform
     domain, _, service = target.partition(".")
     if domain != "notify" or not service:
         return None
@@ -276,6 +355,9 @@ class NotifierMixin:
     detection and no list state; it is a reader that speaks.
     """
 
+    # Set in the coordinator's constructor (rule NOTE-03).
+    _grace_recoveries: dict[str, str]
+
     def _high_priority_targets(self) -> list[str]:
         """Return the configured high-priority targets, cleaned."""
         return [
@@ -330,6 +412,22 @@ class NotifierMixin:
         if rest > 0:
             parts.append(f"and {rest} more device{'s' if rest != 1 else ''}")
         return ", ".join(parts) + "." if parts else "All clear."
+
+    def _with_area(self, device_id: str | None, name: Any) -> str:
+        """A device's name as a phone message says it: with its area in
+        brackets, so two devices of one name in two rooms read apart, as
+        Home Assistant tells them apart (rule NOTE-13)."""
+        text = str(name or "")
+        if not device_id:
+            return text
+        try:
+            device = dr.async_get(self.hass).async_get(device_id)  # type: ignore[attr-defined]
+            area = area_name_of(self.hass, device) if device is not None else None  # type: ignore[attr-defined]
+        except (AttributeError, KeyError):
+            # No registry to read, as in a bare summary: the name alone,
+            # never a card or a push lost over a room.
+            return text
+        return with_area(text, area)
 
     def _family_summary(self, family: str) -> str:
         """Return a one-line current-state summary for a family.
@@ -400,7 +498,7 @@ class NotifierMixin:
                 if row.get("device_id") in acknowledged:
                     continue
                 level = row.get("level")
-                name = row.get("name") or row.get("device_id")
+                name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
                 if level is not None:
                     rows[_key(row, len(rows))] = (
                         _rank(TODO_KIND_LOW_BATTERY), _since(row),
@@ -415,7 +513,7 @@ class NotifierMixin:
             for row in self.battery_falling_list:
                 if row.get("device_id") in acknowledged:
                     continue
-                name = row.get("name") or row.get("device_id")
+                name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
                 left = row.get("until") or (f"empty in {row['left']}" if row.get("left") else None)
                 clause = left or "running down"
                 key = _key(row, len(rows))
@@ -437,7 +535,7 @@ class NotifierMixin:
             for row in self.signal_problem_list:
                 if row.get("device_id") in acknowledged:
                     continue
-                name = row.get("name") or row.get("device_id")
+                name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
                 kind = row.get("kind") or SIGNAL_ROW_LOW
                 entries.append((
                     _rank(TODO_KIND_RAILED_SIGNAL), _since(row),
@@ -448,7 +546,7 @@ class NotifierMixin:
             for row in self.flapping_list:
                 if row.get("device_id") in acknowledged:
                     continue
-                name = row.get("name") or row.get("device_id")
+                name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
                 words = (
                     f"has {self.flap_words(row['device_id'])}"  # type: ignore[attr-defined]
                     if row.get("device_id") else _SUMMARY_WORD[TODO_KIND_FLAPPING]
@@ -459,7 +557,7 @@ class NotifierMixin:
             for row in down_rows:
                 if row.get("device_id") in acknowledged:
                     continue
-                name = row.get("name") or row.get("device_id")
+                name = self._with_area(row.get("device_id"), row.get("name") or row.get("device_id"))
                 kind = row.get("category") or "down"
                 # A hub says what the Problem List says: "hub down, 2
                 # devices that it controls" (rule STACK-10).
@@ -567,14 +665,11 @@ class NotifierMixin:
             payload["data"].update(_ANDROID_SILENT)
             payload["data"].update(_APPLE_SILENT)
         for target in self._push_targets():
-            domain, _, service = target.partition(".")
-            if not service:
-                continue
             try:
-                await async_notify(
-                    self.hass, domain, service,
-                    fitted_for(self.hass, target, _shown_as_text(target, payload)),
-                )
+                if not await async_send(
+                    self.hass, target, fitted_for(self.hass, target, _shown_as_text(target, payload)),
+                ):
+                    continue
             except Exception as err:  # noqa: BLE001 - one bad target
                 LOGGER.warning(
                     "Device Sentinel could not push to %s: %s", target, err
@@ -592,24 +687,31 @@ class NotifierMixin:
         """
         payload = self._family_payload(family, event_line, recovery)
         for target in self._push_targets():
-            domain, _, service = target.partition(".")
-            if not service:
-                LOGGER.warning(
-                    "Push target %s is not a service, skipped",
-                    target,
-                )
-                continue
             try:
-                await async_notify(
-                    self.hass, domain, service,
-                    fitted_for(self.hass, target, _shown_as_text(target, payload)),
-                )
+                if not await async_send(
+                    self.hass, target, fitted_for(self.hass, target, _shown_as_text(target, payload)),
+                ):
+                    LOGGER.warning(
+                        "Push target %s is not a service, skipped",
+                        target,
+                    )
+                    continue
             except Exception as err:  # noqa: BLE001 - any notify platform error
                 LOGGER.warning(
                     "Device Sentinel event to %s was not delivered: %s",
                     target,
                     err,
                 )
+
+    @callback
+    def _send_grace_recoveries(self) -> None:
+        """Send each family's recovery that fell inside the startup
+        grace, now it has closed (rule NOTE-03)."""
+        held, self._grace_recoveries = self._grace_recoveries, {}
+        if held:
+            self.hass.async_create_task(
+                self.async_fire_events([(family, line, True) for family, line in held.items()])
+            )
 
     async def async_fire_events(
         self, events: list[tuple[str, str, bool]]
@@ -632,7 +734,13 @@ class NotifierMixin:
             # Nothing is pushed inside the startup grace, for any
             # reason, a change to a device already on the list included
             # (rule NOTE-03). The list and the card carry what is true
-            # when the window shuts.
+            # when the window shuts. A recovery is kept, one line per
+            # family, and sent when the window shuts, so the phone's
+            # last message does not go on claiming a problem that
+            # cleared.
+            for family, line, recovery in events:
+                if recovery:
+                    self._grace_recoveries[family] = line
             LOGGER.debug(
                 "Device Sentinel: %d event(s) fell inside the startup "
                 "grace and were not pushed",

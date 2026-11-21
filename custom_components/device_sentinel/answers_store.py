@@ -3,7 +3,7 @@
 # Device Sentinel - a Home Assistant custom integration from The Thinking Home (xeazy.com)
 #   Article: https://xeazy.com/reliable-home-assistant-dead-sensor-detection/
 #   Repository: https://github.com/TheThinkingHome/device_sentinel
-# File: custom_components/device_sentinel/answers_store.py, Version: 0.28.12 (2026-11-11)
+# File: custom_components/device_sentinel/answers_store.py, Version: 0.29.8 (2026-11-19)
 
 """The one file that holds what the owner set with a pencil (rule STOR-20).
 
@@ -18,13 +18,16 @@ The file:
      "types": {"models": {...}, "devices": {...}},
      "acknowledged": {"devices": {card: {device: bool}},
                       "lines": {key: bool}},
-     "battery": {device: {"day": "YYYY-MM-DD", "how": "confirmed"}}}
+     "battery": {device: {"day": "YYYY-MM-DD", "how": "confirmed"}},
+     "restart": {"models": {model: {"mode": "live" or "cached", "set": time}}},
+     "notes": {device: {"text": "...", "set": time}}}
 
 The acknowledgments of the Recommendations tab live here too, because
 a person's own tick is an answer (rule REC-07); so does a battery
-replacement's day a person confirmed or entered (rule BAT-07). An older
+replacement's day a person confirmed or entered (rule BAT-07), and the
+note a person writes on a device's page (rule DEV-19). An older
 release that saves this file writes the power and type answers alone,
-so going back loses the ticks and the battery days.
+so going back loses the ticks, the battery days and the notes.
 
 "models" holds an answer per model, keyed by model_key; "devices" holds
 the answer of a device with no manufacturer or no model.
@@ -204,7 +207,8 @@ class AnswersMixin:
         self._answers_lock = asyncio.Lock()
         self._power_reset()  # type: ignore[attr-defined]
         self._type_reset()  # type: ignore[attr-defined]
-        self._recommendation_acks: dict[str, Any] = {"devices": {}, "lines": {}}
+        self._restart_reset()  # type: ignore[attr-defined]
+        self._recommendation_acks: dict[str, Any] = {"devices": {}, "lines": {}, "cards": {}}
         self._battery_replacement_answers: dict[str, dict[str, Any]] = {}
         # Sentences for the events log, recorded once the session has
         # loaded, because a repair nobody can see did not happen as far
@@ -279,6 +283,11 @@ class AnswersMixin:
         dropped += self._type_read(types if isinstance(types, dict) else {})  # type: ignore[attr-defined]
         dropped += self._acks_read(payload.get("acknowledged"))  # type: ignore[attr-defined]
         dropped += self._battery_answers_read(payload.get("battery"))  # type: ignore[attr-defined]
+        # The models set to report live or cached values after a restart
+        # (rule WATCH-12).
+        dropped += self._restart_read(payload.get("restart"))  # type: ignore[attr-defined]
+        # The note a person writes on a device's page (rule DEV-19).
+        dropped += self._notes_read(payload.get("notes"))  # type: ignore[attr-defined]
         await self._note_dropped(dropped)
         bad = _bad_tables(payload, ("power", "types"))
         await self._note_bad_tables(bad)
@@ -474,6 +483,16 @@ class AnswersMixin:
         battery = self._battery_answers_payload()  # type: ignore[attr-defined]
         if battery:
             payload["battery"] = battery
+        # The models a person set on a device page for how they report
+        # after a restart (rule WATCH-12), likewise only once one is set.
+        restart = self._restart_payload()  # type: ignore[attr-defined]
+        if restart["models"]:
+            payload["restart"] = restart
+        # A person's notes on device pages (rule DEV-19), likewise only
+        # once one is written.
+        notes = self._notes_payload()  # type: ignore[attr-defined]
+        if notes:
+            payload["notes"] = notes
         return payload
 
     def _answers_count(self, part: str) -> int:
@@ -558,6 +577,10 @@ class AnswersMixin:
             # person gave or confirmed.
             "acknowledged": self._acks_payload(),  # type: ignore[attr-defined]
             "battery": self._battery_answers_payload(),  # type: ignore[attr-defined]
+            "restart_models": len(self._restart_models),  # type: ignore[attr-defined]
+            # How many devices carry a note, never the words: a note
+            # can hold anything (rule STOR-21).
+            "notes": len(self._notes()),  # type: ignore[attr-defined]
         }
 
     def answers_held(self) -> list[dict[str, Any]]:
