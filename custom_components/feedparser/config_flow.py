@@ -7,7 +7,6 @@ from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any, cast
 
-import feedparser  # type: ignore[import]
 import requests
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
@@ -46,13 +45,14 @@ from .const import (
     ENTRY_VERSION,
 )
 from .fetch import USER_AGENT, fetch_feed, is_valid_proxy
-from .reader import compile_filter
+from .reader import compile_filter, parse_feed
 from .source import (
     URL_ENTITY_DOMAINS,
     InvalidFeedUrlError,
     NoFeedUrlError,
     feed_url_from_entity,
     is_supported_url,
+    normalize_feed_url,
 )
 from .yaml_import import (
     REASON_MANAGED_IN_UI,
@@ -166,7 +166,7 @@ def _source_from_input(
     The source is either a typed URL ({feed_url}) or an entity whose state is
     the URL ({feed_url_entity}); exactly one of the two must be filled in.
     """
-    feed_url = str(user_input.get(CONF_FEED_URL) or "").strip()
+    feed_url = normalize_feed_url(str(user_input.get(CONF_FEED_URL) or ""))
     entity_id = str(user_input.get(CONF_FEED_URL_ENTITY) or "").strip()
     if bool(feed_url) == bool(entity_id):
         return {}, {"base": "url_or_entity"}
@@ -417,7 +417,7 @@ class FeedparserConfigFlow(ConfigFlow, domain=DOMAIN):
         source = (
             {CONF_FEED_URL_ENTITY: url_entity}
             if url_entity
-            else {CONF_FEED_URL: feed_url}
+            else {CONF_FEED_URL: normalize_feed_url(feed_url)}
         )
         unique_id = yaml_unique_id(name)
         data = {CONF_NAME: name, **source, CONF_MANAGED_BY_YAML: True}
@@ -626,7 +626,7 @@ class FeedparserConfigFlow(ConfigFlow, domain=DOMAIN):
         Uses the same request (User-Agent, proxy, timeouts) as the sensor so a feed
         that passes here also works at runtime.
         """
-        parsed = feedparser.parse(fetch_feed(feed_url, user_agent, proxy))
+        parsed = parse_feed(fetch_feed(feed_url, user_agent, proxy))
         # A real feed exposes a version (rss20, atom10, ...) even when it currently
         # has no entries; an HTML page or random document does not.
         if not parsed.get("version") and not parsed.get("entries"):
