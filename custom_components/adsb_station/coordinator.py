@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import logging
@@ -9,18 +10,20 @@ from math import atan2, cos, degrees, hypot, radians, sin, sqrt
 import sqlite3
 from typing import Any, Final, Protocol
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.location import distance
 
 from .aircraft_db import database_of
-from .api import AdsbStationClient, AdsbStationError, read_gain
+from .announced import Announced
+from .api import AdsbStationClient, AdsbStationError, read_gain, stats_features
 from .const import (
     AIRCRAFT_TYPE_GROUPS,
     APPROACH_HORIZON,
@@ -32,6 +35,7 @@ from .const import (
     CONF_LOOK_UP_ROUTES,
     CONF_PROXIMITY_MAX_ALTITUDE,
     CONF_PROXIMITY_RADIUS,
+    CONF_RECEIVER_FEATURES,
     CONF_STATISTICS_INTERVAL,
     CONF_UNITS,
     CONF_WATCHLIST,
@@ -82,6 +86,7 @@ from .const import (
     TRAFFIC_MILITARY,
     TRAFFIC_OTHER,
     UNSET_RECEIVER_VERSION,
+    WATCHED_SCAN_INTERVAL,
     WATCHLIST_COUNTRY,
     WATCHLIST_HELICOPTER,
     WATCHLIST_HEX,
@@ -100,7 +105,13 @@ from .reference import (
     normalise,
     watch_value,
 )
-from .route import FlightPosition, FlightRoute, build_route_lookup, route_attributes
+from .route import (
+    FlightPosition,
+    FlightRoute,
+    build_route_lookup,
+    on_leg,
+    route_attributes,
+)
 from .sightings import Sightings
 from .trails import SkyTrails
 from .units import Units, converted, unit_attributes, units_of
@@ -287,6 +298,8 @@ class ReceiverStats:
     frequency_error: float | None = None
     positions_decoded: int | None = None
     positions_rejected: int | None = None
+    # When the decoder started: its "total" window runs from then.
+    started: datetime | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -297,6 +310,13 @@ class AdsbStationData:
     feeder: dict[str, Any] | None = field(default=None)
     aircraft: AircraftStats | None
     stats: ReceiverStats | None = field(default=None)
+
+
+def _started(total: Any) -> datetime | None:
+    """Return when the decoder started, from the start of its total window."""
+    if not isinstance(total, dict) or (start := _as_float(total.get("start"))) is None:
+        return None
+    return dt_util.utc_from_timestamp(start)
 
 
 def _as_float(value: Any) -> float | None:
@@ -711,6 +731,34 @@ def connectors_signal(entry_id: str) -> str:
     return f"{DOMAIN}_connectors_{entry_id}"
 
 
+# How many cards follow each entry; by entry, as a reload replaces the coordinator.
+WATCHERS: HassKey[dict[str, int]] = HassKey(f"{DOMAIN}_watchers")
+
+
+@callback
+def async_watch(hass: HomeAssistant, entry_id: str) -> CALLBACK_TYPE:
+    """Poll faster while a card follows the entry; return how to stop."""
+    watchers = hass.data.setdefault(WATCHERS, {})
+    watchers[entry_id] = watchers.get(entry_id, 0) + 1
+    _apply_watchers(hass, entry_id)
+
+    @callback
+    def unwatch() -> None:
+        watchers[entry_id] -= 1
+        if not watchers[entry_id]:
+            del watchers[entry_id]
+        _apply_watchers(hass, entry_id)
+
+    return unwatch
+
+
+@callback
+def _apply_watchers(hass: HomeAssistant, entry_id: str) -> None:
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is not None and entry.state is ConfigEntryState.LOADED:
+        entry.runtime_data.async_set_watched(entry_id in hass.data[WATCHERS])
+
+
 def sky_signal(entry_id: str) -> str:
     """Return what is sent after every poll, for the cards following an entry.
 
@@ -833,6 +881,9 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             ),
         )
         self.client = client
+        self._scan_interval = self.update_interval
+        if config_entry.entry_id in hass.data.get(WATCHERS, {}):
+            self.async_set_watched(True)
         # None until the first poll, which always reads them.
         self._statistics_read_at: datetime | None = None
         # Empty if the tables could not be read; that costs only names.
@@ -905,13 +956,15 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         self.started_with = dict(config_entry.options)
         # And a reconfigured station, which always does.
         self.started_with_data = dict(config_entry.data)
+        # What was announced, kept over a restart so it is not said twice.
+        self.announced = Announced(hass, config_entry.entry_id)
         # When each watched aircraft was first and last seen, and as what.
-        self._announced: dict[str, tuple[datetime, datetime, WatchlistMatch]] = {}
+        self._announced = self.announced.watched
         # The same for aircraft in distress.
-        self._distressed: dict[str, datetime] = {}
+        self._distressed = self.announced.distressed
         # Polls in a row each aircraft has been approaching, and its last warning.
         self._approaching: dict[str, int] = {}
-        self._warned: dict[str, datetime] = {}
+        self._warned = self.announced.warned
         self.trails = SkyTrails()
 
     @property
@@ -1198,13 +1251,13 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             self._build_aircraft_stats(data),
             gps_interference=self._gps_interference(data["aircraft"]),
         )
-        stats = await self._async_add_routes(stats)
-        stats = await self._async_add_photos(stats)
+        stats = await self._async_add_routes_and_photos(stats)
         # After routes and photos, so the events carry them.
         self._track_passages(stats)
         self._announce_watched(stats)
         self._announce_approaching(stats)
         self._announce_emergencies(stats)
+        self.announced.note()
         self._announce_new(stats)
         return stats
 
@@ -1300,7 +1353,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             passage = self.passages.get(summary.hex)
             # The gap plus a poll: at the slowest interval polls are as far
             # apart as the gap, and every one would start a new passage.
-            if passage is None or now - passage.last_seen > self._remembered():
+            if passage is None or now - passage.last_seen > self.remembered():
                 passage = Passage(
                     hex=summary.hex,
                     started_at=now,
@@ -1347,12 +1400,30 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         for hex_code in [
             hex_code
             for hex_code, passage in self.passages.items()
-            if now - passage.last_seen > self._remembered()
+            if now - passage.last_seen > self.remembered()
         ]:
             del self.passages[hex_code]
         self.passage_log.note(passage_entry(passage) for passage in in_view)
 
-    def _remembered(self) -> timedelta:
+    @callback
+    def async_set_watched(self, watched: bool) -> None:
+        """Poll at the watched pace while a card follows, and back after.
+
+        From the next poll on: one asked for now would cross the sky the card
+        is about to get.
+        """
+        if not self.client.aircraft_url or self._scan_interval is None:
+            return
+        interval = (
+            min(self._scan_interval, WATCHED_SCAN_INTERVAL)
+            if watched
+            else self._scan_interval
+        )
+        if interval == self.update_interval:
+            return
+        self.update_interval = interval
+
+    def remembered(self) -> timedelta:
         """Return how long a passage stays in memory after it was last seen.
 
         The gap, and the poll after it that forgets it: with a slow interval
@@ -1367,7 +1438,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         is no longer up there.
         """
         return self.tracked_at is not None and now - self.tracked_at <= (
-            self._remembered()
+            self.remembered()
         )
 
     def last_passed(self, now: datetime) -> tuple[Passage, datetime] | None:
@@ -1390,7 +1461,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
                     continue
                 if now - when > PASSAGE_GAP:
                     continue
-            elif now - passage.last_seen > self._remembered():
+            elif now - passage.last_seen > self.remembered():
                 # What the next poll will forget, or would have.
                 continue
             elif passage.last_seen - when > PASSAGE_GAP:
@@ -1406,6 +1477,15 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         )
         return passage, when
 
+    def _coming(self, summary: AircraftSummary) -> bool:
+        """Return True for one about to pass inside the radius and under the ceiling."""
+        return (
+            summary.approaching
+            and summary.closest_passing_distance is not None
+            and summary.closest_passing_distance <= self.proximity_radius
+            and _under(summary, self.proximity_ceiling)
+        )
+
     def _announce_approaching(self, stats: AircraftStats) -> None:
         """Fire an event for an aircraft that is about to come over.
 
@@ -1413,16 +1493,10 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         polls agree, and once per PASSAGE_GAP.
         """
         now = dt_util.utcnow()
-        radius = self.proximity_radius
-        ceiling = self.proximity_ceiling
         coming: set[str] = set()
 
         for summary in stats.heard:
-            if not summary.approaching or summary.closest_passing_distance is None:
-                continue
-            if summary.closest_passing_distance > radius or not _under(
-                summary, ceiling
-            ):
+            if not self._coming(summary):
                 continue
 
             coming.add(summary.hex)
@@ -1479,24 +1553,22 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         every poll would look like a return.
         """
         now = dt_util.utcnow()
-        for hex_code, (first, last, match) in list(self._announced.items()):
-            if now - last <= self._remembered():
+        for hex_code, (first, last, data) in list(self._announced.items()):
+            if now - last <= self.remembered():
                 continue
             del self._announced[hex_code]
             self._fire(
                 EVENT_WATCHLIST_LOST,
-                {
-                    **self._watch_data(match),
-                    "duration": round((last - first).total_seconds()),
-                },
+                {**data, "duration": round((last - first).total_seconds())},
             )
 
         for match in stats.watched:
             known = self._announced.get(match.summary.hex)
             first = now if known is None else known[0]
-            self._announced[match.summary.hex] = (first, now, match)
+            data = self._watch_data(match)
+            self._announced[match.summary.hex] = (first, now, data)
             if known is None:
-                self._fire(EVENT_WATCHLIST_MATCH, self._watch_data(match))
+                self._fire(EVENT_WATCHLIST_MATCH, data)
 
     def _watch_data(self, match: WatchlistMatch) -> dict[str, Any]:
         """Describe a watched aircraft, as last seen, for an event."""
@@ -1518,7 +1590,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         for emergency in stats.emergencies:
             seen = self._distressed.get(emergency.hex)
             self._distressed[emergency.hex] = now
-            if seen is not None and now - seen <= self._remembered():
+            if seen is not None and now - seen <= self.remembered():
                 continue
             self._fire(
                 EVENT_AIRCRAFT_EMERGENCY,
@@ -1533,7 +1605,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         for hex_code in [
             hex_code
             for hex_code, seen in self._distressed.items()
-            if now - seen > self._remembered()
+            if now - seen > self.remembered()
         ]:
             del self._distressed[hex_code]
 
@@ -1561,76 +1633,85 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             },
         )
 
-    async def _async_add_routes(self, stats: AircraftStats) -> AircraftStats:
-        """Look up the routes of the nearby aircraft only, to spare routeset."""
-        if self.route_lookup is None or not stats.nearby:
+    async def _async_add_routes_and_photos(self, stats: AircraftStats) -> AircraftStats:
+        """Ask for routes and photos at once: a poll waits for the slower only.
+
+        For the aircraft an event or the card tells about: the nearby ones, the
+        ones about to come over, and the watched ones, wherever they are.
+        """
+        wanted = self._worth_looking_up(stats)
+        if not wanted:
+            return stats
+        if self.route_lookup is None or self.photo_lookup is None:
+            routes, photos = await self._async_routes(wanted), {}
+            if self.photo_lookup is not None:
+                photos = await self._async_photos(wanted)
+        else:
+            routes, photos = await asyncio.gather(
+                self._async_routes(wanted), self._async_photos(wanted)
+            )
+        if not routes and not photos:
             return stats
 
+        def filled(summary: AircraftSummary) -> AircraftSummary:
+            if (route := routes.get(summary.flight or "")) is not None:
+                route = on_leg(route, summary.position, summary.track)
+                summary = replace(summary, route=route)
+            # Not under a PIA address: it is reused, so the photo could be of
+            # another airframe.
+            if not summary.pia and (photo := photos.get(summary.hex.lower())):
+                summary = replace(summary, photo=photo)
+            return summary
+
+        return replace(
+            stats,
+            heard=tuple(filled(summary) for summary in stats.heard),
+            nearby=tuple(filled(summary) for summary in stats.nearby),
+            watched=tuple(
+                replace(match, summary=filled(match.summary)) for match in stats.watched
+            ),
+        )
+
+    def _worth_looking_up(self, stats: AircraftStats) -> list[AircraftSummary]:
+        """Return the aircraft to look up, nearest concern first, each once."""
+        found: dict[str, AircraftSummary] = {}
+        for summary in (
+            *stats.nearby,
+            *(summary for summary in stats.heard if self._coming(summary)),
+            *(match.summary for match in stats.watched),
+        ):
+            found.setdefault(summary.hex, summary)
+        return list(found.values())
+
+    async def _async_routes(
+        self, wanted: list[AircraftSummary]
+    ) -> dict[str, FlightRoute]:
+        """Look up the routes of these aircraft; routeset caps how many at once."""
+        if self.route_lookup is None:
+            return {}
         flights = [
             FlightPosition(
                 callsign=summary.flight,
                 latitude=None if summary.position is None else summary.position[0],
                 longitude=None if summary.position is None else summary.position[1],
             )
-            for summary in stats.nearby
+            for summary in wanted
             if summary.flight is not None
         ]
         if not flights:
-            return stats
+            return {}
+        return await self.route_lookup.async_resolve(flights)
 
-        routes = await self.route_lookup.async_resolve(flights)
-        if not routes:
-            return stats
-
-        return replace(
-            stats,
-            nearby=tuple(
-                summary
-                if (route := routes.get(summary.flight or "")) is None
-                else replace(summary, route=route)
-                for summary in stats.nearby
-            ),
-        )
-
-    async def _async_add_photos(self, stats: AircraftStats) -> AircraftStats:
-        """Look up photos of the nearby and the watched aircraft.
-
-        Not under a PIA address: it is reused, so the photo could be of
-        another airframe.
-        """
+    async def _async_photos(
+        self, wanted: list[AircraftSummary]
+    ) -> dict[str, AircraftPhoto]:
+        """Look up photos of these aircraft."""
         if self.photo_lookup is None:
-            return stats
-
-        wanted = [
-            summary
-            for summary in (
-                *stats.nearby,
-                *(match.summary for match in stats.watched),
-            )
-            if not summary.pia
-        ]
-        if not wanted:
-            return stats
-
-        photos = await self.photo_lookup.async_resolve(
-            summary.hex for summary in wanted
-        )
-        if not photos:
-            return stats
-
-        def with_photo(summary: AircraftSummary) -> AircraftSummary:
-            if summary.pia or (photo := photos.get(summary.hex.lower())) is None:
-                return summary
-            return replace(summary, photo=photo)
-
-        return replace(
-            stats,
-            nearby=tuple(with_photo(summary) for summary in stats.nearby),
-            watched=tuple(
-                replace(match, summary=with_photo(match.summary))
-                for match in stats.watched
-            ),
-        )
+            return {}
+        hexes = [summary.hex for summary in wanted if not summary.pia]
+        if not hexes:
+            return {}
+        return await self.photo_lookup.async_resolve(hexes)
 
     async def _async_get_stats(self) -> ReceiverStats | None:
         """Fetch stats.json, tolerating a receiver that is not reachable."""
@@ -1667,7 +1748,30 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
 
         self._check_samples(data)
         self._check_tuner(data)
+        self._note_new_features(data)
         return self._build_receiver_stats(data)
+
+    def _note_new_features(self, data: dict[str, Any]) -> None:
+        """Take on what an upgraded decoder reports now, without a reconfigure.
+
+        Only adding: a field missing from one quiet minute is no reason to drop
+        its sensor. Not while setting up, before the reload listener is there.
+        """
+        entry = self.config_entry
+        if entry.state is not ConfigEntryState.LOADED:
+            return
+        known = set(entry.data.get(CONF_RECEIVER_FEATURES) or ())
+        if not (new := set(stats_features(data)) - known):
+            return
+        _LOGGER.info(
+            "%s reports %s now; adding the sensors for it",
+            self.client.stats_url,
+            ", ".join(sorted(new)),
+        )
+        # The update listener reloads the entry, which creates the sensors.
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_RECEIVER_FEATURES: sorted(known | new)}
+        )
 
     def _check_tuner(self, data: dict[str, Any]) -> None:
         """Raise a repair while readsb says the dongle's tuner is a bad one.
@@ -1957,6 +2061,7 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
             positions_rejected=_positions(
                 window, ("global_bad", "global_range", "global_speed")
             ),
+            started=_started(data.get("total")),
         )
 
     @staticmethod

@@ -81,6 +81,15 @@ speak:
             - traffic
             - route
             - last_passage
+            - highest
+            - fastest
+            - furthest
+            - emergency
+            - aircraft
+    aircraft:
+      example: KLM1234
+      selector:
+        text:
     kind:
       example: helicopter
       selector:

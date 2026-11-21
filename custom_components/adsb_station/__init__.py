@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
 from .aircraft_db import database_of
+from .announced import Announced
 from .api import AdsbStationClient
 from .card import async_register_card
 from .const import (
@@ -44,6 +45,7 @@ from .repairs import (
     units_issue_id,
     units_placeholders,
 )
+from .sentences import async_check_sentences, async_remove_sentences
 from .services import async_setup_services
 from .sightings import Sightings
 from .units import set_by_hand
@@ -74,6 +76,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
     async_setup_websocket(hass)
     await async_register_card(hass)
+    await async_check_sentences(hass)
     return True
 
 
@@ -94,9 +97,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: AdsbStationConfigEntry) 
     if client.aircraft_url:
         await coordinator.sightings.async_load()
         await coordinator.passage_log.async_load()
+        await coordinator.announced.async_load(coordinator.remembered())
         # Written now, or a reload would read them before the delayed write.
         entry.async_on_unload(coordinator.sightings.async_save)
         entry.async_on_unload(coordinator.passage_log.async_save)
+        entry.async_on_unload(coordinator.announced.async_save)
 
     await coordinator.async_config_entry_first_refresh()
 
@@ -222,6 +227,10 @@ async def async_remove_entry(
     ir.async_delete_issue(hass, DOMAIN, set_by_hand_issue_id(entry.entry_id))
     await Sightings(hass, entry.entry_id).async_remove()
     await PassageLog(hass, entry.entry_id, 0).async_remove()
+    await Announced(hass, entry.entry_id).async_remove()
+    # Already gone from the list, so none left means this was the last.
+    if not hass.config_entries.async_entries(DOMAIN):
+        await async_remove_sentences(hass)
 
 
 def _ask_about_units_set_by_hand(

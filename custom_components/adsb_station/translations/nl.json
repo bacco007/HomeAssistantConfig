@@ -3,30 +3,20 @@
     "step": {
       "user": {
         "title": "ADS-B-station",
-        "description": "Wat draait er op je ontvanger? Alles wat een aircraft.json aanbiedt werkt: dump1090, dump1090-fa met SkyAware, readsb met tar1090. Kies de Flightradar24-feeder er alleen bij als je daadwerkelijk fr24feed draait.",
-        "menu_options": {
-          "search": "Deze host doorzoeken op feeders",
-          "fr24feed": "Flightradar24-feeder (fr24feed)",
-          "piaware": "FlightAware-feeder (PiAware)",
-          "planefinder": "Plane Finder-feeder (pfclient)",
-          "receiver": "Alleen een ADS-B-ontvanger"
-        }
-      },
-      "search": {
-        "title": "Feeders zoeken",
-        "description": "Vul het adres in van de machine waarop je feeders draaien. Home Assistant zoekt fr24feed, PiAware en pfclient op hun gebruikelijke poorten.",
+        "description": "Wat is het adres van je ontvanger? Home Assistant zoekt daar de decoder die aircraft.json aanbiedt, en de feeders: fr24feed, PiAware en pfclient.",
         "data": {
           "host": "Host"
         },
         "data_description": {
-          "host": "Het IP-adres of de hostnaam van het apparaat, bijvoorbeeld 192.168.5.7."
+          "host": "Het IP-adres of de hostnaam van de machine waarop je decoder draait, bijvoorbeeld 192.168.1.50."
         }
       },
       "found": {
-        "title": "Gevonden feeders",
-        "description": "Kies de feeder die je wilt toevoegen. Zoek opnieuw om er nog een toe te voegen.",
-        "data": {
-          "feeder": "Feeder"
+        "title": "Gevonden op {host}",
+        "description": "{found}\n\n{first} wordt nu toegevoegd, met de decoder eraan. Elke andere gevonden feeder verschijnt daarna onder **Ontdekt**, om met één klik toe te voegen. Kies zelf als dit niet is wat je wilt.",
+        "menu_options": {
+          "add": "Toevoegen",
+          "manual": "Zelf kiezen"
         }
       },
       "nothing_found": {
@@ -47,7 +37,7 @@
           "port": "Poort"
         },
         "data_description": {
-          "host": "Het IP-adres of de hostnaam van het apparaat waarop fr24feed draait, bijvoorbeeld 192.168.5.7.",
+          "host": "Het IP-adres of de hostnaam van het apparaat waarop fr24feed draait, bijvoorbeeld 192.168.1.50.",
           "port": "De poort van de fr24feed-statuspagina. Standaard is dat 8754."
         }
       },
@@ -59,7 +49,7 @@
           "port": "Poort"
         },
         "data_description": {
-          "host": "Het IP-adres of de hostnaam van het apparaat waarop PiAware draait, bijvoorbeeld 192.168.5.7.",
+          "host": "Het IP-adres of de hostnaam van het apparaat waarop PiAware draait, bijvoorbeeld 192.168.1.50.",
           "port": "De poort waarop status.json staat. FlightAware gebruikt zelf 8080; staat er een andere webserver op die poort, dan kan het elders zijn."
         }
       },
@@ -71,7 +61,7 @@
           "port": "Poort"
         },
         "data_description": {
-          "host": "Het IP-adres of de hostnaam van het apparaat waarop pfclient draait, bijvoorbeeld 192.168.5.7.",
+          "host": "Het IP-adres of de hostnaam van het apparaat waarop pfclient draait, bijvoorbeeld 192.168.1.50.",
           "port": "De poort van de pfclient-webinterface. Standaard is dat 30053."
         }
       },
@@ -82,37 +72,47 @@
           "host": "Host"
         },
         "data_description": {
-          "host": "Het IP-adres of de hostnaam van het apparaat waarop de decoder draait, bijvoorbeeld 192.168.5.7."
+          "host": "Het IP-adres of de hostnaam van het apparaat waarop de decoder draait, bijvoorbeeld 192.168.1.50."
         }
       },
       "aircraft": {
         "title": "ADS-B-ontvanger",
         "description": "Home Assistant kan ook de aircraft.json van je decoder uitlezen voor het aantal ontvangen vliegtuigen, het aantal berichten per seconde en het maximale bereik. Laat het veld leeg om dit over te slaan. Laat het leeg als een andere entry op dit station de decoder al uitleest, anders tellen die vliegtuigen dubbel.",
         "data": {
-          "aircraft_url": "aircraft.json-URL",
-          "units": "Eenheden"
+          "aircraft_url": "aircraft.json-URL"
         },
         "data_description": {
-          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.5.7:8080/dump1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt.",
-          "units": "Waarin hoogtes, snelheden en afstanden staan: bij de sensoren, in hun attributen en events, in gesproken antwoorden en op de kaart, en wat je invult: de straal en de hoogtegrens onder Configureren, en de filters van de acties. Zoals Home Assistant volgt het eenhedenstelsel van Home Assistant: metrisch, of imperiaal bij Amerikaanse eenheden. Luchtvaart is voet, knopen en zeemijl."
+          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.1.50:8080/dump1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt."
         }
       },
       "receiver_url": {
         "title": "aircraft.json",
         "description": "Hier komt alle data vandaan, dus dit veld is verplicht. Elke decoder die een aircraft.json aanbiedt werkt, ongeacht aan welk netwerk je voedt.",
         "data": {
-          "aircraft_url": "aircraft.json-URL",
-          "units": "Eenheden"
+          "aircraft_url": "aircraft.json-URL"
         },
         "data_description": {
-          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.5.7/tar1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt.",
-          "units": "Waarin hoogtes, snelheden en afstanden staan: bij de sensoren, in hun attributen en events, in gesproken antwoorden en op de kaart, en wat je invult: de straal en de hoogtegrens onder Configureren, en de filters van de acties. Zoals Home Assistant volgt het eenhedenstelsel van Home Assistant: metrisch, of imperiaal bij Amerikaanse eenheden. Luchtvaart is voet, knopen en zeemijl."
+          "aircraft_url": "De volledige URL naar aircraft.json, bijvoorbeeld http://192.168.1.50/tar1090/data/aircraft.json. Wordt automatisch gedetecteerd als dat lukt."
         }
+      },
+      "manual": {
+        "title": "Zelf kiezen",
+        "description": "Kies wat je wilt toevoegen. Het adres is al ingevuld.",
+        "menu_options": {
+          "fr24feed": "Flightradar24-feeder (fr24feed)",
+          "piaware": "FlightAware-feeder (PiAware)",
+          "planefinder": "Plane Finder-feeder (pfclient)",
+          "receiver": "Alleen een ADS-B-ontvanger"
+        }
+      },
+      "discovery_confirm": {
+        "title": "{name} toevoegen?",
+        "description": "Gevonden naast een station dat je toevoegde. Hij wordt toegevoegd zonder de decoder, want die leest een andere entry al."
       }
     },
     "error": {
       "cannot_connect": "Kan geen verbinding maken met de feeder",
-      "invalid_response": "Op dit adres staat geen fr24feed-statuspagina",
+      "invalid_response": "Dit adres antwoordt, maar niet met de statuspagina van deze feeder. Controleer de poort.",
       "cannot_connect_aircraft": "Kan geen verbinding maken met de ADS-B-ontvanger",
       "invalid_aircraft_response": "Op deze URL staat geen aircraft.json",
       "aircraft_url_required": "Zonder feeder is een aircraft.json-URL verplicht",
@@ -121,13 +121,20 @@
     "abort": {
       "already_configured": "Dit station is al geconfigureerd",
       "reconfigure_successful": "Het station is bijgewerkt",
-      "wrong_feeder": "Dit adres hoort bij een andere feeder"
-    }
+      "wrong_feeder": "Dit adres hoort bij een andere feeder",
+      "cannot_connect": "Kan geen verbinding maken met de feeder",
+      "invalid_response": "Dit adres antwoordt, maar niet met de statuspagina van deze feeder. Controleer de poort.",
+      "cannot_connect_aircraft": "Kan geen verbinding maken met de ADS-B-ontvanger",
+      "invalid_aircraft_response": "Op deze URL staat geen aircraft.json",
+      "unknown": "Onverwachte fout"
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "step": {
       "init": {
         "title": "Opties ADS-B-station",
+        "description": "{measured_from}",
         "data": {
           "scan_interval": "Ververstijd",
           "statistics_interval": "Ververstijd statistieken",
@@ -149,8 +156,8 @@
           "proximity_max_altitude": "Hoe hoog een toestel mag zitten en toch als dichtbij telt, in de eenheid die ernaast staat. Laat je hem leeg, dan bepaalt de straal het in zijn eentje, en dat is het weten waard: een straal is een cirkel op de grond, dus zonder grens hangt een lijnvliegtuig op 36.000 voet boven je. Hij geldt voor wat dichtbij is, wat overhead is en wat als passage telt, en verder nergens voor: het toestel telt nog steeds als ontvangen, zet nog steeds bereikrecords, en een noodsquawk wordt op elke hoogte gemeld.",
           "keep_passages": "Hoeveel dagen de passages bewaard blijven nadat het bord van Passages vandaag om middernacht opnieuw begint, om ze terug te zoeken met de actie Passages opzoeken. 0 bewaart er geen. Ze staan in een eigen bestand onder .storage, zo'n 200 bytes per passage, en dat wordt hooguit elk kwartier geschreven.",
           "map_aircraft": "Zet elk toestel binnen de nabijheidsradius als eigen entiteit op de kaart, zolang het er is. Er wordt niets geregistreerd en niets bewaard, dus ze laten geen spoor achter als ze zijn doorgevlogen; daardoor kun je ze ook niet los hernoemen of verbergen, en staan ze niet onder het apparaat van dit station.",
-          "look_up_routes": "Geen enkel vliegtuig zendt uit waar het vandaan komt of heen gaat, dus dit moet aan een dienst op internet gevraagd worden. Het gebruikt routeset, dezelfde bron als tar1090. Alleen de vliegtuigen binnen de straal 'dichtbij' worden opgezocht, en antwoorden worden een dag bewaard.",
-          "look_up_photos": "Voegt een foto toe van elk vliegtuig binnen de straal 'dichtbij', en van elk vliegtuig op de watchlist, van Planespotters.net. Alleen het adres dat het vliegtuig uitzendt wordt verstuurd, en antwoorden worden een dag bewaard. De foto's worden uitgeleend op voorwaarde dat de fotograaf erbij genoemd wordt en dat de foto naar zijn pagina linkt, dus ze komen als attributen voor een dashboardkaart en niet als entiteitsafbeelding.",
+          "look_up_routes": "Geen enkel vliegtuig zendt uit waar het vandaan komt of heen gaat, dus dit moet aan een dienst op internet gevraagd worden. Het gebruikt routeset, dezelfde bron als tar1090. Alleen de vliegtuigen binnen de straal 'dichtbij', die op het punt staan over te komen en die op de watchlist worden opgezocht, en antwoorden worden een dag bewaard.",
+          "look_up_photos": "Voegt een foto toe van elk vliegtuig binnen de straal 'dichtbij', van elk vliegtuig dat op het punt staat over te komen, en van elk vliegtuig op de watchlist, van Planespotters.net. Alleen het adres dat het vliegtuig uitzendt wordt verstuurd, en antwoorden worden een dag bewaard. De foto's worden uitgeleend op voorwaarde dat de fotograaf erbij genoemd wordt en dat de foto naar zijn pagina linkt, dus ze komen als attributen voor een dashboardkaart en niet als entiteitsafbeelding.",
           "watchlist": "Toestellen die je wilt weten zodra ze opduiken, één per regel. Er is geen straal: de vraag is of het toestel überhaupt in de lucht is, hoe ver weg ook. Een regel kan een hexcode zijn (484123), een registratie of callsign (PH-BXA, KLM123), een vliegtuigtype (EC35), een squawk (7700), het begin van een registratie of callsign (PH-B*, KLM*), military, helicopter of een land (country:US).",
           "aircraft_database": "Je decoder noemt zelf geen vliegtuigen, dus registraties en types ontbreken. Dit downloadt de tabel van tar1090-db (gegevens van Mictronics, zo'n 9 MB) rechtstreeks van GitHub naar je Home Assistant, hooguit één keer per week, bewaart hem op schijf, zo'n 26 MB, en zoekt de toestellen die je hoort daarin op. Niets over die toestellen verlaat je netwerk. Uitzetten verwijdert het bestand.",
           "units": "Waarin hoogtes, snelheden en afstanden staan: bij de sensoren, in hun attributen en events, in gesproken antwoorden en op de kaart, en wat je invult: de straal en de hoogtegrens hier, en de filters van de acties. Zoals Home Assistant volgt het eenhedenstelsel van Home Assistant: metrisch, of imperiaal bij Amerikaanse eenheden. Luchtvaart is voet, knopen en zeemijl.",
@@ -259,6 +266,9 @@
       },
       "single_message_tracks": {
         "name": "Tracks met één bericht"
+      },
+      "decoder_started": {
+        "name": "Decoder gestart"
       },
       "demodulator_load": {
         "name": "Demodulatorbelasting"
@@ -454,7 +464,7 @@
       "status_stale": {
         "name": "Statuspagina bevroren",
         "state": {
-          "off": "Wordt bijgewerkt",
+          "off": "Actueel",
           "on": "Bevroren"
         }
       },
@@ -594,6 +604,24 @@
           "station_removed": "Het station is verwijderd."
         }
       }
+    },
+    "sentences_outdated": {
+      "title": "De Assist-zinnen moeten opnieuw gekopieerd worden",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "De Assist-zinnen moeten opnieuw gekopieerd worden",
+            "description": "De zinbestanden in custom_sentences zijn ouder dan die van deze versie van ADS-B Station, dus Assist verstaat de vragen niet die er sindsdien bij kwamen. Kopieer ze opnieuw, waarna Assist ze ook meteen inleest; of houd je eigen kopie, als je die bewust hebt aangepast. Een latere update die de zinnen verandert, vraagt het opnieuw.",
+            "menu_options": {
+              "update": "Opnieuw kopiëren",
+              "keep": "Mijn kopie houden"
+            }
+          }
+        },
+        "abort": {
+          "kept": "Je kopie blijft staan. Draai adsb_station.install_sentences als je toch de meegeleverde wilt."
+        }
+      }
     }
   },
   "services": {
@@ -669,11 +697,15 @@
     },
     "speak": {
       "name": "Een antwoord uitspreken",
-      "description": "Geeft één van de zes gesproken antwoorden als tekst terug, klaar voor een zin-trigger om terug te zeggen. Heeft geen zinsbestanden nodig.",
+      "description": "Geeft één van de elf gesproken antwoorden als tekst terug, klaar voor een zin-trigger of een omroepbericht. Heeft geen zinsbestanden nodig.",
       "fields": {
         "question": {
           "name": "Vraag",
-          "description": "Welke van de zes beantwoord wordt: wat er overvliegt, hoeveel er zijn, welk toestel het dichtstbij is, of een soort verkeer in bereik is, waar het toestel boven je heen gaat, of wat er het laatst overvloog."
+          "description": "Welke van de elf beantwoord wordt: wat er overvliegt, hoeveel er zijn, welk toestel het dichtstbij is, of een soort verkeer in bereik is, waar het toestel boven je heen gaat, wat er het laatst overvloog, welk toestel het hoogst of het snelst vliegt, welk het verst weg is, of er een toestel een noodgeval meldt, of één toestel dat je noemt."
+        },
+        "aircraft": {
+          "name": "Toestel",
+          "description": "Alleen voor de toestelvraag: zijn hexcode, roepnaam of registratie. Het antwoord zegt wat het is, waar het is, hoe hoog en waar het heen gaat."
         },
         "kind": {
           "name": "Soort",
@@ -751,6 +783,12 @@
     }
   },
   "selector": {
+    "measured_from": {
+      "options": {
+        "receiver": "Afstanden, de straal en de bereikrecords worden gemeten vanaf de antennepositie die je decoder in receiver.json publiceert.",
+        "home_location": "Afstanden, de straal en de bereikrecords worden gemeten vanaf de thuislocatie van Home Assistant, omdat je decoder geen antennepositie publiceert. Staat de antenne ergens anders, stel de positie dan in de decoder in: readsb en dump1090-fa nemen hem aan, de eigen decoder van fr24feed niet."
+      }
+    },
     "units": {
       "options": {
         "auto": "Zoals Home Assistant",

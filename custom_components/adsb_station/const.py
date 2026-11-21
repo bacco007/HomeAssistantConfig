@@ -161,6 +161,8 @@ TAR1090_PORT = 8504
 
 DEFAULT_SCAN_INTERVAL = 15
 MIN_SCAN_INTERVAL = 5
+# While a card shows the sky, so it moves on fresh positions rather than guesses.
+WATCHED_SCAN_INTERVAL = timedelta(seconds=MIN_SCAN_INTERVAL)
 MAX_SCAN_INTERVAL = 600
 
 # The feeder status and stats.json are per-minute figures, so reading them
@@ -317,6 +319,7 @@ CONF_FOLLOW_UNITS = "follow_units"
 # Repairs: the units an upgraded station is now in, and units set by hand.
 ISSUE_UNITS = "units_changed"
 ISSUE_SET_BY_HAND = "units_set_by_hand"
+ISSUE_SENTENCES = "sentences_outdated"
 # Downloaded registrations and types, for a decoder without a database.
 CONF_AIRCRAFT_DATABASE = "aircraft_database"
 

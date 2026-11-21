@@ -1,4 +1,4 @@
-"""Six spoken questions for Assist, answered from the last poll.
+"""Spoken questions for Assist and AI assistants, answered from the last poll.
 
 The sentences ship as files and must be copied into the configuration
 directory, by hand or with `adsb_station.install_sentences`.
@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, intent
 from homeassistant.util import dt as dt_util
 
-from .const import PASSAGE_GAP
+from .const import CLIMB_RATE_SHOWN, PASSAGE_GAP
 from .coordinator import (
     AdsbStationDataUpdateCoordinator,
     AircraftStats,
@@ -29,6 +29,7 @@ from .speech import (
     name_of,
     say,
     sector_word,
+    speed_of,
 )
 from .units import Units
 
@@ -38,6 +39,10 @@ INTENT_CLOSEST: Final = "AdsbStationClosest"
 INTENT_TRAFFIC: Final = "AdsbStationTraffic"
 INTENT_ROUTE: Final = "AdsbStationRoute"
 INTENT_LAST_PASSAGE: Final = "AdsbStationLastPassage"
+INTENT_HIGHEST: Final = "AdsbStationHighest"
+INTENT_FASTEST: Final = "AdsbStationFastest"
+INTENT_FURTHEST: Final = "AdsbStationFurthest"
+INTENT_EMERGENCY: Final = "AdsbStationEmergency"
 
 # Military is a marker; the others are broadcast emitter categories.
 TRAFFIC_KINDS: Final[dict[str, str | None]] = {
@@ -190,7 +195,10 @@ class TrafficIntent(_AdsbStationIntent):
     """Military traffic, helicopters or drones."""
 
     intent_type = INTENT_TRAFFIC
-    description = "Says whether military traffic, helicopters or drones are in range"
+    description = (
+        "Says whether military traffic, helicopters or drones are in range;"
+        " kind is military, helicopter or drone"
+    )
 
     @property
     def slot_schema(self) -> dict[Any, Any]:
@@ -309,6 +317,204 @@ class LastPassageIntent(_AdsbStationIntent):
         )
 
 
+def _where(spoken: dict[str, str], language: str) -> str:
+    """Return ", 12 kilometres to the north", or nothing without a position."""
+    if not spoken["distance"] or not spoken["sector"]:
+        return ""
+    return say(language, "where", distance=spoken["distance"], sector=spoken["sector"])
+
+
+class _Superlative(_AdsbStationIntent):
+    """The one aircraft that stands out by one figure the poll already has."""
+
+    phrase: str
+
+    def pick(self, aircraft: AircraftStats) -> AircraftSummary | None:
+        """Return the aircraft to speak of."""
+        raise NotImplementedError
+
+    def answer(
+        self,
+        coordinator: AdsbStationDataUpdateCoordinator,
+        aircraft: AircraftStats,
+        language: str,
+        units: Units,
+        slots: dict[str, Any],
+    ) -> str:
+        """Answer with that aircraft, or that nothing is heard."""
+        if (found := self.pick(aircraft)) is None:
+            return say(language, "nothing_overhead")
+        spoken = self.placed(coordinator, found, language, units)
+        return say(
+            language,
+            self.phrase,
+            aircraft=spoken["aircraft"],
+            altitude=spoken["altitude"],
+            speed="" if found.speed is None else speed_of(found.speed, language, units),
+            where=_where(spoken, language),
+        )
+
+
+class HighestIntent(_Superlative):
+    """What flies highest."""
+
+    intent_type = INTENT_HIGHEST
+    description = "Says which aircraft flies highest, and where"
+    phrase = "highest"
+
+    def pick(self, aircraft: AircraftStats) -> AircraftSummary | None:
+        """Return the highest."""
+        return aircraft.highest
+
+
+class FastestIntent(_Superlative):
+    """What flies fastest."""
+
+    intent_type = INTENT_FASTEST
+    description = "Says which aircraft flies fastest, and where"
+    phrase = "fastest"
+
+    def pick(self, aircraft: AircraftStats) -> AircraftSummary | None:
+        """Return the fastest."""
+        return aircraft.fastest
+
+
+class FurthestIntent(_Superlative):
+    """What is furthest away: how far the antenna reaches right now."""
+
+    intent_type = INTENT_FURTHEST
+    description = (
+        "Says which aircraft is furthest away, which is how far the station hears"
+    )
+    phrase = "furthest"
+
+    def pick(self, aircraft: AircraftStats) -> AircraftSummary | None:
+        """Return the furthest."""
+        return aircraft.furthest
+
+
+class EmergencyIntent(_AdsbStationIntent):
+    """Whether anything up there reports an emergency."""
+
+    intent_type = INTENT_EMERGENCY
+    description = "Says whether any aircraft reports an emergency, and which"
+
+    def answer(
+        self,
+        coordinator: AdsbStationDataUpdateCoordinator,
+        aircraft: AircraftStats,
+        language: str,
+        units: Units,
+        slots: dict[str, Any],
+    ) -> str:
+        """Answer with the nearest in distress, and how many others."""
+        if not aircraft.emergencies:
+            return say(language, "no_emergency")
+        nearest = sorted(
+            aircraft.emergencies,
+            key=lambda item: (
+                item.summary.distance is None,
+                item.summary.distance or 0,
+            ),
+        )
+        first = nearest[0]
+        spoken = self.placed(coordinator, first.summary, language, units)
+        sentence = say(
+            language,
+            "emergency",
+            aircraft=spoken["aircraft"],
+            reason=say(language, f"reason_{first.reason}"),
+            altitude=spoken["altitude"],
+            where=_where(spoken, language),
+        )
+        if len(nearest) <= _SPOKEN_MATCHES:
+            return sentence
+        return say(
+            language, "and_more", first=sentence, count=len(nearest) - _SPOKEN_MATCHES
+        )
+
+
+class AircraftQuestion(_AdsbStationIntent):
+    """One aircraft, named by hex code, callsign or registration."""
+
+    intent_type = "AdsbStationAircraft"
+    description = (
+        "Says what one named aircraft is, where it is and where it is going;"
+        " aircraft is its hex code, callsign or registration"
+    )
+
+    @property
+    def slot_schema(self) -> dict[Any, Any]:
+        """Return what has to be named."""
+        return {"aircraft": cv.string}
+
+    def answer(
+        self,
+        coordinator: AdsbStationDataUpdateCoordinator,
+        aircraft: AircraftStats,
+        language: str,
+        units: Units,
+        slots: dict[str, Any],
+    ) -> str:
+        """Answer with what it is, where, how high, and its route if known."""
+        named = str(slots.get("aircraft", {}).get("value", "")).strip().upper()
+        # "KLM 123" as it is said or written, "KLM123" as it is sent.
+        wanted = named.replace(" ", "")
+        # The nearby ones last, so they win: only they carry a route.
+        known = {summary.hex: summary for summary in aircraft.heard}
+        known.update({summary.hex: summary for summary in aircraft.nearby})
+        found = next(
+            (
+                summary
+                for summary in known.values()
+                if wanted
+                and wanted
+                in (
+                    summary.hex.upper(),
+                    (summary.flight or "").strip().upper(),
+                    (summary.registration or "").strip().upper(),
+                )
+            ),
+            None,
+        )
+        if found is None:
+            return say(language, "not_heard", aircraft=named or "?")
+
+        spoken = self.placed(coordinator, found, language, units)
+        rate = found.vertical_rate
+        if found.altitude is not None and rate is not None and not found.on_ground:
+            if rate >= CLIMB_RATE_SHOWN:
+                spoken["altitude"] = say(
+                    language, "climbing", altitude=spoken["altitude"]
+                )
+            elif rate <= -CLIMB_RATE_SHOWN:
+                spoken["altitude"] = say(
+                    language, "descending", altitude=spoken["altitude"]
+                )
+
+        what = found.description or found.aircraft_type
+        if not spoken["distance"] or not spoken["sector"]:
+            sentence = say(
+                language,
+                "unplaced",
+                aircraft=spoken["aircraft"],
+                altitude=spoken["altitude"],
+            )
+        elif what:
+            sentence = say(language, "typed", type=what, **spoken)
+        else:
+            sentence = say(language, "closest", **spoken)
+
+        route = found.route
+        origin = _place(route.origin) if route is not None else None
+        destination = _place(route.destination) if route is not None else None
+        if origin and destination:
+            sentence += " " + say(
+                language, "flying_from", origin=origin, destination=destination
+            )
+        return sentence
+
+
 def _place(airport: Any) -> str | None:
     """Return what to call one end of a route out loud: the city, not the code."""
     if airport is None:
@@ -324,7 +530,16 @@ QUESTIONS: Final[dict[str, _AdsbStationIntent]] = {
     "traffic": TrafficIntent(),
     "route": RouteIntent(),
     "last_passage": LastPassageIntent(),
+    "highest": HighestIntent(),
+    "fastest": FastestIntent(),
+    "furthest": FurthestIntent(),
+    "emergency": EmergencyIntent(),
 }
+
+
+# Asked through `adsb_station.speak` and AI assistants only: a callsign is no
+# slot Assist hears reliably, so it has no sentences.
+SPEAK_ONLY: Final[dict[str, _AdsbStationIntent]] = {"aircraft": AircraftQuestion()}
 
 
 def answer_question(
@@ -334,13 +549,19 @@ def answer_question(
     language: str,
     units: Units,
     kind: str | None = None,
+    named: str | None = None,
 ) -> str:
     """Return the spoken answer to one question, without an intent around it."""
-    slots = {} if kind is None else {"kind": {"value": kind}}
-    return QUESTIONS[question].answer(coordinator, aircraft, language, units, slots)
+    slots: dict[str, Any] = {}
+    if kind is not None:
+        slots["kind"] = {"value": kind}
+    if named is not None:
+        slots["aircraft"] = {"value": named}
+    handler = QUESTIONS.get(question) or SPEAK_ONLY[question]
+    return handler.answer(coordinator, aircraft, language, units, slots)
 
 
 async def async_setup_intents(hass: HomeAssistant) -> None:
     """Register what can be asked out loud; the intent component calls this."""
-    for handler in QUESTIONS.values():
+    for handler in (*QUESTIONS.values(), *SPEAK_ONLY.values()):
         intent.async_register(hass, handler)

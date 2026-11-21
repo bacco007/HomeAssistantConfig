@@ -3,30 +3,20 @@
     "step": {
       "user": {
         "title": "ADS-B station",
-        "description": "What runs on your receiver? Anything that serves an aircraft.json works: dump1090, dump1090-fa and SkyAware, readsb and tar1090. Add the Flightradar24 feeder on top only if you actually run fr24feed.",
-        "menu_options": {
-          "search": "Search this host for feeders",
-          "fr24feed": "Flightradar24 feeder (fr24feed)",
-          "piaware": "FlightAware feeder (PiAware)",
-          "planefinder": "Plane Finder feeder (pfclient)",
-          "receiver": "ADS-B receiver only"
-        }
-      },
-      "search": {
-        "title": "Search for feeders",
-        "description": "Enter the address of the machine running your feeders. Home Assistant looks for fr24feed, PiAware and pfclient on their usual ports.",
+        "description": "What is the address of your receiver? Home Assistant looks there for the decoder that serves aircraft.json and for the feeders: fr24feed, PiAware and pfclient.",
         "data": {
           "host": "Host"
         },
         "data_description": {
-          "host": "The IP address or hostname of the device, for example 192.168.5.7."
+          "host": "The IP address or hostname of the machine running your decoder, for example 192.168.1.50."
         }
       },
       "found": {
-        "title": "Feeders found",
-        "description": "Choose the feeder to add. Search again to add another.",
-        "data": {
-          "feeder": "Feeder"
+        "title": "Found on {host}",
+        "description": "{found}\n\n{first} is added now, with the decoder attached. Any other feeder found then appears under **Discovered**, to add with one click. Choose by hand if this is not what you want.",
+        "menu_options": {
+          "add": "Add",
+          "manual": "Choose by hand"
         }
       },
       "nothing_found": {
@@ -47,7 +37,7 @@
           "port": "Port"
         },
         "data_description": {
-          "host": "The IP address or hostname of the device running fr24feed, for example 192.168.5.7.",
+          "host": "The IP address or hostname of the device running fr24feed, for example 192.168.1.50.",
           "port": "The port of the fr24feed status page. The default is 8754."
         }
       },
@@ -59,7 +49,7 @@
           "port": "Port"
         },
         "data_description": {
-          "host": "The IP address or hostname of the device running PiAware, for example 192.168.5.7.",
+          "host": "The IP address or hostname of the device running PiAware, for example 192.168.1.50.",
           "port": "The port serving status.json. FlightAware's own tooling uses 8080; a station whose web server was taken over by something else may serve it elsewhere."
         }
       },
@@ -71,7 +61,7 @@
           "port": "Port"
         },
         "data_description": {
-          "host": "The IP address or hostname of the device running pfclient, for example 192.168.5.7.",
+          "host": "The IP address or hostname of the device running pfclient, for example 192.168.1.50.",
           "port": "The port of the pfclient web interface. The default is 30053."
         }
       },
@@ -82,37 +72,47 @@
           "host": "Host"
         },
         "data_description": {
-          "host": "The IP address or hostname of the device running the decoder, for example 192.168.5.7."
+          "host": "The IP address or hostname of the device running the decoder, for example 192.168.1.50."
         }
       },
       "aircraft": {
         "title": "ADS-B receiver",
         "description": "Home Assistant can also read the aircraft.json of your decoder for the number of aircraft received, the message rate and the maximum range. Leave the field empty to skip this. Leave it empty if another entry on this station already reads the decoder, or its aircraft will be counted twice.",
         "data": {
-          "aircraft_url": "aircraft.json URL",
-          "units": "Units"
+          "aircraft_url": "aircraft.json URL"
         },
         "data_description": {
-          "aircraft_url": "The full URL to aircraft.json, for example http://192.168.5.7:8080/dump1090/data/aircraft.json. Detected automatically when possible.",
-          "units": "What heights, speeds and distances are given in, on the sensors, in their attributes and events, by voice and on the card, and what you fill in: the radius and the ceiling under Configure, and the filters of the actions. As Home Assistant follows its own unit system: metric, or imperial for its US units. Aviation is feet, knots and nautical miles."
+          "aircraft_url": "The full URL to aircraft.json, for example http://192.168.1.50:8080/dump1090/data/aircraft.json. Detected automatically when possible."
         }
       },
       "receiver_url": {
         "title": "aircraft.json",
         "description": "This is where the data comes from, so it is required. Any decoder that serves an aircraft.json works, whichever network you feed.",
         "data": {
-          "aircraft_url": "aircraft.json URL",
-          "units": "Units"
+          "aircraft_url": "aircraft.json URL"
         },
         "data_description": {
-          "aircraft_url": "The full URL to aircraft.json, for example http://192.168.5.7/tar1090/data/aircraft.json. Detected automatically when possible.",
-          "units": "What heights, speeds and distances are given in, on the sensors, in their attributes and events, by voice and on the card, and what you fill in: the radius and the ceiling under Configure, and the filters of the actions. As Home Assistant follows its own unit system: metric, or imperial for its US units. Aviation is feet, knots and nautical miles."
+          "aircraft_url": "The full URL to aircraft.json, for example http://192.168.1.50/tar1090/data/aircraft.json. Detected automatically when possible."
         }
+      },
+      "manual": {
+        "title": "Choose by hand",
+        "description": "Choose what to add. The address is filled in for you.",
+        "menu_options": {
+          "fr24feed": "Flightradar24 feeder (fr24feed)",
+          "piaware": "FlightAware feeder (PiAware)",
+          "planefinder": "Plane Finder feeder (pfclient)",
+          "receiver": "ADS-B receiver only"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Add {name}?",
+        "description": "Found next to a station you added. It is added without the decoder, which another entry already reads."
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to the feeder",
-      "invalid_response": "This address does not serve an fr24feed status page",
+      "invalid_response": "This address answers, but not with the status page of this feeder. Check the port.",
       "cannot_connect_aircraft": "Failed to connect to the ADS-B receiver",
       "invalid_aircraft_response": "This URL does not serve an aircraft.json",
       "aircraft_url_required": "Without a feeder, an aircraft.json URL is required",
@@ -121,13 +121,20 @@
     "abort": {
       "already_configured": "This station is already configured",
       "reconfigure_successful": "The station was updated successfully",
-      "wrong_feeder": "This address belongs to a different feeder"
-    }
+      "wrong_feeder": "This address belongs to a different feeder",
+      "cannot_connect": "Failed to connect to the feeder",
+      "invalid_response": "This address answers, but not with the status page of this feeder. Check the port.",
+      "cannot_connect_aircraft": "Failed to connect to the ADS-B receiver",
+      "invalid_aircraft_response": "This URL does not serve an aircraft.json",
+      "unknown": "Unexpected error"
+    },
+    "flow_title": "{name}"
   },
   "options": {
     "step": {
       "init": {
         "title": "ADS-B station options",
+        "description": "{measured_from}",
         "data": {
           "scan_interval": "Update interval",
           "statistics_interval": "Statistics interval",
@@ -149,8 +156,8 @@
           "proximity_max_altitude": "How high an aircraft may be and still count as nearby, in the unit shown beside it. Leave it empty and the radius alone decides, which is worth knowing about: a radius is a circle on the ground, so without a ceiling an airliner at 36,000 feet is overhead. It applies to what is nearby, what is overhead and what counts as a passage, and to nothing else: the aircraft still counts as received, still sets range records, and an emergency squawk is still reported at any height.",
           "keep_passages": "How many days the passages are kept after the board on Passages today starts over at midnight, to look them up with the List passages action. 0 keeps none. They are kept in a file of their own under .storage, about 200 bytes a passage, written at most every quarter of an hour.",
           "map_aircraft": "Puts every aircraft inside the nearby radius on the map as its own entity, for as long as it is there. Nothing is registered and nothing is kept, so they leave no trace once they have flown on; that also means they cannot be renamed or hidden individually, and they are not listed under this station's device.",
-          "look_up_routes": "No aircraft broadcasts where it is flying from or to, so this has to be asked of a service on the internet. It uses routeset, the same source tar1090 does. Only the aircraft inside the nearby radius are looked up, and answers are kept for the day.",
-          "look_up_photos": "Adds a photo of each aircraft inside the nearby radius, and of each one on the watchlist, from Planespotters.net. Only the address the aircraft broadcasts is sent, and answers are kept for a day. The photos are lent on condition that the photographer is named beside one and that it links to its page, so they come as attributes for a dashboard card rather than as entity pictures.",
+          "look_up_routes": "No aircraft broadcasts where it is flying from or to, so this has to be asked of a service on the internet. It uses routeset, the same source tar1090 does. Only the aircraft inside the nearby radius, those about to come over and those on the watchlist are looked up, and answers are kept for the day.",
+          "look_up_photos": "Adds a photo of each aircraft inside the nearby radius, each one about to come over, and each one on the watchlist, from Planespotters.net. Only the address the aircraft broadcasts is sent, and answers are kept for a day. The photos are lent on condition that the photographer is named beside one and that it links to its page, so they come as attributes for a dashboard card rather than as entity pictures.",
           "watchlist": "Aircraft worth knowing about whenever they turn up, one to a line. There is no radius: this asks whether the aircraft is in the air at all, however far away. A line can be a hex code (484123), a registration or a callsign (PH-BXA, KLM123), an aircraft type (EC35), a squawk (7700), the start of a registration or callsign (PH-B*, KLM*), military, helicopter or a country (country:US).",
           "aircraft_database": "Your decoder names no aircraft itself, so registrations and types are missing. This downloads the tar1090-db table (Mictronics' data, about 9 MB) straight from GitHub to your Home Assistant at most once a week, keeps it on disk, about 26 MB, and looks the aircraft you hear up there. Nothing about them leaves your network. Switching it off deletes the file.",
           "units": "What heights, speeds and distances are given in, on the sensors, in their attributes and events, by voice and on the card, and what you fill in: the radius and the ceiling here, and the filters of the actions. As Home Assistant follows its own unit system: metric, or imperial for its US units. Aviation is feet, knots and nautical miles.",
@@ -259,6 +266,9 @@
       },
       "single_message_tracks": {
         "name": "Single-message tracks"
+      },
+      "decoder_started": {
+        "name": "Decoder started"
       },
       "demodulator_load": {
         "name": "Demodulator load"
@@ -454,7 +464,7 @@
       "status_stale": {
         "name": "Status page frozen",
         "state": {
-          "off": "Updating",
+          "off": "Up to date",
           "on": "Frozen"
         }
       },
@@ -594,6 +604,24 @@
           "station_removed": "The station has been removed."
         }
       }
+    },
+    "sentences_outdated": {
+      "title": "The Assist sentences need copying again",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "The Assist sentences need copying again",
+            "description": "The sentence files in custom_sentences are older than the ones this version of ADS-B Station ships, so Assist does not understand the questions added since. Copy them again, which also has Assist read them; or keep your copy, if you changed it on purpose. A later update that changes the sentences asks again.",
+            "menu_options": {
+              "update": "Copy them again",
+              "keep": "Keep my copy"
+            }
+          }
+        },
+        "abort": {
+          "kept": "Your copy is kept. Run adsb_station.install_sentences whenever you want the shipped ones after all."
+        }
+      }
     }
   },
   "services": {
@@ -669,11 +697,15 @@
     },
     "speak": {
       "name": "Speak an answer",
-      "description": "Returns one of the six spoken answers as text, ready for a sentence trigger to say back. Needs no sentence files.",
+      "description": "Returns one of the eleven spoken answers as text, ready for a sentence trigger or an announcement to say. Needs no sentence files.",
       "fields": {
         "question": {
           "name": "Question",
-          "description": "Which of the six to answer: what is overhead, how many are up there, which is closest, whether a kind of traffic is in range, where the aircraft overhead is going, or what came over last."
+          "description": "Which of the eleven to answer: what is overhead, how many are up there, which is closest, whether a kind of traffic is in range, where the aircraft overhead is going, what came over last, which flies highest or fastest, which is furthest away, whether any reports an emergency, or one aircraft you name."
+        },
+        "aircraft": {
+          "name": "Aircraft",
+          "description": "For the aircraft question only: its hex code, callsign or registration. The answer says what it is, where it is, how high and where it is going."
         },
         "kind": {
           "name": "Kind",
@@ -751,6 +783,12 @@
     }
   },
   "selector": {
+    "measured_from": {
+      "options": {
+        "receiver": "Distances, the nearby radius and the range records are measured from the antenna position your decoder publishes in receiver.json.",
+        "home_location": "Distances, the nearby radius and the range records are measured from the home location of Home Assistant, as your decoder publishes no antenna position. If the antenna stands elsewhere, set its position in the decoder: readsb and dump1090-fa take it, fr24feed's own decoder does not."
+      }
+    },
     "units": {
       "options": {
         "auto": "As Home Assistant",
