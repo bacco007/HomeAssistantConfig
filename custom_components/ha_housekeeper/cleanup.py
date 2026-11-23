@@ -445,6 +445,11 @@ BLOCKING_REASONS = frozenset(
 )
 
 
+def same_unit(a: str | None, b: str | None) -> bool:
+    """Units that differ only in spaces are one unit: "kWh/100km" and "kWh/100 km"."""
+    return "".join((a or "").split()) == "".join((b or "").split())
+
+
 def _verdict(action: dict[str, Any]) -> None:
     reasons = set(action["reasons"])
     if BLOCKING_REASONS & reasons:
@@ -586,7 +591,7 @@ def judge_reference_action(
     elif new["status"] != "active":
         reasons.append("target_not_working")
     if new is not None and old is not None:
-        if new.get("unit") != old.get("unit"):
+        if not same_unit(new.get("unit"), old.get("unit")):
             reasons.append("unit_differs")
         if new.get("device_class") != old.get("device_class"):
             reasons.append("class_differs")
@@ -788,6 +793,8 @@ def judge_purge_action(
         reasons.append("in_energy")
     elif exists:
         reasons.append("entity_exists")
+    elif not orphans[statistic_id].get("settled", True):
+        reasons.append("recent_orphan")  # a note, not a block: the integration may only be offline
     reasons.append("irreversible")
     if states:
         reasons.append("with_states")
@@ -1331,7 +1338,7 @@ def judge_meter_action(
         reasons.append("target_not_working")
     old = objects.get(object_id)
     if new is not None and old is not None:
-        if new.get("unit") != old.get("unit"):
+        if not same_unit(new.get("unit"), old.get("unit")):
             reasons.append("unit_differs")
         if new.get("device_class") != old.get("device_class"):
             reasons.append("class_differs")
@@ -1402,7 +1409,8 @@ def judge_entity_action(
     if kind == "disable_entity" and item["status"] == "disabled":
         reasons.append("already_disabled")
     elif item["status"] not in allowed and not (
-        kind == "disable_entity" and item.get("blocked_automation")
+        kind == "disable_entity"
+        and (item.get("blocked_automation") or item.get("unused_automation"))
     ):
         reasons.append("entity_working")
     if any(use["confidence"] == "certain" for use in used_by):

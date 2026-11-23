@@ -44,6 +44,7 @@ from .backup_health import AttestStore, backup_health
 from .battery_care import BatteryStore
 from .battery_forecast import battery_forecast
 from .battery_kind import apply_battery_kinds
+from .battery_kind import excluded as battery_excluded
 from .blueprints import async_available, blueprint_path, missing_blueprint_findings
 from .causes import apply_causes, device_down_findings
 from .certainty import apply_certainty
@@ -71,6 +72,7 @@ from .const import (
     DEFAULT_WATCH_HOURS,
     DOMAIN,
     IGNORE_LABEL,
+    NO_VALUE_DOMAINS,
     PREFLIGHT_STORAGE_KEY,
     QUARANTINE_DAYS,
     SIGNAL_SCAN_COMPLETE,
@@ -102,6 +104,7 @@ from .exceptions import ExceptionStore, entry_traits, traits, verdict
 from .exceptions import matches as _hits
 from .finding_topics import apply_topics
 from .first_cleanup import FirstCleanupStore
+from .fix_ways import mark_quiet_outages
 from .goals import GoalStore
 from .goals import evaluate as evaluate_goals
 from .goals import measure as measure_goals
@@ -190,7 +193,9 @@ SUGGEST_LIMIT = 200
 # An entity not provided for this long may be removed without quarantine: one that stays so for a
 # day of scans, restarts included, is no integration still waiting for its first data.
 NOT_PROVIDED_SETTLED = timedelta(hours=24)
-ORPHAN_STAT_GRACE = timedelta(days=2)  # a statistic without an entity is offered after this long
+ORPHAN_STAT_GRACE = timedelta(
+    days=2
+)  # a statistic without an entity counts as orphaned after this long
 ORPHAN_STAT_KEY = "orphan_stat:"
 NOT_PROVIDED_KEY = "not_provided:"  # observation key of that period, next to "entity:<id>"
 
@@ -332,6 +337,9 @@ def _entity_status(
     if state.state == "unavailable":
         return "unavailable", "state_unavailable"
     if state.state == "unknown":
+        # A button, scene or event has no value until it is pressed, activated or fired: unknown is how it works.
+        if getattr(entry, "entity_id", "").partition(".")[0] in NO_VALUE_DOMAINS:
+            return "active", "state_available"
         return "unknown", "state_unknown"
     return "active", "state_available"
 
@@ -1038,6 +1046,7 @@ class InventoryScanner:
         # The forecast of the batteries is read from the statistics about once a day, for the dashboard card.
         self.battery_forecast: dict[str, Any] | None = None
         self.battery_forecast_at: datetime | None = None
+        self._low_volt_ids: list[str] = []  # batteries in volts the forecast calls low
         self._battery_forecast_running = False
         self._health_seen: tuple[Any, ...] | None = None  # what the last hourly check announced
         self.mcp = McpStore(hass)
@@ -1451,7 +1460,9 @@ class InventoryScanner:
 
     def _sync_issues(self, snapshot: dict[str, Any]) -> None:
         async_sync_issues(self.hass, snapshot["findings"])
-        async_sync_statistics_issue(self.hass, len(snapshot.get("orphaned_statistics", [])))
+        async_sync_statistics_issue(
+            self.hass, sum(1 for o in snapshot.get("orphaned_statistics", []) if o.get("settled"))
+        )
 
     @callback
     def sync_hints(self) -> None:
@@ -1499,6 +1510,17 @@ class InventoryScanner:
             self._battery_forecast_running = False
         self.adopt_battery_forecast(result)
 
+    def _low_batteries(self, entities: list[dict[str, Any]]) -> dict[str, Any]:
+        """The weak batteries: by percent or flag, and those in volts the forecast calls low (the panel counts the same)."""
+        by_id = {o["object_id"]: o for o in entities}
+        volts = [
+            e
+            for e in self._low_volt_ids
+            if e in by_id and by_id[e].get("status") == "active" and not battery_excluded(by_id[e])
+        ]
+        weak = {*low_battery_ids(entities, self.low_battery_percent), *volts}
+        return {"low_batteries": len(weak), "low_voltage_ids": sorted(volts)}
+
     def adopt_battery_forecast(self, result: dict[str, Any]) -> None:
         """Take a forecast that was read, by the daily run or by the panel, as the one the card shows.
 
@@ -1514,6 +1536,12 @@ class InventoryScanner:
             at = None
         self.battery_forecast = result
         self.battery_forecast_at = at if at is not None and at.tzinfo else datetime.now(UTC)
+        rows = (result.get("voltage") or {}).get("rows") or []
+        self._low_volt_ids = [r["entity_id"] for r in rows if r.get("state") == "low"]
+        snapshot = self._snapshot
+        if snapshot:  # the count of weak batteries follows the forecast
+            entities = [o for o in snapshot["objects"] if o["object_type"] == "entity"]
+            snapshot["meta"].update(self._low_batteries(entities))
         self.announce_changes()
 
     def check_battery_forecast(self) -> None:
@@ -2053,9 +2081,18 @@ class InventoryScanner:
             for f in blocked
             if f["rule_id"] == "automation.blocked" and not f.get("ignored")
         }
+        # An automation nothing has triggered for long can be switched off by a plan too: the careful step before deleting it.
+        unused = {
+            f["object_id"]
+            for f in findings
+            if f["rule_id"] in ("automation.never_triggered", "automation.stale")
+            and not f.get("ignored")
+        }
         for item in entities:
             if item["object_id"] in stuck:
                 item["blocked_automation"] = True
+            if item["object_id"] in unused:
+                item["unused_automation"] = True
         step("note_seen_stuck")
         apply_battery_kinds(objects, self.batteries.kinds)
         apply_topics(findings)
@@ -2094,6 +2131,8 @@ class InventoryScanner:
             patterns=self._outage_patterns(),
         )
         step("decisions_certainty")
+        # The same flag as after a decision: the card of the first cleanup reads it, so a scan has to set it too.
+        mark_quiet_outages({"findings": findings, "causes": causes})
 
         lap("analysis")
         self.status.update(phase="finalizing", progress=90)
@@ -2172,7 +2211,8 @@ class InventoryScanner:
                 "protection_migrated": self.protection.migrated_from,
                 "protection_rules": protection_rules(),
                 "recorder_available": self._recorder_available,
-                "orphaned_statistics": len(orphaned_statistics),
+                "orphaned_statistics": sum(1 for o in orphaned_statistics if o["settled"]),
+                "orphan_stat_days": self.orphan_grace.days,
                 "quarantined": len(quarantine),
                 "recurring_devices": len(recurring),
                 "quarantine_days": QUARANTINE_DAYS,
@@ -2195,7 +2235,7 @@ class InventoryScanner:
                 "outage_scan_mode": self.outage_scan_mode,
                 "refresh_recorder_views": self.refresh_recorder_views,
                 "watch": self.watch_summary(),
-                "low_batteries": len(low_battery_ids(entities, self.low_battery_percent)),
+                **self._low_batteries(entities),
                 "object_count": len(listed_objects(objects)),
                 "status_counts": dict(Counter(item["status"] for item in listed_objects(objects))),
                 "marked_status_counts": marked_status_counts(objects),
@@ -2562,6 +2602,7 @@ class InventoryScanner:
         self._snapshot["causes"] = apply_causes(
             self._snapshot["objects"], self._snapshot["edges"], self._snapshot["findings"]
         )
+        mark_quiet_outages(self._snapshot)
         self._sync_issues(self._snapshot)
         self.announce_changes()
 
@@ -2761,7 +2802,7 @@ class InventoryScanner:
         # The forecast was read for the sensors of the time before; the next one reads them anew.
         self.hass.data.get(DOMAIN, {}).get("query_cache", {}).pop("battery_trend", None)
         entities = [o for o in snapshot["objects"] if o["object_type"] == "entity"]
-        snapshot["meta"]["low_batteries"] = len(low_battery_ids(entities, self.low_battery_percent))
+        snapshot["meta"].update(self._low_batteries(entities))
         self.announce_changes()
 
     def _sun(self) -> tuple[bool, datetime] | None:
@@ -2830,10 +2871,12 @@ class InventoryScanner:
     async def _settled_orphan_statistics(
         self, orphans: list[dict[str, Any]], preliminary: bool, observed_at: datetime
     ) -> list[dict[str, Any]]:
-        """Only statistics that stood without an entity for days are offered for clearing up.
+        """Every statistic without an entity, with since when and whether it has stood there for days.
 
         A platform that cannot load for a while (the device is off, the service is down) leaves its
         entities out of the registry and the states, and its history looks abandoned for that time.
+        Such a statistic is listed at once but is not "settled": the counts, goals and hints leave
+        it out, and deleting it carries a warning.
         """
         if preliminary:
             return []  # the states are not all there yet
@@ -2843,15 +2886,15 @@ class InventoryScanner:
         await self.observations.async_track_group(
             ORPHAN_STAT_KEY, {orphan["statistic_id"] for orphan in orphans}, observed_at
         )
-        settled = []
+        dated = []
         for orphan in orphans:
             since = self.observations.since(f"{ORPHAN_STAT_KEY}{orphan['statistic_id']}", "seen")
-            if (
+            settled = (
                 since is not None
                 and observed_at - datetime.fromisoformat(since) >= self.orphan_grace
-            ):
-                settled.append({**orphan, "since": since})
-        return settled
+            )
+            dated.append({**orphan, "since": since, "settled": settled})
+        return dated
 
     def announce_changes(self) -> None:
         """Tell the sensors that what they read has changed: they work it out again, once for all."""
@@ -2873,6 +2916,7 @@ class InventoryScanner:
         snapshot["causes"] = apply_causes(
             snapshot["objects"], snapshot["edges"], snapshot["findings"]
         )
+        mark_quiet_outages(snapshot)
         self._sync_issues(snapshot)
         self.announce_changes()
 

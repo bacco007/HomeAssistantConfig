@@ -7,11 +7,15 @@ come with every finding and are not listed.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from .finding_topics import BROKEN_REFERENCES, DOWN, FAILING_AUTOMATIONS, UNNEEDED
 
 WAIT_STATES = ("setup_retry", "setup_in_progress", "paused")
+QUIET_OUTAGE_DAYS = 7  # a device that has been down this long, with (almost) nothing on it, is most likely off on purpose
+QUIET_OUTAGE_FOLLOWERS = 2
 RESTART_STATES = ("migration_error", "failed_unload")
 
 
@@ -20,6 +24,39 @@ def _domain(snapshot: dict[str, Any], entry_id: str) -> str | None:
         if item["object_type"] == "config_entry" and item["object_id"] == entry_id:
             return item.get("domain")
     return None
+
+
+def _quiet_outage(finding: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    """Whether an outage has lasted a week or more and almost nothing depends on it."""
+    since = finding.get("first_detected_at")
+    if not since:
+        return False
+    try:
+        began = datetime.fromisoformat(since)
+    except ValueError:
+        return False
+    if began.tzinfo is None:  # a stored time without a zone: Housekeeper writes UTC
+        began = began.replace(tzinfo=UTC)
+    age = datetime.now(UTC) - began
+    if age.days < QUIET_OUTAGE_DAYS:
+        return False
+    cause = next(
+        (c for c in snapshot.get("causes", []) if c.get("finding_key") == finding.get("key")), None
+    )
+    if cause is None:
+        return True
+    return cause.get("total_followers", 0) <= QUIET_OUTAGE_FOLLOWERS and not any(
+        (cause.get("consumers") or {}).values()
+    )
+
+
+def mark_quiet_outages(snapshot: dict[str, Any]) -> None:
+    """Flag the device outages that are quiet, so that a card can recommend the same as the page of the finding."""
+    for finding in snapshot.get("findings", []):
+        if finding.get("rule_id") == "device.down" and _quiet_outage(finding, snapshot):
+            finding["quiet_outage"] = True
+        else:
+            finding.pop("quiet_outage", None)
 
 
 def _way(way: str, kind: str, recommended: bool = False, **fields: Any) -> dict[str, Any]:
@@ -77,6 +114,34 @@ def _broken_ways(finding: dict[str, Any], refactor_enabled: bool) -> list[dict[s
     return ways
 
 
+# The objects an object note can be set on; the others have no note, so a way that says "note it" would lead nowhere.
+NOTE_DOMAINS = frozenset({"entity", "device", "config_entry", "app"})
+DELETABLE_AUTOMATION_RULES = frozenset(
+    {"automation.never_triggered", "automation.stale", "automation.disabled_long"}
+)
+DISABLEABLE_AUTOMATION_RULES = frozenset({"automation.never_triggered", "automation.stale"})
+
+
+def _unneeded_ways(finding: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ways for something unneeded.
+
+    An automation: the careful step first (switched off, it can be switched on again), then deleting it, and the
+    round last, a tool for many objects at once. Anything else: the round first; the note and the actions of the
+    object only where the object has them.
+    """
+    rule_id = finding["rule_id"]
+    if rule_id in DELETABLE_AUTOMATION_RULES:
+        disableable = rule_id in DISABLEABLE_AUTOMATION_RULES
+        ways = [_way("disable_automation", "panel", True)] if disableable else []
+        ways.append(_way("delete_automation", "panel", not disableable))
+        ways.append(_way("cleanup_round", "panel"))
+        return ways
+    ways = [_way("cleanup_round", "panel", True)]
+    if rule_id.partition(".")[0] in NOTE_DOMAINS:
+        ways += [_way("mark", "panel"), _way("object_actions", "panel")]
+    return ways
+
+
 def ways_for(
     finding: dict[str, Any], snapshot: dict[str, Any], *, refactor_enabled: bool = False
 ) -> list[dict[str, Any]]:
@@ -93,11 +158,7 @@ def ways_for(
             ways.append(_way("object_actions", "panel"))
         return ways
     if finding.get("topic") == UNNEEDED:
-        return [
-            _way("cleanup_round", "panel", True),
-            _way("mark", "panel"),
-            _way("object_actions", "panel"),
-        ]
+        return _unneeded_ways(finding)
     if finding.get("topic") != DOWN:
         return []
     rule = finding["rule_id"]
@@ -130,17 +191,20 @@ def ways_for(
             {},
         )
         single = len(device.get("config_entry_ids") or []) == 1
+        quiet = _quiet_outage(finding, snapshot)
         if single:
-            ways.append(_way("reload", "panel", True))
+            ways.append(_way("reload", "panel", not quiet))
         ways.extend(
             [
-                _way("mark", "panel", not single),
+                _way("mark", "panel", quiet or not single),
                 _way("exchange", "panel"),
                 _way("object_actions", "panel"),
             ]
         )
     elif rule == "app.stopped_in_use":
-        ways.extend([_way("start_app", "info", True), _way("mark", "panel")])
+        # The page of the app in Home Assistant, where it is started: a way with a button, not only a sentence.
+        page = f"/hassio/addon/{quote(finding['object_id'], safe='')}/info"
+        ways.extend([_way("start_app", "link", True, path=page), _way("mark", "panel")])
     else:  # an entity without a value, or silent
         ways.extend(
             [
