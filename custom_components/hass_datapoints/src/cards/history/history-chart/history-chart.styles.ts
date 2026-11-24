@@ -101,6 +101,9 @@ export const styles = `
     overflow-y: hidden;
     scrollbar-gutter: stable both-edges;
     -webkit-overflow-scrolling: touch;
+    /* Pinch gestures are handled by the chart (pinch to zoom in/out), so stop
+       the browser from zooming the whole page while still allowing panning. */
+    touch-action: pan-x pan-y;
   }
   .chart-stage {
     position: relative;
@@ -253,6 +256,10 @@ export const styles = `
   .crosshair-line.vertical {
     width: 1px;
     transform: translateX(-50%);
+  }
+  .chart-crosshair.pinned .crosshair-line.vertical {
+    width: 2px;
+    background: var(--primary-color, #03a9f4);
   }
   .crosshair-line.horizontal {
     height: 1px;
@@ -411,6 +418,39 @@ export const styles = `
   .chart-adjust-axis:focus-visible {
     background: color-mix(in srgb, var(--primary-color, #03a9f4) 18%, var(--card-background-color, #fff));
     outline: none;
+  }
+  .aggregate-note {
+    padding: var(--dp-spacing-xs, 4px) var(--dp-spacing-md);
+    padding-left: calc(var(--dp-spacing-md) + var(--dp-chart-axis-left-width, 0px));
+    font-size: 0.74em;
+    color: var(--secondary-text-color);
+    border-top: 1px solid color-mix(in srgb, var(--divider-color, rgba(0, 0, 0, 0.12)) 88%, transparent);
+  }
+  .aggregate-note[hidden] {
+    display: none;
+  }
+  .anomaly-note {
+    display: flex;
+    align-items: center;
+    gap: var(--dp-spacing-sm, 8px);
+    flex-wrap: wrap;
+    padding: var(--dp-spacing-xs, 4px) var(--dp-spacing-md);
+    padding-left: calc(var(--dp-spacing-md) + var(--dp-chart-axis-left-width, 0px));
+    font-size: 0.74em;
+    color: var(--primary-text-color);
+    background: color-mix(in srgb, var(--warning-color, #f59e0b) 12%, transparent);
+  }
+  .anomaly-note[hidden] {
+    display: none;
+  }
+  .anomaly-retry {
+    border: 1px solid var(--divider-color);
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    padding: 2px 8px;
+    cursor: pointer;
   }
   .legend {
     display: flex;
@@ -574,6 +614,89 @@ export const styles = `
     margin-left: calc(8px + var(--dp-spacing-xs) + calc(var(--spacing, 8px) * 0.75));
     white-space: pre-wrap;
     line-height: 1.4;
+  }
+  .tooltip.pinned {
+    pointer-events: auto;
+    border-color: color-mix(in srgb, var(--primary-color, #03a9f4) 55%, transparent);
+  }
+  .tt-actions {
+    margin-top: var(--dp-spacing-sm);
+    padding-top: var(--dp-spacing-sm);
+    border-top: 1px solid color-mix(in srgb, #ffffff 12%, transparent);
+  }
+  .tt-actions[hidden] {
+    display: none;
+  }
+  .tt-actions {
+    display: grid;
+    gap: var(--dp-spacing-xs);
+  }
+  .tt-pin-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--dp-spacing-sm);
+  }
+  .tt-pin-label {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--spacing, 8px) * 0.5);
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--primary-color, #03a9f4) 70%, #ffffff);
+  }
+  .tt-pin-label ha-icon {
+    --mdc-icon-size: 14px;
+  }
+  .tt-pin-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.72);
+    cursor: pointer;
+  }
+  .tt-pin-close ha-icon {
+    --mdc-icon-size: 16px;
+  }
+  .tt-pin-close:hover,
+  .tt-pin-close:focus-visible {
+    background: color-mix(in srgb, #ffffff 12%, transparent);
+    color: rgba(255, 255, 255, 0.96);
+    outline: none;
+  }
+  .tt-action {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--spacing, 8px) * 0.75);
+    width: 100%;
+    margin: 0;
+    padding: calc(var(--spacing, 8px) * 0.75) var(--dp-spacing-sm);
+    border: 0;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--primary-color, #03a9f4) 22%, transparent);
+    color: rgba(255, 255, 255, 0.96);
+    font: inherit;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tt-action ha-icon {
+    --mdc-icon-size: 16px;
+    flex-shrink: 0;
+  }
+  .tt-action:hover,
+  .tt-action:focus-visible {
+    background: color-mix(in srgb, var(--primary-color, #03a9f4) 36%, transparent);
+    outline: none;
   }
   .tooltip.secondary {
     max-width: 260px;

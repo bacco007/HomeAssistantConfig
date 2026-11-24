@@ -60,6 +60,12 @@ function makeAnalysis(
     anomaly_use_sampled_data: false,
     anomaly_trend_method: "",
     anomaly_trend_window: "24h",
+    anomaly_trend_residual_direction: "both",
+    anomaly_rate_of_change_direction: "both",
+    anomaly_iqr_direction: "both",
+    anomaly_rolling_zscore_direction: "both",
+    anomaly_comparison_window_direction: "both",
+    anomaly_similar_entity_direction: "both",
     ...overrides,
   };
 }
@@ -68,6 +74,23 @@ const comparisonWindows: ComparisonWindow[] = [
   { id: "last-week", label: "Last week" },
   { id: "last-month", label: "Last month" },
 ];
+
+/**
+ * Method sub-option inline-selects EXCLUDING the per-method Direction select
+ * (#62), so trend method/window count assertions ignore the Direction control.
+ */
+function methodSelects(el: { shadowRoot: ShadowRoot }): Element[] {
+  const labels = Array.from(
+    el.shadowRoot.querySelectorAll("analysis-method-subopts label.field")
+  );
+  return labels
+    .filter(
+      (l) =>
+        !l.querySelector(".field-label")?.textContent?.includes("Direction")
+    )
+    .map((l) => l.querySelector("inline-select"))
+    .filter((s): s is Element => s !== null);
+}
 
 export const Default = {
   render: () => html`
@@ -139,10 +162,9 @@ export const TrendDeviationDefaultTrend = {
     const el = canvasElement.querySelector(
       "analysis-anomaly-group"
     ) as HTMLElement & { shadowRoot: ShadowRoot };
-    // Subopts should render with a single method inline-select
-    const inlineSelects = el.shadowRoot.querySelectorAll(
-      "analysis-method-subopts inline-select"
-    );
+    // Subopts should render with a single method inline-select (plus the
+    // Direction select, which methodSelects() excludes).
+    const inlineSelects = methodSelects(el);
     expect(inlineSelects.length).toBe(1);
     const methodSelect = inlineSelects[0] as HTMLElement & {
       value: string;
@@ -173,10 +195,9 @@ export const TrendDeviationOverriddenWithEma = {
     const el = canvasElement.querySelector(
       "analysis-anomaly-group"
     ) as HTMLElement & { shadowRoot: ShadowRoot };
-    // Both method and window inline-selects should be visible
-    const inlineSelects = el.shadowRoot.querySelectorAll(
-      "analysis-method-subopts inline-select"
-    );
+    // Both method and window inline-selects should be visible (Direction
+    // select excluded by methodSelects()).
+    const inlineSelects = methodSelects(el);
     expect(inlineSelects.length).toBe(2);
     expect((inlineSelects[0] as HTMLElement & { value: string }).value).toBe(
       "ema"
@@ -222,9 +243,8 @@ export const TrendDeviationOverriddenWithLinear = {
       "analysis-anomaly-group"
     ) as HTMLElement & { shadowRoot: ShadowRoot };
     // Linear trend has no window — only the method inline-select should render
-    const inlineSelects = el.shadowRoot.querySelectorAll(
-      "analysis-method-subopts inline-select"
-    );
+    // (Direction select excluded by methodSelects()).
+    const inlineSelects = methodSelects(el);
     expect(inlineSelects.length).toBe(1);
   },
 };
@@ -246,6 +266,37 @@ export const TrendDeviationAlongsideOtherMethods = {
       .comparisonWindows=${comparisonWindows}
     ></analysis-anomaly-group>
   `,
+};
+
+export const IqrUpDirection = {
+  name: "Statistical outlier — Up direction only",
+  render: () => html`
+    <analysis-anomaly-group
+      .analysis=${makeAnalysis({
+        show_anomalies: true,
+        anomaly_methods: ["iqr"],
+        anomaly_iqr_direction: "up",
+      })}
+      .entityId=${"sensor.freezer"}
+      .comparisonWindows=${comparisonWindows}
+    ></analysis-anomaly-group>
+  `,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const el = canvasElement.querySelector(
+      "analysis-anomaly-group"
+    ) as HTMLElement & { shadowRoot: ShadowRoot };
+    const labels = Array.from(
+      el.shadowRoot.querySelectorAll("analysis-method-subopts label.field")
+    );
+    const directionLabel = labels.find((l) =>
+      l.querySelector(".field-label")?.textContent?.includes("Direction")
+    );
+    expect(directionLabel).toBeTruthy();
+    const select = directionLabel!.querySelector(
+      "inline-select"
+    ) as HTMLElement & { value: string };
+    expect(select.value).toBe("up");
+  },
 };
 
 export const Finnish = {

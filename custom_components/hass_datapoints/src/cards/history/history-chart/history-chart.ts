@@ -9,16 +9,31 @@
  * legend remain accessible from the parent card's shadow root.
  */
 
-import { html, render } from "lit";
+import { html, nothing, render } from "lit";
+import {
+  buildBinaryAggregateSeries,
+  buildConsumptionAggregateSeries,
+  buildEventAggregateSeries,
+  buildMeasurementAggregateSeries,
+  type AggregateChartSeries,
+} from "@/lib/chart/chart-aggregates";
+import type { AggregateDefinition } from "@/lib/domain/aggregation/types";
 import { msg } from "@/lib/i18n/localize";
 import {
   binaryOffLabel,
   binaryOnLabel,
   getAxisValueExtent,
+  getHistoryStatesForEntity,
+  normalizeNumericHistory,
+  normalizeStatisticsChanges,
   normalizeStatisticsHistory,
   SAMPLE_INTERVAL_MS,
 } from "../history-data";
 import { clampChartValue } from "@/lib/chart/chart-shell";
+import {
+  attachPinchZoom,
+  clearPinchPreview,
+} from "@/lib/chart/chart-pinch-zoom";
 import {
   renderChartAxisOverlays,
   resolveChartLabelColor,
@@ -34,12 +49,16 @@ import {
   dispatchLineChartHover,
   hideLineChartHover,
   hideTooltip,
+  isLineChartTooltipPinned,
+  pinLineChartTooltip,
   type HoverSeriesLike,
   type HoverState,
   type HoverValueEntry,
   resolveLineChartHoverTime,
   showLineChartCrosshair,
   showLineChartTooltip,
+  suppressTrailingClick,
+  unpinLineChartTooltip,
 } from "@/lib/chart/chart-interaction";
 import { disambiguateEntityNames, entityName } from "@/lib/ha/entity-name";
 import {
@@ -47,6 +66,16 @@ import {
   fetchAnomaliesFromBackend,
   fetchDownsampledHistory,
 } from "@/lib/data/history-api";
+import {
+  cancelOwnedRequests,
+  createRequestOwnerId,
+  ownerSlot,
+} from "@/lib/data/cancel-api";
+import {
+  detectionErrorCode,
+  isDetectionCancelled,
+  type DetectionErrorCode,
+} from "@/lib/data/detection-errors";
 import { COLORS } from "@/constants";
 import { contrastColor, hexToRgba } from "@/lib/util/color";
 import {
@@ -54,12 +83,15 @@ import {
   type AnomalyCluster,
   type ChartPoint,
   ChartRenderer,
+  type LaneRect,
+  reserveLaneSpace,
   type ResolvedAxis,
 } from "@/lib/chart/chart-renderer";
 import {
   type HistorySeriesAnalysis,
   normalizeHistorySeriesAnalysis,
   type PartialHistorySeriesAnalysis,
+  resolveBinaryDisplayMode,
 } from "@/lib/domain/history-series";
 import {
   computeHistoryAnalysisInWorker,
@@ -76,6 +108,9 @@ import type { HassLike } from "@/lib/types";
 import { navigateToDataPointsHistory } from "@/lib/ha/navigation";
 import { buildBackendAnomalyConfig } from "@/lib/chart/chart-anomaly-config";
 import {
+  type BinaryRenderEntity,
+  type BinaryRowModel,
+  buildBinaryRenderModel,
   buildBinaryStateSpans,
   buildEntityStateList,
   filterEvents,
@@ -101,8 +136,14 @@ import {
   seriesHasActiveAnalysis,
   seriesShouldHideSource,
 } from "@/lib/chart/chart-analysis";
-import { summarizeAnomalyClusterForAiBrief } from "@/lib/history-page/ai-query-brief";
-import { calculateViewportScrollPosition } from "@/lib/chart/chart-scroll";
+import {
+  buildAiQueryBriefAnomalySnapshot,
+  summarizeAnomalyClusterForAiBrief,
+} from "@/lib/history-page/ai-query-brief";
+import {
+  calculateViewportScrollPosition,
+  resolveChartRenderWindow,
+} from "@/lib/chart/chart-scroll";
 import {
   splitSeriesByGaps,
   buildGapBridgeColor,
@@ -117,7 +158,13 @@ const HISTORY_LEGEND_WRAP_DISABLE_HEIGHT_PX = 440;
 const HISTORY_CHART_MAX_CANVAS_WIDTH_PX = Math.floor(
   16383 / (window.devicePixelRatio || 1)
 );
-const HISTORY_CHART_MAX_ZOOM_MULTIPLIER = 365;
+// Narrowest visible span the chart can be zoomed into.
+const HISTORY_CHART_MIN_ZOOM_SPAN_MS = 60 * 1000;
+// Binary row-strip lane geometry (HA-style compact on/off timeline). Each
+// visible row-mode binary sensor gets a lane of this height stacked below the
+// numeric plot, separated by this gap.
+const HISTORY_CHART_BINARY_LANE_HEIGHT_PX = 22;
+const HISTORY_CHART_BINARY_LANE_GAP_PX = 6;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -169,7 +216,71 @@ type DrawArgs = [
   options?: RecordWithUnknownValues,
 ];
 
+/** A comparison-window result as handed down by the card. */
+export interface ComparisonWindowResult {
+  id?: string;
+  time_offset_ms: number;
+  histResult: unknown;
+  statsResult: unknown;
+  label?: string;
+}
+
+/**
+ * The typed card→chart draw contract (issue #20).
+ *
+ * `draw(model)` and `applyViewState(model)` both unpack this single object into
+ * the chart's fields, replacing the card's previous private-field poking. Every
+ * field is optional so a caller can push just the slice it owns (e.g. a bare
+ * `{ hass }` on a hass tick). A field left `undefined` is NOT applied, so a
+ * redraw never overwrites state the chart is currently responsible for.
+ *
+ * Ownership: `hiddenSeries`, `hiddenEventIds` and `zoomRange` are live
+ * interaction state **owned by the chart** — the chart mutates them on legend
+ * clicks, zoom drags and zoom resets and self-redraws. The model supplies them
+ * only as *initial* values via {@link HistoryChart.applyViewState} (the config
+ * path). {@link HistoryChart.draw} deliberately ignores them so an incidental
+ * redraw (new data, resize) cannot clobber a user's zoom or legend toggle.
+ */
+export interface HistoryChartViewModel {
+  hass?: Nullable<HassLike>;
+  config?: RecordWithUnknownValues;
+  /** Maps to the chart's `_lastComparisonResults`. */
+  comparisonResults?: Nullable<ComparisonWindowResult[]>;
+  /** Initial-only (applyViewState); ignored by draw(). Chart owns live value. */
+  hiddenSeries?: Set<string>;
+  /** Initial-only (applyViewState); ignored by draw(). Chart owns live value. */
+  hiddenEventIds?: Set<string>;
+  /** Initial-only (applyViewState); ignored by draw(). Chart owns live value. */
+  zoomRange?: Nullable<{ start: number; end: number }>;
+  /** Draw inputs — present on draw(model), absent on a pure state push. */
+  history?: unknown;
+  stats?: unknown;
+  events?: unknown[];
+  t0?: number;
+  t1?: number;
+  options?: RecordWithUnknownValues;
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
+
+/**
+ * Aggregate lines are drawn in the source colour; their dash pattern (per
+ * aggregation type) tells them apart. Non-aggregate series get no extra style.
+ */
+function aggregateLineStyle(series: {
+  periodFlags?: unknown;
+  dashPattern?: number[];
+  bars?: boolean;
+}): RecordWithUnknownValues {
+  if (!series.periodFlags || series.bars === true) {
+    return {};
+  }
+  return {
+    aggregateLine: true,
+    dashed: true,
+    dashPattern: series.dashPattern,
+  };
+}
 
 export class HistoryChart extends HTMLElement {
   // ── No shadow DOM ───────────────────────────────────────────────────────────
@@ -231,6 +342,7 @@ export class HistoryChart extends HTMLElement {
         </div>
         <div class="tt-annotation" id="tt-annotation" style="display:none"></div>
         <div class="tt-entities" id="tt-entities" style="display:none"></div>
+        <div class="tt-actions" id="tt-actions" hidden></div>
       </div>
       <div class="tooltip secondary" id="anomaly-tooltip">
         <div class="tt-secondary">
@@ -241,10 +353,17 @@ export class HistoryChart extends HTMLElement {
         </div>
       </div>
       <div id="annotation-tooltips"></div>
+      <div class="aggregate-note" id="aggregate-note" role="note" hidden></div>
+      <div class="anomaly-note" id="anomaly-note" role="status" hidden></div>
       <div class="legend" id="legend"></div>`;
   }
 
   disconnectedCallback(): void {
+    // Cancel this chart's own anomaly requests only; other charts and series
+    // keep theirs.
+    cancelOwnedRequests(this._hass, this._requestOwnerId);
+    this._pendingAnomalyEntityIds.clear();
+    this._pendingComparisonAnomalyKeys.clear();
     if (this._chartHoverCleanup) {
       this._chartHoverCleanup();
       this._chartHoverCleanup = null;
@@ -263,6 +382,7 @@ export class HistoryChart extends HTMLElement {
       clearTimeout(this._scrollZoomApplyTimer);
       this._scrollZoomApplyTimer = null;
     }
+    this._detachPinchZoom();
   }
 
   // ── Public API — set by parent card after construction ──────────────────────
@@ -286,25 +406,6 @@ export class HistoryChart extends HTMLElement {
     return JSON.parse(JSON.stringify(this._lastAiQueryBriefAnomalySnapshot));
   }
 
-  private _clusterIntersectsSpan(
-    cluster: Nullable<AnomalyCluster>,
-    span: { start: number; end: number }
-  ): boolean {
-    if (!Array.isArray(cluster?.points) || cluster.points.length === 0) {
-      return false;
-    }
-    const startTime = Number(cluster.points[0]?.timeMs ?? Number.NaN);
-    const endTime = Number(
-      cluster.points[cluster.points.length - 1]?.timeMs ?? Number.NaN
-    );
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
-      return false;
-    }
-    const clusterStart = Math.min(startTime, endTime);
-    const clusterEnd = Math.max(startTime, endTime);
-    return clusterEnd >= span.start && clusterStart <= span.end;
-  }
-
   private _setAiQueryBriefAnomalySnapshot(
     visibleSeries: SeriesItem[],
     analysisMap: Map<string, unknown>,
@@ -313,96 +414,20 @@ export class HistoryChart extends HTMLElement {
     renderT0: number,
     renderT1: number
   ): void {
-    const entityFindings = visibleSeries
-      .map((seriesItem) => {
-        const analysis =
-          analysisMap.get(seriesItem.entityId) ||
-          normalizeHistorySeriesAnalysis(null);
-        if ((analysis as SeriesAnalysis).show_anomalies !== true) {
-          return null;
-        }
-        const allDetectedClusters =
-          (anomalyClustersMap.get(seriesItem.entityId) as AnomalyCluster[]) ||
-          [];
-        const displayedClusters = this._resolveAnomalyClusterDisplay(
-          allDetectedClusters,
-          (analysis as SeriesAnalysis).anomaly_overlap_mode,
-          correlatedSpans
-        ).baseClusters;
-        return {
-          entity_id: seriesItem.entityId,
-          all_detected_clusters: allDetectedClusters.map((cluster) =>
-            summarizeAnomalyClusterForAiBrief(cluster)
-          ),
-          displayed_clusters: displayedClusters.map((cluster) =>
-            summarizeAnomalyClusterForAiBrief(cluster)
-          ),
-        };
-      })
-      .filter(
-        (
-          finding
-        ): finding is {
-          entity_id: string;
-          all_detected_clusters: ReturnType<
-            typeof summarizeAnomalyClusterForAiBrief
-          >[];
-          displayed_clusters: ReturnType<
-            typeof summarizeAnomalyClusterForAiBrief
-          >[];
-        } => finding != null
-      );
-
-    const correlatedAnomalySpans = correlatedSpans
-      .map((span) => {
-        const entityIds = entityFindings
-          .filter((finding) =>
-            finding.all_detected_clusters.some((cluster) =>
-              this._clusterIntersectsSpan(
-                {
-                  points: cluster.points.map(
-                    (point: { time: string; value: number }) => ({
-                      timeMs: Date.parse(point.time),
-                      value: point.value,
-                    })
-                  ),
-                },
-                span
-              )
-            )
-          )
-          .map((finding) => finding.entity_id);
-        if (entityIds.length < 2) {
-          return null;
-        }
-        return {
-          start_time: new Date(span.start).toISOString(),
-          end_time: new Date(span.end).toISOString(),
-          entity_ids: entityIds,
-        };
-      })
-      .filter(
-        (
-          span
-        ): span is {
-          start_time: string;
-          end_time: string;
-          entity_ids: string[];
-        } => span != null
-      );
-
-    this._lastAiQueryBriefAnomalySnapshot = {
-      available: true,
-      current_range_label: `${new Date(renderT0).toISOString()} -> ${new Date(renderT1).toISOString()}`,
-      chart_anomaly_overlap_mode:
+    this._lastAiQueryBriefAnomalySnapshot = buildAiQueryBriefAnomalySnapshot({
+      visibleSeries,
+      analysisMap,
+      anomalyClustersMap,
+      correlatedSpans,
+      renderT0,
+      renderT1,
+      anomalyOverlapMode:
         ((this._config as RecordWithUnknownValues)
           ?.anomaly_overlap_mode as string) || "all",
-      show_correlated_anomalies:
+      showCorrelatedAnomalies:
         (this._config as RecordWithUnknownValues)?.show_correlated_anomalies ===
         true,
-      correlated_anomaly_spans: correlatedAnomalySpans,
-      entity_findings: entityFindings,
-    };
+    });
   }
 
   /** True when the current user may create a data point via the chart + button. */
@@ -435,11 +460,22 @@ export class HistoryChart extends HTMLElement {
   /** Backend anomaly data keyed by comparison window ID + entity ID. */
   _backendComparisonAnomalyByKey: Map<string, unknown> = new Map();
 
-  /** Entity IDs whose anomaly fetch is currently in-flight. */
-  _pendingAnomalyEntityIds: Set<string> = new Set();
+  /**
+   * In-flight anomaly fetch per entity, keyed to its generation (config +
+   * range). A new range or config is a new generation: it is requested (and
+   * cancels the old one) instead of being skipped behind the stale request.
+   */
+  _pendingAnomalyEntityIds: Map<string, string> = new Map();
 
   /** Comparison window + entity keys whose anomaly fetch is currently in-flight. */
   _pendingComparisonAnomalyKeys: Set<string> = new Set();
+
+  /**
+   * Owner id for this chart instance's cancellable requests. Each series and
+   * comparison window gets its own slot under it, so a new range or config
+   * for one series cancels only that series' previous request.
+   */
+  readonly _requestOwnerId = createRequestOwnerId("history-chart");
 
   /**
    * Cleanup function returned by attachLineChartHover.
@@ -455,6 +491,34 @@ export class HistoryChart extends HTMLElement {
 
   /** True while the user is drag-zooming on the split chart overlay. */
   _chartZoomDragging = false;
+
+  /** Set briefly after a zoom drag so its trailing click does not pin. */
+  _chartZoomSuppressClick = false;
+
+  /** True while the hover tooltip is pinned (click-to-pin). */
+  _chartTooltipPinned = false;
+
+  /** Removes the listeners that dismiss a pinned tooltip. */
+  _chartTooltipPinCleanup: NullableCleanup = null;
+
+  /** True while a pinch / ctrl+wheel zoom gesture is in progress. */
+  _chartPinchActive = false;
+
+  /**
+   * Until this timestamp (performance.now) viewport scroll events are ignored:
+   * a committed pinch keeps its stretched preview on screen until the redraw,
+   * and scroll clamping caused by that preview must not move the zoom range.
+   */
+  _pinchSuppressScrollUntil = 0;
+
+  /** Horizontal plot padding of the last drawn chart (for pinch anchoring). */
+  _pinchPlotPad: { left: number; right: number } = { left: 0, right: 0 };
+
+  /** Cleanup for the pinch-zoom listeners on the scroll viewport. */
+  _pinchZoomCleanup: NullableCleanup = null;
+
+  /** Viewport element the pinch-zoom listeners are attached to. */
+  _pinchZoomViewportEl: Nullable<HTMLElement> = null;
 
   /** Last computed hover object — used by split-chart crosshair/tooltip. */
   _chartLastHover: Nullable<HoverState> = null;
@@ -734,6 +798,69 @@ export class HistoryChart extends HTMLElement {
     overlayEl.hidden = false;
   }
 
+  // ── Typed card→chart contract (issue #20) ────────────────────────────────
+
+  /**
+   * Apply the common, card-owned slice of a view model (hass / config /
+   * comparison results). Each field is applied only when present, so callers
+   * can push just the part they own.
+   */
+  private _applyCommonViewModel(model: HistoryChartViewModel): void {
+    if (model.hass !== undefined) {
+      this._hass = model.hass;
+    }
+    if (model.config !== undefined) {
+      this._config = model.config;
+    }
+    if (model.comparisonResults !== undefined) {
+      this._lastComparisonResults = model.comparisonResults ?? null;
+    }
+  }
+
+  /**
+   * Seed the chart-owned interaction state (hidden series / hidden events /
+   * zoom range) from the model's *initial* values. Only applied via
+   * {@link applyViewState} (the config path); {@link draw} never calls this, so
+   * the chart keeps whatever the user set by interacting (see AC5 of #20).
+   */
+  private _applyInitialInteractionState(model: HistoryChartViewModel): void {
+    if (model.hiddenSeries !== undefined) {
+      this._hiddenSeries = model.hiddenSeries;
+    }
+    if (model.hiddenEventIds !== undefined) {
+      this._hiddenEventIds = model.hiddenEventIds;
+    }
+    if (model.zoomRange !== undefined) {
+      this._zoomRange = model.zoomRange;
+    }
+  }
+
+  /**
+   * Push card-owned state onto the chart WITHOUT drawing, seeding the initial
+   * zoom / hidden-series. Used by the card's setConfig and hass paths.
+   */
+  applyViewState(model: HistoryChartViewModel): void {
+    this._applyCommonViewModel(model);
+    this._applyInitialInteractionState(model);
+  }
+
+  /**
+   * The typed draw entry: unpack the model's common slice then run the real
+   * (async, drawRequestId-guarded) draw. Live interaction state (zoom / hidden)
+   * is intentionally NOT taken from the model here — the chart owns it.
+   */
+  draw(model: HistoryChartViewModel): void {
+    this._applyCommonViewModel(model);
+    this._queueDrawChart(
+      model.history,
+      model.stats,
+      model.events ?? [],
+      model.t0 ?? 0,
+      model.t1 ?? 0,
+      model.options ?? {}
+    );
+  }
+
   // ── Draw queue ──────────────────────────────────────────────────────────────
 
   /**
@@ -835,8 +962,150 @@ export class HistoryChart extends HTMLElement {
     return normalizeStatisticsHistory(entityId, statsData);
   }
 
-  /** Render legend items for the given series and binary backgrounds. */
-  _renderLegend(series: unknown[], binaryBackgrounds: unknown[]): void {
+  /**
+   * Show which anomaly overlays are unavailable (failed, never zero) with an
+   * explicit Retry. Base history keeps rendering underneath.
+   */
+  _renderAnomalyNote(): void {
+    const noteEl = this.querySelector("#anomaly-note") as Nullable<HTMLElement>;
+    if (!noteEl) {
+      return;
+    }
+    const codes: DetectionErrorCode[] = [];
+    const collect = (entry: unknown) => {
+      const error = (entry as { error?: DetectionErrorCode } | undefined)
+        ?.error;
+      if (error) {
+        codes.push(error);
+      }
+    };
+    this._backendAnomalyByEntity.forEach(collect);
+    this._backendComparisonAnomalyByKey.forEach(collect);
+    if (codes.length === 0) {
+      noteEl.hidden = true;
+      render(nothing, noteEl);
+      return;
+    }
+    const reasons: Record<DetectionErrorCode, string> = {
+      detection_timeout: msg(
+        "Anomaly detection timed out for part of this chart."
+      ),
+      detection_busy: msg(
+        "Anomaly detection is busy; some anomalies are not shown."
+      ),
+      detection_cancelled: msg(
+        "Anomalies could not be loaded for part of this chart."
+      ),
+      detection_error: msg(
+        "Anomalies could not be loaded for part of this chart."
+      ),
+    };
+    // Most actionable first: a timeout, then busy, then anything else.
+    const code =
+      (["detection_timeout", "detection_busy"] as const).find((c) =>
+        codes.includes(c)
+      ) ?? codes[0];
+    const reason = reasons[code];
+    noteEl.hidden = false;
+    render(
+      html`<span>${reason}</span>
+        <button
+          class="anomaly-retry"
+          type="button"
+          @click=${() => this._retryFailedAnomalies()}
+        >
+          ${msg("Retry")}
+        </button>`,
+      noteEl
+    );
+  }
+
+  /** Explicit retry: forget cached failures and redraw (which refetches them). */
+  _retryFailedAnomalies(): void {
+    const dropFailures = (map: Map<string, unknown>) => {
+      for (const [key, entry] of [...map]) {
+        if ((entry as { error?: string } | undefined)?.error) {
+          map.delete(key);
+        }
+      }
+    };
+    dropFailures(this._backendAnomalyByEntity);
+    dropFailures(this._backendComparisonAnomalyByKey);
+    this._renderAnomalyNote();
+    if (this._lastHistResult && this._lastEvents) {
+      this._queueDrawChart(
+        this._lastHistResult,
+        this._lastStatsResult || {},
+        this._filterEvents(this._lastEvents),
+        this._lastT0,
+        this._lastT1,
+        { loading: false }
+      );
+    }
+  }
+
+  /**
+   * Plain-text explanation of the partial/incomplete markers and of the limits
+   * of retained history, so the indicators do not rely on colour or shape alone.
+   */
+  _renderAggregateNote(series: unknown[]): void {
+    const noteEl = this.querySelector(
+      "#aggregate-note"
+    ) as Nullable<HTMLElement>;
+    if (!noteEl) {
+      return;
+    }
+    const aggregates = (series as AggregateChartSeries[]).filter(
+      (item) => item.definitionId && item.result
+    );
+    // Only bars carry the dashed/hatched markers; lines report partial and
+    // incomplete periods in their tooltips.
+    const flagged = aggregates.some(
+      (item) =>
+        item.bars &&
+        item.periodFlags?.some((flag) => flag.partial || flag.incomplete)
+    );
+    const hasCounts = aggregates.some((item) =>
+      ["transition_count", "event_count"].includes(
+        item.result.points.length ? this._aggregateOperationOf(item) : ""
+      )
+    );
+    const lines: string[] = [];
+    if (flagged) {
+      lines.push(
+        msg(
+          "Dashed outlines mark partial periods cut by the selected range; hatched or dotted marks show periods with gaps in recorded history."
+        )
+      );
+    }
+    if (hasCounts) {
+      lines.push(
+        msg(
+          "Counts only include activity in retained history; earlier activity is not shown."
+        )
+      );
+    }
+    render(html`${lines.map((line) => html`<div>${line}</div>`)}`, noteEl);
+    noteEl.hidden = lines.length === 0;
+  }
+
+  _aggregateOperationOf(item: AggregateChartSeries): string {
+    const rows = this._seriesSettings as Array<{
+      entity_id: string;
+      analysis?: { aggregates?: AggregateDefinition[] };
+    }>;
+    const definition = rows
+      .find((row) => row.entity_id === item.sourceEntityId)
+      ?.analysis?.aggregates?.find((d) => d.id === item.definitionId);
+    return definition?.operation ?? "";
+  }
+
+  /** Render legend items for the given series, binary backgrounds and rows. */
+  _renderLegend(
+    series: unknown[],
+    binaryBackgrounds: unknown[],
+    binaryRows: unknown[] = []
+  ): void {
     const legendEl = this.querySelector("#legend") as Nullable<HTMLElement>;
     if (!legendEl) return;
     const allItems = [
@@ -846,11 +1115,18 @@ export class HistoryChart extends HTMLElement {
         label: string;
         color: string;
       }>),
+      ...(binaryRows as Array<{
+        entityId: string;
+        label: string;
+        color: string;
+      }>),
     ];
     this._updateLegendLayout(legendEl);
     render(
       html`${allItems.map((item) => {
-        const hidden = this._hiddenSeries?.has(item.entityId);
+        const hidden = this._hiddenSeries
+          ? this._isSeriesHidden(item as { entityId: string })
+          : false;
         return html`
           <div class="legend-item">
             <button
@@ -877,7 +1153,164 @@ export class HistoryChart extends HTMLElement {
     );
   }
 
+  /**
+   * Draws the stacked binary row lanes beneath the numeric plot. Lanes occupy
+   * the bottom `laneReserve` px of the canvas (the space reserved via
+   * `reserveLaneSpace` before axis layout), stacked top-to-bottom in the given
+   * (visible) order with a gap above each lane, so a hidden row's lane is
+   * reclaimed on the next draw. Each lane's strip reuses `xOf` so it lines up
+   * with the plot above at any zoom/pan.
+   */
+  _drawBinaryRowLanes(
+    renderer: ChartRenderer,
+    visibleRows: BinaryRowModel[],
+    t0: number,
+    t1: number,
+    laneReserve: number
+  ): Map<string, number> {
+    const laneCenters = new Map<string, number>();
+    if (!visibleRows.length || laneReserve <= 0) {
+      return laneCenters;
+    }
+    const laneHeight = HISTORY_CHART_BINARY_LANE_HEIGHT_PX;
+    const gap = HISTORY_CHART_BINARY_LANE_GAP_PX;
+    const regionTop = renderer.cssH - laneReserve;
+    const x = renderer.pad.left;
+    const width = renderer.cw;
+    visibleRows.forEach((row, index) => {
+      const rect: LaneRect = {
+        x,
+        y: regionTop + index * (laneHeight + gap) + gap,
+        width,
+        height: laneHeight,
+      };
+      renderer.drawStateRow(row.spans, t0, t1, rect, {
+        color: row.color,
+        label: row.label,
+      });
+      laneCenters.set(row.entityId, rect.y + rect.height / 2);
+    });
+    return laneCenters;
+  }
+
   /** Draw a single series line onto the renderer, with optional data-gap rendering. */
+  /**
+   * Whether a series is hidden. Aggregate series follow their source row: when
+   * the row's visibility switch is off, its aggregates are hidden with it.
+   */
+  _isSeriesHidden(item: {
+    entityId: string;
+    legendEntityId?: string;
+    sourceEntityId?: string;
+  }): boolean {
+    return (
+      this._hiddenSeries.has(item.legendEntityId || item.entityId) ||
+      (item.sourceEntityId !== undefined &&
+        this._hiddenSeries.has(item.sourceEntityId))
+    );
+  }
+
+  /** HA's configured timezone; aggregate calendar periods never use the browser's. */
+  _getTimeZone(): string {
+    const zone = (this._hass as Nullable<{ config?: { time_zone?: string } }>)
+      ?.config?.time_zone;
+    return zone || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  }
+
+  /**
+   * Aggregate series configured on one row, calculated from the given history
+   * and statistics for `range`. Used for the main window and, with a window's
+   * own data and range, for each comparison window.
+   */
+  _buildRowAggregates(args: {
+    entityId: string;
+    label: string;
+    color: string;
+    index: number;
+    definitions: AggregateDefinition[];
+    histResult: unknown;
+    statsResult: unknown;
+    range: { start: number; end: number };
+    zoom?: { start: number; end: number };
+    stateList?: Array<{ lu: number; s: string }>;
+    unit?: string;
+    axisKey?: string;
+  }): AggregateChartSeries[] {
+    const { entityId, definitions, range } = args;
+    if (!definitions.length) {
+      return [];
+    }
+    const domain = entityId.split(".")[0];
+    const timeZone = this._getTimeZone();
+    const entityIds = this._seriesSettings.map(
+      (setting: { entity_id: string }) => setting.entity_id
+    );
+    const attributes = (
+      this._hass as Nullable<{
+        states?: Record<string, { attributes: RecordWithUnknownValues }>;
+      }>
+    )?.states?.[entityId]?.attributes;
+    if (domain === "event") {
+      return buildEventAggregateSeries({
+        entityId,
+        entityLabel: args.label,
+        color: args.color,
+        definitions,
+        states: getHistoryStatesForEntity(args.histResult, entityId, entityIds),
+        range,
+        zoom: args.zoom,
+        timeZone,
+      });
+    }
+    const stateList =
+      args.stateList ??
+      this._buildEntityStateList(entityId, args.histResult, args.statsResult);
+    if (domain === "binary_sensor") {
+      return buildBinaryAggregateSeries({
+        entityId,
+        entityLabel: args.label,
+        color: args.color,
+        deviceClass: String(attributes?.device_class ?? ""),
+        definitions,
+        stateList,
+        range,
+        zoom: args.zoom,
+        timeZone,
+      });
+    }
+    const unit = args.unit ?? "";
+    return [
+      ...buildMeasurementAggregateSeries({
+        entityId,
+        entityLabel: args.label,
+        color: args.color,
+        definitions,
+        stateList,
+        range,
+        zoom: args.zoom,
+        timeZone,
+        unit,
+        axisKey: args.axisKey ?? (unit || "__unitless__"),
+      }),
+      ...buildConsumptionAggregateSeries({
+        entityId,
+        entityLabel: args.label,
+        color: args.color,
+        definitions,
+        changes: normalizeStatisticsChanges(entityId, args.statsResult),
+        readings: normalizeNumericHistory(
+          entityId,
+          getHistoryStatesForEntity(args.histResult, entityId, entityIds)
+        ),
+        stateClass: attributes?.state_class as string | undefined,
+        unit,
+        range,
+        zoom: args.zoom,
+        timeZone,
+      }),
+    ];
+  }
+
   _drawSeriesLine(
     renderer: unknown,
     pts: [number, number][],
@@ -913,6 +1346,32 @@ export class HistoryChart extends HTMLElement {
     const gapThresholdKey = (config?.data_gap_threshold as string) || "2h";
     const gapThresholdMs =
       SAMPLE_INTERVAL_MS[gapThresholdKey] ?? 2 * 60 * 60_000;
+
+    if (opts.bars === true) {
+      (
+        renderer as {
+          drawBars: (
+            pts: [number, number][],
+            color: string,
+            t0: number,
+            t1: number,
+            min: number,
+            max: number,
+            opts: RecordWithUnknownValues
+          ) => void;
+        }
+      ).drawBars(pts, color, t0, t1, min, max, {
+        fillAlpha: (opts.lineOpacity as number | undefined) ?? 0.78,
+        pointStyles: opts.periodFlags,
+      });
+      return;
+    }
+    if (opts.aggregateLine) {
+      // Aggregate lines have one point per calendar period, so the data-gap
+      // splitter (tuned for raw samples) must not break them up.
+      r.drawLine(pts, color, t0, t1, min, max, opts);
+      return;
+    }
 
     if (!showGaps || pts.length < 2 || !Number.isFinite(gapThresholdMs)) {
       r.drawLine(pts, color, t0, t1, min, max, opts);
@@ -1009,6 +1468,12 @@ export class HistoryChart extends HTMLElement {
     }> = [];
     const { ctx } = renderer;
     const showIcons = opts.showIcons !== false;
+    // Vertical centre of each row-mode binary sensor's lane, so events linked to
+    // a row-strip binary sensor draw on that strip instead of the plot bottom.
+    const binaryRowLaneCenters =
+      opts.binaryRowLaneCenters instanceof Map
+        ? (opts.binaryRowLaneCenters as Map<string, number>)
+        : null;
     const fallbackHighlightedIds = Array.isArray(
       this._config?.hovered_event_ids
     )
@@ -1061,6 +1526,18 @@ export class HistoryChart extends HTMLElement {
         ? (fallbackSeriesHit?.value ?? null)
         : null;
       if (hasNumericTarget && value == null) continue;
+      // When the event is linked to a row-mode binary sensor (and has no numeric
+      // target), place the marker on that sensor's row strip.
+      let binaryLaneY: Nullable<number> = null;
+      if (!hasNumericTarget && binaryRowLaneCenters) {
+        for (const eid of eventEntityIds) {
+          const center = binaryRowLaneCenters.get(eid);
+          if (center != null) {
+            binaryLaneY = center;
+            break;
+          }
+        }
+      }
       let y;
       if (hasNumericTarget) {
         y = renderer.yOf(
@@ -1068,6 +1545,8 @@ export class HistoryChart extends HTMLElement {
           targetSeries!.axis!.min,
           targetSeries!.axis!.max
         );
+      } else if (binaryLaneY != null) {
+        y = binaryLaneY;
       } else if (linkedToOtherTarget) {
         y = renderer.pad.top + renderer.ch;
       } else {
@@ -1215,6 +1694,99 @@ export class HistoryChart extends HTMLElement {
       isHovered,
       isSelected,
       hoveringDifferentComparison
+    );
+  }
+
+  // ── Pinch zoom ──────────────────────────────────────────────────────────────
+
+  /** Attach pinch / ctrl+wheel zoom to the scroll viewport (once per element). */
+  _ensurePinchZoom(
+    viewport: Nullable<HTMLElement>,
+    stage: Nullable<HTMLElement>
+  ): void {
+    if (!viewport || !stage) {
+      this._detachPinchZoom();
+      return;
+    }
+    if (this._pinchZoomCleanup && this._pinchZoomViewportEl === viewport) {
+      return;
+    }
+    this._detachPinchZoom();
+    this._pinchZoomViewportEl = viewport;
+    this._pinchZoomCleanup = attachPinchZoom({
+      viewport,
+      stage,
+      getState: () => {
+        const t0 = this._lastT0;
+        const t1 = this._lastT1;
+        if (!(t1 > t0)) {
+          return null;
+        }
+        const total = t1 - t0;
+        return {
+          geometry: {
+            t0,
+            t1,
+            renderT0: this._renderT1 > this._renderT0 ? this._renderT0 : t0,
+            renderT1: this._renderT1 > this._renderT0 ? this._renderT1 : t1,
+            viewportWidth: Math.max(viewport.clientWidth || 0, 360),
+            padLeft: this._pinchPlotPad.left,
+            padRight: this._pinchPlotPad.right,
+            maxCanvasWidth: HISTORY_CHART_MAX_CANVAS_WIDTH_PX,
+            minSpanMs: HISTORY_CHART_MIN_ZOOM_SPAN_MS,
+          },
+          span: this._zoomRange
+            ? Math.max(1, this._zoomRange.end - this._zoomRange.start)
+            : total,
+        };
+      },
+      onStart: () => {
+        this._chartPinchActive = true;
+        if (this._scrollZoomApplyTimer !== null) {
+          clearTimeout(this._scrollZoomApplyTimer);
+          this._scrollZoomApplyTimer = null;
+        }
+        unpinLineChartTooltip(this);
+        hideLineChartHover(this);
+        hideTooltip(this);
+      },
+      onCommit: (range) => {
+        if (!range) {
+          if (!this._zoomRange) {
+            return false;
+          }
+          this._pinchSuppressScrollUntil = performance.now() + 1500;
+          this._clearZoomRange();
+          return true;
+        }
+        this._pinchSuppressScrollUntil = performance.now() + 1500;
+        this._skipNextScrollViewportSync = false;
+        this._applyZoomRange(range.start, range.end);
+        return true;
+      },
+      onEnd: () => {
+        this._chartPinchActive = false;
+      },
+    });
+  }
+
+  _detachPinchZoom(): void {
+    if (this._pinchZoomCleanup) {
+      this._pinchZoomCleanup();
+      this._pinchZoomCleanup = null;
+    }
+    this._pinchZoomViewportEl = null;
+    this._chartPinchActive = false;
+  }
+
+  /** Drop the pinch preview transform right before the real redraw lands. */
+  _clearPinchPreview(stage: Nullable<HTMLElement>): void {
+    clearPinchPreview(stage);
+    // Keep ignoring scroll events briefly: resizing the stage can clamp the
+    // viewport's scrollLeft before _syncChartViewportScroll positions it.
+    this._pinchSuppressScrollUntil = Math.min(
+      this._pinchSuppressScrollUntil,
+      performance.now() + 300
     );
   }
 
@@ -1402,14 +1974,37 @@ export class HistoryChart extends HTMLElement {
         ].sort(),
       });
       const cached = this._backendAnomalyByEntity.get(entityId) as
-        | { configKey: string; clusters: unknown[] }
+        | {
+            configKey: string;
+            clusters: Nullable<unknown[]>;
+            error?: DetectionErrorCode;
+          }
         | undefined;
-      if (cached && cached.configKey === configKey) return;
-      this._pendingAnomalyEntityIds.add(entityId);
-      this._setChartLoading(true);
-      fetchAnomaliesFromBackend(hass, entityId, _startIso, _endIso, config)
-        .then((clusters) => {
+      // A failure is cached under its config too: redraws never auto-retry it.
+      if (cached && cached.configKey === configKey) {
+        return;
+      }
+      const generation = `${configKey}|${_startIso}|${_endIso}`;
+      if (this._pendingAnomalyEntityIds.get(entityId) === generation) {
+        return;
+      }
+      this._pendingAnomalyEntityIds.set(entityId, generation);
+      const settle = () => {
+        if (this._pendingAnomalyEntityIds.get(entityId) === generation) {
           this._pendingAnomalyEntityIds.delete(entityId);
+        }
+      };
+      this._setChartLoading(true);
+      fetchAnomaliesFromBackend(
+        hass,
+        entityId,
+        _startIso,
+        _endIso,
+        config,
+        ownerSlot(this._requestOwnerId, "anomalies", "primary", entityId)
+      )
+        .then((clusters) => {
+          settle();
           // Discard if the time range changed while this request was in-flight.
           if (
             _startIso !== new Date(this._lastT0).toISOString() ||
@@ -1421,6 +2016,7 @@ export class HistoryChart extends HTMLElement {
             return;
           }
           this._backendAnomalyByEntity.set(entityId, { configKey, clusters });
+          this._renderAnomalyNote();
           // Patch the cached analysisResult directly so the worker cache remains valid.
           if (this._analysisCache?.result) {
             const existing = (this._analysisCache.result.anomalySeries ||
@@ -1449,14 +2045,31 @@ export class HistoryChart extends HTMLElement {
           }
         })
         .catch((err) => {
-          this._pendingAnomalyEntityIds.delete(entityId);
+          settle();
           if (this._pendingAnomalyEntityIds.size === 0) {
             this._setChartLoading(false);
+          }
+          // Superseded or disconnected: silent, and never cached as a failure.
+          if (isDetectionCancelled(err)) {
+            return;
+          }
+          if (
+            _startIso !== new Date(this._lastT0).toISOString() ||
+            _endIso !== new Date(this._lastT1).toISOString()
+          ) {
+            return;
           }
           logger.warn(
             "[hass-datapoints history-card] backend anomaly fetch failed",
             { entityId, err }
           );
+          // Base history keeps rendering; the overlay is marked unavailable.
+          this._backendAnomalyByEntity.set(entityId, {
+            configKey,
+            clusters: null,
+            error: detectionErrorCode(err),
+          });
+          this._renderAnomalyNote();
         });
     });
   }
@@ -1481,10 +2094,16 @@ export class HistoryChart extends HTMLElement {
 
   /** Apply a zoom range to the chart. */
   _applyZoomRange(_startTime: number, _endTime: number): void {
-    const start = Math.min(_startTime, _endTime);
-    const end = Math.max(_startTime, _endTime);
+    let start = Math.min(_startTime, _endTime);
+    let end = Math.max(_startTime, _endTime);
     if (!(start < end)) {
       return;
+    }
+    if (end - start < HISTORY_CHART_MIN_ZOOM_SPAN_MS) {
+      // Widen tiny drag selections to the narrowest supported span.
+      const centre = (start + end) / 2;
+      start = centre - HISTORY_CHART_MIN_ZOOM_SPAN_MS / 2;
+      end = centre + HISTORY_CHART_MIN_ZOOM_SPAN_MS / 2;
     }
     this._zoomRange = { start, end };
     this.dispatchEvent(
@@ -1623,7 +2242,14 @@ export class HistoryChart extends HTMLElement {
           entityId,
           comparisonStartIso,
           comparisonEndIso,
-          config
+          config,
+          ownerSlot(
+            this._requestOwnerId,
+            "anomalies",
+            "comparison",
+            comparisonWindow.id,
+            entityId
+          )
         )
           .then((clusters) => {
             this._pendingComparisonAnomalyKeys.delete(cacheKey);
@@ -1641,6 +2267,7 @@ export class HistoryChart extends HTMLElement {
               configKey,
               clusters: shiftedClusters,
             });
+            this._renderAnomalyNote();
             if (this._lastHistResult && this._lastEvents) {
               this._queueDrawChart(
                 this._lastHistResult,
@@ -1652,8 +2279,21 @@ export class HistoryChart extends HTMLElement {
               );
             }
           })
-          .catch(() => {
+          .catch((err) => {
             this._pendingComparisonAnomalyKeys.delete(cacheKey);
+            if (
+              isDetectionCancelled(err) ||
+              startIso !== new Date(this._lastT0).toISOString() ||
+              endIso !== new Date(this._lastT1).toISOString()
+            ) {
+              return;
+            }
+            this._backendComparisonAnomalyByKey.set(cacheKey, {
+              configKey,
+              clusters: [],
+              error: detectionErrorCode(err),
+            });
+            this._renderAnomalyNote();
           });
       });
     });
@@ -2170,15 +2810,7 @@ export class HistoryChart extends HTMLElement {
   }
 
   /** Last comparison results fetched by the card. */
-  _lastComparisonResults: Nullable<
-    Array<{
-      id: string;
-      time_offset_ms: number;
-      histResult: unknown;
-      statsResult: unknown;
-      label?: string;
-    }>
-  > = null;
+  _lastComparisonResults: Nullable<ComparisonWindowResult[]> = null;
 
   /** Series entity IDs that are currently hidden from the chart. */
   _hiddenSeries: Set<string> = new Set();
@@ -2210,6 +2842,12 @@ export class HistoryChart extends HTMLElement {
       this._ignoreNextProgrammaticScrollEvent = false;
       return;
     }
+    if (
+      this._chartPinchActive ||
+      performance.now() < this._pinchSuppressScrollUntil
+    ) {
+      return;
+    }
     if (!this._chartScrollViewportEl || !this._zoomRange) return;
     const viewport = this._chartScrollViewportEl as HTMLElement;
     const scrollLeft = viewport.scrollLeft;
@@ -2218,10 +2856,12 @@ export class HistoryChart extends HTMLElement {
       viewport.scrollWidth - viewport.clientWidth
     );
     const ratio = scrollLeft / maxScrollLeft;
-    const totalMs = Math.max(1, this._lastT1 - this._lastT0);
+    // Scroll maps onto the range the canvas covers (a window of the full
+    // range when deeply zoomed); see resolveChartRenderWindow.
+    const totalMs = Math.max(1, this._renderT1 - this._renderT0);
     const spanMs = this._zoomRange.end - this._zoomRange.start;
     const maxStartOffsetMs = Math.max(0, totalMs - spanMs);
-    const newStart = this._lastT0 + ratio * maxStartOffsetMs;
+    const newStart = this._renderT0 + ratio * maxStartOffsetMs;
     this._zoomRange = { start: newStart, end: newStart + spanMs };
     this._dispatchZoomPreview({
       startTime: newStart,
@@ -2233,9 +2873,18 @@ export class HistoryChart extends HTMLElement {
     this._scrollZoomApplyTimer = setTimeout(() => {
       this._scrollZoomApplyTimer = null;
       if (!this._zoomRange) return;
-      // Prevent _syncChartViewportScroll from snapping the viewport back to a
-      // slightly different position when the zoom-apply re-render fires.
-      this._skipNextScrollViewportSync = true;
+      const windowed =
+        this._renderT0 > this._lastT0 || this._renderT1 < this._lastT1;
+      if (windowed) {
+        // Deep zoom draws only a window of the range: redraw so the window
+        // re-centres on where the user panned to, letting them keep panning.
+        this._skipNextScrollViewportSync = false;
+        this._redrawLastDraw();
+      } else {
+        // Prevent _syncChartViewportScroll from snapping the viewport back to
+        // a slightly different position when the zoom-apply re-render fires.
+        this._skipNextScrollViewportSync = true;
+      }
       this.dispatchEvent(
         new CustomEvent("hass-datapoints-zoom-apply", {
           bubbles: true,
@@ -2266,6 +2915,12 @@ export class HistoryChart extends HTMLElement {
 
   /** Cache of last draw time range end (ms). */
   _lastT1: number = 0;
+
+  /** Start of the time range the drawn canvas covers (ms). */
+  _renderT0: number = 0;
+
+  /** End of the time range the drawn canvas covers (ms). */
+  _renderT1: number = 0;
 
   /** Cache of last _drawChart argument list. */
   _lastDrawArgs: DrawArgs | [] = [];
@@ -2304,6 +2959,7 @@ export class HistoryChart extends HTMLElement {
     ) as Nullable<HTMLElement>;
     this._chartScrollViewportEl = scrollViewport;
     this._chartStageEl = chartStage;
+    this._ensurePinchZoom(scrollViewport, chartStage);
     const series: Array<{
       entityId: string;
       legendEntityId: string;
@@ -2314,6 +2970,9 @@ export class HistoryChart extends HTMLElement {
       axisKey: string;
       axis?: unknown;
       stepped?: boolean;
+      bars?: boolean;
+      periods?: { start: number; end: number }[];
+      periodFlags?: { partial: boolean; incomplete: boolean }[];
     }> = [];
     const axes: Array<{
       key: string;
@@ -2323,14 +2982,28 @@ export class HistoryChart extends HTMLElement {
       values: number[];
     }> = [];
     const axisMap = new Map<string, (typeof axes)[0]>();
-    const binaryBackgrounds: Array<{
-      entityId: string;
-      label: string;
-      color: string;
-      onLabel: string;
-      offLabel: string;
-      spans: unknown[];
-    }> = [];
+    // Aggregate series join the shared axes: bars/consumption get their own
+    // unit axis, measurement lines reuse the source row's axis.
+    const registerAggregateSeries = (aggregate: AggregateChartSeries) => {
+      let aggregateAxis = axisMap.get(aggregate.axisKey);
+      if (!aggregateAxis) {
+        aggregateAxis = {
+          key: aggregate.axisKey,
+          unit: aggregate.unit,
+          color: aggregate.color,
+          side: axisMap.size === 0 ? "left" : "right",
+          values: [],
+        };
+        axisMap.set(aggregate.axisKey, aggregateAxis);
+        axes.push(aggregateAxis);
+      }
+      aggregateAxis.values.push(...aggregate.pts.map(([, v]) => v));
+      series.push(aggregate);
+    };
+    // Resolved binary sensors (label/colour/labels/display resolved here against
+    // live hass state) are collected during the series loop, then classified
+    // into background bands and stacked row lanes by the pure render model.
+    const binaryEntities: BinaryRenderEntity[] = [];
     const seriesSettings = this._seriesSettings;
     const analysisMap = this._getSeriesAnalysisMap();
     const comparisonResults = Array.isArray(this._lastComparisonResults)
@@ -2378,16 +3051,61 @@ export class HistoryChart extends HTMLElement {
           histResult,
           statsResult
         );
-        const spans = this._buildBinaryStateSpans(stateList, t0, t1);
-        if (spans.length) {
-          binaryBackgrounds.push({
+        const binaryDisplay = resolveBinaryDisplayMode(
+          seriesSetting.binary_display
+        );
+        const binaryAnalysis = (analysisMap.get(entityId) ||
+          normalizeHistorySeriesAnalysis(null)) as SeriesAnalysis;
+        const binaryColor = seriesSetting.color || COLORS[i % COLORS.length];
+        const binaryLabel = entityLabelMap.get(entityId) || entityId;
+        for (const aggregate of this._buildRowAggregates({
+          entityId,
+          label: binaryLabel,
+          color: binaryColor,
+          index: i,
+          definitions: binaryAnalysis.aggregates ?? [],
+          histResult,
+          statsResult,
+          range: { start: t0, end: t1 },
+          zoom: this._zoomRange ?? undefined,
+          stateList,
+        })) {
+          registerAggregateSeries(aggregate);
+        }
+        if (
+          !this._seriesShouldHideSource(
+            binaryAnalysis,
+            hasSelectedComparisonWindow
+          )
+        ) {
+          binaryEntities.push({
             entityId,
-            label: entityLabelMap.get(entityId) || entityId,
-            color: seriesSetting.color || COLORS[i % COLORS.length],
+            label: binaryLabel,
+            color: binaryColor,
             onLabel: this._binaryOnLabel(entityId),
             offLabel: this._binaryOffLabel(entityId),
-            spans,
+            binaryDisplay,
+            stateList,
           });
+        }
+        return;
+      }
+      if (domain === "event") {
+        const eventAnalysis = (analysisMap.get(entityId) ||
+          normalizeHistorySeriesAnalysis(null)) as SeriesAnalysis;
+        const eventColor = seriesSetting.color || COLORS[i % COLORS.length];
+        for (const aggregate of this._buildRowAggregates({
+          entityId,
+          label: entityLabelMap.get(entityId) || entityId,
+          color: eventColor,
+          index: i,
+          definitions: eventAnalysis.aggregates ?? [],
+          histResult,
+          statsResult,
+          range: { start: t0, end: t1 },
+          zoom: this._zoomRange ?? undefined,
+        })) {
+          registerAggregateSeries(aggregate);
         }
         return;
       }
@@ -2428,6 +3146,20 @@ export class HistoryChart extends HTMLElement {
       if (pts.length) {
         const seriesAnalysis =
           analysisMap.get(entityId) || normalizeHistorySeriesAnalysis(null);
+        const rowAggregates = this._buildRowAggregates({
+          entityId,
+          label: entityLabelMap.get(entityId) || entityId,
+          color: seriesSetting.color || COLORS[i % COLORS.length],
+          index: i,
+          definitions: (seriesAnalysis as SeriesAnalysis).aggregates ?? [],
+          histResult,
+          statsResult,
+          range: { start: t0, end: t1 },
+          zoom: this._zoomRange ?? undefined,
+          stateList,
+          unit,
+          axisKey,
+        });
         series.push({
           entityId,
           legendEntityId: entityId,
@@ -2438,8 +3170,16 @@ export class HistoryChart extends HTMLElement {
           axisKey,
           stepped: (seriesAnalysis as SeriesAnalysis).stepped_series === true,
         });
+        rowAggregates.forEach(registerAggregateSeries);
       }
     });
+
+    // Classify the resolved binary sensors into background bands (on-only spans)
+    // and stacked row lanes (full on+off strip). Background spans are on-only, so
+    // off/unavailable/unknown windows are no longer shaded (#61/#64).
+    const binaryModel = buildBinaryRenderModel(binaryEntities, t0, t1);
+    const binaryBackgrounds = binaryModel.backgrounds;
+    const binaryRows = binaryModel.rows;
 
     // Fetch backend-downsampled pts for entities with sample_interval !== "raw".
     // This replaces the raw pts built from histResult above.
@@ -2450,6 +3190,7 @@ export class HistoryChart extends HTMLElement {
       if (t0 !== this._lastT0 || t1 !== this._lastT1) {
         this._backendAnomalyByEntity.clear();
         this._backendComparisonAnomalyByKey.clear();
+        this._renderAnomalyNote();
       }
       await Promise.all(
         series.map(async (seriesItem) => {
@@ -2598,7 +3339,7 @@ export class HistoryChart extends HTMLElement {
       });
     }
 
-    if (!series.length && !binaryBackgrounds.length) {
+    if (!series.length && !binaryBackgrounds.length && !binaryRows.length) {
       this._setAdjustAxisButtonVisibility(false);
       this._renderComparisonPreviewOverlay();
       const sameRangeAsLastDraw =
@@ -2646,8 +3387,25 @@ export class HistoryChart extends HTMLElement {
     ];
 
     const visibleSeries = series.filter(
-      (entry) => !this._hiddenSeries.has(entry.legendEntityId || entry.entityId)
+      (entry) => !this._isSeriesHidden(entry)
     );
+    // Row-mode binary sensors that are not toggled off. Hidden rows are dropped
+    // here so their lane is reclaimed on the next draw (legend toggle → relayout).
+    const visibleRows = binaryRows.filter(
+      (row) => !this._hiddenSeries.has(row.entityId)
+    );
+    // A small breathing-room margin below the last lane.
+    const binaryLaneBottomMargin = visibleRows.length
+      ? HISTORY_CHART_BINARY_LANE_GAP_PX
+      : 0;
+    // Total vertical space the stacked binary row lanes reserve below the plot
+    // (lane stack + the bottom margin).
+    const binaryLaneReserve =
+      reserveLaneSpace(
+        visibleRows.length,
+        HISTORY_CHART_BINARY_LANE_HEIGHT_PX,
+        HISTORY_CHART_BINARY_LANE_GAP_PX
+      ) + binaryLaneBottomMargin;
     const selectedComparisonResult =
       drawableComparisonResults.find(
         (window) => window.id === selectedComparisonWindowId
@@ -2809,9 +3567,11 @@ export class HistoryChart extends HTMLElement {
       const merged = _anomalyEntityIds
         .map((entityId) => {
           const cached = this._backendAnomalyByEntity.get(entityId) as
-            | { clusters: unknown[] }
+            | { clusters: Nullable<unknown[]> }
             | undefined;
-          if (!cached) return null;
+          if (!cached || !Array.isArray(cached.clusters)) {
+            return null;
+          }
           return { entityId, anomalyClusters: cached.clusters };
         })
         .filter(Boolean);
@@ -2829,7 +3589,7 @@ export class HistoryChart extends HTMLElement {
       canvas.style.display = "";
     }
     chartStage
-      ?.querySelectorAll(".split-series-row")
+      ?.querySelectorAll(".split-series-row, .split-binary-lane-region")
       .forEach((el) => (el as HTMLElement).remove());
     chartStage?.querySelector("#chart-split-overlay")?.remove();
     const axisLeftEl = this.querySelector(
@@ -2858,34 +3618,55 @@ export class HistoryChart extends HTMLElement {
     let minChartHeight: number;
     if (series.length) {
       minChartHeight = 280;
-    } else if (binaryBackgrounds.length) {
+    } else if (binaryBackgrounds.length || binaryRows.length) {
       minChartHeight = 100;
     } else {
       minChartHeight = 280;
     }
-    const availableHeight = this._getAvailableChartHeight(minChartHeight);
+    // Row lanes stack below the numeric plot inside the SAME available height:
+    // the scroll viewport is overflow-y:hidden, so growing the stage past it
+    // would clip the bottom lane. The reserve is taken out of the plot via
+    // pad.bottom (below) rather than added to the chart's total height — but
+    // guarantee enough room for the lanes themselves when the minimum applies.
+    minChartHeight = Math.max(
+      minChartHeight,
+      binaryLaneReserve + HISTORY_CHART_BINARY_LANE_HEIGHT_PX
+    );
+    let availableHeight = this._getAvailableChartHeight(minChartHeight);
+    // When row lanes are present they live at the very bottom of the canvas, so
+    // the canvas must fit entirely inside the scroll viewport (overflow-y:hidden)
+    // — otherwise minChartHeight (e.g. 280) can exceed the viewport's usable
+    // height and the bottom lane is clipped. Cap the canvas to the viewport's
+    // visible height so every lane stays on-screen; the numeric plot absorbs the
+    // difference. Keep a sane floor so the plot never collapses entirely.
+    if (visibleRows.length) {
+      const viewportInnerHeight =
+        scrollViewport instanceof HTMLElement ? scrollViewport.clientHeight : 0;
+      if (viewportInnerHeight > 0) {
+        availableHeight = Math.min(
+          availableHeight,
+          Math.max(viewportInnerHeight, binaryLaneReserve + 80)
+        );
+      }
+    }
     const viewportWidth = Math.max(
       (scrollViewport as Nullable<HTMLElement>)?.clientWidth ||
         (wrap as Nullable<HTMLElement>)?.clientWidth ||
         360,
       360
     );
-    const totalSpanMs = Math.max(1, t1 - t0);
-    const zoomSpanMs = this._zoomRange
-      ? Math.max(1, this._zoomRange.end - this._zoomRange.start)
-      : null;
-    const rawZoomMultiplier = zoomSpanMs ? totalSpanMs / zoomSpanMs : 1;
-    const zoomMultiplier = clampChartValue(
-      rawZoomMultiplier,
-      1,
-      HISTORY_CHART_MAX_ZOOM_MULTIPLIER
+    // Deep zooms draw only a window of the full range so the canvas stays
+    // within the browser's size limit (see resolveChartRenderWindow).
+    const renderWindow = resolveChartRenderWindow(
+      t0,
+      t1,
+      this._zoomRange,
+      viewportWidth,
+      HISTORY_CHART_MAX_CANVAS_WIDTH_PX
     );
-    const canvasWidth = Math.min(
-      HISTORY_CHART_MAX_CANVAS_WIDTH_PX,
-      zoomSpanMs
-        ? Math.max(viewportWidth, Math.round(viewportWidth * zoomMultiplier))
-        : viewportWidth
-    );
+    const { canvasWidth } = renderWindow;
+    this._renderT0 = renderWindow.renderT0;
+    this._renderT1 = renderWindow.renderT1;
 
     if (
       (this._config as RecordWithUnknownValues)?.split_view === true &&
@@ -2895,13 +3676,16 @@ export class HistoryChart extends HTMLElement {
         zoomOutButton.hidden = !this._zoomRange;
         zoomOutButton.onclick = () => this._clearZoomRange();
       }
-      this._renderLegend(series, binaryBackgrounds);
+      this._renderLegend(series, binaryBackgrounds, binaryRows);
+      this._renderAggregateNote(series);
       await this._drawSplitChart({
         visibleSeries,
         binaryBackgrounds,
+        binaryRows,
+        binaryLaneReserve,
         events,
-        renderT0: t0,
-        renderT1: t1,
+        renderT0: renderWindow.renderT0,
+        renderT1: renderWindow.renderT1,
         canvasWidth,
         availableHeight,
         chartStage,
@@ -2927,7 +3711,11 @@ export class HistoryChart extends HTMLElement {
           this._onChartScroll,
           { passive: true }
         );
-        this._syncChartViewportScroll(t0, t1, canvasWidth);
+        this._syncChartViewportScroll(
+          renderWindow.renderT0,
+          renderWindow.renderT1,
+          canvasWidth
+        );
       }
       this._fireBackendAnomalyRequests(
         _anomalyEntityIds,
@@ -2939,6 +3727,7 @@ export class HistoryChart extends HTMLElement {
     }
 
     if (chartStage) {
+      this._clearPinchPreview(chartStage);
       chartStage.style.width = `${canvasWidth}px`;
       chartStage.style.height = `${availableHeight}px`;
     }
@@ -2966,9 +3755,15 @@ export class HistoryChart extends HTMLElement {
     )(canvas!, (chartStage || wrap)!, availableHeight, canvasWidth);
     const renderer = new ChartRenderer(canvas!, w, h);
     renderer.labelColor = resolveChartLabelColor(this);
+    // Reserve bottom space for the stacked binary row lanes BEFORE axis layout,
+    // so the numeric plot, its axes and gridlines (all derived from
+    // ch = cssH - pad.top - pad.bottom) shrink uniformly and the lanes get a
+    // clear region beneath the time axis. No lanes ⇒ reserve 0 ⇒ unchanged.
+    renderer.basePad.bottom += binaryLaneReserve;
+    renderer.pad.bottom = renderer.basePad.bottom;
     renderer.clear();
-    const renderT0 = t0;
-    const renderT1 = t1;
+    const renderT0 = this._renderT0;
+    const renderT1 = this._renderT1;
 
     const trendPointsMap = new Map<string, [number, number][]>(
       (analysisResult?.trendSeries || []).map((entry) => [
@@ -3191,12 +3986,17 @@ export class HistoryChart extends HTMLElement {
         }
         const { min, max } = extent;
         const pad = (max - min) * 0.1 || 1;
+        // Bars grow from zero, so a bar-only axis is anchored at 0 (or the
+        // lowest negative value) instead of being padded around the data.
+        const barsOnly = series
+          .filter((entry) => entry.axisKey === axis.key)
+          .every((entry) => entry.bars === true);
         return {
           key: axis.key,
           unit: axis.unit,
           color: axis.color,
           side: axis.side === "right" ? "right" : "left",
-          min: min - pad,
+          min: barsOnly ? Math.min(0, min) : min - pad,
           max: max + pad,
         };
       })
@@ -3272,7 +4072,7 @@ export class HistoryChart extends HTMLElement {
     renderChartAxisOverlays(this, renderer, activeAxes);
     this.style.setProperty(
       "--dp-chart-axis-bottom-height",
-      `${Math.max(0, (renderer as unknown as { pad: { bottom: number } }).pad.bottom)}px`
+      `${Math.max(0, renderer.pad.bottom)}px`
     );
     binaryBackgrounds.forEach((binaryBackground) => {
       if (
@@ -3288,6 +4088,13 @@ export class HistoryChart extends HTMLElement {
         );
       }
     });
+    const binaryRowLaneCenters = this._drawBinaryRowLanes(
+      renderer,
+      visibleRows,
+      renderT0,
+      renderT1,
+      binaryLaneReserve
+    );
     const shouldUseCorrelatedSpans =
       (this._config as RecordWithUnknownValues)?.show_correlated_anomalies ===
         true ||
@@ -3739,6 +4546,95 @@ export class HistoryChart extends HTMLElement {
         });
       }
     }
+    // Aggregates of each comparison window are calculated against that
+    // window's own calendar boundaries, then shifted by the window's offset so
+    // they plot over the main range. Tooltips keep the original period dates.
+    for (const win of drawableComparisonResults) {
+      for (let rowIndex = 0; rowIndex < seriesSettings.length; rowIndex += 1) {
+        const seriesSetting = seriesSettings[rowIndex];
+        const entityId = seriesSetting.entity_id;
+        const rowAnalysis = (analysisMap.get(entityId) ||
+          normalizeHistorySeriesAnalysis(null)) as SeriesAnalysis;
+        const baseColor =
+          seriesSetting.color || COLORS[rowIndex % COLORS.length];
+        const comparisonAggregates = this._buildRowAggregates({
+          entityId,
+          label: entityLabelMap.get(entityId) || entityId,
+          color: baseColor,
+          index: rowIndex,
+          definitions: rowAnalysis.aggregates ?? [],
+          histResult: win.histResult,
+          statsResult: win.statsResult || {},
+          range: {
+            start: t0 + win.time_offset_ms,
+            end: t1 + win.time_offset_ms,
+          },
+        });
+        for (const aggregate of comparisonAggregates) {
+          if (this._isSeriesHidden(aggregate)) {
+            continue;
+          }
+          const aggregateAxis = axisLookup.get(aggregate.axisKey);
+          if (!aggregateAxis) {
+            continue;
+          }
+          const shift = (time: number) => time - win.time_offset_ms;
+          const shiftedPts = aggregate.pts.map(
+            ([time, value]): [number, number] => [shift(time), value]
+          );
+          const shiftedPeriods = aggregate.periods.map((period) => ({
+            start: shift(period.start),
+            end: shift(period.end),
+          }));
+          const style = this._getComparisonWindowLineStyle(
+            !!hoveredComparisonWindowId && win.id === hoveredComparisonWindowId,
+            !!selectedComparisonWindowId &&
+              win.id === selectedComparisonWindowId,
+            hoveringDifferentComparison
+          );
+          if (aggregate.bars) {
+            renderer.drawBars(
+              shiftedPts,
+              aggregate.color,
+              renderT0,
+              renderT1,
+              aggregateAxis.min,
+              aggregateAxis.max,
+              { fillAlpha: style.lineOpacity * 0.4, widthFactor: 0.9 }
+            );
+          } else {
+            renderer.drawLine(
+              shiftedPts,
+              aggregate.color,
+              renderT0,
+              renderT1,
+              aggregateAxis.min,
+              aggregateAxis.max,
+              {
+                lineOpacity: style.lineOpacity,
+                lineWidth: style.lineWidth,
+                dashed: true,
+                dashPattern: aggregate.dashPattern,
+              }
+            );
+          }
+          comparisonHoverSeries.push({
+            entityId: `${win.id}:${aggregate.entityId}`,
+            relatedEntityId: aggregate.entityId,
+            label: aggregate.label,
+            windowLabel: win.label || "Date window",
+            unit: aggregate.unit,
+            pts: shiftedPts,
+            periods: shiftedPeriods,
+            labelPeriods: aggregate.periods,
+            periodNotes: aggregate.periodNotes,
+            color: aggregate.color,
+            axis: aggregateAxis,
+            hoverOpacity: style.hoverOpacity,
+          });
+        }
+      }
+    }
     this._setAdjustAxisButtonVisibility(
       comparisonPreviewActive &&
         comparisonOutOfBounds &&
@@ -3771,6 +4667,9 @@ export class HistoryChart extends HTMLElement {
               analysisMap.get(s.entityId) ||
               normalizeHistorySeriesAnalysis(null)
             ).stepped_series === true,
+          bars: s.bars === true,
+          periodFlags: (s as { periodFlags?: unknown }).periodFlags,
+          ...aggregateLineStyle(s),
         }
       );
     }
@@ -4144,10 +5043,12 @@ export class HistoryChart extends HTMLElement {
         showIcons:
           (this._config as RecordWithUnknownValues).show_event_markers !==
           false,
+        binaryRowLaneCenters,
       }
     );
 
-    this._renderLegend(series, binaryBackgrounds);
+    this._renderLegend(series, binaryBackgrounds, binaryRows);
+    this._renderAggregateNote(series);
 
     const eventValueMap = new Map(eventHits.map((hit) => [hit.event.id, hit]));
     const enrichedEvents: ChartEventRecord[] = chartEvents.map(
@@ -4176,70 +5077,83 @@ export class HistoryChart extends HTMLElement {
     const visibleBinaryBackgrounds = binaryBackgrounds.filter(
       (entry) => !this._hiddenSeries.has(entry.entityId)
     );
-    if (visibleSeries.length || visibleBinaryBackgrounds.length) {
+    // Background (on-only spans) and row (full on+off spans) binary sensors both
+    // feed the tooltip's binaryStates list; the hover layer reads each span's
+    // real state so the readout is correct regardless of display mode.
+    const binaryHoverStates = [
+      ...visibleBinaryBackgrounds,
+      ...visibleRows,
+    ] as HoverSeriesLike[];
+    if (
+      visibleSeries.length ||
+      visibleBinaryBackgrounds.length ||
+      visibleRows.length
+    ) {
       this._ensureContextAnnotationDialog();
-      attachLineChartHover(
-        this,
-        canvas!,
+      attachLineChartHover({
+        card: this,
+        canvas: canvas!,
         renderer,
-        hoverSeries as HoverSeriesLike[],
-        enrichedEvents as ChartEventRecord[],
-        renderT0,
-        renderT1,
-        0,
-        0,
-        activeAxes as unknown as null,
-        {
-          onContextMenu: (hover: unknown) =>
-            this._handleChartContextMenu(hover),
-          onAddAnnotation: this._canAddAnnotation
-            ? (hover: unknown) => this._handleChartAddAnnotation(hover)
-            : undefined,
-          binaryStates: visibleBinaryBackgrounds as HoverSeriesLike[],
-          comparisonSeries: effectiveComparisonHoverSeries as HoverSeriesLike[],
-          trendSeries: [
-            ...trendHoverSeries,
-            ...comparisonTrendHoverSeries,
-          ] as HoverSeriesLike[],
-          rateSeries: [
-            ...rateHoverSeries,
-            ...comparisonRateHoverSeries,
-          ] as HoverSeriesLike[],
-          deltaSeries: deltaHoverSeries as HoverSeriesLike[],
-          summarySeries: [
-            ...summaryHoverSeries,
-            ...comparisonSummaryHoverSeries,
-          ] as HoverSeriesLike[],
-          thresholdSeries: [
-            ...thresholdHoverSeries,
-            ...comparisonThresholdHoverSeries,
-          ] as HoverSeriesLike[],
-          anomalyRegions: Array.isArray(this._lastAnomalyRegions)
-            ? this._lastAnomalyRegions
-            : [],
-          hoverSurfaceEl: this.querySelector(
-            "#chart-icon-overlay"
-          ) as Nullable<HTMLElement>,
-          showTooltip:
-            (this._config as RecordWithUnknownValues).show_tooltips !== false,
-          emphasizeHoverGuides:
-            (this._config as RecordWithUnknownValues).emphasize_hover_guides ===
-            true,
-          hoverSnapMode:
-            (this._config as RecordWithUnknownValues).hover_snap_mode ===
-            "snap_to_data_points"
-              ? "snap_to_data_points"
-              : "follow_series",
-          showTrendCrosshairs: anyTrendCrosshairs,
-          showRateCrosshairs: anyRateCrosshairs,
-          hideRawData:
-            hiddenSourceEntityIds.size === visibleSeries.length &&
-            visibleSeries.length > 0,
-          showDeltaTooltip: deltaHoverSeries.length > 0,
-          onAnomalyClick: (regions: unknown) =>
-            this._handleAnomalyAddAnnotation(regions),
-        }
-      );
+        series: hoverSeries as HoverSeriesLike[],
+        events: enrichedEvents as ChartEventRecord[],
+        t0: renderT0,
+        t1: renderT1,
+        vMin: 0,
+        vMax: 0,
+        axes: activeAxes as unknown as null,
+        onContextMenu: (hover: unknown) => this._handleChartContextMenu(hover),
+        onAddAnnotation: this._canAddAnnotation
+          ? (hover: unknown) => this._handleChartAddAnnotation(hover)
+          : undefined,
+        binaryStates: binaryHoverStates,
+        binaryLaneExtentPx: binaryLaneReserve > 0 ? renderer.pad.bottom : 0,
+        comparisonSeries: effectiveComparisonHoverSeries as HoverSeriesLike[],
+        trendSeries: [
+          ...trendHoverSeries,
+          ...comparisonTrendHoverSeries,
+        ] as HoverSeriesLike[],
+        rateSeries: [
+          ...rateHoverSeries,
+          ...comparisonRateHoverSeries,
+        ] as HoverSeriesLike[],
+        deltaSeries: deltaHoverSeries as HoverSeriesLike[],
+        summarySeries: [
+          ...summaryHoverSeries,
+          ...comparisonSummaryHoverSeries,
+        ] as HoverSeriesLike[],
+        thresholdSeries: [
+          ...thresholdHoverSeries,
+          ...comparisonThresholdHoverSeries,
+        ] as HoverSeriesLike[],
+        anomalyRegions: Array.isArray(this._lastAnomalyRegions)
+          ? this._lastAnomalyRegions
+          : [],
+        hoverSurfaceEl: this.querySelector(
+          "#chart-icon-overlay"
+        ) as Nullable<HTMLElement>,
+        showTooltip:
+          (this._config as RecordWithUnknownValues).show_tooltips !== false,
+        emphasizeHoverGuides:
+          (this._config as RecordWithUnknownValues).emphasize_hover_guides ===
+          true,
+        hoverSnapMode:
+          (this._config as RecordWithUnknownValues).hover_snap_mode ===
+          "snap_to_data_points"
+            ? "snap_to_data_points"
+            : "follow_series",
+        showTrendCrosshairs: anyTrendCrosshairs,
+        showRateCrosshairs: anyRateCrosshairs,
+        hideRawData:
+          hiddenSourceEntityIds.size === visibleSeries.length &&
+          visibleSeries.length > 0,
+        showDeltaTooltip: deltaHoverSeries.length > 0,
+        onAnomalyClick: (regions: unknown) =>
+          this._handleAnomalyAddAnnotation(regions),
+      });
+      this._pinchPlotPad = {
+        left: renderer.pad.left,
+        right: renderer.pad.right,
+      };
       attachLineChartRangeZoom(this, canvas!, renderer, renderT0, renderT1, {
         onPreview: (range: unknown) => this._dispatchZoomPreview(range),
         onZoom: ({
@@ -4272,7 +5186,7 @@ export class HistoryChart extends HTMLElement {
         this._onChartScroll,
         { passive: true }
       );
-      this._syncChartViewportScroll(t0, t1, w);
+      this._syncChartViewportScroll(renderT0, renderT1, w);
     }
     this._fireBackendAnomalyRequests(
       _anomalyEntityIds,
@@ -4647,6 +5561,8 @@ export class HistoryChart extends HTMLElement {
   async _drawSplitChart({
     visibleSeries,
     binaryBackgrounds,
+    binaryRows = [],
+    binaryLaneReserve = 0,
     events,
     renderT0,
     renderT1,
@@ -4667,6 +5583,8 @@ export class HistoryChart extends HTMLElement {
   }: {
     visibleSeries: unknown[];
     binaryBackgrounds: unknown[];
+    binaryRows?: BinaryRowModel[];
+    binaryLaneReserve?: number;
     events: unknown[];
     renderT0: number;
     renderT1: number;
@@ -4690,16 +5608,35 @@ export class HistoryChart extends HTMLElement {
       (canvas as HTMLElement).style.display = "none";
     }
 
+    // Row-mode binary sensors that are not toggled off. Hidden rows drop out so
+    // their lane is reclaimed on the next draw (legend toggle → relayout).
+    const visibleRows = (binaryRows as BinaryRowModel[]).filter(
+      (row) => !this._hiddenSeries.has(row.entityId)
+    );
+    // Reserve exactly the lane space actually drawn below the row stack. The
+    // caller's reserve is derived from the same visible-row set, so this keeps
+    // the two in lock-step (no empty gap when rows are hidden).
+    const laneReserve = visibleRows.length ? binaryLaneReserve : 0;
+
     const N = (visibleSeries as unknown[]).length;
     const MIN_ROW_HEIGHT = 200;
     const minTotalHeight = MIN_ROW_HEIGHT * N;
+    // The numeric row stack gets the available height minus the lane region, so
+    // the lanes sit in dedicated space beneath the stack rather than inflating
+    // the rows (which left an empty reserved gap before this fix).
+    const rowsAvailable = Math.max(
+      MIN_ROW_HEIGHT,
+      availableHeight - laneReserve
+    );
     const rowHeight =
-      minTotalHeight > availableHeight
+      minTotalHeight > rowsAvailable
         ? MIN_ROW_HEIGHT
-        : Math.max(MIN_ROW_HEIGHT, Math.floor(availableHeight / N));
-    const totalHeight = rowHeight * N;
+        : Math.max(MIN_ROW_HEIGHT, Math.floor(rowsAvailable / N));
+    const rowsHeight = rowHeight * N;
+    const totalHeight = rowsHeight + laneReserve;
 
     if (chartStage) {
+      this._clearPinchPreview(chartStage);
       chartStage.style.width = `${canvasWidth}px`;
       chartStage.style.height = `${totalHeight}px`;
     }
@@ -4888,7 +5825,10 @@ export class HistoryChart extends HTMLElement {
           ((extent as RecordWithNumericValues).max -
             (extent as RecordWithNumericValues).min) *
             0.1 || 1;
-        axisMin = (extent as RecordWithNumericValues).min - pad;
+        axisMin =
+          seriesItem.bars === true
+            ? Math.min(0, (extent as RecordWithNumericValues).min)
+            : (extent as RecordWithNumericValues).min - pad;
         axisMax = (extent as RecordWithNumericValues).max + pad;
       }
       const primaryAxisKey =
@@ -4997,6 +5937,9 @@ export class HistoryChart extends HTMLElement {
             lineWidth: comparisonPreviewActive ? 1.25 : 1.75,
             lineOpacity: mainSeriesOpacity,
             stepped: rowAnalysis.stepped_series === true,
+            bars: seriesItem.bars === true,
+            periodFlags: seriesItem.periodFlags,
+            ...aggregateLineStyle(seriesItem),
           }
         );
       }
@@ -5375,6 +6318,60 @@ export class HistoryChart extends HTMLElement {
       });
     }
 
+    // ── Binary row lanes ──────────────────────────────────────────────────────
+    // Draw the stacked row-mode binary lanes in the dedicated region beneath the
+    // numeric row stack (height === laneReserve, so there is no empty gap). The
+    // lane strip's x-mapping is aligned to the primary row's plot area (pad.left
+    // / cw) so the on/off segments line up with the time axis above at any
+    // zoom/pan. NOTE: binary hover readout is intentionally not wired into the
+    // split-view tooltip — that is a pre-existing limitation shared with
+    // background-mode binaries in split view; the crosshair overlay (inset:0)
+    // still spans the lane region so the guide line covers the lanes.
+    if (visibleRows.length && laneReserve > 0 && chartStage) {
+      const primaryRenderer = tracks.length
+        ? ((tracks[0] as RecordWithUnknownValues).renderer as InstanceType<
+            typeof ChartRenderer
+          >)
+        : null;
+      const laneDiv = document.createElement("div");
+      laneDiv.className = "split-binary-lane-region";
+      laneDiv.style.cssText = `position:absolute;left:0;top:${rowsHeight}px;width:${canvasWidth}px;height:${laneReserve}px;pointer-events:none;overflow:hidden;`;
+      const laneCanvas = document.createElement("canvas");
+      laneCanvas.className = "split-binary-lane-canvas";
+      laneDiv.appendChild(laneCanvas);
+      chartStage.appendChild(laneDiv);
+      const { w, h } = (
+        setupCanvas as (
+          canvas: HTMLCanvasElement,
+          container: HTMLElement,
+          cssHeight: number,
+          cssWidth?: Nullable<number>
+        ) => { w: number; h: number }
+      )(laneCanvas, (chartStage || wrap)!, laneReserve, canvasWidth);
+      const laneRenderer = new ChartRenderer(laneCanvas, w, h);
+      laneRenderer.labelColor = resolveChartLabelColor(this);
+      // Match the primary row's plot bounds so xOf lines the strip up with the
+      // plot above; top/bottom are zero so the lane region fills the canvas.
+      laneRenderer.pad = {
+        top: 0,
+        bottom: 0,
+        left: primaryRenderer
+          ? primaryRenderer.pad.left
+          : laneRenderer.pad.left,
+        right: primaryRenderer
+          ? primaryRenderer.pad.right
+          : laneRenderer.pad.right,
+      };
+      laneRenderer.clear();
+      this._drawBinaryRowLanes(
+        laneRenderer,
+        visibleRows,
+        renderT0,
+        renderT1,
+        laneReserve
+      );
+    }
+
     this._renderSplitAxisOverlays(tracks);
     this._renderComparisonPreviewOverlay(
       tracks[0]
@@ -5524,6 +6521,11 @@ export class HistoryChart extends HTMLElement {
       ? 14 *
         ((t1 - t0) / (primaryRenderer as unknown as RecordWithNumericValues).cw)
       : 0;
+
+    this._pinchPlotPad = {
+      left: (primaryRenderer.pad as RecordWithNumericValues).left,
+      right: (primaryRenderer.pad as RecordWithNumericValues).right,
+    };
 
     // Vertical span of the plot area across all rows — used for the zoom selection highlight.
     const splitSelTop =
@@ -6288,7 +7290,7 @@ export class HistoryChart extends HTMLElement {
     };
 
     const showFromPointer = (clientX: number, clientY: number) => {
-      if (this._chartZoomDragging) {
+      if (this._chartZoomDragging || isLineChartTooltipPinned(this)) {
         return;
       }
       const hover = buildSplitHover(clientX, clientY);
@@ -6310,6 +7312,9 @@ export class HistoryChart extends HTMLElement {
     };
 
     const hideHover = () => {
+      if (isLineChartTooltipPinned(this)) {
+        return;
+      }
       this._chartLastHover = null;
       hideLineChartHover(this);
     };
@@ -6329,6 +7334,10 @@ export class HistoryChart extends HTMLElement {
       hideHover();
     };
     const onTouchMove = (ev: TouchEvent) => {
+      if (ev.touches.length > 1 || this._chartPinchActive) {
+        hideHover();
+        return;
+      }
       if (ev.touches.length === 1) {
         showFromPointer(ev.touches[0].clientX, ev.touches[0].clientY);
       }
@@ -6336,15 +7345,40 @@ export class HistoryChart extends HTMLElement {
     const onTouchEnd = () => hideHover();
 
     const onOverlayClick = (ev: MouseEvent) => {
-      if (this._chartZoomDragging) return;
-      const hover = this._chartLastHover as Nullable<{
+      if (this._chartZoomDragging || this._chartZoomSuppressClick) return;
+      const lastHover = this._chartLastHover as Nullable<{
         anomalyRegions?: unknown[];
       }>;
-      const regions = hover?.anomalyRegions;
-      if (!regions?.length) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      this._handleAnomalyAddAnnotation(regions);
+      const regions = lastHover?.anomalyRegions;
+      if (regions?.length && !isLineChartTooltipPinned(this)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._handleAnomalyAddAnnotation(regions);
+        return;
+      }
+      if ((this._config as RecordWithUnknownValues).show_tooltips === false) {
+        return;
+      }
+      // Click toggles the pin so the tooltip's "Add datapoint" action can be
+      // reached; clicking again releases it to follow the cursor.
+      if (isLineChartTooltipPinned(this)) {
+        unpinLineChartTooltip(this);
+        showFromPointer(ev.clientX, ev.clientY);
+        return;
+      }
+      const hover = buildSplitHover(ev.clientX, ev.clientY);
+      if (!hover) return;
+      showLineChartCrosshair(this, primaryRenderer, hover);
+      pinLineChartTooltip(this, hover, ev.clientX, ev.clientY, {
+        onAddAnnotation: this._canAddAnnotation
+          ? (pinnedHover) => this._handleChartAddAnnotation(pinnedHover)
+          : undefined,
+        ignoreElements: [
+          overlayEl,
+          this.querySelector("#chart-add-annotation"),
+        ],
+      });
+      dispatchLineChartHover(this, hover);
     };
 
     // Add annotation button — wire up click and preserve hover on mouseleave.
@@ -6376,6 +7410,7 @@ export class HistoryChart extends HTMLElement {
     addAnnotationBtn?.addEventListener("mouseleave", onAddBtnLeave);
 
     this._chartHoverCleanup = () => {
+      unpinLineChartTooltip(this);
       overlayEl.removeEventListener("mousemove", onMouseMove);
       overlayEl.removeEventListener("mouseleave", onMouseLeave);
       overlayEl.removeEventListener("touchmove", onTouchMove);
@@ -6419,6 +7454,10 @@ export class HistoryChart extends HTMLElement {
       if (zoomPointerId == null || ev.pointerId !== zoomPointerId) {
         return;
       }
+      if (this._chartPinchActive) {
+        cancelZoomDrag();
+        return;
+      }
       zoomCurrentX = overlayRelX(ev.clientX);
       if (!zoomDragging && Math.abs(zoomCurrentX - zoomStartX) < 6) {
         return;
@@ -6428,6 +7467,16 @@ export class HistoryChart extends HTMLElement {
       hideLineChartHover(this);
       renderZoomSelection(zoomStartX, zoomCurrentX);
       ev.preventDefault();
+    };
+
+    const cancelZoomDrag = () => {
+      window.removeEventListener("pointermove", onZoomPointerMove);
+      window.removeEventListener("pointerup", finishZoom);
+      window.removeEventListener("pointercancel", finishZoom);
+      zoomPointerId = null;
+      zoomDragging = false;
+      this._chartZoomDragging = false;
+      hideZoomSelection();
     };
 
     const finishZoom = (ev: PointerEvent) => {
@@ -6443,6 +7492,9 @@ export class HistoryChart extends HTMLElement {
       zoomDragging = false;
       this._chartZoomDragging = false;
       hideZoomSelection();
+      if (didDrag) {
+        suppressTrailingClick(this);
+      }
       if (!didDrag || Math.abs(endX - zoomStartX) < 8) {
         return;
       }
@@ -6452,7 +7504,11 @@ export class HistoryChart extends HTMLElement {
     };
 
     const onZoomPointerDown = (ev: PointerEvent) => {
-      if (ev.button !== 0 || !inPlotBoundsX(ev.clientX)) {
+      if (
+        ev.button !== 0 ||
+        this._chartPinchActive ||
+        !inPlotBoundsX(ev.clientX)
+      ) {
         return;
       }
       zoomPointerId = ev.pointerId;

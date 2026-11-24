@@ -18,6 +18,7 @@ import "@/atoms/interactive/page-menu-item/page-menu-item";
  * - `controls`         — content placed inside the controls-section bar (e.g. range toolbar)
  * - `sidebar`          — content placed inside the collapsible page sidebar (e.g. history targets)
  * - `sidebar-options`  — content placed below the sidebar content (e.g. sidebar options panel)
+ * - `collapsed-options` — preferences placed inside the positioned popup
  * - (default)          — main content area
  *
  * @fires dp-shell-menu-ai-brief  — user clicked "AI query brief"
@@ -48,11 +49,28 @@ export class PanelShell extends LitElement {
   accessor hasSavedState: boolean = false;
 
   /**
+   * Whether the full-page Anomaly monitors view is active. When `true`, the graph
+   * chrome (page sidebar, its collapse toggle and mobile scrim) is hidden so the
+   * monitors view uses the full content area. The range/date controls stay, as
+   * the monitors page's counts and heatmap follow the selected range.
+   * Purely presentational — it does not mutate `sidebarCollapsed`.
+   */
+  @property({ type: Boolean, reflect: true, attribute: "monitors-active" })
+  accessor monitorsActive: boolean = false;
+
+  /**
    * Current layout mode. Used to determine scrim visibility.
    * "desktop" | "tablet" | "mobile"
    */
   @property({ type: String, attribute: "layout-mode" })
   accessor layoutMode: string = "desktop";
+
+  /** Number of enabled monitors currently firing — shown as a header badge. */
+  @property({ type: Number, attribute: false })
+  accessor monitorAnomalyCount: number = 0;
+
+  @property({ type: Boolean, attribute: false })
+  accessor collapsedOptionsOpen: boolean = false;
 
   @state() accessor _pageMenuOpen: boolean = false;
 
@@ -194,6 +212,10 @@ export class PanelShell extends LitElement {
     this._emit("dp-shell-menu-monitors");
   }
 
+  private _onMonitorsButtonClick(): void {
+    this._emit("dp-shell-menu-monitors");
+  }
+
   private _onSidebarToggle(): void {
     this._emit("dp-shell-sidebar-toggle");
   }
@@ -223,6 +245,20 @@ export class PanelShell extends LitElement {
         <div slot="title">${msg("Datapoints")}</div>
 
         <div slot="actionItems" class="page-header-actions">
+          <div class="monitors-wrap">
+            <ha-icon-button
+              class="monitors-button"
+              label=${msg("Anomaly monitors")}
+              @click=${this._onMonitorsButtonClick}
+            >
+              <ha-icon icon="mdi:bell-alert-outline"></ha-icon>
+            </ha-icon-button>
+            ${this.monitorAnomalyCount > 0
+              ? html`<span class="monitors-badge" aria-hidden="true"
+                  >${this.monitorAnomalyCount}</span
+                >`
+              : nothing}
+          </div>
           <div class="page-menu-wrap">
             <ha-icon-button
               id="page-menu-button"
@@ -277,6 +313,8 @@ export class PanelShell extends LitElement {
           </div>
         </div>
 
+        <!-- The range toolbar stays on the monitors page: its counts and
+             heatmap follow the selected range, so it must stay adjustable. -->
         <div class="controls-section">
           <div class="controls-grid">
             <div id="date-slot" class="control-date">
@@ -290,40 +328,45 @@ export class PanelShell extends LitElement {
           class=${classMap({
             "page-content": true,
             "sidebar-collapsed": this.sidebarCollapsed,
+            "monitors-active": this.monitorsActive,
           })}
         >
-          <div
-            id="sidebar-scrim"
-            class=${classMap({
-              "sidebar-scrim": true,
-              visible: isOverlay && !this.sidebarCollapsed,
-            })}
-            @click=${this._onScrimClick}
-          ></div>
+          ${this.monitorsActive
+            ? nothing
+            : html`
+                <div
+                  id="sidebar-scrim"
+                  class=${classMap({
+                    "sidebar-scrim": true,
+                    visible: isOverlay && !this.sidebarCollapsed,
+                  })}
+                  @click=${this._onScrimClick}
+                ></div>
 
-          <div
-            id="page-sidebar"
-            class=${classMap({
-              "page-sidebar": true,
-              collapsed: this.sidebarCollapsed,
-            })}
-          >
-            <ha-icon-button
-              id="sidebar-toggle"
-              class="sidebar-toggle-button"
-              label=${sidebarLabel}
-              @click=${this._onSidebarToggle}
-            >
-              <ha-icon icon=${sidebarIcon}></ha-icon>
-            </ha-icon-button>
+                <div
+                  id="page-sidebar"
+                  class=${classMap({
+                    "page-sidebar": true,
+                    collapsed: this.sidebarCollapsed,
+                  })}
+                >
+                  <ha-icon-button
+                    id="sidebar-toggle"
+                    class="sidebar-toggle-button"
+                    label=${sidebarLabel}
+                    @click=${this._onSidebarToggle}
+                  >
+                    <ha-icon icon=${sidebarIcon}></ha-icon>
+                  </ha-icon-button>
 
-            <div id="target-slot" class="control-target">
-              <slot name="sidebar"></slot>
-            </div>
-            <div id="sidebar-options" class="sidebar-options">
-              <slot name="sidebar-options"></slot>
-            </div>
-          </div>
+                  <div id="target-slot" class="control-target">
+                    <slot name="sidebar"></slot>
+                  </div>
+                  <div id="sidebar-options" class="sidebar-options">
+                    <slot name="sidebar-options"></slot>
+                  </div>
+                </div>
+              `}
 
           <div class="content" id="content">
             <slot></slot>
@@ -338,8 +381,10 @@ export class PanelShell extends LitElement {
         <div
           id="collapsed-options-popup"
           class="collapsed-options-popup"
-          hidden
-        ></div>
+          ?hidden=${!this.collapsedOptionsOpen}
+        >
+          <slot name="collapsed-options"></slot>
+        </div>
       </ha-top-app-bar-fixed>
     `;
   }

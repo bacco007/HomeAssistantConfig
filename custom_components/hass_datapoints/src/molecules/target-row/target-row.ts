@@ -4,6 +4,14 @@ import { localized, msg } from "@/lib/i18n/localize";
 
 import { styles } from "./target-row.styles";
 import type { HassLike, HassState } from "@/lib/types";
+import { getAggregateOperations } from "@/lib/domain/aggregation/aggregation";
+import { isNumericAggregateOperation } from "@/lib/domain/aggregation/labels";
+import {
+  type BinaryDisplayMode,
+  isBinarySensorEntity,
+  resolveBinaryDisplayMode,
+} from "@/lib/domain/history-series";
+import "@/atoms/form/inline-select/inline-select";
 
 // ---------------------------------------------------------------------------
 // Types (defined in ./types, re-exported here for backwards compatibility)
@@ -22,6 +30,7 @@ import "@/molecules/analysis-rate-group/analysis-rate-group";
 import "@/molecules/analysis-threshold-group/analysis-threshold-group";
 import "@/molecules/analysis-anomaly-group/analysis-anomaly-group";
 import "@/molecules/analysis-delta-group/analysis-delta-group";
+import "@/molecules/analysis-aggregate-group/analysis-aggregate-group";
 
 export type { NormalizedAnalysis, ComparisonWindow, HassEntityState };
 
@@ -54,6 +63,10 @@ export function deriveSwatchIconColor(color: string): string {
   return `rgb(${mixed[0]}, ${mixed[1]}, ${mixed[2]})`;
 }
 
+function hasAggregates(a: NormalizedAnalysis): boolean {
+  return (a.aggregates?.length ?? 0) > 0;
+}
+
 export function _hasConfiguredAnalysis(a: NormalizedAnalysis): boolean {
   return (
     a.show_trend_lines ||
@@ -63,7 +76,8 @@ export function _hasConfiguredAnalysis(a: NormalizedAnalysis): boolean {
     a.show_anomalies ||
     a.show_delta_analysis ||
     a.stepped_series ||
-    a.hide_source_series
+    a.hide_source_series ||
+    hasAggregates(a)
   );
 }
 
@@ -77,7 +91,8 @@ export function _hasActiveAnalysis(
     a.show_rate_of_change ||
     a.show_threshold_analysis ||
     a.show_anomalies ||
-    (a.show_delta_analysis && hasComparisonWindow)
+    (a.show_delta_analysis && hasComparisonWindow) ||
+    hasAggregates(a)
   );
 }
 
@@ -89,6 +104,7 @@ export function _hasActiveAnalysis(
  * Single entity row in the target list with color, visibility, and analysis controls.
  * @fires dp-row-color-change - `{ index, color: string }` — color picker changed
  * @fires dp-row-visibility-change - `{ entityId, visible: boolean }` — visibility checkbox toggled
+ * @fires dp-row-binary-display-change - `{ index, entityId, mode: "background" | "row" }` — binary display toggle (binary_sensor rows only)
  * @fires dp-row-toggle-analysis - `{ entityId }` — analysis panel expand/collapse
  * @fires dp-row-remove - `{ index }` — row remove button clicked
  * @fires dp-row-analysis-change - `{ entityId, key, value }` — an analysis field changed
@@ -154,6 +170,18 @@ export class TargetRow extends LitElement {
   @property({ type: String, attribute: false })
   accessor label: Nullable<string> = null;
 
+  /** Current binary display mode for a binary_sensor row (ignored otherwise). */
+  @property({ type: String, attribute: "binary-display" })
+  accessor binaryDisplay: BinaryDisplayMode = "background";
+
+  /**
+   * Opt-in: show the background/row display toggle for binary_sensor rows.
+   * Off by default so the control only appears where it is wired up (the
+   * history target list), not in unrelated hosts (e.g. the anomaly wizard).
+   */
+  @property({ type: Boolean, attribute: "show-binary-display" })
+  accessor showBinaryDisplay: boolean = false;
+
   static styles = styles;
 
   // Derived from stateObj / entityId / label — recomputed in willUpdate, not getters,
@@ -165,6 +193,10 @@ export class TargetRow extends LitElement {
   private _unit = "";
 
   private _supportsAnalysis = false;
+
+  private _isBinary = false;
+
+  private _isEvent = false;
 
   override willUpdate(changed: PropertyValues) {
     if (
@@ -182,6 +214,8 @@ export class TargetRow extends LitElement {
       this._unit = (attrs?.unit_of_measurement as string) ?? "";
       this._supportsAnalysis =
         Boolean(this._entityId) && !this._entityId.startsWith("binary_sensor.");
+      this._isBinary = isBinarySensorEntity(this._entityId);
+      this._isEvent = this._entityId.startsWith("event.");
     }
   }
 
@@ -202,6 +236,14 @@ export class TargetRow extends LitElement {
     this._emit("dp-row-visibility-change", {
       entityId: this._entityId,
       visible: (e.target as HTMLInputElement).checked,
+    });
+  }
+
+  private _onBinaryDisplayChange(e: CustomEvent<{ value: string }>) {
+    this._emit("dp-row-binary-display-change", {
+      index: this.index,
+      entityId: this._entityId,
+      mode: resolveBinaryDisplayMode(e.detail?.value),
     });
   }
 
@@ -236,6 +278,19 @@ export class TargetRow extends LitElement {
     const a = this.analysis || ({} as NormalizedAnalysis);
     const hasConfigured = _hasConfiguredAnalysis(a);
     const hasActive = _hasActiveAnalysis(a, this.canShowDeltaAnalysis);
+    // Binary sensors have no analysis, but when the display toggle is enabled
+    // they still get an expandable options row that reuses the same chevron and
+    // expanded-panel mechanics as numeric sensors' analysis options.
+    const hasBinaryDisplayOption = this._isBinary && this.showBinaryDisplay;
+    const canExpand = this._supportsAnalysis || hasBinaryDisplayOption;
+    const expanded = this.analysis?.expanded === true;
+    const toggleNoun = this._supportsAnalysis ? "analysis" : "display";
+    let toggleTitle = msg("Chart display options");
+    if (this._supportsAnalysis) {
+      toggleTitle = hasConfigured
+        ? msg("Analysis configured")
+        : msg("Configure analysis");
+    }
 
     const rowClass = [
       "history-target-row",
@@ -263,8 +318,8 @@ export class TargetRow extends LitElement {
           class="history-target-name"
           role="cell"
           title=${this._entityName}
-          @click=${this._supportsAnalysis ? this._onAnalysisToggle : nothing}
-          style=${this._supportsAnalysis ? "cursor:pointer" : ""}
+          @click=${canExpand ? this._onAnalysisToggle : nothing}
+          style=${canExpand ? "cursor:pointer" : ""}
         >
           <div class="history-target-controls">
             <label
@@ -303,21 +358,20 @@ export class TargetRow extends LitElement {
         </div>
 
         <div class="history-target-actions" role="cell">
-          ${this._supportsAnalysis
+          ${canExpand
             ? html`
                 <button
                   type="button"
-                  class="history-target-analysis-toggle ${this.analysis
-                    ?.expanded
+                  class="history-target-analysis-toggle ${expanded
                     ? "is-open"
-                    : ""} ${hasConfigured ? "configured" : ""}"
-                  aria-label="${this.analysis?.expanded
+                    : ""} ${this._supportsAnalysis && hasConfigured
+                    ? "configured"
+                    : ""}"
+                  aria-label="${expanded
                     ? "Collapse"
-                    : "Expand"} analysis options for ${this._entityName}"
-                  aria-expanded=${this.analysis?.expanded}
-                  title=${hasConfigured
-                    ? msg("Analysis configured")
-                    : msg("Configure analysis")}
+                    : "Expand"} ${toggleNoun} options for ${this._entityName}"
+                  aria-expanded=${expanded}
+                  title=${toggleTitle}
                   @click=${this._onAnalysisToggle}
                 >
                   <ha-icon icon="mdi:chevron-down"></ha-icon>
@@ -349,7 +403,7 @@ export class TargetRow extends LitElement {
           </button>
         </div>
 
-        ${this._supportsAnalysis && this.analysis?.expanded
+        ${this._supportsAnalysis && !this._isEvent && this.analysis?.expanded
           ? html`
               <div class="history-target-analysis" role="cell">
                 <div class="history-target-analysis-grid">
@@ -367,6 +421,17 @@ export class TargetRow extends LitElement {
                     />
                     <span>${msg("Stepped series")}</span>
                   </label>
+                  <analysis-aggregate-group
+                    variant="measurement"
+                    .analysis=${a}
+                    .entityId=${this._entityId}
+                    .operations=${getAggregateOperations({
+                      entity_id: this._entityId,
+                      state: this.stateObj?.state,
+                      attributes: this.stateObj?.attributes,
+                    }).filter(isNumericAggregateOperation)}
+                    @dp-group-analysis-change=${this._onGroupAnalysisChange}
+                  ></analysis-aggregate-group>
                   <analysis-trend-group
                     .analysis=${a}
                     .entityId=${this._entityId}
@@ -439,6 +504,73 @@ export class TargetRow extends LitElement {
                           </button>
                         `
                       : nothing}
+                  </div>
+                </div>
+              </div>
+            `
+          : nothing}
+        ${this._isEvent && expanded
+          ? html`
+              <div class="history-target-analysis" role="cell">
+                <div class="history-target-analysis-grid">
+                  <analysis-aggregate-group
+                    variant="event"
+                    .analysis=${a}
+                    .entityId=${this._entityId}
+                    .eventTypes=${(Array.isArray(
+                      this.stateObj?.attributes?.event_types
+                    )
+                      ? this.stateObj.attributes.event_types
+                      : []) as string[]}
+                    @dp-group-analysis-change=${this._onGroupAnalysisChange}
+                  ></analysis-aggregate-group>
+                </div>
+              </div>
+            `
+          : nothing}
+        ${hasBinaryDisplayOption && expanded
+          ? html`
+              <div class="history-target-analysis" role="cell">
+                <div class="history-target-analysis-grid">
+                  <label
+                    class="history-target-analysis-option history-target-binary-display-option"
+                  >
+                    <span>${msg("Chart display")}</span>
+                    <inline-select
+                      class="history-target-binary-display"
+                      data-binary-entity=${this._entityId}
+                      .value=${resolveBinaryDisplayMode(this.binaryDisplay)}
+                      .options=${[
+                        { value: "background", label: msg("Background band") },
+                        { value: "row", label: msg("Row strip") },
+                      ]}
+                      aria-label="Chart display style for ${this._entityName}"
+                      @dp-change=${this._onBinaryDisplayChange}
+                    ></inline-select>
+                  </label>
+                  <analysis-aggregate-group
+                    .analysis=${a}
+                    .entityId=${this._entityId}
+                    .deviceClass=${String(
+                      this.stateObj?.attributes?.device_class ?? ""
+                    )}
+                    @dp-group-analysis-change=${this._onGroupAnalysisChange}
+                  ></analysis-aggregate-group>
+                  <div class="history-target-analysis-bottom-row">
+                    <label
+                      class="history-target-analysis-option ${!hasActive
+                        ? "is-disabled"
+                        : ""}"
+                    >
+                      <input
+                        type="checkbox"
+                        .checked=${a.hide_source_series && hasActive}
+                        ?disabled=${!hasActive}
+                        @change=${(e: Event) =>
+                          this._onCheckbox("hide_source_series", e)}
+                      />
+                      <span>${msg("Hide source series")}</span>
+                    </label>
                   </div>
                 </div>
               </div>

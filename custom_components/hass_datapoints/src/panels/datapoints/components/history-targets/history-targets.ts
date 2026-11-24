@@ -17,6 +17,7 @@ import "@/molecules/target-row-list/target-row-list";
  * ## Events from target rows (bubbled through from `target-row-list`):
  * @fires dp-row-color-change        — `{ index, color }`
  * @fires dp-row-visibility-change   — `{ entityId, visible }`
+ * @fires dp-row-binary-display-change — `{ index, entityId, mode }`
  * @fires dp-row-remove              — `{ index }`
  * @fires dp-row-toggle-analysis     — `{ entityId }`
  * @fires dp-row-analysis-change     — `{ entityId, key, value }`
@@ -25,7 +26,7 @@ import "@/molecules/target-row-list/target-row-list";
  *
  * ## Events from this component:
  * @fires dp-targets-add             — `{ entityIds: string[] }` when entity picker value changes
- * @fires dp-targets-add-click       — `{}` when the collapsed add button is clicked
+ * @fires dp-targets-add-click       — `{ buttonEl }` when an add-target button is clicked (expanded inline button or collapsed "+")
  * @fires dp-targets-prefs-click     — `{}` when the collapsed preferences button is clicked
  * @fires dp-targets-clear-all       — `{}` when the "Clear all" text link is clicked
  * @fires dp-collapsed-entity-click  — `{ entityId: string, buttonEl: HTMLElement }` when a collapsed summary icon is clicked
@@ -51,6 +52,23 @@ export class HistoryTargets extends LitElement {
   /** Available comparison windows for delta analysis. */
   @property({ type: Array }) accessor comparisonWindows: unknown[] = [];
 
+  /** Disambiguated entity → display-name map, forwarded to the row list. */
+  @property({ attribute: false }) accessor labelMap: Map<string, string> =
+    new Map();
+
+  /** Entity ids with an anomaly analysis in flight, forwarded to the row list. */
+  @property({ attribute: false }) accessor computingEntityIds: Set<string> =
+    new Set();
+
+  /** Progress (0–1) of the in-flight anomaly analysis, forwarded to the row list. */
+  @property({ type: Number, attribute: false }) accessor analysisProgress = 0;
+
+  /** Per-entity set of in-flight anomaly methods, forwarded to the row list. */
+  @property({ attribute: false }) accessor computingMethodsByEntity: Map<
+    string,
+    Set<string>
+  > = new Map();
+
   /** Whether the delta analysis option should be offered in row analysis panels. */
   @property({ type: Boolean, attribute: "can-show-delta-analysis" })
   accessor canShowDeltaAnalysis: boolean = false;
@@ -66,15 +84,6 @@ export class HistoryTargets extends LitElement {
   private _emit(name: string, detail: RecordWithUnknownValues = {}): void {
     this.dispatchEvent(
       new CustomEvent(name, { detail, bubbles: true, composed: true })
-    );
-  }
-
-  /** Returns the `target-row-list` element for direct property access by the parent. */
-  getRowListEl(): Nullable<HTMLElement & RecordWithUnknownValues> {
-    return (
-      this.shadowRoot?.querySelector<HTMLElement & RecordWithUnknownValues>(
-        "target-row-list"
-      ) ?? null
     );
   }
 
@@ -163,16 +172,26 @@ export class HistoryTargets extends LitElement {
             .rows=${this.rows}
             .states=${this.states}
             .hass=${this.hass}
+            .labelMap=${this.labelMap}
+            .showBinaryDisplay=${true}
             .canShowDeltaAnalysis=${this.canShowDeltaAnalysis}
             .comparisonWindows=${this.comparisonWindows}
+            .computingEntityIds=${this.computingEntityIds}
+            .analysisProgress=${this.analysisProgress}
+            .computingMethodsByEntity=${this.computingMethodsByEntity}
           ></target-row-list>
         </div>
 
         <div class="history-target-picker-row">
-          <div class="history-target-picker-slot">
-            <slot name="picker"> ${nothing} </slot>
-          </div>
-          ${this.rows.length > 1
+          <button
+            type="button"
+            class="history-targets-add"
+            @click=${this._onAddTargetClick}
+          >
+            <ha-icon icon="mdi:playlist-plus"></ha-icon>
+            <span>${msg("Add target")}</span>
+          </button>
+          ${this.rows.length >= 1
             ? html`<button
                 type="button"
                 class="history-targets-clear-all"
@@ -181,6 +200,20 @@ export class HistoryTargets extends LitElement {
                 ${msg("Clear all")}
               </button>`
             : nothing}
+        </div>
+
+        <!--
+          The picker mount point is a sibling of the picker row, never a child
+          of it. When the sidebar is collapsed the whole row is display:none,
+          which would remove the slot (and the floated picker anchored to it)
+          from the render tree — a display:none ancestor can't be escaped by
+          position:fixed, so the collapsed "+" would open nothing (#87/#88).
+          Kept out of the row, the slot is only hidden by its own rule, which
+          the float overrides, so the floated host always renders and the
+          picker's top-layer overlay can anchor to it. It is never shown inline.
+        -->
+        <div class="history-target-picker-slot">
+          <slot name="picker"> ${nothing} </slot>
         </div>
 
         <div class="history-targets-collapsed-summary">

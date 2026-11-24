@@ -1,36 +1,34 @@
 import type { HistoryOrchestrationContext } from "./types";
+import { resolveTargetPickerWidthPx } from "@/lib/ui/target-picker-width";
 
-type DrawHost = HTMLElement & {
-  _drawChart?: (...args: unknown[]) => void;
-  _queueDrawChart?: (...args: unknown[]) => void;
-  _lastDrawArgs?: unknown[];
+/**
+ * Public seam the history card exposes so the panel orchestration can drive the
+ * chart without reaching through the card's shadow root into the inner chart.
+ */
+type ChartCardLike = HTMLElement & {
+  requestResizeRedraw?: () => void;
+  getComparisonTabsHost?: () => Nullable<HTMLElement>;
+  updateComparisonTabsOverflow?: () => void;
 };
 
 type PickerLike = Element & { open?: () => void };
 
-function getInnerHistoryChart(
-  chartEl: Nullable<HTMLElement>
-): Nullable<HTMLElement> {
-  if (!chartEl?.shadowRoot) {
-    return null;
-  }
-
-  return (
-    chartEl.shadowRoot.querySelector?.("hass-datapoints-history-chart") ??
-    chartEl.shadowRoot.querySelector?.("dp-history-chart") ??
-    chartEl.shadowRoot.querySelector?.("history-chart") ??
-    null
-  );
-}
-
-function getComparisonTabsHost(
-  chartEl: Nullable<HTMLElement>
-): Nullable<HTMLElement> {
-  const innerChart = getInnerHistoryChart(chartEl);
-  return innerChart?.querySelector?.("#chart-top-slot") ?? null;
-}
-
-function ensureCollapsedPickerAnchor(
+/**
+ * Floats the slotted target picker as a fixed-position popover anchored next to
+ * `anchorEl`, at the shared target-picker width (see `target-picker-width`).
+ *
+ * This runs for both the collapsed sidebar (anchored to the "+" icon button)
+ * and the expanded sidebar (anchored to the inline "Add target" button). In
+ * both cases the picker must escape the sidebar's `overflow-x: hidden` scroll
+ * clip, so its width is driven by {@link resolveTargetPickerWidthPx}, never by
+ * the anchor or the sidebar column (issue #89). The actual picker UI is the
+ * generic picker's own top-layer overlay, which inherits this width; the
+ * floated host itself stays invisible (`opacity: 0`, `pointer-events: none`).
+ *
+ * Re-applied on every open so it is idempotent and repositions from a fresh
+ * anchor rect.
+ */
+function floatTargetPickerAnchor(
   targetControl: HTMLElement,
   anchorEl: Nullable<HTMLElement> | undefined
 ): void {
@@ -48,21 +46,10 @@ function ensureCollapsedPickerAnchor(
     assignedSlot.parentElement instanceof HTMLElement
       ? assignedSlot.parentElement
       : null;
-  let hiddenAnchorHost: Nullable<HTMLElement> = null;
-  if (
-    slotContainer &&
-    window.getComputedStyle(slotContainer).display === "none"
-  ) {
-    hiddenAnchorHost = slotContainer;
-  } else if (window.getComputedStyle(assignedSlot).display === "none") {
-    hiddenAnchorHost = assignedSlot;
-  }
-  if (!hiddenAnchorHost) {
-    return;
-  }
+  const hiddenAnchorHost: HTMLElement = slotContainer ?? assignedSlot;
 
   const anchorRect = anchorEl?.getBoundingClientRect();
-  const popupWidth = Math.max(320, Math.round(anchorRect?.width ?? 1));
+  const popupWidth = resolveTargetPickerWidthPx();
   const viewportPadding = 8;
   const left = Math.max(
     viewportPadding,
@@ -95,6 +82,60 @@ function ensureCollapsedPickerAnchor(
   targetControl.style.pointerEvents = "none";
 }
 
+// Inline properties {@link floatTargetPickerAnchor} writes onto the floated
+// anchor host and the shared control. Cleared on teardown so the stylesheet
+// reasserts the resting (hidden) state.
+const ANCHOR_HOST_FLOATED_PROPS = [
+  "display",
+  "position",
+  "left",
+  "top",
+  "width",
+  "height",
+  "margin",
+  "padding",
+  "opacity",
+  "pointerEvents",
+  "overflow",
+  "zIndex",
+] as const;
+const CONTROL_FLOATED_PROPS = [
+  "width",
+  "height",
+  "opacity",
+  "pointerEvents",
+] as const;
+
+/**
+ * Reverts {@link floatTargetPickerAnchor}: clears every inline property the
+ * float wrote onto the floated anchor host and the shared control, letting the
+ * stylesheet reassert the resting (hidden) state. The control keeps its mount
+ * baseline of `display: block`. Idempotent and a no-op when nothing was floated.
+ */
+function clearFloatedTargetPickerAnchor(targetControl: HTMLElement): void {
+  const assignedSlot =
+    (
+      targetControl as HTMLElement & {
+        assignedSlot?: Nullable<HTMLSlotElement>;
+      }
+    ).assignedSlot ?? null;
+  const slotContainer =
+    assignedSlot?.parentElement instanceof HTMLElement
+      ? assignedSlot.parentElement
+      : null;
+  const hiddenAnchorHost: Nullable<HTMLElement> = slotContainer ?? assignedSlot;
+  if (hiddenAnchorHost) {
+    for (const prop of ANCHOR_HOST_FLOATED_PROPS) {
+      hiddenAnchorHost.style[prop] = "";
+    }
+  }
+  for (const prop of CONTROL_FLOATED_PROPS) {
+    targetControl.style[prop] = "";
+  }
+  // Restore the mount baseline (see `_mountTargetPickerControl`).
+  targetControl.style.display = "block";
+}
+
 export function createHistoryPageOrchestrationContext(): HistoryOrchestrationContext {
   let chartResizeRaf: Nullable<number> = null;
 
@@ -108,53 +149,7 @@ export function createHistoryPageOrchestrationContext(): HistoryOrchestrationCon
       const rafId = window.requestAnimationFrame(() => {
         ranSynchronously = true;
         chartResizeRaf = null;
-        if (!chartEl) {
-          return;
-        }
-        if (
-          Array.isArray(
-            (chartEl as { _lastDrawArgs?: unknown[] })._lastDrawArgs
-          ) &&
-          (chartEl as { _lastDrawArgs?: unknown[] })._lastDrawArgs!.length >
-            0 &&
-          typeof (chartEl as { _drawChart?: (...args: unknown[]) => void })
-            ._drawChart === "function"
-        ) {
-          (chartEl as unknown as DrawHost)._drawChart!(
-            ...(chartEl as unknown as DrawHost)._lastDrawArgs!
-          );
-          return;
-        }
-
-        const innerChart = getInnerHistoryChart(chartEl);
-        if (
-          innerChart &&
-          Array.isArray(
-            (innerChart as { _lastDrawArgs?: unknown[] })._lastDrawArgs
-          ) &&
-          (innerChart as { _lastDrawArgs?: unknown[] })._lastDrawArgs!.length >
-            0
-        ) {
-          if (
-            typeof (
-              innerChart as { _queueDrawChart?: (...args: unknown[]) => void }
-            )._queueDrawChart === "function"
-          ) {
-            (innerChart as unknown as DrawHost)._queueDrawChart!(
-              ...(innerChart as unknown as DrawHost)._lastDrawArgs!
-            );
-            return;
-          }
-
-          if (
-            typeof (innerChart as { _drawChart?: (...args: unknown[]) => void })
-              ._drawChart === "function"
-          ) {
-            (innerChart as unknown as DrawHost)._drawChart!(
-              ...(innerChart as unknown as DrawHost)._lastDrawArgs!
-            );
-          }
-        }
+        (chartEl as Nullable<ChartCardLike>)?.requestResizeRedraw?.();
       });
 
       chartResizeRaf = ranSynchronously ? null : rafId;
@@ -175,7 +170,7 @@ export function createHistoryPageOrchestrationContext(): HistoryOrchestrationCon
         return;
       }
 
-      ensureCollapsedPickerAnchor(targetControl, anchorEl);
+      floatTargetPickerAnchor(targetControl, anchorEl);
 
       const genericPicker =
         (targetControl.shadowRoot?.querySelector?.(
@@ -197,8 +192,18 @@ export function createHistoryPageOrchestrationContext(): HistoryOrchestrationCon
       }
     },
 
+    resetCollapsedPickerAnchor(targetControl: Nullable<HTMLElement>): void {
+      if (!targetControl) {
+        return;
+      }
+      clearFloatedTargetPickerAnchor(targetControl);
+    },
+
     renderComparisonTabs(options) {
-      const tabsEl = getComparisonTabsHost(options.chartEl);
+      const tabsEl =
+        (
+          options.chartEl as Nullable<ChartCardLike>
+        )?.getComparisonTabsHost?.() ?? null;
       if (!tabsEl || !options.startTime || !options.endTime) {
         return {
           comparisonTabRailComp: options.comparisonTabRailComp,
@@ -292,16 +297,7 @@ export function createHistoryPageOrchestrationContext(): HistoryOrchestrationCon
 
     updateComparisonTabsOverflow(chartEl: Nullable<HTMLElement>): void {
       window.requestAnimationFrame(() => {
-        const innerChart = getInnerHistoryChart(chartEl);
-        const shell = innerChart?.querySelector?.("#chart-tabs-shell") ?? null;
-        const rail = innerChart?.querySelector?.("#chart-tabs-rail") ?? null;
-        if (!shell || !rail) {
-          return;
-        }
-        shell.classList.toggle(
-          "overflowing",
-          rail.scrollWidth > rail.clientWidth + 4
-        );
+        (chartEl as Nullable<ChartCardLike>)?.updateComparisonTabsOverflow?.();
       });
     },
 

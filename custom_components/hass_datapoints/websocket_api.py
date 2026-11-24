@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import voluptuous as vol
 from homeassistant.auth.permissions.const import POLICY_READ
@@ -16,15 +16,14 @@ from homeassistant.components.recorder import get_instance
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.recorder import session_scope
-from sqlalchemy import inspect as sqlalchemy_inspect
-from sqlalchemy import text
 
 from .anomaly_cache import AnomalyCache, make_cache_key
 from .anomaly_detection import run_anomaly_detection
 from .const import (
+    ANOMALY_DIRECTION_FIELDS,
     ANOMALY_LIVE_EDGE_SECONDS,
     ANOMALY_MAX_PTS,
+    DEFAULT_ANOMALY_DIRECTION,
     DOMAIN,
     KEY_ADD_BINARY_SENSOR_ENTITIES,
     KEY_ADD_SENSOR_ENTITIES,
@@ -35,13 +34,31 @@ from .const import (
     KEY_STORE,
     MONITOR_DEFAULT_LOOK_BACK_HOURS,
     MONITOR_DEFAULT_SCAN_INTERVAL_MINUTES,
+    VALID_ANOMALY_DIRECTIONS,
+)
+from .detection_runner import (
+    ERROR_BUSY,
+    ERROR_CANCELLED,
+    ERROR_DETECTION,
+    ERROR_TIMEOUT,
+    CancellationToken,
+    DetectionJob,
+    DetectionRunner,
+    error_code,
 )
 from .history_utils import (
+    # _normalize_recorder_timestamp is re-exported (unused here) so existing
+    # imports from this module keep resolving after the recorder-bounds prober
+    # moved to history_utils (see issue #24).
+    _normalize_recorder_timestamp,  # noqa: F401
+    async_prepare_entity_series,
     downsample_pts,
     fetch_entity_pts,
     fetch_entity_statistics_pts,
+    get_global_history_bounds,
     parse_interval_seconds,
 )
+from .monitor_entities import monitor_device_identifier
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -133,12 +150,16 @@ def ws_cancel_request(
     connection: websocket_api.ActiveConnection,
     msg: dict,
 ) -> None:
-    """Cancel an in-flight async request by request_id."""
+    """Cancel this connection's in-flight request with the given request_id."""
     in_flight: dict = hass.data.get(DOMAIN, {}).get("in_flight", {})
-    event: threading.Event | None = in_flight.get(msg["request_id"])
-    if event:
-        event.set()
-    connection.send_result(msg["id"], {"cancelled": event is not None})
+    token: CancellationToken | None = in_flight.get((id(connection), msg["request_id"]))
+    runner: DetectionRunner | None = hass.data.get(DOMAIN, {}).get("runner")
+    if token is not None:
+        if runner is not None:
+            runner.cancel_token(token)
+        else:
+            token.cancel()
+    connection.send_result(msg["id"], {"cancelled": token is not None})
 
 
 @callback
@@ -154,10 +175,14 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_clear_cache)
     websocket_api.async_register_command(hass, ws_cancel_request)
     websocket_api.async_register_command(hass, ws_monitors_list)
+    websocket_api.async_register_command(hass, ws_monitors_trash_list)
     websocket_api.async_register_command(hass, ws_monitors_create)
     websocket_api.async_register_command(hass, ws_monitors_update)
     websocket_api.async_register_command(hass, ws_monitors_delete)
+    websocket_api.async_register_command(hass, ws_monitors_restore)
+    websocket_api.async_register_command(hass, ws_monitors_purge)
     websocket_api.async_register_command(hass, ws_monitors_anomalies)
+    websocket_api.async_register_command(hass, ws_monitors_anomaly_activity)
     websocket_api.async_register_command(hass, ws_monitors_dismiss)
     websocket_api.async_register_command(hass, ws_monitors_undismiss)
 
@@ -190,12 +215,13 @@ async def ws_get_events(
         ]
     limit: int = msg.get("limit", 200)
     offset: int = msg.get("offset", 0)
-    events = store.get_events(
-        start=msg.get("start_time"),
-        end=msg.get("end_time"),
-        entity_ids=entity_ids,
-        limit=limit,
-        offset=offset,
+    # The store dispatches the blocking SQLite read to the executor internally.
+    events = await store.async_get_events(
+        msg.get("start_time"),
+        msg.get("end_time"),
+        entity_ids,
+        limit,
+        offset,
     )
     connection.send_result(msg["id"], {"events": events})
 
@@ -216,10 +242,10 @@ async def ws_get_event_bounds(
         store = hass.data[DOMAIN]["store"]
         recorder = get_instance(hass)
         start_time, end_time, source = await recorder.async_add_executor_job(
-            _get_global_history_bounds, recorder
+            get_global_history_bounds, recorder
         )
         if start_time is None and end_time is None:
-            start_time, end_time = store.get_event_bounds()
+            start_time, end_time = await store.async_get_event_bounds()
             source = "datapoints_store_fallback"
         connection.send_result(
             msg["id"],
@@ -228,159 +254,6 @@ async def ws_get_event_bounds(
     except Exception as err:  # noqa: BLE001
         _LOGGER.error("hass_datapoints/events_bounds failed: %s", err)
         connection.send_error(msg["id"], "bounds_error", "Failed to fetch event bounds")
-
-
-def _get_global_history_bounds(
-    recorder,
-) -> tuple[str | None, str | None, str]:
-    """Return earliest/latest recorder timestamps for Home Assistant globally."""
-    get_session = getattr(recorder, "get_session", None)
-    if get_session is None:
-        return None, None, "recorder_session_unavailable"
-
-    query_variants = [
-        # HA recorder has long exposed recorder_runs as the broadest source of
-        # database coverage. Newer schemas use explicit start/end columns.
-        ("recorder_runs:start_end", "recorder_runs", "start", "end"),
-        # Older recorder schemas used created/closed style columns instead of
-        # start/end, so keep this fallback for older Core installs and upgrades.
-        (
-            "recorder_runs:created_closed",
-            "recorder_runs",
-            "created",
-            "closed_incorrect",
-        ),
-        # Modern recorder tables expose UNIX-second timestamp mirrors for fast
-        # numeric filtering; these appeared after the older datetime columns.
-        ("states:last_updated_ts", "states", "last_updated_ts", "last_updated_ts"),
-        # Older and mid-era HA recorder schemas only had datetime columns on
-        # states, so we still probe them for long-lived upgraded databases.
-        ("states:last_updated", "states", "last_updated", "last_updated"),
-        # Events gained *_ts numeric mirrors in newer HA recorder versions, so
-        # prefer them when available for consistent timestamp normalization.
-        ("events:time_fired_ts", "events", "time_fired_ts", "time_fired_ts"),
-        # Older event tables only expose datetime values, especially on
-        # databases that have been upgraded across many HA releases.
-        ("events:time_fired", "events", "time_fired", "time_fired"),
-        # Long-term statistics in newer HA versions expose start_ts as a numeric
-        # mirror of start, which is the most robust source when present.
-        ("statistics:start_ts", "statistics", "start_ts", "start_ts"),
-        # Older statistics schemas only expose the datetime start column.
-        ("statistics:start", "statistics", "start", "start"),
-        # statistics_short_term followed the same migration path as statistics:
-        # newer HA builds provide numeric *_ts columns for recorder access.
-        (
-            "statistics_short_term:start_ts",
-            "statistics_short_term",
-            "start_ts",
-            "start_ts",
-        ),
-        # Older short-term statistics tables only expose datetime start.
-        ("statistics_short_term:start", "statistics_short_term", "start", "start"),
-    ]
-
-    def _quote(identifier: str) -> str:
-        return '"' + identifier.replace('"', '""') + '"'
-
-    def _run_bounds_query() -> tuple[str | None, str | None, str]:
-        start_candidates: list[tuple[datetime, str]] = []
-        end_candidates: list[tuple[datetime, str]] = []
-
-        try:
-            with session_scope(session=get_session()) as session:
-                bind = session.get_bind()
-                if bind is None:
-                    return None, None, "recorder_bind_unavailable"
-
-                inspector = sqlalchemy_inspect(bind)
-                available_tables = set(inspector.get_table_names())
-                column_cache: dict[str, set[str]] = {}
-
-                def _get_columns(table_name: str) -> set[str]:
-                    if table_name not in column_cache:
-                        try:
-                            column_cache[table_name] = {
-                                column["name"]
-                                for column in inspector.get_columns(table_name)
-                            }
-                        except Exception:
-                            column_cache[table_name] = set()
-                    return column_cache[table_name]
-
-                for label, table_name, start_column, end_column in query_variants:
-                    if table_name not in available_tables:
-                        continue
-                    columns = _get_columns(table_name)
-                    if start_column not in columns:
-                        continue
-                    end_expr = (
-                        f"MAX({_quote(end_column)})"
-                        if end_column in columns
-                        else "NULL"
-                    )
-                    query = text(
-                        f"SELECT MIN({_quote(start_column)}) AS start_ts, "
-                        f"{end_expr} AS end_ts FROM {_quote(table_name)}"
-                    )
-                    try:
-                        row = session.execute(query).one_or_none()
-                    except Exception:
-                        continue
-                    if not row:
-                        continue
-                    start_time = _normalize_recorder_timestamp(row[0])
-                    end_time = _normalize_recorder_timestamp(row[1])
-                    if start_time:
-                        start_candidates.append(
-                            (datetime.fromisoformat(start_time), label)
-                        )
-                    if end_time:
-                        end_candidates.append((datetime.fromisoformat(end_time), label))
-        except Exception as err:
-            return None, None, f"recorder_query_error:{type(err).__name__}"
-
-        if not start_candidates:
-            return None, None, "no_recorder_start_found"
-
-        min_start, start_source = min(start_candidates, key=lambda item: item[0])
-        if end_candidates:
-            max_end, end_source = max(end_candidates, key=lambda item: item[0])
-            max_end_iso = max_end.isoformat()
-        else:
-            max_end_iso = None
-            end_source = "missing"
-        return (
-            min_start.isoformat(),
-            max_end_iso,
-            f"start:{start_source};end:{end_source}",
-        )
-
-    return _run_bounds_query()
-
-
-def _normalize_recorder_timestamp(value: object) -> str | None:
-    """Normalize recorder query results to ISO timestamps."""
-    if value is None:
-        return None
-
-    if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(float(value), tz=UTC).isoformat()
-
-    if isinstance(value, str):
-        try:
-            parsed = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=UTC)
-        return parsed.isoformat()
-
-    if isinstance(value, datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=UTC)
-        return value.isoformat()
-
-    return None
 
 
 def _require_admin(connection: websocket_api.ActiveConnection, msg: dict) -> bool:
@@ -425,7 +298,7 @@ def _get_monitor_device(hass: HomeAssistant, monitor_id: str):
     entry_id = entries[0].entry_id
     device_reg = dr.async_get(hass)
     return device_reg.async_get_device(
-        identifiers={(DOMAIN, f"{entry_id}_monitor_{monitor_id}")}
+        identifiers={monitor_device_identifier(entry_id, monitor_id)}
     )
 
 
@@ -659,50 +532,106 @@ def _run_detection(
     return clusters
 
 
-def _register_cancel(hass: HomeAssistant, request_id: str | None) -> threading.Event:
-    """Create a cancel Event, register it under request_id if provided, and return it."""
-    event = threading.Event()
-    if request_id:
-        hass.data[DOMAIN].setdefault("in_flight", {})[request_id] = event
-    return event
-
-
-def _unregister_cancel(hass: HomeAssistant, request_id: str | None) -> None:
-    """Remove a cancel Event from the in-flight registry."""
-    if request_id:
-        hass.data[DOMAIN].get("in_flight", {}).pop(request_id, None)
-
-
-async def _run_detection_with_timeout(
+def _register_cancel(
     hass: HomeAssistant,
-    pool,
-    pts: list,
-    config: dict,
-    comparison_pts: list | None = None,
-    cancel: threading.Event | None = None,
-    timeout: float = 30.0,
-) -> list:
-    """Run anomaly detection in the dedicated pool with a hard timeout.
+    connection: websocket_api.ActiveConnection,
+    request_id: str | None,
+    token: CancellationToken,
+) -> CancellationToken:
+    """Register a token under (connection, client request_id).
 
-    If the timeout fires the cancel event is set so the thread can exit
-    cooperatively, then an empty list is returned.
+    Client request IDs are only unique per connection, so two browser tabs
+    using the same ID never cancel each other.
     """
-    cancel = cancel or threading.Event()
+    if request_id:
+        hass.data[DOMAIN].setdefault("in_flight", {})[(id(connection), request_id)] = (
+            token
+        )
+    return token
+
+
+def _unregister_cancel(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    request_id: str | None,
+    token: CancellationToken,
+) -> None:
+    """Remove the registration only if it still belongs to *token*.
+
+    A late cleanup from a superseded request must not erase the newer
+    request's registration that reused the same request_id.
+    """
+    if request_id:
+        registry = hass.data[DOMAIN].get("in_flight", {})
+        key = (id(connection), request_id)
+        if registry.get(key) is token:
+            registry.pop(key, None)
+
+
+async def _run_connection_job(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+    work,
+):
+    """Run one request as a runner job owned by its WebSocket connection.
+
+    The job is cancellable by ``hass_datapoints/cancel`` with the request_id
+    and is cancelled automatically when the connection closes (HA calls every
+    ``connection.subscriptions`` callback on close).
+    """
+    runner: DetectionRunner = hass.data[DOMAIN]["runner"]
+    request_id: str | None = msg.get("request_id")
+    token = runner.new_token()
+    subscription_key = ("hass_datapoints_job", msg["id"])
+    _register_cancel(hass, connection, request_id, token)
+    connection.subscriptions[subscription_key] = partial(runner.cancel_token, token)
     try:
-        return await asyncio.wait_for(
-            hass.loop.run_in_executor(
-                pool, _run_detection, pts, config, comparison_pts, cancel
-            ),
-            timeout=timeout,
+        label = f"{msg.get('type', '')} {msg.get('monitor_id') or msg.get('entity_id') or ''}"
+        return await runner.submit(work, token=token, label=label.strip())
+    finally:
+        _unregister_cancel(hass, connection, request_id, token)
+        connection.subscriptions.pop(subscription_key, None)
+
+
+_DETECTION_ERROR_MESSAGES = {
+    ERROR_TIMEOUT: "Anomaly detection timed out",
+    ERROR_CANCELLED: "Anomaly detection was cancelled",
+    ERROR_BUSY: "Anomaly detection is busy; try again shortly",
+    ERROR_DETECTION: "Failed to run anomaly detection",
+}
+
+
+def _send_detection_error(
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+    err: BaseException,
+    subject: str,
+) -> None:
+    """Send a stable detection error code; never forward raw exception text."""
+    code = error_code(err)
+    if code == ERROR_DETECTION:
+        _LOGGER.error("hass_datapoints: detection failed for %s: %r", subject, err)
+    else:
+        _LOGGER.debug("hass_datapoints: detection %s for %s", code, subject)
+    connection.send_error(msg["id"], code, _DETECTION_ERROR_MESSAGES[code])
+
+
+async def _async_cache_set(
+    hass: HomeAssistant,
+    cache: AnomalyCache,
+    cache_key: str,
+    entity_id: str,
+    end_ts: float,
+    clusters: list,
+) -> None:
+    """Store a successful result (including []) on HA's I/O executor."""
+    try:
+        await hass.async_add_executor_job(
+            cache.set, cache_key, entity_id, end_ts, clusters
         )
-    except TimeoutError:
-        cancel.set()
-        _LOGGER.warning(
-            "hass_datapoints: detection timed out after %.0fs for %d pts",
-            timeout,
-            len(pts),
-        )
-        return []
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("hass_datapoints: anomaly cache write failed: %r", err)
 
 
 @websocket_api.websocket_command(
@@ -727,6 +656,13 @@ async def _run_detection_with_timeout(
         vol.Optional("anomaly_persistence_window", default="1h"): vol.All(
             str, vol.Length(max=_MAX_LEN_WINDOW), vol.Match(_RE_DURATION)
         ),
+        # Per-method anomaly direction filter (up/down/both), default "both".
+        **{
+            vol.Optional(_field, default=DEFAULT_ANOMALY_DIRECTION): vol.In(
+                VALID_ANOMALY_DIRECTIONS
+            )
+            for _field in ANOMALY_DIRECTION_FIELDS
+        },
         vol.Optional("trend_method", default="rolling_average"): vol.In(
             _VALID_TREND_METHODS
         ),
@@ -778,6 +714,10 @@ async def ws_get_anomalies(
             "anomaly_rate_window": msg["anomaly_rate_window"],
             "anomaly_zscore_window": msg["anomaly_zscore_window"],
             "anomaly_persistence_window": msg["anomaly_persistence_window"],
+            **{
+                _field: msg.get(_field, DEFAULT_ANOMALY_DIRECTION)
+                for _field in ANOMALY_DIRECTION_FIELDS
+            },
             "trend_method": msg["trend_method"],
             "trend_window": msg["trend_window"],
             "sample_interval": msg.get("sample_interval"),
@@ -800,14 +740,10 @@ async def ws_get_anomalies(
             make_cache_key(entity_id, start_time, end_time, config) if cache else None
         )
 
-        pool = hass.data[DOMAIN].get("executor")
-        request_id: str | None = msg.get("request_id")
-        cancel_event = _register_cancel(hass, request_id)
-
         if cache and cache_key and not is_live:
-            cached = await hass.loop.run_in_executor(pool, cache.get, cache_key)
+            # Cache reads bypass CPU admission and use HA's I/O executor.
+            cached = await hass.async_add_executor_job(cache.get, cache_key)
             if cached is not None:
-                _unregister_cancel(hass, request_id)
                 connection.send_result(
                     msg["id"],
                     {
@@ -817,93 +753,64 @@ async def ws_get_anomalies(
                     },
                 )
                 return
+    except Exception as err:  # noqa: BLE001
+        _send_detection_error(connection, msg, err, entity_id)
+        return
 
-        recorder = get_instance(hass)
-        pts: list = await recorder.async_add_executor_job(
-            fetch_entity_pts, hass, entity_id, start_time, end_time
-        )
-
+    async def work(job: DetectionJob) -> list:
         # Merge long-term statistics for the portion of the range that predates
-        # the recorder window (HA default: ~10 days).  This mirrors the frontend
-        # merge in card-history.js so anomaly detection sees the full date range,
-        # not just the recent recorder data.
-        stats_pts: list = await recorder.async_add_executor_job(
-            fetch_entity_statistics_pts, hass, entity_id, start_time, end_time
+        # the recorder window (HA default: ~10 days), downsample when requested,
+        # and cap to ANOMALY_MAX_PTS — all owned by async_prepare_entity_series so
+        # every anomaly site shares one canonical merge/sample/cap ordering.
+        pts: list = await async_prepare_entity_series(
+            hass,
+            entity_id,
+            start_time,
+            end_time,
+            sample_interval=msg.get("sample_interval"),
+            sample_aggregate=msg.get("sample_aggregate", "mean"),
+            max_pts=ANOMALY_MAX_PTS,
         )
-        if stats_pts:
-            if pts:
-                first_recorder_ms = pts[0][0]
-                stats_pts = [p for p in stats_pts if p[0] < first_recorder_ms]
-            if stats_pts:
-                pts = sorted(stats_pts + pts, key=lambda p: p[0])
-
-        sample_interval: str | None = msg.get("sample_interval")
-        if sample_interval and sample_interval != "raw":
-            sample_aggregate: str = msg.get("sample_aggregate", "mean")
-            interval_secs = parse_interval_seconds(sample_interval)
-            pts = downsample_pts(pts, interval_secs, sample_aggregate)
-
+        job.check()
         if len(pts) < 3:
             _LOGGER.info(
                 "hass_datapoints: anomaly detection skipped for %s — only %d pts",
                 entity_id,
                 len(pts),
             )
-            connection.send_result(
-                msg["id"],
-                {"entity_id": entity_id, "anomaly_clusters": [], "cached": False},
-            )
-            return
-
-        # Guard against very large point counts that would cause the detection
-        # worker to occupy an executor thread for an excessive amount of time,
-        # potentially exhausting the thread pool and making HA unresponsive.
-        # We keep the most-recent points because they are most relevant to
-        # anomaly detection; users with long ranges should enable sample_interval.
-        if len(pts) > ANOMALY_MAX_PTS:
-            _LOGGER.warning(
-                "hass_datapoints: capping %d pts to %d before anomaly detection for %s "
-                "— consider enabling sample_interval for large date ranges",
-                len(pts),
-                ANOMALY_MAX_PTS,
-                entity_id,
-            )
-            pts = pts[-ANOMALY_MAX_PTS:]
+            return []
 
         comparison_pts: list | None = None
-        comparison_entity_id = config.get("comparison_entity_id")
         comparison_start_time = config.get("comparison_start_time")
         comparison_end_time = config.get("comparison_end_time")
         if comparison_entity_id and comparison_start_time and comparison_end_time:
-            comparison_pts = await recorder.async_add_executor_job(
+            comparison_pts = await get_instance(hass).async_add_executor_job(
                 fetch_entity_pts,
                 hass,
                 comparison_entity_id,
                 comparison_start_time,
                 comparison_end_time,
             )
+            job.check()
 
-        clusters: list = await _run_detection_with_timeout(
-            hass, pool, pts, config, comparison_pts, cancel_event
+        runner: DetectionRunner = hass.data[DOMAIN]["runner"]
+        return await runner.run_cpu(
+            job, _run_detection, pts, config, comparison_pts, job.token
         )
 
-        if cache and cache_key and not is_live and clusters:
-            await hass.loop.run_in_executor(
-                pool, cache.set, cache_key, entity_id, end_ts, clusters
-            )
-
-        _unregister_cancel(hass, request_id)
-        connection.send_result(
-            msg["id"],
-            {"entity_id": entity_id, "anomaly_clusters": clusters, "cached": False},
-        )
-
+    try:
+        clusters: list = await _run_connection_job(hass, connection, msg, work)
     except Exception as err:  # noqa: BLE001
-        _unregister_cancel(hass, request_id)
-        _LOGGER.error("hass_datapoints/anomalies failed for %s: %s", entity_id, err)
-        connection.send_error(
-            msg["id"], "detection_error", "Failed to run anomaly detection"
-        )
+        _send_detection_error(connection, msg, err, entity_id)
+        return
+
+    if cache and cache_key and not is_live:
+        await _async_cache_set(hass, cache, cache_key, entity_id, end_ts, clusters)
+
+    connection.send_result(
+        msg["id"],
+        {"entity_id": entity_id, "anomaly_clusters": clusters, "cached": False},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -930,12 +837,11 @@ async def ws_clear_cache(
         connection.send_result(msg["id"], {"cleared": 0})
         return
 
-    pool = hass.data[DOMAIN].get("executor")
     entity_id: str | None = msg.get("entity_id")
     if entity_id:
-        cleared = await hass.loop.run_in_executor(pool, cache.clear_entity, entity_id)
+        cleared = await hass.async_add_executor_job(cache.clear_entity, entity_id)
     else:
-        cleared = await hass.loop.run_in_executor(pool, cache.clear_all)
+        cleared = await hass.async_add_executor_job(cache.clear_all)
 
     connection.send_result(msg["id"], {"cleared": cleared})
 
@@ -958,6 +864,13 @@ _MONITOR_ANALYSIS_FIELDS = {
     vol.Optional("anomaly_persistence_window"): vol.All(
         str, vol.Length(max=_MAX_LEN_WINDOW), vol.Match(_RE_DURATION)
     ),
+    # Per-method anomaly direction filter. No default here: monitor create/update
+    # use partial semantics, and the stored-monitor construction below fills the
+    # default of "both" for any omitted field (non-breaking for existing monitors).
+    **{
+        vol.Optional(_field): vol.In(VALID_ANOMALY_DIRECTIONS)
+        for _field in ANOMALY_DIRECTION_FIELDS
+    },
     vol.Optional("anomaly_trend_method"): vol.In(_VALID_TREND_METHODS),
     vol.Optional("anomaly_trend_window"): vol.All(
         str, vol.Length(max=_MAX_LEN_WINDOW), vol.Match(_RE_DURATION)
@@ -1055,6 +968,30 @@ def _register_monitor_entities(hass: HomeAssistant, monitor_id: str) -> bool:
     return True
 
 
+def _annotate_monitors_with_device(
+    hass: HomeAssistant, records: list[dict]
+) -> list[dict]:
+    """Return copies of *records* annotated with their HA ``device_id``."""
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    device_reg = dr.async_get(hass)
+    entries = hass.config_entries.async_entries(DOMAIN)
+    entry_id = entries[0].entry_id if entries else None
+
+    monitors = []
+    for monitor in records:
+        m = dict(monitor)
+        if entry_id:
+            device = device_reg.async_get_device(
+                identifiers={monitor_device_identifier(entry_id, monitor["id"])}
+            )
+            m["device_id"] = device.id if device else None
+        else:
+            m["device_id"] = None
+        monitors.append(m)
+    return monitors
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/monitors/list",
@@ -1066,28 +1003,31 @@ async def ws_monitors_list(
     connection: websocket_api.ActiveConnection,
     msg: dict,
 ) -> None:
-    """Return all anomaly monitor records, each annotated with its HA device_id."""
-    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+    """Return active anomaly monitor records, each annotated with its device_id.
 
+    Soft-deleted (trashed) records are excluded; use ``monitors/trash/list``.
+    """
     _require_admin(connection, msg)
     store = hass.data[DOMAIN][KEY_STORE]
+    monitors = _annotate_monitors_with_device(hass, store.get_active_monitors())
+    connection.send_result(msg["id"], {"monitors": monitors})
 
-    device_reg = dr.async_get(hass)
-    entries = hass.config_entries.async_entries(DOMAIN)
-    entry_id = entries[0].entry_id if entries else None
 
-    monitors = []
-    for monitor in store.get_monitors():
-        m = dict(monitor)
-        if entry_id:
-            device = device_reg.async_get_device(
-                identifiers={(DOMAIN, f"{entry_id}_monitor_{monitor['id']}")}
-            )
-            m["device_id"] = device.id if device else None
-        else:
-            m["device_id"] = None
-        monitors.append(m)
-
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/monitors/trash/list",
+    }
+)
+@websocket_api.async_response
+async def ws_monitors_trash_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Return only soft-deleted monitor records (each carrying ``deleted_at``)."""
+    _require_admin(connection, msg)
+    store = hass.data[DOMAIN][KEY_STORE]
+    monitors = _annotate_monitors_with_device(hass, store.get_trashed_monitors())
     connection.send_result(msg["id"], {"monitors": monitors})
 
 
@@ -1145,6 +1085,10 @@ async def ws_monitors_create(
         "anomaly_rate_window": msg.get("anomaly_rate_window", "1h"),
         "anomaly_zscore_window": msg.get("anomaly_zscore_window", "24h"),
         "anomaly_persistence_window": msg.get("anomaly_persistence_window", "1h"),
+        **{
+            _field: msg.get(_field, DEFAULT_ANOMALY_DIRECTION)
+            for _field in ANOMALY_DIRECTION_FIELDS
+        },
         "anomaly_trend_method": msg.get("anomaly_trend_method", "rolling_average"),
         "anomaly_trend_window": msg.get("anomaly_trend_window", "24h"),
         "sample_interval": msg.get("sample_interval"),
@@ -1209,6 +1153,7 @@ async def ws_monitors_update(
         "anomaly_rate_window",
         "anomaly_zscore_window",
         "anomaly_persistence_window",
+        *ANOMALY_DIRECTION_FIELDS,
         "anomaly_trend_method",
         "anomaly_trend_window",
         "sample_interval",
@@ -1228,33 +1173,22 @@ async def ws_monitors_update(
 
         device = _get_monitor_device(hass, monitor_id)
         if device is not None:
-            dr.async_get(hass).async_update_device(device.id, name=updates["name"])
+            # Clear any HA-side override so the new name is what HA displays.
+            dr.async_get(hass).async_update_device(
+                device.id, name=updates["name"], name_by_user=None
+            )
 
     connection.send_result(msg["id"], {"monitor": updated})
 
 
-@websocket_api.websocket_command(
-    {
-        vol.Required("type"): f"{DOMAIN}/monitors/delete",
-        vol.Required("monitor_id"): vol.All(str, _valid_uuid),
-    }
-)
-@websocket_api.async_response
-async def ws_monitors_delete(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict,
-) -> None:
-    """Delete an anomaly monitor and remove its sensor entity."""
-    _require_admin(connection, msg)
-    store = hass.data[DOMAIN][KEY_STORE]
-    monitor_id: str = msg["monitor_id"]
+async def _teardown_monitor_entities(hass: HomeAssistant, monitor_id: str) -> None:
+    """Remove a monitor's HA entities and device.
 
-    deleted = await store.async_delete_monitor(monitor_id)
-    if not deleted:
-        connection.send_error(msg["id"], "not_found", "Monitor not found")
-        return
-
+    Shared by soft-delete (``monitors/delete``): the stored record is retained
+    but its sensor/binary-sensors/switch and device are removed so scanning and
+    notification noise stop. Restore re-creates them via
+    :func:`_register_monitor_entities`.
+    """
     # Look up the device before removing entities (while identifiers still resolve).
     device = _get_monitor_device(hass, monitor_id)
 
@@ -1276,7 +1210,89 @@ async def ws_monitors_delete(
 
         dr.async_get(hass).async_remove_device(device.id)
 
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/monitors/delete",
+        vol.Required("monitor_id"): vol.All(str, _valid_uuid),
+    }
+)
+@websocket_api.async_response
+async def ws_monitors_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Soft-delete an anomaly monitor and tear down its entities.
+
+    The record is retained with ``deleted_at`` set (so it can be restored); its
+    HA entities and device are removed so scanning stops. Use ``monitors/purge``
+    to permanently remove a trashed record.
+    """
+    _require_admin(connection, msg)
+    store = hass.data[DOMAIN][KEY_STORE]
+    monitor_id: str = msg["monitor_id"]
+
+    deleted = await store.async_soft_delete_monitor(monitor_id)
+    if not deleted:
+        connection.send_error(msg["id"], "not_found", "Monitor not found")
+        return
+
+    await _teardown_monitor_entities(hass, monitor_id)
+
     connection.send_result(msg["id"], {"deleted": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/monitors/restore",
+        vol.Required("monitor_id"): vol.All(str, _valid_uuid),
+    }
+)
+@websocket_api.async_response
+async def ws_monitors_restore(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Restore a soft-deleted monitor and re-register its entities."""
+    _require_admin(connection, msg)
+    store = hass.data[DOMAIN][KEY_STORE]
+    monitor_id: str = msg["monitor_id"]
+
+    restored = await store.async_restore_monitor(monitor_id)
+    if restored is None:
+        connection.send_error(msg["id"], "not_found", "Monitor not found")
+        return
+
+    _register_monitor_entities(hass, monitor_id)
+
+    connection.send_result(msg["id"], {"monitor": restored})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/monitors/purge",
+        vol.Required("monitor_id"): vol.All(str, _valid_uuid),
+    }
+)
+@websocket_api.async_response
+async def ws_monitors_purge(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Permanently remove a soft-deleted monitor record (empty it from trash)."""
+    _require_admin(connection, msg)
+    store = hass.data[DOMAIN][KEY_STORE]
+    monitor_id: str = msg["monitor_id"]
+
+    purged = await store.async_delete_monitor(monitor_id)
+    if not purged:
+        connection.send_error(msg["id"], "not_found", "Monitor not found")
+        return
+
+    connection.send_result(msg["id"], {"purged": True})
 
 
 @websocket_api.websocket_command(
@@ -1293,13 +1309,8 @@ async def ws_monitors_anomalies(
     msg: dict,
 ) -> None:
     """Run a live anomaly scan for a monitor and return clusters + dismissed windows."""
-    import operator  # noqa: PLC0415
-
-    from .sensor import (  # noqa: PLC0415
-        _apply_dismissals,
-        _build_detection_config,
-        _run_combined_detection,
-    )
+    from .sensor import _apply_dismissals, async_detect_monitor  # noqa: PLC0415
+    from .store import DatapointsStore  # noqa: PLC0415
 
     _require_admin(connection, msg)
     store = hass.data[DOMAIN][KEY_STORE]
@@ -1310,103 +1321,23 @@ async def ws_monitors_anomalies(
         connection.send_error(msg["id"], "not_found", "Monitor not found")
         return
 
-    monitor_type = monitor.get("type", "individual")
     look_back_hours = monitor.get("look_back_hours", 24)
-    config = _build_detection_config(monitor)
     now = datetime.now(UTC)
     start_time = (now - timedelta(hours=look_back_hours)).isoformat()
     end_time = now.isoformat()
+    runner: DetectionRunner = hass.data[DOMAIN]["runner"]
 
-    pool = hass.data[DOMAIN].get("executor")
-    request_id: str | None = msg.get("request_id")
-    cancel_event = _register_cancel(hass, request_id)
+    async def work(job: DetectionJob) -> list:
+        detection = await async_detect_monitor(
+            hass, runner, job, monitor, start_time, end_time
+        )
+        return detection.clusters
 
     try:
-        recorder = get_instance(hass)
-
-        if monitor_type == "combined":
-            entity_ids = monitor.get("entity_ids", [])
-            all_pts: dict[str, list] = {}
-            for eid in entity_ids:
-                pts = await recorder.async_add_executor_job(
-                    fetch_entity_pts, hass, eid, start_time, end_time
-                )
-                stats = await recorder.async_add_executor_job(
-                    fetch_entity_statistics_pts, hass, eid, start_time, end_time
-                )
-                if stats:
-                    if pts:
-                        stats = [p for p in stats if p[0] < pts[0][0]]
-                    if stats:
-                        pts = sorted(stats + pts, key=operator.itemgetter(0))
-                sample_interval = monitor.get("sample_interval")
-                if sample_interval and sample_interval != "raw":
-                    pts = downsample_pts(
-                        pts,
-                        parse_interval_seconds(sample_interval),
-                        monitor.get("sample_aggregate", "mean"),
-                    )
-                all_pts[eid] = pts
-            clusters = await asyncio.wait_for(
-                hass.loop.run_in_executor(
-                    pool,
-                    _run_combined_detection,
-                    all_pts,
-                    config,
-                    monitor.get("overlap_mode", "all"),
-                    cancel_event,
-                ),
-                timeout=30.0,
-            )
-        else:
-            entity_id = monitor.get("entity_id", "")
-            pts = await recorder.async_add_executor_job(
-                fetch_entity_pts, hass, entity_id, start_time, end_time
-            )
-            stats = await recorder.async_add_executor_job(
-                fetch_entity_statistics_pts, hass, entity_id, start_time, end_time
-            )
-            if stats:
-                if pts:
-                    stats = [p for p in stats if p[0] < pts[0][0]]
-                if stats:
-                    pts = sorted(stats + pts, key=operator.itemgetter(0))
-            sample_interval = monitor.get("sample_interval")
-            if sample_interval and sample_interval != "raw":
-                pts = downsample_pts(
-                    pts,
-                    parse_interval_seconds(sample_interval),
-                    monitor.get("sample_aggregate", "mean"),
-                )
-            clusters: list = []
-            if len(pts) >= 3:
-                comparison_pts: list | None = None
-                baseline_entity_id = monitor.get("baseline_entity_id")
-                if baseline_entity_id and "comparison_window" in config.get(
-                    "anomaly_methods", []
-                ):
-                    comparison_pts = await recorder.async_add_executor_job(
-                        fetch_entity_pts, hass, baseline_entity_id, start_time, end_time
-                    )
-                clusters = await _run_detection_with_timeout(
-                    hass, pool, pts, config, comparison_pts, cancel_event
-                )
-
-    except TimeoutError:
-        cancel_event.set()
-        _unregister_cancel(hass, request_id)
-        _LOGGER.warning("ws_monitors_anomalies timed out for %s", monitor_id)
-        connection.send_error(msg["id"], "scan_failed", "Detection timed out")
-        return
+        clusters = await _run_connection_job(hass, connection, msg, work)
     except Exception as err:  # noqa: BLE001
-        _unregister_cancel(hass, request_id)
-        _LOGGER.error("ws_monitors_anomalies failed for %s: %s", monitor_id, err)
-        connection.send_error(msg["id"], "scan_failed", str(err))
+        _send_detection_error(connection, msg, err, monitor_id)
         return
-
-    _unregister_cancel(hass, request_id)
-
-    from .store import DatapointsStore  # noqa: PLC0415
 
     monitor_fresh = store.get_monitor(monitor_id) or monitor
     DatapointsStore.prune_dismissed_windows(monitor_fresh, now)
@@ -1430,6 +1361,98 @@ def _validate_iso_datetime(value: str) -> str:
     except ValueError as err:
         raise vol.Invalid(f"Invalid ISO datetime: {value}") from err
     return value
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/monitors/anomaly_activity",
+        vol.Required("monitor_id"): vol.All(str, _valid_uuid),
+        vol.Required("start_time"): vol.All(str, _validate_iso_datetime),
+        vol.Required("end_time"): vol.All(str, _validate_iso_datetime),
+        vol.Optional("bucket_count", default=48): vol.All(
+            int, vol.Range(min=1, max=500)
+        ),
+        vol.Optional("request_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_monitors_anomaly_activity(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict,
+) -> None:
+    """Return per-entity anomaly activity buckets and counts over ``[start, end]``.
+
+    Runs the monitor's own detection config (methods, sensitivity, ...) over the
+    requested range for every member entity, so counts match the chart for the
+    same entities and range. Active dismissals are honoured, as for the monitor's
+    own scan counts.
+
+    Series preparation deliberately mirrors ``ws_monitors_anomalies`` and the
+    sensor scan (``async_prepare_entity_series`` with the monitor's own
+    ``sample_interval`` / ``sample_aggregate`` and ``ANOMALY_MAX_PTS``), so the
+    heatmap counts agree with the monitor's cards and the chart overlay for the
+    same entities and range. The wizard only stores a ``sample_interval`` when
+    ``anomaly_use_sampled_data`` is on, so honouring ``sample_interval`` here is
+    equivalent to honouring that flag.
+    """
+    from .anomaly_activity import compute_anomaly_activity  # noqa: PLC0415
+    from .sensor import _apply_dismissals, async_detect_monitor  # noqa: PLC0415
+    from .store import DatapointsStore  # noqa: PLC0415
+
+    _require_admin(connection, msg)
+    store = hass.data[DOMAIN][KEY_STORE]
+    monitor_id: str = msg["monitor_id"]
+
+    monitor = store.get_monitor(monitor_id)
+    if monitor is None:
+        connection.send_error(msg["id"], "not_found", "Monitor not found")
+        return
+
+    start_time: str = msg["start_time"]
+    end_time: str = msg["end_time"]
+    start_ms = int(datetime.fromisoformat(start_time).timestamp() * 1000)
+    end_ms = int(datetime.fromisoformat(end_time).timestamp() * 1000)
+    if end_ms <= start_ms:
+        connection.send_error(
+            msg["id"], "invalid_range", "end_time must be after start_time"
+        )
+        return
+
+    combined = monitor.get("type", "individual") == "combined"
+    runner: DetectionRunner = hass.data[DOMAIN]["runner"]
+
+    async def work(job: DetectionJob):
+        # Each entity is detected exactly once; combined incidents reuse those
+        # clusters for the overlap calculation.
+        return await async_detect_monitor(
+            hass, runner, job, monitor, start_time, end_time
+        )
+
+    try:
+        detection = await _run_connection_job(hass, connection, msg, work)
+    except Exception as err:  # noqa: BLE001
+        _send_detection_error(connection, msg, err, monitor_id)
+        return
+
+    monitor_fresh = store.get_monitor(monitor_id) or monitor
+    DatapointsStore.prune_dismissed_windows(monitor_fresh, datetime.now(UTC))
+    dismissed = monitor_fresh.get("dismissed_windows", [])
+    entity_clusters = {
+        eid: _apply_dismissals(clusters, dismissed)
+        for eid, clusters in detection.entity_clusters.items()
+    }
+    incident_clusters = (
+        _apply_dismissals(detection.clusters, dismissed) if combined else None
+    )
+
+    activity = compute_anomaly_activity(
+        entity_clusters, incident_clusters, start_ms, end_ms, msg["bucket_count"]
+    )
+    connection.send_result(
+        msg["id"],
+        {"monitor_id": monitor_id, "start_ms": start_ms, "end_ms": end_ms, **activity},
+    )
 
 
 @websocket_api.websocket_command(

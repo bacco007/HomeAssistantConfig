@@ -18,6 +18,8 @@ from .const import (
     KEY_MONITOR_BINARY_SENSORS,
     KEY_STORE,
 )
+from .detection_runner import FAILED_SCAN_ERRORS, FAILED_SCAN_STATUSES
+from .monitor_entities import monitor_device_info
 from .store import DatapointsStore
 
 _UPDATE_INTERVAL = timedelta(minutes=1)
@@ -49,24 +51,6 @@ async def async_setup_entry(
 
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _monitor_device_info(
-    entry: ConfigEntry, store: DatapointsStore, monitor_id: str
-) -> DeviceInfo:
-    monitor = store.get_monitor(monitor_id) or {}
-    return DeviceInfo(
-        identifiers={(DOMAIN, f"{entry.entry_id}_monitor_{monitor_id}")},
-        name=monitor.get("name", f"Anomaly monitor {monitor_id[:8]}"),
-        manufacturer="buggedcom",
-        model="Anomaly Monitor",
-        via_device=(DOMAIN, entry.entry_id),
-    )
-
-
-# ---------------------------------------------------------------------------
 # Base class for time-driven monitor binary sensors
 # ---------------------------------------------------------------------------
 
@@ -92,7 +76,11 @@ class _MonitorBinarySensorBase(BinarySensorEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        return _monitor_device_info(self._entry, self._store, self._monitor_id)
+        return monitor_device_info(
+            self._entry.entry_id,
+            self._monitor_id,
+            self._store.get_monitor(self._monitor_id),
+        )
 
     @property
     def is_on(self) -> bool:
@@ -178,7 +166,8 @@ class DatapointsMonitorStalledBinarySensor(_MonitorBinarySensorBase):
 class DatapointsMonitorProblemBinarySensor(_MonitorBinarySensorBase):
     """True when any operational issue affects the monitor.
 
-    Covers: stalled, insufficient data in last scan, or last scan found no points.
+    Covers: stalled, failed latest scan (timeout/error/busy), insufficient data
+    in last scan, or last scan found no points.
     A disabled monitor is not considered to have a problem.
     """
 
@@ -214,6 +203,13 @@ class DatapointsMonitorProblemBinarySensor(_MonitorBinarySensorBase):
                     return True
             except ValueError:
                 pass
+
+        # Failed scans: the retained results are last-known, not current.
+        status = monitor.get("last_scan_status", "unknown")
+        if status in FAILED_SCAN_STATUSES:
+            return True
+        if status == "running" and monitor.get("last_scan_error") in FAILED_SCAN_ERRORS:
+            return True
 
         # Insufficient data check (last scan ran but found too few points)
         data_points = monitor.get("last_scan_data_points")

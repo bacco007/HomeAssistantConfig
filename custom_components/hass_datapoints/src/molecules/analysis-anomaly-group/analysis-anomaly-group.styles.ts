@@ -120,6 +120,10 @@ export const styles = css`
     padding-top: 4px;
   }
 
+  .field-label .method-help {
+    margin-left: 4px;
+  }
+
   .option {
     align-items: center;
     gap: 8px;

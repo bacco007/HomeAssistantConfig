@@ -4,6 +4,7 @@ import {
   addSeriesRows,
   updateSeriesRowColor,
   updateSeriesRowVisibility,
+  updateSeriesRowBinaryDisplay,
   toggleSeriesAnalysisExpanded,
   computeNextAnalysis,
   copyAnalysisToAll,
@@ -68,6 +69,28 @@ describe("series-rows", () => {
         const saved = [{ ...makeRow("sensor.temp"), visible: false }];
         const result = mergeSavedSeriesRows(rows, saved);
         expect(result[0].visible).toBe(false);
+      });
+    });
+
+    describe("WHEN a saved binary row carries a binary_display choice", () => {
+      it("THEN the saved binary_display value is applied", () => {
+        expect.assertions(1);
+        const rows = [makeRow("binary_sensor.door")];
+        const saved = [
+          { ...makeRow("binary_sensor.door"), binary_display: "row" },
+        ];
+        const result = mergeSavedSeriesRows(rows, saved);
+        expect(result[0].binary_display).toBe("row");
+      });
+    });
+
+    describe("WHEN neither row nor saved row has a binary_display", () => {
+      it("THEN the merged row omits the field", () => {
+        expect.assertions(1);
+        const rows = [makeRow("binary_sensor.door")];
+        const saved = [makeRow("binary_sensor.door", "#00ff00")];
+        const result = mergeSavedSeriesRows(rows, saved);
+        expect("binary_display" in result[0]).toBe(false);
       });
     });
   });
@@ -343,6 +366,108 @@ describe("series-rows", () => {
     describe("WHEN index is undefined", () => {
       it("THEN returns null", () => {
         expect(removeSeriesRow(rows, undefined)).toBeNull();
+      });
+    });
+  });
+
+  describe("GIVEN updateSeriesRowBinaryDisplay", () => {
+    const makeRows = (): SeriesRow[] => [
+      {
+        entity_id: "binary_sensor.door",
+        color: "#ff0000",
+        visible: true,
+        analysis: normalizeHistorySeriesAnalysis(null),
+      },
+      {
+        entity_id: "sensor.temp",
+        color: "#00ff00",
+        visible: true,
+        analysis: normalizeHistorySeriesAnalysis(null),
+      },
+    ];
+
+    describe("WHEN a binary_sensor row is set to row mode", () => {
+      it("THEN writes binary_display: 'row' on that row only", () => {
+        expect.assertions(2);
+        const next = updateSeriesRowBinaryDisplay(makeRows(), 0, "row");
+        expect(next?.[0].binary_display).toBe("row");
+        expect(next?.[1].binary_display).toBeUndefined();
+      });
+    });
+
+    describe("WHEN a row-mode binary_sensor is set back to background", () => {
+      it("THEN clears the key rather than writing 'background'", () => {
+        expect.assertions(2);
+        const rows = makeRows();
+        rows[0].binary_display = "row";
+        const next = updateSeriesRowBinaryDisplay(rows, 0, "background");
+        expect(next).not.toBeNull();
+        expect(Object.hasOwn(next?.[0], "binary_display")).toBe(false);
+      });
+    });
+
+    describe("WHEN the target row is not a binary_sensor", () => {
+      it("THEN returns null (no change)", () => {
+        expect(updateSeriesRowBinaryDisplay(makeRows(), 1, "row")).toBeNull();
+      });
+    });
+
+    describe("WHEN the mode already matches", () => {
+      it("THEN returns null (no change)", () => {
+        expect(
+          updateSeriesRowBinaryDisplay(makeRows(), 0, "background")
+        ).toBeNull();
+      });
+    });
+
+    describe("WHEN the index is invalid", () => {
+      it("THEN returns null", () => {
+        expect(updateSeriesRowBinaryDisplay(makeRows(), 9, "row")).toBeNull();
+        expect(
+          updateSeriesRowBinaryDisplay(makeRows(), undefined, "row")
+        ).toBeNull();
+      });
+    });
+  });
+});
+
+describe("series-rows aggregates", () => {
+  const aggregates = [
+    {
+      id: "a1",
+      operation: "transition_count",
+      interval: "day",
+      mode: "interval",
+      states: ["on"],
+      resetOnZoom: false,
+    },
+  ];
+
+  describe("GIVEN a row analysis", () => {
+    describe("WHEN the aggregates key is set", () => {
+      it("THEN the definitions are stored and survive row normalization", () => {
+        expect.assertions(2);
+        const next = computeNextAnalysis(
+          normalizeHistorySeriesAnalysis(null),
+          "aggregates",
+          aggregates
+        );
+        expect(next?.aggregates).toStrictEqual(aggregates);
+        expect(
+          normalizeHistorySeriesAnalysis(JSON.parse(JSON.stringify(next)))
+            .aggregates
+        ).toStrictEqual(aggregates);
+      });
+    });
+  });
+
+  describe("GIVEN a legacy analysis without aggregates", () => {
+    describe("WHEN normalized", () => {
+      it("THEN no aggregates key is introduced", () => {
+        expect.assertions(1);
+        expect(normalizeHistorySeriesAnalysis({})).not.toHaveProperty(
+          "aggregates"
+        );
       });
     });
   });

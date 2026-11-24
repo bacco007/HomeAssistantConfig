@@ -5,6 +5,7 @@ import {
   fetchDownsampledHistory,
   fetchDownsampledHistoryProgressive,
   fetchHistoryDuringPeriod,
+  fetchHistoryWithEventAttributes,
 } from "@/lib/data/history-api";
 
 describe("history-api", () => {
@@ -51,6 +52,82 @@ describe("history-api", () => {
             value: originalCrypto,
           });
         }
+      });
+    });
+  });
+
+  describe("GIVEN two generations for the same owner slot", () => {
+    describe("WHEN the older one resolves after the newer one started", () => {
+      it("THEN the older result is rejected as cancelled, never published", async () => {
+        expect.assertions(2);
+        let resolveFirst: (v: unknown) => void = () => {};
+        const sendMessagePromise = vi.fn((message: { type: string }) => {
+          if (message.type === "hass_datapoints/anomalies") {
+            return new Promise((resolve) => {
+              if (
+                !sendMessagePromise.mock.calls
+                  .slice(0, -1)
+                  .some(
+                    ([m]) =>
+                      (m as { type: string }).type ===
+                      "hass_datapoints/anomalies"
+                  )
+              ) {
+                resolveFirst = resolve;
+              }
+            });
+          }
+          return Promise.resolve(undefined);
+        });
+        const hass = { connection: { sendMessagePromise } };
+
+        const first = fetchAnomaliesFromBackend(
+          hass,
+          "sensor.a",
+          "s1",
+          "e1",
+          { anomaly_methods: ["iqr"] },
+          "chart#1:anomalies:primary:sensor.a"
+        );
+        fetchAnomaliesFromBackend(
+          hass,
+          "sensor.a",
+          "s2",
+          "e2",
+          { anomaly_methods: ["iqr"] },
+          "chart#1:anomalies:primary:sensor.a"
+        );
+        resolveFirst({ anomaly_clusters: [{ stale: true }] });
+
+        await expect(first).rejects.toMatchObject({
+          code: "detection_cancelled",
+        });
+        expect(sendMessagePromise).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "hass_datapoints/cancel" })
+        );
+      });
+    });
+  });
+
+  describe("GIVEN the backend reports a timeout", () => {
+    describe("WHEN fetchAnomaliesFromBackend rejects", () => {
+      it("THEN the rejection carries the stable code", async () => {
+        expect.assertions(1);
+        const hass = {
+          connection: {
+            sendMessagePromise: vi.fn(() =>
+              Promise.reject(
+                Object.assign(new Error("x"), { code: "detection_timeout" })
+              )
+            ),
+          },
+        };
+
+        await expect(
+          fetchAnomaliesFromBackend(hass, "sensor.a", "s", "e", {
+            anomaly_methods: ["iqr"],
+          })
+        ).rejects.toMatchObject({ code: "detection_timeout" });
       });
     });
   });
@@ -349,6 +426,74 @@ describe("history-api", () => {
           no_attributes: false,
         });
         expect(result.entity_ids).toEqual(["sensor.a", "sensor.b"]);
+      });
+    });
+  });
+});
+
+describe("fetchHistoryWithEventAttributes", () => {
+  const makeHass = () => {
+    const sendMessagePromise = vi.fn(
+      async (message: { entity_ids: string[]; no_attributes: boolean }) =>
+        Object.fromEntries(
+          message.entity_ids.map((id) => [
+            id,
+            [
+              {
+                s: "x",
+                a: message.no_attributes ? undefined : { event_type: "t" },
+              },
+            ],
+          ])
+        )
+    );
+    return {
+      sendMessagePromise,
+      hass: { connection: { sendMessagePromise, sendMessage: vi.fn() } },
+    };
+  };
+
+  describe("GIVEN a mix of event and sensor entities", () => {
+    describe("WHEN history is fetched", () => {
+      it("THEN only event entities are requested with attributes and results merge", async () => {
+        expect.assertions(4);
+        const { hass, sendMessagePromise } = makeHass();
+        const result = await fetchHistoryWithEventAttributes(
+          hass,
+          "2026-01-01T00:00:00.000Z",
+          "2026-01-02T00:00:00.000Z",
+          ["event.button", "sensor.temp"],
+          { include_start_time_state: true, no_attributes: true }
+        );
+        const calls = sendMessagePromise.mock.calls.map(([m]) => m);
+        expect(calls).toHaveLength(2);
+        expect(
+          calls.find((m) => m.entity_ids.includes("event.button"))
+            ?.no_attributes
+        ).toBe(false);
+        expect(
+          calls.find((m) => m.entity_ids.includes("sensor.temp"))?.no_attributes
+        ).toBe(true);
+        expect(Object.keys(result).sort()).toStrictEqual([
+          "event.button",
+          "sensor.temp",
+        ]);
+      });
+    });
+  });
+
+  describe("GIVEN no event entities", () => {
+    describe("WHEN history is fetched", () => {
+      it("THEN a single lean request is made", async () => {
+        expect.assertions(1);
+        const { hass, sendMessagePromise } = makeHass();
+        await fetchHistoryWithEventAttributes(
+          hass,
+          "2026-02-01T00:00:00.000Z",
+          "2026-02-02T00:00:00.000Z",
+          ["sensor.only"]
+        );
+        expect(sendMessagePromise).toHaveBeenCalledTimes(1);
       });
     });
   });

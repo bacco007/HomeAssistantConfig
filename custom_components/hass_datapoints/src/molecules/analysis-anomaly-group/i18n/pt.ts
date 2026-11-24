@@ -1,6 +1,14 @@
 import type { ComponentTranslations } from "@/lib/i18n/types";
 
 export const translations: ComponentTranslations = {
+  Direction: "Direção",
+  Both: "Ambos",
+  Above: "Acima",
+  Below: "Abaixo",
+  '"Above" keeps only anomalies above the method\'s baseline, "Below" only those beneath it, and "Both" keeps either.':
+    "“Acima” mantém apenas as anomalias acima da linha de base do método, “Abaixo” apenas as abaixo, e “Ambos” mantém as duas.",
+  '"Above" means rising faster than the typical rate, "Below" means falling faster — not simply whether the value went up or down.':
+    "“Acima” significa subir mais rápido que a taxa típica, “Abaixo” cair mais rápido — não apenas se o valor subiu ou desceu.",
   "Show anomalies": "Mostrar anomalias",
   Sensitivity: "Sensibilidade",
   "Use downsampled data for detection": "Usar dados reamostrados para deteção",

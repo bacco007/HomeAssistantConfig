@@ -10,7 +10,7 @@ import {
   labelIcon,
   labelName,
 } from "@/lib/ha/entity-name";
-import { fmtDateTime } from "@/lib/util/format";
+import { fmtDateTime, fmtTime } from "@/lib/util/format";
 import {
   clampChartValue,
   formatTooltipDisplayValue,
@@ -29,9 +29,31 @@ type ChartInteractionState = {
   _chartZoomCleanup?: NullableCleanup;
   _chartLastHover?: Nullable<HoverState>;
   _chartZoomDragging?: boolean;
+  /**
+   * Set briefly after a zoom drag finishes so the trailing `click` the browser
+   * fires on pointerup is not mistaken for a click-to-pin.
+   */
+  _chartZoomSuppressClick?: boolean;
+  /** True while the hover tooltip is pinned in place (see pinLineChartTooltip). */
+  _chartTooltipPinned?: boolean;
+  /** Removes the document/window listeners that dismiss a pinned tooltip. */
+  _chartTooltipPinCleanup?: NullableCleanup;
+  /** True while a pinch-zoom gesture is in progress on the chart. */
+  _chartPinchActive?: boolean;
 };
 
-type ChartInteractionHost = HTMLElement;
+/**
+ * The DOM element a chart interaction is attached to (the history-chart host
+ * element). Beyond the standard `HTMLElement` surface it carries the hover/zoom
+ * cleanup handles and transient hover state that the attach helpers write onto
+ * the host. The host's own `_hass` is read through the `ChartInteractionState`
+ * projection rather than declared here, so a host that keeps `_hass` private
+ * (as history-chart does, behind its `hass` accessor) stays assignable.
+ * Declaring these here lets `getInteractionState` be typed honestly instead
+ * of casting through `HTMLElement & ChartInteractionState`.
+ */
+interface ChartInteractionHost
+  extends HTMLElement, Omit<ChartInteractionState, "_hass"> {}
 
 interface TooltipBounds {
   left?: number;
@@ -132,10 +154,15 @@ export interface HoverSeriesLike {
   comparison?: boolean;
   grouped?: boolean;
   value?: Nullable<number | string>;
-  spans?: Array<{ start: number; end: number }>;
+  spans?: Array<{ start: number; end: number; state?: string }>;
   onLabel?: string;
   offLabel?: string;
   stepped?: boolean;
+  /** Aggregate series: values are per calendar period, not interpolated. */
+  periods?: Array<{ start: number; end: number }>;
+  /** Original (unshifted) periods shown in tooltips for comparison windows. */
+  labelPeriods?: Array<{ start: number; end: number }>;
+  periodNotes?: string[];
 }
 
 export interface HoverValueEntry {
@@ -150,6 +177,8 @@ export interface HoverValueEntry {
   color?: Nullable<string>;
   opacity?: number;
   hasValue: boolean;
+  /** Formatted calendar period for aggregate bars. */
+  periodLabel?: string;
   x?: number;
   y?: number;
   axisSide?: "left" | "right";
@@ -189,6 +218,8 @@ export interface HoverState {
   events?: ChartEventRecord[];
   anomalyRegions?: AnomalyRegion[];
   emphasizeGuides?: boolean;
+  /** Extra height for the vertical crosshair guide to span binary row lanes. */
+  verticalExtentPx?: number;
   splitVertical?: { top: number; height: number };
   showTrendCrosshairs?: boolean;
   showRateCrosshairs?: boolean;
@@ -203,6 +234,16 @@ interface TooltipRelatedEvent {
 }
 
 interface AttachLineChartHoverOptions {
+  card: ChartInteractionHost;
+  canvas: Nullable<HTMLCanvasElement>;
+  renderer: Nullable<ChartRenderer>;
+  series?: Nullable<HoverSeriesLike[]>;
+  events?: Nullable<ChartEventRecord[]>;
+  t0: number;
+  t1: number;
+  vMin: number;
+  vMax: number;
+  axes?: Nullable<ResolvedAxis[]>;
   binaryStates?: HoverSeriesLike[];
   comparisonSeries?: HoverSeriesLike[];
   trendSeries?: HoverSeriesLike[];
@@ -212,6 +253,13 @@ interface AttachLineChartHoverOptions {
   thresholdSeries?: HoverSeriesLike[];
   anomalyRegions?: AnomalyRegion[];
   hoverSurfaceEl?: Nullable<HTMLElement>;
+  /**
+   * Extra pixels the vertical crosshair guide extends below the numeric plot to
+   * cover stacked binary row lanes (so a binary transition lines up with a
+   * numeric value at the same instant). 0/undefined keeps the guide bounded to
+   * the plot, preserving today's behaviour when no row lanes are present.
+   */
+  binaryLaneExtentPx?: number;
   hoverSnapMode?: "follow_series" | "snap_to_data_points";
   showTrendCrosshairs?: boolean;
   showRateCrosshairs?: boolean;
@@ -260,7 +308,7 @@ function getRoot(card: ChartInteractionHost): Document | ShadowRoot {
 function getInteractionState(
   card: ChartInteractionHost
 ): ChartInteractionState {
-  return card as ChartInteractionHost & ChartInteractionState;
+  return card;
 }
 
 function toChartBounds(
@@ -798,6 +846,7 @@ export function showTooltip(
 }
 
 export function hideTooltip(card: ChartInteractionHost): void {
+  unpinLineChartTooltip(card);
   const tooltip = getRoot(card).getElementById("tooltip");
   const anomalyTooltip = getRoot(card).getElementById("anomaly-tooltip");
   if (tooltip) {
@@ -809,7 +858,7 @@ export function hideTooltip(card: ChartInteractionHost): void {
   clearAnnotationTooltips(card);
 }
 
-function resolveTooltipSeriesLabel(entry: HoverValueEntry): string {
+function resolveBaseTooltipSeriesLabel(entry: HoverValueEntry): string {
   const isSubordinate = entry.grouped === true && entry.rawVisible === true;
   const isComparisonDerived =
     entry.comparisonDerived === true && entry.grouped === true;
@@ -856,6 +905,11 @@ function resolveTooltipSeriesLabel(entry: HoverValueEntry): string {
     return `${thresholdLabel}: ${entry.baseLabel || entry.label || ""}`;
   }
   return String(entry.label || "");
+}
+
+function resolveTooltipSeriesLabel(entry: HoverValueEntry): string {
+  const label = resolveBaseTooltipSeriesLabel(entry);
+  return entry.periodLabel ? `${label} (${entry.periodLabel})` : label;
 }
 
 export function showLineChartTooltip(
@@ -1302,6 +1356,7 @@ export function showLineChartTooltip(
   ttAnn.style.display = "none";
   render(html``, ttEntities);
   ttEntities.style.display = "none";
+  clearTooltipActions(root);
 
   if (
     anomalyTooltip &&
@@ -1343,6 +1398,163 @@ export function showLineChartTooltip(
   } else {
     clearAnnotationTooltips(card);
   }
+}
+
+interface PinLineChartTooltipOptions {
+  /**
+   * When provided, the pinned tooltip shows an "Add datapoint at HH:MM" action
+   * that calls this with the pinned hover state.
+   */
+  onAddAnnotation?: (hover: HoverState, event: Event) => void;
+  /** Called when the pinned tooltip is dismissed from outside the chart. */
+  onDismiss?: () => void;
+  /**
+   * Elements whose pointerdowns should not dismiss the pinned tooltip (the
+   * chart canvas/overlay, which handle their own click-to-unpin toggle).
+   */
+  ignoreElements?: Array<Nullable<Element>>;
+}
+
+function clearTooltipActions(root: Document | ShadowRoot): void {
+  const actions = root.getElementById("tt-actions") as Nullable<HTMLElement>;
+  if (!actions) {
+    return;
+  }
+  render(html``, actions);
+  actions.hidden = true;
+}
+
+export function isLineChartTooltipPinned(card: ChartInteractionHost): boolean {
+  return getInteractionState(card)._chartTooltipPinned === true;
+}
+
+/**
+ * Freeze the hover tooltip at the given hover state so the pointer can move
+ * onto it. A tooltip that follows the cursor can never be clicked, so pinning
+ * is what makes the "Add datapoint at HH:MM" action reachable.
+ *
+ * The pin is released by `unpinLineChartTooltip` (also called from
+ * `hideTooltip`), by Escape, by scrolling, or by a pointerdown anywhere outside
+ * the tooltip and the `ignoreElements`.
+ */
+export function pinLineChartTooltip(
+  card: ChartInteractionHost,
+  hover: HoverState,
+  clientX: number,
+  clientY: number,
+  options: PinLineChartTooltipOptions = {}
+): void {
+  const root = getRoot(card);
+  const tooltip = root.getElementById("tooltip") as Nullable<HTMLElement>;
+  if (!tooltip) {
+    return;
+  }
+  const interactionState = getInteractionState(card);
+  unpinLineChartTooltip(card);
+  interactionState._chartLastHover = hover;
+  showLineChartTooltip(card, hover, clientX, clientY);
+
+  const dismiss = () => {
+    hideLineChartHover(card);
+    interactionState._chartLastHover = null;
+    options.onDismiss?.();
+  };
+  const actions = root.getElementById("tt-actions") as Nullable<HTMLElement>;
+  const { onAddAnnotation } = options;
+  if (actions) {
+    const label = t("Add datapoint at {0}", fmtTime(hover.timeMs));
+    render(
+      html`<div class="tt-pin-row">
+          <span class="tt-pin-label">
+            <ha-icon icon="mdi:pin"></ha-icon>${msg("Pinned")}
+          </span>
+          <button
+            type="button"
+            class="tt-pin-close"
+            id="tt-unpin"
+            aria-label=${msg("Unpin tooltip")}
+            title=${msg("Unpin tooltip")}
+            @click=${(ev: Event) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              dismiss();
+            }}
+          >
+            <ha-icon icon="mdi:close"></ha-icon>
+          </button>
+        </div>
+        ${typeof onAddAnnotation === "function"
+          ? html`<button
+              type="button"
+              class="tt-action"
+              id="tt-add-annotation"
+              @click=${(ev: Event) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                hideLineChartHover(card);
+                interactionState._chartLastHover = null;
+                onAddAnnotation(hover, ev);
+              }}
+            >
+              <ha-icon icon="mdi:plus"></ha-icon>
+              <span>${label}</span>
+            </button>`
+          : ""}`,
+      actions
+    );
+    actions.hidden = false;
+  }
+  root.getElementById("chart-crosshair")?.classList.add("pinned");
+
+  tooltip.classList.add("pinned");
+  interactionState._chartTooltipPinned = true;
+  // Re-position now that the action row may have changed the tooltip's size.
+  const chartBounds = (
+    root.querySelector(".chart-wrap") ?? card
+  ).getBoundingClientRect();
+  positionTooltip(tooltip, clientX, clientY, toChartBounds(chartBounds));
+
+  const ignored = (options.ignoreElements ?? []).filter(
+    (el): el is Element => el != null
+  );
+  const onDocumentPointerDown = (ev: Event) => {
+    const path = ev.composedPath();
+    if (path.includes(tooltip) || ignored.some((el) => path.includes(el))) {
+      return;
+    }
+    dismiss();
+  };
+  const onKeyDown = (ev: KeyboardEvent) => {
+    if (ev.key === "Escape") {
+      dismiss();
+    }
+  };
+  const onScroll = () => dismiss();
+  document.addEventListener("pointerdown", onDocumentPointerDown, true);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("scroll", onScroll, true);
+  interactionState._chartTooltipPinCleanup = () => {
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("scroll", onScroll, true);
+  };
+}
+
+/** Release a pinned tooltip so it follows the pointer again. */
+export function unpinLineChartTooltip(card: ChartInteractionHost): void {
+  const interactionState = getInteractionState(card);
+  if (interactionState._chartTooltipPinCleanup) {
+    interactionState._chartTooltipPinCleanup();
+    interactionState._chartTooltipPinCleanup = null;
+  }
+  if (!interactionState._chartTooltipPinned) {
+    return;
+  }
+  interactionState._chartTooltipPinned = false;
+  const root = getRoot(card);
+  root.getElementById("tooltip")?.classList.remove("pinned");
+  root.getElementById("chart-crosshair")?.classList.remove("pinned");
+  clearTooltipActions(root);
 }
 
 export function buildTooltipRelatedChips(
@@ -1401,7 +1613,7 @@ export function showLineChartCrosshair(
     vertical.style.height = `${hover.splitVertical.height}px`;
   } else {
     vertical.style.top = `${renderer.pad.top}px`;
-    vertical.style.height = `${renderer.ch}px`;
+    vertical.style.height = `${renderer.ch + (hover.verticalExtentPx || 0)}px`;
   }
   horizontal.hidden = true;
   const crosshairValues = [
@@ -1544,18 +1756,20 @@ export function hideLineChartHover(card: ChartInteractionHost): void {
 }
 
 export function attachLineChartHover(
-  card: ChartInteractionHost,
-  canvas: Nullable<HTMLCanvasElement>,
-  renderer: Nullable<ChartRenderer>,
-  series: Nullable<HoverSeriesLike[]> | undefined,
-  events: Nullable<ChartEventRecord[]> | undefined,
-  t0: number,
-  t1: number,
-  vMin: number,
-  vMax: number,
-  axes: Nullable<ResolvedAxis[]> = null,
-  options: AttachLineChartHoverOptions = {}
+  options: AttachLineChartHoverOptions
 ): void {
+  const {
+    card,
+    canvas,
+    renderer,
+    series,
+    events,
+    t0,
+    t1,
+    vMin,
+    vMax,
+    axes = null,
+  } = options;
   const interactionState = getInteractionState(card);
   if (!canvas || !renderer) {
     return;
@@ -1700,18 +1914,45 @@ export function attachLineChartHover(
     );
     const x = renderer.xOf(timeMs, t0, t1);
 
-    const values = resolvedSeries.map((seriesItem) => {
-      const value = renderer._interpolateValue(
-        seriesItem.pts || [],
-        timeMs,
-        seriesItem.stepped
+    // Aggregate series hold one value per calendar period, so they are looked
+    // up by period rather than interpolated between points.
+    const resolveSeriesValue = (
+      seriesItem: HoverSeriesLike
+    ): { value: Nullable<number>; periodLabel?: string } => {
+      if (!seriesItem.periods) {
+        return {
+          value: renderer._interpolateValue(
+            seriesItem.pts || [],
+            timeMs,
+            seriesItem.stepped
+          ),
+        };
+      }
+      const index = seriesItem.periods.findIndex(
+        (period) => timeMs >= period.start && timeMs < period.end
       );
+      if (index === -1) {
+        return { value: null };
+      }
+      const point = seriesItem.pts?.[index];
+      const { start, end } = (seriesItem.labelPeriods ?? seriesItem.periods)[
+        index
+      ];
+      const note = seriesItem.periodNotes?.[index];
+      return {
+        value: point ? point[1] : null,
+        periodLabel: `${formatTooltipDateTimeFromMs(start)} – ${formatTooltipDateTimeFromMs(end)}${note ? ` · ${note}` : ""}`,
+      };
+    };
+
+    const values = resolvedSeries.map((seriesItem) => {
+      const { value, periodLabel } = resolveSeriesValue(seriesItem);
       const axis = resolveHoverAxis(seriesItem);
       return buildHoverValueEntry(
         seriesItem,
         value,
         axis,
-        {},
+        periodLabel ? { periodLabel } : {},
         {
           includePosition: value != null,
           x,
@@ -1720,17 +1961,13 @@ export function attachLineChartHover(
     });
 
     const comparisonValues = comparisonSeries.map((seriesItem) => {
-      const value = renderer._interpolateValue(
-        seriesItem.pts || [],
-        timeMs,
-        seriesItem.stepped
-      );
+      const { value, periodLabel } = resolveSeriesValue(seriesItem);
       const axis = resolveHoverAxis(seriesItem);
       return buildHoverValueEntry(
         seriesItem,
         value,
         axis,
-        { comparison: true },
+        { comparison: true, ...(periodLabel ? { periodLabel } : {}) },
         { includePosition: value != null, x }
       );
     });
@@ -1861,17 +2098,24 @@ export function attachLineChartHover(
 
     const binaryValues: HoverValueEntry[] = binaryStates
       .map((entry) => {
+        // Report the *actual* state of the span the cursor is inside. Spans may
+        // carry off/unavailable/unknown intervals (row mode supplies the full
+        // on+off strip; background mode supplies on-only windows), so finding a
+        // covering span does NOT imply "on" — only a span whose state is the
+        // literal "on" counts as active (fixes the always-on readout in
+        // #61/#64).
         const activeSpan = (entry.spans || []).find(
           (span) => timeMs >= span.start && timeMs <= span.end
         );
+        const isOn = activeSpan?.state === "on";
         return {
           entityId: entry.entityId || "",
           label: entry.label || entry.entityId || "",
-          value: activeSpan ? entry.onLabel || "on" : entry.offLabel || "off",
+          value: isOn ? entry.onLabel || "on" : entry.offLabel || "off",
           unit: "",
           color: entry.color,
           hasValue: true,
-          active: !!activeSpan,
+          active: isOn,
         };
       })
       .filter((entry) => Boolean(entry.label));
@@ -1936,6 +2180,8 @@ export function attachLineChartHover(
       thresholdValues,
       comparisonValues,
       binaryValues,
+      verticalExtentPx:
+        binaryValues.length > 0 ? options.binaryLaneExtentPx || 0 : 0,
       primary,
       event: normalizedHoveredEvents[0] || null,
       events: normalizedHoveredEvents,
@@ -1947,7 +2193,10 @@ export function attachLineChartHover(
   };
 
   const showFromPointer = (clientX: number, clientY: number): void => {
-    if (interactionState._chartZoomDragging) {
+    if (
+      interactionState._chartZoomDragging ||
+      interactionState._chartTooltipPinned
+    ) {
       return;
     }
     const anomalyRegionsHit = findAnomalyRegions(clientX, clientY);
@@ -1975,6 +2224,9 @@ export function attachLineChartHover(
   };
 
   const hideHover = (): void => {
+    if (interactionState._chartTooltipPinned) {
+      return;
+    }
     interactionState._chartLastHover = null;
     hideLineChartHover(card);
     canvas.style.cursor = "default";
@@ -2062,36 +2314,89 @@ export function attachLineChartHover(
       return;
     }
     ev.preventDefault();
+    unpinLineChartTooltip(card);
     interactionState._chartLastHover = hover;
     showLineChartCrosshair(card, renderer, hover);
     showLineChartTooltip(card, hover, ev.clientX, ev.clientY);
     dispatchLineChartHover(card, hover);
     options.onContextMenu(hover, ev);
   };
+  const pinAt = (clientX: number, clientY: number): void => {
+    const hover = buildHoverState(clientX, clientY);
+    if (!hover) {
+      return;
+    }
+    hover.anomalyRegions = [];
+    showLineChartCrosshair(card, renderer, hover);
+    const { onAddAnnotation } = options;
+    pinLineChartTooltip(card, hover, clientX, clientY, {
+      onAddAnnotation:
+        typeof onAddAnnotation === "function"
+          ? (pinnedHover, event) => onAddAnnotation(pinnedHover, event)
+          : undefined,
+      ignoreElements: [canvas, hoverSurfaceEl, addAnnotationButton],
+      onDismiss: () => {
+        canvas.style.cursor = "default";
+      },
+    });
+    dispatchLineChartHover(card, hover);
+  };
   const onClick = (ev: MouseEvent): void => {
-    if (typeof options.onAnomalyClick !== "function") {
+    if (interactionState._chartZoomSuppressClick) {
       return;
     }
-    const regions = findAnomalyRegions(ev.clientX, ev.clientY);
-    if (!regions.length) {
+    if (typeof options.onAnomalyClick === "function") {
+      const regions = findAnomalyRegions(ev.clientX, ev.clientY);
+      if (regions.length) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        options.onAnomalyClick(regions, ev);
+        return;
+      }
+    }
+    if (options.showTooltip === false) {
       return;
     }
-    ev.preventDefault();
-    ev.stopPropagation();
-    options.onAnomalyClick(regions, ev);
+    // Click toggles the pin: a pinned tooltip stops following the cursor so
+    // its actions can be reached; clicking the chart again releases it.
+    if (interactionState._chartTooltipPinned) {
+      unpinLineChartTooltip(card);
+      showFromPointer(ev.clientX, ev.clientY);
+      return;
+    }
+    pinAt(ev.clientX, ev.clientY);
   };
 
   let touchTimer: TimerHandle = null;
-  const scheduleTouchHide = () => {
+  // A tap (touch without a drag) pins the tooltip, because touchstart's
+  // preventDefault() suppresses the synthetic click a mouse would get.
+  let touchStartPoint: Nullable<{ x: number; y: number }> = null;
+  let touchMoved = false;
+  const clearTouchTimer = () => {
     if (touchTimer) {
       window.clearTimeout(touchTimer);
+      touchTimer = null;
     }
+  };
+  const scheduleTouchHide = () => {
+    clearTouchTimer();
     touchTimer = window.setTimeout(() => hideHover(), 1800);
   };
   const onTouchStart = (ev: TouchEvent): void => {
     ev.preventDefault();
     const touch = ev.touches[0];
     if (!touch) {
+      return;
+    }
+    if (ev.touches.length > 1 || interactionState._chartPinchActive) {
+      // A second finger means a pinch: never treat it as a tap-to-pin.
+      touchMoved = true;
+      hideHover();
+      return;
+    }
+    touchStartPoint = { x: touch.clientX, y: touch.clientY };
+    touchMoved = false;
+    if (interactionState._chartTooltipPinned) {
       return;
     }
     showFromPointer(touch.clientX, touch.clientY);
@@ -2103,10 +2408,42 @@ export function attachLineChartHover(
     if (!touch) {
       return;
     }
+    if (ev.touches.length > 1 || interactionState._chartPinchActive) {
+      touchMoved = true;
+      hideHover();
+      return;
+    }
+    if (
+      touchStartPoint &&
+      Math.hypot(
+        touch.clientX - touchStartPoint.x,
+        touch.clientY - touchStartPoint.y
+      ) > 10
+    ) {
+      touchMoved = true;
+    }
+    if (touchMoved && interactionState._chartTooltipPinned) {
+      unpinLineChartTooltip(card);
+    }
     showFromPointer(touch.clientX, touch.clientY);
     scheduleTouchHide();
   };
-  const onTouchEnd = (): void => scheduleTouchHide();
+  const onTouchEnd = (ev: TouchEvent): void => {
+    const start = touchStartPoint;
+    touchStartPoint = null;
+    const isTap = ev.type === "touchend" && start != null && !touchMoved;
+    if (!isTap || options.showTooltip === false) {
+      scheduleTouchHide();
+      return;
+    }
+    clearTouchTimer();
+    if (interactionState._chartTooltipPinned) {
+      unpinLineChartTooltip(card);
+      hideHover();
+      return;
+    }
+    pinAt(start.x, start.y);
+  };
 
   canvas.addEventListener("mousemove", onMouseMove);
   canvas.addEventListener("mouseleave", onMouseLeave);
@@ -2138,12 +2475,23 @@ export function attachLineChartHover(
       cancelAnimationFrame(_rafHandle);
       _rafHandle = null;
     }
-    if (touchTimer) {
-      window.clearTimeout(touchTimer);
-      touchTimer = null;
-    }
+    clearTouchTimer();
+    unpinLineChartTooltip(card);
     hideHover();
   };
+}
+
+/**
+ * Swallow the `click` the browser fires right after the pointerup that ends a
+ * zoom drag, so finishing a drag never pins the tooltip.
+ */
+export function suppressTrailingClick(
+  interactionState: Pick<ChartInteractionState, "_chartZoomSuppressClick">
+): void {
+  interactionState._chartZoomSuppressClick = true;
+  window.setTimeout(() => {
+    interactionState._chartZoomSuppressClick = false;
+  }, 0);
 }
 
 export function attachLineChartRangeZoom(
@@ -2245,6 +2593,14 @@ export function attachLineChartRangeZoom(
     if (pointerId == null || ev.pointerId !== pointerId) {
       return;
     }
+    if (interactionState._chartPinchActive) {
+      // A second finger turned this into a pinch: abandon the drag-select.
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      resetDragging(true);
+      return;
+    }
     currentX = clampChartValue(
       ev.clientX - canvas.getBoundingClientRect().left,
       renderer.pad.left,
@@ -2271,6 +2627,9 @@ export function attachLineChartRangeZoom(
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", finish);
     window.removeEventListener("pointercancel", finish);
+    if (didDrag) {
+      suppressTrailingClick(interactionState);
+    }
     if (!didDrag || Math.abs(endX - startX) < 8) {
       resetDragging(true);
       return;
@@ -2289,7 +2648,11 @@ export function attachLineChartRangeZoom(
   };
 
   const onPointerDown = (ev: PointerEvent): void => {
-    if (ev.button !== 0 || !inPlotBounds(ev.clientX, ev.clientY)) {
+    if (
+      ev.button !== 0 ||
+      interactionState._chartPinchActive ||
+      !inPlotBounds(ev.clientX, ev.clientY)
+    ) {
       return;
     }
     pointerId = ev.pointerId;

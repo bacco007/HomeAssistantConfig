@@ -16,6 +16,10 @@ type DpHistoryTargets = HTMLElement & {
   comparisonWindows: unknown[];
   canShowDeltaAnalysis: boolean;
   sidebarCollapsed: boolean;
+  labelMap: Map<string, string>;
+  computingEntityIds: Set<string>;
+  analysisProgress: number;
+  computingMethodsByEntity: Map<string, Set<string>>;
   updateComplete: Promise<boolean>;
 };
 
@@ -83,6 +87,35 @@ describe("history-targets", () => {
         ).not.toBeNull();
       });
 
+      it("THEN keeps the picker slot OUT of the collapsible picker row", () => {
+        // The collapsed sidebar sets `.history-target-picker-row { display:none }`.
+        // A display:none ancestor is removed from the render tree, and
+        // position:fixed cannot escape it, so the floated picker would open
+        // nothing when collapsed (#87/#88). The slot mount point must therefore
+        // be a sibling of the row, never a descendant.
+        expect.assertions(2);
+        const slotContainer = el.shadowRoot!.querySelector(
+          ".history-target-picker-slot"
+        );
+        expect(slotContainer).not.toBeNull();
+        expect(slotContainer!.closest(".history-target-picker-row")).toBeNull();
+      });
+
+      it("THEN renders the expanded 'Add target' button", () => {
+        expect.assertions(1);
+        expect(
+          el.shadowRoot!.querySelector(".history-targets-add")
+        ).not.toBeNull();
+      });
+
+      it("THEN does not show the picker inline (it floats on open)", () => {
+        expect.assertions(1);
+        const slot = el.shadowRoot!.querySelector<HTMLElement>(
+          ".history-target-picker-slot"
+        );
+        expect(getComputedStyle(slot!).display).toBe("none");
+      });
+
       it("THEN renders the collapsed preferences container", () => {
         expect.assertions(2);
         expect(
@@ -94,6 +127,75 @@ describe("history-targets", () => {
           el.shadowRoot!.querySelector(
             ".history-targets-collapsed-preferences-container"
           )
+        ).not.toBeNull();
+      });
+    });
+
+    describe("WHEN the expanded add button is clicked", () => {
+      it("THEN fires dp-targets-add-click with its anchor button element", async () => {
+        expect.assertions(2);
+        const events: CustomEvent[] = [];
+        el.addEventListener("dp-targets-add-click", (ev) =>
+          events.push(ev as CustomEvent)
+        );
+        el.shadowRoot!.querySelector<HTMLElement>(
+          ".history-targets-add"
+        )!.click();
+        await el.updateComplete;
+        expect(events.length).toBe(1);
+        expect(events[0].detail.buttonEl).toBeInstanceOf(HTMLElement);
+      });
+    });
+  });
+
+  // ── Expanded add affordance alongside "Clear all" ──────────────────────────
+
+  describe("GIVEN more than one target row (expanded)", () => {
+    beforeEach(async () => {
+      el = createElement({
+        rows: MOCK_ROWS,
+        hass: createMockHass() as unknown as RecordWithUnknownValues,
+        states: createMockHass().states as unknown as RecordWithUnknownValues,
+      });
+      await el.updateComplete;
+    });
+
+    describe("WHEN rendered", () => {
+      it("THEN the 'Add target' pill and the 'Clear all' link sit on one row", () => {
+        expect.assertions(4);
+        const addBtn = el.shadowRoot!.querySelector<HTMLElement>(
+          ".history-targets-add"
+        );
+        const clearAll = el.shadowRoot!.querySelector<HTMLElement>(
+          ".history-targets-clear-all"
+        );
+        const row = el.shadowRoot!.querySelector<HTMLElement>(
+          ".history-target-picker-row"
+        );
+        expect(addBtn).not.toBeNull();
+        expect(clearAll).not.toBeNull();
+        // Add pill on the left, "Clear all" pushed to the right, same line.
+        expect(getComputedStyle(row!).flexDirection).toBe("row");
+        expect(getComputedStyle(row!).justifyContent).toBe("space-between");
+      });
+    });
+  });
+
+  describe("GIVEN a single target row (expanded)", () => {
+    beforeEach(async () => {
+      el = createElement({
+        rows: [MOCK_ROWS[0]],
+        hass: createMockHass() as unknown as RecordWithUnknownValues,
+        states: createMockHass().states as unknown as RecordWithUnknownValues,
+      });
+      await el.updateComplete;
+    });
+
+    describe("WHEN rendered", () => {
+      it("THEN 'Clear all' is shown (visible from the first target)", () => {
+        expect.assertions(1);
+        expect(
+          el.shadowRoot!.querySelector(".history-targets-clear-all")
         ).not.toBeNull();
       });
     });
@@ -272,6 +374,65 @@ describe("history-targets", () => {
           "target-row-list"
         ) as HTMLElement & { hass: unknown };
         expect(rowList.hass).toBeTruthy();
+      });
+    });
+  });
+
+  // ── Row-list state is forwarded (no external shadow reach-in) ───────────────
+
+  describe("GIVEN label map and analysis-computation state are set as props", () => {
+    const labelMap = new Map([["sensor.temperature", "Temperature"]]);
+    const computingEntityIds = new Set(["sensor.temperature"]);
+    const computingMethodsByEntity = new Map([
+      ["sensor.temperature", new Set(["zscore"])],
+    ]);
+
+    beforeEach(async () => {
+      el = createElement({
+        rows: MOCK_ROWS,
+        hass: createMockHass() as unknown as RecordWithUnknownValues,
+        states: createMockHass().states as unknown as RecordWithUnknownValues,
+        labelMap,
+        computingEntityIds,
+        analysisProgress: 0.42,
+        computingMethodsByEntity,
+      });
+      await el.updateComplete;
+    });
+
+    describe("WHEN rendered", () => {
+      it("THEN forwards labelMap to target-row-list", () => {
+        expect.assertions(1);
+        const rowList = el.shadowRoot!.querySelector(
+          "target-row-list"
+        ) as HTMLElement & { labelMap: Map<string, string> };
+        expect(rowList.labelMap).toBe(labelMap);
+      });
+
+      it("THEN forwards computingEntityIds to target-row-list", () => {
+        expect.assertions(1);
+        const rowList = el.shadowRoot!.querySelector(
+          "target-row-list"
+        ) as HTMLElement & { computingEntityIds: Set<string> };
+        expect(rowList.computingEntityIds).toBe(computingEntityIds);
+      });
+
+      it("THEN forwards analysisProgress to target-row-list", () => {
+        expect.assertions(1);
+        const rowList = el.shadowRoot!.querySelector(
+          "target-row-list"
+        ) as HTMLElement & { analysisProgress: number };
+        expect(rowList.analysisProgress).toBe(0.42);
+      });
+
+      it("THEN forwards computingMethodsByEntity to target-row-list", () => {
+        expect.assertions(1);
+        const rowList = el.shadowRoot!.querySelector(
+          "target-row-list"
+        ) as HTMLElement & {
+          computingMethodsByEntity: Map<string, Set<string>>;
+        };
+        expect(rowList.computingMethodsByEntity).toBe(computingMethodsByEntity);
       });
     });
   });

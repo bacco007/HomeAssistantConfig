@@ -94,6 +94,12 @@ export const ANALYSIS_ANOMALY_OVERLAP_MODE_OPTIONS = [
   { value: "only", label: "Overlaps only" },
 ];
 
+export const ANALYSIS_ANOMALY_DIRECTION_OPTIONS = [
+  { value: "both", label: "Both" },
+  { value: "up", label: "Above" },
+  { value: "down", label: "Below" },
+];
+
 /**
  * @fires dp-group-analysis-change - `{ entityId, key: "show_anomaly_detection" | "anomaly_method" | "anomaly_sensitivity" | ..., value }` — analysis field changed
  */
@@ -151,6 +157,59 @@ export class AnalysisAnomalyGroup extends AnalysisGroupMixin(LitElement) {
 
   private _onGroupChange(e: CustomEvent) {
     this._emit("show_anomalies", e.detail.checked);
+  }
+
+  /**
+   * Render the per-method Direction select (Both / Up / Down). Shared by every
+   * method that has a meaningful above/below-baseline notion (i.e. all methods
+   * except persistence). A `?` tooltip explains the control; `help` overrides
+   * the generic explanation with a method-specific one (e.g. sudden change).
+   */
+  private _renderDirectionField(
+    field: string,
+    value: Nullable<string> | undefined,
+    help?: string
+  ): TemplateResult {
+    const helpId = `direction-help-${field}`;
+    const helpText =
+      help ??
+      msg(
+        '"Above" keeps only anomalies above the method\'s baseline, "Below" only those beneath it, and "Both" keeps either.'
+      );
+    return html`
+      <label class="field">
+        <span class="field-label"
+          >${msg("Direction")}
+          <button
+            id=${helpId}
+            class="method-help"
+            type="button"
+            aria-label=${`${msg("Direction")} explanation`}
+          >
+            ?
+          </button>
+          <ha-tooltip
+            class="method-tooltip"
+            for=${helpId}
+            placement="right"
+            distance="8"
+            hoist
+            style="--ha-tooltip-padding: var(--dp-spacing-md, calc(var(--spacing, 8px) * 1.5));"
+          >
+            ${helpText}
+          </ha-tooltip></span
+        >
+        <inline-select
+          .value=${value || "both"}
+          .options=${this._localizedOptions(ANALYSIS_ANOMALY_DIRECTION_OPTIONS)}
+          @dp-change=${(e: Event) =>
+            this._emit(
+              field,
+              (e as CustomEvent<{ value: string }>).detail.value
+            )}
+        ></inline-select>
+      </label>
+    `;
   }
 
   private _renderMethodSubopts(
@@ -211,6 +270,10 @@ export class AnalysisAnomalyGroup extends AnalysisGroupMixin(LitElement) {
                 </label>
               `
             : nothing}
+          ${this._renderDirectionField(
+            "anomaly_trend_residual_direction",
+            a.anomaly_trend_residual_direction
+          )}
         </analysis-method-subopts>
       `;
     }
@@ -231,6 +294,23 @@ export class AnalysisAnomalyGroup extends AnalysisGroupMixin(LitElement) {
                 )}
             ></inline-select>
           </label>
+          ${this._renderDirectionField(
+            "anomaly_rate_of_change_direction",
+            a.anomaly_rate_of_change_direction,
+            msg(
+              '"Above" means rising faster than the typical rate, "Below" means falling faster — not simply whether the value went up or down.'
+            )
+          )}
+        </analysis-method-subopts>
+      `;
+    }
+    if (opt.value === "iqr") {
+      return html`
+        <analysis-method-subopts>
+          ${this._renderDirectionField(
+            "anomaly_iqr_direction",
+            a.anomaly_iqr_direction
+          )}
         </analysis-method-subopts>
       `;
     }
@@ -251,6 +331,10 @@ export class AnalysisAnomalyGroup extends AnalysisGroupMixin(LitElement) {
                 )}
             ></inline-select>
           </label>
+          ${this._renderDirectionField(
+            "anomaly_rolling_zscore_direction",
+            a.anomaly_rolling_zscore_direction
+          )}
         </analysis-method-subopts>
       `;
     }
@@ -296,6 +380,10 @@ export class AnalysisAnomalyGroup extends AnalysisGroupMixin(LitElement) {
                 )}
             ></inline-select>
           </label>
+          ${this._renderDirectionField(
+            "anomaly_comparison_window_direction",
+            a.anomaly_comparison_window_direction
+          )}
         </analysis-method-subopts>
       `;
     }
@@ -319,6 +407,10 @@ export class AnalysisAnomalyGroup extends AnalysisGroupMixin(LitElement) {
               ></ha-entity-picker>
             </div>
           </label>
+          ${this._renderDirectionField(
+            "anomaly_similar_entity_direction",
+            a.anomaly_similar_entity_direction
+          )}
         </analysis-method-subopts>
       `;
     }

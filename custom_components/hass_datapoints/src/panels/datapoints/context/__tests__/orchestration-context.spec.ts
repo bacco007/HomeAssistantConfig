@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createHistoryPageOrchestrationContext } from "../orchestration-context";
+import { resolveTargetPickerWidthPx } from "@/lib/ui/target-picker-width";
 
 describe("orchestration-context", () => {
   afterEach(() => {
@@ -44,33 +45,114 @@ describe("orchestration-context", () => {
         expect(focus).not.toHaveBeenCalled();
         expect(click).not.toHaveBeenCalled();
         expect(slotContainer.style.position).toBe("fixed");
-        expect(slotContainer.style.width).toBe("320px");
+        expect(slotContainer.style.width).toBe(
+          `${resolveTargetPickerWidthPx()}px`
+        );
+
+        slotContainer.remove();
+      });
+    });
+
+    describe("WHEN the picker slot is visible (expanded sidebar)", () => {
+      it("THEN it still floats the picker at the shared target-picker width", () => {
+        expect.assertions(3);
+        const context = createHistoryPageOrchestrationContext();
+        const open = vi.fn();
+        const slotContainer = document.createElement("div");
+        // Expanded sidebar: the slot container is NOT display:none.
+        slotContainer.style.display = "block";
+        const assignedSlot = document.createElement("slot");
+        slotContainer.appendChild(assignedSlot);
+        document.body.appendChild(slotContainer);
+        const targetControl = {
+          shadowRoot: { querySelector: vi.fn(() => ({ open })) },
+          assignedSlot,
+          style: {},
+        } as unknown as HTMLElement;
+        const anchorEl = {
+          getBoundingClientRect: () => ({
+            left: 40,
+            top: 60,
+            // A wide inline "Add target" button — must NOT drive the width.
+            width: 340,
+            height: 36,
+          }),
+        } as unknown as HTMLElement;
+
+        context.openTargetPicker(targetControl, anchorEl);
+
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(slotContainer.style.position).toBe("fixed");
+        expect(slotContainer.style.width).toBe(
+          `${resolveTargetPickerWidthPx()}px`
+        );
 
         slotContainer.remove();
       });
     });
   });
 
+  describe("GIVEN the collapsed picker was floated open", () => {
+    describe("WHEN the sidebar expands and the anchor is reset", () => {
+      it("THEN it clears every floated inline style back to the resting baseline", () => {
+        expect.assertions(8);
+        const context = createHistoryPageOrchestrationContext();
+        const slotContainer = document.createElement("div");
+        slotContainer.style.display = "none";
+        const assignedSlot = document.createElement("slot");
+        slotContainer.appendChild(assignedSlot);
+        document.body.appendChild(slotContainer);
+        const targetControl = {
+          shadowRoot: { querySelector: vi.fn(() => ({ open: vi.fn() })) },
+          assignedSlot,
+          style: {} as CSSStyleDeclaration,
+        } as unknown as HTMLElement;
+        const anchorEl = {
+          getBoundingClientRect: () => ({
+            left: 12,
+            top: 24,
+            width: 28,
+            height: 28,
+          }),
+        } as unknown as HTMLElement;
+
+        // Float it open (collapsed "+"), then tear it down (sidebar expands).
+        context.openTargetPicker(targetControl, anchorEl);
+        expect(slotContainer.style.position).toBe("fixed");
+        expect(targetControl.style.opacity).toBe("0");
+
+        context.resetCollapsedPickerAnchor(targetControl);
+
+        // The anchor host carries no residual float; the stylesheet reasserts.
+        expect(slotContainer.style.position).toBe("");
+        expect(slotContainer.style.opacity).toBe("");
+        expect(slotContainer.style.width).toBe("");
+        // The control is cleared but keeps its mount baseline.
+        expect(targetControl.style.opacity).toBe("");
+        expect(targetControl.style.pointerEvents).toBe("");
+        expect(targetControl.style.display).toBe("block");
+
+        slotContainer.remove();
+      });
+    });
+
+    describe("WHEN the flow was never used", () => {
+      it("THEN resetting with no control is a no-op", () => {
+        expect.assertions(1);
+        const context = createHistoryPageOrchestrationContext();
+
+        expect(() => context.resetCollapsedPickerAnchor(null)).not.toThrow();
+      });
+    });
+  });
+
   describe("GIVEN a chart resize redraw is requested", () => {
-    describe("WHEN an inner chart only supports queued redraws", () => {
-      it("THEN it replays the queued draw call from the last args", () => {
+    describe("WHEN the chart card exposes a resize-replay seam", () => {
+      it("THEN it asks the card to replay its last draw", () => {
         expect.assertions(2);
         const context = createHistoryPageOrchestrationContext();
-        const queueDraw = vi.fn();
-        const innerChart = {
-          _lastDrawArgs: ["a", "b"],
-          _queueDrawChart: queueDraw,
-        };
-        const chartEl = {
-          shadowRoot: {
-            querySelector: vi.fn((selector: string) => {
-              if (selector === "hass-datapoints-history-chart") {
-                return innerChart;
-              }
-              return null;
-            }),
-          },
-        } as unknown as HTMLElement;
+        const requestResizeRedraw = vi.fn();
+        const chartEl = { requestResizeRedraw } as unknown as HTMLElement;
         const rafSpy = vi
           .spyOn(window, "requestAnimationFrame")
           .mockImplementation((callback: FrameRequestCallback) => {
@@ -81,7 +163,7 @@ describe("orchestration-context", () => {
         context.requestChartResizeRedraw(chartEl);
 
         expect(rafSpy).toHaveBeenCalledTimes(1);
-        expect(queueDraw).toHaveBeenCalledWith("a", "b");
+        expect(requestResizeRedraw).toHaveBeenCalledTimes(1);
       });
     });
   });
@@ -94,15 +176,9 @@ describe("orchestration-context", () => {
         const topSlot = document.createElement("div");
         topSlot.id = "chart-top-slot";
         topSlot.hidden = true;
-        const innerChart = document.createElement("div");
-        innerChart.appendChild(topSlot);
-        const chartHost = document.createElement("div");
-        const shadowRoot = chartHost.attachShadow({ mode: "open" });
-        const namespacedChart = document.createElement(
-          "hass-datapoints-history-chart"
-        );
-        namespacedChart.appendChild(innerChart);
-        shadowRoot.appendChild(namespacedChart);
+        const chartHost = Object.assign(document.createElement("div"), {
+          getComparisonTabsHost: () => topSlot,
+        });
 
         const result = context.renderComparisonTabs({
           chartEl: chartHost,

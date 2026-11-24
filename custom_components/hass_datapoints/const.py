@@ -8,6 +8,10 @@ EVENTS_DB_FILENAME = "hass_datapoints_events.db"
 
 MONITOR_SCAN_HISTORY_MAX = 96
 
+# Soft-deleted ("trashed") monitors older than this many days are permanently
+# purged on store load (and may be purged on scan). See purge_expired_trash.
+MONITOR_TRASH_RETENTION_DAYS = 30
+
 # Maximum data points fed into anomaly detection or returned by history fetch.
 # Shared between websocket_api.py and history_utils.py to avoid circular imports.
 ANOMALY_MAX_PTS = 50_000
@@ -25,6 +29,20 @@ KEY_MONITOR_SWITCHES = "monitor_switches"
 # Ranges ending within this many seconds of now are considered "live" and are
 # not written to the anomaly cache (result would change on the next request).
 ANOMALY_LIVE_EDGE_SECONDS = 300
+
+# Per-method anomaly direction filter (#62). Each applicable method (all except
+# persistence) may restrict which cluster points survive by the sign of their
+# residual: "both" keeps all, "up" keeps residual > 0, "down" keeps residual < 0.
+# Defaults to "both" everywhere so missing config is non-breaking.
+VALID_ANOMALY_DIRECTIONS = frozenset({"both", "up", "down"})
+DEFAULT_ANOMALY_DIRECTION = "both"
+ANOMALY_DIRECTION_FIELDS = (
+    "anomaly_trend_residual_direction",
+    "anomaly_rate_of_change_direction",
+    "anomaly_iqr_direction",
+    "anomaly_rolling_zscore_direction",
+    "anomaly_comparison_window_direction",
+)
 
 MONITOR_DEFAULT_LOOK_BACK_HOURS = 24
 MONITOR_DEFAULT_SCAN_INTERVAL_MINUTES = 30

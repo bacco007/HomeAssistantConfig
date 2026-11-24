@@ -1,6 +1,14 @@
 import type { ComponentTranslations } from "@/lib/i18n/types";
 
 export const translations: ComponentTranslations = {
+  Direction: "Suunta",
+  Both: "Molemmat",
+  Above: "Yläpuolella",
+  Below: "Alapuolella",
+  '"Above" keeps only anomalies above the method\'s baseline, "Below" only those beneath it, and "Both" keeps either.':
+    "”Yläpuolella” säilyttää vain menetelmän perustason yläpuoliset poikkeamat, ”Alapuolella” vain sen alapuoliset ja ”Molemmat” säilyttää molemmat.",
+  '"Above" means rising faster than the typical rate, "Below" means falling faster — not simply whether the value went up or down.':
+    "”Yläpuolella” tarkoittaa tavallista nopeampaa nousua, ”Alapuolella” nopeampaa laskua – ei pelkästään sitä, nousiko vai laskiko arvo.",
   "Show anomalies": "Näytä poikkeamat",
   Sensitivity: "Herkkyys",
   "Use downsampled data for detection":

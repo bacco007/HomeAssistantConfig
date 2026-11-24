@@ -1,8 +1,14 @@
 import {
+  beginOwnedRequest,
   cancelPending,
   clearRequest,
+  createRequestId,
   trackRequest,
 } from "@/lib/data/cancel-api";
+import {
+  DetectionRequestError,
+  detectionErrorCode,
+} from "@/lib/data/detection-errors";
 import { normalizeCacheIdList, withStableRangeCache } from "@/lib/data/cache";
 import type { HassLike } from "@/lib/types";
 
@@ -17,6 +23,11 @@ export interface BackendAnomalyConfig {
   anomaly_rate_window?: string;
   anomaly_zscore_window?: string;
   anomaly_persistence_window?: string;
+  anomaly_trend_residual_direction?: string;
+  anomaly_rate_of_change_direction?: string;
+  anomaly_iqr_direction?: string;
+  anomaly_rolling_zscore_direction?: string;
+  anomaly_comparison_window_direction?: string;
   trend_method?: string;
   trend_window?: string;
   anomaly_use_sampled_data?: boolean;
@@ -43,30 +54,6 @@ interface BackendAnomalyResult<TCluster> {
 }
 
 const MAX_DOWNSAMPLED_HISTORY_RANGE_MS = 90 * 24 * 60 * 60 * 1000;
-
-function createRequestId(): string {
-  const cryptoApi = globalThis.crypto;
-  if (typeof cryptoApi?.randomUUID === "function") {
-    return cryptoApi.randomUUID();
-  }
-
-  if (typeof cryptoApi?.getRandomValues === "function") {
-    const bytes = new Uint8Array(16);
-    cryptoApi.getRandomValues(bytes);
-    bytes[6] = (bytes[6] % 16) + 64;
-    bytes[8] = (bytes[8] % 64) + 128;
-    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0"));
-    return [
-      hex.slice(0, 4).join(""),
-      hex.slice(4, 6).join(""),
-      hex.slice(6, 8).join(""),
-      hex.slice(8, 10).join(""),
-      hex.slice(10, 16).join(""),
-    ].join("-");
-  }
-
-  return `req-${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 10)}`;
-}
 
 function parseIsoTimeMs(value: string): Nullable<number> {
   const timeMs = Date.parse(value);
@@ -179,12 +166,17 @@ export function fetchAnomaliesFromBackend<TCluster = unknown>(
   entityId: string,
   startTime: string,
   endTime: string,
-  config: BackendAnomalyConfig
+  config: BackendAnomalyConfig,
+  ownerSlot?: string
 ): Promise<TCluster[]> {
-  const slotKey = `anomalies:${entityId}:${startTime}:${endTime}`;
-  cancelPending(hass, slotKey);
-  const requestId = createRequestId();
-  trackRequest(slotKey, requestId);
+  // The owner slot (component + purpose + series + comparison window) makes a
+  // newer range/config for the same series cancel this one, without touching
+  // other charts or series. Unowned callers get a per-request slot.
+  const request = beginOwnedRequest(
+    hass,
+    ownerSlot ?? `anomalies:${entityId}:${startTime}:${endTime}`
+  );
+  const requestId = request.requestId;
 
   return hass.connection
     .sendMessagePromise({
@@ -198,6 +190,15 @@ export function fetchAnomaliesFromBackend<TCluster = unknown>(
       anomaly_rate_window: config.anomaly_rate_window || "1h",
       anomaly_zscore_window: config.anomaly_zscore_window || "24h",
       anomaly_persistence_window: config.anomaly_persistence_window || "1h",
+      anomaly_trend_residual_direction:
+        config.anomaly_trend_residual_direction || "both",
+      anomaly_rate_of_change_direction:
+        config.anomaly_rate_of_change_direction || "both",
+      anomaly_iqr_direction: config.anomaly_iqr_direction || "both",
+      anomaly_rolling_zscore_direction:
+        config.anomaly_rolling_zscore_direction || "both",
+      anomaly_comparison_window_direction:
+        config.anomaly_comparison_window_direction || "both",
       trend_method: config.trend_method || "rolling_average",
       trend_window: config.trend_window || "24h",
       request_id: requestId,
@@ -220,13 +221,18 @@ export function fetchAnomaliesFromBackend<TCluster = unknown>(
     })
     .then(
       (result) => {
-        clearRequest(slotKey);
+        const current = request.isCurrent();
+        request.release();
+        if (!current) {
+          // A newer generation replaced this one: never publish stale data.
+          throw new DetectionRequestError("detection_cancelled");
+        }
         return ((result as BackendAnomalyResult<TCluster>).anomaly_clusters ||
           []) as TCluster[];
       },
       (err) => {
-        clearRequest(slotKey);
-        throw err;
+        request.release();
+        throw new DetectionRequestError(detectionErrorCode(err));
       }
     );
 }
@@ -309,4 +315,49 @@ export async function fetchHistoryDuringPeriod<TResponse = unknown>(
         no_attributes: options.no_attributes !== false,
       }) as Promise<TResponse>
   );
+}
+
+/**
+ * Like {@link fetchHistoryDuringPeriod}, but keeps state attributes for HA
+ * `event.*` entities (their `event_type` attribute is what event counting
+ * needs). Every other entity keeps the lean `no_attributes` request.
+ */
+export async function fetchHistoryWithEventAttributes(
+  hass: Pick<HassLike, "connection">,
+  startTime: string,
+  endTime: string,
+  entityIds: unknown,
+  options: HistoryPeriodOptions = {}
+): Promise<Record<string, unknown>> {
+  const ids = normalizeCacheIdList(entityIds);
+  const eventIds = ids.filter((id) => id.startsWith("event."));
+  if (!eventIds.length) {
+    return (await fetchHistoryDuringPeriod(
+      hass,
+      startTime,
+      endTime,
+      ids,
+      options
+    )) as Record<string, unknown>;
+  }
+  const otherIds = ids.filter((id) => !id.startsWith("event."));
+  const [others, events] = await Promise.all([
+    otherIds.length
+      ? fetchHistoryDuringPeriod<Record<string, unknown>>(
+          hass,
+          startTime,
+          endTime,
+          otherIds,
+          options
+        )
+      : Promise.resolve({} as Record<string, unknown>),
+    fetchHistoryDuringPeriod<Record<string, unknown>>(
+      hass,
+      startTime,
+      endTime,
+      eventIds,
+      { ...options, no_attributes: false }
+    ),
+  ]);
+  return { ...others, ...events };
 }

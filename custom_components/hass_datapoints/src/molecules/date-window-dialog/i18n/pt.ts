@@ -1,15 +1,29 @@
 import type { ComponentTranslations } from "@/lib/i18n/types";
 
 export const translations: ComponentTranslations = {
-  "A date window saves a named date range as a tab, so you can quickly preview it against the selected range or jump the chart back to it later.":
-    "Uma janela de datas guarda um intervalo de datas com nome como separador, para que possa pré-visualizá-lo rapidamente face ao intervalo selecionado ou regressar mais tarde a ele no gráfico.",
   Name: "Nome",
-  "e.g. Heating season start": "ex.: início da época de aquecimento",
-  "Date range": "Intervalo de datas",
   Start: "Início",
   End: "Fim",
-  "Use previous range": "Usar intervalo anterior",
-  "Use next range": "Usar intervalo seguinte",
   "Delete date window": "Eliminar janela de datas",
   Cancel: "Cancelar",
+  "Fixed dates": "Datas fixas",
+  Period: "Período",
+  "No data yet for this period while the chart is up to date.":
+    "Ainda não há dados para este período enquanto o gráfico estiver atualizado.",
+  Relative: "Relativa",
+  "Date window type": "Tipo de janela de datas",
+  "Pins an exact start and end. The window stays put when the chart moves.":
+    "Fixa um início e um fim exatos. A janela fica no lugar quando o gráfico se move.",
+  "Length {0}": "Duração {0}",
+  "End must be after start.": "O fim tem de ser depois do início.",
+  "Fill from": "Preencher com",
+  "Selected range": "Intervalo selecionado",
+  "Previous range": "Intervalo anterior",
+  "Next range": "Intervalo seguinte",
+  "Follows the selected range. When you move the chart, this window moves with it and keeps the same length.":
+    "Segue o intervalo selecionado. Quando move o gráfico, esta janela move-se com ele e mantém a mesma duração.",
+  "This window": "Esta janela",
+  "Both are {0} long.": "Ambos duram {0}.",
+  "(optional)": "(opcional)",
+  "Custom range": "Intervalo personalizado",
 };

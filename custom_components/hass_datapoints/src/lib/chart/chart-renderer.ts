@@ -81,14 +81,42 @@ type DrawLineOptions = {
   lineWidth?: number;
 };
 
+/** Coverage of one aggregate period: clipped by the range edge, or with gaps in history. */
+export type PeriodStyle = { partial: boolean; incomplete: boolean };
+
 type DrawBarsOptions = {
   fillAlpha?: number;
   widthFactor?: number;
+  /** Aligned with the points; partial bars are dashed, incomplete bars hatched. */
+  pointStyles?: PeriodStyle[];
 };
 
 type DrawAnnotationsOptions = {
   showLines?: boolean;
   showMarkers?: boolean;
+};
+
+/** A binary-sensor lane's pixel rectangle (not the full plot height). */
+export type LaneRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type DrawStateRowOptions = {
+  /** Fill colour for "on" segments (and, by default, the muted track). */
+  color?: string;
+  /** Opacity of the solid "on" segments. */
+  onAlpha?: number;
+  /** Colour of the muted off/unavailable/unknown track; defaults to `color`. */
+  trackColor?: string;
+  /** Opacity of the muted track. */
+  trackAlpha?: number;
+  /** Optional lane label, drawn at the lane's left edge. */
+  label?: string;
+  /** Lane label colour (reuses the {@link ChartRenderer.drawRowLabel} default). */
+  labelColor?: string;
 };
 
 type GradientBandOptions = {
@@ -147,6 +175,31 @@ function createFallbackCanvasContext() {
       return { width: 0 };
     },
   } as unknown as CanvasRenderingContext2D;
+}
+
+/** Row/lane label typography, shared by {@link ChartRenderer.drawRowLabel} and
+ * {@link ChartRenderer.drawStateRow} so both paint labels identically. */
+const ROW_LABEL_FONT = "bold 11px sans-serif";
+const ROW_LABEL_COLOR = "rgba(214,218,224,0.85)";
+/** Left inset of a row/lane label from the lane's left edge, in px. */
+const ROW_LABEL_X_OFFSET = 6;
+
+/**
+ * Pure lane geometry: the total vertical space that `rowCount` binary lanes
+ * reserve below the numeric plot, so wiring can shrink the plot uniformly
+ * (consistent with `ch = cssH - pad.top - pad.bottom`). Each lane reserves
+ * `laneHeight + gap` (the `gap` sits above the lane, separating it from the
+ * plot or the lane above). Returns `0` when there are no lanes.
+ */
+export function reserveLaneSpace(
+  rowCount: number,
+  laneHeight: number,
+  gap = 0
+): number {
+  if (rowCount <= 0 || laneHeight <= 0) {
+    return 0;
+  }
+  return rowCount * (laneHeight + gap);
 }
 
 /**
@@ -288,6 +341,13 @@ export class ChartRenderer {
       start.getFullYear() === end.getFullYear() &&
       start.getMonth() === end.getMonth();
 
+    if (detailSpanMs < 60 * 1000) {
+      return value.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    }
     if (detailSpanMs <= 2 * 60 * 60 * 1000) {
       return value.toLocaleTimeString([], {
         hour: "2-digit",
@@ -443,6 +503,11 @@ export class ChartRenderer {
 
   _getTimeTickStep(targetStepMs: number): number {
     const candidates = [
+      10 * 1000,
+      15 * 1000,
+      30 * 1000,
+      60 * 1000,
+      2 * 60 * 1000,
       5 * 60 * 1000,
       10 * 60 * 1000,
       15 * 60 * 1000,
@@ -620,17 +685,17 @@ export class ChartRenderer {
     ctx.stroke();
   }
 
-  drawRowLabel(text: string, color = "rgba(214,218,224,0.85)"): void {
+  drawRowLabel(text: string, color = ROW_LABEL_COLOR): void {
     if (!text) {
       return;
     }
     const { ctx, pad } = this;
     ctx.save();
-    ctx.font = "bold 11px sans-serif";
+    ctx.font = ROW_LABEL_FONT;
     ctx.fillStyle = color;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(text, pad.left + 6, pad.top + 5);
+    ctx.fillText(text, pad.left + ROW_LABEL_X_OFFSET, pad.top + 5);
     ctx.restore();
   }
 
@@ -802,7 +867,36 @@ export class ChartRenderer {
       const top = Math.min(y, baselineY);
       const height = Math.max(1, Math.abs(baselineY - y));
       const left = x - barWidth / 2;
+      const style = options.pointStyles?.[i];
+      if (style?.partial) {
+        ctx.fillStyle = hexToRgba(color, fillAlpha * 0.5);
+      } else {
+        ctx.fillStyle = hexToRgba(color, fillAlpha);
+      }
       ctx.fillRect(left, top, barWidth, height);
+      if (style?.incomplete) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, top, barWidth, height);
+        ctx.clip();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let d = -height; d < barWidth; d += 5) {
+          ctx.moveTo(left + d, top + height);
+          ctx.lineTo(left + d + height, top);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (style?.partial || style?.incomplete) {
+        ctx.save();
+        ctx.setLineDash(style.partial ? [4, 3] : [1, 2]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(left + 0.5, top + 0.5, barWidth - 1, height - 1);
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -831,6 +925,92 @@ export class ChartRenderer {
       ctx.fillRect(x0, pad.top, Math.max(1, x1 - x0), this.ch);
     }
     ctx.restore();
+  }
+
+  /**
+   * Draws ONE binary sensor's on/off timeline as a compact segmented strip
+   * confined to the lane `rect` (not the full plot height). A muted track is
+   * laid across the whole lane; each `state === "on"` span is then filled as a
+   * solid segment. Off/unavailable/unknown spans leave the muted track showing.
+   *
+   * Time→x mapping reuses {@link xOf} (so the strip lines up with the plot
+   * above), and segment x-ranges are clamped to the lane's horizontal bounds.
+   * An optional `label` is drawn at the lane's left edge using the
+   * {@link drawRowLabel} visual style.
+   */
+  drawStateRow(
+    spans:
+      | Nullable<Array<{ start: number; end: number; state: string }>>
+      | undefined,
+    t0: number,
+    t1: number,
+    rect: LaneRect,
+    options: DrawStateRowOptions = {}
+  ): void {
+    const { x, y, width, height } = rect;
+    if (!(width > 0) || !(height > 0)) {
+      return;
+    }
+    const { ctx } = this;
+    const color = options.color ?? "#03a9f4";
+    const onAlpha = options.onAlpha ?? 0.85;
+    const trackColor = options.trackColor ?? color;
+    const trackAlpha = options.trackAlpha ?? 0.08;
+
+    // Reserve a left gutter for the optional label so the solid "on" segments
+    // never paint under it. The muted track still spans the whole lane (the
+    // label sits on the translucent base, which stays readable); only the solid
+    // segments are inset to start after the measured label width.
+    let labelGutter = 0;
+    if (options.label) {
+      ctx.save();
+      ctx.font = ROW_LABEL_FONT;
+      const labelWidth = ctx.measureText(options.label).width;
+      ctx.restore();
+      labelGutter = Math.min(
+        width,
+        ROW_LABEL_X_OFFSET + labelWidth + ROW_LABEL_X_OFFSET
+      );
+    }
+
+    ctx.save();
+    // Muted track spanning the whole lane (the off/unavailable/unknown base).
+    ctx.fillStyle = hexToRgba(trackColor, trackAlpha);
+    ctx.fillRect(x, y, width, height);
+
+    // Solid "on" segments on top of the track, inset past the label gutter.
+    if (spans?.length) {
+      ctx.fillStyle = hexToRgba(color, onAlpha);
+      const left = x + labelGutter;
+      const right = x + width;
+      for (const span of spans) {
+        if (span.state !== "on") {
+          continue;
+        }
+        const start = Math.max(t0, span.start);
+        const end = Math.min(t1, span.end);
+        if (!(start < end)) {
+          continue;
+        }
+        const x0 = Math.max(left, Math.min(right, this.xOf(start, t0, t1)));
+        const x1 = Math.max(left, Math.min(right, this.xOf(end, t0, t1)));
+        if (!(x1 > x0)) {
+          continue;
+        }
+        ctx.fillRect(x0, y, Math.max(1, x1 - x0), height);
+      }
+    }
+    ctx.restore();
+
+    if (options.label) {
+      ctx.save();
+      ctx.font = ROW_LABEL_FONT;
+      ctx.fillStyle = options.labelColor ?? ROW_LABEL_COLOR;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(options.label, x + ROW_LABEL_X_OFFSET, y + height / 2);
+      ctx.restore();
+    }
   }
 
   drawAnnotations(

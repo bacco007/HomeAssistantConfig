@@ -3,6 +3,10 @@ import { ChartCardBase } from "@/charts/base/chart-card-base";
 import { styles } from "./history.styles";
 // Side-effect import: registers the hass-datapoints-history-chart custom element.
 import "./history-chart/history-chart";
+import type {
+  HistoryChart,
+  HistoryChartViewModel,
+} from "./history-chart/history-chart";
 import { createChartZoomRange } from "@/lib/domain/chart-zoom";
 import {
   createHiddenEventIdSet,
@@ -13,7 +17,7 @@ import {
   resolveEntityIdsFromTarget,
 } from "@/lib/domain/target-selection";
 import { HistoryAnnotationDialogController } from "@/components/annotation-dialog/annotation-dialog";
-import { fetchHistoryDuringPeriod } from "@/lib/data/history-api";
+import { fetchHistoryWithEventAttributes } from "@/lib/data/history-api";
 import { fetchStatisticsDuringPeriod } from "@/lib/data/statistics-api";
 import { fetchEvents } from "@/lib/data/events-api";
 import { logger } from "@/lib/logger";
@@ -178,7 +182,7 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
     // Push updated hass to the sub-component without triggering a redraw.
     const chartEl = this._chartEl();
     if (chartEl) {
-      chartEl.hass = hass;
+      chartEl.applyViewState({ hass });
     }
     // Initial load is triggered by updated() in the base class (not here).
   }
@@ -210,6 +214,22 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
     }
     this._annotationDialog?.teardown();
     super.disconnectedCallback();
+  }
+
+  protected override firstUpdated(): void {
+    // HA configures cards before mounting, when the inner chart does not exist.
+    this._syncChartViewState();
+  }
+
+  private _syncChartViewState(): void {
+    this._chartEl()?.applyViewState({
+      hass: this._hass,
+      config: this._config,
+      hiddenSeries: this._hiddenSeries,
+      hiddenEventIds: this._hiddenEventIds,
+      zoomRange: this._zoomRange,
+      comparisonResults: this._getResolvedComparisonResults(),
+    });
   }
 
   // ── Configuration ──────────────────────────────────────────────────────────
@@ -338,19 +358,12 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
       this._pruneComparisonDataCache(nextConfig);
       this._lastComparisonResults = null;
     }
+    // Seed config-driven interaction state without drawing; data loads draw below.
+    this._syncChartViewState();
     const chartEl = this._chartEl();
     if (chartEl) {
-      chartEl.hass = this._hass;
-      chartEl._config = this._config;
-      chartEl._hiddenSeries = this._hiddenSeries;
-      chartEl._hiddenEventIds = this._hiddenEventIds;
-      chartEl._zoomRange = this._zoomRange;
-      chartEl._lastComparisonResults = this._getResolvedComparisonResults();
-      if (
-        diff.comparisonOverlayChanged &&
-        typeof chartEl._renderComparisonPreviewOverlay === "function"
-      ) {
-        (chartEl._renderComparisonPreviewOverlay as () => void)();
+      if (diff.comparisonOverlayChanged) {
+        chartEl._renderComparisonPreviewOverlay();
       }
     }
 
@@ -567,7 +580,7 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
       return cached;
     }
 
-    const historyPromise = fetchHistoryDuringPeriod(
+    const historyPromise = fetchHistoryWithEventAttributes(
       hass,
       start.toISOString(),
       end.toISOString(),
@@ -587,7 +600,7 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
           this._statisticsEntityIds,
           {
             period: "hour",
-            types: ["mean"],
+            types: ["mean", "change"],
             units: {},
           }
         ).catch(() => ({}) as RecordWithUnknownValues)
@@ -1014,7 +1027,7 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
         this._setChartLoading(false);
         return;
       }
-      fetchHistoryDuringPeriod(
+      fetchHistoryWithEventAttributes(
         hass,
         start.toISOString(),
         end.toISOString(),
@@ -1050,7 +1063,7 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
           this._statisticsEntityIds,
           {
             period: "hour",
-            types: ["mean"],
+            types: ["mean", "change"],
             units: {},
           }
         )
@@ -1114,36 +1127,113 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
   /** Delegates to the hass-datapoints-history-chart sub-component for resize-replay. */
   protected override _drawChart(...args: unknown[]): void {
     const chartEl = this._chartEl();
-    if (chartEl) {
-      chartEl.hass = this._hass;
-      chartEl._config = this._config;
-      chartEl._hiddenSeries = this._hiddenSeries;
-      chartEl._hiddenEventIds = this._hiddenEventIds;
-      chartEl._zoomRange = this._zoomRange;
-      chartEl._lastComparisonResults = this._lastComparisonResults;
-      (chartEl._drawChart as (...a: unknown[]) => void)(...args);
+    if (!chartEl) {
+      return;
     }
-  }
-
-  /** Returns the hass-datapoints-history-chart element once it is in the shadow DOM. */
-  private _chartEl(): Nullable<HTMLElement & RecordWithUnknownValues> {
-    return (
-      (this.shadowRoot?.querySelector(
-        "hass-datapoints-history-chart"
-      ) as HTMLElement & RecordWithUnknownValues) ?? null
+    // ResizeObserver replays the last draw args ([hist, stats, events, t0, t1,
+    // options]). Reassemble them into a model and go through draw().
+    const [histResult, statsResult, events, t0, t1, options = {}] = args as [
+      RecordWithUnknownValues,
+      RecordWithUnknownValues,
+      unknown[],
+      number,
+      number,
+      RecordWithUnknownValues?,
+    ];
+    chartEl.draw(
+      this._buildChartDrawModel(
+        histResult,
+        statsResult,
+        events,
+        t0,
+        t1,
+        options
+      )
     );
   }
 
+  /**
+   * Build the chart draw model from a set of draw args. Live zoom / hidden
+   * state is owned by the chart, so it is intentionally NOT included — only
+   * hass / config / comparison plus the data to draw. Both the resize replay
+   * (_drawChart) and the real draw queue (_queueDrawChart) go through here.
+   */
+  private _buildChartDrawModel(
+    histResult: RecordWithUnknownValues,
+    statsResult: RecordWithUnknownValues,
+    events: unknown[],
+    t0: number,
+    t1: number,
+    options: RecordWithUnknownValues
+  ): HistoryChartViewModel {
+    return {
+      hass: this._hass,
+      config: this._config,
+      comparisonResults: this._lastComparisonResults,
+      history: histResult,
+      stats: statsResult,
+      events,
+      t0,
+      t1,
+      options,
+    };
+  }
+
+  /** Returns the hass-datapoints-history-chart element once it is in the shadow DOM. */
+  private _chartEl(): Nullable<HistoryChart> {
+    return (
+      (this.shadowRoot?.querySelector(
+        "hass-datapoints-history-chart"
+      ) as Nullable<HistoryChart>) ?? null
+    );
+  }
+
+  /** Rendering host for panel-owned comparison tabs; drawing remains chart-owned. */
+  getComparisonTabsHost(): Nullable<HTMLElement> {
+    return (
+      this._chartEl()?.querySelector<HTMLElement>("#chart-top-slot") ?? null
+    );
+  }
+
+  /**
+   * Public resize-replay seam: redraw the chart with its last draw args.
+   * The panel calls this on container/pane resize instead of reaching through
+   * the card's shadow root into the inner chart.
+   */
+  requestResizeRedraw(): void {
+    this._chartEl()?._redrawLastDraw();
+  }
+
+  /**
+   * Toggle the comparison-tab rail's overflow affordance from measured widths.
+   * Encapsulates the inner chart's `#chart-tabs-shell`/`#chart-tabs-rail` so the
+   * panel orchestration no longer walks this card's shadow DOM.
+   */
+  updateComparisonTabsOverflow(): void {
+    const chart = this._chartEl();
+    const shell =
+      chart?.querySelector<HTMLElement>("#chart-tabs-shell") ?? null;
+    const rail = chart?.querySelector<HTMLElement>("#chart-tabs-rail") ?? null;
+    if (!shell || !rail) {
+      return;
+    }
+    shell.classList.toggle(
+      "overflowing",
+      rail.scrollWidth > rail.clientWidth + 4
+    );
+  }
+
+  /** Whether the chart should rescale its axis for comparison overlays. */
+  setAdjustComparisonAxisScale(value: boolean): void {
+    this._adjustComparisonAxisScale = value;
+  }
+
   getAiQueryBriefAnomalySnapshot(): Nullable<RecordWithUnknownValues> {
-    const chartEl = this._chartEl() as Nullable<
-      HTMLElement & {
-        getAiQueryBriefAnomalySnapshot?: () => Nullable<RecordWithUnknownValues>;
-      }
-    >;
-    if (!chartEl?.getAiQueryBriefAnomalySnapshot) {
+    const chartEl = this._chartEl();
+    if (!chartEl) {
       return null;
     }
-    return chartEl.getAiQueryBriefAnomalySnapshot();
+    return chartEl.getAiQueryBriefAnomalySnapshot() as Nullable<RecordWithUnknownValues>;
   }
 
   /**
@@ -1175,22 +1265,21 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
       { ...options, drawRequestId },
     ];
 
-    // Push data and trigger draw on the sub-component
+    // Push data and trigger draw on the sub-component.
     const chartEl = this._chartEl();
     if (chartEl) {
-      chartEl.hass = this._hass;
-      chartEl._config = this._config;
-      chartEl._hiddenSeries = this._hiddenSeries;
-      chartEl._hiddenEventIds = this._hiddenEventIds;
-      chartEl._zoomRange = this._zoomRange;
-      chartEl._lastComparisonResults = this._lastComparisonResults;
-      (chartEl._queueDrawChart as (...a: unknown[]) => void)(
-        histResult,
-        statsResult,
-        filteredEvents,
-        t0,
-        t1,
-        { ...options, drawRequestId }
+      chartEl.draw(
+        this._buildChartDrawModel(
+          histResult,
+          statsResult,
+          filteredEvents,
+          t0,
+          t1,
+          {
+            ...options,
+            drawRequestId,
+          }
+        )
       );
     }
   }
@@ -1198,17 +1287,11 @@ export class HassDatapointsHistoryCard extends ChartCardBase {
   // ── Loading/message UI helpers ─────────────────────────────────────────────
 
   private _setChartLoading(isLoading: boolean): void {
-    const chartEl = this._chartEl();
-    if (chartEl?._setChartLoading) {
-      (chartEl._setChartLoading as (v: boolean) => void)(isLoading);
-    }
+    this._chartEl()?._setChartLoading(isLoading);
   }
 
   private _setChartMessage(message = ""): void {
-    const chartEl = this._chartEl();
-    if (chartEl?._setChartMessage) {
-      (chartEl._setChartMessage as (v: string) => void)(message);
-    }
+    this._chartEl()?._setChartMessage(message);
   }
 
   // ── History data quality helpers ───────────────────────────────────────────

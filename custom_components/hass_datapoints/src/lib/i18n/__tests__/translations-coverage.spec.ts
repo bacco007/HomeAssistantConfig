@@ -52,6 +52,8 @@ const UNTRANSLATED_WHITELIST = new Set<string>([
   "Max",
   "Min",
   "Median",
+  "Minimum", // German / French "Minimum"
+  "Maximum", // German / French "Maximum"
 
   // Technical terms borrowed without translation
   "Auto",
@@ -63,6 +65,7 @@ const UNTRANSLATED_WHITELIST = new Set<string>([
   "Name", // German "Name"
   "Start", // German "Start"
   "Minute", // German "Minute" / French "Minute"
+  "(optional)", // German "(optional)"
 
   // French: time expressions that are identical in French
   "1 minute",
@@ -72,6 +75,7 @@ const UNTRANSLATED_WHITELIST = new Set<string>([
   "15 minutes",
   "30 minutes",
   "Message", // French "message"
+  "Relative", // French "Relative" (une fenêtre relative)
 
   // Spanish
   "General", // Spanish "General"

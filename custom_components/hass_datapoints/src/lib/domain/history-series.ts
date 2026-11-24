@@ -1,4 +1,10 @@
+import { normalizeAggregateDefinitions } from "@/lib/domain/aggregation/aggregation";
+import type { AggregateDefinition } from "@/lib/domain/aggregation/types";
 import { COLORS } from "@/constants";
+import {
+  type AnomalyDirection,
+  coerceAnomalyDirection,
+} from "@/lib/anomaly-direction";
 import { normalizeEntityIds } from "@/lib/domain/target-selection";
 
 /**
@@ -6,6 +12,7 @@ import { normalizeEntityIds } from "@/lib/domain/target-selection";
  */
 
 export interface HistorySeriesAnalysis {
+  aggregates?: AggregateDefinition[];
   expanded: boolean;
   show_trend_lines: boolean;
   trend_method:
@@ -36,6 +43,12 @@ export interface HistorySeriesAnalysis {
   anomaly_comparison_entity_id: Nullable<string>;
   anomaly_trend_method: string;
   anomaly_trend_window: string;
+  anomaly_trend_residual_direction: AnomalyDirection;
+  anomaly_rate_of_change_direction: AnomalyDirection;
+  anomaly_iqr_direction: AnomalyDirection;
+  anomaly_rolling_zscore_direction: AnomalyDirection;
+  anomaly_comparison_window_direction: AnomalyDirection;
+  anomaly_similar_entity_direction: AnomalyDirection;
   show_delta_analysis: boolean;
   show_delta_tooltip: boolean;
   show_delta_lines: boolean;
@@ -46,11 +59,62 @@ export interface HistorySeriesAnalysis {
   anomaly_use_sampled_data: boolean;
 }
 
+/**
+ * Display style for a binary_sensor series on the history chart.
+ * `"background"` is the default (full-height translucent band); `"row"` renders
+ * a compact stacked on/off strip. Meaningful only for `binary_sensor` entities.
+ */
+export type BinaryDisplayMode = "background" | "row";
+
 export interface HistorySeriesRow {
   entity_id: string;
   color: string;
   visible: boolean;
   analysis: HistorySeriesAnalysis;
+  /**
+   * Optional per-sensor display style. Only set for `binary_sensor` entities
+   * that carry an explicit choice; absence is treated as `"background"` at read
+   * time so existing saved configs stay byte-for-byte unchanged.
+   */
+  binary_display?: BinaryDisplayMode;
+}
+
+/**
+ * True when `entityId` belongs to the `binary_sensor` domain. Single source of
+ * the domain predicate shared by the editor, the chart build pass and the
+ * stored-display resolver.
+ */
+export function isBinarySensorEntity(entityId: unknown): boolean {
+  return (
+    typeof entityId === "string" && entityId.split(".")[0] === "binary_sensor"
+  );
+}
+
+/**
+ * Coerces any stored/emitted value into a valid {@link BinaryDisplayMode}:
+ * the literal `"row"` stays `"row"`; everything else (including `"background"`,
+ * `undefined` and invalid values) collapses to `"background"`, the default.
+ * Use this wherever a raw `binary_display` value is read so the coercion lives
+ * in one place instead of being re-derived at each call site.
+ */
+export function resolveBinaryDisplayMode(value: unknown): BinaryDisplayMode {
+  return value === "row" ? "row" : "background";
+}
+
+/**
+ * Resolves the stored `binary_display` value for a row, returning the validated
+ * mode only when the entity is a `binary_sensor` and the value is one of the
+ * known modes. Returns `undefined` otherwise so the field is never materialized
+ * for other domains or for absent/invalid values.
+ */
+export function resolveStoredBinaryDisplay(
+  entityId: string,
+  value: unknown
+): BinaryDisplayMode | undefined {
+  if (!isBinarySensorEntity(entityId)) {
+    return undefined;
+  }
+  return value === "background" || value === "row" ? value : undefined;
 }
 
 export type PartialHistorySeriesAnalysis = Partial<
@@ -103,6 +167,9 @@ export function normalizeHistorySeriesAnalysis(
 ): HistorySeriesAnalysis {
   const source = analysis && typeof analysis === "object" ? analysis : {};
   return {
+    ...(Array.isArray(source.aggregates)
+      ? { aggregates: normalizeAggregateDefinitions(source.aggregates) }
+      : {}),
     expanded: source.expanded === true,
     show_trend_lines: source.show_trend_lines === true,
     trend_method: (
@@ -194,6 +261,22 @@ export function normalizeHistorySeriesAnalysis(
       source.anomaly_trend_window
         ? source.anomaly_trend_window
         : "24h",
+    anomaly_trend_residual_direction: coerceAnomalyDirection(
+      source.anomaly_trend_residual_direction
+    ),
+    anomaly_rate_of_change_direction: coerceAnomalyDirection(
+      source.anomaly_rate_of_change_direction
+    ),
+    anomaly_iqr_direction: coerceAnomalyDirection(source.anomaly_iqr_direction),
+    anomaly_rolling_zscore_direction: coerceAnomalyDirection(
+      source.anomaly_rolling_zscore_direction
+    ),
+    anomaly_comparison_window_direction: coerceAnomalyDirection(
+      source.anomaly_comparison_window_direction
+    ),
+    anomaly_similar_entity_direction: coerceAnomalyDirection(
+      source.anomaly_similar_entity_direction
+    ),
     show_delta_analysis: source.show_delta_analysis === true,
     show_delta_tooltip: source.show_delta_tooltip !== false,
     show_delta_lines: source.show_delta_lines === true,
@@ -227,7 +310,8 @@ export function historySeriesRowHasConfiguredAnalysis(
     analysis.show_anomalies ||
     analysis.show_delta_analysis ||
     analysis.stepped_series ||
-    analysis.hide_source_series
+    analysis.hide_source_series ||
+    (analysis.aggregates?.length ?? 0) > 0
   );
 }
 
@@ -244,7 +328,11 @@ export function normalizeHistorySeriesRows(rows: unknown): HistorySeriesRow[] {
       return;
     }
     seen.add(entityId);
-    normalized.push({
+    const binaryDisplay = resolveStoredBinaryDisplay(
+      entityId,
+      row?.binary_display
+    );
+    const normalizedRow: HistorySeriesRow = {
       entity_id: entityId,
       color:
         typeof row?.color === "string" && /^#[0-9a-f]{6}$/i.test(row.color)
@@ -252,7 +340,11 @@ export function normalizeHistorySeriesRows(rows: unknown): HistorySeriesRow[] {
           : COLORS[index % COLORS.length],
       visible: row?.visible !== false,
       analysis: normalizeHistorySeriesAnalysis(row?.analysis),
-    });
+    };
+    if (binaryDisplay) {
+      normalizedRow.binary_display = binaryDisplay;
+    }
+    normalized.push(normalizedRow);
   });
   return normalized;
 }
