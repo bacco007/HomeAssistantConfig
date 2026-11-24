@@ -227,6 +227,8 @@ DOMAIN_GROUPS: dict[str, str] = {
     "evohome": "climate",
     "generic_thermostat": "climate",
     "smartthinq": "climate",
+    "nibe_heatpump": "climate",
+    "duco": "climate",
     # energy
     "tesla_powerwall": "energy",
     "solaredge": "energy",
@@ -241,6 +243,12 @@ DOMAIN_GROUPS: dict[str, str] = {
     "forecast_solar": "energy",
     "energyzero": "energy",
     "nordpool": "energy",
+    "easyenergy": "energy",
+    "homewizard": "energy",
+    "solaredge_modbus": "energy",
+    "solcast_solar": "energy",
+    "open_meteo_solar_forecast": "energy",
+    "co2signal": "energy",
     # media
     "cast": "media",
     "spotify": "media",
@@ -258,6 +266,7 @@ DOMAIN_GROUPS: dict[str, str] = {
     "music_assistant": "media",
     "emby": "media",
     "heos": "media",
+    "braviatv": "media",
     # network
     "unifi": "network",
     "fritz": "network",
@@ -348,17 +357,22 @@ DOMAIN_GROUPS: dict[str, str] = {
     "buienradar": "weather",
     "metoffice": "weather",
     "pirateweather": "weather",
+    "open_meteo": "weather",
+    "nl_weather": "weather",
     "airly": "air_quality",
     "airvisual": "air_quality",
     "awair": "air_quality",
     "purpleair": "air_quality",
     "waqi": "air_quality",
     "airthings": "air_quality",
+    "google_air_quality": "air_quality",
+    "renson_waves": "air_quality",
     # calendar
     "google": "calendar",
     "caldav": "calendar",
     "local_calendar": "calendar",
     "ics_calendar": "calendar",
+    "afvalwijzer": "calendar",
     # voice
     "assist_pipeline": "voice",
     "wyoming": "voice",
@@ -366,6 +380,8 @@ DOMAIN_GROUPS: dict[str, str] = {
     "google_generative_ai_conversation": "voice",
     "ollama": "voice",
     "assist_microphone": "voice",
+    "anthropic": "voice",
+    "google_translate": "voice",
     # notify
     "telegram_bot": "notify",
     "pushover": "notify",
@@ -397,7 +413,7 @@ DOMAIN_GROUPS: dict[str, str] = {
     "nissan_leaf": "transport",
     "volvooncall": "transport",
     "nederlandse_spoorwegen": "transport",
-    "easyenergy": "transport",
+    "garages_amsterdam": "transport",
     # health
     "withings": "health",
     "fitbit": "health",
@@ -417,6 +433,7 @@ DOMAIN_GROUPS: dict[str, str] = {
     "glances": "storage",
     "nut": "storage",
     "backup": "storage",
+    "influxdb": "storage",
     # tools
     "command_line": "tools",
     "rest": "tools",
@@ -520,7 +537,7 @@ ACTIVITY_MIN_HISTORY_DAYS: dict[str, int] = {
 # COMMUNITY_AS_OF with them - the card states the date, so a stale figure is
 # visible rather than silent.
 COMMUNITY_SOURCE_URL = "https://analytics.home-assistant.io/data.json"
-COMMUNITY_AS_OF = "2026-11-22"
+COMMUNITY_AS_OF = "2026-11-23"
 
 # avg_automations. Home Assistant counts automation entities, which is exactly
 # what automations_defined counts, so this one is like for like.
@@ -533,7 +550,7 @@ COMMUNITY_AVG_USERS = 2
 
 # reports_statistics against active_installations at the time above: the
 # averages cover this many installs, not the whole fleet.
-COMMUNITY_REPORTING_INSTALLS = 575162
+COMMUNITY_REPORTING_INSTALLS = 576276
 
 # avg_integrations is deliberately NOT carried. Home Assistant counts loaded
 # built-in integrations that pass its reporting filter, excluding custom ones
