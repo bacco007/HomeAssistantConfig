@@ -16,12 +16,15 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ADVANCED_FEATURES,
     ATTR_LAST_TRIGGERED,
+    ATTR_USER_ID,
     AUTOMATION_DOMAIN,
     DOMAIN,
+    HA_SCENE_PLATFORM,
     HAGHS_APPLICATION_SCORE,
     HAGHS_DOMAIN,
     HELPER_DOMAINS,
     MOBILE_APP_DOMAIN,
+    PERSON_DOMAIN,
     SCENE_DOMAIN,
     SCORE_MAX,
     SCORE_MIN,
@@ -56,14 +59,20 @@ def _count_recent(
     cutoff: datetime,
     *,
     from_state: bool = False,
+    exclude: frozenset[str] = frozenset(),
 ) -> tuple[int, int]:
     """Return (defined, used-in-window) for one entity domain.
 
     Automations and scripts date themselves with a `last_triggered` attribute.
     A scene has no such attribute: its state *is* the timestamp it was last
-    activated, so `from_state` reads it from there instead.
+    activated, so `from_state` reads it from there instead. Entities in
+    `exclude` are neither defined nor used.
     """
-    entity_ids = hass.states.async_entity_ids(domain)
+    entity_ids = [
+        entity_id
+        for entity_id in hass.states.async_entity_ids(domain)
+        if entity_id not in exclude
+    ]
     used = 0
     for entity_id in entity_ids:
         state = hass.states.get(entity_id)
@@ -74,6 +83,21 @@ def _count_recent(
         if last_used is not None and last_used >= cutoff:
             used += 1
     return len(entity_ids), used
+
+
+def _integration_scenes(hass: HomeAssistant) -> frozenset[str]:
+    """Return the scenes an integration brought in, rather than made in HA.
+
+    Read from the entity registry: a scene there on any platform other than
+    `homeassistant` belongs to an integration. A scene with no registry entry
+    is YAML without an id, made in Home Assistant, and is not returned.
+    """
+    registry = er.async_get(hass)
+    return frozenset(
+        entry.entity_id
+        for entry in registry.entities.values()
+        if entry.domain == SCENE_DOMAIN and entry.platform != HA_SCENE_PLATFORM
+    )
 
 
 def _count_helpers(hass: HomeAssistant) -> int:
@@ -119,7 +143,11 @@ def collect_usage(hass: HomeAssistant) -> UsageSignals:
     )
     scripts_defined, scripts_run = _count_recent(hass, SCRIPT_DOMAIN, cutoff)
     scenes_defined, scenes_activated = _count_recent(
-        hass, SCENE_DOMAIN, cutoff, from_state=True
+        hass,
+        SCENE_DOMAIN,
+        cutoff,
+        from_state=True,
+        exclude=_integration_scenes(hass),
     )
 
     return UsageSignals(
@@ -151,18 +179,41 @@ def collect_diversity(hass: HomeAssistant) -> DiversitySignals:
     return DiversitySignals(group_counts=group_counts(domains))
 
 
-async def collect_users(hass: HomeAssistant) -> UsersSignals:
+async def collect_household_user_ids(hass: HomeAssistant) -> frozenset[str]:
+    """Return the ids of the accounts that belong to people.
+
+    A usable account is active and not system-generated. Of those, the ones a
+    person entity links to are the household: a wall tablet, a dashboard kiosk
+    or a tool with its own login is an account no person uses. A house that has
+    not linked any person to a usable account gets every usable account
+    instead, because counting nobody would score its people as absent.
+
+    The ids go to the coordinator, which uses them to limit the activity tally;
+    they never reach a signal, a state attribute or the diagnostics.
+    """
+    users = await hass.auth.async_get_users()
+    usable = {user.id for user in users if user.is_active and not user.system_generated}
+    linked = {
+        state.attributes.get(ATTR_USER_ID)
+        for state in hass.states.async_all(PERSON_DOMAIN)
+    }
+    return frozenset(usable & linked or usable)
+
+
+async def collect_users(
+    hass: HomeAssistant, household: frozenset[str] | None = None
+) -> UsersSignals:
     """Collect who can operate this house.
 
     Aggregate counts only. The per-user activity counts live in the store and
     are merged in by the coordinator; they never pass through here as detail.
+    `household` is the result of `collect_household_user_ids`, when the
+    caller already has it.
     """
-    users = await hass.auth.async_get_users()
-    active_accounts = sum(
-        1 for user in users if user.is_active and not user.system_generated
-    )
+    if household is None:
+        household = await collect_household_user_ids(hass)
     return UsersSignals(
-        active_accounts=active_accounts,
+        active_accounts=len(household),
         mobile_app_devices=len(hass.config_entries.async_entries(MOBILE_APP_DOMAIN)),
     )
 
