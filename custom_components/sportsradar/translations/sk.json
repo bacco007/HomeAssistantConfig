@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Vyberte tím, ktorý chcete sledovať, a jeho šport.\n\nTím: názov tímu alebo športovca tak, ako ho uvádza SofaScore (napríklad FC Porto), alebo jeho číselné ID v SofaScore, teda číslo na konci adresy jeho stránky na sofascore.com. ID je spoľahlivejšia možnosť.",
+        "data": {
+          "team_id": "Tím/Športovec (názov alebo číselné ID v SofaScore)",
+          "sport_path": "Šport",
+          "name": "Priateľské meno"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Možnosti Sports Radar",
+        "description": "Zadajte 2-miestny kód jazyka, ktorý sa má použiť pre volanie API.",
+        "data": {
+          "api_language": "Jazyk API"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Choisissez l'équipe à suivre et son sport.\n\nÉquipe : le nom de l'équipe ou de l'athlète tel qu'il est écrit sur SofaScore (par exemple FC Porto), ou son identifiant numérique SofaScore, le nombre à la fin de l'adresse de sa page sur sofascore.com. L'identifiant est l'option la plus fiable.",
+        "data": {
+          "team_id": "Équipe/Athlète (nom ou identifiant numérique SofaScore)",
+          "sport_path": "Sport",
+          "name": "Nom du capteur"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options de Sports Radar",
+        "description": "Saisissez le code de langue à 2 caractères à utiliser pour l'appel API.",
+        "data": {
+          "api_language": "Langage API"
+        }
+      }
+    }
+  }
+}
