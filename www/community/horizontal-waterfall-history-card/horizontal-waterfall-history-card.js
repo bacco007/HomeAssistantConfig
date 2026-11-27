@@ -1,5 +1,5 @@
-/* Waterfall History Card v2026.11.12 */
-const CARD_VERSION = "2026.11.12";
+/* Waterfall History Card v2026.11.25 */
+const CARD_VERSION = "2026.11.25";
 
 /******************************************************************************
 Copyright (c) Microsoft Corporation.
@@ -83,6 +83,21 @@ const DEFAULT_THRESHOLDS_BOOLEAN = [
     { value: 0, color: '#2d3245' }, // off - dark recessed
     { value: 1, color: '#4a9eff' }, // on - electric blue
 ];
+// Default state_colors when tracking a climate entity's hvac_action attribute
+// and no state_colors map is configured. Keys are every HVACAction value in
+// home-assistant/core (homeassistant/components/climate/const.py). Order ranks
+// them for interval_value min/max: inactive first, active last, so 'max'
+// shows any interval in which the system ran.
+const DEFAULT_HVAC_ACTION_COLORS = {
+    off: '#2d3245', // dark recessed, same as binary off
+    idle: '#9E9E9E', // gray
+    fan: '#66BB6A', // green
+    drying: '#FFB74D', // amber
+    defrosting: '#B39DDB', // lavender
+    preheating: '#FF8A65', // light orange
+    cooling: '#4FC3F7', // light blue
+    heating: '#EF5350', // red
+};
 // Default icons by domain
 const DEFAULT_DOMAIN_ICONS = {
     sensor: "mdi:gauge",
@@ -178,15 +193,15 @@ class WaterfallHistoryCard extends i {
         // Use empty array as fallback - auto-entities calls setConfig without entities on first render
         const entities = Array.isArray(config.entities) ? config.entities : [];
         const globalConfig = {
-            title: config.title || 'History',
+            // Missing or null keeps the default; an explicit '' hides the header.
+            title: config.title ?? 'History',
             hours: config.hours || DEFAULTS.hours,
             intervals: config.intervals || DEFAULTS.intervals,
             start_offset: config.start_offset ?? DEFAULTS.start_offset,
             height: config.height || DEFAULTS.height,
-            min_value: config.min_value || null,
-            max_value: config.max_value || null,
             thresholds: config.thresholds ?? undefined,
             gradient: config.gradient || DEFAULTS.gradient,
+            show_title: config.show_title !== false,
             show_current: config.show_current !== false,
             show_labels: config.show_labels !== false,
             label_count: typeof config.label_count === 'number' ? config.label_count : DEFAULTS.label_count,
@@ -202,6 +217,7 @@ class WaterfallHistoryCard extends i {
             card_mod: config.card_mod || {},
             binary_colors: config.binary_colors ?? undefined,
             state_colors: config.state_colors ?? undefined,
+            attribute: config.attribute ?? undefined,
             color_on: config.color_on ?? undefined,
             color_off: config.color_off ?? undefined,
             state_on: config.state_on || DEFAULTS.state_on,
@@ -235,7 +251,7 @@ class WaterfallHistoryCard extends i {
         this.style.setProperty('--entity-name-font-size', this.config.compact ? '10px' : '11px');
         this.style.setProperty('--waterfall-height', `${this.config.height}px`);
         this.style.setProperty('--labels-margin-top', this.config.compact ? '2px' : '5px');
-        this.style.setProperty('--waterfall-cell-gap', `${this.config.cell_gap ?? DEFAULTS.cell_gap}px`);
+        this.style.setProperty('--waterfall-cell-gap', `${this.config.cell_gap}px`);
     }
     shouldUpdate(changedProps) {
         if (!this.config || !this.hass) {
@@ -322,12 +338,10 @@ class WaterfallHistoryCard extends i {
             return;
         const now = Date.now();
         const entitiesToUpdate = this.config.entities.filter(entityConfig => {
-            const entityId = typeof entityConfig === 'string' ? entityConfig : entityConfig.entity;
+            const cacheKey = this.cacheKeyFor(entityConfig);
             const hours = typeof entityConfig !== 'string' ? (entityConfig.hours ?? this.config.hours) : this.config.hours;
             const intervals = typeof entityConfig !== 'string' ? (entityConfig.intervals ?? this.config.intervals) : this.config.intervals;
             const startOffset = typeof entityConfig !== 'string' ? (entityConfig.start_offset ?? this.config.start_offset ?? 0) : (this.config.start_offset ?? 0);
-            // Use composite key to support same entity with different offsets
-            const cacheKey = `${entityId}_${startOffset}`;
             // For offset data (historical), use longer refresh interval since it doesn't change as frequently
             const baseRefreshInterval = ((hours / intervals) * 60 * 60 * 1000) / 2;
             const refreshInterval = startOffset && startOffset > 0 ? baseRefreshInterval * 4 : baseRefreshInterval;
@@ -342,12 +356,13 @@ class WaterfallHistoryCard extends i {
             return;
         const now = Date.now();
         const entitiesToUpdate = this.config.entities.filter(entityConfig => {
-            const entityId = typeof entityConfig === 'string' ? entityConfig : entityConfig.entity;
             const hours = typeof entityConfig !== 'string' ? (entityConfig.hours ?? this.config.hours) : this.config.hours;
             const intervals = typeof entityConfig !== 'string' ? (entityConfig.intervals ?? this.config.intervals) : this.config.intervals;
             const startOffset = typeof entityConfig !== 'string' ? (entityConfig.start_offset ?? this.config.start_offset ?? 0) : (this.config.start_offset ?? 0);
-            // Use composite key to support same entity with different offsets
-            const cacheKey = `${entityId}_${startOffset}`;
+            // Use the shared composite key so the key format lives in one place;
+            // it separates entries for the same entity with different
+            // attributes/offsets.
+            const cacheKey = this.cacheKeyFor(entityConfig);
             const baseRefreshInterval = ((hours / intervals) * 60 * 60 * 1000) / 2;
             const refreshInterval = startOffset && startOffset > 0 ? baseRefreshInterval * 4 : baseRefreshInterval;
             return !this._lastHistoryFetch[cacheKey] || (now - this._lastHistoryFetch[cacheKey] > refreshInterval);
@@ -358,44 +373,83 @@ class WaterfallHistoryCard extends i {
         const historyPromises = entitiesToUpdate.map(async (entityConfig) => {
             const entityObj = typeof entityConfig === 'string' ? { entity: entityConfig } : entityConfig;
             const entityId = entityObj.entity;
-            const hours = entityObj.hours ?? this.config.hours;
-            const startOffset = entityObj.start_offset ?? this.config.start_offset ?? 0;
-            // Use composite key to support same entity with different offsets
-            const cacheKey = `${entityId}_${startOffset}`;
+            const attribute = this.getTrackedAttribute(entityObj);
+            // Use the shared composite key (see cacheKeyFor).
+            const cacheKey = this.cacheKeyFor(entityObj);
             // Calculate time window with offset
             // endTime is now shifted back by start_offset hours
+            const hours = entityObj.hours ?? this.config.hours;
+            const startOffset = entityObj.start_offset ?? this.config.start_offset ?? 0;
             const endTime = new Date(Date.now() - startOffset * 60 * 60 * 1000);
             const startTime = new Date(endTime.getTime() - hours * 60 * 60 * 1000);
             try {
-                const history = await this.hass.callApi('GET', `history/period/${startTime.toISOString()}?filter_entity_id=${entityId}&end_time=${endTime.toISOString()}&significant_changes_only=1&minimal_response&no_attributes`);
+                // In attribute mode the API must return attribute-only updates, which
+                // requires explicitly disabling the significant-change filter: the
+                // endpoint defaults it to ON when the parameter is absent (it is only
+                // off when sent as 0), and the recorder query then keeps only rows
+                // where last_changed == last_updated - excluding attribute-only
+                // updates for every domain outside HA's SIGNIFICANT_DOMAINS allowlist
+                // (climate, thermostat, ...). no_attributes and minimal_response are
+                // presence-based flags, so they are simply omitted. State-mode keeps
+                // the original compact URL.
+                const url = attribute
+                    ? `history/period/${startTime.toISOString()}?filter_entity_id=${entityId}&end_time=${endTime.toISOString()}&significant_changes_only=0`
+                    : `history/period/${startTime.toISOString()}?filter_entity_id=${entityId}&end_time=${endTime.toISOString()}&significant_changes_only=1&minimal_response&no_attributes`;
+                const history = await this.hass.callApi('GET', url);
                 this._lastHistoryFetch[cacheKey] = now;
-                return { entityId, history: history[0], entityConfig: entityObj, startOffset, cacheKey };
+                return { entityId, history: history[0], entityConfig: entityObj, startOffset, cacheKey, attribute };
             }
             catch (error) {
                 console.error(`Error fetching history for ${entityId}:`, error);
-                return { entityId, history: null, entityConfig: entityObj, startOffset, cacheKey };
+                return { entityId, history: null, entityConfig: entityObj, startOffset, cacheKey, attribute };
             }
         });
         const results = await Promise.all(historyPromises);
+        // Prune cache entries no longer referenced by the config. The key embeds
+        // entity, attribute and offset, so editing any of those (e.g. re-typing
+        // the attribute in the editor) strands the old entries; each holds one
+        // bucket per interval, so the dead weight grows with every edit.
+        const liveKeys = new Set(this.config.entities.map(e => this.cacheKeyFor(e)));
         const processedHistories = { ...this.processedHistories };
-        results.forEach(({ entityId, history, entityConfig, startOffset, cacheKey }) => {
+        Object.keys(processedHistories).forEach(key => {
+            if (!liveKeys.has(key))
+                delete processedHistories[key];
+        });
+        Object.keys(this._lastHistoryFetch).forEach(key => {
+            if (!liveKeys.has(key))
+                delete this._lastHistoryFetch[key];
+        });
+        results.forEach(({ entityId, history, entityConfig, startOffset, cacheKey, attribute }) => {
             const intervals = entityConfig.intervals ?? this.config.intervals;
             const hours = entityConfig.hours ?? this.config.hours;
             const timeStep = (hours * 60 * 60 * 1000) / intervals;
+            const previousStateIndex = processedHistories[cacheKey]?.stateIndex;
             if (history && history.length > 0) {
                 // API returned data - process normally (no behavior change)
                 processedHistories[cacheKey] = {
                     data: this.processHistoryData(history, intervals, timeStep, entityConfig, startOffset),
                     minValue: 0,
-                    maxValue: 100
+                    maxValue: 100,
+                    // Whether stored integers are state_colors indices (see
+                    // ProcessedHistoryData). Sampled from the current tracked value:
+                    // a string maps by name (index mode), a number/boolean is a
+                    // reading. While the entity is down (no current value), keep the
+                    // previous classification; state mode defaults to index mode.
+                    stateIndex: this.currentValueIsStateIndex(entityConfig, previousStateIndex)
                 };
             }
             else if (!processedHistories[cacheKey]) {
                 // No API data and no cached data (first load for a stable entity).
-                // Backfill all buckets with the entity's current state so stable sensors
-                // show a solid bar rather than a blank chart.
-                const currentState = this.hass?.states[entityId]?.state;
-                const currentValue = currentState ? this.parseState(currentState, entityConfig) : null;
+                // Backfill all buckets with the entity's current tracked value so
+                // stable sensors show a solid bar rather than a blank chart.
+                const currentRaw = attribute
+                    ? this.readTrackedValue(this.hass?.states[entityId], entityConfig)
+                    : this.hass?.states[entityId]?.state;
+                // With no current value either, use default_value (if set): its
+                // original purpose was a value for when history is empty.
+                const currentValue = ((currentRaw !== undefined && currentRaw !== null)
+                    ? this.parseState(currentRaw, entityConfig) : null)
+                    ?? entityConfig.default_value ?? this.config.default_value ?? null;
                 const endTime = Date.now() - (startOffset * 60 * 60 * 1000);
                 const startTime = endTime - (hours * 60 * 60 * 1000);
                 processedHistories[cacheKey] = {
@@ -404,7 +458,8 @@ class WaterfallHistoryCard extends i {
                         value: currentValue
                     })),
                     minValue: 0,
-                    maxValue: 100
+                    maxValue: 100,
+                    stateIndex: this.currentValueIsStateIndex(entityConfig, previousStateIndex)
                 };
             }
             // If history is empty AND cached data exists, do nothing - preserve the cache.
@@ -414,8 +469,7 @@ class WaterfallHistoryCard extends i {
         this.processedHistories = processedHistories;
     }
     processHistoryData(historyData, intervals, timeStep, entityConfig, startOffset = 0) {
-        const defaultValue = entityConfig.default_value ?? this.config.default_value;
-        const processed = new Array(intervals).fill(defaultValue);
+        const processed = new Array(intervals).fill(null);
         const hours = entityConfig.hours ?? this.config.hours;
         const intervalValue = entityConfig.interval_value ?? this.config.interval_value ?? DEFAULTS.interval_value;
         // Calculate start time with offset - endTime is (now - offset), startTime is (endTime - hours)
@@ -431,19 +485,23 @@ class WaterfallHistoryCard extends i {
         // our time window). We need to capture this to fill bucket 0.
         let initialState = null;
         let bucket0ExplicitlySet = false;
+        // In attribute mode, use last_updated: attribute-only changes leave
+        // last_changed at the last real state change, which would place every
+        // attribute update in the bucket of that old state change.
+        const timeKey = this.getTrackedAttribute(entityConfig) ? 'last_updated' : 'last_changed';
         if (historyData) {
             historyData.forEach(point => {
-                const pointTime = new Date(point.last_changed || point.last_updated).getTime();
+                const pointTime = new Date(point[timeKey] || point.last_changed || point.last_updated).getTime();
                 const timeDiff = pointTime - startTime;
                 if (timeDiff < 0) {
                     // This point's last_changed is before our window, but it represents
                     // the state that was active at startTime. Capture it as initial state.
-                    initialState = this.parseState(point.state, entityConfig);
+                    initialState = this.parseState(this.readTrackedValue(point, entityConfig), entityConfig);
                 }
                 else {
                     const bucketIndex = Math.floor(timeDiff / timeStep);
                     if (bucketIndex >= 0 && bucketIndex < intervals) {
-                        const value = this.parseState(point.state, entityConfig);
+                        const value = this.parseState(this.readTrackedValue(point, entityConfig), entityConfig);
                         // Always track the last value (needed for special state handling)
                         processed[bucketIndex] = value;
                         if (bucketIndex === 0) {
@@ -517,7 +575,20 @@ class WaterfallHistoryCard extends i {
         // The HA history API already returns the state active at the window start
         // (include_start_time_state), which initialState/bucket 0 handling covers, so
         // backward fill could only ever fabricate values for periods with no data.
-        // Leading nulls now render as transparent "no data" segments.
+        // Leading nulls render as transparent "no data" segments, unless
+        // default_value is set.
+        //
+        // default_value (PR #34: "value to use if no data is available for a
+        // segment") fills only these no-data buckets. It used to pre-fill every
+        // bucket, which blocked forward fill: buckets after a state change kept
+        // the default instead of carrying the state forward.
+        const defaultValue = entityConfig.default_value ?? this.config.default_value;
+        if (defaultValue !== null && defaultValue !== undefined) {
+            for (let i = 0; i < processed.length; i++) {
+                if (processed[i] === null)
+                    processed[i] = defaultValue;
+            }
+        }
         return processed.map((value, index) => ({
             time: new Date(startTime + index * timeStep),
             value
@@ -542,18 +613,135 @@ class WaterfallHistoryCard extends i {
         return [min, max];
     }
     // Returns the state_colors map for an entity, checking per-entity then global config.
+    // When neither is set and the entity tracks hvac_action, falls back to
+    // DEFAULT_HVAC_ACTION_COLORS; without a map every hvac_action value would
+    // parse as no data and the bar would render blank.
     getStateColors(entityConfig) {
-        return entityConfig?.state_colors ?? this.config?.state_colors;
+        const configured = entityConfig?.state_colors ?? this.config?.state_colors;
+        if (configured)
+            return configured;
+        if (this.getTrackedAttribute(entityConfig) === 'hvac_action')
+            return DEFAULT_HVAC_ACTION_COLORS;
+        return undefined;
+    }
+    // Returns the attribute to track for an entity, checking per-entity then
+    // global config. Named to avoid colliding with LitElement.getAttribute (the
+    // DOM API).
+    //
+    // Opt-out: a per-entity `attribute: state` (case-insensitive) tracks the
+    // entity's state instead of the card-level attribute - without it there
+    // would be no way to opt an entity out from the visual editor, since
+    // clearing the field stores undefined, which inherits the card-level value.
+    // Empty and whitespace-only values resolve the same way. A card-level
+    // `attribute: state` is likewise treated as "track the state".
+    getTrackedAttribute(entityConfig) {
+        const resolve = (attr) => {
+            if (attr === undefined || attr === null)
+                return undefined;
+            // YAML parses unquoted on/off/yes/no as booleans and bare numbers as
+            // numbers, so coerce instead of trusting the declared string type -
+            // attr.trim() on a non-string would throw and break the whole card.
+            const normalized = String(attr).trim();
+            if (normalized === '' || normalized.toLowerCase() === 'state')
+                return undefined;
+            return normalized;
+        };
+        if (entityConfig && entityConfig.attribute !== undefined && entityConfig.attribute !== null) {
+            return resolve(entityConfig.attribute);
+        }
+        return resolve(this.config?.attribute);
+    }
+    // Reads the tracked value from a state object: the configured attribute in
+    // attribute mode, otherwise the entity state. In attribute mode the entity
+    // itself being unknown/unavailable still wins - there is no meaningful
+    // attribute value while the entity is down, so that state is surfaced.
+    readTrackedValue(stateObj, entityConfig) {
+        const state = stateObj?.state;
+        const attribute = this.getTrackedAttribute(entityConfig);
+        if (attribute) {
+            const lowerState = typeof state === 'string' ? state.toLowerCase() : '';
+            if (lowerState === 'unknown' || lowerState === 'unavailable')
+                return state;
+            return stateObj?.attributes?.[attribute];
+        }
+        return state;
+    }
+    // Cache key for processedHistories. The same entity can be charted twice
+    // (once by state, once by attribute) with different offsets, so the key
+    // must cover the entity id, the tracked attribute, and the offset.
+    cacheKeyFor(entityConfig) {
+        const entityId = typeof entityConfig === 'string' ? entityConfig : entityConfig.entity;
+        const attribute = this.getTrackedAttribute(typeof entityConfig === 'string' ? undefined : entityConfig);
+        const startOffset = typeof entityConfig === 'string'
+            ? (this.config?.start_offset ?? 0)
+            : (entityConfig.start_offset ?? this.config?.start_offset ?? 0);
+        return `${entityId}_${attribute ?? 'state'}_${startOffset}`;
+    }
+    // Classifies the entity's current tracked value: are integer stored values
+    // indices into state_colors (string-valued source) or readings (numeric /
+    // boolean source)? Falls back to the previous classification while the
+    // entity is unknown/unavailable or the attribute is missing.
+    currentValueIsStateIndex(entityConfig, previous) {
+        if (!this.getTrackedAttribute(entityConfig))
+            return this.stateModeIsStateIndex(entityConfig, previous);
+        const stateObj = this.hass?.states[entityConfig.entity];
+        // Check the entity's own state: readTrackedValue returns that state
+        // ('unavailable', a string) while the entity is down, which would
+        // otherwise classify a numeric attribute as index mode.
+        const entityState = typeof stateObj?.state === 'string' ? stateObj.state.toLowerCase() : '';
+        if (entityState === 'unknown' || entityState === 'unavailable')
+            return previous ?? true;
+        const raw = this.readTrackedValue(stateObj, entityConfig);
+        if (typeof raw === 'string')
+            return true;
+        if (typeof raw === 'number' || typeof raw === 'boolean')
+            return false;
+        return previous ?? true; // entity down: keep prior classification
+    }
+    // State mode classification. States are always strings, but a numeric
+    // sensor's state ("2", "21.5") parses to a reading: when a state_colors map
+    // is in scope (e.g. a card-level map meant for other entities), its integer
+    // readings must not be colored and labeled as map entries. A state that
+    // matches a map key is always an index, so maps with numeric keys ('1',
+    // '2') keep working. While the entity is unknown/unavailable there is no
+    // state to inspect: keep the previous classification, else use
+    // unit_of_measurement / state_class, which only numeric sensors carry.
+    stateModeIsStateIndex(entityConfig, previous) {
+        const stateColors = this.getStateColors(entityConfig);
+        if (!stateColors)
+            return true; // no map: index lookups never happen
+        const stateObj = this.hass?.states[entityConfig.entity];
+        const raw = stateObj?.state;
+        if (typeof raw === 'string') {
+            const trimmed = raw.trim();
+            const lower = trimmed.toLowerCase();
+            if (Object.keys(stateColors).some(k => k.toLowerCase() === lower))
+                return true;
+            if (lower !== 'unknown' && lower !== 'unavailable') {
+                return !(trimmed !== '' && Number.isFinite(Number(trimmed)));
+            }
+        }
+        if (previous !== undefined)
+            return previous;
+        const attrs = stateObj?.attributes;
+        return attrs?.unit_of_measurement === undefined && attrs?.state_class === undefined;
     }
     parseState(state, entityConfig) {
         if (typeof state === 'number')
             return state;
+        // Attribute values can be real booleans (states are always strings).
+        // They are readings: binary on/off, never state_colors indices (a bare
+        // true -> 1 would otherwise be colored/labeled as the second configured
+        // state wherever a state_colors map is in scope).
+        if (typeof state === 'boolean')
+            return state ? 1 : 0;
         if (typeof state === 'string') {
             const lowerState = state.toLowerCase();
             if (lowerState === 'unknown')
                 return UNKNOWN_STATE;
             if (lowerState === 'unavailable')
                 return UNAVAILABLE_STATE;
+            const attributeMode = !!this.getTrackedAttribute(entityConfig);
             // Multi-state: check state_colors before binary on/off so that states like 'off'
             // in an HVAC context map to their configured index rather than binary 0.
             const stateColors = this.getStateColors(entityConfig);
@@ -562,7 +750,19 @@ class WaterfallHistoryCard extends i {
                 const matchIndex = keys.findIndex(k => k.toLowerCase() === lowerState);
                 if (matchIndex !== -1)
                     return matchIndex;
+                if (attributeMode) {
+                    // Attribute mode under a configured map: an unmatched value must
+                    // not alias through the binary on/off shortcut below - e.g.
+                    // hvac_action 'off' with a heating/idle map would otherwise be
+                    // colored as the first key. Numeric strings parse; anything else
+                    // renders as no data.
+                    const casted = parseFloat(state);
+                    return Number.isNaN(casted) ? null : casted;
+                }
             }
+            // No map configured (or state mode): binary on/off and custom
+            // state_on/state_off labels still apply, so attribute values like
+            // 'on'/'off' keep binary colors in attribute mode too.
             if (lowerState === 'off')
                 return 0;
             if (lowerState === 'on')
@@ -580,7 +780,7 @@ class WaterfallHistoryCard extends i {
         }
         return null;
     }
-    displayState(state, entityConfig) {
+    displayState(state, entityConfig, allowStateIndex = true) {
         // Handle special states first
         if (state === UNKNOWN_STATE) {
             return entityConfig.state_unknown ?? this.config.state_unknown ?? DEFAULTS.state_unknown;
@@ -590,17 +790,18 @@ class WaterfallHistoryCard extends i {
         }
         // Multi-state: return the original state name for the given index
         const stateColors = this.getStateColors(entityConfig);
-        if (stateColors && state !== null) {
+        if (stateColors && allowStateIndex && state !== null) {
             const keys = Object.keys(stateColors);
             if (Number.isInteger(state) && state >= 0 && state < keys.length) {
                 return keys[state];
             }
         }
-        // Only treat 0/1 as binary when no thresholds are configured. A numeric sensor whose
-        // current reading happens to be 0 or 1 (e.g. PM2.5 = 1.0) must not be shown as On/Off.
-        // This mirrors the guard already present in getColorForValue().
+        // Only treat 0/1 as binary when no thresholds are configured and the entity
+        // is not a numeric sensor. A numeric sensor whose reading happens to be 0 or 1
+        // (e.g. PM2.5 = 1.0) must not be shown as On/Off.
+        // This mirrors the guard in getColorForValue().
         const hasThresholds = !!(entityConfig.thresholds ?? this.config.thresholds);
-        if (!hasThresholds && this.isBinaryValue(state)) {
+        if (!hasThresholds && this.isBinaryValue(state) && !this.isNumericReading(entityConfig)) {
             const stateOn = entityConfig.state_on ?? this.config.state_on ?? DEFAULTS.state_on;
             const stateOff = entityConfig.state_off ?? this.config.state_off ?? DEFAULTS.state_off;
             return (state === 1) ? stateOn : stateOff;
@@ -608,13 +809,48 @@ class WaterfallHistoryCard extends i {
         // Numeric values
         if (typeof state === 'number') {
             const digits = entityConfig.digits ?? this.config.digits ?? DEFAULTS.digits;
-            return state.toFixed(digits) + this.getUnit(entityConfig);
+            return state.toFixed(digits) + this.getUnit(entityConfig, allowStateIndex);
         }
         // Fallback
-        return (state ?? 'N/A') + this.getUnit(entityConfig);
+        return (state ?? 'N/A') + this.getUnit(entityConfig, allowStateIndex);
     }
     isBinaryValue(value) {
         return value === 0 || value === 1;
+    }
+    // True when the entity reports numeric readings (a state such as "1.0", or a
+    // numeric attribute), so a stored 0 or 1 is a number, not off/on. Strings such
+    // as "on"/"off"/"home" and boolean attributes are binary.
+    //
+    // A per-entity state_on/state_off, color_on/color_off or binary_colors is an
+    // explicit request for binary display, so a sensor that reports 0/1 to mean
+    // off/on can opt back in. Truthiness, not `!== undefined`: the editor stores a
+    // cleared color field as ''.
+    //
+    // While the entity is unknown/unavailable there is no value to inspect. In
+    // state mode, fall back to unit_of_measurement / state_class, which only
+    // numeric sensors carry; otherwise keep the binary interpretation.
+    isNumericReading(entityConfig) {
+        if (entityConfig.state_on || entityConfig.state_off ||
+            entityConfig.color_on || entityConfig.color_off || entityConfig.binary_colors) {
+            return false;
+        }
+        const stateObj = this.hass?.states[entityConfig.entity];
+        const raw = this.readTrackedValue(stateObj, entityConfig);
+        if (typeof raw === 'number')
+            return Number.isFinite(raw);
+        if (typeof raw === 'boolean')
+            return false;
+        if (typeof raw === 'string') {
+            const trimmed = raw.trim();
+            const lower = trimmed.toLowerCase();
+            if (lower !== 'unknown' && lower !== 'unavailable') {
+                return trimmed !== '' && Number.isFinite(Number(trimmed));
+            }
+        }
+        if (this.getTrackedAttribute(entityConfig))
+            return false;
+        const attrs = stateObj?.attributes;
+        return attrs?.unit_of_measurement !== undefined || attrs?.state_class !== undefined;
     }
     getBinaryColors(entityConfig) {
         // Per-entity binary_colors object
@@ -648,7 +884,7 @@ class WaterfallHistoryCard extends i {
         // Default fallback
         return DEFAULT_THRESHOLDS_BOOLEAN;
     }
-    getColorForValue(value, entityConfig) {
+    getColorForValue(value, entityConfig, allowStateIndex = true) {
         // Null means no data exists for the bucket (e.g. before the entity was created).
         // Render transparent so the container background shows through as an empty track.
         if (value === null || isNaN(value))
@@ -662,15 +898,16 @@ class WaterfallHistoryCard extends i {
         }
         // Multi-state: look up color by index into state_colors keys
         const stateColors = this.getStateColors(entityConfig);
-        if (stateColors) {
+        if (stateColors && allowStateIndex) {
             const keys = Object.keys(stateColors);
             if (Number.isInteger(value) && value >= 0 && value < keys.length) {
                 return stateColors[keys[value]] || '#666666';
             }
         }
         let thresholds = entityConfig.thresholds ?? this.config.thresholds;
-        // Check if this is a binary value and apply binary colors
-        if (!thresholds && this.isBinaryValue(value)) {
+        // Check if this is a binary value and apply binary colors. A numeric sensor
+        // reading exactly 0 or 1 keeps the numeric thresholds (see isNumericReading).
+        if (!thresholds && this.isBinaryValue(value) && !this.isNumericReading(entityConfig)) {
             thresholds = this.getBinaryColors(entityConfig);
         }
         else if (!thresholds) {
@@ -697,9 +934,21 @@ class WaterfallHistoryCard extends i {
         }
         return value < thresholds[0].value ? thresholds[0].color : thresholds[thresholds.length - 1].color;
     }
-    getUnit(entityConfig) {
-        const entity = this.hass.states[entityConfig.entity];
-        return entityConfig.unit ?? this.config.unit ?? entity?.attributes?.unit_of_measurement ?? '';
+    getUnit(entityConfig, allowStateIndex = true) {
+        // An explicit unit override always applies - including `unit: ""`, which
+        // suppresses the unit entirely (pre-existing behavior that must not
+        // change in state mode). The entity's own unit_of_measurement describes
+        // its STATE; a tracked attribute may have a different unit (or none -
+        // climate's current_temperature has temperature_unit, not
+        // unit_of_measurement), so for attribute readings the state unit is not
+        // appended unless the user configured one. A numeric state in readings
+        // mode keeps its own unit.
+        const override = entityConfig.unit ?? this.config.unit;
+        if (override !== undefined && override !== null)
+            return override;
+        if (!allowStateIndex && this.getTrackedAttribute(entityConfig))
+            return '';
+        return this.hass.states[entityConfig.entity]?.attributes?.unit_of_measurement ?? '';
     }
     interpolateColor(color1, color2, factor) {
         const c1 = this.hexToRgb(color1);
@@ -756,9 +1005,11 @@ class WaterfallHistoryCard extends i {
             return b ``;
         }
         return b `
-      <div class="card-header">
-        <span>${this.config.title}</span>
-      </div>
+      ${this.config.show_title !== false && this.config.title ? b `
+        <div class="card-header">
+          <span>${this.config.title}</span>
+        </div>
+      ` : ''}
       ${this.config.entities.map(entityConfig => this._renderEntity(entityConfig))}
     `;
     }
@@ -788,15 +1039,17 @@ class WaterfallHistoryCard extends i {
         const showIcons = entityObj.show_icons !== undefined ? entityObj.show_icons : this.config.show_icons;
         // Get offset for this entity
         const startOffset = entityObj.start_offset ?? this.config.start_offset ?? 0;
-        // Use composite key to support same entity with different offsets
-        const cacheKey = `${entityId}_${startOffset}`;
+        // Use composite key to support same entity with different attributes/offsets
+        const cacheKey = this.cacheKeyFor(entityObj);
         // Get history data using composite key
         const historyData = this.processedHistories[cacheKey]?.data || [];
+        const trackedRaw = this.readTrackedValue(entity, entityObj);
+        const current = this.parseState(trackedRaw, entityObj);
         // For offset entities, don't append current state (it's historical data)
         // For non-offset entities, append current state as the last bar
         const history = startOffset > 0
             ? historyData.map(d => d.value)
-            : [...historyData.map(d => d.value), this.parseState(entity.state, entityObj)];
+            : [...historyData.map(d => d.value), current];
         const [actualMin, actualMax] = this.getMinMax(history);
         const showLabels = entityObj.show_labels ?? this.config.show_labels;
         const labelCount = entityObj.label_count ?? this.config.label_count ?? DEFAULTS.label_count;
@@ -805,8 +1058,12 @@ class WaterfallHistoryCard extends i {
         const showCurrent = entityObj.show_current ?? this.config.show_current;
         const hours = entityObj.hours ?? this.config.hours;
         const intervals = entityObj.intervals ?? this.config.intervals;
-        const current = this.parseState(entity.state, entityObj);
         const inlineLayout = entityObj.inline_layout ?? this.config.inline_layout;
+        // Whether non-null integer values are state_colors indices (a state or a
+        // string-valued tracked attribute) or readings (a numeric state or a
+        // numeric/boolean attribute). Recorded when the history was processed;
+        // before the first fetch, classify from the current value.
+        const stateIndexMode = this.processedHistories[cacheKey]?.stateIndex ?? this.currentValueIsStateIndex(entityObj);
         // Build evenly-spaced time labels. label_count=1 gives [start, end].
         // label_count=N gives N+1 labels spaced (hours/N) apart, capped at hours.
         const segments = Math.max(1, Math.min(Math.round(labelCount), hours));
@@ -827,8 +1084,8 @@ class WaterfallHistoryCard extends i {
         const waterfallBars = b `
       ${history.map((value, index) => {
             const isLast = index === history.length - 1;
-            const color = this.getColorForValue(value, entityObj);
-            const title = `${this.getTimeLabel(index, intervals, hours, startOffset)} : ${value !== null ? this.displayState(value, entityObj) : this.t('no_data')}`;
+            const color = this.getColorForValue(value, entityObj, stateIndexMode);
+            const title = `${this.getTimeLabel(index, intervals, hours, startOffset)} : ${value !== null ? this.displayState(value, entityObj, stateIndexMode) : this.t('no_data')}`;
             return b `
           <div
             class="bar-segment ${isLast ? 'last-bar' : ''}"
@@ -856,11 +1113,11 @@ class WaterfallHistoryCard extends i {
               </div>
             ` : ''}
           </div>
-          ${showCurrent ? b `<div class="entity-inline-value">${this.displayState(current, entityObj)}</div>` : ''}
+          ${showCurrent ? b `<div class="entity-inline-value">${this.displayState(current, entityObj, stateIndexMode)}</div>` : ''}
         </div>
         ${showMinMax ? b `
           <div class="min-max-label">
-            ${this.t('min_label')}: ${this.displayState(actualMin, entityObj)} / ${this.t('max_label')}: ${this.displayState(actualMax, entityObj)}
+            ${this.t('min_label')}: ${this.displayState(actualMin, entityObj, stateIndexMode)} / ${this.t('max_label')}: ${this.displayState(actualMax, entityObj, stateIndexMode)}
           </div>
         ` : ''}
       `;
@@ -871,7 +1128,7 @@ class WaterfallHistoryCard extends i {
         <div class="entity-header">
           ${showIcons ? b `<ha-icon class="entity-icon" .icon=${icon}></ha-icon>` : ''}
           <button type="button" class="entity-name" aria-haspopup="dialog">${name}</button>
-          ${showCurrent ? b `<span class="current-value">${this.displayState(current, entityObj)}</span>` : ''}
+          ${showCurrent ? b `<span class="current-value">${this.displayState(current, entityObj, stateIndexMode)}</span>` : ''}
         </div>
         <div class="waterfall-container">
           ${waterfallBars}
@@ -883,7 +1140,7 @@ class WaterfallHistoryCard extends i {
         ` : ''}
         ${showMinMax ? b `
           <div class="min-max-label">
-            ${this.t('min_label')}: ${this.displayState(actualMin, entityObj)} / ${this.t('max_label')}: ${this.displayState(actualMax, entityObj)}
+            ${this.t('min_label')}: ${this.displayState(actualMin, entityObj, stateIndexMode)} / ${this.t('max_label')}: ${this.displayState(actualMax, entityObj, stateIndexMode)}
           </div>
         ` : ''}
       </div>
@@ -1173,6 +1430,15 @@ window.customCards.push({
 });
 console.info(`%c WATERFALL-HISTORY-CARD %c ${CARD_VERSION} `, 'color: black; background: #F2720C; font-weight: 600;', 'color: black; background: #00a5c9; font-weight: 600;');
 
+/**
+ * Apply a theme to an element by setting the CSS variables on it.
+ *
+ * element: Element to apply theme on.
+ * themes: HASS Theme information
+ * localTheme: selected theme.
+ * updateMeta: boolean if we should update the theme-color meta element.
+ */
+
 var NumberFormat;
 (function (NumberFormat) {
     NumberFormat["language"] = "language";
@@ -1189,6 +1455,30 @@ var TimeFormat;
     TimeFormat["am_pm"] = "12";
     TimeFormat["twenty_four"] = "24";
 })(TimeFormat || (TimeFormat = {}));
+var TimeZone;
+(function (TimeZone) {
+    TimeZone["local"] = "local";
+    TimeZone["server"] = "server";
+})(TimeZone || (TimeZone = {}));
+var DateFormat;
+(function (DateFormat) {
+    DateFormat["language"] = "language";
+    DateFormat["system"] = "system";
+    DateFormat["DMY"] = "DMY";
+    DateFormat["MDY"] = "MDY";
+    DateFormat["YMD"] = "YMD";
+})(DateFormat || (DateFormat = {}));
+var FirstWeekday;
+(function (FirstWeekday) {
+    FirstWeekday["language"] = "language";
+    FirstWeekday["monday"] = "monday";
+    FirstWeekday["tuesday"] = "tuesday";
+    FirstWeekday["wednesday"] = "wednesday";
+    FirstWeekday["thursday"] = "thursday";
+    FirstWeekday["friday"] = "friday";
+    FirstWeekday["saturday"] = "saturday";
+    FirstWeekday["sunday"] = "sunday";
+})(FirstWeekday || (FirstWeekday = {}));
 
 // Polymer legacy event helpers used courtesy of the Polymer project.
 //
@@ -1339,6 +1629,8 @@ class WaterfallHistoryCardEditor extends i {
     }
     _stateColorChanged(index, key, value) {
         const entries = Object.entries(this._config.state_colors || {});
+        if (!entries[index])
+            return; // no such row (nothing to rename or recolor)
         if (key === 'state') {
             entries[index] = [value, entries[index][1]];
         }
@@ -1377,6 +1669,8 @@ class WaterfallHistoryCardEditor extends i {
         const currentEntity = newConfig.entities[entityIndex];
         const entityConfig = typeof currentEntity === 'string' ? { entity: currentEntity } : { ...currentEntity };
         const entries = Object.entries(entityConfig.state_colors || {});
+        if (!entries[stateIndex])
+            return; // no such row (nothing to rename or recolor)
         if (key === 'state') {
             entries[stateIndex] = [value, entries[stateIndex][1]];
         }
@@ -1518,7 +1812,7 @@ class WaterfallHistoryCardEditor extends i {
           .hass=${this.hass}
           .required=${false}
           .label=${'Card Title'}
-          .value=${this._config.title || DEFAULTS.title}
+          .value=${this._config.title ?? DEFAULTS.title}
           .selector=${{ text: {} }}
           @value-changed=${(ev) => this._configValueChanged('title', ev.detail.value)}
         ></ha-selector>
@@ -1528,7 +1822,7 @@ class WaterfallHistoryCardEditor extends i {
           .required=${false}
           .label=${'Time Window (hours)'}
           .value=${this._config.hours || DEFAULTS.hours}
-          .selector=${{ number: { min: 1, max: 168, mode: 'box', step: 1 } }}
+          .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
           @value-changed=${(ev) => this._configValueChanged('hours', Number(ev.detail.value))}
         ></ha-selector>
 
@@ -1537,7 +1831,7 @@ class WaterfallHistoryCardEditor extends i {
           .required=${false}
           .label=${'Intervals'}
           .value=${this._config.intervals || DEFAULTS.intervals}
-          .selector=${{ number: { min: 24, max: 96, mode: 'box', step: 1 } }}
+          .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
           @value-changed=${(ev) => this._configValueChanged('intervals', Number(ev.detail.value))}
         ></ha-selector>
 
@@ -1562,6 +1856,7 @@ class WaterfallHistoryCardEditor extends i {
         <ha-selector
           .hass=${this.hass}
           .required=${false}
+          .label=${'Interval Value'}
           .selector=${{
             select: {
                 options: [
@@ -1573,8 +1868,22 @@ class WaterfallHistoryCardEditor extends i {
         }}
           .value=${this._config.interval_value || DEFAULTS.interval_value}
           @value-changed=${(ev) => this._configValueChanged('interval_value', ev.detail.value)}
-          .label=${'Interval Value'}
         ></ha-selector>
+
+        <ha-selector
+          .hass=${this.hass}
+          .required=${false}
+          .label=${'Track Attribute (optional)'}
+          .value=${this._config.attribute || ''}
+          .selector=${{ text: {} }}
+          @value-changed=${(ev) => this._configValueChanged('attribute', ev.detail.value || undefined)}
+        ></ha-selector>
+        <p class="helper-text">
+          Track an entity attribute instead of the state (e.g. hvac_action on a climate entity).
+          Leave blank to track the state. Pair with Multi-State Colors to color the attribute values
+          (hvac_action has default colors if none are set).
+          An entity can track its state instead by setting its own attribute to "state".
+        </p>
       </div>
     `;
     }
@@ -1583,6 +1892,8 @@ class WaterfallHistoryCardEditor extends i {
         return b `
       <div class="section">
         <h3>Display Options</h3>
+
+        ${this._renderToggle('Show Title', this._config.show_title !== false, (checked) => this._configValueChanged('show_title', checked))}
 
         ${this._renderToggle('Show Icons', this._config.show_icons !== false, (checked) => this._configValueChanged('show_icons', checked))}
 
@@ -1593,7 +1904,7 @@ class WaterfallHistoryCardEditor extends i {
           .required=${false}
           .label=${'Label Count'}
           .value=${this._config.label_count ?? DEFAULTS.label_count}
-          .selector=${{ number: { min: 1, max: 168, mode: 'box', step: 1 } }}
+          .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
           @value-changed=${(ev) => this._configValueChanged('label_count', Number(ev.detail.value))}
         ></ha-selector>
 
@@ -1808,7 +2119,7 @@ class WaterfallHistoryCardEditor extends i {
             .required=${false}
             .label=${'Hours (override)'}
             .value=${entityConfig.hours || ''}
-            .selector=${{ number: { min: 1, max: 168, mode: 'box', step: 1 } }}
+            .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
             @value-changed=${(ev) => this._entityChanged(index, 'hours', ev.detail.value ? Number(ev.detail.value) : undefined)}
           ></ha-selector>
 
@@ -1817,7 +2128,7 @@ class WaterfallHistoryCardEditor extends i {
             .required=${false}
             .label=${'Intervals (override)'}
             .value=${entityConfig.intervals || ''}
-            .selector=${{ number: { min: 24, max: 96, mode: 'box', step: 1 } }}
+            .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
             @value-changed=${(ev) => this._entityChanged(index, 'intervals', ev.detail.value ? Number(ev.detail.value) : undefined)}
           ></ha-selector>
 
@@ -1832,7 +2143,7 @@ class WaterfallHistoryCardEditor extends i {
             .required=${false}
             .label=${'Label Count (override)'}
             .value=${entityConfig.label_count || ''}
-            .selector=${{ number: { min: 1, max: 168, mode: 'box', step: 1 } }}
+            .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
             @value-changed=${(ev) => this._entityChanged(index, 'label_count', ev.detail.value ? Number(ev.detail.value) : undefined)}
           ></ha-selector>
 
@@ -1883,7 +2194,8 @@ class WaterfallHistoryCardEditor extends i {
             .label=${'Decimal Places (override)'}
             .value=${entityConfig.digits ?? ''}
             .selector=${{ number: { min: 0, max: 5, mode: 'box', step: 1 } }}
-            @value-changed=${(ev) => this._entityChanged(index, 'digits', ev.detail.value ? Number(ev.detail.value) : undefined)}
+            @value-changed=${(ev) => this._entityChanged(index, 'digits', ev.detail.value === '' || ev.detail.value === null || ev.detail.value === undefined
+            ? undefined : Number(ev.detail.value))}
           ></ha-selector>
 
           <ha-selector
@@ -1902,6 +2214,20 @@ class WaterfallHistoryCardEditor extends i {
             @value-changed=${(ev) => this._entityChanged(index, 'interval_value', ev.detail.value || undefined)}
             .label=${'Interval Value (override)'}
           ></ha-selector>
+
+          <ha-selector
+            .hass=${this.hass}
+            .required=${false}
+            .label=${'Track Attribute (override)'}
+            .value=${entityConfig.attribute || ''}
+            .selector=${{ text: {} }}
+            @value-changed=${(ev) => this._entityChanged(index, 'attribute', ev.detail.value || undefined)}
+          ></ha-selector>
+          <p class="helper-text">
+            Track this attribute instead of the state for this entity. Leave blank to use the
+            card-level attribute; enter "state" to track this entity's state even when a
+            card-level attribute is set.
+          </p>
 
           <h4>Binary State Overrides</h4>
 
