@@ -1,0 +1,44 @@
+{
+  "title": "Integration Recovery",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Integration Recovery",
+        "description": "Configure integration monitoring and automatic recovery. Automatic recovery is initially disabled.",
+        "data": {
+          "exclude_label": "Exclusion label ID",
+          "reload_label": "Automatic recovery label ID",
+          "scan_interval": "Monitoring interval (seconds)",
+          "failure_duration": "Minimum failure duration (seconds)",
+          "startup_grace": "Startup grace period (seconds)",
+          "cooldown": "Per-integration cooldown (seconds)",
+          "max_attempts": "Maximum consecutive attempts",
+          "verify_delay": "Recovery verification delay (seconds)",
+          "notifications": "Enable persistent notifications"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Integration Recovery is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Integration Recovery Options",
+        "description": "Configure monitoring and automatic recovery policies.",
+        "data": {
+          "exclude_label": "Exclusion label ID",
+          "reload_label": "Automatic recovery label ID",
+          "scan_interval": "Monitoring interval (seconds)",
+          "failure_duration": "Minimum failure duration (seconds)",
+          "startup_grace": "Startup grace period (seconds)",
+          "cooldown": "Per-integration cooldown (seconds)",
+          "max_attempts": "Maximum consecutive attempts",
+          "verify_delay": "Recovery verification delay (seconds)",
+          "notifications": "Enable persistent notifications"
+        }
+      }
+    }
+  }
+}

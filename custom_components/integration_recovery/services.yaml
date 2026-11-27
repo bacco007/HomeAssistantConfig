@@ -1,0 +1,30 @@
+reload:
+  name: Reload integration
+  description: >
+    Manually reload a configuration entry and verify
+    recovery of its affected entities.
+  fields:
+    entry_id:
+      name: Configuration entry ID
+      description: >
+        The configuration entry ID of the integration
+        to reload.
+      required: true
+      example: "01ABCDEF123456789"
+      selector:
+        text:
+
+reset_retries:
+  name: Reset recovery retries
+  description: >
+    Reset consecutive retry counters and cooldowns.
+    Leave the entry ID empty to reset all entries.
+  fields:
+    entry_id:
+      name: Configuration entry ID
+      description: >
+        Configuration entry to reset.
+        Leave empty to reset all entries.
+      required: false
+      selector:
+        text:
