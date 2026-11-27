@@ -11,6 +11,7 @@ from homeassistant.helpers import selector
 
 from .api import TracearrAuthError, TracearrClient, TracearrError
 from .const import CONF_ALIASES, CONF_AVATARS, CONF_NETWORK_LOCATIONS, CONF_TOKEN, CONF_URL, DOMAIN
+from .model import snapshot_rows
 
 
 def clean_url(value: str) -> str:
@@ -42,6 +43,62 @@ class TracearrConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=vol.Schema({
             vol.Required(CONF_URL, default="http://localhost:3000"): str,
             vol.Required(CONF_TOKEN): str,
+        }), errors=errors)
+
+    async def async_step_reauth(self, entry_data):
+        """Open a blank form; never reuse the stored key as a default."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        try:
+            entry = self._get_reauth_entry()
+        except config_entries.UnknownEntry:
+            return self.async_abort(reason="reauth_entry_removed")
+        errors = {}
+        if user_input is not None:
+            token = user_input[CONF_TOKEN].strip()
+            if not token:
+                errors["base"] = "invalid_auth"
+            else:
+                previous_data = entry.data
+                client = TracearrClient(async_get_clientsession(self.hass), previous_data[CONF_URL], token)
+                try:
+                    streams = await client.streams()
+                    servers = await client.servers()
+                    snapshot_rows(streams)
+                    snapshot_rows(servers, servers=True)
+                except TracearrAuthError:
+                    errors["base"] = "invalid_auth"
+                except (TracearrError, ValueError):
+                    errors["base"] = "cannot_connect"
+
+                entries = self.hass.config_entries
+                # HA holds this lock from the start of removal, including
+                # platform unload, until the entry has left the registry.
+                # Keep the REST checks outside it and commit without yielding.
+                async with entry.setup_lock:
+                    if entries.async_get_entry(entry.entry_id) is not entry:
+                        return self.async_abort(reason="reauth_entry_removed")
+                    # Reload can abort the flow while this step is still running.
+                    if entry.data is not previous_data or not any(
+                        flow["flow_id"] == self.flow_id
+                        for flow in entry.async_get_active_flows(self.hass, {"reauth"})
+                    ):
+                        return self.async_abort(reason="reauth_interrupted")
+                    if not errors:
+                        restart_required = entry.state is config_entries.ConfigEntryState.FAILED_UNLOAD
+                        if not restart_required and not entry.state.recoverable:
+                            return self.async_abort(reason="reauth_interrupted")
+                        entries.async_update_entry(entry, data={**entry.data, CONF_TOKEN: token})
+                        if restart_required:
+                            return self.async_abort(reason="reauth_restart_required")
+                        # Schedule rather than await a reload: it needs this lock.
+                        entries.async_schedule_reload(entry.entry_id)
+                        return self.async_abort(reason="reauth_successful")
+        return self.async_show_form(step_id="reauth_confirm", data_schema=vol.Schema({
+            vol.Required(CONF_TOKEN): selector.TextSelector(selector.TextSelectorConfig(
+                type=selector.TextSelectorType.PASSWORD,
+            )),
         }), errors=errors)
 
     @staticmethod
@@ -445,7 +502,7 @@ class TracearrOptionsFlow(config_entries.OptionsFlow):
                 data = json.loads(user_input[CONF_NETWORK_LOCATIONS])
                 if not isinstance(data,dict) or any(
                     not isinstance(key,str) or not isinstance(value,str) or
-                    value not in ("local", "remote") or not key.strip()
+                    value not in ("local", "remote", "unknown") or not key.strip()
                     for key,value in data.items()
                 ):
                     raise ValueError("Invalid network mapping")

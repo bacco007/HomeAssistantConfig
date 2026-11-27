@@ -8,6 +8,13 @@
           "url": "Tracearr URL",
           "token": "Public API key (trr_pub_...)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Replace the Tracearr API key",
+        "description": "Enter a new public API key for this Tracearr instance. Your entities and settings will be kept.",
+        "data": {
+          "token": "New public API key"
+        }
       }
     },
     "error": {
@@ -15,7 +22,11 @@
       "invalid_auth": "Invalid API key"
     },
     "abort": {
-      "already_configured": "This Tracearr instance is already configured"
+      "already_configured": "This Tracearr instance is already configured",
+      "reauth_successful": "The Tracearr API key was updated",
+      "reauth_entry_removed": "The Tracearr integration entry was removed",
+      "reauth_interrupted": "The Tracearr integration changed while the key was being checked. No key was saved.",
+      "reauth_restart_required": "The Tracearr API key was saved. Home Assistant could not unload this entry earlier. Restart Home Assistant to use the new key."
     }
   },
   "options": {
@@ -77,7 +88,7 @@
       },
       "network_json": {
         "title": "Advanced network rules",
-        "description": "Example rules: device:Apple TV = local; player:Plex Web = remote.",
+        "description": "Values: local, remote or unknown. Use unknown to explicitly leave a device unclassified; delete its key to let fallback rules apply.",
         "data": {
           "network_locations": "Device locations (JSON)"
         }

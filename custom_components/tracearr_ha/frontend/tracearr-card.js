@@ -1,4 +1,4 @@
-/* Tracearr HA Lovelace cards 0.1.16 - no external frontend dependencies. */
+/* Tracearr HA Lovelace cards 0.1.17 - no external frontend dependencies. */
 (() => {
   "use strict";
   if (customElements.get("tracearr-streams-card")) return;
@@ -154,42 +154,31 @@
       color:var(--primary-text-color,#fff); height:100%; min-height:0; box-sizing:border-box; }
     .root { padding:14px; min-width:0; height:100%; box-sizing:border-box;
       overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; }
+    .availability-status:not(:empty) { margin:0 0 10px; padding:6px 9px; border-radius:7px;
+      background:#fff1db; color:#843900; border-inline-start:3px solid #cc6800;
+      font-size:calc(var(--tr-font-size)*.88); font-weight:700; overflow-wrap:anywhere; }
     .head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px;
       margin:0 0 12px; color:var(--primary-text-color,#fff); }
     .head h3 { flex:0 1 auto; margin:0; font-size:calc(var(--tr-font-size)*1.24); font-weight:700;
       color:var(--primary-text-color,#fff); overflow-wrap:anywhere; }
-    /* Only render populated badge groups. Without center badges, the left and
-       right groups share a flexible row and no empty middle column is reserved. */
+    /* Pack the populated groups at their natural widths before centering.
+       A group wider than the row wraps its own badges within the row. */
     .head-metrics { display:flex; flex:1 1 320px; width:0; flex-wrap:wrap;
-      align-items:center; justify-content:space-between; gap:5px 10px; min-width:0; }
-    .head-group { display:flex; flex:0 1 auto; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; }
+      align-items:center; gap:5px 10px; min-width:0; }
+    .head-group { display:flex; flex:0 0 auto; width:max-content; max-width:100%;
+      flex-wrap:wrap; align-items:center; gap:5px; }
     .head-group.align-left { justify-content:flex-start; }
-    .head-group.align-center { justify-content:center; }
-    .head-group.align-right { justify-content:flex-end; margin-left:auto; }
+    .head-group.align-center { justify-content:center; margin-inline:auto; }
+    .head-group.align-right { justify-content:flex-end; margin-inline-start:auto; }
+    .head-metrics.center-last > .align-center { order:1; }
     .head.no-title .head-metrics { width:100%; }
-    .head-metrics.only-center { justify-content:center; }
-    /* Give the center only its badges' intrinsic width; the two remaining
-       tracks share the free space equally, keeping the badge at the true
-       midpoint. This keeps all three groups on one line on most phones. */
-    .head-metrics.with-center { display:grid;
-      grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); }
-    .head-metrics.with-center > .align-left { grid-column:1; }
-    .head-metrics.with-center > .align-center { grid-column:2; width:max-content;
-      max-width:100%; justify-self:center; justify-content:center; }
-    .head-metrics.with-center > .align-right { grid-column:3; margin-left:0; }
-    @container (max-width:260px) {
-      /* Only extremely narrow card containers need the centered badge(s)
-         to occupy another row. Avoid arbitrary mobile-width breakpoints. */
-      .head-metrics.with-center { display:flex; }
-      .head-metrics.with-center > .align-left { order:1; }
-      .head-metrics.with-center > .align-right { order:2; margin-left:auto; }
-      .head-metrics.with-center > .align-center { order:3; flex:1 1 100%;
-        width:100%; margin-inline:0; justify-content:center; }
-    }
     .metric { display:inline-flex; align-items:center; gap:4px; padding:4px 9px; border-radius:20px;
       font-size:calc(var(--tr-font-size)*.80); font-weight:600; background:var(--pill-bg);
-      color:var(--pill-text); white-space:nowrap; }
-    .metric ha-icon { --mdc-icon-size:16px; width:16px; height:16px; display:inline-flex; }
+      color:var(--pill-text); box-sizing:border-box; min-width:0; max-width:100%; }
+    .root[data-stale] .metric:not([data-badge^="entity:"]) {
+      color:var(--primary-text-color,#fff); background:color-mix(in srgb,currentColor 14%,transparent); }
+    .metric-text { min-width:0; overflow-wrap:anywhere; }
+    .metric ha-icon { --mdc-icon-size:16px; flex:none; width:16px; height:16px; display:inline-flex; }
     .metric.blink-positive { animation:tracearr-badge-pulse var(--badge-blink,2s) ease-in-out infinite; }
     @keyframes tracearr-badge-pulse { 0%,100% { opacity:1; } 50% { opacity:.22; } }
     .streams { display:flex; flex-direction:column; gap:10px; }
@@ -257,6 +246,8 @@
       background:color-mix(in srgb,var(--shared-accent) 24%,transparent); }
     .fill { display:block; height:100%; background:var(--shared-accent);
       border-radius:7px; transition:width .3s linear; }
+    .root[data-stale] .progress { background:color-mix(in srgb,currentColor 14%,transparent); }
+    .root[data-stale] .fill { background:#808080; transition:none; }
     .times { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px 8px;
       font-size:calc(var(--tr-font-size)*.82); font-variant-numeric:tabular-nums; }
     /* Read elapsed / remaining as one unit; predicted end stays at the right. */
@@ -375,22 +366,26 @@
       this._config = {...DEFAULTS};
       this._hass = null;
       this._payload = {entries: []};
-      this._connection = null;
-      this._unsubscribe = null;
-      this._closed = false;
+      this._subscription = null;
       this._images = new Map();
+      this._artworkSources = new Map();
       this._imageRetryTimers = new Map();
       this._imageAttempts = new Map();
       this._positions = new Map();
       this._tick = null;
       this._carouselTimer = null;
+      this._carouselDelay = null;
       this._carouselFrame = null;
+      this._carouselEffects = new Set();
       this._carouselAnimating = false;
       this._carouselIndex = 0;
       this._renderFingerprint = null;
       this._liveFingerprints = new Map();
       this._headerMarkup = "";
-      this._entry = null;
+      this._headerResize = null;
+      this._headerFrame = null;
+      this._entryId = null;
+      this._staleStreams = null;
     }
     static getStubConfig() { return {...DEFAULTS}; }
     static getConfigElement() { return document.createElement("tracearr-card-editor"); }
@@ -401,48 +396,81 @@
       this._liveFingerprints.clear();
       this._carouselIndex = 0;
       this._stopCarouselAnimation();
-      this._setTimers();
-      this.render();
+      if (this.isConnected) this.render();
     }
     set hass(hass) {
       this._hass = hass;
-      if (hass?.connection && this._connection !== hass.connection) this._subscribe(hass.connection);
+      if (!this.isConnected) return;
+      if (this._subscription?.connection !== (hass?.connection || undefined)) this._subscribe(hass?.connection);
       // Entity badges read the current HA state, independent of Tracearr SSE.
       // Updating only the header prevents unrelated sensor changes from resetting
       // the carousel animation, scroll position or playback clocks.
       if (this._config.header_entity_badges?.length && this._renderFingerprint !== null &&
-          this.shadowRoot?.querySelector("ha-card")) this._refreshHeader(this._streams(this._entryData()));
+          this.shadowRoot?.querySelector("ha-card")) this._refreshHeader(this._streams(this._displayEntry(this._entryData())));
     }
     connectedCallback() {
-      this._closed = false;
-      this._setTimers();
-      if (this._hass?.connection && !this._connection) this._subscribe(this._hass.connection);
+      this.render();
+      if (this._hass?.connection) this._subscribe(this._hass.connection);
     }
     disconnectedCallback() {
-      this._closed = true;
+      this._unsubscribe();
+      this._stopHeaderLayout();
       clearInterval(this._tick);
       clearInterval(this._carouselTimer);
       this._stopCarouselAnimation();
       this._tick = null;
       this._carouselTimer = null;
-      if (this._unsubscribe) this._unsubscribe();
-      this._unsubscribe = null;
-      this._connection = null;
+      this._carouselDelay = null;
+      this._resetStreamState();
+      this._entryId = null;
+      this._payload = {entries: []};
+      this._renderFingerprint = null;
+      this._headerMarkup = "";
+      this._carouselIndex = 0;
+      this.shadowRoot.innerHTML = "";
+    }
+    _resetStreamState() {
+      this._staleStreams = null;
+      this._positions.clear();
+      this._liveFingerprints.clear();
+      this._images.clear();
+      this._artworkSources.clear();
+      this._imageAttempts.clear();
       for (const timer of this._imageRetryTimers.values()) clearTimeout(timer);
       this._imageRetryTimers.clear();
     }
+    _disposeSubscription(unsubscribe) {
+      try { Promise.resolve(unsubscribe()).catch(() => {}); }
+      catch (_) { /* The connection may already be closed. */ }
+    }
+    _unsubscribe() {
+      const previous = this._subscription;
+      this._subscription = null;
+      if (previous?.unsubscribe) this._disposeSubscription(previous.unsubscribe);
+    }
     _subscribe(connection) {
-      if (this._unsubscribe) this._unsubscribe();
-      this._unsubscribe = null;
-      this._connection = connection;
+      const hadSource = this._subscription !== null;
+      this._unsubscribe();
+      if (hadSource) {
+        this._payload = {entries: []};
+        this.render();
+      }
+      if (!connection) return;
+      // The same HA connection can be reused after a detach/attach. Identify
+      // the subscription itself so callbacks from the old mount stay inert.
+      const subscription = this._subscription = {connection};
       connection.subscribeMessage((data) => {
-        if (this._closed) return;
+        if (this._subscription !== subscription || !this.isConnected) return;
         this._payload = data || {entries: []};
         this.render();
       }, {type: "tracearr_ha/subscribe"}).then((unsubscribe) => {
-        if (this._closed || this._connection !== connection) unsubscribe();
-        else this._unsubscribe = unsubscribe;
-      }).catch(() => { this._payload = {entries: []}; this.render(); });
+        if (this._subscription !== subscription) this._disposeSubscription(unsubscribe);
+        else subscription.unsubscribe = unsubscribe;
+      }).catch(() => {
+        if (this._subscription !== subscription) return;
+        this._payload = {entries: []};
+        this.render();
+      });
     }
     getCardSize() { return this._config.mode === "list" ? 5 : 4; }
     getGridOptions() {
@@ -451,27 +479,51 @@
       return {columns:12, min_columns:3, max_columns:12,
         rows:4, min_rows:2, max_rows:30};
     }
-    _setTimers() {
-      clearInterval(this._tick);
-      clearInterval(this._carouselTimer);
-      this._tick = this._carouselTimer = null;
-      if (this._closed) return;
-      this._tick = setInterval(() => this._updateProgress(), 250);
-      this._armCarouselAutoplay();
+    _setTimers(streams, stale=false) {
+      const running = !stale && this.isConnected && (this._config.show_progress || this._config.show_end_time) &&
+        streams.some(s => s.state === "playing" && Number(s.duration_ms) > 0);
+      if (running && this._tick === null) this._tick = setInterval(() => this._updateProgress(), 250);
+      else if (!running && this._tick !== null) {
+        clearInterval(this._tick);
+        this._tick = null;
+      }
+      this._armCarouselAutoplay(false, streams.length);
     }
-    _armCarouselAutoplay() {
+    _armCarouselAutoplay(restart=false, count) {
+      const c = this._config;
+      const enabled = this.isConnected && c.mode === "carousel" && c.carousel_autoplay &&
+        (count ?? this.shadowRoot.querySelector(".streams.carousel")?.querySelectorAll(".stream").length ?? 0) > 1;
+      const delay = enabled ? clamp(c.carousel_interval, 3, 120, 7) * 1000 : null;
+      if (!restart && delay === this._carouselDelay) return;
       clearInterval(this._carouselTimer);
       this._carouselTimer = null;
-      if (this._closed || this._config.mode !== "carousel" || !this._config.carousel_autoplay) return;
-      const duration = clamp(this._config.carousel_interval, 3, 120, 7);
+      this._carouselDelay = delay;
+      if (delay === null) return;
       this._carouselTimer = setInterval(() => {
         if (!this.isConnected || (this._config.carousel_pause_on_hover && this.matches(":hover")) || document.hidden || window.matchMedia("(prefers-reduced-motion:reduce)").matches) return;
         this._scroll(1, true);
-      }, duration * 1000);
+      }, delay);
     }
     _entryData() {
       const all = this._payload?.entries || [];
       return all.find(e => e.id === this._config.entry_id) || all[0] || null;
+    }
+    _streamsStale(entry) {
+      return entry?.streams_stale ?? (entry?.connected === false && entry?.sse_connected === false);
+    }
+    _displayEntry(entry) {
+      return this._staleStreams === null ? entry : {...entry, streams:this._staleStreams};
+    }
+    _availabilityText(entry, stale) {
+      return stale ? `Tracearr indisponible — données non actualisées${entry?.name ? ` · ${entry.name}` : ""}` : "";
+    }
+    _refreshAvailability(entry, stale) {
+      const root = this.shadowRoot.querySelector(".root");
+      const status = root?.querySelector(".availability-status");
+      if (!status) return;
+      root.toggleAttribute("data-stale",stale);
+      const text = this._availabilityText(entry,stale);
+      if (status.textContent !== text) status.textContent = text;
     }
     _mapping(entry, field) { return {...asMapping(entry?.[field]), ...asMapping(this._config[field])}; }
     _key(s) { return `${s.server_type}:${s.username}`; }
@@ -514,6 +566,23 @@
     _artworkPath(entry, stream, kind) {
       return `/api/tracearr_ha/image/${encodeURIComponent(entry.id)}/${encodeURIComponent(stream.id)}/${kind}`;
     }
+    _pruneArtwork(entry, streams) {
+      const sources = new Map();
+      for (const stream of streams) {
+        const poster = (this._config.show_poster || this._config.stream_surface === "blur") && stream.poster_url;
+        const avatar = this._config.show_avatar && (this._avatar(entry,stream) || stream.user_avatar_url);
+        if (poster) sources.set(this._artworkPath(entry,stream,"poster"), poster);
+        if (avatar) sources.set(this._artworkPath(entry,stream,"avatar"), avatar);
+      }
+      for (const [path, source] of this._artworkSources) {
+        if (sources.get(path) === source) continue;
+        this._images.delete(path);
+        this._imageAttempts.delete(path);
+        clearTimeout(this._imageRetryTimers.get(path));
+        this._imageRetryTimers.delete(path);
+      }
+      this._artworkSources = sources;
+    }
     _image(entry,s,kind) {
       const direct = kind === "avatar" ? this._avatar(entry,s) : "";
       if (direct) return direct;
@@ -525,23 +594,24 @@
       const path = this._artworkPath(entry,s,kind);
       const cached = this._images.get(path);
       if (cached?.raw === raw && cached.expires > Date.now()) return cached.url || "";
-      if (cached?.pending && cached.raw === raw) return "";
-      if (this._hass?.connection) {
+      if ((cached?.pending && cached.raw === raw) || this._imageRetryTimers.has(path)) return "";
+      if (this.isConnected && this._hass?.connection) {
         // A signature arriving after the initial render must update the image
         // directly: unchanged SSE fingerprints otherwise leave placeholders forever.
-        const pending = this._hass.connection.sendMessagePromise({type:"auth/sign_path", path, expires:600})
+        const request = {pending:true,raw};
+        this._images.set(path,request);
+        this._hass.connection.sendMessagePromise({type:"auth/sign_path", path, expires:600})
           .then(result => {
-            if (this._images.get(path)?.raw !== raw) return;
+            if (this._images.get(path) !== request) return;
             if (typeof result?.path !== "string" || !result.path.startsWith("/")) throw Error("Invalid signed image path");
             this._images.set(path,{url:result.path,raw,expires:Date.now()+540000});
-            if (!this._closed) this._applyArtwork(s.id,kind,result.path);
+            this._applyArtwork(s.id,kind,result.path);
           })
           .catch(() => {
-            if (this._images.get(path)?.raw !== raw) return;
+            if (this._images.get(path) !== request) return;
             this._images.delete(path);
             this._scheduleImageRetry(entry,s,kind);
           });
-        this._images.set(path,{pending,raw,expires:Date.now()+60000});
       }
       return "";
     }
@@ -569,7 +639,7 @@
       }
     }
     _scheduleImageRetry(entry,stream,kind) {
-      if (!entry?.id || !stream?.id || this._closed) return;
+      if (!entry?.id || !stream?.id || !this.isConnected) return;
       const path = this._artworkPath(entry,stream,kind);
       if (this._imageRetryTimers.has(path)) return;
       const count = (this._imageAttempts.get(path) || 0) + 1;
@@ -578,9 +648,10 @@
       const delay = [2000,5000,15000][count-1];
       const timer = setTimeout(() => {
         this._imageRetryTimers.delete(path);
-        if (this._closed) return;
-        const currentEntry = this._entryData();
-        const current = currentEntry?.streams?.find(item => String(item.id) === String(stream.id));
+        if (!this.isConnected) return;
+        const currentEntry = this._displayEntry(this._entryData());
+        const current = currentEntry?.id === entry.id &&
+          this._streams(currentEntry).find(item => String(item.id) === String(stream.id));
         if (!current || !(kind === "poster" ? (this._config.show_poster || this._config.stream_surface === "blur") : this._config.show_avatar)) return;
         this._images.delete(path);
         const url = this._image(currentEntry,current,kind);
@@ -593,7 +664,7 @@
       const kind = img?.getAttribute?.("data-kind");
       if (kind !== "poster" && kind !== "avatar") return;
       const sessionId = img.closest?.(".stream")?.dataset?.session;
-      const entry = this._entryData();
+      const entry = this._displayEntry(this._entryData());
       const stream = entry?.streams?.find(s => String(s.id) === sessionId);
       if (!stream) return;
       const path = this._artworkPath(entry,stream,kind);
@@ -617,7 +688,7 @@
       const kind = img?.getAttribute?.("data-kind");
       if (kind !== "poster" && kind !== "avatar") return;
       const sessionId = img.closest?.(".stream")?.dataset?.session;
-      const entry = this._entryData();
+      const entry = this._displayEntry(this._entryData());
       const stream = entry?.streams?.find(s => String(s.id) === sessionId);
       if (!stream) return;
       const path = this._artworkPath(entry,stream,kind);
@@ -741,6 +812,9 @@
       const scope = this._config.bitrate_scope || "both";
       return scope === "both" || this._networkScope(stream) === scope;
     }
+    _scopedBitrate(stream) {
+      return this._includeBitrate(stream) ? stream.bitrate ?? null : null;
+    }
     _streamSummary(streams) {
       const sums = {total:streams.length, direct:0, video:0, audio:0, both:0,
         transcodes:0, unknown:0, paused:0, bandwidth:0, byServer:new Map()};
@@ -749,7 +823,7 @@
         sums[kind]++;
         if (kind === "video" || kind === "audio" || kind === "both" || s.is_transcode) sums.transcodes++;
         if (s.state === "paused") sums.paused++;
-        if (this._includeBitrate(s)) sums.bandwidth += Math.max(0, Number(s.bitrate) || 0);
+        sums.bandwidth += Math.max(0, Number(this._scopedBitrate(s)) || 0);
         const id = s.server_id || `${s.server_type}:${s.server_name}`;
         const row = sums.byServer.get(id) || {name:s.server_name || s.server_type || "Serveur",type:s.server_type,count:0};
         row.count++;
@@ -764,7 +838,7 @@
       const metrics = new Map();
       // Every Tracearr statistic and HA entity can override the common style
       // and choose its own horizontal position without changing badge order.
-      const add = (key, enabled, name, display, value, colorType=null, custom=null) => {
+      const add = (key, enabled, name, display, value, colorType=null, custom=null, identity=key) => {
         if (!enabled) return;
         if (!key.startsWith("entity:")) custom = c.header_metric_settings?.[key] || {};
         const count = Number(value);
@@ -782,7 +856,7 @@
         const iconMarkup = custom?.show_icon && /^(mdi|hass):[a-z0-9-]+$/.test(safeIcon) ?
           `<ha-icon icon="${E(safeIcon)}" aria-hidden="true"></ha-icon>` : "";
         const output = `${showName && displayName ? `${E(displayName)} : ` : ""}${E(display)}`;
-        const markup = `<span class="metric${blinking ? " blink-positive" : ""}" style="--pill-bg:${palette.bg};--pill-text:${palette.text};--badge-blink:${duration}s" title="${E(displayName || display)}">${iconMarkup}${output}</span>`;
+        const markup = `<span class="metric${blinking ? " blink-positive" : ""}" data-badge="${E(identity)}" style="--pill-bg:${palette.bg};--pill-text:${palette.text};--badge-blink:${duration}s" title="${E(displayName || display)}">${iconMarkup}<span class="metric-text">${output}</span></span>`;
         const position = badgeAlign(custom?.align);
         const align = position === "auto" ? (c.show_title ? "right" : "left") : position;
         metrics.set(key, [...(metrics.get(key) || []), {align,markup}]);
@@ -803,10 +877,11 @@
       add("both", c.header_show_both, "Vidéo + audio", summary.both, summary.both);
       add("transcodes_total", c.header_show_transcodes_total, "Transcodes", summary.transcodes, summary.transcodes);
       if (c.header_show_server_counts) {
-        for (const server of summary.byServer.values()) add("server_counts",true,server.name,server.count,server.count,server.type);
+        for (const [id,server] of summary.byServer) add("server_counts",true,server.name,server.count,server.count,server.type,null,
+          `server:${id}`);
       }
       // Custom badges consume the entity's current state, unit and icon.
-      for (const row of c.header_entity_badges || []) {
+      for (const [index,row] of (c.header_entity_badges || []).entries()) {
         const id = String(row.entity || "");
         if (!/^[a-z_]+\.[a-z0-9_]+$/.test(id)) continue;
         const state = this._hass?.states?.[id];
@@ -817,7 +892,8 @@
         const domain = id.split(".")[0];
         const fallback = ({counter:"mdi:counter", sensor:"mdi:gauge", binary_sensor:"mdi:check-circle-outline",
           input_number:"mdi:numeric", number:"mdi:numeric", light:"mdi:lightbulb", switch:"mdi:toggle-switch"})[domain] || "mdi:information-outline";
-        add(`entity:${row.id}`, true, name, `${value}${units}`, value, null, {...row,icon:state?.attributes?.icon || fallback});
+        add(`entity:${row.id}`, true, name, `${value}${units}`, value, null, {...row,icon:state?.attributes?.icon || fallback},
+          `entity:${index}:${row.id}:${id}`);
       }
       const title = c.show_title ? `<h3>${E(c.title || "Lectures en cours")}</h3>` : "";
       const order = normalizedOrder(c.header_badge_order,
@@ -827,10 +903,9 @@
       const groups = {left:[],center:[],right:[]};
       for (const badge of orderedMetrics) groups[badge.align].push(badge.markup);
       const populated = ["left","center","right"].filter(position => groups[position].length);
-      // No empty group in the DOM: a missing center must not reserve a column.
-      // Keep symmetrical tracks only for multiple groups with a real center badge.
-      const layout = populated.length === 1 && populated[0] === "center" ? " only-center" :
-        populated.includes("center") ? " with-center" : "";
+      // A center group alone is already centered by flex. With neighbors,
+      // correct its position once the browser has laid out the flex rows.
+      const layout = populated.length > 1 && populated.includes("center") ? " with-center" : "";
       const badgeMarkup = orderedMetrics.length ?
         `<div class="head-metrics${layout}">${populated.map(position =>
           `<div class="head-group align-${position}">${groups[position].join("")}</div>`).join("")}</div>` : "";
@@ -842,10 +917,10 @@
     _now() { return performance.now(); }
     _positionAt(clock, now=this._now()) {
       if (!clock) return 0;
-      const delta = clock.state === "playing" ? Math.max(0, now - clock.at) : 0;
+      const delta = !clock.stale && clock.state === "playing" ? Math.max(0, now - clock.at) : 0;
       return clock.duration > 0 ? Math.min(clock.duration, clock.progress + delta) : clock.progress + delta;
     }
-    _syncPosition(stream, now=this._now()) {
+    _syncPosition(stream, now=this._now(), stale=false) {
       const id = stream.id;
       const duration = Math.max(0, Number(stream.duration_ms) || 0);
       const source = Math.max(0, Math.min(duration || Infinity, Number(stream.progress_ms) || 0));
@@ -853,11 +928,19 @@
       // Session IDs can be reused; do not preserve an old film's clock.
       const media = [stream.started_at || "", stream.media_id || stream.rating_key || stream.media_title || ""].join("|");
       const old = this._positions.get(id);
-      if (!old || old.media !== media || (old.duration && duration && Math.abs(old.duration-duration) > 10000)) {
-        const fresh = {progress:source, at:now, duration, state, media,
+      if (!old || old.media !== media || (!stale && (old.stale ||
+          (old.duration && duration && Math.abs(old.duration-duration) > 10000)))) {
+        const fresh = {progress:source, at:now, duration, state, media, stale,
           lastRaw:source, lastRawAt:now, lastRendered:source};
         this._positions.set(id, fresh);
         return fresh;
+      }
+      if (stale) {
+        // Freeze the number the viewer actually saw, not an extrapolation
+        // since the last paint or a partial sample from an unconfirmed SSE.
+        old.progress = old.lastRendered;
+        old.stale = true;
+        return old;
       }
       const predicted = this._positionAt(old, now);
       const sinceRaw = Math.max(0, now - old.lastRawAt);
@@ -898,12 +981,14 @@
       const avatar = c.show_avatar ? this._image(entry,s,"avatar") : "";
       const name = this._name(entry,s);
       const mediaMarkup = this._mediaMarkup(s);
-      const clock = this._syncPosition(s);
+      const stale = this._streamsStale(entry);
+      const clock = this._syncPosition(s, undefined, stale);
       const displayPosition = Math.max(clock.lastRendered, this._positionAt(clock));
       const ratio = clock.duration > 0 ? 100 * Math.min(1, displayPosition / clock.duration) : 0;
       const timePair = playbackSeconds(displayPosition, clock.duration);
-      const endLabel = c.show_end_time && clock.state === "playing" && clock.duration > 0 ?
-        `<span class="time-end" data-id="${E(s.id)}">Fin à ${E(estimatedEnd(clock,displayPosition,Date.now()))}</span>` : "";
+      const endLabel = c.show_end_time && clock.duration > 0 ?
+        (stale ? `<span class="time-end">Non actualisé</span>` : clock.state === "playing" ?
+          `<span class="time-end" data-id="${E(s.id)}">Fin à ${E(estimatedEnd(clock,displayPosition,Date.now()))}</span>` : "") : "";
       const paused = s.state === "paused";
       const metaByKey = {};
       if (c.show_health && entry?.servers?.find(server => server.server_id === s.server_id)?.status === "down") metaByKey.health = (`<span class="chip warn">Serveur hors ligne</span>`);
@@ -911,8 +996,9 @@
       if (c.show_device && (s.device || s.player)) metaByKey.device = `<span>${E(s.device || s.player)}</span>`;
       if (c.show_quality && s.resolution) metaByKey.quality = `<span class="chip">${E(s.resolution)}</span>`;
       // The separate video/audio icons take the place of the old text badge.
-      if (c.show_bitrate && this._includeBitrate(s) && s.bitrate != null)
-        metaByKey.bitrate = `<span class="chip">${E((s.bitrate/1000).toFixed(1))} Mb/s</span>`;
+      const bitrate = c.show_bitrate ? this._scopedBitrate(s) : null;
+      if (bitrate !== null)
+        metaByKey.bitrate = `<span class="chip">${E((bitrate/1000).toFixed(1))} Mb/s</span>`;
       if (c.show_codecs && (s.stream_video_codec_display || s.stream_audio_codec_display)) metaByKey.codecs = `<span>${E([s.stream_video_codec_display,s.stream_audio_codec_display].filter(Boolean).join(" / "))}</span>`;
       const meta = normalizedOrder(c.footer_field_order, FOOTER_FIELDS).map(k => metaByKey[k]).filter(Boolean);
       const accent = SERVER_ACCENTS[String(s.server_type || "").toLowerCase()] || "var(--tr-accent)";
@@ -978,6 +1064,8 @@
       if (this._carouselFrame !== null) cancelAnimationFrame(this._carouselFrame);
       this._carouselFrame = null;
       this._carouselAnimating = false;
+      for (const animation of this._carouselEffects) animation.cancel();
+      this._carouselEffects.clear();
       const el = this.shadowRoot?.querySelector(".streams.carousel");
       if (el) el.style.scrollSnapType = "";
     }
@@ -1017,7 +1105,12 @@
           }[effect];
           if (frames) {
             cards.slice(index, index + this._carouselVisibleCount(el, cards)).forEach(card => {
-              if (typeof card.animate === "function") card.animate(frames, {duration, easing: "ease-in-out"});
+              const animation = card.animate?.(frames, {duration, easing: "ease-in-out"});
+              if (!animation) return;
+              this._carouselEffects.add(animation);
+              const release = () => this._carouselEffects.delete(animation);
+              animation.addEventListener("finish", release, {once:true});
+              animation.addEventListener("cancel", release, {once:true});
             });
           }
         }
@@ -1076,16 +1169,10 @@
         }, {index:0, distance:Infinity}).index;
         this._carouselIndex = nearest;
         this._goToCarouselIndex(el, cards, nearest);
-        this._armCarouselAutoplay();
+        this._armCarouselAutoplay(true);
       };
       el.addEventListener("pointerup", end);
       el.addEventListener("pointercancel", end);
-      el.addEventListener("keydown", (event) => {
-        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-          event.preventDefault();
-          this._scroll(event.key === "ArrowRight" ? 1 : -1);
-        }
-      });
     }
     _scroll(direction, fromAutoplay=false) {
       // Never cut an animation short if the configured interval fires while a
@@ -1099,22 +1186,149 @@
       const next = this._carouselIndex + (direction > 0 ? 1 : -1);
       this._carouselIndex = next > max ? 0 : next < 0 ? max : next;
       this._goToCarouselIndex(el, cards, this._carouselIndex);
-      if (!fromAutoplay) this._armCarouselAutoplay();
+      if (!fromAutoplay) this._armCarouselAutoplay(true);
     }
 
     _liveSnapshot(stream, entry) {
       const {progress_ms, ...rest} = stream;
-      return JSON.stringify({rest,health:entry?.servers?.find(x => x.server_id === stream.server_id)?.status});
+      return JSON.stringify({rest,health:entry?.servers?.find(x => x.server_id === stream.server_id)?.status,
+         showBitrate:this._config.show_bitrate && this._scopedBitrate(stream) !== null,
+         stale:this._streamsStale(entry)});
     }
     _refreshHeader(streams) {
       const header = this._header(streams);
       if (header === this._headerMarkup) return;
       const oldHeader = this.shadowRoot.querySelector(".head");
-      const root = this.shadowRoot.querySelector(".root");
-      if (oldHeader && header) oldHeader.outerHTML = header;
-      else if (oldHeader && !header) oldHeader.remove();
-      else if (!oldHeader && header) root?.insertAdjacentHTML("afterbegin", header);
+      let layoutChanged = true;
+      if (oldHeader && header) {
+        const template = document.createElement("template");
+        template.innerHTML = header;
+        layoutChanged = this._patchHeader(oldHeader, template.content.firstElementChild);
+      } else if (oldHeader && !header) oldHeader.remove();
+      else if (header) {
+        const status = this.shadowRoot.querySelector(".availability-status");
+        if (status) status.insertAdjacentHTML("afterend", header);
+        else this.shadowRoot.querySelector(".root")?.insertAdjacentHTML("afterbegin", header);
+      }
       this._headerMarkup = header;
+      if (layoutChanged) this._observeHeaderLayout();
+    }
+    _patchHeader(current, next) {
+      const title = current.querySelector("h3"), nextTitle = next.querySelector("h3");
+      current.className = next.className;
+      if (!nextTitle) title?.remove();
+      else if (!title) current.prepend(nextTitle);
+      else if (title.textContent !== nextTitle.textContent) title.textContent = nextTitle.textContent;
+
+      const metrics = current.querySelector(".head-metrics"), nextMetrics = next.querySelector(".head-metrics");
+      if (!nextMetrics || !metrics) {
+        metrics?.remove();
+        if (nextMetrics) current.append(nextMetrics);
+        return metrics !== nextMetrics;
+      }
+      const before = [...metrics.children], after = [...nextMetrics.children];
+      const stillUsed = new Set(after.map(group => group.className));
+      const existing = new Map(before.map(group => [group.className,group]));
+      before.filter(group => !stillUsed.has(group.className)).forEach(group => group.remove());
+      let sibling = metrics.firstElementChild;
+      for (const nextGroup of after) {
+        const group = existing.get(nextGroup.className);
+        if (!group) metrics.insertBefore(nextGroup,sibling);
+        else {
+          this._patchBadgeGroup(group,nextGroup);
+          sibling = group.nextElementSibling;
+        }
+      }
+      if (before.map(group => group.className).join() === after.map(group => group.className).join()) return false;
+      metrics.className = nextMetrics.className;
+      const center = metrics.querySelector(".align-center");
+      if (center) center.style.translate = "";
+      return true;
+    }
+    _patchBadgeGroup(group, nextGroup) {
+      const key = node => node.dataset.badge;
+      const next = [...nextGroup.children];
+      const keys = new Set(next.map(key));
+      const existing = new Map();
+      for (const node of [...group.children]) {
+        if (keys.has(key(node))) existing.set(key(node),node);
+        else node.remove();
+      }
+      let sibling = group.firstElementChild;
+      for (const fresh of next) {
+        const badge = existing.get(key(fresh));
+        if (!badge) {
+          group.insertBefore(fresh,sibling);
+          continue;
+        }
+        if (badge.className !== fresh.className) badge.className = fresh.className;
+        if (badge.style.cssText !== fresh.style.cssText) badge.style.cssText = fresh.style.cssText;
+        if (badge.title !== fresh.title) badge.title = fresh.title;
+        if (badge.innerHTML !== fresh.innerHTML) badge.innerHTML = fresh.innerHTML;
+        if (badge !== sibling) {
+          // Server counts can be reordered when sessions change. A plain DOM
+          // reinsert restarts CSS animation on engines without moveBefore.
+          if (typeof group.moveBefore === "function") group.moveBefore(badge,sibling);
+          else {
+            const phase = badge.getAnimations?.()[0]?.currentTime;
+            group.insertBefore(badge,sibling);
+            const pulse = badge.getAnimations?.()[0];
+            if (pulse && phase != null) pulse.currentTime = phase;
+          }
+        }
+        sibling = badge.nextElementSibling;
+      }
+    }
+    _stopHeaderLayout() {
+      this._headerResize?.disconnect();
+      this._headerResize = null;
+      if (this._headerFrame !== null) cancelAnimationFrame(this._headerFrame);
+      this._headerFrame = null;
+    }
+    _observeHeaderLayout() {
+      this._stopHeaderLayout();
+      if (!this.isConnected || typeof ResizeObserver !== "function") return;
+      const metrics = this.shadowRoot.querySelector(".head-metrics.with-center");
+      if (!metrics) return;
+      const center = metrics.querySelector(".align-center");
+      const left = metrics.querySelector(".align-left");
+      const right = metrics.querySelector(".align-right");
+      const update = () => {
+        const row = metrics.getBoundingClientRect(), box = center.getBoundingClientRect();
+        const style = getComputedStyle(metrics);
+        const gap = parseFloat(style.columnGap);
+        const start = left?.getBoundingClientRect(), end = right?.getBoundingClientRect();
+        // If neither side fits alongside the center, keep the sides together
+        // when possible instead of using three rows. This depends only on
+        // intrinsic widths, so changing the order cannot change the decision.
+        const fits = (a,b) => a.width + b.width + gap <= row.width + 0.01;
+        const centerLast = !!(start && end && fits(start,end) && !fits(start,box) && !fits(end,box));
+        if (this._headerFrame !== null) cancelAnimationFrame(this._headerFrame);
+        this._headerFrame = null;
+        if (metrics.classList.contains("center-last") !== centerLast) {
+          // Repacking may change the observed height; don't do it during
+          // observer delivery. The new row order only needs flex alignment.
+          this._headerFrame = requestAnimationFrame(() => {
+            this._headerFrame = null;
+            metrics.classList.toggle("center-last", centerLast);
+            center.style.translate = "";
+            update(); // Position may change even if all observed sizes are unchanged.
+          });
+          return;
+        }
+        const onRow = rect => rect && rect.top < box.bottom && rect.bottom > box.top ? rect : null;
+        const [l,r] = (style.direction === "rtl" ? [end,start] : [start,end]).map(onRow);
+        const min = l ? l.right + gap : row.left;
+        const max = (r ? r.left - gap : row.right) - box.width;
+        const ideal = row.left + (row.width - box.width) / 2;
+        const previous = parseFloat(center.style.translate) || 0;
+        // Translation leaves flex sizing and wrapping alone, so it cannot
+        // retrigger the observer. Clamp only against neighbors on this row.
+        const delta = Math.max(min, Math.min(ideal, max)) - box.left;
+        if (Math.abs(delta) > 0.01) center.style.translate = `${previous + delta}px`;
+      };
+      this._headerResize = new ResizeObserver(update);
+      for (const node of [metrics, center, left, right]) if (node) this._headerResize.observe(node);
     }
     _updateCarouselLive(entry, streams) {
       const carousel = this.shadowRoot.querySelector(".streams.carousel");
@@ -1141,10 +1355,22 @@
     }
 
     render() {
-      const entry = this._entryData();
+      let entry = this._entryData();
       const c = this._config;
       if (!this.shadowRoot) return;
+      const stale = this._streamsStale(entry);
+      const entryId = entry?.id ?? null;
+      if (this._entryId !== entryId) {
+        this._resetStreamState();
+        this._entryId = entryId;
+        this._renderFingerprint = null;
+      }
+      // An unconfirmed reconnect can deliver deltas, not a complete list.
+      // Keep the last known panels until a reliable snapshot can replace them.
+      this._staleStreams = stale ? this._staleStreams ?? [...(entry.streams || [])] : null;
+      entry = this._displayEntry(entry);
       const streams = this._streams(entry);
+      this._pruneArtwork(entry, streams);
       // Keep a stable carousel shell while live SSE properties change. The
       // original full DOM rebuild used to teleport the slider without any
       // transition whenever pause/bitrate/health/codec updates arrived.
@@ -1153,16 +1379,30 @@
         streams: c.mode === "carousel" ? streams.map(s => s.id) : streams.map(({progress_ms, ...rest}) => rest),
         stats: c.mode === "carousel" ? undefined : entry?.stats,
         servers: c.mode === "carousel" ? undefined : entry?.servers,
+        // Option-only WS snapshots can change the scoped bitrate without changing
+        // the streams. In carousel mode, invalidate only the affected panels.
+        bitrateIncluded: c.mode !== "carousel" && (c.show_bitrate || (c.show_header && c.header_show_bandwidth)) ?
+          streams.map(s => this._scopedBitrate(s) !== null) : undefined,
         aliases: entry?.aliases,
         avatars: entry?.avatars,
-        connected: entry?.connected,
+        stale: c.mode === "carousel" && streams.length ? undefined : stale,
       });
       // Refresh each stream's clock even if the rest of the card is unchanged.
       // Crucially, do NOT reset its anchor on every incoming SSE progress event.
       const now = this._now();
-      for (const stream of streams) this._syncPosition(stream, now);
+      // Keep a previously displayed session's clock even while filtered out
+      // (in particular during a hidden pause), but drop it on actual stop.
+      const active = new Map((entry?.streams || []).map(stream => [stream.id,stream]));
+      const visibleIds = new Set(streams.map(stream => stream.id));
+      for (const id of this._positions.keys()) {
+        if (!active.has(id)) this._positions.delete(id);
+        else if (!visibleIds.has(id)) this._syncPosition(active.get(id), now, stale);
+      }
+      for (const stream of streams) this._syncPosition(stream, now, stale);
+      this._setTimers(streams, stale);
       if (fingerprint === this._renderFingerprint && this.shadowRoot.querySelector("ha-card")) {
         if (c.mode === "carousel") this._updateCarouselLive(entry, streams);
+        this._refreshAvailability(entry, stale);
         this._updateProgress();
         return;
       }
@@ -1171,11 +1411,16 @@
       const oldScroll = carousel?.scrollLeft || 0;
       const previousAnchor = carousel?.querySelectorAll(".stream")?.[this._carouselIndex]?.dataset?.session;
       this._stopCarouselAnimation();
-      if (c.empty_mode === "hide" && !streams.length) { this.shadowRoot.innerHTML = `<style>${style}</style>`; this.style.display="none"; return; }
+      if (!stale && c.empty_mode === "hide" && !streams.length) {
+        this.shadowRoot.innerHTML = `<style>${style}</style>`;
+        this._headerMarkup = "";
+        this._liveFingerprints.clear();
+        this._observeHeaderLayout();
+        this.style.display="none";
+        return;
+      }
       this.style.display="";
-      const head = this._header(streams);
-      this._headerMarkup = head;
-      this._liveFingerprints = new Map(streams.map(s => [s.id, this._liveSnapshot(s,entry)]));
+      this._liveFingerprints = new Map(c.mode === "carousel" ? streams.map(s => [s.id, this._liveSnapshot(s,entry)]) : []);
       const visible = clamp(c.carousel_visible, 1, 4, 1);
       const posterScale = clamp(c.poster_size, 50, 200, 100) / 100;
       const posterVars = `--tr-poster-width:${Math.round(73 * posterScale)}px;--tr-poster-height:${Math.round(109 * posterScale)}px;--tr-compact-poster-width:${Math.round(48 * posterScale)}px;--tr-compact-poster-height:${Math.round(72 * posterScale)}px`;
@@ -1183,11 +1428,30 @@
       // Always conceal the native scrollbar; navigation remains via buttons,
       // touch swipe, optional mouse drag and keyboard arrow keys.
       const classes = `streams ${E(c.mode)}`;
-      const emptyText = entry && !entry.connected ? "Tracearr indisponible" : String(c.empty_message ?? "Aucune lecture en cours");
-      const body = !streams.length && c.empty_mode === "header_only" ? "" :
+      const emptyText = String(c.empty_message ?? "Aucune lecture en cours");
+      const body = !streams.length && (stale || c.empty_mode === "header_only") ? "" :
         `<div class="${classes}" ${c.mode === "carousel" ? `tabindex="0" role="region" aria-label="Lectures en carrousel"` : ""} style="--carousel-visible:${visible}">${items || `<div class="empty-message">${E(emptyText)}</div>`}</div>`;
       const nav = c.mode === "carousel" && c.carousel_show_arrows && streams.length > 1 ? `<div class="carousel-nav"><button class="nav" data-step="-1" aria-label="Précédent">❮</button><span>${streams.length} lectures</span><button class="nav" data-step="1" aria-label="Suivant">❯</button></div>` : "";
-      this.shadowRoot.innerHTML = `<style>${style}</style><ha-card style="--tr-font-size:${clamp(c.font_size,10,28,14)}px;${posterVars}"><div class="root ${c.compact?"compact":""} ${c.stream_surface === "transparent" ? "flat-streams" : ""}">${head}${body}${nav}</div></ha-card>`;
+      const shell = this.shadowRoot.querySelector("ha-card");
+      const root = shell?.querySelector?.(".root");
+      const shellStyle = `--tr-font-size:${clamp(c.font_size,10,28,14)}px;${posterVars}`;
+      const rootClasses = `root ${c.compact?"compact":""} ${c.stream_surface === "transparent" ? "flat-streams" : ""}`;
+      if (root) {
+        // The body can still be rebuilt independently of the header. Keeping
+        // the latter attached preserves CSS animation phases across snapshots.
+        if (shell.getAttribute("style") !== shellStyle) shell.setAttribute("style",shellStyle);
+        if (root.className !== rootClasses) root.className = rootClasses;
+        this._refreshHeader(streams);
+        root.querySelector(".streams")?.remove();
+        root.querySelector(".carousel-nav")?.remove();
+        root.insertAdjacentHTML("beforeend",body + nav);
+      } else {
+        this._headerMarkup = this._header(streams);
+        const status = this._availabilityText(entry,stale);
+        this.shadowRoot.innerHTML = `<style>${style}</style><ha-card style="${shellStyle}"><div class="${rootClasses}"${stale ? " data-stale" : ""}><div class="availability-status" role="status">${E(status)}</div>${this._headerMarkup}${body}${nav}</div></ha-card>`;
+        this._observeHeaderLayout();
+      }
+      this._refreshAvailability(entry, stale);
       const newCarousel = this.shadowRoot.querySelector(".streams.carousel");
       if (newCarousel) {
         const cards = [...newCarousel.querySelectorAll(".stream")];
@@ -1200,9 +1464,15 @@
           newCarousel.scrollLeft = cards[this._carouselIndex].offsetLeft - cards[0].offsetLeft;
         } else newCarousel.scrollLeft = oldScroll;
         this._enableMouseDrag(newCarousel, cards);
+        newCarousel.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            this._scroll(event.key === "ArrowRight" ? 1 : -1);
+          }
+        });
         // A touch swipe is manual navigation too: give the user the entire
         // interval before automatically advancing again.
-        newCarousel.addEventListener("touchend", () => this._armCarouselAutoplay(), {passive:true});
+        newCarousel.addEventListener("touchend", () => this._armCarouselAutoplay(true), {passive:true});
         newCarousel.addEventListener("scroll", () => {
           if (this._carouselAnimating || !cards.length) return;
           const step = cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : 0;
