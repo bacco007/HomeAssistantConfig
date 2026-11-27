@@ -2250,6 +2250,41 @@ var r = (r, o, t) => {
 	for (const t of o) if (t[0] === r) return (0, t[1])();
 	return t?.();
 };
+// src/services/music-assistant-collection-service.ts
+async function getMusicAssistantCollectionItems(hass, uri, mediaType, configEntryId) {
+	const service = mediaType === "podcast" ? "get_podcast_episodes" : `get_${mediaType}_tracks`;
+	try {
+		const { response } = await hass.callWS({
+			type: "call_service",
+			domain: "mass_queue",
+			service,
+			service_data: {
+				uri,
+				config_entry_id: configEntryId
+			},
+			return_response: true
+		});
+		return transformCollectionItems(response, mediaType);
+	} catch (e) {
+		console.error(`Failed to get collection items (${service}):`, e);
+		throw e;
+	}
+}
+function transformCollectionItems(response, mediaType) {
+	const items = mediaType === "podcast" ? response.episodes : response.tracks;
+	if (!Array.isArray(items)) throw new Error(`Invalid ${mediaType} collection response`);
+	return items.map((item) => transformCollectionItem(item, mediaType === "podcast" ? "podcast_episode" : "track"));
+}
+function transformCollectionItem(item, mediaType) {
+	return {
+		title: item.media_artist ? `${item.media_artist} - ${item.media_title}` : item.media_title,
+		subtitle: (mediaType === "podcast_episode" ? item.release_date : item.media_album_name) || void 0,
+		uri: item.media_content_id,
+		mediaType,
+		imageUrl: item.media_image || void 0,
+		favorite: item.favorite
+	};
+}
 // src/services/music-assistant-service.ts
 var LIBRARY_URI_PREFIX = "library://";
 var MusicAssistantService = class {
@@ -2280,7 +2315,8 @@ var MusicAssistantService = class {
 		"album",
 		"artist",
 		"playlist",
-		"radio"
+		"radio",
+		"podcast"
 	]) {
 		const allFavorites = [];
 		for (const mediaType of mediaTypes) try {
@@ -2322,6 +2358,7 @@ var MusicAssistantService = class {
 			case "artist": return "Artists";
 			case "playlist": return "Playlists";
 			case "radio": return "Radio";
+			case "podcast": return "Podcasts";
 			default: return mediaType;
 		}
 	}
@@ -2378,6 +2415,7 @@ var MusicAssistantService = class {
 			case "track": return response.tracks ?? [];
 			case "playlist": return response.playlists ?? [];
 			case "radio": return response.radio ?? [];
+			case "podcast": return response.podcasts ?? [];
 			default: return [];
 		}
 	}
@@ -2516,39 +2554,8 @@ var MusicAssistantService = class {
 	/**
 	* Get collection items based on media type
 	*/
-	async getCollectionItems(uri, mediaType, massConfigEntryId) {
-		return this.getCollectionTracks(`get_${mediaType}_tracks`, uri, massConfigEntryId);
-	}
-	async getCollectionTracks(service, uri, massQueueConfigEntryId) {
-		try {
-			const items = (await this.hass.callWS({
-				type: "call_service",
-				domain: "mass_queue",
-				service,
-				service_data: {
-					uri,
-					config_entry_id: massQueueConfigEntryId
-				},
-				return_response: true
-			})).response?.tracks;
-			if (!Array.isArray(items)) return [];
-			return items.map((item) => this.mapCollectionTrack(item));
-		} catch (e) {
-			console.error(`Failed to get collection tracks (${service}):`, e);
-			throw e;
-		}
-	}
-	mapCollectionTrack(item) {
-		const artist = item.media_artist || "";
-		const title = item.media_title || "";
-		return {
-			title: artist ? `${artist} - ${title}` : title,
-			subtitle: item.media_album_name || void 0,
-			uri: item.media_content_id,
-			mediaType: "track",
-			imageUrl: item.media_image || void 0,
-			favorite: item.favorite
-		};
+	async getCollectionItems(uri, mediaType, massQueueConfigEntryId) {
+		return getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
 	}
 	async findRelatedEntityId(mediaPlayer, entityType, namePart) {
 		const template = `{{ device_entities(device_id('${mediaPlayer.id}')) }}`;
@@ -3676,7 +3683,8 @@ var SEARCH_SCHEMA = [
 			artist: "Artist",
 			album: "Album",
 			playlist: "Playlist",
-			radio: "Radio"
+			radio: "Radio",
+			podcast: "Podcast"
 		}).map((entry) => entry),
 		name: "defaultMediaType"
 	},
@@ -10072,6 +10080,7 @@ var PlayMenu = class extends i$5 {
 		super(..._args);
 		this.disabled = false;
 		this.hasSelection = false;
+		this.showRadio = true;
 		this.inline = false;
 	}
 	render() {
@@ -10091,8 +10100,8 @@ var PlayMenu = class extends i$5 {
 		return b`
       <div class="inline-menu" @click=${(e) => e.stopPropagation()}>
         <sonos-icon-button class="close-btn" .path=${mdiClose} @click=${this.closeMenu} title="Close"></sonos-icon-button>
-        ${PLAY_MENU_ACTIONS.map((_action, index) => b`
-            <div class="inline-menu-item" @click=${() => this.selectAction(index)}>
+        ${PLAY_MENU_ACTIONS.map((action, index) => b`
+            <div class="inline-menu-item" ?hidden=${action.radioMode && !this.showRadio} @click=${() => this.selectAction(index)}>
               <ha-svg-icon .path=${this.getActionIcon(index)}></ha-svg-icon>
               <span>${this.getActionLabel(index)}</span>
             </div>
@@ -10106,7 +10115,7 @@ var PlayMenu = class extends i$5 {
         <ha-svg-icon slot="icon" .path=${mdiPlayBoxMultiple}></ha-svg-icon>
         Play Now (clear queue)
       </ha-dropdown-item>
-      <ha-dropdown-item value="1">
+      <ha-dropdown-item value="1" ?hidden=${!this.showRadio}>
         <ha-svg-icon slot="icon" .path=${mdiAccessPoint}></ha-svg-icon>
         Start Radio
       </ha-dropdown-item>
@@ -10165,6 +10174,9 @@ _PlayMenu.styles = i$8`
     :host {
       display: contents;
     }
+    [hidden] {
+      display: none !important;
+    }
     .inline-menu {
       position: relative;
       background: var(--card-background-color, var(--primary-background-color));
@@ -10202,6 +10214,7 @@ _PlayMenu.styles = i$8`
   `;
 __decorate$1([n$5({ type: Boolean })], PlayMenu.prototype, "disabled", void 0);
 __decorate$1([n$5({ type: Boolean })], PlayMenu.prototype, "hasSelection", void 0);
+__decorate$1([n$5({ type: Boolean })], PlayMenu.prototype, "showRadio", void 0);
 __decorate$1([n$5({ type: Boolean })], PlayMenu.prototype, "inline", void 0);
 customElements.define("sonos-play-menu", PlayMenu);
 // src/sections/queue/queue-search-utils.ts
@@ -10642,11 +10655,17 @@ var SelectionActions = class extends i$5 {
 		this.hasSelection = false;
 		this.disabled = false;
 		this.showInvert = true;
+		this.showRadio = true;
 	}
 	render() {
 		return b`
       ${this.showInvert ? b`<sonos-icon-button .path=${mdiSelectInverse} @click=${this.invertSelection} title="Invert selection"></sonos-icon-button>` : A}
-      <sonos-play-menu .hasSelection=${this.hasSelection} .disabled=${this.disabled} @play-menu-action=${this.onPlayMenuAction}></sonos-play-menu>
+      <sonos-play-menu
+        .hasSelection=${this.hasSelection}
+        .disabled=${this.disabled}
+        .showRadio=${this.showRadio}
+        @play-menu-action=${this.onPlayMenuAction}
+      ></sonos-play-menu>
     `;
 	}
 	invertSelection() {
@@ -10684,6 +10703,7 @@ _SelectionActions.styles = i$8`
 __decorate$1([n$5({ type: Boolean })], SelectionActions.prototype, "hasSelection", void 0);
 __decorate$1([n$5({ type: Boolean })], SelectionActions.prototype, "disabled", void 0);
 __decorate$1([n$5({ type: Boolean })], SelectionActions.prototype, "showInvert", void 0);
+__decorate$1([n$5({ type: Boolean })], SelectionActions.prototype, "showRadio", void 0);
 customElements.define("sonos-selection-actions", SelectionActions);
 // src/sections/queue/queue-header.ts
 var _QueueHeader;
@@ -12137,7 +12157,9 @@ var MEDIA_TYPE_ICONS = {
 	artist: mdiAccount,
 	playlist: mdiPlaylistMusic,
 	radio: mdiRadio,
-	track: mdiMusic
+	track: mdiMusic,
+	podcast: mdiPodcast,
+	podcast_episode: mdiPodcast
 };
 function getMediaTypeIcon(mediaType) {
 	return MEDIA_TYPE_ICONS[mediaType] ?? "M21,3V15.5A3.5,3.5 0 0,1 17.5,19A3.5,3.5 0 0,1 14,15.5A3.5,3.5 0 0,1 17.5,12C18.04,12 18.55,12.12 19,12.34V6.47L9,8.6V17.5A3.5,3.5 0 0,1 5.5,21A3.5,3.5 0 0,1 2,17.5A3.5,3.5 0 0,1 5.5,14C6.04,14 6.55,14.12 7,14.34V6L21,3Z";
@@ -12157,7 +12179,8 @@ function getSearchTypeLabels(mediaTypes) {
 		artist: "artists",
 		album: "albums",
 		playlist: "playlists",
-		radio: "radio"
+		radio: "radio",
+		podcast: "podcasts"
 	};
 	return Array.from(mediaTypes).map((t) => labelMap[t]).filter(Boolean).join(", ");
 }
@@ -12202,7 +12225,8 @@ var ALL_SEARCH_TYPES = [
 	"artist",
 	"album",
 	"playlist",
-	"radio"
+	"radio",
+	"podcast"
 ];
 async function performMassSearch(svc, configEntryId, searchText, mediaTypes, libraryFilter, searchLimit) {
 	const typesToSearch = mediaTypes.size > 0 ? Array.from(mediaTypes) : ALL_SEARCH_TYPES;
@@ -12571,6 +12595,11 @@ var ALL_HEADER_ICONS = [
 		title: "Radio"
 	},
 	{
+		type: "podcast",
+		icon: mdiPodcast,
+		title: "Podcasts"
+	},
+	{
 		type: "library-filter",
 		icon: mdiBookshelf,
 		title: "Library filter"
@@ -12588,6 +12617,7 @@ var SearchHeader = class extends i$5 {
 		this.title = "Search";
 		this.selectMode = false;
 		this.hasSelection = false;
+		this.showRadio = true;
 		this.operationProgress = null;
 		this.libraryFilter = "all";
 		this.viewMode = "list";
@@ -12683,6 +12713,7 @@ var SearchHeader = class extends i$5 {
           <sonos-selection-actions
             ?hidden=${!this.selectMode}
             .hasSelection=${this.hasSelection}
+            .showRadio=${this.showRadio}
             .disabled=${this.operationProgress !== null}
             .showInvert=${this.hasSelection}
             @invert-selection=${() => this.dispatch({ type: "invert-selection" })}
@@ -12799,6 +12830,7 @@ __decorate$1([n$5()], SearchHeader.prototype, "title", void 0);
 __decorate$1([n$5({ attribute: false })], SearchHeader.prototype, "mediaTypes", void 0);
 __decorate$1([n$5({ type: Boolean })], SearchHeader.prototype, "selectMode", void 0);
 __decorate$1([n$5({ type: Boolean })], SearchHeader.prototype, "hasSelection", void 0);
+__decorate$1([n$5({ type: Boolean })], SearchHeader.prototype, "showRadio", void 0);
 __decorate$1([n$5({ attribute: false })], SearchHeader.prototype, "operationProgress", void 0);
 __decorate$1([n$5()], SearchHeader.prototype, "libraryFilter", void 0);
 __decorate$1([n$5()], SearchHeader.prototype, "viewMode", void 0);
@@ -13015,8 +13047,12 @@ var SearchResults = class extends i$5 {
 	get hasSelection() {
 		return this.selectedIndices.size > 0;
 	}
+	hasPodcastSelection(results = this.results) {
+		return Array.from(this.selectedIndices).some((index) => results[index]?.mediaType === "podcast");
+	}
 	handleInvertSelection() {
 		this.selectedIndices = invertSelection(this.selectedIndices, this.results.length);
+		this.dispatchEvent(customEvent("has-selection-change", this.hasSelection));
 	}
 	clearSelectionState() {
 		this.selectedIndices = clearSelection();
@@ -13051,7 +13087,7 @@ var SearchResults = class extends i$5 {
 			this.dispatchEvent(customEvent("has-selection-change", this.selectedIndices.size > 0));
 			return;
 		}
-		if (item.mediaType === "album" || item.mediaType === "playlist" || item.mediaType === "artist") {
+		if (item.mediaType === "album" || item.mediaType === "playlist" || item.mediaType === "artist" || item.mediaType === "podcast") {
 			this.dispatchEvent(customEvent("browse-collection", item));
 			return;
 		}
@@ -13205,9 +13241,12 @@ var SearchBrowseView = class extends i$5 {
 		this.massQueueConfigEntryId = "";
 		this.browseResults = [];
 		this.browseLoading = false;
+		this.browseError = null;
+		this.browseRequestId = 0;
 	}
 	willUpdate(changedProperties) {
 		if (changedProperties.has("item") && this.item) this.loadCollection();
+		else if (changedProperties.has("item")) this.browseRequestId++;
 	}
 	render() {
 		if (!this.item) return b``;
@@ -13221,7 +13260,7 @@ var SearchBrowseView = class extends i$5 {
             <ha-svg-icon slot="icon" .path=${mdiPlayBoxMultiple}></ha-svg-icon>
             Play Now (clear queue)
           </ha-dropdown-item>
-          <ha-dropdown-item value="1">
+          <ha-dropdown-item value="1" ?hidden=${this.item.mediaType === "podcast"}>
             <ha-svg-icon slot="icon" .path=${mdiAccessPoint}></ha-svg-icon>
             Start Radio
           </ha-dropdown-item>
@@ -13246,7 +13285,8 @@ var SearchBrowseView = class extends i$5 {
         <sonos-icon-button .path=${typeIcon} disabled class="type-indicator"></sonos-icon-button>
       </div>
       <div class="loading" ?hidden=${!this.browseLoading || this.browseResults.length > 0}><ha-spinner></ha-spinner></div>
-      <div class="no-results" ?hidden=${this.browseLoading || this.browseResults.length > 0}>No items found</div>
+      <div class="no-results" ?hidden=${!this.browseError}>${this.browseError}</div>
+      <div class="no-results" ?hidden=${this.browseLoading || !!this.browseError || this.browseResults.length > 0}>No items found</div>
       <div class="list" ?hidden=${this.browseResults.length === 0}>
         <mwc-list multi>
           ${c(this.browseResults, (browseItem) => browseItem.uri, (browseItem, index) => {
@@ -13257,18 +13297,26 @@ var SearchBrowseView = class extends i$5 {
     `;
 	}
 	async loadCollection() {
+		const requestId = ++this.browseRequestId;
+		const item = this.item;
 		this.browseLoading = true;
+		this.browseResults = [];
+		this.browseError = null;
 		try {
-			this.browseResults = await this.musicAssistantService.getCollectionItems(this.item.uri, this.item.mediaType, this.massQueueConfigEntryId);
+			const results = await this.musicAssistantService.getCollectionItems(item.uri, item.mediaType, this.massQueueConfigEntryId);
+			if (requestId === this.browseRequestId) this.browseResults = results;
 		} catch (e) {
 			console.error("Failed to browse collection:", e);
+			if (requestId === this.browseRequestId) this.browseError = e instanceof Error ? e.message : "Failed to browse collection";
 		} finally {
-			this.browseLoading = false;
+			if (requestId === this.browseRequestId) this.browseLoading = false;
 		}
 	}
 	goBack() {
+		this.browseRequestId++;
 		this.browseResults = [];
 		this.browseLoading = false;
+		this.browseError = null;
 		this.dispatchEvent(customEvent("go-back"));
 	}
 	async onBrowseItemClick(index) {
@@ -13349,6 +13397,7 @@ __decorate$1([n$5({ attribute: false })], SearchBrowseView.prototype, "musicAssi
 __decorate$1([n$5()], SearchBrowseView.prototype, "massQueueConfigEntryId", void 0);
 __decorate$1([r$3()], SearchBrowseView.prototype, "browseResults", void 0);
 __decorate$1([r$3()], SearchBrowseView.prototype, "browseLoading", void 0);
+__decorate$1([r$3()], SearchBrowseView.prototype, "browseError", void 0);
 customElements.define("sonos-search-browse-view", SearchBrowseView);
 // src/sections/search/search-section.ts
 var Search = class extends i$5 {
@@ -13379,6 +13428,13 @@ var Search = class extends i$5 {
 		this.searchService?.dispose();
 	}
 	willUpdate(changedProperties) {
+		if (changedProperties.has("results")) {
+			const previousResults = changedProperties.get("results") ?? [];
+			if (previousResults.length !== this.results.length || previousResults.some((item, index) => item.uri !== this.results[index].uri)) {
+				this.searchResults?.clearSelectionState();
+				this.hasSelection = false;
+			}
+		}
 		if (changedProperties.has("store") && !this.searchService) {
 			this.musicAssistantService = new MusicAssistantService(this.store.hass);
 			this.searchService = new SearchService(this);
@@ -13435,6 +13491,7 @@ var Search = class extends i$5 {
             .mediaTypes=${this.mediaTypes}
             .selectMode=${this.selectMode}
             .hasSelection=${this.hasSelection}
+            .showRadio=${!this.searchResults?.hasPodcastSelection(this.results)}
             .libraryFilter=${this.libraryFilter}
             .viewMode=${this.viewMode}
             .store=${this.store}
@@ -13458,7 +13515,7 @@ var Search = class extends i$5 {
             .musicAssistantService=${this.musicAssistantService}
             .massQueueConfigEntryId=${this.massQueueConfigEntryId}
             @browse-collection=${(e) => this.browsingItem = e.detail}
-            @has-selection-change=${(e) => this.hasSelection = e.detail}
+            @has-selection-change=${this.handleSelectionChange}
             @results-updated=${(e) => this.results = e.detail}
           ></sonos-search-results>
         </div>
@@ -13467,6 +13524,10 @@ var Search = class extends i$5 {
 	}
 	get searchConfig() {
 		return this.store.config.search ?? {};
+	}
+	handleSelectionChange({ detail }) {
+		this.hasSelection = detail;
+		this.requestUpdate();
 	}
 	handleHeaderAction({ detail }) {
 		if (detail.type === "toggle-media-type") this.toggleMediaType(detail.mediaType);
