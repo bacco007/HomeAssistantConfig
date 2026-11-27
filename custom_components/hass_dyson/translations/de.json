@@ -1,0 +1,728 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dyson Integration Setup",
+        "description": "Wählen Sie aus, wie Sie Ihre Dyson-Geräte einrichten möchten.",
+        "data": {
+          "setup_method": "Setup-Methode"
+        }
+      },
+      "cloud_account": {
+        "title": "Dyson-Konto-Authentifizierung",
+        "description": "Geben Sie Ihre Dyson-Konto-Anmeldedaten ein, um Ihre Geräte zu entdecken und einzurichten. Für die Region China (CN) verwenden Sie bitte eine Mobilnummer mit Ländervorwahl (z.B. +8613800000000).",
+        "data": {
+          "email": "E-Mail oder Mobilnummer (CN: +8613800000000)"
+        }
+      },
+      "manual_device": {
+        "title": "Manuelle Gerätekonfiguration",
+        "description": "Geben Sie Ihre Geräteinformationen manuell ein. Sie finden die Seriennummer, das Gerätepasswort und das MQTT-Präfix auf einem Aufkleber auf Ihrem Gerät oder über Tools wie libdyson-rest und opendyson. Lassen Sie die IP-Adresse leer für automatische Erkennung via mDNS. Wählen Sie Gerätekategorien und Fähigkeiten aus, um Ihr Gerät anzupassen.",
+        "data": {
+          "serial_number": "Geräte-Seriennummer",
+          "credential": "Geräte-Passwort",
+          "mqtt_prefix": "MQTT-Präfix (z.B. 438, 475, 455)",
+          "hostname": "Geräte-IP-Adresse (optional - leer lassen für Auto-Erkennung)",
+          "device_name": "Gerätename (Optional)",
+          "device_category": "Gerätekategorien (alle auswählen, die auf Ihr Gerät zutreffen)",
+          "capabilities": "Gerätefähigkeiten (Funktionen zum Aktivieren auswählen)"
+        }
+      },
+      "verify": {
+        "title": "E-Mail-OTP-Verifizierung",
+        "description": "Ein Verifizierungscode wurde an {email} gesendet. Bitte überprüfen Sie Ihre E-Mail und geben Sie den Code unten ein.",
+        "data": {
+          "verification_code": "Verifizierungscode",
+          "password": "Passwort"
+        }
+      },
+      "verify_mobile": {
+        "title": "Mobile OTP-Verifizierung",
+        "description": "Ein Verifizierungscode wurde per SMS an {phone_number} gesendet. Bitte geben Sie den Code unten ein.",
+        "data": {
+          "verification_code": "Verifizierungscode"
+        }
+      },
+      "connection": {
+        "title": "Verbindungseinstellungen",
+        "description": "Wählen Sie aus, wie sich Home Assistant mit Ihren Dyson-Geräten verbinden soll.",
+        "data": {
+          "connection_type": "Verbindungstyp"
+        }
+      },
+      "cloud_preferences": {
+        "title": "Cloud-Konto-Einstellungen",
+        "description": "Konfigurieren Sie, wie Ihr Dyson Cloud-Konto ({email}) {device_count} entdeckte Geräte verwaltet.",
+        "data": {
+          "poll_for_devices": "Nach neuen Geräten suchen (regelmäßig nach neuen Geräten in Ihrem Konto suchen)",
+          "auto_add_devices": "Entdeckte Geräte automatisch hinzufügen (wenn deaktiviert, erscheinen Geräte als erkennbar, erfordern aber manuelle Genehmigung)"
+        }
+      },
+      "discovery_confirm": {
+        "title": "{device_name}",
+        "description": "Ein neues Dyson-Gerät wurde in Ihrem Cloud-Konto entdeckt:\n\n**{device_name}**\nSerie: {device_serial}\nTyp: {product_type}\n\nMöchten Sie dieses Gerät zu Home Assistant hinzufügen?",
+        "data": {
+          "confirm": "Dieses Gerät zu Home Assistant hinzufügen"
+        }
+      },
+      "ble_discover": {
+        "title": "Dyson BLE-Leuchte auswählen",
+        "description": "{device_count} Dyson BLE-Gerät(e) in der Nähe gefunden. Wählen Sie Ihr Gerät oder geben Sie die MAC-Adresse manuell ein.",
+        "data": {
+          "ble_device": "Gerät"
+        }
+      },
+      "ble_configure": {
+        "title": "Dyson BLE-Leuchte konfigurieren",
+        "description": "Geben Sie die Seriennummer und MAC-Adresse Ihres Geräts ein. Wenn ein Dyson Cloud-Konto bereits in Home Assistant konfiguriert ist, wird der LTK-Kopplungsschlüssel automatisch abgerufen. Andernfalls werden Sie aufgefordert, ihn manuell einzugeben.\n\n[Setup-Dokumentation]({docs_url})",
+        "data": {
+          "serial_number": "Geräte-Seriennummer (auf dem Aufkleber am Sockel)",
+          "ble_mac": "Bluetooth-MAC-Adresse (z.B. AA:BB:CC:DD:EE:FF)",
+          "device_name": "Gerätename (Optional)",
+          "ble_proxy": "Bluetooth-Proxy-Host (Optional)"
+        }
+      },
+      "ble_light": {
+        "title": "Manuelle BLE-Kopplung (LTK-Eingabe)",
+        "description": "Der LTK-Kopplungsschlüssel konnte nicht automatisch abgerufen werden. Bitte geben Sie ihn manuell ein. Sie können ihn über die [Setup-Dokumentation]({docs_url}) erhalten.\n\n{ltk_hint}",
+        "data": {
+          "serial_number": "Geräte-Seriennummer",
+          "ble_mac": "Bluetooth-MAC-Adresse (z.B. AA:BB:CC:DD:EE:FF)",
+          "ltk": "LTK-Kopplungsschlüssel (Hex-Zeichenkette)",
+          "device_name": "Gerätename (Optional)",
+          "ble_proxy": "Bluetooth-Proxy-Host (Optional)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Dyson-Konto erneut authentifizieren",
+        "description": "Ihr Dyson-Konto ({email}) muss erneut authentifiziert werden, um die Zugangsdaten zu aktualisieren. Klicken Sie auf Senden, um einen Bestätigungscode zu erhalten.",
+        "data": {}
+      }
+    },
+    "error": {
+      "auth_failed": "Konto {email} auf {api_fqdn} nicht gefunden.",
+      "verification_failed": "Verifizierung fehlgeschlagen. Bitte überprüfen Sie Ihr Passwort und den Code und versuchen Sie es erneut.",
+      "connection_failed": "Verbindung fehlgeschlagen. Bitte versuchen Sie es später erneut.",
+      "no_devices": "Keine Geräte in Ihrem Dyson-Konto gefunden.",
+      "manual_setup_failed": "Manuelle Einrichtung fehlgeschlagen. Bitte überprüfen Sie Ihre Geräteinformationen.",
+      "invalid_setup_method": "Ungültige Setup-Methode ausgewählt.",
+      "preferences_failed": "Speichern der Cloud-Einstellungen fehlgeschlagen. Bitte versuchen Sie es erneut.",
+      "device_data_invalid": "Einige Geräte in Ihrem Dyson-Konto haben ungültige oder fehlende Daten. Bitte führen Sie {libdyson_rest_url} oder {opendyson_url} aus, um eine Liste der Geräte im Konto abzurufen, bevor Sie ein Problem melden, oder versuchen Sie, die problematischen Geräte in der Dyson-App zu entfernen und erneut hinzuzufügen.",
+      "api_format_changed": "Das Dyson Cloud-API-Format hat sich geändert. Cloud-Geräteerkennung ist vorübergehend nicht verfügbar. Bitte verwenden Sie stattdessen die manuelle Gerätekonfiguration.",
+      "api_validation_failed": "Dyson Cloud-API-Antwort-Validierung fehlgeschlagen. Bitte versuchen Sie es erneut oder verwenden Sie die manuelle Gerätekonfiguration.",
+      "cloud_api_error": "Fehler bei der Kommunikation mit der Dyson Cloud-API. Bitte versuchen Sie es später erneut.",
+      "required": "Dieses Feld ist erforderlich.",
+      "invalid_mac_address": "Ungültige Bluetooth-MAC-Adresse. Erwartetes Format: AA:BB:CC:DD:EE:FF.",
+      "invalid_ltk": "Ungültiger LTK. Muss eine hexadezimale Zeichenkette mit einer geraden Anzahl von Zeichen sein.",
+      "no_account_uuid_for_ble": "In Home Assistant ist kein Dyson-Cloud-Konto konfiguriert. Richten Sie zuerst ein Cloud-Konto ein, damit das BLE-Gerät seine Konto-UUID für die LTK-Wiederauthentifizierung abrufen kann."
+    },
+    "abort": {
+      "already_configured": "Dieses Dyson-Gerät ist bereits konfiguriert.",
+      "invalid_discovery_info": "Ungültige Erkennungsinformationen erhalten. Gerätekonfiguration kann nicht fortgesetzt werden.",
+      "no_discovery_info": "Keine Erkennungsinformationen verfügbar. Bitte versuchen Sie es erneut oder verwenden Sie die manuelle Einrichtung.",
+      "user_declined": "Gerätekonfiguration wurde vom Benutzer abgebrochen.",
+      "no_device_data": "Erforderliche Geräteinformationen fehlen. Einrichtung kann nicht abgeschlossen werden.",
+      "reauth_successful": "Erneute Authentifizierung erfolgreich. Ihre Zugangsdaten wurden aktualisiert.",
+      "reauth_failed": "Erneute Authentifizierung unerwartet fehlgeschlagen. Bitte versuchen Sie es erneut.",
+      "no_matching_device": "Kein konfiguriertes Dyson-Gerät entspricht dieser DHCP-Erkennung."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dyson-Geräteverwaltung",
+        "description": "Verwalten Sie Ihre Dyson-Geräte und Verbindungseinstellungen."
+      },
+      "manage_devices": {
+        "title": "Kontoverwaltung",
+        "description": "Verwalten Sie {device_count} Geräte in Ihrem Dyson-Konto ({account_email}).\n\n{active_count} Geräte sind derzeit aktiv.\n\n💡 Einzelne Geräte können mit den nativen Home Assistant-Steuerelementen auf jeder Geräteseite neu geladen/gelöscht werden.\n\nWählen Sie eine Aktion auf Kontoebene:",
+        "data": {
+          "action": "Aktion"
+        }
+      },
+      "reload_all": {
+        "title": "Alle Geräte neu laden",
+        "description": "Dies wird alle {active_count} aktiven Geräte von insgesamt {device_count} Geräten neu laden und ihre Verbindungs- und Statusinformationen aktualisieren.\n\nAlle temporären Verbindungsprobleme können behoben werden. Fortfahren?",
+        "data": {
+          "confirm": "Neu laden bestätigen"
+        }
+      },
+      "delete_device": {
+        "title": "Gerät entfernen",
+        "description": "Dies wird {device_name} ({device_serial}) dauerhaft aus Home Assistant entfernen.\n\nStatus: {device_status}\n\nAlle Entitäten für dieses Gerät werden gelöscht. Sie können es später wieder hinzufügen, indem Sie den Kontoeintrag neu laden.\n\n⚠️ Diese Aktion kann nicht rückgängig gemacht werden. Fortfahren?",
+        "data": {
+          "confirm": "Entfernung bestätigen",
+          "device_serial": "Geräte-Serie"
+        }
+      },
+      "reconfigure_connection": {
+        "title": "Verbindung neu konfigurieren",
+        "description": "Ändern Sie, wie sich Home Assistant mit Ihren Dyson-Geräten verbindet.\n\nAktuelle Einstellung: {current_type}\n\nNeuen Verbindungstyp auswählen:",
+        "data": {
+          "connection_type": "Verbindungstyp"
+        }
+      },
+      "device_reconfigure_connection": {
+        "title": "Geräteverbindungseinstellungen",
+        "description": "Konfigurieren Sie, wie sich {device_name} mit Home Assistant verbindet.\n\nKonto-Standard: {account_connection_type}\nAktuelle Einstellung: {current_setting}\n\nVerbindungsmethode wählen:",
+        "data": {
+          "connection_type": "Verbindungstyp"
+        }
+      },
+      "manage_cloud_preferences": {
+        "title": "Cloud-Konto-Einstellungen",
+        "description": "Konfigurieren Sie, wie Ihr Dyson Cloud-Konto ({email}) {device_count} Geräte verwaltet.",
+        "data": {
+          "poll_for_devices": "Nach neuen Geräten suchen (regelmäßig nach neuen Geräten in Ihrem Konto suchen)",
+          "auto_add_devices": "Entdeckte Geräte automatisch hinzufügen (wenn deaktiviert, erscheinen Geräte als erkennbar, erfordern aber manuelle Genehmigung)"
+        }
+      }
+    },
+    "abort": {
+      "reauthenticate_initiated": "Die erneute Authentifizierung wurde eingeleitet. Bitte folgen Sie den Anweisungen, die im Bereich Benachrichtigungen oder Reparaturen erscheinen, um die erneute Authentifizierung abzuschließen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "humidity": {
+        "name": "Luftfeuchtigkeit"
+      },
+      "pm25": {
+        "name": "PM2.5"
+      },
+      "pm10": {
+        "name": "PM10"
+      },
+      "pact": {
+        "name": "Partikel"
+      },
+      "voc": {
+        "name": "VOC"
+      },
+      "no2": {
+        "name": "NO2"
+      },
+      "co2": {
+        "name": "CO2"
+      },
+      "hcho": {
+        "name": "HCHO"
+      },
+      "formaldehyde": {
+        "name": "Formaldehyd"
+      },
+      "wifi_signal": {
+        "name": "WiFi-Signal"
+      },
+      "connection_status": {
+        "name": "Verbindungsstatus"
+      },
+      "ip_address": {
+        "name": "IP-Adresse"
+      },
+      "filter_life": {
+        "name": "{filter_type}-Filter Lebensdauer"
+      },
+      "consumable_life": {
+        "name": "{consumable_type} Lebensdauer"
+      },
+      "hepa_filter_life": {
+        "name": "HEPA-Filter Lebensdauer"
+      },
+      "carbon_filter_life": {
+        "name": "Aktivkohlefilter Lebensdauer"
+      },
+      "filter_status": {
+        "name": "Filter-Status"
+      },
+      "hepa_filter_type": {
+        "name": "HEPA-Filter Typ"
+      },
+      "carbon_filter_type": {
+        "name": "Aktivkohlefilter Typ"
+      },
+      "p25r": {
+        "name": "PM2.5 Roh"
+      },
+      "p10r": {
+        "name": "PM10 Roh"
+      },
+      "aqi": {
+        "name": "Luftqualitätsindex"
+      },
+      "aqi_category": {
+        "name": "Luftqualitätskategorie"
+      },
+      "dominant_pollutant": {
+        "name": "Dominierender Schadstoff"
+      },
+      "next_cleaning_cycle": {
+        "name": "Nächster Reinigungszyklus"
+      },
+      "cleaning_time_remaining": {
+        "name": "Verbleibende Reinigungszeit"
+      },
+      "recommended_clean": {
+        "name": "Empfohlene Reinigung"
+      },
+      "current_map": {
+        "name": "Aktuelle Karte"
+      },
+      "outdoor_aqi": {
+        "name": "Außen-Luftqualitätsindex"
+      },
+      "indoor_aqi_15_min": {
+        "name": "Innen-Luftqualitätsindex (15 Min.)"
+      },
+      "scheduled_events": {
+        "name": "Geplante Ereignisse"
+      },
+      "robot_active_fault": {
+        "name": "Aktiver Fehler"
+      },
+      "robot_clean_duration": {
+        "name": "Reinigungsdauer"
+      },
+      "robot_clean_action": {
+        "name": "Reinigungsaktion"
+      },
+      "robot_dock_state": {
+        "name": "Dockstatus"
+      },
+      "robot_dock_timer_end": {
+        "name": "Ende des Dock-Timers"
+      },
+      "robot_clean_stage": {
+        "name": "Reinigungsstufe"
+      },
+      "robot_clean_room": {
+        "name": "Aktueller Raum"
+      },
+      "robot_clean_programme": {
+        "name": "Reinigungsprogramm"
+      },
+      "robot_clean_progress": {
+        "name": "Reinigungsfortschritt"
+      },
+      "ble_vacuum_battery_level": {
+        "name": "Akkuladestand"
+      },
+      "ble_vacuum_power_mode": {
+        "name": "Leistungsmodus",
+        "state": {
+          "eco": "Eco",
+          "med": "Mittel",
+          "auto": "Automatisch",
+          "boost": "Boost"
+        }
+      },
+      "ble_vacuum_brush_bar_type": {
+        "name": "Bürstenwalzentyp",
+        "state": {
+          "erp_768": "Standardkopf (ERP 768)",
+          "row_768": "Breiter Kopf (ROW 768)",
+          "none_attached": "Kein Aufsatz angebracht"
+        }
+      },
+      "ble_vacuum_battery_temperature": {
+        "name": "Akkutemperatur",
+        "state": {
+          "ok": "OK",
+          "cold": "Kalt",
+          "hot": "Heiß"
+        }
+      },
+      "robot_current_room": {
+        "name": "Aktueller Raum"
+      }
+    },
+    "switch": {
+      "auto_mode": {
+        "name": "Automatik-Modus"
+      },
+      "night_mode": {
+        "name": "Nachtmodus"
+      },
+      "oscillation": {
+        "name": "Oszillation"
+      },
+      "heating": {
+        "name": "Heizung"
+      },
+      "continuous_monitoring": {
+        "name": "Kontinuierliche Überwachung"
+      },
+      "firmware_auto_update": {
+        "name": "Automatische Firmware-Updates"
+      },
+      "find_follow": {
+        "name": "Verfolgen"
+      },
+      "daylight_mode": {
+        "name": "Tageslichtmodus"
+      },
+      "ble_vacuum_task_detection_switch": {
+        "name": "Aufgabenerkennung"
+      },
+      "ble_vacuum_battery_care_switch": {
+        "name": "Akkuschonung"
+      }
+    },
+    "button": {
+      "find_follow_scan": {
+        "name": "Verfolgen Scan"
+      },
+      "reconnect": {
+        "name": "Neu verbinden"
+      },
+      "refresh_zone_list": {
+        "name": "Zonenliste aktualisieren"
+      }
+    },
+    "select": {
+      "fan_control_mode": {
+        "name": "Lüfter-Steuerungsmodus"
+      },
+      "oscillation_mode": {
+        "name": "Oszillation"
+      },
+      "tilt_oscillation_mode": {
+        "name": "Neigung"
+      },
+      "heating_mode": {
+        "name": "Heizmodus"
+      },
+      "water_hardness": {
+        "name": "Wasserhärte"
+      },
+      "robot_power_360_eye": {
+        "name": "Leistungsstufe"
+      },
+      "robot_power_heurist": {
+        "name": "Leistungsstufe"
+      },
+      "robot_power_vis_nav": {
+        "name": "Leistungsstufe"
+      },
+      "robot_power_generic": {
+        "name": "Leistungsstufe"
+      },
+      "ble_vacuum_brush_bar_speed_select": {
+        "name": "Bürstenwalzengeschwindigkeit",
+        "state": {
+          "low": "Niedrig",
+          "high": "Hoch",
+          "auto": "Automatisch"
+        }
+      },
+      "ble_vacuum_dust_illumination_select": {
+        "name": "Staubbeleuchtungsmodus",
+        "state": {
+          "off": "Aus",
+          "on": "Ein",
+          "auto": "Automatisch"
+        }
+      },
+      "ble_vacuum_ui_language_select": {
+        "name": "Sprache der Geräteoberfläche",
+        "state": {
+          "english": "Englisch",
+          "korean": "Koreanisch",
+          "spanish": "Spanisch",
+          "french": "Französisch",
+          "japanese": "Japanisch",
+          "simplified_chinese": "Vereinfachtes Chinesisch",
+          "traditional_chinese": "Traditionelles Chinesisch",
+          "german": "Deutsch",
+          "italian": "Italienisch",
+          "dutch": "Niederländisch",
+          "russian": "Russisch",
+          "arabic": "Arabisch",
+          "czech": "Tschechisch",
+          "danish": "Dänisch",
+          "greek": "Griechisch",
+          "finnish": "Finnisch",
+          "hebrew": "Hebräisch",
+          "croatian": "Kroatisch",
+          "hungarian": "Ungarisch",
+          "lithuanian": "Litauisch",
+          "norwegian": "Norwegisch",
+          "polish": "Polnisch",
+          "portuguese": "Portugiesisch",
+          "slovenian": "Slowenisch",
+          "swedish": "Schwedisch",
+          "thai": "Thailändisch",
+          "turkish": "Türkisch",
+          "spanish_us": "Spanisch (USA)",
+          "french_canada": "Französisch (Kanada)",
+          "portuguese_brazil": "Portugiesisch (Brasilien)"
+        }
+      },
+      "spot_scrub_cleaning_mode": {
+        "name": "Reinigungsmodus (alle Räume)",
+        "state": {
+          "vacuum_only": "Nur saugen",
+          "vacuum_and_mop": "Saugen und wischen",
+          "mop_only": "Nur wischen",
+          "vacuum_then_mop": "Erst saugen, dann wischen"
+        }
+      }
+    },
+    "number": {
+      "sleep_timer": {
+        "name": "Schlaftimer"
+      },
+      "oscillation_low_angle": {
+        "name": "Oszillations-Unterwinkel"
+      },
+      "oscillation_high_angle": {
+        "name": "Oszillations-Oberwinkel"
+      },
+      "oscillation_center_angle": {
+        "name": "Oszillations-Mittelwinkel"
+      },
+      "oscillation_angle_span": {
+        "name": "Oszillationswinkel"
+      }
+    },
+    "binary_sensor": {
+      "robot_action_required": {
+        "name": "Aktion erforderlich"
+      },
+      "filter_replacement": {
+        "name": "Filterwechsel"
+      },
+      "robot_battery_charging": {
+        "name": "Lädt"
+      },
+      "cleaning_solution_refill_needed": {
+        "name": "Reinigungslösung"
+      },
+      "motion": {
+        "name": "Bewegung"
+      },
+      "ble_vacuum_actively_charging": {
+        "name": "Wird geladen"
+      },
+      "ble_vacuum_charger_present": {
+        "name": "Ladegerät vorhanden"
+      },
+      "ble_vacuum_blockage": {
+        "name": "Verstopfung"
+      },
+      "ble_vacuum_filter_present": {
+        "name": "Filter fehlt"
+      },
+      "ble_vacuum_filter_wash": {
+        "name": "Filter muss gewaschen werden"
+      },
+      "ble_vacuum_system_error": {
+        "name": "Systemfehler"
+      },
+      "ble_vacuum_charge_required": {
+        "name": "Aufladen erforderlich"
+      },
+      "ble_vacuum_session_active": {
+        "name": "Reinigung läuft"
+      },
+      "ble_vacuum_battery_authenticity": {
+        "name": "Keine Originalbatterie"
+      },
+      "ble_vacuum_dust_illumination_auto": {
+        "name": "Automatische Staubbeleuchtung verfügbar"
+      }
+    },
+    "update": {
+      "firmware_update": {
+        "name": "Firmware-Update"
+      },
+      "ble_vacuum_firmware": {
+        "name": "Firmware"
+      }
+    },
+    "climate": {
+      "dyson_climate": {
+        "state_attributes": {
+          "hvac_mode": {
+            "state": {
+              "dry": "Befeuchten"
+            }
+          },
+          "hvac_action": {
+            "state": {
+              "drying": "Befeuchtung"
+            }
+          }
+        }
+      }
+    },
+    "fan": {
+      "dyson_fan": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "manual": "Manuell",
+              "heat": "Heizen"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "schedule": {
+        "name": "Zeitplan"
+      }
+    },
+    "image": {
+      "dust_map": {
+        "name": "Staubkarte"
+      },
+      "floor_plan": {
+        "name": "Grundriss"
+      },
+      "clean_coverage": {
+        "name": "Reinigungsabdeckung"
+      }
+    },
+    "light": {
+      "light": {
+        "name": "Licht"
+      }
+    }
+  },
+  "services": {
+    "set_sleep_timer": {
+      "name": "Schlaftimer einstellen",
+      "description": "Stellen Sie einen Schlaftimer für das Gerät ein. Das Gerät schaltet sich nach der angegebenen Zeit aus. [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das der Schlaftimer eingestellt werden soll."
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Schlaftimer-Dauer in Minuten (15-540)."
+        }
+      }
+    },
+    "cancel_sleep_timer": {
+      "name": "Schlaftimer abbrechen",
+      "description": "Brechen Sie den derzeit aktiven Schlaftimer für das Gerät ab. [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das der Schlaftimer abgebrochen werden soll."
+        }
+      }
+    },
+    "schedule_operation": {
+      "name": "Vorgang planen",
+      "description": "Planen Sie einen zukünftigen Vorgang für das Gerät. [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das der Vorgang geplant werden soll."
+        },
+        "schedule_time": {
+          "name": "Geplante Zeit",
+          "description": "Wann der Vorgang ausgeführt werden soll (ISO 8601 Format)."
+        },
+        "operation": {
+          "name": "Vorgang",
+          "description": "Der auszuführende Vorgang (JSON-Format)."
+        }
+      }
+    },
+    "set_oscillation_angles": {
+      "name": "Oszillationswinkel einstellen",
+      "description": "Stellen Sie benutzerdefinierte Oszillationswinkel für das Gerät ein. [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das die Oszillationswinkel eingestellt werden sollen."
+        },
+        "lower_angle": {
+          "name": "Unterer Winkel",
+          "description": "Unterer Oszillationswinkel (5-355 Grad)."
+        },
+        "upper_angle": {
+          "name": "Oberer Winkel",
+          "description": "Oberer Oszillationswinkel (5-355 Grad)."
+        }
+      }
+    },
+    "fetch_account_data": {
+      "name": "Kontodaten abrufen",
+      "description": "Rufen Sie Gerätedaten vom Dyson Cloud-Konto zur Fehlerbehebung ab.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das Kontodaten abgerufen werden sollen (optional - alle abrufen, falls nicht angegeben)."
+        }
+      }
+    },
+    "reset_filter": {
+      "name": "Filter-Lebensdauer zurücksetzen",
+      "description": "Setzen Sie den Filter-Lebensdauer-Zähler für das Gerät zurück. [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das der Filter zurückgesetzt werden soll."
+        },
+        "filter_type": {
+          "name": "Filtertyp",
+          "description": "Filtertyp zum Zurücksetzen (hepa, carbon oder beide)."
+        }
+      }
+    },
+    "refresh_account_data": {
+      "name": "Kontodaten aktualisieren",
+      "description": "Aktualisieren Sie Geräteinformationen vom Dyson Cloud-Konto (aktualisiert Entitätsstatus im Hintergrund). [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Dyson-Gerät, für das Daten aktualisiert werden sollen (optional - aktualisiert alle, falls nicht angegeben)."
+        }
+      }
+    },
+    "get_cloud_devices": {
+      "name": "Cloud-Geräte abrufen",
+      "description": "Rufen Sie Geräteinformationen von Dyson Cloud-Konten für manuelle Einrichtung und Fehlerbehebung ab. [Mehr erfahren]({docs_url}).",
+      "fields": {
+        "account_email": {
+          "name": "Konto-E-Mail",
+          "description": "Spezifische Cloud-Konto-E-Mail (optional - verwendet erstes Konto, falls nicht angegeben)."
+        },
+        "sanitize": {
+          "name": "Daten bereinigen",
+          "description": "Entfernen Sie sensible Informationen für sichere öffentliche Veröffentlichung."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "spot_scrub_invalid_mode": {
+      "message": "Dieser Reinigungsmodus wird nicht unterstützt."
+    },
+    "spot_scrub_not_idle": {
+      "message": "Warten Sie, bis Spot+Scrub angedockt oder im Leerlauf ist, bevor Sie den Reinigungsmodus ändern."
+    },
+    "spot_scrub_request_failed": {
+      "message": "Der Reinigungsmodus konnte nicht bestätigt werden. Überprüfen Sie die Roboterverbindung und die Raumeinstellungen in MyDyson und versuchen Sie es erneut."
+    }
+  },
+  "issues": {
+    "configured_host_unreachable": {
+      "title": "{device_name} ist unter der konfigurierten Adresse nicht erreichbar",
+      "description": "Für {device_name} ist in den Verbindungsoptionen eine statische Adresse ({hostname}) festgelegt, aber seit über 10 Minuten antwortet dort kein Gerät. Daher wird stattdessen die Cloud-Verbindung verwendet. Wenn sich die Adresse des Geräts geändert hat, öffnen Sie die Verbindungsoptionen und aktualisieren Sie sie oder löschen Sie das Feld, um die automatische Erkennung zu verwenden. Beim Speichern neuer Verbindungsoptionen oder über die Schaltfläche „Erneut verbinden“ wird die Verbindung neu hergestellt. Diese Warnung wird automatisch ausgeblendet, sobald eine lokale Verbindung besteht."
+    },
+    "discovered_host_unreachable": {
+      "title": "{device_name} ist im lokalen Netzwerk nicht erreichbar",
+      "description": "{device_name} bevorzugt eine lokale Verbindung, aber unter {hostname} antwortet seit über 10 Minuten kein Gerät. Daher wird stattdessen die Cloud-Verbindung verwendet. Das Gerät funktioniert weiterhin, jedoch langsamer und ohne lokale Steuerung. Diese Adresse wurde automatisch erkannt und nicht manuell eingegeben. Daher wird mDNS entweder im Netzwerk gefiltert oder die Adresse hat sich geändert. Legen Sie die IP-Adresse des Geräts in den Verbindungsoptionen fest, um die Erkennung zu umgehen, oder beheben Sie mDNS im Netzwerk. Weitere Informationen finden Sie in der Anleitung zur Fehlerbehebung. Diese Warnung wird automatisch ausgeblendet, sobald eine lokale Verbindung besteht."
+    }
+  }
+}
