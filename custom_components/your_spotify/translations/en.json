@@ -1,0 +1,100 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Your Spotify",
+        "description": "Enter the Your Spotify API server URL and a public token generated in Your Spotify settings.",
+        "data": {
+          "url": "API server URL",
+          "token": "Public token",
+          "verify_ssl": "Verify SSL certificate"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Replace the public token",
+        "description": "Enter a new public token for the same Your Spotify account.",
+        "data": {
+          "token": "Public token"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter an HTTP or HTTPS API URL without a query, fragment or credentials.",
+      "invalid_auth": "Your Spotify rejected the public token.",
+      "cannot_connect": "Could not reach the Your Spotify API.",
+      "invalid_response": "The server did not return the expected Your Spotify API response.",
+      "rate_limited": "The server asked Home Assistant to wait before retrying.",
+      "wrong_account": "This token belongs to a different account."
+    },
+    "abort": {
+      "already_configured": "This server and account are already configured.",
+      "reauth_successful": "The public token was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Your Spotify options",
+        "data": {
+          "ranking_limit": "Ranking and genre limit",
+          "history_limit": "Recent history limit",
+          "groups": "Feature groups",
+          "active_minutes": "Recent history polling interval (minutes)",
+          "idle_minutes": "Maximum idle polling interval (minutes)",
+          "full_minutes": "Reconciliation interval for unscoped datasets (minutes)",
+          "server_timezone": "Server fallback timezone",
+          "periods": "Reporting periods",
+          "track_limit": "Top songs limit",
+          "artist_limit": "Top artists limit",
+          "ranking": "Ranking metric (number or duration)",
+          "historical_start": "Historical start date (YYYY-MM-DD, blank for automatic)",
+          "concurrency": "Concurrent requests",
+          "request_timeout": "Request timeout (seconds)",
+          "verify_ssl": "Verify SSL certificate",
+          "persistent_cache": "Persistent cache",
+          "retain_stale": "Retain cached data during failures"
+        }
+      }
+    },
+    "error": {
+      "invalid_timezone": "Enter an IANA timezone such as Europe/Paris.",
+      "invalid_intervals": "The active interval must be at most the idle interval, which must be at most the full snapshot interval.",
+      "select_period": "Select at least one reporting period.",
+      "invalid_date": "Enter a date as YYYY-MM-DD."
+    }
+  },
+  "selector": {
+    "period": {
+      "options": {
+        "today": "Today",
+        "week": "This week",
+        "month": "This month",
+        "year": "This year",
+        "last_7_days": "Last 7 calendar days",
+        "last_30_days": "Last 30 calendar days",
+        "last_90_days": "Last 90 calendar days",
+        "all": "All time",
+        "yesterday": "Yesterday",
+        "last_week": "Last week",
+        "last_month": "Last month",
+        "last_year": "Last year",
+        "last_365_days": "Last 365 calendar days"
+      }
+    },
+    "groups": {
+      "options": {
+        "overview": "Overview",
+        "recent_history": "Recent history",
+        "top_tracks": "Top tracks",
+        "top_artists": "Top artists",
+        "top_albums": "Top albums",
+        "genres": "Genres",
+        "calendar": "Calendar",
+        "musical_taste": "Musical taste",
+        "on_this_day": "On this day",
+        "historical_statistics": "Historical statistics",
+        "diagnostics": "Diagnostics"
+      }
+    }
+  }
+}
