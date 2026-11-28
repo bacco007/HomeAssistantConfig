@@ -1,5 +1,5 @@
-/* Waterfall History Card v2026.11.25 */
-const CARD_VERSION = "2026.11.25";
+/* Waterfall History Card 2026.11.28 */
+const CARD_VERSION = "2026.11.28";
 
 /******************************************************************************
 Copyright (c) Microsoft Corporation.
@@ -165,6 +165,9 @@ class WaterfallHistoryCard extends i {
         super();
         this.processedHistories = {};
         this._lastHistoryFetch = {};
+        // Newest fetch started per cache key; an answer from an older one is dropped (updateCard)
+        this._fetchSeq = 0;
+        this._latestFetch = {};
         this._historyRefreshInterval = 15 * 60 * 1000; // 15 minutes by default
         this._cardModApplied = false;
         this.language = 'en';
@@ -190,6 +193,9 @@ class WaterfallHistoryCard extends i {
         };
     }
     setConfig(config) {
+        // HA calls setConfig again on the live card when an edit is saved; remember each
+        // entity's time window so history fetched for another window can be dropped below
+        const previousWindows = this.hass ? this.historyWindows() : undefined;
         // Use empty array as fallback - auto-entities calls setConfig without entities on first render
         const entities = Array.isArray(config.entities) ? config.entities : [];
         const globalConfig = {
@@ -252,6 +258,30 @@ class WaterfallHistoryCard extends i {
         this.style.setProperty('--waterfall-height', `${this.config.height}px`);
         this.style.setProperty('--labels-margin-top', this.config.compact ? '2px' : '5px');
         this.style.setProperty('--waterfall-cell-gap', `${this.config.cell_gap}px`);
+        if (previousWindows) {
+            // Refetch everything (updated() starts it): a new entity would otherwise wait for
+            // a tracked state change, and the refresh timer would keep old buckets for hours.
+            this._lastHistoryFetch = {};
+            // History bucketed for another hours/intervals no longer fits; a refetch that
+            // comes back empty (a stable sensor) would keep it, so drop it now
+            const windows = this.historyWindows();
+            const kept = {};
+            for (const [key, data] of Object.entries(this.processedHistories)) {
+                if (windows[key] !== undefined && windows[key] === previousWindows[key])
+                    kept[key] = data;
+            }
+            this.processedHistories = kept;
+        }
+    }
+    // Each entity's history window ("hours/intervals"), by cache key
+    historyWindows() {
+        const windows = {};
+        for (const entityConfig of this.config.entities) {
+            const hours = typeof entityConfig !== 'string' ? (entityConfig.hours ?? this.config.hours) : this.config.hours;
+            const intervals = typeof entityConfig !== 'string' ? (entityConfig.intervals ?? this.config.intervals) : this.config.intervals;
+            windows[this.cacheKeyFor(entityConfig)] = `${hours}/${intervals}`;
+        }
+        return windows;
     }
     shouldUpdate(changedProps) {
         if (!this.config || !this.hass) {
@@ -295,12 +325,19 @@ class WaterfallHistoryCard extends i {
             if (!oldHass) {
                 this.updateCard();
             }
-            else if (this._entitiesChanged(oldHass, this.hass)) {
-                // Only update current values, not full history fetch
-                this.requestUpdate();
+            else {
+                if (this._entitiesChanged(oldHass, this.hass)) {
+                    // Only update current values, not full history fetch
+                    this.requestUpdate();
+                }
+                // Check if we need to refresh history data. Not on the first render: the
+                // fetch above has not answered yet, so this would send every request twice
+                this._checkHistoryRefresh();
             }
-            // Check if we need to refresh history data
-            this._checkHistoryRefresh();
+        }
+        else if (changedProps.has('config')) {
+            // A saved edit (setConfig on the live card cleared the fetch times)
+            this.updateCard();
         }
         this._syncInlineColumnWidths();
         // Apply card-mod once
@@ -370,12 +407,16 @@ class WaterfallHistoryCard extends i {
         if (entitiesToUpdate.length === 0) {
             return;
         }
+        // A refresh, a saved edit and the first render can each start a fetch while another
+        // is out; only the newest per entity may write its history
+        const seq = ++this._fetchSeq;
         const historyPromises = entitiesToUpdate.map(async (entityConfig) => {
             const entityObj = typeof entityConfig === 'string' ? { entity: entityConfig } : entityConfig;
             const entityId = entityObj.entity;
             const attribute = this.getTrackedAttribute(entityObj);
             // Use the shared composite key (see cacheKeyFor).
             const cacheKey = this.cacheKeyFor(entityObj);
+            this._latestFetch[cacheKey] = seq;
             // Calculate time window with offset
             // endTime is now shifted back by start_offset hours
             const hours = entityObj.hours ?? this.config.hours;
@@ -420,6 +461,8 @@ class WaterfallHistoryCard extends i {
                 delete this._lastHistoryFetch[key];
         });
         results.forEach(({ entityId, history, entityConfig, startOffset, cacheKey, attribute }) => {
+            if (this._latestFetch[cacheKey] !== seq)
+                return;
             const intervals = entityConfig.intervals ?? this.config.intervals;
             const hours = entityConfig.hours ?? this.config.hours;
             const timeStep = (hours * 60 * 60 * 1000) / intervals;
@@ -1149,12 +1192,13 @@ class WaterfallHistoryCard extends i {
     getCardSize() {
         return this.config?.entities?.length * 2 || 2;
     }
-    // Sections view (grid layout) sizing - 12-column grid system
+    // Sections view (grid layout) sizing - 12-column grid system. rows: 'auto' makes the card
+    // exactly as tall as its entities; a fixed 3 rows was shorter than a card with more than
+    // one entity, so its rows drew outside the card, under the card below (guide D7)
     getGridOptions() {
         return {
-            rows: 3,
+            rows: 'auto',
             columns: 12,
-            min_rows: 2,
             min_columns: 6,
         };
     }
@@ -1538,6 +1582,15 @@ const fireEvent = (node, type, detail, options) => {
     return event;
 };
 
+// A number field's value for the config, or undefined to remove the key. HA's number
+// selector sends undefined when a field is cleared (not ''); a bare Number() saved NaN
+// (`.nan` in the YAML) and turned null into 0.
+function editorNumber(value) {
+    if (value === '' || value === null || value === undefined)
+        return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+}
 class WaterfallHistoryCardEditor extends i {
     setConfig(config) {
         this._config = config;
@@ -1547,6 +1600,9 @@ class WaterfallHistoryCardEditor extends i {
         if (!this._config || !this.hass)
             return;
         const newConfig = { ...this._config, [key]: value };
+        // A cleared option is removed, so the card's default applies
+        if (value === undefined)
+            delete newConfig[key];
         fireEvent(this, 'config-changed', { config: newConfig });
     }
     // Move keyboard focus to a control that survives re-render (the list's Add button),
@@ -1581,8 +1637,10 @@ class WaterfallHistoryCardEditor extends i {
         const entityConfig = typeof currentEntity === 'string'
             ? { entity: currentEntity }
             : { ...currentEntity };
-        // Update the specific key
+        // Update the specific key; a cleared option is removed so the card-level value applies
         entityConfig[key] = value;
+        if (value === undefined)
+            delete entityConfig[key];
         newConfig.entities[index] = entityConfig;
         fireEvent(this, 'config-changed', { config: newConfig });
     }
@@ -1823,7 +1881,7 @@ class WaterfallHistoryCardEditor extends i {
           .label=${'Time Window (hours)'}
           .value=${this._config.hours || DEFAULTS.hours}
           .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
-          @value-changed=${(ev) => this._configValueChanged('hours', Number(ev.detail.value))}
+          @value-changed=${(ev) => this._configValueChanged('hours', editorNumber(ev.detail.value))}
         ></ha-selector>
 
         <ha-selector
@@ -1832,7 +1890,7 @@ class WaterfallHistoryCardEditor extends i {
           .label=${'Intervals'}
           .value=${this._config.intervals || DEFAULTS.intervals}
           .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
-          @value-changed=${(ev) => this._configValueChanged('intervals', Number(ev.detail.value))}
+          @value-changed=${(ev) => this._configValueChanged('intervals', editorNumber(ev.detail.value))}
         ></ha-selector>
 
         <ha-selector
@@ -1841,7 +1899,7 @@ class WaterfallHistoryCardEditor extends i {
           .label=${'Bar Height (pixels)'}
           .value=${this._config.height || DEFAULTS.height}
           .selector=${{ number: { min: 30, max: 200, mode: 'box', step: 1 } }}
-          @value-changed=${(ev) => this._configValueChanged('height', Number(ev.detail.value))}
+          @value-changed=${(ev) => this._configValueChanged('height', editorNumber(ev.detail.value))}
         ></ha-selector>
 
         <ha-selector
@@ -1850,7 +1908,7 @@ class WaterfallHistoryCardEditor extends i {
           .label=${'Decimal Places'}
           .value=${this._config.digits ?? DEFAULTS.digits}
           .selector=${{ number: { min: 0, max: 5, mode: 'box', step: 1 } }}
-          @value-changed=${(ev) => this._configValueChanged('digits', Number(ev.detail.value))}
+          @value-changed=${(ev) => this._configValueChanged('digits', editorNumber(ev.detail.value))}
         ></ha-selector>
 
         <ha-selector
@@ -1905,7 +1963,7 @@ class WaterfallHistoryCardEditor extends i {
           .label=${'Label Count'}
           .value=${this._config.label_count ?? DEFAULTS.label_count}
           .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
-          @value-changed=${(ev) => this._configValueChanged('label_count', Number(ev.detail.value))}
+          @value-changed=${(ev) => this._configValueChanged('label_count', editorNumber(ev.detail.value))}
         ></ha-selector>
 
         <ha-selector
@@ -1941,7 +1999,7 @@ class WaterfallHistoryCardEditor extends i {
           .label=${'Cell Gap (pixels)'}
           .value=${this._config.cell_gap ?? DEFAULTS.cell_gap}
           .selector=${{ number: { min: 0, max: 10, mode: 'box', step: 1 } }}
-          @value-changed=${(ev) => this._configValueChanged('cell_gap', Number(ev.detail.value))}
+          @value-changed=${(ev) => this._configValueChanged('cell_gap', editorNumber(ev.detail.value))}
         ></ha-selector>
       </div>
     `;
@@ -2120,7 +2178,7 @@ class WaterfallHistoryCardEditor extends i {
             .label=${'Hours (override)'}
             .value=${entityConfig.hours || ''}
             .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
-            @value-changed=${(ev) => this._entityChanged(index, 'hours', ev.detail.value ? Number(ev.detail.value) : undefined)}
+            @value-changed=${(ev) => this._entityChanged(index, 'hours', editorNumber(ev.detail.value) || undefined)}
           ></ha-selector>
 
           <ha-selector
@@ -2129,7 +2187,7 @@ class WaterfallHistoryCardEditor extends i {
             .label=${'Intervals (override)'}
             .value=${entityConfig.intervals || ''}
             .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
-            @value-changed=${(ev) => this._entityChanged(index, 'intervals', ev.detail.value ? Number(ev.detail.value) : undefined)}
+            @value-changed=${(ev) => this._entityChanged(index, 'intervals', editorNumber(ev.detail.value) || undefined)}
           ></ha-selector>
 
           <h4>Display Overrides</h4>
@@ -2144,7 +2202,7 @@ class WaterfallHistoryCardEditor extends i {
             .label=${'Label Count (override)'}
             .value=${entityConfig.label_count || ''}
             .selector=${{ number: { min: 1, mode: 'box', step: 1 } }}
-            @value-changed=${(ev) => this._entityChanged(index, 'label_count', ev.detail.value ? Number(ev.detail.value) : undefined)}
+            @value-changed=${(ev) => this._entityChanged(index, 'label_count', editorNumber(ev.detail.value) || undefined)}
           ></ha-selector>
 
           <ha-selector
@@ -2194,8 +2252,7 @@ class WaterfallHistoryCardEditor extends i {
             .label=${'Decimal Places (override)'}
             .value=${entityConfig.digits ?? ''}
             .selector=${{ number: { min: 0, max: 5, mode: 'box', step: 1 } }}
-            @value-changed=${(ev) => this._entityChanged(index, 'digits', ev.detail.value === '' || ev.detail.value === null || ev.detail.value === undefined
-            ? undefined : Number(ev.detail.value))}
+            @value-changed=${(ev) => this._entityChanged(index, 'digits', editorNumber(ev.detail.value))}
           ></ha-selector>
 
           <ha-selector
@@ -2532,4 +2589,3 @@ var editor = /*#__PURE__*/Object.freeze({
 });
 
 export { WaterfallHistoryCard };
-//# sourceMappingURL=horizontal-waterfall-history-card.js.map
