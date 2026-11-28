@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import OrderedDict
 from collections.abc import Coroutine
 from contextlib import aclosing
 from typing import Any, NamedTuple
@@ -13,55 +14,156 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import TracearrAuthError, TracearrClient, TracearrRateLimited, TracearrUnavailable
-from .model import snapshot_rows, stats, stream_mutation
+from .model import (
+    PlaybackIdentity,
+    snapshot_rows,
+    stats,
+    stream_join_fields,
+    stream_mutation,
+)
 
 _LOGGER = logging.getLogger(__name__)
 _MAX_MUTATIONS = 4096
+_MAX_STOPPED_IDS = 1024
+_STOP_TTL = 120
+_MAX_PRIOR_PLAYS = 4
 
 
 class _RowChange(NamedTuple):
-    fields: dict
+    fields: dict | None  # None: stopped; {}: only a late stop for another incarnation.
     replace: bool
+    new_play: bool
+    identity: PlaybackIdentity
+    prior: dict[PlaybackIdentity, bool]  # True if explicitly stopped during this GET.
+    prior_overflow: bool
+    stop_overflow: bool
+
+    def excludes(self, rest: PlaybackIdentity) -> bool:
+        return self.stop_overflow or any(
+            stopped and not play.incompatible(rest) for play, stopped in self.prior.items()
+        )
+
+    def stopped_match(self, identity: PlaybackIdentity) -> bool:
+        return any(stopped and play.matches_stopped_play(identity) for play, stopped in self.prior.items())
 
 
 class _RefreshChanges:
     """Coalesce overlapping mutations, never retain an event history."""
 
-    def __init__(self) -> None:
-        self.rows: dict[str, _RowChange | None] = {}
+    def __init__(self, *, streams: bool = False) -> None:
+        self.rows: dict[str, _RowChange] = {}
+        self.streams = streams
         self.overflow = False
 
-    def record(self, key: str, fields: dict | None, *, replace: bool = False) -> None:
+    def record(self, key: str, fields: dict | None, *, replace: bool = False,
+               new_play: bool = False, identity: PlaybackIdentity = PlaybackIdentity(),
+               previous_plays: tuple[PlaybackIdentity, ...] = (), late_stop: bool = False) -> None:
         if self.overflow:
             return
         if key not in self.rows and len(self.rows) >= _MAX_MUTATIONS:
             self.rows.clear()
             self.overflow = True
             return
+        previous = self.rows.get(key)
+        prior = previous.prior if previous else {}
+        truncated = bool(previous and previous.prior_overflow)
+        stop_overflow = bool(previous and previous.stop_overflow)
+        proofs = (*previous_plays, identity) if fields is None else previous_plays
+        for play in proofs:
+            stopped = fields is None and play == identity
+            if play in prior or len(prior) < _MAX_PRIOR_PLAYS:
+                prior[play] = stopped or prior.get(play, False)
+            else:
+                truncated = True
+                stop_overflow |= stopped
+        if late_stop:
+            # Negative evidence about the REST row, not a mutation of the
+            # active row. Keep any coalesced fields for that active play.
+            self.rows[key] = (previous._replace(prior_overflow=truncated, stop_overflow=stop_overflow)
+                              if previous else _RowChange({}, False, False, PlaybackIdentity(),
+                                                           prior, truncated, stop_overflow))
+            return
         if fields is None:
-            self.rows[key] = None
-        elif not replace and (previous := self.rows.get(key)) is not None:
-            previous.fields.update(fields)
+            self.rows[key] = _RowChange(None, True, False, identity, prior, truncated, stop_overflow)
         else:
-            self.rows[key] = _RowChange(dict(fields), replace)
-
-    def was_stopped(self, key: str) -> bool:
-        return key in self.rows and self.rows[key] is None
+            compatible = previous is not None and not previous.identity.incompatible(identity)
+            keep = compatible and previous.fields is not None and not (replace or new_play)
+            if keep:
+                previous.fields.update(fields)
+            self.rows[key] = _RowChange(
+                previous.fields if keep else dict(fields),
+                replace or bool(previous and previous.replace),
+                new_play or bool(previous and previous.new_play),
+                previous.identity.continued_with(identity) if keep else identity, prior, truncated, stop_overflow,
+            )
 
     def merge(self, incoming: dict[str, dict], live: dict[str, dict]) -> dict[str, dict]:
         if self.overflow:
             # Never partially protect a snapshot. Retry at the next REST cycle.
             return live
         for key, change in self.rows.items():
-            if change is None:
-                incoming.pop(key, None)
-            else:
+            fetched = incoming.get(key)
+            rest = PlaybackIdentity.from_row(fetched) if self.streams and fetched is not None else None
+            if rest is not None and change.excludes(rest):
+                # Reject this GET's row, not the ID. A distinct live play can
+                # survive an obsolete snapshot even without a concurrent start.
+                if key in live:
+                    incoming[key] = live[key]
+                else:
+                    incoming.pop(key, None)
+                continue
+            if change.fields:
                 # After stop/start the live row belongs to the new incarnation;
                 # the in-flight REST row may still describe the stopped one.
-                base = live.get(key) if change.replace else incoming.get(key, live.get(key))
+                current = live.get(key)
+                base = current if change.replace or fetched is None else fetched
+                fields = change.fields
+                if rest is not None:
+                    known = change.identity
+                    same_media = known.same_media(rest)
+                    music = "track" in (known.media_type, rest.media_type)
+                    boundary = change.new_play or change.replace
+                    if boundary and music:
+                        distinct_from_prior = not change.prior_overflow and all(
+                            play.incompatible(rest) for play in change.prior
+                        )
+                        if same_media is True and not known.different_start(rest) and distinct_from_prior:
+                            base = fetched
+                        elif current is not None:
+                            base = {**current, **(stream_join_fields(fetched) if same_media is True else {})}
+                    elif boundary and known.other_server(rest):
+                        base = current
+                    elif not boundary and (known.other_server(rest) or (
+                        (music or any(change.prior.values())) and known.incompatible(rest)
+                    )):
+                        # Never move a delta onto a different server or known track/play.
+                        continue
+                    if music and same_media is True and fields.get("media_id") is None and base and base.get("media_id"):
+                        fields = {key: value for key, value in fields.items() if key != "media_id"}
                 if base is not None:  # Progress/health alone cannot create a row.
-                    incoming[key] = {**base, **change.fields}
+                    incoming[key] = {**base, **fields}
         return incoming
+
+
+class _StoppedPlays:
+    """Short, bounded protection against identifiable retired SSE incarnations."""
+
+    def __init__(self) -> None:
+        self.rows: OrderedDict[str, list[tuple[float, PlaybackIdentity]]] = OrderedDict()
+
+    def recent(self, key: str, now: float) -> list[tuple[float, PlaybackIdentity]]:
+        # IDs are ordered by latest insertion. Prune entire expired buckets;
+        # individual older entries of a still-active bucket are ignored.
+        while self.rows and next(iter(self.rows.values()))[-1][0] <= now:
+            self.rows.popitem(last=False)
+        return [item for item in self.rows.get(key, ()) if item[0] > now]
+
+    def remember(self, key: str, identity: PlaybackIdentity, now: float) -> None:
+        recent = [(due, play) for due, play in self.recent(key, now) if play != identity]
+        self.rows[key] = (recent + [(now + _STOP_TTL, identity)])[-_MAX_PRIOR_PLAYS:]
+        self.rows.move_to_end(key)
+        if len(self.rows) > _MAX_STOPPED_IDS:
+            self.rows.popitem(last=False)
 
 
 class TracearrCoordinator(DataUpdateCoordinator[dict]):
@@ -71,6 +173,8 @@ class TracearrCoordinator(DataUpdateCoordinator[dict]):
         super().__init__(hass, _LOGGER, name="Tracearr HA", update_interval=None)
         self.client = client
         self.streams: dict[str, dict] = {}
+        self._stream_identities: dict[str, PlaybackIdentity] = {}
+        self._stopped_plays = _StoppedPlays()
         self.servers: dict[str, dict] = {}
         self.connected = False
         self.sse_connected = False
@@ -96,7 +200,7 @@ class TracearrCoordinator(DataUpdateCoordinator[dict]):
                     raise asyncio.CancelledError
                 # A separate boundary per endpoint: health received before the
                 # servers GET must not override that potentially newer response.
-                self._stream_changes = _RefreshChanges()
+                self._stream_changes = _RefreshChanges(streams=True)
                 try:
                     response = await self.client.streams()
                     self._server_changes = _RefreshChanges()
@@ -113,6 +217,11 @@ class TracearrCoordinator(DataUpdateCoordinator[dict]):
                     # Prepare the published data (including stats) before
                     # committing either cache. No await in this section.
                     data = self._snapshot(streams, servers, True, reconciled, last_sync)
+                    self._stream_identities = {
+                        key: (self._stream_identities.get(key, PlaybackIdentity())
+                              .continued_with(PlaybackIdentity.from_row(row)))
+                        for key, row in streams.items()
+                    }
                     self.streams, self.servers = streams, servers
                     self._streams_reconciled = reconciled
                     self.connected = True
@@ -173,6 +282,8 @@ class TracearrCoordinator(DataUpdateCoordinator[dict]):
         self._refresh_requested.clear()
         self._sse_ready = False
         self._stream_changes = self._server_changes = None
+        self._stream_identities.clear()
+        self._stopped_plays.rows.clear()
         await self.async_shutdown()  # Also release HA coordinator timers on failed setup.
 
     async def _poll_loop(self) -> None:
@@ -268,14 +379,50 @@ class TracearrCoordinator(DataUpdateCoordinator[dict]):
         return False
 
     def _apply_stream_event(self, event: dict) -> None:
-        mutation = stream_mutation(self.streams, event)
+        mutation = stream_mutation(self.streams, event, self._stream_identities)
         if mutation is None:
             return
         changes = self._stream_changes
+        key = mutation.key
+        current = self.streams.get(key)
+        previous = self._stream_identities.get(key) or PlaybackIdentity.from_row(current or {})
+        identity = mutation.identity or PlaybackIdentity()
+        now = time.monotonic()
+        retired = self._stopped_plays.recent(key, now)
+        window = changes.rows.get(key) if changes is not None else None
+        was_stopped = window is not None and window.fields is None
+        if mutation.kind == "stream.stopped":
+            self._stopped_plays.remember(key, identity, now)
+            if current is not None and previous.incompatible(identity):
+                if changes is not None:
+                    changes.record(key, None, identity=identity, late_stop=True)
+                return
+        else:
+            if not previous.matches_stopped_play(identity) and (
+                (window and window.stopped_match(identity))
+                or any(play.matches_stopped_play(identity) for _, play in retired)
+            ):
+                return
+            if mutation.kind != "stream.started":
+                if was_stopped or (current is None and retired and not all(
+                    play.incompatible(identity) for _, play in retired
+                )):
+                    return  # An ambiguous delta cannot reopen a recently retired ID.
+                if window and window.stop_overflow and previous.incompatible(identity):
+                    return  # Cannot rule out a forgotten stop. Wait for start or REST.
+        reopen = mutation.kind == "stream.started" and current is None and bool(retired)
+        if mutation.fields is None:
+            self._stream_identities.pop(key, None)
+        elif mutation.kind != "stream.progress":
+            self._stream_identities[key] = identity if mutation.new_play or reopen else previous.continued_with(identity)
         if changes is not None:
-            was_stopped = changes.was_stopped(mutation.key)
-            if was_stopped and mutation.kind not in ("stream.started", "stream.stopped"):
-                return  # An update/progress cannot undo a known overlapping stop.
-            changes.record(mutation.key, mutation.fields, replace=was_stopped)
-        if mutation.apply(self.streams):
+            scope = identity if mutation.new_play or reopen else previous.continued_with(identity)
+            prior = ()
+            if reopen:
+                prior = tuple(play for _, play in retired)
+            elif mutation.new_play and current is not None:
+                prior = (previous,)
+            changes.record(key, mutation.fields, replace=was_stopped or reopen,
+                           new_play=mutation.new_play, identity=scope, previous_plays=prior)
+        if mutation.apply(self.streams, previous):
             self._emit()

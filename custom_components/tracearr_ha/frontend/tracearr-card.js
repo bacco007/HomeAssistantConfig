@@ -1,4 +1,4 @@
-/* Tracearr HA Lovelace cards 0.1.18 - no external frontend dependencies. */
+/* Tracearr HA Lovelace cards 0.1.19 - no external frontend dependencies. */
 (() => {
   "use strict";
   if (customElements.get("tracearr-streams-card")) return;
@@ -63,7 +63,12 @@
   }).format(new Date(epochMs));
   const estimatedEnd = (clock, now, wallNow) => clock && clock.state === "playing" && clock.duration > 0
     ? timeOfDay(wallNow + Math.max(0, clock.duration - Math.min(clock.duration, now))) : "";
+  const isMusicTrack = s => s.media_type === "track";
   const transcodeMode = (s) => {
+    if (isMusicTrack(s)) {
+      if (s.audio_decision === "transcode") return "audio";
+      return !s.is_transcode && ["copy", "directplay"].includes(s.audio_decision) ? "direct" : "unknown";
+    }
     if (s.video_decision === "transcode" && s.audio_decision === "transcode") return "both";
     if (s.video_decision === "transcode") return "video";
     if (s.audio_decision === "transcode") return "audio";
@@ -71,8 +76,43 @@
     if (["copy", "directplay"].includes(s.video_decision) || ["copy", "directplay"].includes(s.audio_decision)) return "direct";
     return "unknown";
   };
+  const isTranscoding = (s, mode=transcodeMode(s)) =>
+    s.is_transcode || mode === "video" || mode === "audio" || mode === "both";
+  const identityText = value => typeof value === "string" && value.trim() ? value : "";
+  const playbackIdentity = s => ({
+    type:identityText(s.media_type), server:identityText(s.server_id),
+    key:identityText(s.rating_key), canonical:identityText(s.media_id),
+    started:identityText(s.started_at),
+  });
+  function sameMusicMedia(old, next) {
+    const differs = key => old[key] && next[key] && old[key] !== next[key];
+    if (differs("type") || differs("server") || differs("key")) return false;
+    if (old.server && next.server && old.key && next.key) return true;
+    return old.canonical && next.canonical ? old.canonical === next.canonical : null;
+  }
+  function musicPlaybackChanged(old, next) {
+    return sameMusicMedia(old,next) === false ||
+      !!(old.started && next.started && old.started !== next.started);
+  }
   const MOVIE_FIELDS = Object.freeze(["title", "year"]);
   const SERIES_FIELDS = Object.freeze(["series", "season", "episode_number", "episode", "year"]);
+  const MUSIC_FIELDS = Object.freeze(["title","artist","album","year","track_number","disc_number"]);
+  const MUSIC_BADGES = Object.freeze(["audio_format","audio_codec","sample_rate","channels","audio_bitrate","container"]);
+  const MEDIA_TYPES = Object.freeze(["movie","episode","track","other"]);
+  const MEDIA_TYPE_LABELS = {
+    movie:["Films","Movies"], episode:["Séries","TV shows"], track:["Musique","Music"], other:["Autres médias","Other media"],
+  };
+  const MUSIC_FIELD_LABELS = {
+    title:["Titre du morceau","Track title"], artist:["Artiste","Artist"], album:["Album","Album"],
+    year:["Année","Year"], track_number:["Numéro de piste","Track number"], disc_number:["Numéro de disque","Disc number"],
+  };
+  const mediaCategory = ({media_type}) => MEDIA_TYPES.includes(media_type) ? media_type : "other";
+  const selectedMediaTypes = c => c.filter_media_types ?? MEDIA_TYPES;
+  const musicFieldVisible = (c,key) => c.music_field_visibility?.[key] ?? !key.endsWith("_number");
+  const musicBadgeVisible = (c,key) => c.music_badge_visibility?.[key] ?? !["audio_bitrate","container"].includes(key);
+  const usablePosition = value => Number.isFinite(value) && value >= 0;
+  const musicTimeShape = stream => !isMusicTrack(stream) ? undefined : !usablePosition(stream.progress_ms) ? false :
+    stream.duration_ms > 0 ? true : stream.progress_ms;
   const MEDIA_LABELS = Object.freeze({
     title: "Titre du film", series: "Titre de la série", season: "Saison",
     episode_number: "Numéro d’épisode", episode: "Nom de l’épisode", year: "Année",
@@ -147,6 +187,11 @@
     audio_codec:["Codec audio","Audio codec"], channels:["Canaux audio","Audio channels"],
     container:["Conteneur","Container"], bitrate:["Débit du flux","Stream bitrate"],
   };
+  const MUSIC_TECH_LABELS = {
+    sample_rate:["Fréquence d’échantillonnage","Sample rate"],
+    audio_bitrate:["Débit audio","Audio bitrate"],
+  };
+  const techGroup = key => TECH_GROUPS[key] || "audio";
   const TECH_STYLE_LABELS = [
     ["Classique","Classic"],["Premium","Premium"],["Cinéma","Cinema"],
     ["Minimaliste","Minimalist"],["Technique","Technical"],
@@ -272,6 +317,67 @@
       key === "bitrate" ? c.show_bitrate : c.technical_badge_style !== "classic");
   }
   const sameTech = (a,b) => (a.id || a.short.toLowerCase()) === (b.id || b.short.toLowerCase());
+  function audioMeasurement(value, unit, en) {
+    if (!Number.isFinite(value) || value <= 0 || value > Number.MAX_SAFE_INTEGER) return null;
+    const label = new Intl.NumberFormat(en ? "en" : "fr",{maximumFractionDigits:3,useGrouping:false})
+      .format(unit === "Hz" && value >= 1000 ? value / 1000 : value);
+    const text = `${label} ${unit === "Hz" && value >= 1000 ? "kHz" : unit}`;
+    return {short:text,name:text};
+  }
+  function musicTechnicalValues(s,c,bitrate,en) {
+    const visible = key => musicBadgeVisible(c,key);
+    const compare = c.technical_transcode_mode !== "destination";
+    const confirmed = s.audio_decision === "transcode";
+    const converting = confirmed || (!!s.is_transcode && codecState(s.audio_decision) !== "direct");
+    // Plex's audio-only sessions can put output measurements in source_*.
+    // No public output sample rate or dedicated output bitrate is reliable here.
+    const uncertainSource = converting && s.server_type === "plex";
+    const details = uncertainSource ? null : s.source_audio_details;
+    const info = s.transcode_info;
+    const rawSource = techText(s.source_audio_codec) || s.source_audio_codec_display;
+    const rawOutput = techText(s.stream_audio_codec) || s.stream_audio_codec_display;
+    const audio = (raw, format) => ({
+      format:format || techLookup("audio_format",raw),
+      codec:techLookup("audio_format",raw) ? null : techValue("audio_codec",raw),
+    });
+    const profile = techLookup("audio_format",details?.profile);
+    const source = audio(rawSource,details?.atmos === true ? techLookup("audio_format","Atmos") : profile);
+    const output = audio(rawOutput);
+    // Adapters can repeat the source codec/format when no output was reported.
+    if (output.codec && source.codec && sameTech(output.codec,source.codec)) output.codec = null;
+    if (output.format && source.format && sameTech(output.format,source.format)) output.format = null;
+    const pickAudio = ({format,codec}, key) => {
+      if (key === "audio_codec") return codec;
+      if (!format || !codec || !visible("audio_codec") || sameTech(format,codec)) return format || codec;
+      return {...format,secondary:codec.short,extra:codec.short};
+    };
+    const sourceValues = {
+      sample_rate:audioMeasurement(details?.sampleRate,"Hz",en),
+      channels:uncertainSource ? null : techChannels(s.audio_channels_display,s.source_audio_channels,details?.channelLayout),
+      audio_bitrate:audioMeasurement(details?.bitrate,"kb/s",en),
+      container:uncertainSource ? null : techValue("container",info?.sourceContainer),
+    };
+    const outputValues = {
+      channels:confirmed ? techChannels(null,s.stream_audio_details?.channels) : null,
+      container:techValue("container",info?.streamContainer),
+    };
+    const order = normalizedOrder(c.music_badge_order,MUSIC_BADGES);
+    if (bitrate !== null) order.push("bitrate");
+    return order.flatMap(key => {
+      if (key === "bitrate") return [{key,value:{short:`${(bitrate/1000).toFixed(1)} Mb/s`,name:TECH_LABELS.bitrate}}];
+      if (!visible(key) || (key === "audio_codec" && visible("audio_format"))) return [];
+      const codec = key === "audio_format" || key === "audio_codec";
+      const before = codec ? pickAudio(source,key) : sourceValues[key];
+      const after = codec ? (confirmed ? pickAudio(output,key) : null) : outputValues[key];
+      const changed = converting || (key === "container" && !!after);
+      if (!changed) {
+        const value = before || (codec ? pickAudio(audio(rawOutput),key) : after);
+        return value ? [{key,value}] : [];
+      }
+      if (!after) return compare && before ? [{key,value:before,sourceOnly:true}] : [];
+      return [{key,value:after,before:compare && before && !sameTech(before,after) ? before : null}];
+    });
+  }
   function technicalValues(s,c,bitrate) {
     const sourceAudio = s.source_audio_details;
     const streamAudio = s.stream_audio_details;
@@ -307,7 +413,7 @@
       // Output HDR is copied or assumed by the supported adapters; there is
       // no independent output HDR or Atmos/DTS:X flag in this contract.
     };
-    const anyTranscode = s.is_transcode || s.video_decision === "transcode" || s.audio_decision === "transcode";
+    const anyTranscode = isTranscoding(s);
     const compare = c.technical_transcode_mode === "source_to_destination";
     const changed = key => {
       const group = TECH_GROUPS[key];
@@ -382,15 +488,17 @@
     .tech-classic :is(.tech-badge,.tech-swatch) { border-radius:7px; font-weight:600; }
   `;
   function renderTechnical(s,c,bitrate,en=false) {
-    if (legacyTechnical(c)) {
+    const music = isMusicTrack(s);
+    if (!music && legacyTechnical(c)) {
+      const video = s.stream_video_codec_display;
       return {
         quality:c.show_quality && s.resolution ? `<span class="chip">${E(s.resolution)}</span>` : "",
         bitrate:bitrate !== null ? `<span class="chip">${E((bitrate/1000).toFixed(1))} Mb/s</span>` : "",
-        codecs:c.show_codecs && (s.stream_video_codec_display || s.stream_audio_codec_display) ?
-          `<span>${E([s.stream_video_codec_display,s.stream_audio_codec_display].filter(Boolean).join(" / "))}</span>` : "",
+        codecs:c.show_codecs && (video || s.stream_audio_codec_display) ?
+          `<span>${E([video,s.stream_audio_codec_display].filter(Boolean).join(" / "))}</span>` : "",
       };
     }
-    const values = technicalValues(s,c,bitrate);
+    const values = music ? musicTechnicalValues(s,c,bitrate,en) : technicalValues(s,c,bitrate);
     if (!values.length) return {};
     const pick = text => Array.isArray(text) ? text[Number(en)] : text;
     const mode = c.technical_badge_style;
@@ -403,7 +511,7 @@
       };
       const detail = format => techText(format.extra);
       const full = format => `${pick(format.name)}${detail(format) ? ` (${detail(format)})` : ""}`;
-      const label = `${pick(TECH_LABELS[key])} : ${before ? `${full(before)} → ` : ""}${full(value)}${sourceOnly ?
+      const label = `${pick(TECH_LABELS[key] || MUSIC_TECH_LABELS[key])} : ${before ? `${full(before)} → ` : ""}${full(value)}${sourceOnly ?
         (en ? " (source; output unknown)" : " (source ; destination inconnue)") : ""}`;
       const part = format => {
         // Prefer a short, known codec label over long adapter profile text.
@@ -411,7 +519,7 @@
         const codec = format.category === "audio_codec" || format.category === "video_codec";
         const measured = !codec || !c.technical_transcode_mode;
         const subtitle = mode === "technical" && (format.secondary || (measured && detail(format)) ||
-          pick(format.description));
+          (music && format.description === lossless ? "" : pick(format.description)));
         return `<span class="tech-part"><strong>${E(format.short)}</strong>${
           subtitle ? `<span class="tech-detail">${E(subtitle)}</span>` : ""}</span>`;
       };
@@ -420,8 +528,8 @@
         before ? "" : ` ${paintColor(value)}`}>` +
         `${before ? `${swatch(before)}<span aria-hidden="true">→</span>${swatch(value)}` : part(value)}</span>`;
     };
-    const rows = c.technical_badge_layout === "separate" ? [...new Set(values.map(item => TECH_GROUPS[item.key]))].map(group =>
-      `<div class="tech-row" data-tech-group="${group}">${values.filter(item => TECH_GROUPS[item.key] === group).map(paint).join("")}</div>`).join("") :
+    const rows = c.technical_badge_layout === "separate" ? [...new Set(values.map(item => techGroup(item.key)))].map(group =>
+      `<div class="tech-row" data-tech-group="${group}">${values.filter(item => techGroup(item.key) === group).map(paint).join("")}</div>`).join("") :
       values.map(paint).join("");
     return {technical:`<div class="technical tech-${mode}" data-layout="${c.technical_badge_layout}">${rows}</div>`};
   }
@@ -438,6 +546,36 @@
     });
     return parts.length ? `<div class="meta">${parts.map(({key,html},i) =>
       (i && key !== "technical" && parts[i-1].key !== "technical" ? '<span aria-hidden="true">·</span>' : "") + html).join("")}</div>` : "";
+  }
+  const posterFallback = music => music ?
+    `<div class="poster empty music-placeholder" role="img" aria-label="Pochette indisponible">${badgeIcon("audio")}</div>` :
+    '<div class="poster empty">▣</div>';
+  const posterImage = (url, music) => `<img class="poster" data-kind="poster" src="${E(url)}" alt="${music ? "Pochette" : "Affiche"}" loading="eager" decoding="async">`;
+  function musicFields(stream,c,en) {
+    const fields = {
+      title:techText(stream.media_title), artist:techText(stream.artist_name),
+      album:techText(stream.album_name), year:techCount(stream.year) && stream.year <= 9999 ? String(stream.year) : "",
+      track_number:techCount(stream.track_number) ? `${en ? "Track" : "Piste"} ${stream.track_number}` : "",
+      disc_number:techCount(stream.disc_number) ? `${en ? "Disc" : "Disque"} ${stream.disc_number}` : "",
+    };
+    return normalizedOrder(c.music_field_order,MUSIC_FIELDS)
+      .filter(key => fields[key] && musicFieldVisible(c,key))
+      .map(key => ({key,text:fields[key]}));
+  }
+  function musicMarkup(fields) {
+    if (!fields.length) return "";
+    // Preserve the usual hierarchy but fill only the lines that have content.
+    const [primary,...rest] = fields;
+    const lines = [];
+    const standalone = ({key}) => key === "title" || key === "artist";
+    for (const field of rest) {
+      const line = lines.at(-1);
+      if (line && !standalone(line[0]) && !standalone(field)) line.push(field);
+      else lines.push([field]);
+    }
+    return `<div class="title" title="${E(primary.text)}">${E(primary.text)}</div>` + lines.map(line =>
+      `<div class="subtitle ${line[0].key === "artist" ? "music-artist" : "music-album"}">${
+        line.map(({text})=>E(text)).join(" · ")}</div>`).join("");
   }
   function syncTechTheme(el, hass) {
     el.toggleAttribute?.("data-tech-dark",hass?.themes?.darkMode === true);
@@ -578,6 +716,11 @@
     .title { font-weight:700; font-size:calc(var(--tr-font-size)*1.12);
       white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .subtitle { font-size:calc(var(--tr-font-size)*.9); white-space:normal; overflow-wrap:anywhere; }
+    .music-artist { font-weight:600; }
+    .music-album { opacity:.85; }
+    .poster.music-placeholder { color:var(--stream-accent); background:rgba(100,100,100,.14); }
+    .music-placeholder svg { width:44%; height:44%; fill:none; stroke:currentColor; stroke-width:1.4;
+      stroke-linecap:round; stroke-linejoin:round; }
     .media-flags { display:flex; position:absolute; right:12px; top:12px; align-items:center; gap:8px; z-index:1; }
     .stream-indicator { width:19px; height:19px; display:inline-flex; align-items:center;
       justify-content:center; color:#a3a3a3; }
@@ -619,6 +762,8 @@
     button.nav:focus-visible,.streams.carousel:focus-visible { outline:2px solid var(--focus-color,#00bcd4); outline-offset:2px; }
     .compact .stream { min-height:78px; padding:8px; gap:8px; }
     .compact .poster-wrap { width:var(--tr-compact-poster-width,48px); flex-basis:var(--tr-compact-poster-width,48px); height:var(--tr-compact-poster-height,72px); }
+    .poster-wrap.music-cover,.compact .poster-wrap.music-cover { height:auto; aspect-ratio:1 / 1; }
+    .music-cover > .poster { position:absolute; inset:0; object-position:center; }
     .compact .user { font-size:calc(var(--tr-font-size)*.83); }
     .compact .info { gap:3px; }
     .compact .media-flags { top:8px; right:8px; }
@@ -628,6 +773,22 @@
 
   function normalizeConfig(config) {
     const result = {...DEFAULTS, ...config};
+    const selection = result.filter_media_types;
+    delete result.filter_media_types;
+    if (Array.isArray(selection)) {
+      const known = MEDIA_TYPES.filter(type => selection.includes(type));
+      if (!selection.length || known.length) result.filter_media_types = known;
+    }
+    for (const [kind,allowed] of [["field",MUSIC_FIELDS],["badge",MUSIC_BADGES]]) {
+      const order = `music_${kind}_order`, visibility = `music_${kind}_visibility`;
+      if (typeof result[order] === "string") result[order] = normalizedOrder(result[order],allowed).join(",");
+      else delete result[order];
+      const source = result[visibility];
+      const values = Object.fromEntries(allowed.filter(key => typeof source?.[key] === "boolean")
+        .map(key => [key,source[key]]));
+      if (Object.keys(values).length) result[visibility] = values;
+      else delete result[visibility];
+    }
     // The old grid layout is replaced by the full-width list. Native Sections
     // owns sizing; retired internal sizing controls are never persisted again.
     if (!['list', 'carousel'].includes(result.mode)) result.mode = 'list';
@@ -741,10 +902,13 @@
     static getConfigElement() { return document.createElement("tracearr-card-editor"); }
     setConfig(config) {
       if (!config || !["list", "grid", "carousel", undefined].includes(config.mode)) throw Error("Invalid Tracearr layout");
-      this._config = normalizeConfig(config);
+      const next = normalizeConfig(config), previous = this._config;
+      const filterChanged = previous.mode === "carousel" && next.mode === "carousel" && previous.entry_id === next.entry_id &&
+        selectedMediaTypes(previous).join(",") !== selectedMediaTypes(next).join(",");
+      this._config = next;
       this._renderFingerprint = null;
       this._liveFingerprints.clear();
-      this._carouselIndex = 0;
+      if (!filterChanged) this._carouselIndex = 0;
       this._stopCarouselAnimation();
       if (this.isConnected) this.render();
     }
@@ -754,7 +918,8 @@
       const en = techEnglish(hass);
       if (en !== this._techEnglish) {
         this._techEnglish = en;
-        if (this.isConnected && !legacyTechnical(this._config)) this.render();
+        if (this.isConnected && (!legacyTechnical(this._config) ||
+            this._entryData()?.streams?.some(isMusicTrack))) this.render();
       }
       if (!this.isConnected) return;
       if (this._subscription?.connection !== (hass?.connection || undefined)) this._subscribe(hass?.connection);
@@ -837,8 +1002,9 @@
         rows:"auto", min_rows:1, max_rows:30};
     }
     _setTimers(streams, stale=false) {
-      const running = !stale && this.isConnected && (this._config.show_progress || this._config.show_end_time) &&
-        streams.some(s => s.state === "playing" && Number(s.duration_ms) > 0);
+      const running = !stale && this.isConnected && streams.some(s => s.state === "playing" &&
+        Number(s.duration_ms) > 0 && (isMusicTrack(s) ? this._config.show_progress && usablePosition(s.progress_ms) :
+          this._config.show_progress || this._config.show_end_time));
       if (running && this._tick === null) this._tick = setInterval(() => this._updateProgress(), 250);
       else if (!running && this._tick !== null) {
         clearInterval(this._tick);
@@ -894,6 +1060,7 @@
     }
     _streams(entry) {
       let streams = [...(entry?.streams || [])];
+      if (this._config.filter_media_types) streams = streams.filter(s => this._config.filter_media_types.includes(mediaCategory(s)));
       if (!this._config.show_paused) streams = streams.filter(s => s.state === "playing");
       // An explicit individual-card target takes priority over stale generic
       // filters saved by an older dashboard configuration.
@@ -921,7 +1088,10 @@
       return streams;
     }
     _artworkPath(entry, stream, kind) {
-      return `/api/tracearr_ha/image/${encodeURIComponent(entry.id)}/${encodeURIComponent(stream.id)}/${kind}`;
+      const path = `/api/tracearr_ha/image/${encodeURIComponent(entry.id)}/${encodeURIComponent(stream.id)}/${kind}`;
+      const revision = stream.poster_revision;
+      return kind === "poster" && isMusicTrack(stream) && typeof revision === "string" && /^[a-f0-9]{64}$/.test(revision) ?
+        `${path}?rev=${revision}` : path;
     }
     _pruneArtwork(entry, streams) {
       const sources = new Map();
@@ -980,9 +1150,8 @@
         const target = kind === "poster" ? card.querySelector(".poster-wrap .poster") :
           card.querySelector(".user .avatar");
         if (target && !(target.tagName === "IMG" && target.getAttribute("src") === url)) {
-          const css = kind === "poster" ? "poster" : "avatar";
-          const alt = kind === "poster" ? "Affiche" : "";
-          target.outerHTML = `<img class="${css}" data-kind="${kind}" src="${E(url)}" alt="${alt}" loading="eager" decoding="async">`;
+          target.outerHTML = kind === "poster" ? posterImage(url,!!target.closest?.(".music-cover")) :
+            `<img class="avatar" data-kind="avatar" src="${E(url)}" alt="" loading="eager" decoding="async">`;
         }
         // Signed artwork may arrive after the backdrop was initially rendered.
         // Update its image in place, preserving the live carousel DOM and index.
@@ -1010,6 +1179,7 @@
         const current = currentEntry?.id === entry.id &&
           this._streams(currentEntry).find(item => String(item.id) === String(stream.id));
         if (!current || !(kind === "poster" ? (this._config.show_poster || this._config.stream_surface === "blur") : this._config.show_avatar)) return;
+        if (this._artworkPath(currentEntry,current,kind) !== path) return;
         this._images.delete(path);
         const url = this._image(currentEntry,current,kind);
         if (url) this._applyArtwork(stream.id,kind,url);
@@ -1028,9 +1198,10 @@
       const cached = this._images.get(path);
       // Ignore errors from an older URL if a newer signature already exists.
       if (cached?.url && cached.url !== img.getAttribute("src")) return;
+      if (kind === "poster" && isMusicTrack(stream) && img.getAttribute("src") !== (cached?.url || stream.poster_url)) return;
       const isBackdrop = !!img.classList?.contains?.("backdrop-image");
       const fallback = kind === "poster" ?
-        (isBackdrop ? '<div class="backdrop-empty"></div>' : '<div class="poster empty">▣</div>') :
+        (isBackdrop ? '<div class="backdrop-empty"></div>' : posterFallback(isMusicTrack(stream))) :
         `<span class="avatar fallback-avatar">${E(this._name(entry,stream).slice(0,1).toUpperCase())}</span>`;
       // A failed foreground image must not leave a broken blurred image behind.
       const background = !isBackdrop && kind === "poster" ?
@@ -1049,6 +1220,8 @@
       const stream = entry?.streams?.find(s => String(s.id) === sessionId);
       if (!stream) return;
       const path = this._artworkPath(entry,stream,kind);
+      if (kind === "poster" && isMusicTrack(stream) &&
+          img.getAttribute("src") !== (this._images.get(path)?.url || stream.poster_url)) return;
       this._imageAttempts.delete(path);
       const timer = this._imageRetryTimers.get(path);
       if (timer !== undefined) clearTimeout(timer);
@@ -1070,6 +1243,7 @@
     }
     _mediaFields(stream) {
       const c = this._config;
+      if (isMusicTrack(stream)) return musicFields(stream,c,this._techEnglish);
       const episode = stream.media_type === "episode";
       if (!episode) {
         const fields = {
@@ -1097,6 +1271,7 @@
     _mediaMarkup(stream) {
       const fields = this._mediaFields(stream);
       if (!fields.length) return "";
+      if (isMusicTrack(stream)) return musicMarkup(fields);
       const parts = [];
       for (const field of fields) {
         // Join S01 + E02 only when adjacent, preserving the user's field order.
@@ -1143,7 +1318,8 @@
       return scope === "both" || this._networkScope(stream) === scope;
     }
     _scopedBitrate(stream) {
-      return this._includeBitrate(stream) ? stream.bitrate ?? null : null;
+      const bitrate = stream.bitrate;
+      return this._includeBitrate(stream) && Number.isFinite(bitrate) && bitrate >= 0 ? bitrate : null;
     }
     _streamSummary(streams) {
       const sums = {total:streams.length, direct:0, video:0, audio:0, both:0,
@@ -1151,7 +1327,7 @@
       for (const s of streams) {
         const kind = transcodeMode(s);
         sums[kind]++;
-        if (kind === "video" || kind === "audio" || kind === "both" || s.is_transcode) sums.transcodes++;
+        if (isTranscoding(s,kind)) sums.transcodes++;
         if (s.state === "paused") sums.paused++;
         sums.bandwidth += Math.max(0, Number(this._scopedBitrate(s)) || 0);
         const id = s.server_id || `${s.server_type}:${s.server_name}`;
@@ -1258,10 +1434,19 @@
       const state = stream.state === "playing" ? "playing" : "paused";
       // Session IDs can be reused; do not preserve an old film's clock.
       const media = [stream.started_at || "", stream.media_id || stream.rating_key || stream.media_title || ""].join("|");
+      const identity = playbackIdentity(stream);
       const old = this._positions.get(id);
-      if (!old || old.media !== media || (!stale && (old.stale ||
-          (old.duration && duration && Math.abs(old.duration-duration) > 10000)))) {
-        const fresh = {progress:source, at:now, duration, state, media, stale,
+      const music = isMusicTrack(stream) || old?.identity?.type === "track";
+      const previous = old?.identity || {};
+      const changed = old && (music ? musicPlaybackChanged(previous,identity) : old.media !== media);
+      // Compare only the evidence in this sample. Then retain compatible
+      // evidence independently of whether the time anchor must be replaced.
+      if (old && music && !changed) {
+        for (const key of Object.keys(identity)) identity[key] ||= previous[key];
+      }
+      if (!old || changed || (!stale && (old.stale ||
+          (!music && old.duration && duration && Math.abs(old.duration-duration) > 10000)))) {
+        const fresh = {progress:source, at:now, duration, state, media, identity, stale,
           lastRaw:source, lastRawAt:now, lastRendered:source};
         this._positions.set(id, fresh);
         return fresh;
@@ -1298,7 +1483,9 @@
       old.at = now;
       old.duration = duration;
       old.state = state;
+      old.identity = identity;
       if (seek) old.lastRendered = old.progress;
+      else if (music && duration > 0) old.lastRendered = Math.min(old.lastRendered,duration);
       if (source !== old.lastRaw) {
         old.lastRaw = source;
         old.lastRawAt = now;
@@ -1307,6 +1494,7 @@
     }
     _streamCard(entry,s) {
       const c = this._config;
+      const music = isMusicTrack(s);
       const blurred = c.stream_surface === "blur";
       const poster = c.show_poster || blurred ? this._image(entry,s,"poster") : "";
       const avatar = c.show_avatar ? this._image(entry,s,"avatar") : "";
@@ -1318,9 +1506,11 @@
       const ratio = clock.duration > 0 ? 100 * Math.min(1, displayPosition / clock.duration) : 0;
       const timePair = playbackSeconds(displayPosition, clock.duration);
       const paused = s.state === "paused";
-      const showTimes = c.show_progress || c.show_end_time;
+      const showTimes = music ? c.show_progress && usablePosition(s.progress_ms) : c.show_progress || c.show_end_time;
+      const showBar = c.show_progress && (!music || (showTimes && clock.duration > 0));
+      const elapsed = music && !clock.duration ? fmtTime(s.progress_ms) : formattedSeconds(timePair.elapsed);
       const pauseLabel = paused ? `<span class="time-paused">En pause</span>` : "";
-      const endLabel = c.show_end_time && clock.duration > 0 ?
+      const endLabel = !music && c.show_end_time && clock.duration > 0 ?
         (stale ? `<span class="time-end">Non actualisé</span>` : clock.state === "playing" ?
           `<span class="time-end" data-id="${E(s.id)}">Fin à ${E(estimatedEnd(clock,displayPosition,Date.now()))}</span>` : "") : "";
       const rightTime = pauseLabel && endLabel ? `<span class="time-status">${pauseLabel}${endLabel}</span>` : pauseLabel || endLabel;
@@ -1339,13 +1529,13 @@
       const backdropMarkup = blurred ? `<div class="stream-backdrop" aria-hidden="true">${poster ?
         `<img class="backdrop-image"${c.show_poster ? "" : ' data-kind="poster"'} src="${E(poster)}" alt="" decoding="async">` :
         '<div class="backdrop-empty"></div>'}</div>` : "";
-      const indicators = c.show_transcode_icons ? `<div class="media-flags" aria-label="État du flux audio et vidéo">${["video","audio"].map(kind => {
+      const indicators = c.show_transcode_icons ? `<div class="media-flags" aria-label="${music ? "État du flux audio" : "État du flux audio et vidéo"}">${(music ? ["audio"] : ["video","audio"]).map(kind => {
         const decision = kind === "video" ? s.video_decision : s.audio_decision;
         const state = codecState(decision);
         const tip = `${kind === "video" ? "Vidéo" : "Audio"} : ${state === "transcode" ? "Transcodage" : state === "direct" ? "Lecture directe" : "Inconnu"}`;
         return `<span class="stream-indicator ${state}" role="img" aria-label="${E(tip)}" title="${E(tip)}">${badgeIcon(kind)}</span>`;
       }).join("")}</div>` : "";
-      const posterMarkup = c.show_poster ? `<div class="poster-wrap">${poster ? `<img class="poster" data-kind="poster" src="${E(poster)}" alt="Affiche" loading="eager" decoding="async">` : `<div class="poster empty">▣</div>`}${paused ? `<span class="poster-paused" aria-label="Lecture en pause"><span class="pause-symbol" aria-hidden="true"></span></span>` : ""}</div>` : "";
+      const posterMarkup = c.show_poster ? `<div class="poster-wrap${music ? " music-cover" : ""}">${poster ? posterImage(poster,music) : posterFallback(music)}${paused ? `<span class="poster-paused" aria-label="Lecture en pause"><span class="pause-symbol" aria-hidden="true"></span></span>` : ""}</div>` : "";
       return `<article class="stream accent-${edgeMode}${blurred ? " surface-blur" : ""}" data-session="${E(s.id)}" style="--stream-accent:${accent};${sharedStyle}">
         ${backdropMarkup}
         ${posterMarkup}
@@ -1353,8 +1543,8 @@
         <div class="info">
           ${c.show_avatar ? `<div class="user">${avatar ? `<img class="avatar" data-kind="avatar" src="${E(avatar)}" alt="" loading="eager" decoding="async">` : `<span class="avatar fallback-avatar">${E(name.slice(0,1).toUpperCase())}</span>`}<span>${E(name)}</span></div>` : `<div class="user">${E(name)}</div>`}
           ${mediaMarkup}
-          ${c.show_progress ? `<div class="progress"><span class="fill" data-id="${E(s.id)}" style="width:${ratio.toFixed(2)}%"></span></div>` : ""}
-          ${showTimes || paused ? `<div class="times">${showTimes ? `<span class="time-left"><span class="time-current" data-id="${E(s.id)}">${formattedSeconds(timePair.elapsed)}</span>${c.show_remaining && c.show_progress ? `<span class="time-separator">/</span><span class="time-remaining" data-id="${E(s.id)}">-${formattedSeconds(timePair.remaining)}</span>` : ""}</span>` : ""}${rightTime}</div>` : ""}
+          ${showBar ? `<div class="progress"><span class="fill" data-id="${E(s.id)}" style="width:${ratio.toFixed(2)}%"></span></div>` : ""}
+          ${showTimes || paused ? `<div class="times">${showTimes ? `<span class="time-left"><span class="time-current" data-id="${E(s.id)}">${elapsed}</span>${c.show_remaining && showBar ? `<span class="time-separator">/</span><span class="time-remaining" data-id="${E(s.id)}">-${formattedSeconds(timePair.remaining)}</span>` : ""}</span>` : ""}${rightTime}</div>` : ""}
           ${metaMarkup(metaByKey,c.footer_field_order)}
         </div>
       </article>`;
@@ -1521,9 +1711,10 @@
 
     _liveSnapshot(stream, entry) {
       const {progress_ms, ...rest} = stream;
-      return JSON.stringify({rest,health:entry?.servers?.find(x => x.server_id === stream.server_id)?.status,
+      return JSON.stringify({rest,musicTime:musicTimeShape(stream),
+          health:entry?.servers?.find(x => x.server_id === stream.server_id)?.status,
          showBitrate:this._config.show_bitrate && this._scopedBitrate(stream) !== null,
-         stale:this._streamsStale(entry), technicalEnglish:!legacyTechnical(this._config) && this._techEnglish});
+         stale:this._streamsStale(entry), technicalEnglish:(isMusicTrack(stream) || !legacyTechnical(this._config)) && this._techEnglish});
     }
     _refreshHeader(streams) {
       const header = this._header(streams);
@@ -1706,7 +1897,10 @@
       // transition whenever pause/bitrate/health/codec updates arrived.
       const fingerprint = JSON.stringify({
         config: c,
-        streams: c.mode === "carousel" ? streams.map(s => s.id) : streams.map(({progress_ms, ...rest}) => rest),
+        streams: c.mode === "carousel" ? streams.map(s => s.id) : streams.map(stream => {
+          const {progress_ms, ...rest} = stream;
+          return isMusicTrack(stream) ? [rest,musicTimeShape(stream)] : rest;
+        }),
         stats: c.mode === "carousel" ? undefined : entry?.stats,
         servers: c.mode === "carousel" ? undefined : entry?.servers,
         // Option-only WS snapshots can change the scoped bitrate without changing
@@ -1716,7 +1910,7 @@
         aliases: entry?.aliases,
         avatars: entry?.avatars,
         stale: c.mode === "carousel" && streams.length ? undefined : stale,
-        technicalEnglish:c.mode !== "carousel" && !legacyTechnical(c) && this._techEnglish,
+        technicalEnglish:c.mode !== "carousel" && (!legacyTechnical(c) || streams.some(isMusicTrack)) && this._techEnglish,
       });
       // Refresh each stream's clock even if the rest of the card is unchanged.
       // Crucially, do NOT reset its anchor on every incoming SSE progress event.
@@ -1850,10 +2044,14 @@
       border-radius:7px; padding:8px; color:var(--primary-text-color);
       background:var(--secondary-background-color,transparent); cursor:pointer; text-align:left; }
     .badge-color { display:grid; gap:8px; }
-    .tech-preview { min-width:0; padding:10px; border-radius:7px;
+    .tech-preview,.music-field-preview { min-width:0; padding:10px; border-radius:7px;
       background:var(--secondary-background-color,transparent); font-size:.86em; }
     .tech-preview .meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
     .tech-preview .chip { padding:3px 7px; border-radius:7px; background:var(--pill-bg); color:var(--pill-text); font-weight:600; }
+    .music-field-preview .title { font-weight:700; }
+    .music-field-preview .subtitle { margin-top:4px; font-size:.9em; overflow-wrap:anywhere; }
+    .music-field-preview .music-artist { font-weight:600; }
+    .music-field-preview .music-album { opacity:.85; }
     .tech-reset { font:inherit; color:inherit; background:transparent; border:1px solid var(--divider-color,#888);
       border-radius:6px; padding:6px 8px; cursor:pointer; }
     .tech-reset:disabled { opacity:.5; cursor:default; }
@@ -1959,9 +2157,52 @@
         video_decision:"transcode", audio_decision:"transcode", stream_audio_details:{channels:2},
         stream_video_codec:"h264", stream_video_codec_display:"H.264", stream_audio_codec:"aac", stream_audio_codec_display:"AAC",
         stream_video_details:{width:1920,height:1080}};
-      return `<div class="tech-preview${c.stream_surface === "blur" ? " surface-blur" : ""}"${palette ? ` style="--pill-bg:${palette.bg};--pill-text:${palette.text}"` : ""}>${
+      return `<div class="tech-preview${c.stream_surface === "blur" ? " surface-blur" : ""}" data-preview="video"${palette ? ` style="--pill-bg:${palette.bg};--pill-text:${palette.text}"` : ""}>${
         metaMarkup(renderTechnical(example,c,c.show_bitrate ? 4200 : null,en),c.footer_field_order) ||
         `<small>${en ? "No visible technical information" : "Aucune information technique visible"}</small>`}</div>`;
+    }
+    _musicPreview(kind) {
+      const c = this._config, en = techEnglish(this._hass);
+      const example = {
+        media_type:"track",server_type:"jellyfin",media_title:"Signal de minuit",artist_name:"Studio Sillage",
+        album_name:"Atlas nocturne",year:2024,track_number:3,disc_number:1,is_transcode:true,
+        audio_decision:"transcode",source_audio_codec:"FLAC",stream_audio_codec:"AAC",source_audio_channels:2,
+        source_audio_details:{sampleRate:44100,bitrate:902},stream_audio_details:{channels:2},
+        transcode_info:{sourceContainer:"FLAC",streamContainer:"MPEGTS"},
+      };
+      const fields = kind === "fields";
+      const contents = fields ? musicMarkup(musicFields(example,c,en)) :
+        metaMarkup(renderTechnical(example,c,c.show_bitrate ? 196 : null,en),c.footer_field_order);
+      return `<div data-preview="${fields ? "music-fields" : "music"}" class="${
+        fields ? "music-field-preview" : `tech-preview${c.stream_surface === "blur" ? " surface-blur" : ""}`}">${
+        contents || `<small>${en ? "No visible information" : "Aucune information visible"}</small>`}</div>`;
+    }
+    _musicControls(kind) {
+      const fields = kind === "field", en = techEnglish(this._hass);
+      const list = fields ? MUSIC_FIELDS : MUSIC_BADGES;
+      const labels = fields ? MUSIC_FIELD_LABELS : {...TECH_LABELS,...MUSIC_TECH_LABELS};
+      const visibility = fields ? musicFieldVisible : musicBadgeVisible;
+      const order = this._orderEditor(`music_${kind}_order`,list,
+        Object.fromEntries(list.map(key => [key,labels[key][Number(en)]])),
+        (key,label) => `<label class="check"><input type="checkbox" data-music-${kind}="${key}" ${
+          visibility(this._config,key) ? "checked" : ""}>${E(label)}</label>`,en);
+      const help = fields ? (en ?
+        "The first visible value becomes the title line. Tracearr may report the album artist." :
+        "La première valeur visible devient la ligne principale. Tracearr peut fournir l’artiste de l’album.") : (en ?
+        "Audio format takes precedence and falls back to codec. The detailed audio bitrate is separate from the shared stream bitrate." :
+        "Le format audio est prioritaire et se replie sur le codec. Le débit audio détaillé est distinct du débit commun du flux.");
+      const caption = fields ? (en ? "Preview — example track" : "Aperçu — morceau fictif") :
+        (en ? "Preview — FLAC to AAC example" : "Aperçu — exemple FLAC → AAC");
+      return `<small>${help}</small>${order}<div class="group-label">${caption}</div>${
+        this._musicPreview(fields ? "fields" : "badges")}`;
+    }
+    _mediaFilterEditor() {
+      const en = techEnglish(this._hass), selected = selectedMediaTypes(this._config);
+      return this._subgroup("media-filter",en ? "Media types" : "Types de médias",
+        `<div class="columns">${MEDIA_TYPES.map(type => `<label class="check"><input type="checkbox" data-media-type="${type}" ${
+          selected.includes(type) ? "checked" : ""}>${MEDIA_TYPE_LABELS[type][Number(en)]}</label>`).join("")}</div>
+        <small>${en ? "All types are shown by default. Uncheck all to show no sessions." :
+          "Tous les types sont affichés par défaut. Décochez tout pour n’afficher aucune lecture."}</small>`);
     }
     _technicalEditor() {
       const c = this._config, en = techEnglish(this._hass);
@@ -1996,7 +2237,8 @@
         this._subgroup("technical-order",t("Informations affichées et ordre","Visible information and order"),
           `<small>${t("Format audio privilégie le format spécifique, sinon le codec. Activez uniquement Codec audio pour voir les codecs sans le format spécifique.",
             "Audio format shows the specific format when known, otherwise the codec. Enable only Audio codec to show codecs without the specific format.")}</small>` + order) + colorEditor +
-        `<div class="group-label">${t("Aperçu — exemple transcodé","Preview — transcoding example")}</div>${this._technicalPreview()}`;
+        `<div class="group-label">${t("Aperçu — exemple transcodé","Preview — transcoding example")}</div>${this._technicalPreview()}` +
+        this._subgroup("music-badges",t("Badges musicaux","Music badges"),this._musicControls("badge"));
     }
     _footerOrderFields() {
       if (legacyTechnical(this._config)) return FOOTER_FIELDS;
@@ -2078,7 +2320,8 @@
         this._select("filter_server","Filtrer par serveur",[["","Tous les serveurs"],...servers])+
         this._select("filter_user","Filtrer par utilisateur",[["","Tous les utilisateurs"],...users.map(u=>[u,u])])+
         this._select("filter_transcode","Mode de lecture",[["all","Tous"],["direct","Direct"],["video","Vidéo seule"],["audio","Audio seul"],["both","Vidéo et audio"],["unknown","Inconnu"]])+
-        this._select("sort","Ordre des flux",[["recent","Plus récent d'abord"],["user","Utilisateur"],["server","Serveur"]]);
+        this._select("sort","Ordre des flux",[["recent","Plus récent d'abord"],["user","Utilisateur"],["server","Serveur"]])+
+        this._mediaFilterEditor();
       // Keep the visibility switches, and expose optional per-metric settings below.
       const headerMetrics=this._metricBadgeEditor();
       const headerCommon=this._checks([
@@ -2118,7 +2361,8 @@
         this._select("series_episode_style","Format de saison et épisode",[["short","S01E02"],["long","Saison 1 · Épisode 2"]])+
         `<small>Ordre d'affichage de toutes les informations :</small>`+
         this._orderEditor("series_field_order",SERIES_FIELDS)+
-        `<small>Les réglages d'année sont indépendants entre films et séries.</small>`;
+        `<small>Les réglages d'année sont indépendants entre films et séries.</small>`+
+        this._subgroup("music-fields",techEnglish(this._hass) ? "Music information" : "Informations musicales",this._musicControls("field"));
       const footerFields = this._footerOrderFields();
       const footerLabels = legacyTechnical(c) ? FOOTER_LABELS :
         {...FOOTER_LABELS,[footerFields.find(key => TECH_FOOTER_FIELDS.includes(key))]:techEnglish(this._hass) ? "Technical badges" : "Badges techniques"};
@@ -2192,6 +2436,23 @@
         this._config = {...this._config,technical_badge_visibility:{...this._config.technical_badge_visibility,[key]:input.checked}};
         this._updateTechnicalEditor(`[data-tech-visible="${key}"]`);
       }));
+      this.shadowRoot.querySelectorAll("[data-media-type]").forEach(input => input.addEventListener("change",() => {
+        const selected = new Set(selectedMediaTypes(this._config));
+        const type = input.dataset.mediaType;
+        if (input.checked) selected.add(type);
+        else selected.delete(type);
+        this._config = {...this._config,filter_media_types:MEDIA_TYPES.filter(value => selected.has(value))};
+        this._emit();
+      }));
+      for (const kind of ["field","badge"]) {
+        const attr = `data-music-${kind}`, setting = `music_${kind}_visibility`;
+        this.shadowRoot.querySelectorAll(`[${attr}]`).forEach(input => input.addEventListener("change",() => {
+          const key = input.getAttribute(attr);
+          this._config = {...this._config,[setting]:{...this._config[setting],[key]:input.checked}};
+          this._refreshMusicPreview(kind === "field" ? "fields" : "badges");
+          this._emit();
+        }));
+      }
       this.shadowRoot.querySelectorAll("[data-tech-color]").forEach(input => {
         const key = input.dataset.techColor;
         input.addEventListener("input",() => {
@@ -2301,6 +2562,8 @@
         const key=btn.dataset.order;
         const allowed= key==="movie_field_order" ? MOVIE_FIELDS :
           key==="series_field_order" ? SERIES_FIELDS :
+          key==="music_field_order" ? MUSIC_FIELDS :
+          key==="music_badge_order" ? MUSIC_BADGES :
           key==="footer_field_order" ? footerFields :
           key==="technical_badge_order" ? TECH_FIELDS :
           [...HEADER_FIELDS, ...(this._config.header_entity_badges || []).map(row => `entity:${row.id}`)];
@@ -2327,12 +2590,22 @@
         }
         this._captureOpenSections();
         this.render();
+        if (key.startsWith("music_")) {
+          const row = `[data-order="${key}"][data-index="${next}"]`;
+          (this.shadowRoot.querySelector(`${row}[data-direction="${btn.dataset.direction}"]:not(:disabled)`) ||
+            this.shadowRoot.querySelector(`${row}:not(:disabled)`))?.focus();
+        }
         this._emit();
       }));
     }
     _refreshTechnicalPreview() {
-      const preview = this.shadowRoot.querySelector(".tech-preview");
+      const preview = this.shadowRoot.querySelector('[data-preview="video"]');
       if (preview) preview.outerHTML = this._technicalPreview();
+      this._refreshMusicPreview("badges");
+    }
+    _refreshMusicPreview(kind) {
+      const preview = this.shadowRoot.querySelector(`[data-preview="${kind === "fields" ? "music-fields" : "music"}"]`);
+      if (preview) preview.outerHTML = this._musicPreview(kind);
     }
     _updateTechnicalEditor(focus) {
       this._captureOpenSections();
