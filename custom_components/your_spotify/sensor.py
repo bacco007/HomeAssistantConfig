@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 
 from .entity import AccountEntity
 from .model import parse_iso
@@ -23,6 +23,52 @@ LABELS = {
     "calendar": "Listening calendar",
     "taste": "Musical taste",
     "on_this_day": "On this day",
+}
+
+
+# The dataset state's unit describes the summary number, independently of the
+# units in its rows (such as duration_ms in a listening trend).
+DATASET_METADATA = {
+    "overview": ("mdi:headphones", "plays"),
+    "history": ("mdi:history", None),
+    "top_tracks": ("mdi:music-note", None),
+    "top_artists": ("mdi:account-music", None),
+    "top_albums": ("mdi:album", None),
+    "time_per": ("mdi:chart-timeline-variant", "buckets"),
+    "songs_per": ("mdi:chart-bar", "buckets"),
+    "hours": ("mdi:clock-outline", "hours"),
+    "genres": ("mdi:playlist-music", None),
+    "calendar": ("mdi:calendar-month", "days"),
+    "taste": ("mdi:music-box-multiple-outline", "years"),
+    "on_this_day": ("mdi:calendar-clock", "years"),
+}
+
+DETAIL_METADATA = {
+    "plays": ("mdi:play-circle-outline", "plays"),
+    "duration_ms": ("mdi:timer-outline", UnitOfTime.MINUTES),
+    "tracks": ("mdi:music-note", "tracks"),
+    "artists": ("mdi:account-music", "artists"),
+    "albums": ("mdi:album", "albums"),
+    "new_artists": ("mdi:account-plus-outline", "artists"),
+    "new_tracks": ("mdi:music-note-plus", "tracks"),
+    "active_days": ("mdi:calendar-check", "days"),
+    "clump": ("mdi:chart-bell-curve", None),
+    "busiest_date": ("mdi:calendar-star", None),
+    "busiest_plays": ("mdi:play-circle-outline", "plays"),
+    "busiest_minutes": ("mdi:timer-outline", UnitOfTime.MINUTES),
+    "current_streak": ("mdi:fire", "days"),
+    "longest_streak": ("mdi:trophy-outline", "days"),
+    "avg_daily_minutes": ("mdi:timer-outline", UnitOfTime.MINUTES),
+    "avg_daily_plays": ("mdi:chart-line", "plays/day"),
+    "avg_play_seconds": ("mdi:timer-outline", UnitOfTime.SECONDS),
+    "repeat_percent": ("mdi:repeat", PERCENTAGE),
+    "heatmap": ("mdi:grid", "cells"),
+    "artist": ("mdi:account-music", None),
+    "album": ("mdi:album", None),
+    "played_at": ("mdi:clock-outline", None),
+    "elapsed_minutes": ("mdi:timer-sand", UnitOfTime.MINUTES),
+    "minutes": ("mdi:timer-outline", UnitOfTime.MINUTES),
+    "distinct_tracks": ("mdi:music-note", "tracks"),
 }
 
 
@@ -126,6 +172,9 @@ class DatasetSensor(AccountEntity, SensorEntity):
         self.kind = kind
         self.period = period
         self.split = split
+        if period:
+            self.group_by_period(period, label)
+        self._attr_icon, self._attr_native_unit_of_measurement = DATASET_METADATA[kind]
 
     @property
     def record(self):
@@ -204,29 +253,25 @@ class DetailSensor(AccountEntity, SensorEntity):
         if period:
             title = f"{PERIOD_LABELS[period]} {title.lower()}"
         super().__init__(coordinator, f"{dataset}_{key}", title)
+        if period:
+            self.group_by_period(period, title)
         self.key = key
         self.kind = kind
         self.dataset = dataset
+        self._attr_icon, self._attr_native_unit_of_measurement = DETAIL_METADATA[key]
         if key in {
             "duration_ms",
             "busiest_minutes",
             "avg_daily_minutes",
             "minutes",
             "avg_play_seconds",
+            "elapsed_minutes",
         }:
             self._attr_device_class = SensorDeviceClass.DURATION
-            self._attr_native_unit_of_measurement = (
-                UnitOfTime.SECONDS if key == "avg_play_seconds" else UnitOfTime.MINUTES
-            )
         elif key == "played_at":
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
-        elif key == "elapsed_minutes":
-            self._attr_device_class = SensorDeviceClass.DURATION
-            self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
         elif key == "busiest_date":
             self._attr_device_class = SensorDeviceClass.DATE
-        elif key == "repeat_percent":
-            self._attr_native_unit_of_measurement = "%"
 
     @property
     def record(self):
@@ -312,17 +357,26 @@ METRICS = {
 }
 
 
+POLL_METADATA = {
+    "last_success": ("mdi:clock-check-outline", None),
+    "last_attempt": ("mdi:clock-outline", None),
+    "cache_age": ("mdi:timer-sand", UnitOfTime.SECONDS),
+    "failed_endpoints": ("mdi:alert-circle-outline", "endpoints"),
+    "cache_size": ("mdi:database-outline", "snapshots"),
+}
+
+
 class PollMetric(AccountEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator, key, label):
         super().__init__(coordinator, key, label)
         self.key = key
+        self._attr_icon, self._attr_native_unit_of_measurement = POLL_METADATA[key]
         if key in {"last_success", "last_attempt"}:
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
         if key == "cache_age":
             self._attr_device_class = SensorDeviceClass.DURATION
-            self._attr_native_unit_of_measurement = UnitOfTime.SECONDS
 
     @property
     def native_value(self):
@@ -355,6 +409,7 @@ class StatusSensor(AccountEntity, SensorEntity):
             "Spotify authentication date" if auth_date else "Update status",
         )
         self.auth_date = auth_date
+        self._attr_icon = "mdi:calendar-clock" if auth_date else "mdi:heart-pulse"
         if auth_date:
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
 

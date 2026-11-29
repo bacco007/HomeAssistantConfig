@@ -33,6 +33,8 @@ class UpdateIndicator(AccountEntity, BinarySensorEntity):
     def __init__(self, coordinator, key, name):
         super().__init__(coordinator, key, name)
         self.key = key
+        if key == "using_cached_data":
+            self._attr_icon = "mdi:database-clock-outline"
         if key == "api_connected":
             self._attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
