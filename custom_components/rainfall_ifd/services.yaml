@@ -1,0 +1,82 @@
+backfill:
+  name: Backfill from Recorder
+  description: Import recorded precipitation observations and recompute rainfall intensities and maxima.
+  fields:
+    source:
+      name: Precipitation source
+      description: Required when more than one Rainfall IFD integration is loaded.
+      selector:
+        entity:
+          domain: sensor
+    start:
+      name: Start
+      description: Optional ISO date or timestamp. Defaults to the earliest available Recorder history.
+      example: "2026-11-01"
+      selector:
+        text:
+    end:
+      name: End
+      description: Optional ISO date or timestamp. Defaults to now.
+      example: "2026-11-15T00:00:00+11:00"
+      selector:
+        text:
+recalculate:
+  name: Recalculate
+  description: Reload the BoM thresholds and replay the integration's observation archive.
+  fields:
+    source:
+      name: Precipitation source
+      selector:
+        entity:
+          domain: sensor
+reset_maximums:
+  name: Reset maxima
+  description: Start collecting new maxima for selected periods from the next minute. Keeps the observation archive.
+  fields:
+    source:
+      name: Precipitation source
+      selector:
+        entity:
+          domain: sensor
+    periods:
+      name: Periods
+      required: true
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Event
+              value: event
+            - label: Weekly
+              value: weekly
+            - label: Yearly
+              value: yearly
+            - label: All time
+              value: all_time
+backfill_utility_meter:
+  name: Backfill from a rainfall utility meter
+  description: Import positive minute-spaced increases as estimates, skipping resets and wider gaps.
+  fields:
+    meter:
+      name: Cumulative rainfall meter
+      required: true
+      example: sensor.weatherflow_rainfall_daily
+      selector:
+        entity:
+          domain: sensor
+    source:
+      name: Precipitation source
+      description: Required when more than one Rainfall IFD integration is loaded.
+      selector:
+        entity:
+          domain: sensor
+    start:
+      name: Start
+      description: Optional ISO date or timestamp.
+      selector:
+        text:
+    end:
+      name: End
+      description: Optional ISO date or timestamp.
+      selector:
+        text:

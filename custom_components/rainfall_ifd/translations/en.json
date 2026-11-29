@@ -1,0 +1,18 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Rainfall IFD · BoM Tamworth",
+        "description": "Choose a sensor that reports the amount of rainfall in the previous minute.",
+        "data": {"entity_id": "Precipitation source", "dry_hours": "Dry hours between events"}
+      },
+      "entity_ids": {
+        "title": "Rainfall sensor IDs",
+        "description": "Keep the defaults or match your existing IDs. Include the duration placeholder shown in each field. You may include the sensor. prefix.",
+        "data": {"current": "Current", "event": "Event maximum", "weekly": "Weekly maximum", "yearly": "Yearly maximum", "all_time": "All-time maximum"}
+      }
+    },
+    "error": {"invalid_patterns": "Each pattern must contain one duration placeholder and generate distinct, valid entity IDs."},
+    "abort": {"already_configured": "This precipitation source is already configured."}
+  }
+}
