@@ -22,14 +22,17 @@ SOURCE_URL = (
     "https://www.lifeblood.com.au/donors/blood-plasma-platelets/blood-supply-levels"
 )
 
-# Lifeblood publishes once a day, around 6:00am Sydney time. Rather than
-# polling a public website on a fixed interval - which, counting from
-# whenever Home Assistant started, could land at 5:59am and then sit on
-# yesterday's figures for the rest of the interval - check at fixed Sydney
-# times: shortly after publication, and again in the evening to catch a
-# late update. Plus once at startup.
+# Lifeblood publishes once a day. The page says "Updated 6:00am" Sydney
+# time, but the new figures aren't served until later in the morning: a
+# 6:30am check got the previous day's page every day in late November 2026,
+# while the new one was up by 8:12am. Rather than polling a public website
+# on a fixed interval - which, counting from whenever Home Assistant
+# started, could land just before publication and then sit on yesterday's
+# figures for the rest of the interval - check at fixed Sydney times: mid
+# morning, once the update is out, and again in the evening to catch a late
+# one. Plus once at startup.
 CHECK_TIMES: tuple[datetime.time, ...] = (
-    datetime.time(6, 30),
+    datetime.time(9, 0),
     datetime.time(18, 30),
 )
 
