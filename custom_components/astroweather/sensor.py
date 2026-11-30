@@ -328,6 +328,20 @@ SENSOR_TYPES = {
         SensorDeviceClass.TIMESTAMP,
         None,
     ],
+    "moon_next_transit": [
+        "Moon Next Transit",
+        None,
+        "mdi:arrow-collapse-up",
+        SensorDeviceClass.TIMESTAMP,
+        None,
+    ],
+    "moon_transit_altitude": [
+        "Moon Transit Altitude",
+        DEGREE,
+        "mdi:angle-acute",
+        None,
+        None,
+    ],
     "moon_phase": [
         "Moon Phase",
         PERCENTAGE,

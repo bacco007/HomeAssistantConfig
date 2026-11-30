@@ -337,7 +337,6 @@ class AstroWeatherConfigFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
     # As of 0.50.0 it's version 2
     VERSION = 2
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_POLL
 
     def __init__(self) -> None:
         """Init the ConfigFlow."""

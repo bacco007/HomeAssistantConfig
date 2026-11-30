@@ -70,6 +70,8 @@ from .const import (
     ATTR_WEATHER_MOON_NEXT_NEW_MOON,
     ATTR_WEATHER_MOON_NEXT_RISING,
     ATTR_WEATHER_MOON_NEXT_SETTING,
+    ATTR_WEATHER_MOON_NEXT_TRANSIT,
+    ATTR_WEATHER_MOON_TRANSIT_ALTITUDE,
     ATTR_WEATHER_MOON_PHASE,
     ATTR_WEATHER_NEXT_DARK_NIGHT,
     ATTR_WEATHER_PRECIPITATION_AMOUNT,
@@ -464,6 +466,20 @@ class AstroWeatherWeather(AstroWeatherEntity, WeatherEntity):
         return None
 
     @property
+    def moon_next_transit(self) -> datetime:
+        """Return moon next transit (culmination)."""
+        if self._current is not None:
+            return self._current.moon_next_transit
+        return None
+
+    @property
+    def moon_transit_altitude(self) -> float:
+        """Return moon altitude at the next transit."""
+        if self._current is not None:
+            return self._current.moon_transit_altitude
+        return None
+
+    @property
     def moon_phase(self) -> int:
         """Return moon phase."""
         if self._current is not None:
@@ -558,6 +574,8 @@ class AstroWeatherWeather(AstroWeatherEntity, WeatherEntity):
             ATTR_WEATHER_MOON_NEXT_NEW_MOON: self.moon_next_new_moon,
             ATTR_WEATHER_MOON_NEXT_RISING: self.moon_next_rising,
             ATTR_WEATHER_MOON_NEXT_SETTING: self.moon_next_setting,
+            ATTR_WEATHER_MOON_NEXT_TRANSIT: self.moon_next_transit,
+            ATTR_WEATHER_MOON_TRANSIT_ALTITUDE: self.moon_transit_altitude,
             ATTR_WEATHER_MOON_PHASE: self.moon_phase,
             ATTR_WEATHER_MOON_ICON: self.moon_icon,
             ATTR_WEATHER_NEXT_DARK_NIGHT: self.moon_next_dark_night,
