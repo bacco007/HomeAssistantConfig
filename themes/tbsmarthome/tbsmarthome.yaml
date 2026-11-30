@@ -425,6 +425,38 @@ tbsmarthome:
         --ha-card-box-shadow: none;
       }
 
+  card-mod-view-yaml: |
+    grid-layout$:
+      layout-card$:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+
+            :host {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+              box-sizing: border-box !important;
+            }
+
+            .column {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+              box-sizing: border-box !important;
+            }
+
+            .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
+
   card-mod-root-yaml: |
     .: |
       /* Add padding to the left (or other sides, depending on your navbar position) for desktop screens */
