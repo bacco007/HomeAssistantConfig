@@ -1,4 +1,4 @@
-/* Tracearr HA Lovelace cards 0.1.19 - no external frontend dependencies. */
+/* Tracearr HA Lovelace cards 0.1.21 - no external frontend dependencies. */
 (() => {
   "use strict";
   if (customElements.get("tracearr-streams-card")) return;
@@ -98,7 +98,10 @@
   const SERIES_FIELDS = Object.freeze(["series", "season", "episode_number", "episode", "year"]);
   const MUSIC_FIELDS = Object.freeze(["title","artist","album","year","track_number","disc_number"]);
   const MUSIC_BADGES = Object.freeze(["audio_format","audio_codec","sample_rate","channels","audio_bitrate","container"]);
+  const MUSIC_BADGE_ORDER = Object.freeze([...MUSIC_BADGES,"bitrate"]);
   const MEDIA_TYPES = Object.freeze(["movie","episode","track","other"]);
+  const HEADER_TRANSCODE_FIELDS = Object.freeze(["header_show_video","header_show_audio","header_show_both","header_show_transcodes_total"]);
+  const legacyTranscodes = config => config.show_transcodes && !HEADER_TRANSCODE_FIELDS.some(key=>key in config);
   const MEDIA_TYPE_LABELS = {
     movie:["Films","Movies"], episode:["Séries","TV shows"], track:["Musique","Music"], other:["Autres médias","Other media"],
   };
@@ -118,10 +121,6 @@
     episode_number: "Numéro d’épisode", episode: "Nom de l’épisode", year: "Année",
   });
   const FOOTER_FIELDS = Object.freeze(["health", "server", "device", "quality", "bitrate", "codecs"]);
-  const FOOTER_LABELS = Object.freeze({
-    health:"État du serveur",server:"Nom du serveur",device:"Appareil / lecteur",
-    quality:"Résolution",bitrate:"Débit du flux",codecs:"Codecs",
-  });
   const HEADER_FIELDS = Object.freeze(["streams", "bandwidth", "direct", "paused", "video", "audio", "both", "transcodes_total", "server_counts"]);
   const HEADER_LABELS = Object.freeze({
     streams:"Nombre de flux",bandwidth:"Débit total",direct:"Lectures directes",
@@ -175,6 +174,19 @@
   // Public /streams and full SSE events share this vocabulary. Do not read
   // library metadata or infer premium variants from their base codecs.
   const TECH_STYLES = ["classic","premium","cinema","minimal","technical"];
+  const harmonized = c => c.badge_harmonization === true;
+  function badgeStyle(c,family) {
+    if (!harmonized(c)) return family === "technical" ? c.technical_badge_style : "";
+    const styles = c.badge_styles;
+    const common = TECH_STYLES.includes(styles?.common) ? styles.common : "premium";
+    return styles?.mode === "independent" && TECH_STYLES.includes(styles[family]) ? styles[family] : common;
+  }
+  const conversionArrow = `<svg class="tech-conversion" viewBox="0 0 40 26" aria-hidden="true" focusable="false"><path d="M2 14 L15 4 L12 14 L25 8 L25 3 L36 11 L25 20 L25 15 L7 22 L10 12 Z" fill="currentColor"/></svg>`;
+  function confirmedConversion(s,key) {
+    if (key === "container") return isTranscoding(s) && s.transcode_info?.containerDecision === "transcode";
+    const group = TECH_GROUPS[key] || "audio";
+    return (group === "video" || group === "audio") && s[`${group}_decision`] === "transcode";
+  }
   const TECH_GROUPS = {
     resolution:"video", hdr:"video", video_codec:"video",
     audio_format:"audio", audio_codec:"audio", channels:"audio",
@@ -309,14 +321,49 @@
       result.technical_badge_order = normalizedOrder(result.technical_badge_order,TECH_FIELDS).join(",");
     else delete result.technical_badge_order;
   }
-  const legacyTechnical = c => c.technical_badge_style === "classic" && c.technical_badge_layout !== "separate" &&
-    !c.technical_transcode_mode && !c.technical_badge_visibility && !c.technical_badge_order;
+  const legacyTechnical = c => !harmonized(c) && c.technical_badge_style === "classic" && c.technical_badge_layout !== "separate" &&
+    !c.technical_transcode_mode && !c.technical_badge_visibility && !c.technical_badge_order && !strictAudio(c,"video");
   function techVisible(c,key) {
     return c.technical_badge_visibility?.[key] ?? (key === "resolution" ? c.show_quality :
       key === "video_codec" || key === "audio_codec" ? c.show_codecs :
-      key === "bitrate" ? c.show_bitrate : c.technical_badge_style !== "classic");
+      key === "bitrate" ? c.show_bitrate : badgeStyle(c,"technical") !== "classic");
   }
   const sameTech = (a,b) => (a.id || a.short.toLowerCase()) === (b.id || b.short.toLowerCase());
+  const audioKeys = ["audio_format","audio_codec"];
+  const strictAudio = (c,scope) => c.audio_separation?.[scope] === true;
+  function separatedAudio(source, output, visible, {converting,compare,legacyDestination=false}) {
+    const sameLabel=(a,b)=>a&&b&&(sameTech(a,b)||a.short.toLowerCase()===b.short.toLowerCase());
+    let {format,codec}=source;
+    if (!visible("audio_format")) format=null;
+    if (!visible("audio_codec")) codec=null;
+    const result={};
+    const show=(key,value,before=null,sourceOnly=false,sourceLabel=false)=>{
+      if (value) result[key]={key,value,before,sourceOnly,sourceLabel};
+    };
+    if (!converting) {
+      const directFormat=visible("audio_format") && (format||output.format);
+      const directCodec=visible("audio_codec") && (codec||output.codec);
+      show("audio_format",directFormat);
+      if (!sameLabel(directFormat,directCodec)) show("audio_codec",directCodec);
+      return result;
+    }
+
+    const formatOut=visible("audio_format") && output.format;
+    const codecOut=visible("audio_codec") && !sameLabel(formatOut,output.codec) && output.codec;
+    if (formatOut) show("audio_format",formatOut,compare && format && !sameTech(format,formatOut) ? format : null);
+    // When both categories converge on one codec, compare it with the
+    // source codec if available. Keep a distinct source format visible
+    // in comparison mode without repeating the destination codec.
+    const formatOwnsCodec=compare && !formatOut && format && output.codec && (!codecOut || !codec);
+    if (formatOwnsCodec) show("audio_format",output.codec,compare ? format : null);
+    else if (!formatOut && (compare||legacyDestination)) {
+      const sharedOutput=!!codecOut;
+      show("audio_format",format,null,!sharedOutput,sharedOutput);
+    }
+    if (codecOut && !formatOwnsCodec) show("audio_codec",codecOut,compare && codec && !sameTech(codec,codecOut) ? codec : null);
+    else if (!codecOut && (compare||legacyDestination)) show("audio_codec",codec,null,true);
+    return result;
+  }
   function audioMeasurement(value, unit, en) {
     if (!Number.isFinite(value) || value <= 0 || value > Number.MAX_SAFE_INTEGER) return null;
     const label = new Intl.NumberFormat(en ? "en" : "fr",{maximumFractionDigits:3,useGrouping:false})
@@ -343,9 +390,12 @@
     const profile = techLookup("audio_format",details?.profile);
     const source = audio(rawSource,details?.atmos === true ? techLookup("audio_format","Atmos") : profile);
     const output = audio(rawOutput);
+    const directOutput = {...output};
     // Adapters can repeat the source codec/format when no output was reported.
     if (output.codec && source.codec && sameTech(output.codec,source.codec)) output.codec = null;
     if (output.format && source.format && sameTech(output.format,source.format)) output.format = null;
+    const strict = strictAudio(c,"music") ? separatedAudio(source,converting ? (confirmed ? output : {}) : directOutput,
+      visible,{converting,compare}) : null;
     const pickAudio = ({format,codec}, key) => {
       if (key === "audio_codec") return codec;
       if (!format || !codec || !visible("audio_codec") || sameTech(format,codec)) return format || codec;
@@ -361,10 +411,10 @@
       channels:confirmed ? techChannels(null,s.stream_audio_details?.channels) : null,
       container:techValue("container",info?.streamContainer),
     };
-    const order = normalizedOrder(c.music_badge_order,MUSIC_BADGES);
-    if (bitrate !== null) order.push("bitrate");
+    const order = normalizedOrder(c.music_badge_order,MUSIC_BADGE_ORDER);
     return order.flatMap(key => {
-      if (key === "bitrate") return [{key,value:{short:`${(bitrate/1000).toFixed(1)} Mb/s`,name:TECH_LABELS.bitrate}}];
+      if (key === "bitrate") return bitrate === null ? [] : [{key,value:{short:`${(bitrate/1000).toFixed(1)} Mb/s`,name:TECH_LABELS.bitrate}}];
+      if (strict && audioKeys.includes(key)) return strict[key] ? [strict[key]] : [];
       if (!visible(key) || (key === "audio_codec" && visible("audio_format"))) return [];
       const codec = key === "audio_format" || key === "audio_codec";
       const before = codec ? pickAudio(source,key) : sourceValues[key];
@@ -423,6 +473,10 @@
     const showAudioFormat = techVisible(c,"audio_format");
     const showAudioCodec = techVisible(c,"audio_codec");
     const audioChanged = changed("audio_format");
+    const strictCodec=techValue("audio_codec",codecOnly(sourceAudioCodec),profile && !explicitAudioFormat ? profile : "");
+    const strict = strictAudio(c,"video") ? separatedAudio({format:source.audio_format,codec:strictCodec},
+      audioChanged ? {format:output.audio_format,codec:confirmedCodec(strictCodec,audioCodec)} : {format:streamAudioFormat,codec:audioCodec},
+      key=>techVisible(c,key),{converting:audioChanged,compare,legacyDestination:!c.technical_transcode_mode}) : null;
     const preferredAudio = (format,codec) => {
       if (!format || !codec || !showAudioCodec || sameTech(format,codec)) return format || codec;
       return {...format,secondary:codec.short,extra:[codec.short,codec.extra].filter(Boolean).join(" · ")};
@@ -437,6 +491,7 @@
     const legacyCodec = audioCodec || source.audio_codec;
     const order = c.technical_badge_order ? c.technical_badge_order.split(",") : TECH_FIELDS;
     return order.flatMap(key => {
+      if (strict && audioKeys.includes(key)) return strict[key] ? [strict[key]] : [];
       if (!techVisible(c,key)) return [];
       if (key === "bitrate") return bitrate === null ? [] :
         [{key, value:{short:`${(bitrate/1000).toFixed(1)} Mb/s`,name:["Débit du flux","Stream bitrate"]}}];
@@ -486,7 +541,39 @@
       border-radius:.32em; }
     .tech-technical .tech-part strong { color:color-mix(in srgb,var(--tech-color) 23%,var(--tech-ink)); }
     .tech-classic :is(.tech-badge,.tech-swatch) { border-radius:7px; font-weight:600; }
+    .tech-harmonized { --tech-surface:var(--card-background-color,#f3f5f8); --tech-ink:var(--primary-text-color,#141c28); }
+    .tech-harmonized :is(.tech-badge,.tech-swatch):not(.tech-comparison) { border-radius:.42em; }
+    .tech-harmonized.tech-classic :is(.tech-badge,.tech-swatch) { border-color:color-mix(in srgb,var(--tech-color) 45%,transparent); }
+    .tech-badge.tech-modern-pair { display:inline-grid; grid-template-columns:minmax(0,auto) auto minmax(0,auto);
+      align-items:center; gap:.25em; vertical-align:middle; }
+    .tech-conversion { width:1.28em; height:auto; align-self:center; color:#a34e10; }
+    :host([data-tech-dark]) .tech-conversion,.surface-blur .tech-conversion { color:#efa54a; }
+    @media (prefers-color-scheme:dark) { :host(:not([data-tech-light])) .tech-conversion { color:#efa54a; } }
+    .stream-indicator.tech-status { display:inline-flex; width:auto; height:auto; padding:2px 3px; color:var(--tech-color); }
+    .stream-indicator.tech-status svg { width:15px; height:15px; }
+    .tech-status:not(.tech-cinema *) { color:var(--tech-status-ink,var(--tech-color)); }
+    :where(.tech-classic,.tech-minimal,.tech-technical) .tech-status.direct { --tech-status-ink:#087a47; }
+    :where(.tech-classic,.tech-minimal,.tech-technical) .tech-status.transcode { --tech-status-ink:#a34e10; }
+    :where(.tech-classic,.tech-minimal,.tech-technical) .tech-status.unknown { --tech-status-ink:#626262; }
+    :host([data-tech-dark]) .tech-status,.surface-blur .tech-status { --tech-status-ink:var(--tech-color); }
+    @media (prefers-color-scheme:dark) {
+      :host(:not([data-tech-light])) .tech-status { --tech-status-ink:var(--tech-color); }
+    }
+    .metric.metric-style { padding:0; background:none; }
+    .metric-style>.tech-harmonized { display:inline-flex; min-width:0; max-width:100%; }
+    .metric-style .tech-badge { font-size:inherit; gap:4px; }
+    .root[data-stale] .metric.metric-style:not([data-badge^="entity:"]) { background:none; }
+    .root[data-stale] .metric-style:not([data-badge^="entity:"]) .tech-badge {
+      color:var(--primary-text-color,#fff); background:color-mix(in srgb,currentColor 14%,transparent); border-color:transparent;
+    }
   `;
+  function familyBadge(style,content,color,text,status="") {
+    return `<span class="tech-harmonized tech-${style}"><span class="tech-badge${status?` stream-indicator tech-status ${status}`:""}" style="--tech-color:${color};--tech-contrast:${text}">${content}</span></span>`;
+  }
+  function indicatorBadge(style,kind,state) {
+    const color = {direct:"#12bb70",transcode:"#ff9900",unknown:"#929292"}[state];
+    return familyBadge(style,badgeIcon(kind),color,contrastColor(color),state);
+  }
   function renderTechnical(s,c,bitrate,en=false) {
     const music = isMusicTrack(s);
     if (!music && legacyTechnical(c)) {
@@ -501,9 +588,9 @@
     const values = music ? musicTechnicalValues(s,c,bitrate,en) : technicalValues(s,c,bitrate);
     if (!values.length) return {};
     const pick = text => Array.isArray(text) ? text[Number(en)] : text;
-    const mode = c.technical_badge_style;
+    const mode = badgeStyle(c,"technical");
     const paint = item => {
-      const {key,value,before,sourceOnly} = item;
+      const {key,value,before,sourceOnly,sourceLabel} = item;
       const paintColor = format => {
         const color = mode !== "classic" && c.technical_badge_colors !== false && format.id ?
           c.technical_badge_custom_colors?.[format.id] || format.color : TECH_COLORS.gray;
@@ -512,7 +599,7 @@
       const detail = format => techText(format.extra);
       const full = format => `${pick(format.name)}${detail(format) ? ` (${detail(format)})` : ""}`;
       const label = `${pick(TECH_LABELS[key] || MUSIC_TECH_LABELS[key])} : ${before ? `${full(before)} → ` : ""}${full(value)}${sourceOnly ?
-        (en ? " (source; output unknown)" : " (source ; destination inconnue)") : ""}`;
+        (en ? " (source; output unknown)" : " (source ; destination inconnue)") : sourceLabel ? " (source)" : ""}`;
       const part = format => {
         // Prefer a short, known codec label over long adapter profile text.
         // The full profile remains in the accessible label and tooltip.
@@ -524,14 +611,16 @@
           subtitle ? `<span class="tech-detail">${E(subtitle)}</span>` : ""}</span>`;
       };
       const swatch = format => `<span class="tech-swatch" ${paintColor(format)}>${part(format)}</span>`;
-      return `<span class="tech-badge${before ? " tech-comparison" : ""}" data-tech="${key}" role="img" aria-label="${E(label)}" title="${E(label)}"${
+      const modern = before && harmonized(c) && c.technical_transcode_mode === "source_to_destination";
+      const separator = modern && confirmedConversion(s,key) ? conversionArrow : `<span aria-hidden="true">→</span>`;
+      return `<span class="tech-badge${before ? " tech-comparison" : ""}${modern ? " tech-modern-pair" : ""}" data-tech="${key}" role="img" aria-label="${E(label)}" title="${E(label)}"${
         before ? "" : ` ${paintColor(value)}`}>` +
-        `${before ? `${swatch(before)}<span aria-hidden="true">→</span>${swatch(value)}` : part(value)}</span>`;
+        `${before ? `${swatch(before)}${separator}${swatch(value)}` : part(value)}</span>`;
     };
     const rows = c.technical_badge_layout === "separate" ? [...new Set(values.map(item => techGroup(item.key)))].map(group =>
       `<div class="tech-row" data-tech-group="${group}">${values.filter(item => techGroup(item.key) === group).map(paint).join("")}</div>`).join("") :
       values.map(paint).join("");
-    return {technical:`<div class="technical tech-${mode}" data-layout="${c.technical_badge_layout}">${rows}</div>`};
+    return {technical:`<div class="technical tech-${mode}${harmonized(c)?" tech-harmonized":""}" data-layout="${c.technical_badge_layout}">${rows}</div>`};
   }
   function metaMarkup(metaByKey, order) {
     const footer = normalizedOrder(order,FOOTER_FIELDS);
@@ -601,6 +690,15 @@
     const raw = mode === "server" ? SERVER_ACCENTS[String(serverType||"").toLowerCase()] :
       mode === "custom" ? validColor(customColor) : null;
     return {bg:raw || "var(--accent-color,#00BCD4)",text:contrastColor(raw || themeAccent(el))};
+  }
+  function headerPalette(el,c,row,positive,serverType) {
+    const localZero=row?.zero_color_mode==="custom";
+    if (!positive && (localZero || c.header_zero_color_mode==="custom"))
+      return streamPalette(el,"custom",localZero?row.zero_custom_color:c.header_zero_custom_color);
+    if (row?.normal_custom_color) return streamPalette(el,"custom",row.normal_custom_color);
+    const mode=c.header_badge_color_mode||"inherit";
+    return mode==="inherit" ? streamPalette(el,c.accent_color_mode,c.accent_custom_color,serverType) :
+      streamPalette(el,mode,c.header_badge_custom_color,serverType);
   }
   const asMapping = (input) => {
     if (input && typeof input === "object") return input;
@@ -777,11 +875,14 @@
     delete result.filter_media_types;
     if (Array.isArray(selection)) {
       const known = MEDIA_TYPES.filter(type => selection.includes(type));
-      if (!selection.length || known.length) result.filter_media_types = known;
+      if (!selection.length || known.length || config.filter_media_types_explicit === true) result.filter_media_types = known;
     }
     for (const [kind,allowed] of [["field",MUSIC_FIELDS],["badge",MUSIC_BADGES]]) {
       const order = `music_${kind}_order`, visibility = `music_${kind}_visibility`;
-      if (typeof result[order] === "string") result[order] = normalizedOrder(result[order],allowed).join(",");
+      if (typeof result[order] === "string") {
+        const ordered = kind === "badge" && result[order].split(",").some(key=>key.trim()==="bitrate") ? MUSIC_BADGE_ORDER : allowed;
+        result[order] = normalizedOrder(result[order],ordered).join(",");
+      }
       else delete result[order];
       const source = result[visibility];
       const values = Object.fromEntries(allowed.filter(key => typeof source?.[key] === "boolean")
@@ -795,9 +896,7 @@
     for (const key of ['columns','grid_columns','grid_rows','height']) delete result[key];
     // Pre-0.1.4 dashboards continue to behave the same until users change them.
     if (!("header_show_streams" in config)) result.header_show_streams = config.show_counter ?? true;
-    if (config.show_transcodes && !["header_show_video","header_show_audio","header_show_both","header_show_transcodes_total"].some(k => k in config)) {
-      result.header_show_video = result.header_show_audio = result.header_show_both = result.header_show_transcodes_total = true;
-    }
+    if (legacyTranscodes(config)) for (const key of HEADER_TRANSCODE_FIELDS) result[key]=true;
     if (!("accent_color_mode" in config) && config.progress_color_mode) result.accent_color_mode = config.progress_color_mode;
     if (!("accent_custom_color" in config) && config.progress_custom_color) result.accent_custom_color = config.progress_custom_color;
     // A single pre-0.1.6 show_year switch controlled both movie and episode years.
@@ -898,7 +997,10 @@
       this._entryId = null;
       this._staleStreams = null;
     }
-    static getStubConfig() { return {...DEFAULTS}; }
+    static getStubConfig() {
+      return {...DEFAULTS,badge_harmonization:true,badge_styles:{common:"premium"},technical_transcode_mode:"source_to_destination",
+        audio_separation:{video:true,music:true}};
+    }
     static getConfigElement() { return document.createElement("tracearr-card-editor"); }
     setConfig(config) {
       if (!config || !["list", "grid", "carousel", undefined].includes(config.mode)) throw Error("Invalid Tracearr layout");
@@ -1227,19 +1329,8 @@
       if (timer !== undefined) clearTimeout(timer);
       this._imageRetryTimers.delete(path);
     }
-    _palette(serverType, forceTheme=false) {
-      const mode = forceTheme && this._config.accent_color_mode === "server" ? "theme" : this._config.accent_color_mode;
-      return streamPalette(this,mode,this._config.accent_custom_color,serverType);
-    }
-    _headerPalette(serverType) {
-      const mode = this._config.header_badge_color_mode || "inherit";
-      if (mode === "inherit") return this._palette(serverType, !serverType);
-      if (mode === "server") return this._paletteForMode("server", serverType);
-      if (mode === "custom") return this._paletteForMode("custom", serverType, this._config.header_badge_custom_color);
-      return this._paletteForMode("theme", serverType);
-    }
-    _paletteForMode(mode, serverType, customColor) {
-      return streamPalette(this,mode,customColor,serverType);
+    _palette(serverType) {
+      return streamPalette(this,this._config.accent_color_mode,this._config.accent_custom_color,serverType);
     }
     _mediaFields(stream) {
       const c = this._config;
@@ -1353,17 +1444,16 @@
         if (hideZero && !positive) return;
         const blinking = positive && (c.header_blink_positive || !!custom?.blink_positive);
         const duration = clamp(custom?.blink_seconds ?? c.header_blink_seconds,.5,20,2);
-        const zeroMode = custom?.zero_color_mode === "custom" ? "custom" : c.header_zero_color_mode;
-        const zeroColor = custom?.zero_color_mode === "custom" ? custom.zero_custom_color : c.header_zero_custom_color;
-        const palette = !positive && zeroMode === "custom" ? this._paletteForMode("custom",null,zeroColor) :
-          custom?.normal_custom_color ? this._paletteForMode("custom",null,custom.normal_custom_color) : this._headerPalette(colorType);
+        const palette=headerPalette(this,c,custom,positive,colorType);
         const showName = custom?.show_name ?? c.header_show_names;
         const displayName = String(custom?.label || "").trim() || name;
         const safeIcon = String(custom?.icon || HEADER_ICONS[key] || "");
         const iconMarkup = custom?.show_icon && /^(mdi|hass):[a-z0-9-]+$/.test(safeIcon) ?
           `<ha-icon icon="${E(safeIcon)}" aria-hidden="true"></ha-icon>` : "";
         const output = `${showName && displayName ? `${E(displayName)} : ` : ""}${E(display)}`;
-        const markup = `<span class="metric${blinking ? " blink-positive" : ""}" data-badge="${E(identity)}" style="--pill-bg:${palette.bg};--pill-text:${palette.text};--badge-blink:${duration}s" title="${E(displayName || display)}">${iconMarkup}<span class="metric-text">${output}</span></span>`;
+        const style = badgeStyle(c,"header");
+        const content = `${iconMarkup}<span class="metric-text">${output}</span>`;
+        const markup = `<span class="metric${blinking ? " blink-positive" : ""}${style?" metric-style":""}" data-badge="${E(identity)}" style="--pill-bg:${palette.bg};--pill-text:${palette.text};--badge-blink:${duration}s" title="${E(displayName || display)}">${style ? familyBadge(style,content,palette.bg,palette.text) : content}</span>`;
         const position = badgeAlign(custom?.align);
         const align = position === "auto" ? (c.show_title ? "right" : "left") : position;
         metrics.set(key, [...(metrics.get(key) || []), {align,markup}]);
@@ -1533,7 +1623,9 @@
         const decision = kind === "video" ? s.video_decision : s.audio_decision;
         const state = codecState(decision);
         const tip = `${kind === "video" ? "Vidéo" : "Audio"} : ${state === "transcode" ? "Transcodage" : state === "direct" ? "Lecture directe" : "Inconnu"}`;
-        return `<span class="stream-indicator ${state}" role="img" aria-label="${E(tip)}" title="${E(tip)}">${badgeIcon(kind)}</span>`;
+        const style = badgeStyle(c,"indicator");
+        return style ? `<span role="img" aria-label="${E(tip)}" title="${E(tip)}">${indicatorBadge(style,kind,state)}</span>` :
+          `<span class="stream-indicator ${state}" role="img" aria-label="${E(tip)}" title="${E(tip)}">${badgeIcon(kind)}</span>`;
       }).join("")}</div>` : "";
       const posterMarkup = c.show_poster ? `<div class="poster-wrap${music ? " music-cover" : ""}">${poster ? posterImage(poster,music) : posterFallback(music)}${paused ? `<span class="poster-paused" aria-label="Lecture en pause"><span class="pause-symbol" aria-hidden="true"></span></span>` : ""}</div>` : "";
       return `<article class="stream accent-${edgeMode}${blurred ? " surface-blur" : ""}" data-session="${E(s.id)}" style="--stream-accent:${accent};${sharedStyle}">
@@ -2012,27 +2104,101 @@
   class TracearrStreamsCard extends BaseTracearrCard { get _individual() { return false; } }
   class TracearrStreamCard extends BaseTracearrCard { get _individual() { return true; } }
 
+  /*
+   * Settings icon — https://lucide.dev/icons/settings
+   * ISC License
+   * Copyright (c) 2026 Lucide Icons and Contributors
+   *
+   * Permission to use, copy, modify, and/or distribute this software for any
+   * purpose with or without fee is hereby granted, provided that the above
+   * copyright notice and this permission notice appear in all copies.
+   *
+   * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+   * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+   * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+   * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+   * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+   * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+   * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+   */
+  const settingsIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>`;
+
   const editorStyle = `
-    :host { display:block; font:inherit; } .editor { display:grid; gap:9px; padding:8px 0; }
+    :host { display:block; font:inherit; container-type:inline-size; }
+    .editor,.editor-panel { display:grid; gap:10px; min-width:0; overflow-wrap:anywhere; }
+    .editor { padding:8px 0; color:var(--primary-text-color); --action-size:34px; --layout-size:36px; }
+    .editor h2,.editor h3,.editor p { margin:0; }
+    .editor h2 { font-size:1.35em; } .editor h3 { font-size:1em; }
+    .editor button { font:inherit; color:inherit; background:var(--secondary-background-color,transparent);
+      border:1px solid var(--divider-color,#8885); border-radius:8px; cursor:pointer; min-height:38px; }
+    .editor button:disabled,.editor button[aria-disabled=true] { opacity:.55; cursor:default; }
+    .editor :focus-visible { outline:2px solid var(--accent-color,#0097a7); outline-offset:2px; }
+    .editor fieldset { min-inline-size:0; border:0; padding:0; margin:0; } .editor legend { font-weight:600; }
+    .editor-menu,.style-options,.layout-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    .editor-menu button,.style-options button { text-align:start; padding:8px; min-width:0; }
+    .editor-menu small { display:block; }
+    .editor-back { justify-self:start; padding:4px 12px; }
+    .layout-choice { display:flex; align-items:stretch; gap:6px; min-width:0; }
+    .layout-option { flex:1; min-width:0; min-height:var(--layout-size); box-sizing:border-box;
+      border:1px solid var(--divider-color,#8885); border-radius:8px; padding:3px 6px; }
+    .layout-option input { margin:0; }
+    .layout-option:has(:checked),.mode-option:has(:checked),.style-options [aria-pressed=true],.editor [data-tab][aria-pressed=true] {
+      border-color:var(--accent-color,#0097a7); background:color-mix(in srgb,var(--accent-color,#0097a7) 12%,transparent); }
+    .layout-art { display:grid; width:20px; color:var(--accent-color,#0097a7); gap:2px; text-align:center; flex:none; }
+    .layout-art i { border:1px solid currentColor; border-radius:2px; height:4px; }
+    .layout-art.carousel i { height:8px; } .layout-art b { line-height:8px; }
+    .editor button.icon-action { box-sizing:border-box; display:grid; place-items:center; flex:none; padding:0;
+      inline-size:var(--action-size); block-size:var(--action-size); min-inline-size:0; min-block-size:0; border-radius:7px; }
+    .editor button.layout-gear { --action-size:var(--layout-size); align-self:center; }
+    .icon-action svg { display:block; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.5; }
+    .icon-action.gear svg { width:var(--gear-size,20px); height:var(--gear-size,20px);
+      stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .icon-action[aria-expanded=true],.icon-action:not(:disabled):not([aria-disabled=true]):hover {
+      background:color-mix(in srgb,var(--accent-color,#0097a7) 15%,var(--card-background-color,transparent));
+      border-color:var(--accent-color,#0097a7); }
+    .editor-tabs,.samples { display:flex; flex-wrap:wrap; gap:6px; }
+    .editor-tabs button { flex:1 1 auto; padding:4px 8px; }
+    .mode-option { display:flex; align-items:flex-start; gap:8px; border:1px solid var(--divider-color,#8885); border-radius:8px; padding:7px; }
+    .mode-option>span { display:grid; gap:4px; min-width:0; }
+    .samples { align-items:center; } .samples .technical { flex:0 1 auto; }
+    .editor-pill { display:inline-block; border-radius:20px; padding:4px 9px; background:var(--pill-bg); color:var(--pill-text); }
+    .editor-note { border-inline-start:3px solid var(--accent-color,#0097a7); padding-inline-start:8px; }
+    @container (max-width:420px) { .layout-options { grid-template-columns:minmax(0,1fr); } }
+    @container (max-width:340px) { .editor-menu,.layout-options,.style-options,.columns { grid-template-columns:minmax(0,1fr)!important; } }
+    @media (any-pointer:coarse), (max-width:600px) {
+      .editor { --action-size:44px; --layout-size:44px; --gear-size:22px; }
+    }
+    @container (max-width:380px) {
+      .editor { --action-size:44px; --layout-size:44px; }
+    }
     details { border:1px solid var(--divider-color,#8885); border-radius:10px; overflow:hidden; }
     summary { cursor:pointer; padding:12px; font-size:14px; font-weight:700; background:var(--secondary-background-color,transparent); }
     details[open] summary { border-bottom:1px solid var(--divider-color,#8885); }
     .section-body { padding:12px; display:grid; gap:11px; }
     label { display:grid; gap:5px; font-size:13px; color:var(--primary-text-color); }
-    select,input[type=text],input[type=number],textarea,input[type=color] { padding:9px; font:inherit; width:100%; min-width:0; box-sizing:border-box;
+    select,input[type=text],input[type=number],textarea { padding:9px; font:inherit; width:100%; min-width:0; box-sizing:border-box;
       color:var(--primary-text-color); background:var(--card-background-color); border:1px solid var(--divider-color,#777); border-radius:7px; }
+    .color-row { display:grid; grid-template-columns:var(--action-size) minmax(0,1fr); align-items:center; gap:8px; }
+    .color-field { display:grid; gap:5px; font-size:13px; }
+    .color-swatch { position:relative; display:block; box-sizing:border-box; inline-size:100%; aspect-ratio:1;
+      border:1px solid var(--divider-color,#888); border-radius:7px; background:var(--swatch);
+      box-shadow:inset 0 0 0 1px #fff6, inset 0 0 0 2px #0004; }
+    .color-swatch:has(:focus-visible) { outline:2px solid var(--accent-color,#0097a7); outline-offset:2px; }
+    .color-swatch input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
     .check { display:flex; align-items:center; gap:8px; } .check input { accent-color:var(--accent-color); flex-shrink:0; }
     .columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
     textarea { min-height:64px; resize:vertical; } small { font-size:11px; color:var(--secondary-text-color); }
     .group-label { font-weight:700; font-size:13px; padding-top:5px; }
-    .order-list { display:grid; gap:5px; }
-    .order-row { display:flex; justify-content:space-between; align-items:center; gap:8px;
-      border:1px solid var(--divider-color,#7775); border-radius:7px; padding:4px 6px 4px 10px; font-size:13px; }
-    .move-controls { display:flex; gap:4px; }
-    .move-controls button { background:var(--secondary-background-color,transparent);
-      border:1px solid var(--divider-color,#7775); border-radius:6px; color:var(--primary-text-color);
-      cursor:pointer; padding:5px 8px; font:inherit; }
-    .move-controls button:disabled { opacity:.3; cursor:default; }
+    .order-list { display:grid; gap:3px; }
+    .order-row { display:flex; align-items:center; gap:5px;
+      border:1px solid var(--divider-color,#7775); border-radius:7px; padding:2px 4px 2px 5px; font-size:13px; }
+    .order-row>label,.order-row>.row-label { flex:1; min-width:0; }
+    .order-row .check { gap:5px; min-block-size:var(--action-size); }
+    .order-row .check input { margin:0 2px; }
+    .order-row.drag-over { outline:2px dashed var(--accent-color,#0097a7); }
+    .order-grip { cursor:grab; padding:3px; }
+    .move-controls { display:flex; gap:4px; flex:none; align-items:center; }
+    section.editor-panel + section.editor-panel { border-block-start:1px solid var(--divider-color,#8885); padding-block-start:12px; margin-block-start:3px; }
     .badge-row { display:grid; gap:8px; padding:10px; }
     details.subpanel { background:var(--card-background-color); border-radius:8px; }
     details.subpanel summary { padding:10px; font-weight:600; font-size:13px;
@@ -2040,10 +2206,8 @@
     details.subpanel .section-body { gap:9px; }
     .group-label { margin-top:3px; }
     .badge-row ha-entity-picker { display:block; width:100%; }
-    .badge-row button,.add-badge { border:1px solid var(--divider-color,#7775);
-      border-radius:7px; padding:8px; color:var(--primary-text-color);
-      background:var(--secondary-background-color,transparent); cursor:pointer; text-align:left; }
-    .badge-color { display:grid; gap:8px; }
+    .badge-row ha-entity-picker:not(:defined) { display:none; }
+    .badge-row ha-entity-picker:defined + input { display:none; }
     .tech-preview,.music-field-preview { min-width:0; padding:10px; border-radius:7px;
       background:var(--secondary-background-color,transparent); font-size:.86em; }
     .tech-preview .meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
@@ -2052,9 +2216,6 @@
     .music-field-preview .subtitle { margin-top:4px; font-size:.9em; overflow-wrap:anywhere; }
     .music-field-preview .music-artist { font-weight:600; }
     .music-field-preview .music-album { opacity:.85; }
-    .tech-reset { font:inherit; color:inherit; background:transparent; border:1px solid var(--divider-color,#888);
-      border-radius:6px; padding:6px 8px; cursor:pointer; }
-    .tech-reset:disabled { opacity:.5; cursor:default; }
     .range-row { display:flex; gap:12px; align-items:center; }
     .range-row input[type=range] { flex:1; min-width:0; accent-color:var(--accent-color); }
     .range-row output { min-width:50px; text-align:right; font-variant-numeric:tabular-nums; }
@@ -2062,36 +2223,81 @@
   class TracearrCardEditor extends HTMLElement {
     constructor() {
       super(); this.attachShadow({mode:"open"}); this._config=normalizeConfig({});
-      this._payload={entries:[]}; this._openSections=new Set(["global","source"]);
-      this._openSubdetails=new Set();
+      this._raw={}; this._payload={entries:[]}; this._page="home";
+      this._metadata="movie"; this._details="video"; this._styleFamily="technical";
+      this._openSubdetails=new Set(); this._orders=new Map();
     }
     setConfig(config) {
-      // Keep opened categories across dashboard editor rerenders.
+      if (this._hasConfig && (config===this._raw || JSON.stringify(config)===JSON.stringify(this._raw))) return;
+      this._hasConfig=true;
       this._captureOpenSections();
-      this._config=normalizeConfig(config);
-      this.render();
+      if (this._raw.type !== config.type) this._page="home";
+      this._raw={...config};
+      this._config=normalizeConfig(this._raw);
+      this._redraw();
+    }
+    _t(fr,en) { return techEnglish(this._hass) ? en : fr; }
+    _redraw(focus=this._focusSelector(), preserveDraft=false) {
+      const active=this.shadowRoot.activeElement;
+      const draft=preserveDraft&&["text","textarea","number"].includes(active?.type)&&active.value!==active.defaultValue ?
+        {value:active.value,start:active.selectionStart,end:active.selectionEnd,direction:active.selectionDirection}:null;
+      // Removing a focused input can dispatch change synchronously. That is
+      // not a user commit, particularly when hass or an async GET redraws.
+      this._rendering=true;
+      try { this.render(); } finally { this._rendering=false; }
+      for (const selector of [focus].flat()) {
+        const target=selector && this.shadowRoot.querySelector(selector);
+        if (!target) continue;
+        if (draft) {
+          target.value=draft.value;
+          // A programmatically restored input does not generate a native
+          // change on blur unless the user types again after the redraw.
+          let changed=false;
+          target.addEventListener("change",()=>{changed=true;},{once:true});
+          target.addEventListener("blur",()=>{
+            if (!this._rendering && !changed && target.value!==target.defaultValue)
+              target.dispatchEvent(new Event("change",{bubbles:true}));
+          },{once:true});
+        }
+        target.focus();
+        if (draft?.start!=null) target.setSelectionRange(draft.start,draft.end,draft.direction);
+        break;
+      }
+    }
+    _focusSelector() {
+      const el=this.shadowRoot.activeElement;
+      if (!el) return "";
+      const attrs=[...el.attributes].filter(a=>a.name.startsWith("data-")&&
+        !(a.name==="data-map-index"&&el.hasAttribute("data-map-key")));
+      return attrs.length ? el.localName+attrs.map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join("")+
+        (el.type==="radio" ? `[value="${CSS.escape(el.value)}"]` : "") : el.id ? `#${CSS.escape(el.id)}` : "";
+    }
+    _edit(patch,focus,redraw=true) {
+      if (this._rendering) return;
+      this._captureOpenSections();
+      this._raw={...this._raw,...patch};
+      this._config=normalizeConfig(this._raw);
+      if (redraw) this._redraw(focus);
+      this._emit();
     }
     set hass(hass) {
       const languageChanged = techEnglish(hass) !== techEnglish(this._hass);
       this._hass=hass;
       syncTechTheme(this,hass);
-      if (languageChanged) { this._captureOpenSections(); this.render(); }
+      if (languageChanged) { this._captureOpenSections(); this._redraw(undefined,true); }
       this.shadowRoot?.querySelectorAll("ha-entity-picker[data-badge-index]").forEach(p => { p.hass = hass; });
-      if (hass?.connection && this._connection !== hass.connection) {
-        this._connection=hass.connection;
-        hass.connection.sendMessagePromise({type:"tracearr_ha/get"}).then(r=>{
-          this._payload=r;this._captureOpenSections();this.render();
+      const connection=hass?.connection;
+      if (this._connection !== connection) {
+        this._connection=connection;
+        connection?.sendMessagePromise({type:"tracearr_ha/get"}).then(r=>{
+          if (this._connection!==connection) return;
+          this._payload=r;this._captureOpenSections();this._redraw(undefined,true);
         }).catch(()=>{});
       }
     }
     _captureOpenSections() {
-      const details=this.shadowRoot.querySelectorAll("details[data-section]");
-      if (details.length) this._openSections=new Set([...details].filter(d=>d.open).map(d=>d.dataset.section));
       const subdetails=this.shadowRoot.querySelectorAll("details[data-subdetail]");
-      if (subdetails.length) this._openSubdetails=new Set([...subdetails].filter(d=>d.open).map(d=>d.dataset.subdetail));
-    }
-    _group(key,title,contents) {
-      return `<details data-section="${E(key)}" ${this._openSections.has(key)?"open":""}><summary>${E(title)}</summary><div class="section-body">${contents}</div></details>`;
+      for (const d of subdetails) this._openSubdetails[d.open?"add":"delete"](d.dataset.subdetail);
     }
     _subgroup(key,title,contents) {
       return `<details class="subpanel" data-subdetail="${E(key)}" ${this._openSubdetails.has(key)?"open":""}><summary>${E(title)}</summary><div class="section-body">${contents}</div></details>`;
@@ -2111,40 +2317,58 @@
       const value = Math.round(clamp(this._config[name],min,max,min));
       return `<label>${E(label)}<span class="range-row"><input type="range" min="${min}" max="${max}" step="1" data-field="${E(name)}" value="${value}"><output data-range-output="${E(name)}">${value} ${E(unit)}</output></span></label>`;
     }
-    _orderEditor(configKey, fields, labels=MEDIA_LABELS, rowLabel, en=false) {
+    _orderEditor(configKey, fields, labels=MEDIA_LABELS, rowLabel, en=false, afterRow=()=> "") {
       const order = normalizedOrder(this._config[configKey], fields);
+      this._orders.set(configKey,fields);
       return `<div class="order-list">${order.map((field,index) => {
         const label = labels[field] || field;
-        return `<div class="order-row">${rowLabel ? rowLabel(field,label) : `<span>${E(label)}</span>`}<div class="move-controls"><button type="button" data-order="${E(configKey)}" data-index="${index}" data-direction="-1" ${index===0?"disabled":""} aria-label="${en?"Move up:":"Monter"} ${E(label)}">↑</button><button type="button" data-order="${E(configKey)}" data-index="${index}" data-direction="1" ${index===order.length-1?"disabled":""} aria-label="${en?"Move down:":"Descendre"} ${E(label)}">↓</button></div></div>`;
+        const moves=[-1,1].map(direction=>{
+          const name=`${direction<0?(en?"Move up:":"Monter"):(en?"Move down:":"Descendre")} ${label}`;
+          return `<button type="button" class="icon-action" data-order="${E(configKey)}" data-index="${index}" data-direction="${direction}"
+            ${!order[index+direction]?"disabled":""} aria-label="${E(name)}" title="${E(name)}"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="${direction<0?"M12 19V5m-6 6 6-6 6 6":"M12 5v14m-6-6 6 6 6-6"}"/></svg></button>`;
+        }).join("");
+        return `<div class="order-row" data-list="${E(configKey)}" data-row-index="${index}"><span class="order-grip" draggable="true" aria-hidden="true">⠿</span>${rowLabel ? rowLabel(field,label) : `<span class="row-label">${E(label)}</span>`}<div class="move-controls">${moves}</div></div>${afterRow(field,label)}`;
       }).join("")}</div>`;
     }
     _headerOrderEditor() {
       const custom = this._config.header_entity_badges || [];
       const options = [...HEADER_FIELDS, ...custom.map(row => `entity:${row.id}`)];
-      const labels = {...HEADER_LABELS};
-      custom.forEach(row => { labels[`entity:${row.id}`] = `Entité : ${row.label || row.entity || "Sans nom"}`; });
-      return this._orderEditor("header_badge_order", options, labels);
+      const labels = Object.fromEntries(HEADER_FIELDS.map((key,i)=>[key,this._t(HEADER_LABELS[key],
+        ["Stream count","Total bitrate","Direct plays","Paused streams","Video-only transcodes","Audio-only transcodes","Video and audio transcodes","Total transcodes","Streams per server"][i])]));
+      custom.forEach(row => { labels[`entity:${row.id}`] = `${this._t("Entité","Entity")} : ${row.label || row.entity || this._t("Sans nom","Unnamed")}`; });
+      const list=this._orderEditor("header_badge_order",options,labels,(key,label)=>{
+        const name=this._t(`Personnaliser — ${label}`,`Customize — ${label}`);
+        const open=key===this._badgeDetail;
+        return `<div class="row-label">${key.startsWith("entity:") ? E(label) : this._toggle(`header_show_${key}`,label)}</div>`+
+          this._gear(`data-badge-detail="${E(key)}" aria-expanded="${open}" ${open?'aria-controls="badge-options"':""}`,name);
+      },techEnglish(this._hass),(key,label)=>key===this._badgeDetail?
+        this._badgeOptions(key,custom.findIndex(row=>`entity:${row.id}`===key),label):"");
+      return list+`<button type="button" data-badge-add ${this._entityRows().length>=20?"disabled":""}>${this._t("Ajouter un badge Home Assistant","Add a Home Assistant badge")}</button>`;
+    }
+    _gear(attr,label,layout=false) {
+      return `<button type="button" class="gear icon-action${layout?" layout-gear":""}" ${attr} title="${E(label)}" aria-label="${E(label)}">${settingsIcon}</button>`;
     }
     _emit() {
-      this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._config},bubbles:true,composed:true}));
+      this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:this._raw},bubbles:true,composed:true}));
     }
     _alignmentSelect(current,attr) {
-      const align = badgeAlign(current);
-      return `<label>Alignement<select ${attr}>
-        <option value="auto" ${align==="auto"?"selected":""}>Automatique (selon le titre)</option>
-        <option value="left" ${align==="left"?"selected":""}>Gauche</option>
-        <option value="center" ${align==="center"?"selected":""}>Centre</option>
-        <option value="right" ${align==="right"?"selected":""}>Droite</option>
-      </select></label>`;
+      return `<label>${this._t("Alignement","Alignment")}<select ${attr}>${[
+        ["auto",this._t("Automatique (selon le titre)","Automatic (depends on title)")],["left",this._t("Gauche","Left")],
+        ["center",this._t("Centre","Center")],["right",this._t("Droite","Right")]
+      ].map(([v,l])=>`<option value="${v}" ${badgeAlign(current)===v?"selected":""}>${E(l)}</option>`).join("")}</select></label>`;
     }
-    _colorInput(label,color,attr,disabled=false) {
-      return `<label>${E(label)}<input type="color" ${attr} value="${E(validColor(color))}" ${disabled ? "disabled" : ""}></label>`;
+    _colorInput(label,color,attr) {
+      const value=E(validColor(color));
+      return `<div class="color-field"><span>${E(label)} — HEX</span><span class="color-row">
+        <span class="color-swatch" style="--swatch:${value}"><input type="color" ${attr} aria-label="${E(label)}" value="${value}"></span>
+        <input type="text" ${attr} data-hex aria-label="${E(label)} — HEX" pattern="#[0-9a-fA-F]{6}" value="${value}"></span></div>`;
     }
-    _normalColorEditor(color, attr) {
-      return `<div class="badge-color"><label>Couleur normale<select ${attr}>` +
-        `<option value="inherit" ${color ? "" : "selected"}>Palette par défaut</option>` +
-        `<option value="custom" ${color ? "selected" : ""}>Couleur particulière</option></select></label>` +
-        this._colorInput("Couleur normale personnalisée",color,attr,!color)+`</div>`;
+    _previewDetails(info,c) {
+      if (this._page!=="details") return info;
+      return {...info,server:c.show_server?`<span>Plex</span>`:"",
+        device:c.show_device?`<span>Apple TV</span>`:"",
+        health:c.show_health?`<span class="chip">${this._t("Serveur hors ligne","Server offline")}</span>`:""};
     }
     _technicalPreview() {
       const c = this._config;
@@ -2158,7 +2382,7 @@
         stream_video_codec:"h264", stream_video_codec_display:"H.264", stream_audio_codec:"aac", stream_audio_codec_display:"AAC",
         stream_video_details:{width:1920,height:1080}};
       return `<div class="tech-preview${c.stream_surface === "blur" ? " surface-blur" : ""}" data-preview="video"${palette ? ` style="--pill-bg:${palette.bg};--pill-text:${palette.text}"` : ""}>${
-        metaMarkup(renderTechnical(example,c,c.show_bitrate ? 4200 : null,en),c.footer_field_order) ||
+        metaMarkup(this._previewDetails(renderTechnical(example,c,c.show_bitrate ? 4200 : null,en),c),c.footer_field_order) ||
         `<small>${en ? "No visible technical information" : "Aucune information technique visible"}</small>`}</div>`;
     }
     _musicPreview(kind) {
@@ -2172,310 +2396,483 @@
       };
       const fields = kind === "fields";
       const contents = fields ? musicMarkup(musicFields(example,c,en)) :
-        metaMarkup(renderTechnical(example,c,c.show_bitrate ? 196 : null,en),c.footer_field_order);
+        metaMarkup(this._previewDetails(renderTechnical(example,c,c.show_bitrate ? 196 : null,en),c),c.footer_field_order);
       return `<div data-preview="${fields ? "music-fields" : "music"}" class="${
         fields ? "music-field-preview" : `tech-preview${c.stream_surface === "blur" ? " surface-blur" : ""}`}">${
         contents || `<small>${en ? "No visible information" : "Aucune information visible"}</small>`}</div>`;
     }
     _musicControls(kind) {
       const fields = kind === "field", en = techEnglish(this._hass);
-      const list = fields ? MUSIC_FIELDS : MUSIC_BADGES;
-      const labels = fields ? MUSIC_FIELD_LABELS : {...TECH_LABELS,...MUSIC_TECH_LABELS};
+      const list = fields ? MUSIC_FIELDS : MUSIC_BADGE_ORDER;
+      const labels = fields ? MUSIC_FIELD_LABELS : {...TECH_LABELS,...MUSIC_TECH_LABELS,audio_bitrate:["Débit audio détaillé","Detailed audio bitrate"]};
       const visibility = fields ? musicFieldVisible : musicBadgeVisible;
       const order = this._orderEditor(`music_${kind}_order`,list,
         Object.fromEntries(list.map(key => [key,labels[key][Number(en)]])),
-        (key,label) => `<label class="check"><input type="checkbox" data-music-${kind}="${key}" ${
-          visibility(this._config,key) ? "checked" : ""}>${E(label)}</label>`,en);
+        (key,label) => key==="bitrate" ? this._toggle("show_bitrate",label) :
+          `<label class="check"><input type="checkbox" data-music-${kind}="${key}" ${
+            visibility(this._config,key) ? "checked" : ""}>${E(label)}</label>`,en);
       const help = fields ? (en ?
         "The first visible value becomes the title line. Tracearr may report the album artist." :
         "La première valeur visible devient la ligne principale. Tracearr peut fournir l’artiste de l’album.") : (en ?
-        "Audio format takes precedence and falls back to codec. The detailed audio bitrate is separate from the shared stream bitrate." :
-        "Le format audio est prioritaire et se replie sur le codec. Le débit audio détaillé est distinct du débit commun du flux.");
+        "Detailed audio bitrate (kb/s) is separate from stream bitrate (Mb/s)." :
+        "Le débit audio détaillé (kb/s) est distinct du débit du flux (Mb/s).");
       const caption = fields ? (en ? "Preview — example track" : "Aperçu — morceau fictif") :
         (en ? "Preview — FLAC to AAC example" : "Aperçu — exemple FLAC → AAC");
-      return `<small>${help}</small>${order}<div class="group-label">${caption}</div>${
+      return `<small>${help}</small>${fields?"":this._audioHelp("music")}${order}<div class="group-label">${caption}</div>${
         this._musicPreview(fields ? "fields" : "badges")}`;
     }
     _mediaFilterEditor() {
       const en = techEnglish(this._hass), selected = selectedMediaTypes(this._config);
-      return this._subgroup("media-filter",en ? "Media types" : "Types de médias",
+      return this._section(en ? "Media types" : "Types de médias",
         `<div class="columns">${MEDIA_TYPES.map(type => `<label class="check"><input type="checkbox" data-media-type="${type}" ${
           selected.includes(type) ? "checked" : ""}>${MEDIA_TYPE_LABELS[type][Number(en)]}</label>`).join("")}</div>
         <small>${en ? "All types are shown by default. Uncheck all to show no sessions." :
           "Tous les types sont affichés par défaut. Décochez tout pour n’afficher aucune lecture."}</small>`);
     }
-    _technicalEditor() {
+    _technicalOrder() {
       const c = this._config, en = techEnglish(this._hass);
-      const t = (fr,eng) => en ? eng : fr;
       const labels = Object.fromEntries(TECH_FIELDS.map(key => [key,TECH_LABELS[key][Number(en)]]));
-      const order = this._orderEditor("technical_badge_order",TECH_FIELDS,labels,
+      return this._section(this._t("Badges vidéo et audio","Video and audio badges"),
+        this._audioHelp("video")+
+        this._orderEditor("technical_badge_order",TECH_FIELDS,labels,
         (key,label) => `<label class="check"><input type="checkbox" ${
-          key === "bitrate" ? 'data-field="show_bitrate"' : key === "resolution" && legacyTechnical(c) ? 'data-field="show_quality"' : `data-tech-visible="${key}"`} ${
-          techVisible(c,key) ? "checked" : ""}>${E(label)}</label>`,en);
-      const colorEditor = c.technical_badge_style === "classic" ? "" :
+          key === "bitrate" ? 'data-field="show_bitrate"' : `data-tech-visible="${key}"`} ${
+          techVisible(c,key) ? "checked" : ""}>${E(label)}</label>`,en));
+    }
+    _audioHelp(scope) {
+      const t=this._t.bind(this);
+      return `<small>${t("Format audio : format spécifique (Atmos, DTS:X). Codec audio : OPUS, AAC, FLAC, etc. Le conteneur est indépendant, même si son nom est identique.",
+        "Audio format: a specific format (Atmos, DTS:X). Audio codec: OPUS, AAC, FLAC, etc. The container is independent, even if it has the same name.")}</small>`+
+        (!strictAudio(this._config,scope)?`<small class="editor-note">${t(
+          "Affichage historique : Format audio peut encore afficher le codec. Modifier l’une des deux cases active leur séparation pour ce groupe de médias uniquement.",
+          "Historical display: Audio format may still show the codec. Changing either checkbox separates the two for this media group only.")}</small>`:"");
+    }
+    _audioPatch(patch,scope) {
+      return strictAudio(this._config,scope)?patch:{...patch,audio_separation:{...this._raw.audio_separation,[scope]:true}};
+    }
+    _technicalEditor() {
+      const c=this._config, en=techEnglish(this._hass), t=this._t.bind(this);
+      const selected=TECH_FORMATS.get(this._format)||TECH_FORMATS.get("4k");
+      const formatChoices=[...TECH_FORMATS.values()].map(format=>{
+        const full=Array.isArray(format.name)?format.name[Number(en)]:format.name;
+        return `<option value="${format.id}" ${selected===format?"selected":""}>${E(TECH_LABELS[format.category][Number(en)])} · ${E(format.short)} — ${E(full)}</option>`;
+      }).join("");
+      const colorEditor = badgeStyle(c,"technical") === "classic" ? "" :
         `<label class="check"><input type="checkbox" data-field="technical_badge_colors" ${c.technical_badge_colors !== false ? "checked" : ""}>${t("Couleurs par format","Format colors")}</label>` +
         (c.technical_badge_colors === false ? "" : this._subgroup("technical-colors",t("Couleurs avancées","Advanced colors"),
-          `<button type="button" class="tech-reset" data-tech-reset="all"${c.technical_badge_custom_colors ? "" : " disabled"}>${t("Réinitialiser toutes les couleurs","Reset all colors")}</button>` +
-          TECH_FIELDS.map(key => {
-            const formats = [...TECH_FORMATS.values()].filter(format => format.category === key);
-            return formats.length ? this._subgroup(`technical-colors-${key}`,labels[key],formats.map(({id,short,name,color}) => {
-              const current = c.technical_badge_custom_colors?.[id];
-              const full = Array.isArray(name) ? name[Number(en)] : name;
-              return this._colorInput(`${short} — ${full}`,current || color,`data-tech-color="${id}"`) +
-                `<button type="button" class="tech-reset" data-tech-reset="${id}"${current ? "" : " disabled"}>${t("Réinitialiser","Reset")} ${E(short)}</button>`;
-            }).join("")) : "";
-          }).join("")));
-      return this._select("technical_badge_style",t("Style","Style"),TECH_STYLES.map((key,i) => [key,TECH_STYLE_LABELS[i][Number(en)]])) +
-        this._select("technical_badge_layout",t("Disposition","Layout"),[["compact",t("Compacte","Compact")],["separate",t("Séparée","Separate")]]) +
-        this._select("technical_transcode_mode",t("Présentation du transcodage","Transcode display"),[
-          ...(!c.technical_transcode_mode ? [["",t("Choisir un mode…","Choose a mode…")]] : []),
-          ["destination",t("Destination uniquement","Destination only")],
-          ["source_to_destination",t("Source → destination","Source → destination")],
-        ]) +
-        (legacyTechnical(c) ? `<small>${t("Le rendu historique suit l’ordre du bandeau jusqu’à la première personnalisation des catégories.",
-          "The legacy display follows the footer order until you customize the categories.")}</small>` : "") +
-        this._subgroup("technical-order",t("Informations affichées et ordre","Visible information and order"),
-          `<small>${t("Format audio privilégie le format spécifique, sinon le codec. Activez uniquement Codec audio pour voir les codecs sans le format spécifique.",
-            "Audio format shows the specific format when known, otherwise the codec. Enable only Audio codec to show codecs without the specific format.")}</small>` + order) + colorEditor +
-        `<div class="group-label">${t("Aperçu — exemple transcodé","Preview — transcoding example")}</div>${this._technicalPreview()}` +
-        this._subgroup("music-badges",t("Badges musicaux","Music badges"),this._musicControls("badge"));
+          `<label>${t("Format à personnaliser","Format to customize")}<select data-tech-format>${formatChoices}</select></label>`+
+          this._colorInput(t("Couleur particulière","Custom color"),c.technical_badge_custom_colors?.[selected.id]||selected.color,`data-tech-color="${selected.id}"`)+
+          `<div class="samples"><button type="button" data-tech-reset="${selected.id}" ${c.technical_badge_custom_colors?.[selected.id]?"":"disabled"}>${t("Réinitialiser ce format","Reset this format")}</button>`+
+          `<button type="button" data-tech-reset="all" ${c.technical_badge_custom_colors?"":"disabled"}>${t("Réinitialiser toutes les couleurs","Reset all colors")}</button></div>`));
+      const independent=c.badge_styles?.mode==="independent", family=this._styleFamily;
+      const chosen=badgeStyle(c,harmonized(c)&&independent?family:"technical");
+      const sample={resolution:"4K",source_video_width:3840,source_video_height:2160,source_audio_codec:"eac3",source_audio_details:{atmos:true},
+        video_decision:"transcode",audio_decision:"transcode",stream_video_details:{width:1920,height:1080},stream_audio_codec:"aac"};
+      const technicalExample=(style,mode)=>Object.values(renderTechnical(sample,{
+        ...c,technical_badge_style:style,badge_styles:{common:style},technical_badge_visibility:{resolution:true,audio_format:true,hdr:false,channels:false,
+          video_codec:false,audio_codec:false,container:false},technical_badge_layout:"compact",technical_transcode_mode:mode
+      },null,en)).join("");
+      const swatches=TECH_STYLES.map((style,i)=>`<button type="button" data-style="${style}" aria-pressed="${chosen===style}">
+        ${E(TECH_STYLE_LABELS[i][Number(en)])}<span class="samples">${
+          harmonized(c)&&(!independent||family==="header")?familyBadge(style,"3","#00828e","#fff"):""}${
+          !harmonized(c)||!independent||family==="technical"?technicalExample(style,undefined):""}${
+          harmonized(c)&&(!independent||family==="indicator")?indicatorBadge(style,"audio","transcode"):""}</span></button>`).join("");
+      const modes=[["destination",t("Destination uniquement","Destination only"),t("Caractéristiques de sortie disponibles.","Available output details.")],
+        ["source_to_destination",t("Source → destination","Source → destination"),t("Transformations connues ; source seule si la sortie manque.","Known transformations; source alone when output is unknown.")]];
+      return this._section(t("Styles et disposition","Styles and layout"),this._toggle("badge_harmonization",t("Harmoniser les trois familles de badges","Harmonize all three badge families"))+
+        (harmonized(c)?`<label>${t("Application des styles","Style application")}<select data-style-mode><option value="common">${t("Style commun","Shared style")}</option><option value="independent" ${independent?"selected":""}>${t("Par famille","By family")}</option></select></label>`+
+          (independent?this._tabs("styleFamily",[["header",t("En-tête","Header")],["technical",t("Techniques","Technical")],["indicator",t("Indicateurs","Indicators")]],family):""):"")+
+        `<div class="style-options">${swatches}</div>`+
+         this._select("technical_badge_layout",t("Disposition des badges techniques","Technical badge layout"),[["compact",t("Compacte","Compact")],["separate",t("Séparée","Separate")]]))+
+        this._section(t("Présentation du transcodage","Transcode display"),modes.map(([key,title,desc])=>`<label class="mode-option">
+          <input type="radio" name="transcode" data-field="technical_transcode_mode" value="${key}" ${key===c.technical_transcode_mode?"checked":""} aria-label="${E(title)}" aria-describedby="mode-${key}">
+          <span><strong>${E(title)}</strong><small id="mode-${key}">${E(desc)}</small><span class="samples" aria-hidden="true">${technicalExample(badgeStyle(c,"technical"),key)}</span></span></label>`).join("")+
+          (!c.technical_transcode_mode?`<small class="editor-note">${t("La présentation actuelle est conservée jusqu’au choix d’un nouveau mode.","The current presentation is preserved until you choose a new mode.")}</small>`:""))+
+         (colorEditor?this._section(t("Couleurs techniques","Technical colors"),colorEditor):"")+
+         this._technicalPreview();
     }
     _footerOrderFields() {
-      if (legacyTechnical(this._config)) return FOOTER_FIELDS;
+      if (this._details!=="music" && legacyTechnical(this._config)) return FOOTER_FIELDS;
       const anchor = normalizedOrder(this._config.footer_field_order,FOOTER_FIELDS).find(key => TECH_FOOTER_FIELDS.includes(key));
       return FOOTER_FIELDS.filter(key => !TECH_FOOTER_FIELDS.includes(key) || key === anchor);
     }
-    _metricBadgeEditor() {
-      const rows = this._config.header_metric_settings || {};
-      const checks = this._checks(HEADER_FIELDS.map(key => [`header_show_${key}`, HEADER_LABELS[key]]));
-      return checks + `<small>Ouvrez une statistique pour régler son alignement et son apparence individuellement. Les options non modifiées suivent le style global.</small>` +
-        HEADER_FIELDS.map(key => {
-          const item = rows[key] || {};
-          const content = this._alignmentSelect(item.align,`data-metric-setting="align" data-metric-key="${E(key)}"`) +
-            `<label>Nom personnalisé (facultatif)<input type="text" data-metric-setting="label" data-metric-key="${E(key)}" value="${E(item.label || "")}" placeholder="${E(HEADER_LABELS[key])}"></label>`+
-            `<div class="columns">` +
-              `<label class="check"><input type="checkbox" data-metric-setting="show_name" data-metric-key="${E(key)}" ${(item.show_name ?? this._config.header_show_names) ? "checked" : ""}>Afficher le nom</label>`+
-              `<label class="check"><input type="checkbox" data-metric-setting="show_icon" data-metric-key="${E(key)}" ${item.show_icon ? "checked" : ""}>Afficher l'icône</label>`+
-              `<label class="check"><input type="checkbox" data-metric-setting="only_positive" data-metric-key="${E(key)}" ${item.only_positive ? "checked" : ""}>Afficher si supérieur à 0</label>`+
-              `<label class="check"><input type="checkbox" data-metric-setting="blink_positive" data-metric-key="${E(key)}" ${item.blink_positive ? "checked" : ""}>Clignoter si supérieur à 0</label>`+
-            `</div>`+
-            `<label>Icône MDI (facultatif)<input type="text" data-metric-setting="icon" data-metric-key="${E(key)}" value="${E(item.icon || "")}" placeholder="${E(HEADER_ICONS[key])}"></label>`+
-            `<label>Durée d'un clignotement (secondes)<input type="number" min="0.5" max="20" step="0.5" data-metric-setting="blink_seconds" data-metric-key="${E(key)}" value="${E(item.blink_seconds ?? this._config.header_blink_seconds)}"></label>`+
-            this._normalColorEditor(item.normal_custom_color,`data-metric-setting="normal_custom_color" data-metric-key="${E(key)}"`)+
-            `<label>Couleur si valeur à zéro<select data-metric-setting="zero_color_mode" data-metric-key="${E(key)}"><option value="inherit" ${item.zero_color_mode!=="custom"?"selected":""}>Réglage global</option><option value="custom" ${item.zero_color_mode==="custom"?"selected":""}>Couleur particulière</option></select></label>`+
-            `<label>Couleur personnalisée à zéro<input type="color" data-metric-setting="zero_custom_color" data-metric-key="${E(key)}" value="${E(validColor(item.zero_custom_color || "#576574"))}"></label>`;
-          return this._subgroup(`metric-${key}`, HEADER_LABELS[key], content);
-        }).join("");
+    _badgeOptions(key,index,label) {
+      const c=this._config,t=this._t.bind(this), entity=index>=0;
+      const row=(entity?c.header_entity_badges[index]:c.header_metric_settings[key])||{};
+      const attr=field=>entity?`data-badge-setting="${field}" data-badge-index="${index}"`:`data-metric-setting="${field}" data-metric-key="${E(key)}"`;
+      const input=(title,field,value,type="text",extra="")=>`<label>${E(title)}<input type="${type}" ${attr(field)} value="${E(value)}" ${extra}></label>`;
+      const check=(title,field)=>`<label class="check"><input type="checkbox" ${attr(field)} ${row[field]?"checked":""}>${E(title)}</label>`;
+      const select=(title,field,choices,current)=>`<label>${E(title)}<select ${attr(field)}>${choices.map(([v,l])=>
+        `<option value="${v}" ${current===v?"selected":""}>${E(l)}</option>`).join("")}</select></label>`;
+      const inherit=t("Réglage commun","Shared setting"), custom=t("Couleur particulière","Custom color");
+      const colorChoices=[["inherit",inherit],["custom",custom]];
+      const style=badgeStyle(c,"header");
+      const preview=[["3",t("Positif","Positive")],["0",t("Zéro","Zero")],["−1",t("Négatif","Negative")],["off",t("Texte","Text")]].map(([value,name],i)=>{
+        const positive=i===0;
+        const palette=headerPalette(this,c,row,positive,key==="server_counts"?"plex":null);
+        const sample=(!positive&&(c.header_positive_only||row.only_positive)) ? t("Masqué","Hidden") :
+          style?familyBadge(style,E(value),palette.bg,palette.text):`<span class="editor-pill" style="--pill-bg:${palette.bg};--pill-text:${palette.text}">${E(value)}</span>`;
+        return `<span><small>${E(name)}</small><br>${sample}</span>`;
+      }).join("");
+      return `<div class="section-body badge-row" id="badge-options" tabindex="-1"><h3>${E(label)}</h3>`+
+        (entity?`<label>${t("Entité Home Assistant","Home Assistant entity")}<ha-entity-picker data-badge-index="${index}" aria-label="${t("Choisir une entité","Choose an entity")}"></ha-entity-picker>`+
+          `<input type="text" data-entity-fallback="${index}" value="${E(row.entity||"")}" placeholder="sensor.example"></label>`:"")+
+        input(t("Nom personnalisé (facultatif)","Custom name (optional)"),"label",row.label||"")+
+        this._alignmentSelect(row.align,attr("align"))+
+        select(t("Visibilité du nom","Name visibility"),"show_name",[["inherit",inherit],["yes",t("Afficher","Show")],["no",t("Masquer","Hide")]],
+          row.show_name===undefined?"inherit":row.show_name?"yes":"no")+
+        check(t("Afficher l’icône","Show icon"),"show_icon")+
+        (!entity&&row.show_icon?input(t("Icône MDI (facultative)","MDI icon (optional)"),"icon",row.icon||"","text",`placeholder="${E(HEADER_ICONS[key])}"`):"")+
+        check(t("Masquer si non positif","Hide when non-positive"),"only_positive")+
+        check(t("Clignoter si positif","Blink when positive"),"blink_positive")+
+        (row.blink_positive||c.header_blink_positive||row.blink_seconds!==undefined?
+          input(t("Période en secondes (vide = héritée)","Period in seconds (empty = inherited)"),"blink_seconds",row.blink_seconds??"","number",`min="0.5" max="20" step="0.5" placeholder="${c.header_blink_seconds}"`):"")+
+        select(t("Couleur normale","Normal color"),"normal_mode",colorChoices,row.normal_custom_color?"custom":"inherit")+
+        (row.normal_custom_color?this._colorInput(t("Couleur normale personnalisée","Custom normal color"),row.normal_custom_color,attr("normal_custom_color")):"")+
+        select(t("Couleur des valeurs non positives","Color for non-positive values"),"zero_color_mode",colorChoices,row.zero_color_mode||"inherit")+
+        (row.zero_color_mode==="custom"?this._colorInput(t("Couleur personnalisée à zéro","Custom zero color"),row.zero_custom_color,attr("zero_custom_color")):"")+
+        `<div class="samples">${preview}</div>`+
+        (entity?`<button type="button" data-badge-remove="${index}">${t("Supprimer le badge","Remove badge")}</button>`:"")+`</div>`;
     }
-    _entityBadgeEditor() {
-      const rows = this._config.header_entity_badges || [];
-      return `<small>Ajoutez une entité, puis ouvrez sa fiche pour modifier ses options.</small>`+
-        rows.map((row,index) => this._subgroup(`entity-${row.id}`,
-          `${row.label || row.entity || 'Nouveau badge'}${row.entity ? ' · '+row.entity : ''}`,
-          `<div class="badge-row" data-badge-row="${index}">`+
-          `<label>Entité<ha-entity-picker data-badge-index="${index}" aria-label="Choisir une entité"></ha-entity-picker></label>`+
-          `<label>Nom facultatif<input type="text" data-badge-label="${index}" placeholder="Nom de l'entité" value="${E(row.label || "")}"></label>`+
-          this._alignmentSelect(row.align,`data-badge-setting="align" data-badge-index="${index}"`)+
-          `<div class="columns">`+
-            `<label class="check"><input type="checkbox" data-badge-setting="show_name" data-badge-index="${index}" ${(row.show_name ?? this._config.header_show_names) ? "checked" : ""}>Afficher le nom</label>`+
-            `<label class="check"><input type="checkbox" data-badge-setting="show_icon" data-badge-index="${index}" ${row.show_icon ? "checked" : ""}>Icône de l'entité</label>`+
-            `<label class="check"><input type="checkbox" data-badge-setting="only_positive" data-badge-index="${index}" ${row.only_positive ? "checked" : ""}>Afficher si supérieur à 0</label>`+
-            `<label class="check"><input type="checkbox" data-badge-setting="blink_positive" data-badge-index="${index}" ${row.blink_positive ? "checked" : ""}>Clignoter si supérieur à 0</label>`+
-          `</div>`+
-          `<label>Durée d'un clignotement (secondes)<input type="number" min="0.5" max="20" step="0.5" data-badge-setting="blink_seconds" data-badge-index="${index}" value="${E(row.blink_seconds ?? this._config.header_blink_seconds)}"></label>`+
-          this._normalColorEditor(row.normal_custom_color,`data-badge-setting="normal_custom_color" data-badge-index="${index}"`)+
-          `<label>Couleur si valeur à zéro<select data-badge-setting="zero_color_mode" data-badge-index="${index}"><option value="inherit" ${row.zero_color_mode !== "custom" ? "selected" : ""}>Réglage global</option><option value="custom" ${row.zero_color_mode === "custom" ? "selected" : ""}>Couleur particulière</option></select></label>`+
-          `<label>Couleur personnalisée à zéro<input type="color" data-badge-setting="zero_custom_color" data-badge-index="${index}" value="${E(validColor(row.zero_custom_color || "#576574"))}"></label>`+
-          `<button class="remove-badge" type="button" data-badge-remove="${index}" aria-label="Supprimer le badge">Supprimer</button>`+
-          `</div>`)).join("")+
-        `<button type="button" class="add-badge" data-badge-add ${rows.length>=20?"disabled":""}>+ Ajouter un badge</button>`;
+    _section(title,body) { return `<section class="editor-panel"><h3>${E(title)}</h3>${body}</section>`; }
+    _tabs(group,values,current) {
+      return `<div class="editor-tabs">${values.map(([key,label])=>`<button type="button" data-tab="${group}" data-value="${key}" aria-pressed="${key===current}">${E(label)}</button>`).join("")}</div>`;
     }
-    render() {
-      const c=this._config;
+    _text(key,label,area=false,placeholder="") {
+      const value=this._config[key];
+      if (area&&value&&typeof value==="object"&&!Array.isArray(value)) return this._mappingEditor(key,label,value);
+      const text=value??"";
+      return `<label>${E(label)}${area?`<textarea data-field="${key}" placeholder="${E(placeholder)}">\n${E(text)}</textarea>`:
+        `<input type="text" data-field="${key}" value="${E(text)}" placeholder="${E(placeholder)}">`}</label>`;
+    }
+    _mappingEditor(field,label,mapping) {
+      const t=this._t.bind(this);
+      return `<fieldset class="editor-panel" data-mapping="${field}"><legend>${E(label)}</legend>${Object.entries(mapping).map(([key,value],i)=>
+        `<div class="editor-panel" data-mapping-row="${i}"><div class="columns">
+          <label>${t("Clé","Key")}<textarea rows="1" data-map-field="${field}" data-map-index="${i}" data-map-part="key">\n${E(key)}</textarea></label>
+          <label>${t("Valeur","Value")}<textarea rows="1" data-map-field="${field}" data-map-index="${i}" data-map-part="value">\n${E(value)}</textarea></label>
+        </div><button type="button" data-map-remove="${field}" data-map-index="${i}">${t("Supprimer cette entrée","Remove this entry")}</button></div>`).join("")}
+        <button type="button" data-map-add="${field}">${t("Ajouter une entrée","Add an entry")}</button></fieldset>`;
+    }
+    _bindMappings() {
+      for (const group of this.shadowRoot.querySelectorAll("[data-mapping]")) {
+        const field=group.dataset.mapping;
+        const keys=Object.keys(this._raw[field]);
+        for (const row of group.querySelectorAll("[data-mapping-row]")) {
+          let key=keys[Number(row.dataset.mappingRow)];
+          const keyInput=row.querySelector('[data-map-part="key"]'), valueInput=row.querySelector('[data-map-part="value"]');
+          const markKey=()=>{ keyInput.dataset.mapKey=valueInput.dataset.mapKey=JSON.stringify(key); };
+          markKey();
+          keyInput.addEventListener("input",()=>keyInput.setCustomValidity(""));
+          keyInput.addEventListener("change",()=>{
+            if (this._rendering || keyInput.value===keyInput.defaultValue) return;
+            const next=keyInput.value, entries=Object.entries(this._raw[field]);
+            if (next!==key&&Object.hasOwn(this._raw[field],next)) {
+              keyInput.setCustomValidity(this._t("Cette clé existe déjà.","This key already exists."));
+              keyInput.reportValidity();
+              return;
+            }
+            this._edit({[field]:Object.fromEntries(entries.map(([k,v])=>[k===key?next:k,v]))},undefined,false);
+            key=next;
+            markKey();
+            keyInput.defaultValue=next;
+          });
+          valueInput.addEventListener("change",()=>{
+            if (this._rendering || valueInput.value===valueInput.defaultValue) return;
+            this._edit({[field]:{...this._raw[field],[key]:valueInput.value}},undefined,false);
+            valueInput.defaultValue=valueInput.value;
+          });
+          row.querySelector("[data-map-remove]").addEventListener("click",()=>{
+            const next={...this._raw[field]}; delete next[key];
+            this._edit({[field]:next},`[data-map-add="${field}"]`);
+          });
+        }
+        group.querySelector("[data-map-add]").addEventListener("click",()=>{
+          const mapping=this._raw[field], label=this._t("Nouvelle clé","New key");
+          let key=label, suffix=1;
+          while (Object.hasOwn(mapping,key)) key=`${label} ${++suffix}`;
+          const next={...mapping,[key]:""};
+          this._edit({[field]:next},`[data-map-field="${field}"][data-map-index="${Object.keys(next).indexOf(key)}"][data-map-part="key"]`);
+        });
+      }
+    }
+    _sourceFields(individual) {
+      const c=this._config,t=this._t.bind(this);
       const entries=this._payload.entries||[];
       const selected=entries.find(e=>e.id===c.entry_id)||entries[0];
       const servers=[...new Map((selected?.servers||[]).map(s=>[s.server_id,[s.server_id,s.server_name]])).values()];
       const users=[...new Set((selected?.streams||[]).map(s=>s.username).filter(Boolean))].sort();
-      const isIndividual=c.type==="custom:tracearr-stream-card";
       const streams=selected?.streams||[];
       const accounts=[...new Map(streams.filter(s=>s.username && s.server_id).map(s=>
         [`${s.server_id}:${s.username}`,[`${s.server_id}:${s.username}`,`${s.server_name||s.server_type} · ${s.username}`]])).values()];
       const sessionChoices=[...streams.map(s=>[s.id,`${s.server_name||s.server_type} · ${s.username} — ${s.show_title ? s.show_title + ' / ' : ''}${s.media_title}`])];
       // Keep stored targets selectable even after the session has ended.
-      const withSaved=(choices,value,label)=>value && !choices.some(([id])=>String(id)===String(value))
-        ? [...choices,[value,label]] : choices;
-      const source=this._select("entry_id","Instance Tracearr",[["","Automatique (première instance)"],...entries.map(e=>[e.id,e.name])])+
-        (isIndividual ?
-          this._select("selection","Quelle lecture afficher ?",[
-            ["recent","Dernière lecture active"],["account","Lecture d'un utilisateur"],
-            ["server","Lecture d'un serveur"],["stream","Session en cours précise"]])+
-          this._select("selected_account","Utilisateur (continue sur ses prochains films)",[["","Choisir un utilisateur"],
-            ...withSaved(accounts,c.selected_account,"Utilisateur précédemment choisi")])+
-          this._select("selected_server","Serveur",[["","Choisir un serveur"],
-            ...withSaved(servers,c.selected_server,"Serveur précédemment choisi")])+
-          this._select("stream_id","Session active (disparaît quand elle se termine)",[["","Choisir une lecture"],
-            ...withSaved(sessionChoices,c.stream_id,"Session précédemment choisie (terminée)")])+
-          `<small>Choisis une cible ci-dessus ; seuls les champs du mode sélectionné sont utilisés. Pour une carte permanente, privilégie un utilisateur plutôt qu'un ID de session temporaire.</small>`
-        : "")+
-        this._select("filter_server","Filtrer par serveur",[["","Tous les serveurs"],...servers])+
-        this._select("filter_user","Filtrer par utilisateur",[["","Tous les utilisateurs"],...users.map(u=>[u,u])])+
-        this._select("filter_transcode","Mode de lecture",[["all","Tous"],["direct","Direct"],["video","Vidéo seule"],["audio","Audio seul"],["both","Vidéo et audio"],["unknown","Inconnu"]])+
-        this._select("sort","Ordre des flux",[["recent","Plus récent d'abord"],["user","Utilisateur"],["server","Serveur"]])+
-        this._mediaFilterEditor();
-      // Keep the visibility switches, and expose optional per-metric settings below.
-      const headerMetrics=this._metricBadgeEditor();
-      const headerCommon=this._checks([
-        ["header_show_names","Afficher les noms des statistiques"],
-        ["header_positive_only","Masquer les badges à zéro"],
-        ["header_blink_positive","Clignoter si la valeur est positive"],
-      ])+
-        this._number("header_blink_seconds","Période de clignotement (secondes)",0.5,20)+
-        this._select("header_badge_color_mode","Couleur des badges",[["inherit","Palette globale"],["theme","Thème Home Assistant"],["server","Couleur du serveur"],["custom","Personnalisée"]])+
-        `<label>Couleur personnalisée<input type="color" data-field="header_badge_custom_color" value="${E(validColor(c.header_badge_custom_color))}"></label>`+
-        this._select("header_zero_color_mode","Couleur à zéro",[["normal","Palette normale"],["custom","Personnalisée"]])+
-        `<label>Couleur personnalisée à zéro<input type="color" data-field="header_zero_custom_color" value="${E(validColor(c.header_zero_custom_color))}"></label>`;
-      const header=this._toggle("show_header","Afficher l'en-tête")+
-        `<label>Titre<input type="text" data-field="title" placeholder="Lectures en cours" value="${E(c.title||"")}"></label>`+
-        this._toggle("show_title","Afficher le titre")+
-        this._subgroup("metrics","Statistiques Tracearr",headerMetrics)+
-        this._subgroup("entities","Badges d'entités Home Assistant",this._entityBadgeEditor())+
-        this._subgroup("shared-badges","Style et comportement communs aux badges",headerCommon)+
-        this._subgroup("badge-order","Ordre des badges",this._headerOrderEditor());
-
-      const carousel=this._checks([
-          ["carousel_autoplay","Défilement automatique"],["carousel_show_arrows","Flèches de navigation"],
-          ["carousel_mouse_drag","Glissement à la souris"],["carousel_pause_on_hover","Pause au survol"],
-        ])+
-        `<div class="columns">${this._number("carousel_visible","Nombre de flux visibles",1,4)}${this._number("carousel_interval","Intervalle (secondes)",3,120)}</div>`+
-        this._select("carousel_transition","Transition",[["slide","Glissement"],["fade","Fondu"],["zoom","Zoom"],["flip","Retournement 3D"],["none","Sans animation"]])+
-        this._number("carousel_transition_speed","Durée de transition (ms)",100,3000)+
-        `<small>Barre horizontale masquée. Navigation tactile toujours disponible.</small>`;
-      const media = `<div class="group-label">Films</div>`+
-        this._checks([["movie_show_title","Afficher le titre"],["movie_show_year","Afficher l'année"]])+
-        `<small>Ordre d'affichage (flèches pour déplacer les champs, même masqués) :</small>`+
-        this._orderEditor("movie_field_order",MOVIE_FIELDS)+
-        `<div class="group-label">Séries et épisodes</div>`+
-        this._checks([["series_show_title","Titre de la série"],["series_show_episode_title","Nom de l'épisode"],
-          ["series_show_season","Afficher la saison"],["series_show_episode_number","Afficher le numéro d'épisode"],
-          ["series_show_year","Année de la série"]])+
-        this._select("series_episode_style","Format de saison et épisode",[["short","S01E02"],["long","Saison 1 · Épisode 2"]])+
-        `<small>Ordre d'affichage de toutes les informations :</small>`+
-        this._orderEditor("series_field_order",SERIES_FIELDS)+
-        `<small>Les réglages d'année sont indépendants entre films et séries.</small>`+
-        this._subgroup("music-fields",techEnglish(this._hass) ? "Music information" : "Informations musicales",this._musicControls("field"));
-      const footerFields = this._footerOrderFields();
-      const footerLabels = legacyTechnical(c) ? FOOTER_LABELS :
-        {...FOOTER_LABELS,[footerFields.find(key => TECH_FOOTER_FIELDS.includes(key))]:techEnglish(this._hass) ? "Technical badges" : "Badges techniques"};
-      const footer=this._checks([
-        ["show_server","Nom du serveur"],["show_device","Appareil / lecteur"],
-        ["show_health","État du serveur"],
-      ])+`<small>Ordre des informations du bandeau (champs masqués inclus) :</small>`+
-        this._orderEditor("footer_field_order", footerFields, footerLabels);
-      const network=this._select("bitrate_scope","Débits à afficher (sur les flux et dans l'en-tête)",[
-          ["both","Tous les débits"],["local","Flux locaux uniquement"],["remote","Flux distants uniquement"]])+
-        `<label>Exceptions pour cette carte (facultatif, priorité sur les réglages de l’intégration)<textarea data-field="network_locations" placeholder="plex:alice=remote&#10;device:Apple TV=local">${E(c.network_locations||"")}</textarea></label>`+
-        `<small>Les affectations globales se configurent dans Paramètres → Appareils et services → Tracearr HA → Configurer → Localisation des appareils. Ici, vous pouvez ajouter des exceptions : serveur:utilisateur=local/remote, device:Nom=local/remote, player:Nom=local/remote ou utilisateur=local/remote. Les flux sans correspondance restent inconnus et ne sont pas comptés en mode local/distant.</small>`;
-      const globalDisplay=(isIndividual ? "" :
-        this._select("mode","Disposition",[["list","Liste verticale"],["carousel","Carrousel"]]))+
-        this._checks([
-        ["compact","Mode compact"],["show_paused","Inclure les lectures en pause"],
-        ["show_poster","Affiche"],["show_avatar","Avatar"],
-         ["show_progress","Progression"],["show_remaining","Temps restant"],
-        ["show_end_time","Fin de lecture estimée"],["show_transcode_icons","Icônes vidéo/audio"],
-      ])+
-        this._select("stream_surface","Fond intérieur des lectures",[["soft","Légèrement contrasté"],["transparent","Transparent"],["blur","Affiche floutée (cinéma)"]])+
-        `<small>Le fond cinéma utilise l'affiche du média et reste sombre pour préserver la lisibilité. Sans affiche, le fond reste uni.</small>`+
-        this._range("stream_blur","Intensité du flou",0,50,"px")+
-        this._range("stream_overlay","Assombrissement du fond",25,95,"%")+
-        this._select("stream_accent_style","Style du liseré gauche",[["rounded","Arrondi (suit les coins)"],["straight","Trait droit (ancien style)"],["none","Masqué"]])+
-        this._range("stream_accent_width","Épaisseur du liseré",2,8,"px")+
-        this._number("font_size","Taille du texte (px)",10,28)+
-        this._number("poster_size","Taille de l\'affiche (%)",50,200)+
-        `<small>100 % correspond à la taille actuelle. Le réglage s\'applique aussi au mode compact.</small>`+
-        this._select("empty_mode","En l'absence de lecture",[["message","Message personnalisé"],["header_only","En-tête uniquement"],["hide","Masquer la carte"]])+
-        `<label>Message sans lecture<input type="text" data-field="empty_message" value="${E(c.empty_message??"Aucune lecture en cours")}"></label>`+
-        this._select("accent_color_mode","Palette globale des couleurs",[["theme","Thème Home Assistant"],["server","Couleur de Plex / Jellyfin / Emby"],["custom","Personnalisée"]])+
-        `<label>Couleur globale personnalisée<input type="color" data-field="accent_custom_color" value="${E(validColor(c.accent_custom_color))}"></label>`+
-        `<small>La hauteur et la largeur se règlent uniquement dans l'onglet Mise en page de Home Assistant. Les couleurs propres aux badges restent prioritaires sur la palette globale.</small>`;
-      const usersSection=`<label>Alias propres à cette carte<textarea data-field="aliases">${E(c.aliases||"")}</textarea></label>`+
-        `<label>Avatars propres à cette carte (URLs HTTPS)<textarea data-field="avatars">${E(c.avatars||"")}</textarea></label>`+
-        `<small>Pour modifier tous les utilisateurs, utilisez la liste dans Paramètres → Appareils et services → Tracearr HA → Configurer.</small>`;
-      this.shadowRoot.innerHTML=`<style>${editorStyle}${technicalStyle}</style><div class="editor">${[
-        this._group("global","Affichage général",globalDisplay),
-        this._group("source","Choix des lectures et filtres",source),
-        ...(!isIndividual ? [this._group("carousel","Navigation et carrousel",carousel)] : []),
-        this._group("header","En-tête et badges",header),
-        this._group("media","Titres, saisons et années",media),
-        this._group("footer","Bandeau d'informations du flux",footer),
-        this._group("technical",techEnglish(this._hass) ? "Technical badges" : "Badges techniques",this._technicalEditor()),
-        this._group("network","Débit local / distant",network),
-        this._group("users","Réglages avancés par carte",usersSection),
-      ].join("")}</div>`;
+      const saved=(choices,key)=>c[key]!=null&&c[key]!==""&&!choices.some(([id])=>String(id)===String(c[key])) ?
+        [...choices,[c[key],`${c[key]} · ${t("mémorisé, indisponible","saved, unavailable")}`]] : choices;
+      const targets={
+        account:["selected_account",t("Compte utilisateur","User account"),accounts,t("Suit les futures lectures du compte sélectionné.","Follows future streams from the selected account.")],
+        server:["selected_server",t("Serveur multimédia","Media server"),servers,t("Affiche une lecture de ce serveur selon les filtres et le tri.","Shows a stream from this server using the filters and sort order.")],
+        stream:["stream_id",t("Session précise","Specific session"),sessionChoices,t("Suit uniquement cette session, sans remplacement si elle se termine ou est exclue.","Follows only this session, without replacement if it ends or is excluded.")],
+      };
+      const target=individual&&Object.hasOwn(targets,c.selection)?targets[c.selection]:null;
+      const selection=individual?this._select("selection",t("Quelle lecture afficher ?","Which stream to display?"),[
+        ["recent",t("Choisir automatiquement une lecture","Choose a stream automatically")],["account",t("Suivre un compte utilisateur","Follow a user account")],
+        ["server",t("Suivre un serveur multimédia","Follow a media server")],["stream",t("Afficher une session précise","Show a specific session")]])+
+        (target?this._select(target[0],target[1],[["",t("Choisir…","Choose…")],...saved(target[2],target[0])]):"")+
+        `<small>${target?.[3]||t("Choisit une lecture selon les filtres et le tri configurés.","Uses the configured filters and sort order.")}</small>`:"";
+      const instance=entries.length>1||c.entry_id?this._select("entry_id",t("Instance Tracearr","Tracearr instance"),[["",t("Automatique","Automatic")],
+        ...saved(entries.map(e=>[e.id,e.name]),"entry_id")])+`<small>${t("Une installation Tracearr peut gérer plusieurs serveurs Plex, Jellyfin ou Emby. Automatique utilise la première instance.",
+          "A Tracearr installation can manage several Plex, Jellyfin or Emby servers. Automatic uses the first instance.")}</small>`:"";
+      const filters=(target?`<small>${t("La cible explicite prime sur les filtres serveur et utilisateur, qui restent mémorisés.","The explicit target overrides server and user filters, which remain saved.")}</small>`:
+        this._select("filter_server",t("Filtrer par serveur","Filter by server"),[["",t("Tous les serveurs","All servers")],...saved(servers,"filter_server")])+
+        this._select("filter_user",t("Filtrer par utilisateur","Filter by user"),[["",t("Tous les utilisateurs","All users")],...saved(users.map(u=>[u,u]),"filter_user")]))+
+        this._select("filter_transcode",t("Direct ou transcodé","Direct play or transcode"),[["all",t("Tous","All")],["direct","Direct"],["video",t("Vidéo seule","Video only")],
+          ["audio",t("Audio seul","Audio only")],["both",t("Vidéo et audio","Video and audio")],["unknown",t("Inconnu","Unknown")]])+
+        this._select("sort",t("Ordre des lectures","Stream sort order"),[["recent",t("Plus récente d’abord","Newest first")],["user",t("Utilisateur","User")],["server",t("Serveur","Server")]]);
+      return {selection,instance,filters};
+    }
+    _layoutEditor() {
+      const t=this._t.bind(this), active=this._config.mode==="carousel";
+      const hint=t("Sélectionnez Carrousel pour ouvrir ses réglages.","Select Carousel to open its settings.");
+      return `<fieldset><legend>${t("Disposition de la carte","Card layout")}</legend><div class="layout-options">${[
+        ["list",t("Liste","List")],["carousel",t("Carrousel","Carousel")]
+      ].map(([mode,label])=>`<div class="layout-choice"><label class="layout-option check"><input type="radio" name="layout" data-field="mode" value="${mode}" ${this._config.mode===mode?"checked":""}>
+        <span class="layout-art ${mode}" aria-hidden="true"><i></i>${mode==="list"?"<i></i><i></i>":"<b>‹ · ›</b>"}</span><span class="layout-name">${label}</span></label>${mode==="carousel"?
+        this._gear(`data-page="carousel" ${active?"":'aria-disabled="true" aria-describedby="carousel-inactive"'}`,t("Configuration du carrousel","Carousel settings"),true):""}</div>`).join("")}</div>
+        ${active?"":`<small id="carousel-inactive">${hint}</small>`}</fieldset>`;
+    }
+    _metadataEditor() {
+      const c=this._config,t=this._t.bind(this),en=techEnglish(this._hass);
+      const choices=[["movie",t("Films","Movies")],["episode",t("Séries","TV shows")],["track",t("Musique","Music")]];
+      const tabs=this._tabs("metadata",choices,this._metadata);
+      const excluded=selectedMediaTypes(c).includes(this._metadata)?"":`<small class="editor-note">${t("Ce média est exclu du filtre actuel ; ses réglages restent modifiables.","This media type is excluded by the current filter; it can still be configured.")}</small>`;
+      if (this._metadata==="track") return tabs+excluded+this._musicControls("field");
+      const series=this._metadata==="episode", fields=series?SERIES_FIELDS:MOVIE_FIELDS;
+      const keys=series?["series_show_title","series_show_season","series_show_episode_number","series_show_episode_title","series_show_year"]:
+        ["movie_show_title","movie_show_year"];
+      const english=series?["Show title","Season","Episode number","Episode title","Year reported by Tracearr"]:["Movie title","Year"];
+      const labels=Object.fromEntries(fields.map((key,i)=>[key,t(MEDIA_LABELS[key],english[i])]));
+      return tabs+excluded+this._orderEditor(series?"series_field_order":"movie_field_order",fields,labels,
+        (key,label)=>this._toggle(keys[fields.indexOf(key)],label),en)+
+        (series&&(c.series_show_season||c.series_show_episode_number)?this._section(t("Présentation des épisodes","Episode display"),
+          this._select("series_episode_style",t("Format de saison et épisode","Season and episode format"),
+          [["short","S01E02"],["long",t("Saison 1 · Épisode 2","Season 1 · Episode 2")]])):"")+
+        (series?"":`<small>${t("Le titre et l’année servent aussi de repli aux autres médias.","Title and year are also the fallback for other media.")}</small>`);
+    }
+    _detailsEditor() {
+      const c=this._config,t=this._t.bind(this), en=techEnglish(this._hass);
+      const fields=this._footerOrderFields(), separate=fields===FOOTER_FIELDS;
+      const labels={health:t("Alerte serveur hors ligne","Server offline warning"),server:t("Serveur","Server"),device:t("Appareil / lecteur","Device / player"),
+        quality:t("Résolution","Resolution"),bitrate:t("Débit du flux","Stream bitrate"),codecs:"Codecs"};
+      if (!separate) labels[fields.find(key=>TECH_FOOTER_FIELDS.includes(key))]=t("Bloc de badges techniques","Technical badge block");
+      const keys={health:"show_health",server:"show_server",device:"show_device",quality:"show_quality",bitrate:"show_bitrate",codecs:"show_codecs"};
+      return this._tabs("details",[["video",t("Films et séries","Movies and TV")],["music",t("Musique","Music")]],this._details)+
+        this._section(t("Informations et position","Information and placement"),
+          `<small>${separate?t("En Classique historique, résolution, débit et codecs se placent séparément.","Historical Classic places resolution, bitrate and codecs separately."):
+            t("Placez le bloc entier ici ; réglez l’ordre de son contenu plus bas.","Place the whole block here; order its contents below.")}</small>`+
+          this._orderEditor("footer_field_order",fields,labels,(key,label)=>separate||!TECH_FOOTER_FIELDS.includes(key)?this._toggle(keys[key],label):`<span class="row-label">${E(label)}</span>`,en))+
+        (this._details==="music"?this._section(t("Badges techniques musicaux","Music technical badges"),this._musicControls("badge")):
+          (separate?this._section(t("Format et codec audio","Audio format and codec"),
+            `<small>${t("La présentation Classique historique affiche résolution, débit et codecs à des positions séparées. Les réunir dans le bloc Films et séries permet de régler le format et le codec séparément.",
+              "Historical Classic places resolution, bitrate and codecs separately. Grouping them in the Movies and TV badge block lets you configure format and codec separately.")}</small>
+            <button type="button" data-separate-audio>${t("Séparer le format et le codec","Separate format and codec")}</button>`):this._technicalOrder())+this._technicalPreview())+
+        `<small>${t("Débit du flux : visibilité commune (Mb/s). Débit audio détaillé : mesure de la piste (kb/s). Débit total de l’en-tête : somme des débits concernés.",
+          "Stream bitrate: shared visibility (Mbps). Detailed audio bitrate: track measurement (kb/s). Total header bitrate: sum of applicable streams.")}</small>`;
+    }
+    _pageBody(individual) {
+      const c=this._config,t=this._t.bind(this);
+      const opt=(key,fr,en,values)=>this._select(key,t(fr,en),values.map(([v,f,e])=>[v,t(f,e)]));
+      const check=(key,fr,en)=>this._toggle(key,t(fr,en));
+      const color=(key,fr,en)=>this._colorInput(t(fr,en),c[key],`data-field="${key}"`);
+      switch(this._page) {
+        case "home":{
+          const {selection,instance}=this._sourceFields(individual);
+          return this._section(t("Configuration essentielle","Essential settings"),
+            (individual?selection:this._layoutEditor())+this._mediaFilterEditor()+check("show_paused","Inclure les lectures en pause","Include paused streams")+
+            check("show_header","Afficher l’en-tête","Show header")+(c.show_header?check("show_title","Afficher le titre","Show title")+
+              (c.show_title?this._text("title",t("Titre personnalisé","Custom title"),false,t("Lectures en cours","Now playing")):""):"")+
+            opt("empty_mode","En l’absence de lecture","When nothing is playing",[["message","Afficher un message","Show a message"],["header_only","En-tête uniquement","Header only"],["hide","Masquer la carte","Hide the card"]])+
+            (c.empty_mode==="message"?this._text("empty_message",t("Message sans lecture","Empty message")):"")+instance);
+        }
+        case "filters":return this._sourceFields(individual).filters;
+        case "appearance":return check("show_poster","Afficher les affiches et pochettes","Show posters and covers")+
+          (c.show_poster?this._number("poster_size",t("Taille des illustrations (%)","Artwork size (%)"),50,200):"")+
+          this._number("font_size",t("Taille du texte (px)","Text size (px)"),10,28)+
+          opt("stream_surface","Fond des lectures","Stream surface",[["soft","Simple","Subtle"],["transparent","Transparent","Transparent"],["blur","Affiche floutée (cinéma)","Blurred artwork (cinema)"]])+
+          (c.stream_surface==="blur"?this._range("stream_blur",t("Intensité du flou","Blur intensity"),0,50,"px")+
+            this._range("stream_overlay",t("Assombrissement","Dimming"),25,95,"%"):"")+
+          opt("stream_accent_style","Forme du liseré","Accent strip shape",[["rounded","Arrondie","Rounded"],["straight","Droite","Straight"],["none","Masqué","Hidden"]])+
+          (c.stream_accent_style!=="none"?this._range("stream_accent_width",t("Épaisseur du liseré","Accent strip width"),2,8,"px"):"")+
+          opt("accent_color_mode","Palette générale","General palette",[["theme","Thème Home Assistant","Home Assistant theme"],["server","Serveur","Server"],["custom","Personnalisée","Custom"]])+
+          (c.accent_color_mode==="custom"?color("accent_custom_color","Couleur générale","General accent color"):"")+
+          `<small>${t("Les dimensions de la carte se règlent dans Mise en page de Home Assistant.","Card dimensions are set in Home Assistant’s Layout tab.")}</small>`;
+        case "header":return (!c.show_header?`<small class="editor-note">${t("L’en-tête est masqué, mais peut être configuré.","The header is hidden but can still be configured.")}</small>`:"")+
+          this._section(t("Badges et ordre","Badges and order"),this._headerOrderEditor())+
+          this._section(t("Réglages communs","Shared settings"),check("header_show_names","Afficher les noms","Show names")+
+            check("header_positive_only","N’afficher que les valeurs positives","Show positive values only")+
+            check("header_blink_positive","Clignoter si positif","Blink when positive")+
+            this._number("header_blink_seconds",t("Période par défaut (s)","Default period (s)"),.5,20)+
+            opt("header_badge_color_mode","Couleur normale du bandeau","Normal header color",[["inherit","Palette générale","General palette"],["theme","Thème","Theme"],["server","Serveur","Server"],["custom","Particulière","Custom"]])+
+            (c.header_badge_color_mode==="custom"?color("header_badge_custom_color","Couleur normale","Normal color"):"")+
+            opt("header_zero_color_mode","Couleur des valeurs non positives","Color for non-positive values",[["normal","Palette normale","Normal palette"],["custom","Particulière","Custom"]])+
+            (c.header_zero_color_mode==="custom"?color("header_zero_custom_color","Couleur à zéro","Zero color"):"")+
+            `<small>${t("Zéro, nombres négatifs et texte non numérique sont non positifs. Masquage et clignotement : la règle commune OU celle du badge s’applique.",
+              "Zero, negative numbers and non-numeric text are non-positive. Hiding and blinking apply if either the shared or the badge rule is on.")}</small>`);
+        case "viewer":return this._section(t("Identité du lecteur","Viewer identity"),check("show_avatar","Afficher l’avatar","Show avatar")+
+          this._text("aliases",t("Alias propres à cette carte","Card-specific aliases"),true,"plex:alice=Alice")+
+          (c.show_avatar?this._text("avatars",t("Avatars personnalisés (URL HTTPS)","Custom avatars (HTTPS URL)"),true):""))+
+          this._section(t("Progression et indicateurs","Progress and indicators"),check("show_progress","Afficher la progression","Show progress")+(c.show_progress?check("show_remaining","Afficher le temps restant","Show remaining time"):"")+
+          check("show_end_time","Afficher l’heure de fin (vidéo)","Show estimated end time (video)")+
+          check("show_transcode_icons","Indicateurs direct / transcodage","Direct play / transcode indicators"));
+        case "metadata":return this._metadataEditor();
+        case "details":return this._detailsEditor();
+        case "styles":return this._technicalEditor();
+        case "network":return this._section(t("Périmètre","Scope"),opt("bitrate_scope","Périmètre du débit (panneaux et en-tête)","Bitrate scope (panels and header)",[
+          ["both","Tous les débits","All bitrates"],["local","Local uniquement","Local only"],["remote","Distant uniquement","Remote only"]]))+
+          (c.bitrate_scope!=="both"?this._section(t("Exceptions","Overrides"),this._text("network_locations",t("Exceptions pour cette carte","Card overrides"),true,"plex:alice=remote\ndevice:Apple TV=local")+
+            `<small>${t("Les exceptions priment sur les règles de l’intégration. Sans correspondance, le débit n’est pas compté en mode local ou distant.",
+              "Card overrides take precedence over integration rules. Unclassified streams do not contribute to local or remote bitrate.")}</small>`):"");
+        case "carousel":return this._number("carousel_visible",t("Nombre de lectures visibles","Visible stream count"),1,4)+
+          check("carousel_autoplay","Défilement automatique","Autoplay")+
+          (c.carousel_autoplay?this._number("carousel_interval",t("Intervalle de défilement (s)","Autoplay interval (s)"),3,120)+
+            check("carousel_pause_on_hover","Pause au survol","Pause on hover"):"")+
+          check("carousel_show_arrows","Flèches de navigation","Navigation arrows")+check("carousel_mouse_drag","Glissement à la souris","Mouse drag")+
+          opt("carousel_transition","Transition","Transition",[["slide","Glissement","Slide"],["fade","Fondu","Fade"],["zoom","Zoom","Zoom"],["flip","Retournement 3D","3D flip"],["none","Sans animation","No animation"]])+
+          (c.carousel_transition!=="none"?this._number("carousel_transition_speed",t("Durée de l’animation (ms)","Animation duration (ms)"),100,3000):"");
+      }
+    }
+    render() {
+      const c=this._config,t=this._t.bind(this),individual=c.type==="custom:tracearr-stream-card";
+      if (this._page==="carousel"&&(individual||c.mode!=="carousel")) this._page="home";
+      this._orders.clear();
+      const pages={
+        filters:[t("Lectures et filtres","Streams and filters"),t("Serveur, utilisateur et tri","Server, user and sorting")],
+        appearance:[t("Apparence","Appearance"),t("Illustrations, fond et taille","Artwork, surface and sizing")],
+        header:[t("En-tête","Header"),t("Statistiques et entités HA","Stats and HA entities")],
+        viewer:[t("Lecteur et progression","Viewer and progress"),t("Identité, avatar, temps et indicateurs","Identity, avatar, timing and indicators")],
+        metadata:[t("Titres et métadonnées","Titles and metadata"),t("Films, séries et musique","Movies, TV and music")],
+        details:[t("Détails du flux","Stream details"),t("Serveur, appareil, résolution, codecs et débits","Server, device, resolution, codecs and bitrates")],
+        styles:[t("Styles des badges","Badge styles"),t("Les trois familles","All three badge families")],
+        network:[t("Réseau","Network"),t("Périmètre et exceptions","Scope and overrides")],
+      };
+      const home=this._page==="home";
+      const title=home?t("Configurer la carte","Configure card"):this._page==="carousel"?t("Configuration du carrousel","Carousel settings"):pages[this._page][0];
+      const menu=home?this._section(t("Réglages détaillés","Detailed settings"),`<nav class="editor-menu" aria-label="${t("Catégories","Categories")}">${
+        Object.entries(pages).map(([id,[label,desc]])=>`<button type="button" data-page="${id}"><strong>${E(label)}</strong><small>${E(desc)}</small></button>`).join("")}</nav>`):"";
+      this.shadowRoot.innerHTML=`<style>${editorStyle}${technicalStyle}</style><div class="editor" data-section="${this._page}">
+        ${home?"":`<button type="button" data-page="home" class="editor-back">${t("← Accueil","← Home")}</button>`}
+        <h2 id="editor-title" tabindex="-1">${E(title)}</h2>${this._pageBody(individual)}${menu}</div>`;
       this.shadowRoot.querySelectorAll("[data-field]").forEach(el => {
         const name=el.dataset.field;
         if (el.tagName==="SELECT") el.value=String(c[name]??"");
-        const fn=()=>{
+        el.addEventListener("change",()=>{
+          if (this._rendering || el.type==="radio"&&!el.checked) return;
+          if (el.hasAttribute("data-hex")&&!optionalColor(el.value)) { el.reportValidity(); return; }
+          if (el.type==="number"&&(!el.value||!el.checkValidity())) { el.reportValidity(); return; }
           const value=el.type==="checkbox" ? el.checked :
             (el.type==="number" || el.type==="range") ? Number(el.value) : el.value;
-          this._config={...this._config,[name]:value};
-          if (name.startsWith("technical_") || name === "show_bitrate" || name === "show_quality") {
-            this._updateTechnicalEditor(`[data-field="${name}"]`);
-          } else {
-            if (["stream_surface","accent_color_mode","accent_custom_color"].includes(name)) this._refreshTechnicalPreview();
-            this._emit();
-          }
-        };
-        el.addEventListener("change",fn);
+          // A blur-driven change must not replace the next click's target.
+          const redraw=!(["text","number","range","textarea","color"].includes(el.type));
+          const patch={[name]:value};
+          // Introducing the first modern key disables the legacy all-on
+          // fallback. Materialize only the other effective values then.
+          if (HEADER_TRANSCODE_FIELDS.includes(name)&&legacyTranscodes(this._raw))
+            for (const key of HEADER_TRANSCODE_FIELDS) if (key!==name) patch[key]=this._config[key];
+          if (!redraw) el.defaultValue=el.value;
+          this._edit(patch,undefined,redraw);
+          if (el.closest(".color-row")) this._updateLocalSamples(el,value);
+        });
         if (el.type === "range") el.addEventListener("input", () => {
           const output = this.shadowRoot.querySelector(`[data-range-output="${name}"]`);
           if (output) output.textContent = `${el.value} ${name === "stream_overlay" ? "%" : "px"}`;
         });
       });
-      this.shadowRoot.querySelectorAll("[data-tech-visible]").forEach(input => input.addEventListener("change",() => {
-        const key = input.dataset.techVisible;
-        this._config = {...this._config,technical_badge_visibility:{...this._config.technical_badge_visibility,[key]:input.checked}};
-        this._updateTechnicalEditor(`[data-tech-visible="${key}"]`);
+      this.shadowRoot.querySelectorAll(".color-row input").forEach(input=>{
+        input.addEventListener("input",()=>{
+          const value=optionalColor(input.value);
+          if (value) input.closest(".color-row").querySelector(".color-swatch").style.setProperty("--swatch",value);
+        });
+        input.addEventListener("blur",()=>{
+          if (!optionalColor(input.value))
+            input.closest(".color-row").querySelector(".color-swatch").style.setProperty("--swatch",input.defaultValue);
+        });
+      });
+      this._bindMappings();
+      this.shadowRoot.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>{
+        if (button.getAttribute("aria-disabled")==="true") return;
+        const previous=this._page, page=button.dataset.page;
+        this._captureOpenSections(); this._page=page;
+        this._redraw(page==="home"?`[data-page="${previous}"]`:"#editor-title");
       }));
+      this.shadowRoot.querySelectorAll("[data-tab]").forEach(button=>button.addEventListener("click",()=>{
+        this._captureOpenSections();
+        this[`_${button.dataset.tab}`]=button.dataset.value;
+        this._redraw();
+      }));
+      this.shadowRoot.querySelectorAll("[data-badge-detail]").forEach(button=>button.addEventListener("click",()=>{
+        this._badgeDetail=this._badgeDetail===button.dataset.badgeDetail?null:button.dataset.badgeDetail;
+        this._redraw();
+      }));
+      this.shadowRoot.querySelector("[data-style-mode]")?.addEventListener("change",event=>{
+        this._edit({badge_styles:{...this._raw.badge_styles,mode:event.target.value}});
+      });
+      this.shadowRoot.querySelector("[data-tech-format]")?.addEventListener("change",event=>{
+        this._format=event.target.value;
+        this._captureOpenSections();
+        this._redraw();
+      });
+      this.shadowRoot.querySelectorAll("[data-style]").forEach(button=>button.addEventListener("click",()=>{
+        const value=button.dataset.style;
+        const family=c.badge_styles?.mode==="independent"?this._styleFamily:"common";
+        this._edit(harmonized(c)?{badge_styles:{...this._raw.badge_styles,[family]:value}}:{technical_badge_style:value});
+      }));
+      this.shadowRoot.querySelectorAll("[data-tech-visible]").forEach(input=>input.addEventListener("change",()=>{
+        const key=input.dataset.techVisible;
+        const patch={technical_badge_visibility:{...this._raw.technical_badge_visibility,[key]:input.checked}};
+        this._edit(audioKeys.includes(key)?this._audioPatch(patch,"video"):patch);
+      }));
+      this.shadowRoot.querySelector("[data-separate-audio]")?.addEventListener("click",()=>{
+        this._edit(this._audioPatch({},"video"),'[data-tech-visible="audio_format"]');
+      });
       this.shadowRoot.querySelectorAll("[data-media-type]").forEach(input => input.addEventListener("change",() => {
-        const selected = new Set(selectedMediaTypes(this._config));
         const type = input.dataset.mediaType;
-        if (input.checked) selected.add(type);
-        else selected.delete(type);
-        this._config = {...this._config,filter_media_types:MEDIA_TYPES.filter(value => selected.has(value))};
-        this._emit();
+        const raw=this._raw.filter_media_types;
+        let next=Array.isArray(raw)?raw:[];
+        // An absent/invalid filter, including a historical unknown-only list,
+        // effectively starts with all types selected.
+        if (!this._config.filter_media_types) next=[...next,...MEDIA_TYPES];
+        next=input.checked?(next.includes(type)?next:[...next,type]):next.filter(value=>value!==type);
+        const patch={filter_media_types:next};
+        // Keep unknown values without confusing an explicit empty selection
+        // with the old unknown-only YAML fallback.
+        if (next.length&&!MEDIA_TYPES.some(key=>next.includes(key))) patch.filter_media_types_explicit=true;
+        this._edit(patch);
       }));
       for (const kind of ["field","badge"]) {
         const attr = `data-music-${kind}`, setting = `music_${kind}_visibility`;
         this.shadowRoot.querySelectorAll(`[${attr}]`).forEach(input => input.addEventListener("change",() => {
           const key = input.getAttribute(attr);
-          this._config = {...this._config,[setting]:{...this._config[setting],[key]:input.checked}};
-          this._refreshMusicPreview(kind === "field" ? "fields" : "badges");
-          this._emit();
+          const patch={[setting]:{...this._raw[setting],[key]:input.checked}};
+          this._edit(kind==="badge"&&audioKeys.includes(key)?this._audioPatch(patch,"music"):patch);
         }));
       }
       this.shadowRoot.querySelectorAll("[data-tech-color]").forEach(input => {
         const key = input.dataset.techColor;
-        input.addEventListener("input",() => {
-          const color = optionalColor(input.value);
-          if (!color) return;
-          const saved = this._config;
-          this._config = {...saved,technical_badge_custom_colors:{...saved.technical_badge_custom_colors,[key]:color}};
-          this._refreshTechnicalPreview();
-          this._config = saved;
-        });
         input.addEventListener("change",() => {
+          if (this._rendering) return;
           const color = optionalColor(input.value);
-          if (!color) return;
-          this._config = {...this._config,technical_badge_custom_colors:{...this._config.technical_badge_custom_colors,[key]:color}};
-          this._updateTechnicalEditor(`[data-tech-color="${key}"]`);
+          if (!color) { input.reportValidity(); return; }
+          input.defaultValue=input.value;
+          this._edit({technical_badge_custom_colors:{...this._raw.technical_badge_custom_colors,[key]:color}},undefined,false);
+          this._updateLocalSamples(input,color);
         });
       });
       this.shadowRoot.querySelectorAll("[data-tech-reset]").forEach(btn => btn.addEventListener("click",() => {
         const key = btn.dataset.techReset;
-        const colors = key === "all" ? {} : {...this._config.technical_badge_custom_colors};
-        delete colors[key];
-        this._config = {...this._config,technical_badge_custom_colors:colors};
-        this._updateTechnicalEditor(key === "all" ? '[data-subdetail="technical-colors"] > summary' : `[data-tech-color="${key}"]`);
+        const colors={...this._raw.technical_badge_custom_colors};
+        if (key==="all") for (const id of TECH_FORMATS.keys()) delete colors[id];
+        else delete colors[key];
+        this._edit({technical_badge_custom_colors:colors},key==="all"?'[data-subdetail="technical-colors"] > summary':`[data-tech-color="${key}"]`);
       }));
       // HA's native searchable entity picker; each badge can display any domain.
       this.shadowRoot.querySelectorAll("ha-entity-picker[data-badge-index]").forEach(picker => {
@@ -2484,136 +2881,150 @@
         picker.value=c.header_entity_badges?.[index]?.entity || "";
         picker.addEventListener("value-changed", event => {
           event.stopPropagation();
-          const rows=[...(this._config.header_entity_badges || [])];
-          if (!rows[index]) return;
-          rows[index]={...rows[index],entity:String(event.detail?.value || "")};
-          this._config={...this._config,header_entity_badges:rows};
-          this._emit();
+          const value=String(event.detail?.value||"");
+          if (value!==this._config.header_entity_badges[index]?.entity) this._editEntity(index,row=>({...row,entity:value}));
         });
       });
-      this.shadowRoot.querySelectorAll("input[data-badge-label]").forEach(input => {
-        input.addEventListener("change", () => {
-          const rows=[...(this._config.header_entity_badges || [])];
-          const index=Number(input.dataset.badgeLabel);
-          if (!rows[index]) return;
-          rows[index]={...rows[index],label:input.value};
-          this._config={...this._config,header_entity_badges:rows};
-          this._emit();
-        });
-      });
+      this.shadowRoot.querySelectorAll("[data-entity-fallback]").forEach(input=>input.addEventListener("change",()=>{
+        if (this._rendering) return;
+        input.defaultValue=input.value;
+        this._editEntity(Number(input.dataset.entityFallback),row=>({...row,entity:input.value.trim()}),false);
+      }));
       this.shadowRoot.querySelectorAll("[data-metric-setting],[data-badge-setting]").forEach(input => {
         const metric = input.dataset.metricSetting !== undefined;
         const field = metric ? input.dataset.metricSetting : input.dataset.badgeSetting;
         input.addEventListener("change", () => {
-          let value = input.type === "checkbox" ? input.checked :
-            input.type === "number" ? clamp(input.value,.5,20,2) : input.value;
-          if (field === "normal_custom_color" && input.tagName === "SELECT") {
-            const picker = input.closest(".badge-color").querySelector("input");
-            if (value === "custom") {
-              picker.disabled = false;
-              value = picker.value;
-            } else {
-              picker.disabled = true;
-              picker.value = validColor(undefined);
-              value = undefined;
-            }
-          }
+          if (this._rendering) return;
+          if (input.hasAttribute("data-hex")&&!optionalColor(input.value)) { input.reportValidity(); return; }
+          const value=input.type==="checkbox"?input.checked:input.value;
+          const redraw=!["text","number","color"].includes(input.type);
+          if (!redraw) input.defaultValue=input.value;
           const update = row => {
             const next = {...row};
-            if (value === undefined) delete next[field];
+            if (field==="normal_mode") {
+              if (value==="inherit") delete next.normal_custom_color;
+              else next.normal_custom_color="#00BCD4";
+            } else if (field==="show_name") {
+              if (value==="inherit") delete next.show_name;
+              else next.show_name=value==="yes";
+            } else if (field==="blink_seconds") {
+              if (value==="") delete next.blink_seconds;
+              else next.blink_seconds=clamp(value,.5,20,2);
+            }
             else next[field] = value;
             return next;
           };
           if (metric) {
             const key = input.dataset.metricKey;
             if (!HEADER_FIELDS.includes(key)) return;
-            const settings = {...this._config.header_metric_settings};
+            const settings = {...this._raw.header_metric_settings};
             settings[key] = update(settings[key]);
-            this._config = {...this._config,header_metric_settings:settings};
-          } else {
-            const rows = [...this._config.header_entity_badges];
-            const index = Number(input.dataset.badgeIndex);
-            if (!rows[index]) return;
-            rows[index] = update(rows[index]);
-            this._config = {...this._config,header_entity_badges:rows};
-          }
-          this._emit();
+            this._edit({header_metric_settings:settings},undefined,redraw);
+          } else this._editEntity(Number(input.dataset.badgeIndex),update,redraw);
+          if (input.closest(".color-row")) this._updateLocalSamples(input,value);
         });
       });
       this.shadowRoot.querySelector("button[data-badge-add]")?.addEventListener("click", () => {
-        const rows=[...(this._config.header_entity_badges || [])];
+        const rows=this._entityRows();
         if (rows.length>=20) return;
-        this._captureOpenSections();
         const id = `badge-${Date.now()}-${rows.length}`;
-        this._config={...this._config,
+        this._badgeDetail=`entity:${id}`;
+        this._edit({
           header_entity_badges:[...rows,{id,entity:"",label:""}],
-          header_badge_order: `${this._config.header_badge_order || HEADER_FIELDS.join(",")},entity:${id}`};
-        this.render(); this._emit();
+          header_badge_order: `${this._raw.header_badge_order||this._config.header_badge_order},entity:${id}`},`[data-badge-detail="${this._badgeDetail}"]`);
       });
       this.shadowRoot.querySelectorAll("button[data-badge-remove]").forEach(btn => {
         btn.addEventListener("click", () => {
           const index=Number(btn.dataset.badgeRemove);
-          this._captureOpenSections();
-          this._config={...this._config,header_entity_badges:this._config.header_entity_badges.filter((_,i)=>i!==index)};
-          this.render(); this._emit();
+          const rows=this._entityRows();
+          const indices=this._entityIndices(rows);
+          const id=this._config.header_entity_badges[index]?.id;
+          this._badgeDetail=null;
+          // Legacy IDs are positional; keep the other visible identities when removing a row.
+          for (const [i,rawIndex] of indices.entries()) if (!rows[rawIndex].id) rows[rawIndex]={...rows[rawIndex],id:this._config.header_entity_badges[i].id};
+          rows.splice(indices[index],1);
+          this._edit({header_entity_badges:rows,
+            header_badge_order:String(this._raw.header_badge_order||this._config.header_badge_order).split(",").filter(key=>key.trim()!==`entity:${id}`).join(",")}, "[data-badge-add]");
         });
       });
       this.shadowRoot.querySelectorAll("button[data-order]").forEach(btn => btn.addEventListener("click", () => {
-        const key=btn.dataset.order;
-        const allowed= key==="movie_field_order" ? MOVIE_FIELDS :
-          key==="series_field_order" ? SERIES_FIELDS :
-          key==="music_field_order" ? MUSIC_FIELDS :
-          key==="music_badge_order" ? MUSIC_BADGES :
-          key==="footer_field_order" ? footerFields :
-          key==="technical_badge_order" ? TECH_FIELDS :
-          [...HEADER_FIELDS, ...(this._config.header_entity_badges || []).map(row => `entity:${row.id}`)];
-        const order=normalizedOrder(this._config[key],allowed);
-        const index=Number(btn.dataset.index), next=index+Number(btn.dataset.direction);
-        if (index<0 || index>=order.length || next<0 || next>=order.length) return;
-        [order[index],order[next]]=[order[next],order[index]];
-        let savedOrder = order;
-        if (key === "footer_field_order" && allowed !== FOOTER_FIELDS) {
-          // Keep the other legacy slots saved but after the chosen group
-          // anchor, so they cannot take its place when it moves down.
-          let i = 0;
-          const anchor = allowed.find(field => TECH_FOOTER_FIELDS.includes(field));
-          const previous = normalizedOrder(this._config[key],FOOTER_FIELDS);
-          savedOrder = previous.map(field => allowed.includes(field) ? order[i++] : field);
-          const earlier = savedOrder.slice(0,savedOrder.indexOf(anchor)).filter(field => !allowed.includes(field));
-          savedOrder = savedOrder.filter(field => !earlier.includes(field));
-          savedOrder.splice(savedOrder.indexOf(anchor)+1,0,...earlier);
-        }
-        this._config={...this._config,[key]:savedOrder.join(",")};
-        if (key === "technical_badge_order") {
-          this._updateTechnicalEditor(`[data-order="${key}"][data-index="${next}"]:not(:disabled)`);
-          return;
-        }
-        this._captureOpenSections();
-        this.render();
-        if (key.startsWith("music_")) {
-          const row = `[data-order="${key}"][data-index="${next}"]`;
-          (this.shadowRoot.querySelector(`${row}[data-direction="${btn.dataset.direction}"]:not(:disabled)`) ||
-            this.shadowRoot.querySelector(`${row}:not(:disabled)`))?.focus();
-        }
-        this._emit();
+        this._move(btn.dataset.order,Number(btn.dataset.index),Number(btn.dataset.index)+Number(btn.dataset.direction));
       }));
+      this.shadowRoot.querySelectorAll(".order-row").forEach(row=>{
+        row.querySelector(".order-grip")?.addEventListener("dragstart",event=>{
+          this._drag=row.dataset;
+          event.dataTransfer.effectAllowed="move"; event.dataTransfer.setData("text/plain",row.dataset.rowIndex);
+        });
+        row.addEventListener("dragover",event=>{
+          if (this._drag?.list!==row.dataset.list) return;
+          event.preventDefault(); row.classList.add("drag-over");
+        });
+        row.addEventListener("dragleave",()=>row.classList.remove("drag-over"));
+        row.addEventListener("dragend",()=>{ this._drag=null; });
+        row.addEventListener("drop",event=>{
+          row.classList.remove("drag-over");
+          if (this._drag?.list!==row.dataset.list) return;
+          event.preventDefault();
+          const from=Number(this._drag.rowIndex); this._drag=null;
+          this._move(row.dataset.list,from,Number(row.dataset.rowIndex));
+        });
+      });
     }
-    _refreshTechnicalPreview() {
-      const preview = this.shadowRoot.querySelector('[data-preview="video"]');
-      if (preview) preview.outerHTML = this._technicalPreview();
-      this._refreshMusicPreview("badges");
+    _entityRows() { return Array.isArray(this._raw.header_entity_badges)?[...this._raw.header_entity_badges]:[]; }
+    _entityIndices(rows) {
+      return rows.slice(0,20).flatMap((row,i)=>row&&typeof row==="object"&&typeof row.entity==="string"?[i]:[]);
     }
-    _refreshMusicPreview(kind) {
-      const preview = this.shadowRoot.querySelector(`[data-preview="${kind === "fields" ? "music-fields" : "music"}"]`);
-      if (preview) preview.outerHTML = this._musicPreview(kind);
+    _updateLocalSamples(input,value) {
+      const pair=input.closest(".color-row");
+      if (pair) {
+        pair.querySelector(".color-swatch").style.setProperty("--swatch",value);
+        for (const field of pair.querySelectorAll("input")) {
+          if (field!==input) field.value=value;
+          field.defaultValue=field.value;
+        }
+      }
+      if (input.dataset.techColor) {
+        for (const key of [input.dataset.techColor,"all"]) {
+          const button=this.shadowRoot.querySelector(`[data-tech-reset="${key}"]`);
+          if (button) button.disabled=false;
+        }
+      }
+      const video=this.shadowRoot.querySelector('[data-preview="video"]');
+      if (video) video.outerHTML=this._technicalPreview();
+      const options=this.shadowRoot.querySelector("#badge-options .samples");
+      if (options) {
+        const id=this._badgeDetail, index=this._config.header_entity_badges.findIndex(row=>`entity:${row.id}`===id);
+        const template=document.createElement("template");
+        template.innerHTML=this._badgeOptions(id,index,"");
+        options.replaceWith(template.content.querySelector(".samples"));
+      }
     }
-    _updateTechnicalEditor(focus) {
-      this._captureOpenSections();
-      this._config = {...this._config};
-      normalizeTechnical(this._config);
-      this.render();
-      this.shadowRoot.querySelector(focus)?.focus();
-      this._emit();
+    _editEntity(index,update,redraw=true) {
+      const rows=this._entityRows(), rawIndex=this._entityIndices(rows)[index];
+      if (rawIndex===undefined) return;
+      rows[rawIndex]=update(rows[rawIndex]);
+      this._edit({header_entity_badges:rows},undefined,redraw);
+    }
+    _move(key,from,to) {
+      const allowed=this._orders.get(key);
+      if (!allowed||from===to) return;
+      const order=normalizedOrder(this._config[key],allowed);
+      if (!order[from]||!order[to]) return;
+      order.splice(to,0,order.splice(from,1)[0]);
+      let saved=order;
+      const fields=key==="footer_field_order"?FOOTER_FIELDS:allowed;
+      if (key==="footer_field_order"&&allowed!==FOOTER_FIELDS) {
+        // Keep the other historical slots behind the chosen block anchor.
+        const anchor=allowed.find(field=>TECH_FOOTER_FIELDS.includes(field));
+        let index=0;
+        saved=normalizedOrder(this._config[key],FOOTER_FIELDS).map(field=>allowed.includes(field)?order[index++]:field);
+        const earlier=saved.slice(0,saved.indexOf(anchor)).filter(field=>!allowed.includes(field));
+        saved=saved.filter(field=>!earlier.includes(field));
+        saved.splice(saved.indexOf(anchor)+1,0,...earlier);
+      }
+      const unknown=String(this._raw[key]||"").split(",").map(s=>s.trim()).filter(s=>s&&!fields.includes(s));
+      const row=`[data-order="${key}"][data-index="${to}"]:not(:disabled)`;
+      this._edit({[key]:[...saved,...unknown].join(",")},[`${row}[data-direction="${to>from?1:-1}"]`,row]);
     }
   }
   customElements.define("tracearr-streams-card",TracearrStreamsCard);

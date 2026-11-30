@@ -1,14 +1,18 @@
 """Expose the bundled dashboard cards and a credential-protected image proxy."""
 from __future__ import annotations
 
+import asyncio
 import logging
-from hashlib import sha256
+import re
+from contextlib import asynccontextmanager
+from hashlib import sha1, sha256
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, unquote_plus, urlsplit
 
 from aiohttp import ClientError, ClientTimeout, web
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.http import KEY_HASS
+from yarl import URL
 
 from .const import DOMAIN, FRONTEND_URL
 
@@ -16,12 +20,84 @@ _LOGGER = logging.getLogger(__name__)
 MAX_ARTWORK_BYTES = 8_000_000
 
 
-def poster_revision(stream: dict) -> str | None:
-    """Bind a musical poster to the exact upstream reference, not its session ID."""
+def _proxy_reference(uri: str, base_url: str) -> SplitResult | None:
+    """Accept only Tracearr's own image-proxy endpoint."""
+    try:
+        parsed = urlsplit(uri)
+    except ValueError:
+        return None
+    origin = urlsplit(base_url)
+    if (parsed.scheme or parsed.netloc) and (
+            parsed.scheme or origin.scheme, parsed.netloc) != (origin.scheme, origin.netloc):
+        return None
+    return parsed if parsed.path == "/api/v1/images/proxy" else None
+
+
+def _square_query(uri: str, parsed: SplitResult) -> str | None:
+    """Patch the one dimension in a versioned Tracearr poster URL, without re-encoding."""
+    # Only use an already encoded query on the wire, as emitted by Tracearr.
+    if (uri.partition("?")[2] != parsed.query
+            or re.search(r"[^A-Za-z0-9_.~!$&'()*+,;=:@/?%-]|%(?![0-9a-fA-F]{2})", parsed.query)):
+        return None
+    parts = parsed.query.split("&")
+    known = {}
+    for index, part in enumerate(parts):
+        name, _, value = part.partition("=")
+        key = unquote_plus(name)
+        if key not in ("server", "url", "width", "height", "v", "fallback", "lqip"):
+            continue
+        if key in known:
+            return None
+        known[key] = (index, value)
+
+    width, height = known.get("width"), known.get("height")
+    if not width or not height or parts[width[0]] != "width=360" or parts[height[0]] != "height=540":
+        return None
+    server, path, version = (known.get(key, (0, ""))[1] for key in ("server", "url", "v"))
+    if not server or not path or not version:
+        return None
+    fingerprint = sha1(unquote_plus(path).encode(), usedforsecurity=False).hexdigest()[:8]
+    if unquote_plus(version) != fingerprint:
+        return None
+    parts[height[0]] = "height=360"
+    return "&".join(parts)
+
+
+def _poster_revision(uri: str, square: bool) -> str:
+    # Domain-separate from v0.1.20's cached portrait and from native square URLs.
+    return sha256((b"\x00square-360\x00" if square else b"") + uri.encode()).hexdigest()
+
+
+def poster_revision(stream: dict, base_url: str) -> str | None:
+    """Bind a musical poster to both the exact source and the requested variant."""
     uri = stream.get("poster_url")
     if stream.get("media_type") == "track" and isinstance(uri, str) and uri:
-        return sha256(uri.encode()).hexdigest()
+        parsed = _proxy_reference(uri, base_url)
+        return _poster_revision(uri, parsed is not None and _square_query(uri, parsed) is not None)
     return None
+
+
+@asynccontextmanager
+async def _artwork_response(client, url, square_url, is_current):
+    # Tracearr's normal API client advertises JSON; the artwork proxy
+    # needs image content negotiation instead.
+    headers = {**client.headers,
+               "Accept": "image/avif,image/webp,image/*,*/*;q=0.8",
+               "Accept-Encoding": "identity"}
+    options = dict(headers=headers, timeout=ClientTimeout(total=20),
+                   allow_redirects=False, auto_decompress=False)
+    # For a square request, both attempts, including the body, share one budget.
+    async with asyncio.timeout(20 if square_url is not None else None):
+        if square_url is not None:
+            async with client.session.get(square_url, **options) as response:
+                if response.status != 400:
+                    yield response, False
+                    return
+            if not is_current():
+                yield None, False
+                return
+        async with client.session.get(url, **options) as response:
+            yield response, square_url is not None
 
 
 async def async_register_frontend(hass):
@@ -43,7 +119,7 @@ async def async_register_frontend(hass):
         if not resources.loaded:
             await resources.async_load()
         base_path = FRONTEND_URL
-        wanted = FRONTEND_URL + "?v=0.1.19"
+        wanted = FRONTEND_URL + "?v=0.1.21"
         existing = [item for item in resources.async_items() if item["url"].split("?")[0] == base_path]
         if not existing:
             await resources.async_create_item({"res_type": "module", "url": wanted})
@@ -68,32 +144,34 @@ class TracearrArtworkView(HomeAssistantView):
         if not item:
             return web.Response(status=404, headers={"Cache-Control": "no-store"} if rev is not None else None)
         track_poster = kind == "poster" and item.get("media_type") == "track"
-        if rev is not None and (not track_poster or rev != poster_revision(item)):
+        if rev is not None and not track_poster:
             return web.Response(status=404, headers={"Cache-Control": "no-store"})
         uri = item.get("poster_url" if kind == "poster" else "user_avatar_url")
         if not isinstance(uri, str) or not uri:
-            return web.Response(status=404)
-        try:
-            parsed = urlsplit(uri)
-        except ValueError:
-            return web.Response(status=404)
-        origin = urlsplit(coord.client.base_url)
-        # Prevent SSRF: fetch only Tracearr's own image-proxy endpoint.
-        if (parsed.scheme or parsed.netloc) and (
-                parsed.scheme or origin.scheme, parsed.netloc) != (origin.scheme, origin.netloc):
-            return web.Response(status=404)
-        if parsed.path != "/api/v1/images/proxy":
+            return web.Response(status=404, headers={"Cache-Control": "no-store"} if rev is not None else None)
+        parsed = _proxy_reference(uri, coord.client.base_url)
+        square_query = _square_query(uri, parsed) if track_poster and parsed is not None else None
+        if rev is not None and rev != _poster_revision(uri, square_query is not None):
+            return web.Response(status=404, headers={"Cache-Control": "no-store"})
+        if parsed is None:
             return web.Response(status=404)
         url = f"{coord.client.base_url}{parsed.path}?{parsed.query}"
+        square_url = None
+        if square_query is not None:
+            # yarl's default canonicalization would change escapes in other parameters.
+            endpoint = URL(f"{coord.client.base_url}{parsed.path}")
+            url = URL(f"{endpoint}?{parsed.query}", encoded=True)
+            square_url = URL(f"{endpoint}?{square_query}", encoded=True)
+
+        def is_current():
+            active = hass.data.get(DOMAIN, {}).get(entry_id)
+            current = coord.streams.get(session_id, {})
+            return active is coord and current.get("media_type") == "track" and current.get("poster_url") == uri
+
         try:
-            # Tracearr's normal API client advertises JSON; the artwork proxy
-            # needs image content negotiation instead.
-            headers = {**coord.client.headers,
-                       "Accept": "image/avif,image/webp,image/*,*/*;q=0.8",
-                       "Accept-Encoding": "identity"}
-            async with coord.client.session.get(url, headers=headers,
-                    timeout=ClientTimeout(total=20), allow_redirects=False,
-                    auto_decompress=False) as response:
+            async with _artwork_response(coord.client, url, square_url, is_current) as (response, fell_back):
+                if response is None:
+                    return web.Response(status=404, headers={"Cache-Control": "no-store"})
                 if response.status != 200:
                     _LOGGER.debug("Tracearr artwork returned HTTP %s", response.status)
                     return web.Response(status=502 if response.status >= 500 else 404)
@@ -131,14 +209,10 @@ class TracearrArtworkView(HomeAssistantView):
                         safe_type = "image/avif"
                 if safe_type not in ("image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"):
                     return web.Response(status=415)
-                if track_poster:
-                    # The body was read from the captured URI. If that reference
-                    # ceased to be current while awaiting I/O, fail closed.
-                    active = hass.data.get(DOMAIN, {}).get(entry_id)
-                    current = coord.streams.get(session_id, {})
-                    if active is not coord or current.get("media_type") != "track" or current.get("poster_url") != uri:
-                        return web.Response(status=404, headers={"Cache-Control": "no-store"})
-                cache = "no-store" if track_poster and rev is None else "private, max-age=60"
+                # Never serve a musical body for a reference that changed in flight.
+                if track_poster and not is_current():
+                    return web.Response(status=404, headers={"Cache-Control": "no-store"})
+                cache = "no-store" if fell_back or (track_poster and rev is None) else "private, max-age=60"
                 return web.Response(body=body, content_type=safe_type,
                                     headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
         except (ClientError, TimeoutError) as exc:

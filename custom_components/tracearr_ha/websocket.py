@@ -20,7 +20,8 @@ def _payload(hass) -> dict[str, Any]:
             continue
         data = coordinator.snapshot()
         data["streams"] = [
-            {**stream, "poster_revision": revision} if (revision := poster_revision(stream)) else stream
+            {**stream, "poster_revision": revision}
+            if (revision := poster_revision(stream, coordinator.client.base_url)) else stream
             for stream in data["streams"]
         ]
         entries.append({
