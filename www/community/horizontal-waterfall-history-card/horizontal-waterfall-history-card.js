@@ -1,5 +1,5 @@
-/* Waterfall History Card 2026.11.28 */
-const CARD_VERSION = "2026.11.28";
+/* Waterfall History Card 2026.11.30 */
+const CARD_VERSION = "2026.11.30";
 
 /******************************************************************************
 Copyright (c) Microsoft Corporation.
@@ -1194,7 +1194,9 @@ class WaterfallHistoryCard extends i {
     }
     // Sections view (grid layout) sizing - 12-column grid system. rows: 'auto' makes the card
     // exactly as tall as its entities; a fixed 3 rows was shorter than a card with more than
-    // one entity, so its rows drew outside the card, under the card below (guide D7)
+    // one entity, so its rows drew outside the card, under the card below (guide D7). Rows the
+    // user sets in the Layout tab still override 'auto': the card fills them and clips at its
+    // edge (:host overflow)
     getGridOptions() {
         return {
             rows: 'auto',
@@ -1217,6 +1219,12 @@ WaterfallHistoryCard.styles = i$3 `
       display: block;
       height: 100%;
       position: relative;
+      /* Rows set in a sections view's Layout tab fix the slot height, and the card
+         fills it (height: 100%). When the entities need more room than that, they are
+         cut off at the card's edge instead of drawing over the card below (guide D7
+         rows sweep, 2026-11-30). Without set rows the card is as tall as its entities,
+         so nothing is cut. Cell tooltips are native title attributes: never clipped */
+      overflow: hidden;
     }
 
     .card-header {
