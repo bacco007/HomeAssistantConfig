@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers import config_validation as cv, selector
 
 from .const import (
@@ -65,7 +65,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle user step."""
         errors: dict[str, str] = {}
 
@@ -125,7 +125,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_prefix(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle sensor prefix configuration step."""
         if user_input is not None:
             self._sensor_prefix = user_input.get(CONF_SENSOR_PREFIX, DEFAULT_SENSOR_PREFIX)
@@ -153,7 +153,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_observational(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle observational sensor options step."""
         if user_input is not None:
             self._observational_options = user_input
@@ -178,7 +178,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_forecast_options(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle forecast data options step."""
         if user_input is not None:
             self._forecast_options = user_input
@@ -201,7 +201,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_warnings(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle warning sensor options step."""
         if user_input is not None:
             self._warning_options = user_input
@@ -240,7 +240,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_forecast_sensors(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle forecast sensor selection step."""
         if user_input is not None:
             self._forecast_sensor_options = user_input
@@ -294,7 +294,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_update_intervals(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle update interval configuration step."""
         if user_input is not None:
             await self.async_set_unique_id(f"{DOMAIN}_{self._station_id}")
@@ -383,7 +383,7 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle reconfiguration of the integration."""
         errors: dict[str, str] = {}
         reconfigure_entry = self._get_reconfigure_entry()
@@ -459,7 +459,7 @@ class WillyWeatherOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage the options for observational sensors."""
         if user_input is not None:
             self._observational_options = user_input
@@ -497,7 +497,7 @@ class WillyWeatherOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_forecast_options(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage forecast data options."""
         if user_input is not None:
             self._forecast_options = user_input
@@ -522,7 +522,7 @@ class WillyWeatherOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_warnings(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage warning sensor options."""
         if user_input is not None:
             self._warning_options = user_input
@@ -560,7 +560,7 @@ class WillyWeatherOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_forecast_sensors(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle forecast sensor selection step."""
         if user_input is not None:
             self._forecast_sensor_options = user_input
@@ -605,7 +605,7 @@ class WillyWeatherOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_update_intervals(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Manage the update interval options."""
         if user_input is not None:
             # Get stored options with defaults in case state was lost

@@ -8,6 +8,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from homeassistant.components.weather import (
+    ATTR_CONDITION_CLEAR_NIGHT,
+    ATTR_CONDITION_SUNNY,
     Forecast,
     SingleCoordinatorWeatherEntity,
     WeatherEntityFeature,
@@ -22,6 +24,8 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_sunrise, async_track_sunset
+from homeassistant.helpers.sun import is_up
 
 from .const import (
     ATTRIBUTION,
@@ -58,10 +62,12 @@ async def async_setup_entry(
     # use empty string. New installations will have it set to DEFAULT_SENSOR_PREFIX ("ww_").
     sensor_prefix = entry.options.get(CONF_SENSOR_PREFIX, "" if CONF_SENSOR_PREFIX not in entry.options else DEFAULT_SENSOR_PREFIX)
 
+    station_name = entry.data.get(CONF_STATION_NAME, f"Station {entry.data[CONF_STATION_ID]}")
+
     entity = WillyWeatherEntity(coordinator, entry, sensor_prefix)
-    # See the note in sensor.py: without this a new entity is registered as
-    # weather.melbourne_ww_melbourne rather than weather.ww_melbourne.
-    entity.entity_id = f"weather.{slugify(entity.name)}"
+    # The entity takes its name from the device, so its id comes from the
+    # configured prefix, or the station when no prefix is set.
+    entity.entity_id = f"weather.{slugify(sensor_prefix or station_name)}"
 
     async_add_entities([entity])
 
@@ -91,13 +97,12 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
         self._sensor_prefix = sensor_prefix
         self._entry = entry
 
-        # Format prefix for display: "ww_melbourne" -> "WW Melbourne"
+        # The friendly name is the station; the configured prefix stays in the
+        # entity id only.
+        self._attr_name = self._station_name
         if sensor_prefix:
-            self._attr_name = sensor_prefix.replace('_', ' ').title().replace('Ww ', 'WW ')
-            # Use prefix in unique_id for entity_id generation
             self._attr_unique_id = f"{sensor_prefix}_weather"
         else:
-            self._attr_name = self._station_name
             # Backward compatibility: use station_id when no prefix
             self._attr_unique_id = f"{self._station_id}_weather"
 
@@ -109,6 +114,34 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
             name=self._station_name,
             sw_version=VERSION,
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Register sun transition listeners for prompt day/night swaps."""
+        await super().async_added_to_hass()
+        # WillyWeather only gives us a precisCode, never a day/night flag, so the
+        # sunny <-> clear-night swap is derived from the sun's position. Re-render
+        # at the actual sunrise/sunset so the swap is immediate rather than
+        # lagging up to a poll interval (30-60 min) behind.
+        self.async_on_remove(
+            async_track_sunrise(self.hass, self.async_write_ha_state)
+        )
+        self.async_on_remove(
+            async_track_sunset(self.hass, self.async_write_ha_state)
+        )
+
+    def _map_condition(
+        self, precis_code: str | None, point_in_time: datetime | None = None
+    ) -> str:
+        """Map a WillyWeather precisCode to a Home Assistant condition.
+
+        WillyWeather reports "fine" day and night alike, so flip the resulting
+        "sunny" to "clear-night" whenever the sun is down (at ``point_in_time``,
+        or now when omitted) to avoid showing a sun at night.
+        """
+        condition = CONDITION_MAP.get(precis_code, "unknown")
+        if condition == ATTR_CONDITION_SUNNY and not is_up(self.hass, point_in_time):
+            return ATTR_CONDITION_CLEAR_NIGHT
+        return condition
 
     @property
     def condition(self) -> str | None:
@@ -122,7 +155,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
 
             if weather_days and weather_days[0].get("entries"):
                 precis_code = weather_days[0]["entries"][0].get("precisCode")
-                return CONDITION_MAP.get(precis_code, "unknown")
+                return self._map_condition(precis_code)
         except (KeyError, IndexError, TypeError):
             pass
 
@@ -272,10 +305,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                     if dt.tzinfo is None:
                         tz = dt_util.get_time_zone(self.hass.config.time_zone)
                         if tz:
-                            try:
-                                dt = tz.localize(dt)
-                            except AttributeError:
-                                dt = dt.replace(tzinfo=tz)
+                            dt = dt.replace(tzinfo=tz)
                     
                 except ValueError:
                     continue
@@ -310,10 +340,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                                 if sunrise_dt.tzinfo is None:
                                     tz = dt_util.get_time_zone(self.hass.config.time_zone)
                                     if tz:
-                                        try:
-                                            sunrise_dt = tz.localize(sunrise_dt)
-                                        except AttributeError:
-                                            sunrise_dt = sunrise_dt.replace(tzinfo=tz)
+                                        sunrise_dt = sunrise_dt.replace(tzinfo=tz)
                                 forecast_dict["sunrise"] = sunrise_dt.isoformat()
                         
                         # Handle sunset
@@ -324,10 +351,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                                 if sunset_dt.tzinfo is None:
                                     tz = dt_util.get_time_zone(self.hass.config.time_zone)
                                     if tz:
-                                        try:
-                                            sunset_dt = tz.localize(sunset_dt)
-                                        except AttributeError:
-                                            sunset_dt = sunset_dt.replace(tzinfo=tz)
+                                        sunset_dt = sunset_dt.replace(tzinfo=tz)
                                 forecast_dict["sunset"] = sunset_dt.isoformat()
 
                 # Add moon phase
@@ -351,10 +375,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                                     if tide_dt.tzinfo is None:
                                         tz = dt_util.get_time_zone(self.hass.config.time_zone)
                                         if tz:
-                                            try:
-                                                tide_dt = tz.localize(tide_dt)
-                                            except AttributeError:
-                                                tide_dt = tide_dt.replace(tzinfo=tz)
+                                            tide_dt = tide_dt.replace(tzinfo=tz)
                                     
                                     if tide_entry.get("type") == "high":
                                         forecast_dict["high_tide_time"] = tide_dt.isoformat()
@@ -400,12 +421,15 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
             temperature_data = forecasts.get("temperature", {})
             precis_data = forecasts.get("precis", {})  # Changed from weather to precis
             wind_data = forecasts.get("wind", {})
-            rainfall_data = forecasts.get("rainfall", {})
-            
+            # Hourly rain uses the sub-daily rainfallprobability forecast. The plain
+            # rainfall forecast is a once-a-day summary, so it only lines up with the
+            # midnight hour and leaves every other hour without a probability.
+            rainfall_prob_data = forecasts.get("rainfallprobability", {})
+
             temperature_days = temperature_data.get("days", [])
             precis_days = precis_data.get("days", [])  # Changed from weather_days
             wind_days = wind_data.get("days", [])
-            rainfall_days = rainfall_data.get("days", [])
+            rainfall_prob_days = rainfall_prob_data.get("days", [])
             
             uv_enabled = self._entry.options.get(CONF_INCLUDE_UV, False)
             uv_days = forecasts.get("uv", {}).get("days", []) if uv_enabled else []
@@ -438,10 +462,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                         if dt.tzinfo is None:
                             tz = dt_util.get_time_zone(self.hass.config.time_zone)
                             if tz:
-                                try:
-                                    dt = tz.localize(dt)
-                                except AttributeError:
-                                    dt = dt.replace(tzinfo=tz)
+                                dt = dt.replace(tzinfo=tz)
                         
                     except ValueError:
                         continue
@@ -469,10 +490,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                                         if precis_time.tzinfo is None:
                                             tz = dt_util.get_time_zone(self.hass.config.time_zone)
                                             if tz:
-                                                try:
-                                                    precis_time = tz.localize(precis_time)
-                                                except AttributeError:
-                                                    precis_time = precis_time.replace(tzinfo=tz)
+                                                precis_time = precis_time.replace(tzinfo=tz)
                                         
                                         time_diff = abs((dt - precis_time).total_seconds())
                                         
@@ -485,7 +503,7 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                             if closest_precis:
                                 precis_code = closest_precis.get("precisCode")
                                 if precis_code:
-                                    forecast_dict["condition"] = CONDITION_MAP.get(precis_code, "unknown")
+                                    forecast_dict["condition"] = self._map_condition(precis_code, dt)
                                     condition_found = True
                                     _LOGGER.debug("Found condition for %s: %s (from precis)", date_string, precis_code)
                     
@@ -502,14 +520,32 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                                     forecast_dict["wind_bearing"] = wind_entry.get("direction")
                                     break
 
-                    # Add rainfall data
-                    if day_idx < len(rainfall_days):
-                        rainfall_day = rainfall_days[day_idx]
-                        if rainfall_day.get("entries"):
-                            for rainfall_entry in rainfall_day["entries"]:
-                                if rainfall_entry.get("dateTime") == date_string:
-                                    forecast_dict["precipitation_probability"] = rainfall_entry.get("probability")
-                                    break
+                    # Add rainfall probability. The rainfallprobability entries are
+                    # periodic (e.g. every 3 hours) and not aligned to the hour, so
+                    # match the closest one within a window rather than exactly.
+                    if day_idx < len(rainfall_prob_days):
+                        rain_day = rainfall_prob_days[day_idx]
+                        if rain_day.get("entries"):
+                            closest_rain = None
+                            closest_rain_diff = None
+                            for rain_entry in rain_day["entries"]:
+                                rain_time_str = rain_entry.get("dateTime")
+                                if not rain_time_str:
+                                    continue
+                                rain_time = dt_util.parse_datetime(rain_time_str)
+                                if not rain_time:
+                                    continue
+                                if rain_time.tzinfo is None:
+                                    tz = dt_util.get_time_zone(self.hass.config.time_zone)
+                                    if tz:
+                                        rain_time = rain_time.replace(tzinfo=tz)
+                                time_diff = abs((dt - rain_time).total_seconds())
+                                if time_diff <= 10800:  # 3 hours in seconds
+                                    if closest_rain_diff is None or time_diff < closest_rain_diff:
+                                        closest_rain_diff = time_diff
+                                        closest_rain = rain_entry
+                            if closest_rain is not None:
+                                forecast_dict["precipitation_probability"] = closest_rain.get("probability")
 
                     # Add UV index if enabled
                     if uv_enabled and day_idx < len(uv_days):

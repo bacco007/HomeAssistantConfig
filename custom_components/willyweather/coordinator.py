@@ -159,9 +159,11 @@ class WillyWeatherDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # Build forecast parameters based on enabled options
                 forecast_types = [
                     "weather",
+                    "precis",
                     "sunrisesunset",
                     "moonphases",
                     "rainfall",
+                    "rainfallprobability",
                     "temperature",
                 ]
 
@@ -216,9 +218,11 @@ class WillyWeatherDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     _LOGGER.info("No cached forecast data, fetching now")
                     forecast_types = [
                         "weather",
+                        "precis",
                         "sunrisesunset",
                         "moonphases",
                         "rainfall",
+                        "rainfallprobability",
                         "temperature",
                     ]
 
@@ -368,7 +372,7 @@ class WillyWeatherDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         url = f"{API_BASE_URL}/{self.api_key}/locations/{self.station_id}/weather.json"
 
         # Core forecast types that should always be available
-        core_types = ["weather", "sunrisesunset", "moonphases", "rainfall", "temperature"]
+        core_types = ["weather", "precis", "sunrisesunset", "moonphases", "rainfall", "rainfallprobability", "temperature"]
         optional_types = ["uv", "tides", "swell", "wind"]
 
         params = {
