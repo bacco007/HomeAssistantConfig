@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Fügt ein Seitenleisten-Panel hinzu, das zeigt, was Speicher belegt, und ihn sicher freigibt. Ohne deine Bestätigung wird nichts gelöscht."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager ist bereits eingerichtet.",
+      "single_instance_allowed": "Storage Manager ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Storage Manager Optionen",
+        "data": {
+          "low_space_percent": "Warnen unter freiem Speicher",
+          "forecast_warning_days": "Warnen, wenn voll in weniger als",
+          "backup_rotation": "Lokale Backups rotieren",
+          "keep_daily": "Tägliche behalten",
+          "keep_weekly": "Wöchentliche behalten",
+          "keep_monthly": "Monatliche behalten",
+          "require_offsite": "Nur löschen, wenn extern vorhanden",
+          "backup_before_delete": "Vor dem Löschen in der Datenbank sichern",
+          "targeted_backup": "Gezielte Sicherung mit Rückgängig statt vollem Backup",
+          "nightly_run": "Nächtliche Pflege um 04:37",
+          "update_interval": "Aktualisierungsintervall",
+          "analysis_hour": "Tägliche Datenbankanalyse um",
+          "extra_folders": "Weitere Ordner für den Ordner-Explorer"
+        },
+        "data_description": {
+          "low_space_percent": "Reparaturmeldung, wenn der freie Speicher unter diesen Anteil fällt.",
+          "forecast_warning_days": "Tage bis der Speicher laut Wachstumstrend voll ist.",
+          "backup_rotation": "Lokale Backup-Kopien außerhalb des Tages-/Wochen-/Monatsschemas beim Aufräumen löschen.",
+          "require_offsite": "Lokale Kopie behalten, solange dasselbe Backup nicht an einem anderen Ort (NAS, Cloud) liegt.",
+          "backup_before_delete": "Bevor Verlauf oder Statistiken gelöscht werden, wird ein Backup von Home Assistant mit Datenbank erstellt und geprüft. Ein Backup mit Datenbank aus den letzten sechs Stunden wird wiederverwendet.",
+          "targeted_backup": "Bei verwaisten Verläufen, Statistiken, toten Entitäten und Ereignissen werden nur die gelöschten Zeilen gesichert, und der Verlauf bietet „Rückgängig“. Geht das nicht (zu viele Zeilen, zu wenig Platz), wird wie bisher ein volles Backup erstellt. Der globale Purge nutzt immer das volle Backup.",
+          "nightly_run": "Wendet jede Nacht die Aufbewahrungsstufen und die Grenzen der Langzeitstatistik an. Ausschalten, um stattdessen die Aktion storage_manager.run_nightly aus einer eigenen Automation zu starten.",
+          "extra_folders": "Absolute Pfade von Ordnern, die der Ordner-Explorer zusätzlich durchsuchen darf, zum Beispiel ein eingebundenes Laufwerk. Nur lesend: Darin wird nichts geändert oder gelöscht. Systemordner wie /proc sind nicht erlaubt."
+        }
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Gib absolute Pfade an, die mit / beginnen.",
+      "folder_system": "Systemordner (/, /proc, /sys, /dev, /run) können nicht durchsucht werden.",
+      "folder_symlink": "Der Pfad ist ein symbolischer Link. Gib den Ordner an, auf den er zeigt.",
+      "folder_missing": "Den Ordner gibt es nicht, oder Home Assistant sieht ihn nicht."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Freier Speicher"
+      },
+      "disk_used_percent": {
+        "name": "Speicher belegt"
+      },
+      "days_until_full": {
+        "name": "Tage bis voll"
+      },
+      "growth_per_day": {
+        "name": "Wachstum pro Tag"
+      },
+      "database_size": {
+        "name": "Datenbankgröße"
+      },
+      "local_backups_size": {
+        "name": "Lokale Backups"
+      },
+      "reclaimable": {
+        "name": "Freigebbar"
+      },
+      "freed_total": {
+        "name": "Insgesamt freigegeben"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Sicher aufräumen"
+      },
+      "analyze_database": {
+        "name": "Datenbank analysieren"
+      },
+      "repack_database": {
+        "name": "Datenbank neu packen"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "Der Speicher wird knapp",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sicher aufräumen",
+            "description": "{free} frei ({percent} % des Speichers).\n\nDas entfernt lokale Backup-Kopien außerhalb deiner Rotation ({backups}) und Dateien, die sich neu erzeugen, z. B. Caches und alte Logs ({files}).\n\nFür die Datenbank öffne das [Storage-Manager-Panel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager ist nicht geladen.",
+          "nothing_to_clean": "Gerade lässt sich nichts gefahrlos entfernen. Öffne das [Storage-Manager-Panel]({panel}), um die Aufbewahrung der größten Datenbank-Entitäten zu verkürzen."
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "Der Speicher ist bald voll",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sicher aufräumen",
+            "description": "{free} frei ({percent} % des Speichers).\n\nDas entfernt lokale Backup-Kopien außerhalb deiner Rotation ({backups}) und Dateien, die sich neu erzeugen ({files}).\n\nFür die Datenbank öffne das [Storage-Manager-Panel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager ist nicht geladen.",
+          "nothing_to_clean": "Gerade lässt sich nichts gefahrlos entfernen. Öffne das [Storage-Manager-Panel]({panel}), um die Aufbewahrung der größten Datenbank-Entitäten zu verkürzen."
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Neustart für Recorder-Ausschlüsse nötig",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Home Assistant neu starten",
+            "description": "Der Recorder liest seine Filter nur beim Start. {count} geänderte Entitäten wirken erst nach einem Neustart."
+          }
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Packages einrichten, um Entitäten nicht aufzuzeichnen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Packages einrichten",
+            "description": "Storage Manager schreibt Recorder-Ausschlüsse in eine eigene Package-Datei und ändert deine configuration.yaml nie. Füge diese Zeilen selbst ein (gibt es schon einen Abschnitt homeassistant:, dann nur die Zeile packages: darunter), bestätige hier und starte neu:\n\n```yaml\n{snippet}```"
+          }
+        },
+        "error": {
+          "not_found": "Die Zeile packages: steht noch nicht in der configuration.yaml."
+        }
+      }
+    },
+    "heavy_writers": {
+      "title": "Entitäten schreiben plötzlich viel mehr Verlauf",
+      "description": "{count} Entitäten schreiben mindestens zehnmal so viele Zeilen pro Tag wie üblich (üblich → jetzt): {entities}\n\nDas passiert oft nach einem Update eines Geräts oder einer Integration. In Storage Manager → Datenbank siehst du die Entität, kannst den Verlauf kürzen, die Aufzeichnung abschalten oder die neue Rate als normal markieren. Am meisten hilft Drosseln an der Quelle, zum Beispiel in ESPHome."
+    },
+    "database_damaged": {
+      "title": "Die Recorder-Datenbank ist beschädigt",
+      "description": "Die Integritätsprüfung von SQLite hat Fehler gefunden: {details}\n\nStorage Manager löscht nichts aus der Datenbank, bis eine Prüfung wieder bestanden ist. Stößt Home Assistant selbst auf den Schaden, legt es die Datenbank beiseite und beginnt eine neue, leere. Die Recorder-Dokumentation beschreibt die Möglichkeiten. Stelle ein Backup wieder her, wenn du den alten Verlauf brauchst, und starte die Prüfung danach im Storage-Manager-Panel erneut."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager kennt dieses Recorder-Schema nicht",
+      "description": "Der Recorder-Datenbank (Schema {version}) fehlt, was die eigenen Abfragen von Storage Manager brauchen: {missing}.\n\nAnalyse, Aufräumen in der Datenbank und die Grenze für die Langzeitstatistik sind abgeschaltet, bis Storage Manager aktualisiert ist; geändert wurde nichts. Backups, Dateien, Aufbewahrung nach Stufen, die Recorder-Einstellungen und „Rückgängig“ laufen weiter."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager ist nicht geladen."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Lokale Backups (Rotation)",
+        "files": "Caches und alte Logs",
+        "orphans": "Verlauf gelöschter Entitäten",
+        "statistics": "Statistiken gelöschter Entitäten",
+        "purge": "Alten Verlauf jetzt bereinigen",
+        "repack": "Datenbank neu packen",
+        "docker": "Ungenutzte Docker-Images (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Standard",
+        "7": "7 Tage",
+        "3": "3 Tage",
+        "1": "1 Tag",
+        "drop": "Nur letzte Stunde"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Aufräumen",
+      "description": "Gibt Speicher frei. Standardmäßig nur die sicheren Ziele.",
+      "fields": {
+        "targets": {
+          "name": "Ziele",
+          "description": "Was aufgeräumt wird."
+        },
+        "dry_run": {
+          "name": "Probelauf",
+          "description": "Nur melden, was frei würde."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Nächtliche Pflege ausführen",
+      "description": "Wendet Aufbewahrungsstufen und Grenzen der Langzeitstatistik jetzt an, wie der nächtliche Lauf. Löst danach storage_manager_nightly_run aus."
+    },
+    "analyze_database": {
+      "name": "Datenbank analysieren",
+      "description": "Schätzt die Größe jeder aufgezeichneten Entität."
+    },
+    "set_retention": {
+      "name": "Aufbewahrung setzen",
+      "description": "Verlauf von Entitäten kürzer als global aufbewahren.",
+      "fields": {
+        "entity_id": {
+          "name": "Entitäten",
+          "description": "Zu ändernde Entitäten."
+        },
+        "tier": {
+          "name": "Aufbewahrung",
+          "description": "Wie lange der Verlauf bleibt."
+        },
+        "purge_now": {
+          "name": "Sofort bereinigen",
+          "description": "Älteren Verlauf sofort löschen statt beim nächsten geplanten Lauf."
+        }
+      }
+    }
+  }
+}

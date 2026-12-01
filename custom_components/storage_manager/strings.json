@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Adds a sidebar panel that shows what uses your disk and lets you reclaim space safely. Nothing is deleted without your confirmation."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager is already set up.",
+      "single_instance_allowed": "Storage Manager is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Storage Manager options",
+        "data": {
+          "low_space_percent": "Warn below free space",
+          "forecast_warning_days": "Warn when full within",
+          "backup_rotation": "Rotate local backups",
+          "keep_daily": "Keep daily",
+          "keep_weekly": "Keep weekly",
+          "keep_monthly": "Keep monthly",
+          "require_offsite": "Only delete if stored elsewhere",
+          "backup_before_delete": "Back up before deleting from the database",
+          "targeted_backup": "Targeted backup with undo instead of a full backup",
+          "nightly_run": "Nightly maintenance at 04:37",
+          "update_interval": "Update interval",
+          "analysis_hour": "Daily database analysis at",
+          "extra_folders": "More folders for the folder explorer"
+        },
+        "data_description": {
+          "low_space_percent": "Create a repair issue when free space drops below this share.",
+          "forecast_warning_days": "Days until the disk is full according to the growth trend.",
+          "backup_rotation": "Delete local backup copies that fall outside the daily/weekly/monthly schedule when you run a cleanup.",
+          "require_offsite": "Keep a local copy unless the same backup exists on another location (NAS, cloud).",
+          "backup_before_delete": "Before history or statistics are deleted, a backup of Home Assistant with the database is created and verified. A backup with the database from the last six hours is reused.",
+          "targeted_backup": "For orphaned history, statistics, dead entities and events, only the rows that are deleted are saved, and the history offers Undo. If that is not possible (too many rows, too little space), the full backup is created as before. The global purge always uses the full backup.",
+          "nightly_run": "Applies the retention tiers and the long-term statistics limits every night. Turn it off to run the action storage_manager.run_nightly from your own automation instead.",
+          "extra_folders": "Absolute paths of folders the folder explorer may also scan, for example a mounted drive. Read-only: nothing in them is changed or deleted. System folders such as /proc are not allowed."
+        }
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Enter absolute paths that start with /.",
+      "folder_system": "System folders (/, /proc, /sys, /dev, /run) can't be scanned.",
+      "folder_symlink": "That path is a symbolic link. Enter the folder it points to.",
+      "folder_missing": "That folder does not exist or is not visible to Home Assistant."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Free disk space"
+      },
+      "disk_used_percent": {
+        "name": "Disk used"
+      },
+      "days_until_full": {
+        "name": "Days until full"
+      },
+      "growth_per_day": {
+        "name": "Growth per day"
+      },
+      "database_size": {
+        "name": "Database size"
+      },
+      "local_backups_size": {
+        "name": "Local backups"
+      },
+      "reclaimable": {
+        "name": "Reclaimable"
+      },
+      "freed_total": {
+        "name": "Freed in total"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Safe cleanup"
+      },
+      "analyze_database": {
+        "name": "Analyze database"
+      },
+      "repack_database": {
+        "name": "Repack database"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "Disk space is running low",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Safe cleanup",
+            "description": "{free} free ({percent} % of the disk).\n\nThis removes local backup copies outside your rotation ({backups}) and regenerable files such as caches and old logs ({files}).\n\nFor database cleanup open the [Storage Manager panel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "nothing_to_clean": "Nothing can be removed safely right now. Open the [Storage Manager panel]({panel}) to shorten the retention of the largest database entities."
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "Disk will be full soon",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Safe cleanup",
+            "description": "{free} free ({percent} % of the disk).\n\nThis removes local backup copies outside your rotation ({backups}) and regenerable files ({files}).\n\nFor database cleanup open the [Storage Manager panel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "nothing_to_clean": "Nothing can be removed safely right now. Open the [Storage Manager panel]({panel}) to shorten the retention of the largest database entities."
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Restart to apply recorder exclusions",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Restart Home Assistant",
+            "description": "The recorder reads its filters only at startup. {count} changed entities take effect after a restart."
+          }
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Set up packages to stop recording entities",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Set up packages",
+            "description": "Storage Manager writes recorder exclusions into its own package file and never changes your configuration.yaml. Add these lines to it yourself (if it already has a homeassistant: section, add only the packages: line under it), then confirm here and restart:\n\n```yaml\n{snippet}```"
+          }
+        },
+        "error": {
+          "not_found": "The packages line is not in configuration.yaml yet."
+        }
+      }
+    },
+    "heavy_writers": {
+      "title": "Entities suddenly write far more history",
+      "description": "{count} entities write at least ten times as many rows per day as usual (usual → now): {entities}\n\nThis often follows an update of a device or an integration. Open Storage Manager → Database to see the entity, shorten its history or switch it off, or mark the new rate as normal there. Throttling at the source (for example in ESPHome) helps most."
+    },
+    "database_damaged": {
+      "title": "The recorder database is damaged",
+      "description": "SQLite's integrity check found errors: {details}\n\nStorage Manager deletes nothing from the database until a check passes again. When Home Assistant itself runs into the damage, it moves the database aside and starts a new, empty one. See the recorder documentation for your options, restore a backup if you need the old history, and run the check again from the Storage Manager panel."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager does not know this recorder schema",
+      "description": "The recorder database (schema {version}) lacks what Storage Manager's own queries need: {missing}.\n\nThe analysis, the cleanups in the database and the limit for long-term statistics are switched off until Storage Manager is updated; nothing has been changed. Backups, files, retention by tier, the recorder settings and undo keep working."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager is not loaded."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Local backups (rotation)",
+        "files": "Caches and old logs",
+        "orphans": "History of deleted entities",
+        "statistics": "Statistics of deleted entities",
+        "purge": "Purge old history now",
+        "repack": "Repack database",
+        "docker": "Unused Docker images (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Default",
+        "7": "7 days",
+        "3": "3 days",
+        "1": "1 day",
+        "drop": "Last hour only"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Clean up",
+      "description": "Reclaim disk space. Defaults to the safe targets.",
+      "fields": {
+        "targets": {
+          "name": "Targets",
+          "description": "What to clean."
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Only report what would be freed."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Run the nightly maintenance",
+      "description": "Apply the retention tiers and the long-term statistics limits now, as the nightly run does. Fires storage_manager_nightly_run when done."
+    },
+    "analyze_database": {
+      "name": "Analyze database",
+      "description": "Estimate the size of every recorded entity."
+    },
+    "set_retention": {
+      "name": "Set retention",
+      "description": "Keep the history of entities shorter than the global setting.",
+      "fields": {
+        "entity_id": {
+          "name": "Entities",
+          "description": "Entities to change."
+        },
+        "tier": {
+          "name": "Retention",
+          "description": "How long history is kept."
+        },
+        "purge_now": {
+          "name": "Purge now",
+          "description": "Delete older history immediately instead of at the next scheduled run."
+        }
+      }
+    }
+  }
+}
