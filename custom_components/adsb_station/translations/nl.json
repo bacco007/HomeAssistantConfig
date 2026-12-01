@@ -144,7 +144,7 @@
           "map_aircraft": "Vliegtuigen op de kaart",
           "look_up_routes": "Vluchtroutes opzoeken",
           "look_up_photos": "Foto's van vliegtuigen opzoeken",
-          "watchlist": "Watchlist",
+          "watchlist": "Volglijst",
           "aircraft_database": "Vliegtuigdatabase downloaden",
           "units": "Eenheden",
           "follow_units": "Sensoren met een eigen eenheid laten meegaan"
@@ -516,7 +516,7 @@
     },
     "event": {
       "watchlist": {
-        "name": "Watchlist",
+        "name": "Volglijst",
         "state_attributes": {
           "event_type": {
             "state": {
@@ -645,7 +645,7 @@
       "fields": {
         "aircraft": {
           "name": "Toestel",
-          "description": "Een hexcode, roepnaam of registratie. Laat leeg voor alle toestellen."
+          "description": "Een hexcode, callsign of registratie. Laat leeg voor alle toestellen."
         },
         "start": {
           "name": "Vanaf",
@@ -705,7 +705,7 @@
         },
         "aircraft": {
           "name": "Toestel",
-          "description": "Alleen voor de toestelvraag: zijn hexcode, roepnaam of registratie. Het antwoord zegt wat het is, waar het is, hoe hoog en waar het heen gaat."
+          "description": "Alleen voor de toestelvraag: zijn hexcode, callsign of registratie. Het antwoord zegt wat het is, waar het is, hoe hoog en waar het heen gaat."
         },
         "kind": {
           "name": "Soort",

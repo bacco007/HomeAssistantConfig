@@ -1,4 +1,4 @@
-"""The spoken answers, in English and Dutch.
+"""The spoken answers, in every language of `answers/`.
 
 Spoken text differs from entity text: callsigns, sectors and heights must be
 written to be heard. English is the fallback for any phrase or language that
@@ -7,7 +7,9 @@ is missing.
 
 from __future__ import annotations
 
-from typing import Final
+import json
+from pathlib import Path
+from typing import Any, Final
 
 from homeassistant.const import UnitOfLength, UnitOfSpeed
 
@@ -18,152 +20,40 @@ from .units import Units
 
 DEFAULT_LANGUAGE: Final = "en"
 
+ANSWERS: Final = Path(__file__).parent / "answers"
+
+
+def _tables() -> dict[str, dict[str, Any]]:
+    """Return each spoken language's file, translated on Weblate.
+
+    A language counts once it can write a number: the separators the wrong way
+    round turn a height into a different number, so without them it answers in
+    English.
+    """
+    tables = {}
+    for path in sorted(ANSWERS.glob("*.json")):
+        table = json.loads(path.read_text("utf-8"))
+        numbers = table.get("numbers", {})
+        if numbers.get("thousands") and numbers.get("decimal"):
+            tables[path.stem] = table
+    return tables
+
+
+_TABLES: Final = _tables()
+
 # Which way to look, in words rather than in the letters an entity uses.
 SECTORS: Final[dict[str, dict[str, str]]] = {
-    "en": {
-        "n": "north",
-        "ne": "north-east",
-        "e": "east",
-        "se": "south-east",
-        "s": "south",
-        "sw": "south-west",
-        "w": "west",
-        "nw": "north-west",
-    },
-    "nl": {
-        "n": "noorden",
-        "ne": "noordoosten",
-        "e": "oosten",
-        "se": "zuidoosten",
-        "s": "zuiden",
-        "sw": "zuidwesten",
-        "w": "westen",
-        "nw": "noordwesten",
-    },
+    code: table.get("sectors", {}) for code, table in _TABLES.items()
 }
-
 PHRASES: Final[dict[str, dict[str, str]]] = {
-    "en": {
-        "no_station": "I cannot reach your ADS-B station.",
-        "nothing_overhead": "Nothing is overhead right now.",
-        "overhead": "{aircraft} is overhead, {altitude}.",
-        "nothing_nearby": "Nothing is nearby, and the station is hearing {heard}.",
-        "count": "{nearby} nearby, and the station is hearing {heard} in all.",
-        "closest": "{aircraft} is {distance} to the {sector}, {altitude}.",
-        "typed": "{aircraft}, a {type}, is {distance} to the {sector}, {altitude}.",
-        "unplaced": "{aircraft} is heard without a position, {altitude}.",
-        "flying_from": "It is flying from {origin} to {destination}.",
-        "climbing": "{altitude} and climbing",
-        "descending": "{altitude} and descending",
-        "not_heard": "I do not hear {aircraft} right now.",
-        "where": ", {distance} to the {sector}",
-        "highest": "{aircraft} is highest, {altitude}{where}.",
-        "fastest": "{aircraft} is fastest, at {speed}{where}.",
-        "furthest": "{aircraft} is furthest away{where}, {altitude}.",
-        "no_emergency": "No aircraft is reporting an emergency.",
-        "emergency": "{aircraft} reports {reason}{where}, {altitude}.",
-        "reason_emergency": "an emergency",
-        "reason_hijack": "a hijacking",
-        "reason_radio_failure": "a radio failure",
-        "reason_downed": "a downed aircraft",
-        "knots": "{value} knots",
-        "kilometres_an_hour": "{value} kilometres an hour",
-        "miles_an_hour": "{value} miles an hour",
-        "nothing_matching": "I hear nothing like that.",
-        "matching": "{aircraft}, {distance} to the {sector}.",
-        "and_more": "{first} And {count} more.",
-        "no_route": "I have no route for {aircraft}.",
-        "route": "{aircraft} is flying from {origin} to {destination}.",
-        "routes_off": (
-            "Route lookups are switched off, so I only know what is up there, "
-            "not where it is going."
-        ),
-        "came_over": "{aircraft} came over {ago}, {altitude}.",
-        # Said of the station, not the sky: after a restart it has simply
-        # not been listening that long.
-        "nothing_came_over": (
-            "I have heard nothing come over in the last {minutes} minutes."
-        ),
-        "just_now": "just now",
-        "a_minute_ago": "a minute ago",
-        "minutes_ago": "{count} minutes ago",
-        "one_aircraft": "one aircraft",
-        "n_aircraft": "{count} aircraft",
-        "no_aircraft": "no aircraft",
-        "flight_of": "{airline} {number}",
-        "unknown_aircraft": "an aircraft",
-        "metres": "{value} metres up",
-        "feet": "{value} feet up",
-        "kilometres": "{value} kilometres",
-        "miles": "{value} miles",
-        "nautical_miles": "{value} nautical miles",
-        "no_altitude": "at a height it does not report",
-    },
-    "nl": {
-        "no_station": "Ik kan je ADS-B-station niet bereiken.",
-        "nothing_overhead": "Er hangt nu niets boven je.",
-        "overhead": "{aircraft} vliegt over, {altitude}.",
-        "nothing_nearby": "Er is niets dichtbij, en het station hoort {heard}.",
-        "count": "{nearby} dichtbij, en het station hoort er {heard} in totaal.",
-        "closest": "{aircraft} zit {distance} naar het {sector}, {altitude}.",
-        "typed": (
-            "{aircraft}, een {type}, zit {distance} naar het {sector}, {altitude}."
-        ),
-        "unplaced": "{aircraft} is te horen zonder positie, {altitude}.",
-        "flying_from": "Het vliegt van {origin} naar {destination}.",
-        "climbing": "{altitude} en stijgend",
-        "descending": "{altitude} en dalend",
-        "not_heard": "Ik hoor {aircraft} nu niet.",
-        "where": ", {distance} naar het {sector}",
-        "highest": "{aircraft} vliegt het hoogst, {altitude}{where}.",
-        "fastest": "{aircraft} is het snelst, {speed}{where}.",
-        "furthest": "{aircraft} is het verst weg{where}, {altitude}.",
-        "no_emergency": "Geen enkel toestel meldt een noodgeval.",
-        "emergency": "{aircraft} meldt {reason}{where}, {altitude}.",
-        "reason_emergency": "een noodgeval",
-        "reason_hijack": "een kaping",
-        "reason_radio_failure": "een radiostoring",
-        "reason_downed": "een neergestort toestel",
-        "knots": "{value} knopen",
-        "kilometres_an_hour": "{value} kilometer per uur",
-        "miles_an_hour": "{value} mijl per uur",
-        "nothing_matching": "Ik hoor niets van dat soort.",
-        "matching": "{aircraft}, {distance} naar het {sector}.",
-        "and_more": "{first} En nog {count}.",
-        "no_route": "Ik heb geen route voor {aircraft}.",
-        "route": "{aircraft} vliegt van {origin} naar {destination}.",
-        "routes_off": (
-            "Het opzoeken van routes staat uit, dus ik weet alleen wat er "
-            "hangt, niet waar het heen gaat."
-        ),
-        "came_over": "{aircraft} vloog {ago} over, {altitude}.",
-        "nothing_came_over": (
-            "Ik heb de afgelopen {minutes} minuten niets horen overvliegen."
-        ),
-        "just_now": "net",
-        "a_minute_ago": "een minuut geleden",
-        "minutes_ago": "{count} minuten geleden",
-        "one_aircraft": "één vliegtuig",
-        "n_aircraft": "{count} vliegtuigen",
-        "no_aircraft": "geen vliegtuigen",
-        "flight_of": "{airline} {number}",
-        "unknown_aircraft": "een vliegtuig",
-        "metres": "{value} meter hoog",
-        "feet": "{value} voet hoog",
-        "kilometres": "{value} kilometer",
-        "miles": "{value} mijl",
-        "nautical_miles": "{value} zeemijl",
-        "no_altitude": "op een hoogte die hij niet meldt",
-    },
+    code: table.get("phrases", {}) for code, table in _TABLES.items()
 }
+# In Dutch "3,700" reads as three point seven.
+_THOUSANDS: Final = {code: t["numbers"]["thousands"] for code, t in _TABLES.items()}
+_DECIMAL: Final = {code: t["numbers"]["decimal"] for code, t in _TABLES.items()}
 
 # Letters are spaced so they are spelled, not read as a word.
 _SPELL: Final = " "
-
-# In Dutch "3,700" reads as three point seven.
-_THOUSANDS: Final[dict[str, str]] = {"en": ",", "nl": "."}
-# Both languages write a decimal point the other way round as well.
-_DECIMAL: Final[dict[str, str]] = {"en": ".", "nl": ","}
 
 
 def language_of(language: str | None) -> str:
