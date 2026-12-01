@@ -407,8 +407,11 @@ METRIC_ATTRIBUTES_MAP = {
         "icon": "mdi:cup-water",
     },
     "blood_glucose": {
-        # Native mmol/L (we'll convert mg/dL -> mmol/L in normalizer)
-        "native_unit_of_measurement": "mmol/L",
+        # The app sends mg/dL (Apple Health's US unit) and there is no
+        # mg/dL->mmol/L normalizer, so declare mg/dL natively. device_class
+        # lets Home Assistant show mmol/L for metric users.
+        "device_class": "blood_glucose_concentration",
+        "native_unit_of_measurement": "mg/dL",
         "state_class": "measurement",
         "icon": "mdi:water-percent",
     },
@@ -476,6 +479,57 @@ METRIC_ATTRIBUTES_MAP = {
         "native_unit_of_measurement": UnitOfTime.SECONDS,
         "state_class": "total_increasing",
         "icon": "mdi:meditation",
+    },
+    "toothbrushing": {
+        "device_class": "duration",
+        "native_unit_of_measurement": UnitOfTime.SECONDS,
+        "state_class": "total_increasing",
+        "icon": "mdi:toothbrush",
+    },
+
+    # -------- Cycle Tracking --------
+    # Daily log states: the value describes today and is 0 when nothing is
+    # logged today.
+    #   menstrual_flow: 0 none, 1 unspecified, 2 light, 3 medium, 4 heavy
+    #   cycle_day: days since the last logged period start (day 1 = the start)
+    #   intermenstrual_bleeding / sexual_activity: 1 or 0
+    #   cervical_mucus_quality: 1 dry, 2 sticky, 3 creamy, 4 watery, 5 egg white
+    "menstrual_flow": {
+        "native_unit_of_measurement": None,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+        "icon": "mdi:water",
+    },
+    "cycle_day": {
+        "native_unit_of_measurement": None,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+        "icon": "mdi:calendar-heart",
+    },
+    "intermenstrual_bleeding": {
+        "native_unit_of_measurement": None,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+        "icon": "mdi:water-outline",
+    },
+    "cervical_mucus_quality": {
+        "native_unit_of_measurement": None,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+        "icon": "mdi:water-opacity",
+    },
+    "basal_body_temperature": {
+        "device_class": "temperature",
+        "native_unit_of_measurement": UnitOfTemperature.CELSIUS,
+        "state_class": "measurement",
+        "suggested_display_precision": 2,
+        "icon": "mdi:thermometer-low",
+    },
+    "sexual_activity": {
+        "native_unit_of_measurement": None,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+        "icon": "mdi:heart-circle-outline",
     },
     "time_in_daylight": {
         "device_class": "duration",
@@ -592,7 +646,7 @@ METRIC_ATTRIBUTES_MAP = {
         "icon": "mdi:water-check",
     },
     "dietary_manganese": {
-        "native_unit_of_measurement": UnitOfMass.MILLIGRAMS,
+        "native_unit_of_measurement": UnitOfMass.MICROGRAMS,
         "state_class": "total_increasing",
         "icon": "mdi:flask-outline",
     },
@@ -622,7 +676,7 @@ METRIC_ATTRIBUTES_MAP = {
         "icon": "mdi:coffee",
     },
     "dietary_copper": {
-        "native_unit_of_measurement": UnitOfMass.MILLIGRAMS,
+        "native_unit_of_measurement": UnitOfMass.MICROGRAMS,
         "state_class": "total_increasing",
         "icon": "mdi:molecule",
     },

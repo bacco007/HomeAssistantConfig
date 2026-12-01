@@ -69,6 +69,12 @@ async def async_setup_entry(
 ):
     """Set up Health Bridge sensors from a config entry."""
 
+    if entry.data.get("app_type") == "sleep_estimate":
+        from .sleep_estimate_ha import async_setup_sleep_sensors
+
+        await async_setup_sleep_sensors(hass, entry, async_add_entities)
+        return True
+
     if entry.data.get("app_type") == "phone_assistant_link":
         _setup_pal_status_sensors(hass, async_add_entities)
         _setup_pal_usage_sensors(hass, async_add_entities)

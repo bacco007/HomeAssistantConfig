@@ -193,10 +193,15 @@ def _repair_health_device_ownership(
                 )
 
 
+_SLEEP_PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
+
+
 def _platforms_for_entry(entry: ConfigEntry) -> list[Platform]:
     """Load only the platforms owned by the selected Assistant Link app."""
     if entry.data.get("app_type") == "phone_assistant_link":
         return _PAL_PLATFORMS
+    if entry.data.get("app_type") == "sleep_estimate":
+        return _SLEEP_PLATFORMS
     return _HAL_PLATFORMS
 def _normalize_sleep_to_hours(v):
     """Assume input is seconds; return float hours rounded to 2 decimals."""
@@ -253,6 +258,45 @@ def _normalize_metric_value(metric_name, value):
         return _normalize_sleep_to_hours(value)
 
     return value
+
+
+_NO_CONVERSION = object()
+
+
+def _backfill_display_unit_converter(hass, entity_id, metric_name):
+    """Return a callable mapping native values to the entity's displayed unit.
+
+    Live states go through SensorEntity, which converts the native unit to the
+    unit the user chose for the entity (e.g. m -> km for distance), and that
+    displayed unit is what the recorder stores. Backfill writes recorder rows
+    directly, so it must apply the same conversion or a 159.69 m reading gets
+    stored as 159.69 km. Returns ``None`` when no conversion is needed and
+    ``_NO_CONVERSION`` when the units differ but can't be converted (the caller
+    skips that metric rather than write history on the wrong scale).
+    """
+    attrs = METRIC_ATTRIBUTES_MAP.get(metric_name) or {}
+    native_unit = attrs.get("native_unit_of_measurement") or attrs.get(
+        "unit_of_measurement"
+    )
+    state = hass.states.get(entity_id)
+    display_unit = state.attributes.get("unit_of_measurement") if state else None
+    if not native_unit or not display_unit or native_unit == display_unit:
+        return None
+
+    try:
+        from homeassistant.components.sensor import UNIT_CONVERTERS
+
+        device_class = attrs.get("device_class") or (
+            state.attributes.get("device_class") if state else None
+        )
+        converter = UNIT_CONVERTERS.get(device_class)
+        if converter is None:
+            return _NO_CONVERSION
+        if hasattr(converter, "converter_factory"):
+            return converter.converter_factory(native_unit, display_unit)
+        return lambda value: converter.convert(value, native_unit, display_unit)
+    except Exception:  # noqa: BLE001 - unknown unit pairing / HA API change
+        return _NO_CONVERSION
 
 
 def _parse_epoch(value):
@@ -458,6 +502,18 @@ def _prepare_backfill_batch(hass: HomeAssistant, data: dict, user_id: str):
                 )
             points.append((timestamp, value))
 
+        convert = _backfill_display_unit_converter(hass, entity_id, metric_name)
+        if convert is _NO_CONVERSION:
+            _LOGGER.warning(
+                "Health Bridge: skipping %s backfill; can't convert its native unit "
+                "to the unit %s is displayed in",
+                metric_name,
+                entity_id,
+            )
+            continue
+        if convert is not None:
+            points = [(timestamp, float(convert(value))) for timestamp, value in points]
+
         series_by_entity[entity_id] = points
         if METRIC_ATTRIBUTES_MAP[metric_name].get("state_class") == "total_increasing":
             daily_total_entities.add(entity_id)
@@ -572,7 +628,45 @@ async def _handle_backfill_webhook(
         if entity_id:
             await _async_log_new_workouts(hass, entity_id, workout_points)
 
+    _feed_sleep_estimate_backfill(hass, user_id, data.get("data") or {})
     return web.json_response(result.as_dict())
+
+
+# Metrics the experimental sleep estimate reads (see sleep_estimator.py).
+# sleep_details (Apple's stage series) is only the answer key it learns from.
+_SLEEP_INPUT_METRICS = frozenset(
+    {"heart_rate", "resting_heart_rate", "steps", "active_calories",
+     "stand_time", "flights_climbed", "exercise_time", "sleep_details"}
+)
+
+
+def _feed_sleep_estimate_backfill(hass: HomeAssistant, user_id: str, health_data: dict) -> None:
+    """Hand committed backfill points for the sleep inputs to the estimator."""
+    try:
+        points: dict[str, list[tuple[float, float]]] = {}
+        for metric_name in _SLEEP_INPUT_METRICS:
+            series = health_data.get(metric_name)
+            if not isinstance(series, list):
+                continue
+            out = []
+            for dp in series:
+                if not isinstance(dp, dict):
+                    continue
+                ts = _parse_epoch(dp.get("timestamp"))
+                try:
+                    value = float(_normalize_metric_value(metric_name, dp.get("value")))
+                except (TypeError, ValueError):
+                    continue
+                if ts is not None and math.isfinite(value):
+                    out.append((ts, value))
+            if out:
+                points[metric_name] = out
+        if points:
+            from .sleep_estimate_ha import async_feed_backfill
+
+            async_feed_backfill(hass, user_id, points)
+    except Exception:
+        _LOGGER.exception("Health Bridge: sleep estimate backfill feed failed")
 
 # Pretty display names for specific metrics (enforced each sync)
 _DISPLAY_NAME_OVERRIDES = {
@@ -634,6 +728,12 @@ async def async_setup(hass: HomeAssistant, config) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _LOGGER.debug("Health Bridge: Setting up config entry %s", entry.entry_id)
     app_type = entry.data.get("app_type", "health_assistant_link")
+    if app_type == "sleep_estimate":
+        # Experimental sleep estimate: no token, no webhook of its own. It is
+        # fed by the Health/Phone Assistant Link entries' webhook paths.
+        from .sleep_estimate_ha import async_setup_sleep_entry
+
+        return await async_setup_sleep_entry(hass, entry, _SLEEP_PLATFORMS)
     # Older versions used the shared secret itself as the config-entry unique
     # ID. Migrate it to a stable, non-sensitive identifier without changing
     # the entry, entities, device ownership, or either app's protocol.
@@ -790,6 +890,10 @@ async def _upsert_lovelace_resource(
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if entry.data.get("app_type") == "sleep_estimate":
+        from .sleep_estimate_ha import async_unload_sleep_entry
+
+        return await async_unload_sleep_entry(hass, entry, _SLEEP_PLATFORMS)
     # Unload the platform we forwarded in setup — without this, reloading the
     # entry forwards Platform.SENSOR a second time and HA raises
     # "Config entry ... has already been set up!".
@@ -955,7 +1059,15 @@ def _setup_webhook(hass: HomeAssistant) -> None:
             # HAL live/backfill requests continue below without any changes.
             from .phone_assistant import async_handle_phone_assistant_request
 
-            return await async_handle_phone_assistant_request(hass, data, user_id)
+            pal_response = await async_handle_phone_assistant_request(hass, data, user_id)
+            if getattr(pal_response, "status", 500) < 300:
+                try:
+                    from .sleep_estimate_ha import async_feed_phone
+
+                    async_feed_phone(hass, user_id)
+                except Exception:
+                    _LOGGER.exception("Health Bridge: sleep estimate phone feed failed")
+            return pal_response
 
         if request_type == "backfill":
             return await _handle_backfill_webhook(hass, data, user_id)
@@ -1084,6 +1196,7 @@ def _setup_webhook(hass: HomeAssistant) -> None:
             skipped_entities += 1
 
         workout_datapoints: list | None = None
+        sleep_inputs: dict[str, float] = {}
         for metric_name, datapoints in health_data.items():
             if not datapoints:
                 skipped_entities += 1
@@ -1124,6 +1237,8 @@ def _setup_webhook(hass: HomeAssistant) -> None:
             # clamp; sleep seconds -> hours). The same helper feeds the history
             # back-fill below so current value and history stay on one scale.
             latest_value = _normalize_metric_value(metric_name, latest_value)
+            if metric_name in _SLEEP_INPUT_METRICS:
+                sleep_inputs[metric_name] = latest_value
 
             # Attributes from const map; ensure native unit key present if legacy key used
             attrs = METRIC_ATTRIBUTES_MAP.get(metric_name, {}).copy()
@@ -1200,6 +1315,12 @@ def _setup_webhook(hass: HomeAssistant) -> None:
         # This is a commit marker, not an attempt marker: move it only after at
         # least one runtime entity accepted a value.
         last_sync_updated = _update_last_sync_time_entity(hass, user_id=user_id)
+        try:
+            from .sleep_estimate_ha import async_feed_live
+
+            async_feed_live(hass, user_id, sleep_inputs)
+        except Exception:
+            _LOGGER.exception("Health Bridge: sleep estimate live feed failed")
         return web.json_response(
             {
                 "ok": True,

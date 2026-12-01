@@ -6,7 +6,8 @@
         "description": "Life Assistant Bridge supports both apps. For security, each app uses its own bridge entry and its own token.",
         "menu_options": {
           "health_assistant_link": "Health Assistant Link",
-          "phone_assistant_link": "Phone Assistant Link"
+          "phone_assistant_link": "Phone Assistant Link",
+          "sleep_estimate": "Sleep estimate (Beta)"
         }
       },
       "health_assistant_link": {
@@ -22,12 +23,34 @@
         "data": {
           "token": "Security Token"
         }
+      },
+      "sleep_estimate": {
+        "title": "Sleep estimate (Beta)",
+        "description": "**Beta:** this feature is experimental. It was tuned on a small amount of data, so accuracy will vary from person to person, and it may change in future updates. Don't rely on it for anything safety-critical.\n\nEstimates whether you're asleep right now, updated each time your phone syncs. It uses heart rate, movement, phone use and your usual bedtime, not your Apple sleep data, so it works through the night instead of the next morning.\n\nIn testing it matched Apple Watch sleep about 89% of the time. It usually notices you've fallen asleep or woken up about 25-30 minutes after it happens.\n\n**Health Assistant Link** (required: heart rate, steps, resting heart rate)\n{health_status}\n\n**Phone Assistant Link** (optional: phone use, the strongest sign you're still awake)\n{phone_status}\n\nYou can also add a bed sensor on the last step.",
+        "data": {}
+      },
+      "sleep_estimate_sources": {
+        "title": "Choose your data",
+        "description": "Pick whose sleep to estimate, and the Phone Assistant Link device on that person's phone.",
+        "data": {
+          "health_user": "Health Assistant Link user",
+          "phone_user": "Phone Assistant Link device"
+        }
+      },
+      "sleep_estimate_bed": {
+        "title": "Bed sensor (optional)",
+        "description": "If you have a bed occupancy or pressure sensor, add it here. When the bed is empty the estimate always says awake, and getting out of bed updates it straight away. Leave blank if you don't have one.",
+        "data": {
+          "bed_sensor": "Bed sensor",
+          "bed_on_means_in_bed": "Sensor is on when someone is in bed"
+        }
       }
     },
     "error": {
       "invalid_token": "Invalid security token",
       "weak_token": "Use a security token containing at least 32 characters",
-      "unknown": "Unexpected error occurred"
+      "unknown": "Unexpected error occurred",
+      "health_required": "Set up Health Assistant Link first and let it sync once, then try again."
     },
     "abort": {
       "already_configured": "Health Bridge is already configured"
@@ -80,6 +103,15 @@
         "description": "Delete {device_name} and all of its Health Bridge entities?",
         "data": {
           "confirm": "Confirm delete"
+        }
+      },
+      "sleep_options": {
+        "title": "Sleep estimate settings (Beta)",
+        "description": "Change the linked Phone Assistant Link device or the bed sensor.",
+        "data": {
+          "phone_user": "Phone Assistant Link device",
+          "bed_sensor": "Bed sensor",
+          "bed_on_means_in_bed": "Sensor is on when someone is in bed"
         }
       }
     }

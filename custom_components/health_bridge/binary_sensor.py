@@ -21,6 +21,12 @@ UNIQUE_PREFIX = f"{DOMAIN}_pal_limit_reached_"
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
+    if entry.data.get("app_type") == "sleep_estimate":
+        from .sleep_estimate_ha import async_setup_sleep_binary_sensors
+
+        await async_setup_sleep_binary_sensors(hass, entry, async_add_entities)
+        return
+
     entities: dict[str, PALLimitReachedBinarySensor] = {}
 
     @callback

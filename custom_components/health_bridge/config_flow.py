@@ -11,9 +11,37 @@ from homeassistant.const import CONF_TOKEN
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import selector
 
 from . import async_delete_device_for_entry
 from .const import DOMAIN
+from .sleep_estimate_ha import (
+    APP_TYPE_SLEEP_ESTIMATE,
+    CONF_BED_ON_MEANS_IN_BED,
+    CONF_BED_SENSOR,
+    CONF_HEALTH_USER,
+    CONF_PHONE_USER,
+    NO_PHONE_USER,
+    known_health_users,
+    known_phone_users,
+)
+
+_BED_SELECTOR = selector.EntitySelector(
+    selector.EntitySelectorConfig(domain=["binary_sensor", "input_boolean", "switch"])
+)
+
+
+def _phone_choices(users: list[str]) -> dict[str, str]:
+    choices = {NO_PHONE_USER: "Don't use Phone Assistant Link"}
+    choices.update({u: u for u in users})
+    return choices
+
+
+def _bed_schema(bed: str | None, on_means_in_bed: bool) -> dict:
+    return {
+        vol.Optional(CONF_BED_SENSOR, description={"suggested_value": bed}): _BED_SELECTOR,
+        vol.Required(CONF_BED_ON_MEANS_IN_BED, default=on_means_in_bed): bool,
+    }
 
 CONF_DEVICE_ID = "device_id"
 CONF_APP_TYPE = "app_type"
@@ -80,7 +108,84 @@ class HealthBridgeConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             menu_options=[
                 APP_TYPE_HEALTH_ASSISTANT_LINK,
                 APP_TYPE_PHONE_ASSISTANT_LINK,
+                APP_TYPE_SLEEP_ESTIMATE,
             ],
+        )
+
+    # --- Sleep estimate (Beta) wizard ----------------------------------------
+    async def async_step_sleep_estimate(self, user_input: dict | None = None) -> FlowResult:
+        """Intro: explain what the estimate needs and show what is connected."""
+        health_users = known_health_users(self.hass)
+        phone_users = known_phone_users(self.hass)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if health_users:
+                return await self.async_step_sleep_estimate_sources()
+            errors["base"] = "health_required"
+        health_status = (
+            f"✅ Connected ({', '.join(health_users)})"
+            if health_users
+            else "❌ Not set up yet. Install Health Assistant Link on your iPhone, then add "
+            "Health Bridge → Health Assistant Link here and let it sync once."
+        )
+        phone_status = (
+            f"✅ Connected ({', '.join(phone_users)})"
+            if phone_users
+            else "➖ Not set up. Optional, but strongly recommended: install Phone Assistant "
+            "Link and add Health Bridge → Phone Assistant Link. Without it the estimate is "
+            "less accurate and more likely to think you're asleep on a quiet evening."
+        )
+        return self.async_show_form(
+            step_id="sleep_estimate",
+            data_schema=vol.Schema({}),
+            errors=errors,
+            description_placeholders={
+                "health_status": health_status,
+                "phone_status": phone_status,
+            },
+        )
+
+    async def async_step_sleep_estimate_sources(
+        self, user_input: dict | None = None
+    ) -> FlowResult:
+        """Pick the Health Assistant Link user and optional Phone Assistant Link user."""
+        health_users = known_health_users(self.hass)
+        phone_users = known_phone_users(self.hass)
+        if user_input is not None and CONF_HEALTH_USER in user_input:
+            self._sleep_sources = user_input
+            return await self.async_step_sleep_estimate_bed()
+        default_phone = phone_users[0] if len(phone_users) == 1 else NO_PHONE_USER
+        return self.async_show_form(
+            step_id="sleep_estimate_sources",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HEALTH_USER, default=health_users[0]): vol.In(health_users),
+                    vol.Required(CONF_PHONE_USER, default=default_phone): vol.In(
+                        _phone_choices(phone_users)
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_sleep_estimate_bed(self, user_input: dict | None = None) -> FlowResult:
+        """Optional bed occupancy sensor, then create the entry."""
+        if user_input is not None and CONF_BED_ON_MEANS_IN_BED in user_input:
+            sources = getattr(self, "_sleep_sources", {})
+            health_user = sources[CONF_HEALTH_USER]
+            await self.async_set_unique_id(f"{DOMAIN}:{APP_TYPE_SLEEP_ESTIMATE}:{health_user}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=f"Sleep Estimate ({health_user})",
+                data={CONF_APP_TYPE: APP_TYPE_SLEEP_ESTIMATE, CONF_HEALTH_USER: health_user},
+                options={
+                    CONF_PHONE_USER: sources.get(CONF_PHONE_USER, NO_PHONE_USER),
+                    CONF_BED_SENSOR: user_input.get(CONF_BED_SENSOR) or None,
+                    CONF_BED_ON_MEANS_IN_BED: user_input.get(CONF_BED_ON_MEANS_IN_BED, True),
+                },
+            )
+        return self.async_show_form(
+            step_id="sleep_estimate_bed",
+            data_schema=vol.Schema(_bed_schema(None, True)),
         )
 
     async def async_step_health_assistant_link(
@@ -177,9 +282,39 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         self._selected_device_id: str | None = None
 
     async def async_step_init(self, user_input: dict | None = None) -> FlowResult:
+        if self.config_entry.data.get(CONF_APP_TYPE) == APP_TYPE_SLEEP_ESTIMATE:
+            return await self.async_step_sleep_options()
         return self.async_show_menu(
             step_id="init",
             menu_options=["units", "edit_delete"],
+        )
+
+    async def async_step_sleep_options(self, user_input: dict | None = None) -> FlowResult:
+        """Change the linked Phone Assistant Link user and the bed sensor."""
+        cur = self.config_entry.options
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    CONF_PHONE_USER: user_input.get(CONF_PHONE_USER, NO_PHONE_USER),
+                    CONF_BED_SENSOR: user_input.get(CONF_BED_SENSOR) or None,
+                    CONF_BED_ON_MEANS_IN_BED: user_input.get(CONF_BED_ON_MEANS_IN_BED, True),
+                },
+            )
+        phone_users = known_phone_users(self.hass)
+        current_phone = cur.get(CONF_PHONE_USER, NO_PHONE_USER)
+        if current_phone not in phone_users:
+            phone_users = sorted({*phone_users, current_phone} - {NO_PHONE_USER})
+        return self.async_show_form(
+            step_id="sleep_options",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_PHONE_USER, default=current_phone): vol.In(
+                        _phone_choices(phone_users)
+                    ),
+                    **_bed_schema(cur.get(CONF_BED_SENSOR), cur.get(CONF_BED_ON_MEANS_IN_BED, True)),
+                }
+            ),
         )
 
     async def async_step_units(self, user_input: dict | None = None) -> FlowResult:
