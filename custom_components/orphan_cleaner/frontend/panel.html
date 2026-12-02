@@ -126,6 +126,7 @@
   .platform-badge { display: inline-block; background: var(--surface2); border: 0.5px solid var(--border);
     border-radius: 4px; padding: 2px 7px; font-size: 11px; color: var(--text2); white-space: nowrap; }
   .badge { display: inline-block; border-radius: 4px; padding: 2px 8px; font-size: 11px; white-space: nowrap; }
+  .badge-label     { background: var(--surface2); color: var(--text2); border: 0.5px solid var(--border); margin-left: 4px; }
   .badge-ts        { background: var(--green-lt); color: var(--green-tx); }
   .badge-heuristic { background: var(--amber-lt); color: var(--amber-tx); }
   .badge-cat-safe        { background: var(--green-lt); color: var(--green-tx); }
@@ -350,6 +351,10 @@
       <option value="safe">Safe to delete</option>
       <option value="review">To review</option>
       <option value="unavailable">Only unavailable</option>
+    </select>
+    <select id="label-filter" onchange="applyFilter()" disabled title="Show only entities with this label"
+            style="background:var(--surface2);border:.5px solid var(--border2);border-radius:var(--radius-sm);color:var(--text);font-size:13px;padding:6px 8px;cursor:pointer;">
+      <option value="">All labels</option>
     </select>
     <input  class="search" type="text" placeholder="Filter by entity_id or platform…"
             id="filter" oninput="applyFilter()" disabled>
@@ -577,14 +582,38 @@ function _fnmatch(str, pattern) {
   return new RegExp(re).test(str);
 }
 
+const NO_LABEL = '__no_label__';
+
+// Fills the label filter with the labels used by the current candidates.
+// Built with the DOM API: label names are user-defined text.
+function populateLabelFilter() {
+  const sel  = document.getElementById('label-filter');
+  const prev = sel.value;
+  const names = [...new Set(allOrphans.flatMap(e => e.labels || []))]
+    .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  sel.replaceChildren();
+  const add = (value, text) => {
+    const o = document.createElement('option');
+    o.value = value; o.textContent = text; sel.appendChild(o);
+  };
+  add('', 'All labels');
+  names.forEach(n => add(n, n));
+  if (names.length && allOrphans.some(e => !(e.labels || []).length)) add(NO_LABEL, 'No label');
+  sel.value = [...sel.options].some(o => o.value === prev) ? prev : '';
+  sel.disabled = names.length === 0;
+}
+
 function filteredOrphans() {
   const q      = (document.getElementById('filter').value || '').toLowerCase();
   const heur   = document.getElementById('heur-on')?.checked;
   const method = document.getElementById('method-filter')?.value || '';
+  const label  = document.getElementById('label-filter')?.value || '';
   return allOrphans
     .filter(e => (heur || e.method !== 'heuristic') &&
                  (!method || e.category === method) &&
-                 (!q || e.entity_id.includes(q) || e.platform.includes(q)))
+                 (!label  || (label === NO_LABEL ? !(e.labels || []).length : (e.labels || []).includes(label))) &&
+                 (!q || e.entity_id.includes(q) || e.platform.includes(q) ||
+                  (e.labels || []).some(l => l.toLowerCase().includes(q))))
     .map(e => {
       const plat = (e.platform || '').trim().toLowerCase();
       const eid  = (e.entity_id || '').toLowerCase();
@@ -616,7 +645,7 @@ function toggleRow(id, chk) { chk ? selected.add(id) : selected.delete(id); upda
 function applyFilter() {
   const items = filteredOrphans();
   renderTable(items);
-  const q = document.getElementById('filter').value;
+  const q = document.getElementById('filter').value || document.getElementById('label-filter').value;
   const active = items.filter(e => !e._ignored).length;
   document.getElementById('tbl-meta').textContent = q ? active+' of '+allOrphans.length : '';
 }
@@ -649,10 +678,11 @@ function renderTable(items) {
     const used  = (e.used_in||[]).length
       ? '<span class="badge badge-used" title="Still used by: '+esc(e.used_in.join(', '))+'">used by '+e.used_in.length+'</span>' : '';
     const dis   = e.disabled_by ? '<span class="badge badge-disabled">disabled</span>' : '';
+    const lbls  = (e.labels||[]).map(l => '<span class="badge badge-label">'+esc(l)+'</span>').join('');
     const age   = e.age_hours != null ? (e.age_hours >= 24 ? Math.round(e.age_hours/24)+'d' : e.age_hours+'h') : '-';
     return `<tr>
       <td class="td-chk"><input type="checkbox" ${chk} onchange="toggleRow('${e.entity_id}',this.checked)"></td>
-      <td><span class="eid">${esc(e.entity_id)}</span>${dis}${used}</td>
+      <td><span class="eid">${esc(e.entity_id)}</span>${dis}${used}${lbls}</td>
       <td><span class="platform-badge" onclick="selectByPlatform('${e.platform}')" style="cursor:pointer;" title="Select all ${e.platform} entities">${e.platform}</span></td>
       <td class="td-method">${badge}</td>
       <td class="td-age"><span class="age-text">${age}</span></td>
@@ -703,6 +733,7 @@ async function doScan() {
     document.getElementById('s-sel').closest('.stat').className    = 'stat s-ok';
     document.getElementById('filter').disabled         = false;
     document.getElementById('method-filter').disabled  = false;
+    populateLabelFilter();
     document.getElementById('btn-selall').disabled     = false;
     document.getElementById('btn-desel').disabled      = false;
     applyIgnore();

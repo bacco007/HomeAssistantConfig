@@ -28,6 +28,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN, MANUAL_PLATFORMS, STARTUP_GRACE_SECONDS
 
@@ -63,6 +64,7 @@ class OrphanInfo:
     disabled_by: str | None
     state:       str | None = None
     used_in:     list[str] = field(default_factory=list)
+    labels:      list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -110,6 +112,7 @@ def detect_orphans(
 ) -> list[OrphanInfo]:
 
     entity_registry = er.async_get(hass)
+    label_registry  = lr.async_get(hass)
     now             = datetime.now(timezone.utc)
     grace           = startup_grace_active(hass)
     orphans: list[OrphanInfo] = []
@@ -126,6 +129,14 @@ def detect_orphans(
                 return True
         return False
 
+    def _label_names(entry) -> list[str]:
+        """Names of the labels assigned to the entity (sorted, for the panel filter)."""
+        names = []
+        for label_id in getattr(entry, "labels", None) or ():
+            label = label_registry.async_get_label(label_id)
+            names.append(label.name if label else label_id)
+        return sorted(names, key=str.lower)
+
     def _add(entry, method, category, reason, age_h=None, state=None) -> None:
         orphans.append(OrphanInfo(
             entity_id=entry.entity_id, platform=entry.platform or "-",
@@ -133,6 +144,7 @@ def detect_orphans(
             age_hours=None if age_h is None else round(age_h, 1),
             disabled_by=entry.disabled_by, state=state,
             used_in=_references(hass, entry.entity_id),
+            labels=_label_names(entry),
         ))
 
     for entry in entity_registry.entities.values():
