@@ -1,0 +1,16 @@
+{
+  "domain": "nem_pd7day",
+  "name": "AEMO NEM 7 Day Forecast",
+  "codeowners": ["@cabberley"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/cabberley/HA_NEM_7Day_Forecast",
+  "homekit": {},
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/cabberley/HA_NEM_7Day_Forecast/issues",
+  "loggers": ["nem_pd7day"],
+  "requirements": [],
+  "ssdp": [],
+  "version": "2026.4.1",
+  "zeroconf": []
+}
