@@ -1,0 +1,21 @@
+{
+  "domain": "aemo_nem",
+  "name": "AEMO NEM Pricing",
+  "codeowners": ["@cabberley"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/cabberley/HA_AemoNemData",
+  "homekit": {},
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/cabberley/HA_AemoNemData/issues",
+  "loggers": ["aemo_nem"],
+  "requirements": [
+
+      "aemonemdata==2026.11.0"
+  ],
+  "ssdp": [],
+
+  "version": "2026.11.1",
+
+  "zeroconf": []
+}
