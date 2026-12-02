@@ -26,7 +26,7 @@ from homeassistant.util import dt as dt_util
 from .backup_card import STATES as BACKUP_STATES
 from .backup_card import backup_view
 from .battery_card import battery_overview
-from .battery_care import noted_types
+from .battery_care import merged_types
 from .const import (
     DOMAIN,
     NAME,
@@ -584,7 +584,7 @@ class _BatterySensor(HousekeeperSensor):
             for o in snapshot["objects"]
             if o["object_type"] == "entity" and o.get("device_class") == "battery"
         ]
-        types = {**noted_types(snapshot["objects"], ids), **scanner.batteries.types}
+        types = merged_types(snapshot["objects"], ids, scanner.batteries.types)
         key = (
             *_snapshot_key(scanner),
             id(scanner.battery_forecast),

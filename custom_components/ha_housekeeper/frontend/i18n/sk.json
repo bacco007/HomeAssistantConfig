@@ -6898,6 +6898,7 @@
 "act_mark_replaced": "Poznamenané: nahradené",
 "act_mark_clear": "Poznámka k objektu odstránená",
 "act_mark_undo": "Poznámka k objektu vrátená",
+"act_mark_auto_cleared": "Poznámka k objektu sa skončila sama",
 "act_plan": "Plán spustený",
 "act_plan_undo": "Plán vrátený",
 "act_note": "Denník",

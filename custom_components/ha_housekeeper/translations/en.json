@@ -431,6 +431,14 @@
         "target": {
           "name": "Replacement",
           "description": "For replaced: the object that takes its place."
+        },
+        "window": {
+          "name": "Time window",
+          "description": "Hide only inside this window: mode time with from and to (HH:MM, Home Assistant time zone, also past midnight), or mode sun (while the sun is below the horizon). Not for do not delete. Without it the object note always holds."
+        },
+        "grace_minutes": {
+          "name": "Grace (minutes)",
+          "description": "Minutes the object note keeps hiding after the window ended, 0 to 120. Default 30."
         }
       }
     },

@@ -6393,6 +6393,7 @@
 "act_mark_replaced": "已备注：已替换",
 "act_mark_clear": "对象备注已移除",
 "act_mark_undo": "对象备注已撤销",
+"act_mark_auto_cleared": "对象备注已自动结束",
 "act_plan": "计划已运行",
 "act_plan_undo": "计划已撤销",
 "act_note": "日志簿",

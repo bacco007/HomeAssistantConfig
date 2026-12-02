@@ -6393,6 +6393,7 @@
 "act_mark_replaced": "Anotado: sustituido",
 "act_mark_clear": "Nota de objeto quitada",
 "act_mark_undo": "Nota de objeto deshecha",
+"act_mark_auto_cleared": "Nota de objeto terminada por sí sola",
 "act_plan": "Plan ejecutado",
 "act_plan_undo": "Plan deshecho",
 "act_note": "Bitácora",

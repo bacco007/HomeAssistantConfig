@@ -179,7 +179,7 @@ from .signals import fire as signal_fire
 from .stale import StaleStore
 from .start_times import StartStore
 from .system_checks import goal_checks, service_checks
-from .system_usage import supervisor_get, supervisor_token
+from .system_usage import has_supervisor, supervisor_get
 from .view_counts import view_counts
 from .visits import VisitStore
 from .watch import WATCH_KINDS, WatchStore, evaluate, make_before, next_due
@@ -577,7 +577,7 @@ async def _app_inventory(
     A Supervisor that exists but does not answer is noted in ``unchecked``: the apps and what
     hangs on them were not looked at, which is not the same as "no problems".
     """
-    if not supervisor_token():
+    if not has_supervisor(hass):
         return []
     listing = await supervisor_get(hass, "/addons", timeout=APP_TIMEOUT)
     if listing is None and unchecked is not None:
@@ -1838,7 +1838,7 @@ class InventoryScanner:
                     item["hacs"] = hacs[item["domain"]]
         apps = await _app_inventory(self.hass, self._unchecked)
         self.scan_coverage.checked("registry")
-        if not supervisor_token():
+        if not has_supervisor(self.hass):
             self.scan_coverage.absent("apps", "no_supervisor")
         elif "app" in self._unchecked:
             self.scan_coverage.skipped("apps", "not_reachable")
@@ -2064,7 +2064,10 @@ class InventoryScanner:
         # A preliminary scan misses findings: a mark must not read that as "back".
         if "app" in self._unchecked:  # no answer from Supervisor is no sign of a running app
             covered |= {key for key in self.marks.items if key.startswith("app:")}
-        if not preliminary and self.marks.settle(covered, datetime.now(UTC)):
+        ended = [] if preliminary else self.marks.settle(covered, datetime.now(UTC))
+        if ended:
+            for key in ended:  # a mark that ended by itself leaves a line, like one you took away
+                self.activity.record("mark", "auto_cleared", datetime.now(UTC), key=key)
             self._apply_marks(objects, findings)
         step("marks_settle")
         blocked = blocked_automation_findings(automations, findings)

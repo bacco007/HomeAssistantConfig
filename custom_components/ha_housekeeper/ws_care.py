@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 
 from .auto_pause import AutoPauseError
 from .backup_health import ATTEST_KINDS, backup_health
-from .battery_care import BatteryError
+from .battery_care import BatteryError, merged_types
 from .battery_forecast import battery_forecast
 from .const import DOMAIN
 from .db_health import growth
@@ -308,6 +308,20 @@ async def websocket_battery_trend(
     connection.send_result(msg["id"], _versioned(result))
 
 
+def _battery_types_reply(scanner: InventoryScanner) -> dict[str, Any]:
+    """The types the panel takes over as they are: those of Battery Notes must stay in."""
+    objects = (scanner.snapshot or {}).get("objects", [])
+    ids = [
+        o["object_id"]
+        for o in objects
+        if o["object_type"] == "entity" and o.get("device_class") == "battery"
+    ]
+    return {
+        "types": merged_types(objects, ids, scanner.batteries.types),
+        "custom_types": scanner.batteries.custom_types,
+    }
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
@@ -331,12 +345,7 @@ def websocket_battery_type_set(
         connection.send_error(msg["id"], "invalid_format", f"Not accepted: {err}")
         return
     scanner.announce_changes()  # the card's shopping list follows the type
-    connection.send_result(
-        msg["id"],
-        _versioned(
-            {"types": scanner.batteries.types, "custom_types": scanner.batteries.custom_types}
-        ),
-    )
+    connection.send_result(msg["id"], _versioned(_battery_types_reply(scanner)))
 
 
 @websocket_api.require_admin
@@ -389,12 +398,7 @@ def websocket_battery_custom_type(
         connection.send_error(msg["id"], "invalid_format", f"Not accepted: {err}")
         return
     scanner.announce_changes()  # a renamed type changes the types of the batteries that use it
-    connection.send_result(
-        msg["id"],
-        _versioned(
-            {"types": scanner.batteries.types, "custom_types": scanner.batteries.custom_types}
-        ),
-    )
+    connection.send_result(msg["id"], _versioned(_battery_types_reply(scanner)))
 
 
 @websocket_api.require_admin

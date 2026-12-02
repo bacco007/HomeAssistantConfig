@@ -29,8 +29,8 @@ from .finding_topics import TOPICS
 from .fix_ways import ways_for
 from .ignored import REASON_LIMIT as IGNORE_REASON_LIMIT
 from .inventory import InventoryScanner
+from .marks import GRACE_DEFAULT, GRACE_MAX, OBJECT_TYPES, mark_key
 from .marks import KINDS as MARK_KINDS
-from .marks import OBJECT_TYPES, mark_key
 from .mcp_access import short_params
 from .notes import NOTE_MAX, TARGET_MAX, TITLE_MAX, NoteError
 
@@ -46,6 +46,8 @@ REASON_SHOWN = 120
 DECISIONS = ("hide", "include", "only")
 VIA = "mcp"
 IGNORE_KINDS = ("ignore", "keep", "snooze")
+# The names the panel shows; an AI client may use either, the stored value stays one of IGNORE_KINDS.
+KIND_ALIASES = {"false_alarm": "ignore", "intended": "keep", "later": "snooze"}
 WRITE_WINDOW_MINUTES = 5  # the limits themselves are settings of McpStore
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
@@ -114,7 +116,9 @@ DECIDE_SCHEMA = vol.Schema(
     {
         vol.Required("key"): vol.All(str, vol.Length(min=1, max=300)),
         vol.Required("action"): vol.In(("decide", "restore")),
-        vol.Optional("kind", default="ignore"): vol.In(IGNORE_KINDS),
+        vol.Optional("kind", default="ignore"): vol.All(
+            vol.In((*IGNORE_KINDS, *KIND_ALIASES)), lambda v: KIND_ALIASES.get(v, v)
+        ),
         vol.Optional("reason", default=""): _REASON,
         vol.Optional("days"): _DAYS,
     }
@@ -162,6 +166,21 @@ MARK_SCHEMA = vol.Schema(
         vol.Optional("reason", default=""): _REASON,
         vol.Optional("days"): _DAYS,
         vol.Optional("target"): vol.All(str, vol.Length(max=255)),
+        # Hide only inside hours or while the sun is down; the same shape as the panel sends.
+        vol.Optional("window"): vol.Any(
+            None,
+            vol.Schema({vol.Required("mode"): "sun"}),
+            vol.Schema(
+                {
+                    vol.Required("mode"): "time",
+                    vol.Required("from"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+                    vol.Required("to"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
+                }
+            ),
+        ),
+        vol.Optional("grace_minutes", default=GRACE_DEFAULT): vol.All(
+            int, vol.Range(min=0, max=GRACE_MAX)
+        ),
     }
 )
 NOTE_SCHEMA = vol.Schema(
@@ -524,6 +543,8 @@ def object_card(
                 "kind": mark.get("kind"),
                 "reason": clean_text(mark.get("reason"), REASON_SHOWN),
                 "until": mark.get("until"),
+                "window": mark.get("window"),
+                "grace_minutes": mark.get("grace") if mark.get("window") else None,
             }
             if mark
             else None
@@ -892,6 +913,8 @@ def mark(scanner: InventoryScanner, data: dict[str, Any], user: str | None) -> d
             days=data.get("days"),
             target=data.get("target"),
             by=user,
+            window=data.get("window"),
+            grace=data["grace_minutes"],
             auto_clear=bool(previous and previous.get("auto_clear")) and data["kind"] != "keep",
             via=VIA,
         )

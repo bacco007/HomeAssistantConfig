@@ -47,6 +47,13 @@ def noted_types(objects: list[dict[str, Any]], entity_ids: Any) -> dict[str, str
     return {e: by_device[d] for e, d in devices.items() if d in by_device}
 
 
+def merged_types(
+    objects: list[dict[str, Any]], entity_ids: Any, own: dict[str, str]
+) -> dict[str, str]:
+    """The type per battery sensor: what Battery Notes keeps, with your own type over it."""
+    return {**noted_types(objects, entity_ids), **own}
+
+
 class BatteryError(Exception):
     """The input was not accepted; the message names the field."""
 

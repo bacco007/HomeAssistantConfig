@@ -429,6 +429,14 @@
         "target": {
           "name": "Sustituto",
           "description": "Para replaced: el objeto que ocupa su lugar."
+        },
+        "window": {
+          "name": "Ventana de tiempo",
+          "description": "Ocultar solo dentro de esta ventana: mode time con from y to (HH:MM, zona horaria de Home Assistant, también pasada la medianoche) o mode sun (mientras el sol está bajo el horizonte). No para «no borrar». Sin ella, la nota del objeto siempre vale."
+        },
+        "grace_minutes": {
+          "name": "Margen (minutos)",
+          "description": "Minutos que la nota del objeto sigue ocultando tras el final de la ventana, de 0 a 120. Por defecto 30."
         }
       }
     },

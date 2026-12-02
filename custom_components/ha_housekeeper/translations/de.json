@@ -431,6 +431,14 @@
         "target": {
           "name": "Ersatz",
           "description": "Bei replaced: das Objekt, das den Platz einnimmt."
+        },
+        "window": {
+          "name": "Zeitfenster",
+          "description": "Nur in diesem Fenster ausblenden: mode time mit from und to (HH:MM, Zeitzone von Home Assistant, auch über Mitternacht) oder mode sun (solange die Sonne unter dem Horizont steht). Nicht für „Nicht löschen“. Ohne Angabe gilt der Vermerk immer."
+        },
+        "grace_minutes": {
+          "name": "Anlaufzeit (Minuten)",
+          "description": "Minuten, die der Vermerk nach dem Ende des Fensters weiter ausblendet, 0 bis 120. Standard 30."
         }
       }
     },

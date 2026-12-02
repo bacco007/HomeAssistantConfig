@@ -429,6 +429,14 @@
         "target": {
           "name": "替代对象",
           "description": "对于 replaced：取代它的对象。"
+        },
+        "window": {
+          "name": "时间窗口",
+          "description": "仅在此窗口内隐藏：mode time 加 from 和 to（HH:MM，Home Assistant 时区，可跨午夜），或 mode sun（太阳在地平线以下时）。不适用于“不要删除”。不填则该对象备注始终有效。"
+        },
+        "grace_minutes": {
+          "name": "宽限（分钟）",
+          "description": "窗口结束后，对象备注继续隐藏的分钟数，0 到 120。默认 30。"
         }
       }
     },

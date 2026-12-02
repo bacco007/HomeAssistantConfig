@@ -6393,6 +6393,7 @@
 "act_mark_replaced": "Anotado: substituído",
 "act_mark_clear": "Nota de objeto removida",
 "act_mark_undo": "Nota de objeto anulada",
+"act_mark_auto_cleared": "Nota de objeto terminada por si só",
 "act_plan": "Plano executado",
 "act_plan_undo": "Plano anulado",
 "act_note": "Diário",

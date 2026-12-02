@@ -21,13 +21,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-SUPERVISOR_URL = "http://supervisor"
 SUPERVISOR_TIMEOUT = 15  # seconds per request
 DISK_USAGE_TIMEOUT = 45  # the usage walk over the data disk can take a while
 CPU_SAMPLE_SECONDS = 0.4
@@ -390,8 +388,51 @@ def collect_local(config_dir: str, storage: bool = True) -> dict[str, Any]:
 # --------------------------------------------------------------------------- Supervisor
 
 
-def supervisor_token() -> str | None:
-    return os.environ.get("SUPERVISOR_TOKEN") or None
+def has_supervisor(hass: HomeAssistant) -> bool:
+    """Home Assistant runs under a Supervisor (the ``hassio`` integration is loaded)."""
+    return "hassio" in hass.config.components
+
+
+def _plain(model: Any) -> dict[str, Any]:
+    """A model of the Supervisor client as the dict the Supervisor's REST API sends.
+
+    The client renames ``hassio_api`` and ``hassio_role``; the API's names are kept as well.
+    """
+    data: dict[str, Any] = model.to_dict()
+    for api_name, client_name in (
+        ("hassio_api", "supervisor_api"),
+        ("hassio_role", "supervisor_role"),
+    ):
+        if client_name in data:
+            data.setdefault(api_name, data[client_name])
+    return data
+
+
+async def _supervisor_call(
+    hass: HomeAssistant, path: str, params: dict[str, Any] | None
+) -> dict[str, Any]:
+    # Home Assistant's own client: over the Supervisor's Unix socket where Core has one, so the
+    # Supervisor token is no longer sent over TCP (deprecated since Supervisor 2026.12).
+    from homeassistant.components.hassio import get_supervisor_client
+
+    client = get_supervisor_client(hass)
+    parts = path.strip("/").split("/")
+    if parts == ["addons"]:
+        return {"addons": [_plain(app) for app in await client.addons.list()]}
+    if len(parts) == 3 and parts[0] == "addons" and parts[2] == "info":
+        return _plain(await client.addons.addon_info(parts[1]))
+    if len(parts) == 3 and parts[0] == "addons" and parts[2] == "stats":
+        return _plain(await client.addons.addon_stats(parts[1]))
+    if parts == ["os", "info"]:
+        return _plain(await client.os.info())
+    if parts == ["supervisor", "info"]:
+        return _plain(await client.supervisor.info())
+    if parts == ["host", "info"]:
+        return _plain(await client.host.info())
+    if parts == ["host", "disks", "default", "usage"]:
+        depth = int((params or {}).get("max_depth", 1))
+        return _plain(await client.host.get_disk_usage(max_depth=depth))
+    raise ValueError(f"unknown Supervisor path {path}")
 
 
 async def supervisor_get(
@@ -401,26 +442,19 @@ async def supervisor_get(
     params: dict[str, Any] | None = None,
     timeout: int = SUPERVISOR_TIMEOUT,
 ) -> dict[str, Any] | None:
-    """The ``data`` part of a Supervisor answer, or None when it does not answer."""
-    token = supervisor_token()
-    if not token:
+    """The ``data`` part of a Supervisor answer, or None when it does not answer.
+
+    An answer the client cannot read (for example a value it does not know yet) counts as no
+    answer: the caller marks the part as not checked instead of reporting it as empty.
+    """
+    if not has_supervisor(hass):
         return None
-    session = async_get_clientsession(hass)
     try:
         async with asyncio.timeout(timeout):
-            async with session.get(
-                f"{SUPERVISOR_URL}{path}",
-                headers={"Authorization": f"Bearer {token}"},
-                params=params,
-            ) as resp:
-                if resp.status != 200:
-                    return None
-                payload = await resp.json()
-    except Exception as err:
+            return await _supervisor_call(hass, path, params)
+    except Exception as err:  # noqa: BLE001 - a missing answer never breaks a scan
         _LOGGER.debug("Supervisor %s cannot be read: %s", path, err)
         return None
-    data = payload.get("data") if isinstance(payload, dict) else None
-    return data if isinstance(data, dict) else None
 
 
 def host_disk(info: dict[str, Any] | None) -> dict[str, Any]:
@@ -543,7 +577,7 @@ async def supervisor_part(
     hass: HomeAssistant, fresh: bool = False, quick: bool = False
 ) -> dict[str, Any]:
     """Host disk, disk use by category and apps; empty without a Supervisor."""
-    if not supervisor_token():
+    if not has_supervisor(hass):
         return {"available": False}
     info, (usage, stale) = await asyncio.gather(
         supervisor_get(hass, "/host/info"), _disk_usage(hass, fresh, quick)

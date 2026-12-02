@@ -185,6 +185,17 @@ mark:
       required: false
       selector:
         text:
+    window:
+      required: false
+      selector:
+        object:
+    grace_minutes:
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 120
+          mode: box
 
 note_set:
   fields:

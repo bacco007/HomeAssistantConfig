@@ -431,6 +431,14 @@
         "target": {
           "name": "Sostituto",
           "description": "Per replaced: l'oggetto che ne prende il posto."
+        },
+        "window": {
+          "name": "Fascia oraria",
+          "description": "Nascondere solo dentro questa fascia: mode time con from e to (HH:MM, fuso orario di Home Assistant, anche oltre la mezzanotte) oppure mode sun (finché il sole è sotto l'orizzonte). Non per «non eliminare». Senza, la nota dell'oggetto vale sempre."
+        },
+        "grace_minutes": {
+          "name": "Tolleranza (minuti)",
+          "description": "Minuti in cui la nota dell'oggetto continua a nascondere dopo la fine della fascia, da 0 a 120. Predefinito 30."
         }
       }
     },

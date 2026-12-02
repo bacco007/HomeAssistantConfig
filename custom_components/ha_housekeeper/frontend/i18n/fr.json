@@ -6393,6 +6393,7 @@
 "act_mark_replaced": "Noté : remplacé",
 "act_mark_clear": "Note d’objet retirée",
 "act_mark_undo": "Note d’objet annulée",
+"act_mark_auto_cleared": "Note d’objet terminée d’elle-même",
 "act_plan": "Plan exécuté",
 "act_plan_undo": "Plan annulé",
 "act_note": "Carnet de bord",

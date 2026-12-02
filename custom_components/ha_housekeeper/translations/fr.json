@@ -429,6 +429,14 @@
         "target": {
           "name": "Remplacement",
           "description": "Pour replaced : l'objet qui prend sa place."
+        },
+        "window": {
+          "name": "Plage horaire",
+          "description": "Masquer seulement dans cette plage : mode time avec from et to (HH:MM, fuseau horaire de Home Assistant, y compris après minuit) ou mode sun (tant que le soleil est sous l'horizon). Pas pour « ne pas supprimer ». Sans elle, la note de l'objet vaut toujours."
+        },
+        "grace_minutes": {
+          "name": "Délai de grâce (minutes)",
+          "description": "Minutes pendant lesquelles la note de l'objet continue de masquer après la fin de la plage, de 0 à 120. Par défaut 30."
         }
       }
     },

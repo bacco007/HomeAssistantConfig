@@ -6576,6 +6576,7 @@
 "act_mark_replaced": "Annotato: sostituito",
 "act_mark_clear": "Nota sull'oggetto rimossa",
 "act_mark_undo": "Nota sull'oggetto annullata",
+"act_mark_auto_cleared": "Nota sull'oggetto terminata da sola",
 "act_plan": "Piano eseguito",
 "act_plan_undo": "Piano annullato",
 "act_note": "Registro",

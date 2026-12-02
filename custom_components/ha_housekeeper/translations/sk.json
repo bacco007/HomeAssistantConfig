@@ -429,6 +429,14 @@
         "target": {
           "name": "Náhrada",
           "description": "Pri replaced: objekt, ktorý ho nahrádza."
+        },
+        "window": {
+          "name": "Časové okno",
+          "description": "Skryť iba v tomto okne: mode time s from a to (HH:MM, časové pásmo Home Assistant, aj cez polnoc) alebo mode sun (kým je slnko pod horizontom). Nie pre „nemazať“. Bez neho poznámka platí vždy."
+        },
+        "grace_minutes": {
+          "name": "Dobeh (minúty)",
+          "description": "Minúty, počas ktorých poznámka naďalej skrýva po skončení okna, od 0 do 120. Predvolene 30."
         }
       }
     },
