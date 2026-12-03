@@ -21,6 +21,7 @@ from .const import (
     MIN_SCAN_INTERVAL,
     account_key,
     redact_for_log,
+    redact_value,
     scan_interval_seconds,
 )
 from .sems_api import SemsApi, SemsRateLimitedError
@@ -68,19 +69,60 @@ async def validate_credentials(hass: HomeAssistant, data: dict[str, Any]) -> Sem
     """Validate credentials and return an authenticated API client."""
     _LOGGER.debug(
         "SEMS - Validating credentials for user: %s",
-        redact_for_log(data.get(CONF_USERNAME, "")),
+        redact_value(data.get(CONF_USERNAME, "")),
     )
-    api = SemsApi(hass, data[CONF_USERNAME], data[CONF_PASSWORD])
-    authenticated = await hass.async_add_executor_job(api.test_authentication)
-    if not authenticated:
-        raise InvalidAuth
-    return api
+    api = SemsApi(
+        hass,
+        data[CONF_USERNAME],
+        data[CONF_PASSWORD],
+        use_async_transport=True,
+    )
+    try:
+        authenticated = await hass.async_add_executor_job(api.test_authentication)
+        if not authenticated:
+            raise InvalidAuth
+        return api
+    except BaseException:
+        await hass.async_add_executor_job(api.close)
+        raise
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for sems."""
 
     VERSION = 2
+
+    async def _async_create_station_entry(
+        self,
+        user_input: dict[str, Any],
+        station_ids: list[str],
+    ) -> config_entries.ConfigFlowResult:
+        """Create the primary station entry and schedule additional stations."""
+        flow_data = dict(user_input)
+        if account_entries := _account_entries(self.hass, user_input[CONF_USERNAME]):
+            flow_data[CONF_SCAN_INTERVAL] = scan_interval_seconds(
+                account_entries[0].data, account_entries[0].options
+            )
+        for station_id in station_ids[1:]:
+            self.hass.async_create_task(
+                self.hass.config_entries.flow.async_init(
+                    DOMAIN,
+                    context={"source": config_entries.SOURCE_IMPORT},
+                    data={**flow_data, CONF_STATION_ID: station_id},
+                )
+            )
+
+        station_id = station_ids[0]
+        await self.async_set_unique_id(station_id)
+        self._abort_if_unique_id_configured()
+        _LOGGER.debug(
+            "SEMS - Creating entry for station %s",
+            redact_value(station_id),
+        )
+        return self.async_create_entry(
+            title=f"Inverter {station_id}",
+            data={**flow_data, CONF_STATION_ID: station_id},
+        )
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -94,47 +136,24 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
+        api: SemsApi | None = None
 
         try:
             api = await validate_credentials(self.hass, user_input)
 
             _LOGGER.debug("SEMS - Credentials valid, fetching station IDs")
             raw_ids = await self.hass.async_add_executor_job(api.getPowerStationIds)
-            _LOGGER.debug("SEMS - Found power station IDs: %s", redact_for_log(raw_ids))
+            _LOGGER.debug(
+                "SEMS - Found power station IDs: %s",
+                redact_for_log(raw_ids),
+            )
 
             station_ids = _normalize_station_ids(raw_ids)
 
             if not station_ids:
                 errors["base"] = "no_stations_found"
             else:
-                flow_data = dict(user_input)
-                if account_entries := _account_entries(
-                    self.hass, user_input[CONF_USERNAME]
-                ):
-                    flow_data[CONF_SCAN_INTERVAL] = scan_interval_seconds(
-                        account_entries[0].data, account_entries[0].options
-                    )
-                # Schedule flows for any additional stations so all are auto-added.
-                # Users can disable individual entities or devices via the HA UI after setup.
-                for station_id in station_ids[1:]:
-                    self.hass.async_create_task(
-                        self.hass.config_entries.flow.async_init(
-                            DOMAIN,
-                            context={"source": config_entries.SOURCE_IMPORT},
-                            data={**flow_data, CONF_STATION_ID: station_id},
-                        )
-                    )
-                station_id = station_ids[0]
-                await self.async_set_unique_id(station_id)
-                self._abort_if_unique_id_configured()
-                _LOGGER.debug(
-                    "SEMS - Creating entry for station %s",
-                    redact_for_log(station_id),
-                )
-                return self.async_create_entry(
-                    title=f"Inverter {station_id}",
-                    data={**flow_data, CONF_STATION_ID: station_id},
-                )
+                return await self._async_create_station_entry(user_input, station_ids)
 
         except CannotConnect:
             errors["base"] = "cannot_connect"
@@ -147,9 +166,12 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             raise
         except HomeAssistantError:
             errors["base"] = "cannot_connect"
-        except Exception:  # pylint: disable=broad-except
-            _LOGGER.exception("Unexpected exception")
+        except Exception as err:  # pylint: disable=broad-except
+            _LOGGER.error("Unexpected config-flow exception (%s)", type(err).__name__)
             errors["base"] = "unknown"
+        finally:
+            if api is not None:
+                await self.hass.async_add_executor_job(api.close)
 
         return self.async_show_form(
             step_id="user",
@@ -175,8 +197,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             password = user_input[CONF_PASSWORD]
+            api: SemsApi | None = None
             try:
-                await validate_credentials(
+                api = await validate_credentials(
                     self.hass, {CONF_USERNAME: username, CONF_PASSWORD: password}
                 )
             except InvalidAuth:
@@ -186,8 +209,10 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 placeholders["retry_after"] = str(err.retry_after)
             except HomeAssistantError:
                 errors["base"] = "cannot_connect"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
+            except Exception as err:  # pylint: disable=broad-except
+                _LOGGER.error(
+                    "Unexpected reauthentication exception (%s)", type(err).__name__
+                )
                 errors["base"] = "unknown"
             else:
                 # All stations of the account share one client, so update them
@@ -202,6 +227,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_update_reload_and_abort(
                     reauth_entry, data_updates={CONF_PASSWORD: password}
                 )
+            finally:
+                if api is not None:
+                    await self.hass.async_add_executor_job(api.close)
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -227,7 +255,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         _LOGGER.debug(
             "SEMS - Auto-adding station %s from multi-station discovery",
-            redact_for_log(station_id),
+            redact_value(station_id),
         )
         return self.async_create_entry(
             title=f"Inverter {station_id}",

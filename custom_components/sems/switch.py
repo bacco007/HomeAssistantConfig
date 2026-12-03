@@ -22,12 +22,19 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import SemsCoordinator
-from .const import CONF_STATION_ID, DOMAIN, INVERTER_ON_STATUSES
+from .const import (
+    CONF_STATION_ID,
+    DOMAIN,
+    INVERTER_ON_STATUSES,
+    INVERTER_WAITING_STATUSES,
+    redact_sensitive_text,
+)
 from .device import device_info_for_inverter, is_inverter
 from .ev_charger import async_add_coordinator_entities, ev_charger_switches
 
 _LOGGER = logging.getLogger(__name__)
 
+_COMMAND_RESTART = 1
 _COMMAND_TURN_OFF = 2
 _COMMAND_TURN_ON = 4
 
@@ -54,7 +61,7 @@ class SemsSwitchBase(CoordinatorEntity[SemsCoordinator], SwitchEntity):
         """Execute a blocking API method and refresh coordinator data."""
         if self.coordinator.data is None:
             raise HomeAssistantError(
-                f"Unable to update {self.entity_id}: no coordinator data"
+                f"Unable to update {redact_sensitive_text(self.entity_id or 'unknown')}: no coordinator data"
             )
 
         await self.coordinator.async_control(method, *args)
@@ -73,20 +80,50 @@ class SemsInverterSwitch(SemsSwitchBase):
 
     @property
     def is_on(self) -> bool | None:
+        data = self.coordinator.data
+        if data is None:
+            return None
         return (
-            self.coordinator.data.inverters.get(self.serial_number, {}).get("status")
+            data.inverters.get(self.serial_number, {}).get("status")
             in INVERTER_ON_STATUSES
         )
 
+    @property
+    def available(self) -> bool:
+        """Return whether the inverter is present in the latest refresh."""
+        data = self.coordinator.data
+        return (
+            super().available
+            and data is not None
+            and self.serial_number in data.inverters
+        )
+
+    def _inverter_name(self) -> str:
+        """Return the latest inverter name or reject a stale command."""
+        data = self.coordinator.data
+        if data is None or self.serial_number not in data.inverters:
+            raise HomeAssistantError(
+                f"Unable to update {redact_sensitive_text(self.entity_id or 'unknown')}: inverter is unavailable"
+            )
+        name = data.inverters[self.serial_number].get("name")
+        return name if isinstance(name, str) else self.serial_number
+
     async def async_turn_on(self, **kwargs: Any) -> None:
+        name = self._inverter_name()
+        # "Start up" does not bring an inverter out of Standby (reported
+        # status "Waiting"); only the SEMS+ Web "Restart" command does.
+        status = self.coordinator.data.inverters[self.serial_number].get("status")
+        command = (
+            _COMMAND_RESTART
+            if status in INVERTER_WAITING_STATUSES
+            else _COMMAND_TURN_ON
+        )
         await self._async_execute(
             self.coordinator.sems_api.change_status,
             self.serial_number,
-            _COMMAND_TURN_ON,
+            command,
             self.coordinator.station_id,
-            self.coordinator.data.inverters[self.serial_number].get(
-                "name", self.serial_number
-            ),
+            name,
         )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -95,9 +132,7 @@ class SemsInverterSwitch(SemsSwitchBase):
             self.serial_number,
             _COMMAND_TURN_OFF,
             self.coordinator.station_id,
-            self.coordinator.data.inverters[self.serial_number].get(
-                "name", self.serial_number
-            ),
+            self._inverter_name(),
         )
 
 
@@ -126,8 +161,12 @@ class SemsBatteryImmediateChargingSwitch(SemsSwitchBase):
     @property
     def available(self) -> bool:
         """Return whether the immediate-charging state could be read."""
-        return super().available and self.serial_number in (
-            self.coordinator.data.immediate_charging or {}
+        data = self.coordinator.data
+        return (
+            super().available
+            and data is not None
+            and self.serial_number in data.inverters
+            and self.serial_number in (data.immediate_charging or {})
         )
 
     @property

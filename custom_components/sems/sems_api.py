@@ -1,25 +1,45 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
 import logging
 import math
+import re
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Literal, NamedTuple, TypeGuard
+from typing import Any, NamedTuple, TypeVar, cast
+from urllib.parse import urlsplit
 
+import aiohttp
 import requests
 from homeassistant import exceptions
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .const import redact_for_log
+from .api.async_transport import AioHttpResponseAdapter, AsyncSemsTransport
+from .api.auth import LoginHandler, TokenType
+from .api.controls import find_control_function, parse_control_attributes
+from .api.transport import (
+    is_web_statistics,
+    safe_response_code_for_log,
+    safe_url_for_log,
+)
+from .api.web_adapter import normalize_battery_rack
+from .const import parse_float, redact_for_log, redact_sensitive_text, redact_value
+from .models import ParsedDeviceRecord, ParsedStationData, RawStationData
 
 _LOGGER = logging.getLogger(__name__)
+_CachedT = TypeVar("_CachedT")
+_safe_url_for_log = safe_url_for_log
+_safe_response_code_for_log = safe_response_code_for_log
+_is_web_statistics = is_web_statistics
 
 OLD_LOGIN_URL = "https://www.semsportal.com/api/v3/Common/CrossLogin"
 NEW_LOGIN_URL = "https://semsplus.goodwe.com/web/sems/sems-user/api/v1/auth/cross-login"
@@ -56,16 +76,6 @@ _WEB_STATISTICS_RATE_MAP = {
 }
 
 
-def _is_web_statistics(value: object) -> TypeGuard[dict[str, list[float]]]:
-    """Return whether a cached value contains normalized SEMS statistics."""
-    return isinstance(value, dict) and all(
-        isinstance(key, str)
-        and isinstance(values, list)
-        and all(isinstance(statistic, float) for statistic in values)
-        for key, values in value.items()
-    )
-
-
 # SEMS+ Web data requests use GET with stationId/pwId query parameters and the
 # Web token plus X-Signature headers.
 _RequestTimeout = 30  # seconds
@@ -85,6 +95,8 @@ _RateLimitCode = "GY0429"
 _AuthExpiredCodes = {"100002", "C0602"}
 # Login rejections that say nothing about the credentials themselves.
 _TransientLoginCodes = {"C0602", _RateLimitCode}
+# Login responses that explicitly reject the supplied account or password.
+_CredentialRejectionCodes = {"1001", "100005"}
 # Consecutive credential rejections before the entry asks for reauthentication.
 _AuthRejectionsBeforeReauth = 3
 _BrowserUserAgent = "Home Assistant GoodWe SEMS API Integration"
@@ -115,10 +127,12 @@ _NewSEMSPlusWebLoginHeaders = {
 
 
 _NewLoginFallbackApi = "https://eu-gateway.semsportal.com/web/sems"
-_LegacyApiFallback = "https://eu.semsportal.com/api"
-
-type TokenType = Literal["legacy", "new", "web"]
-type LoginHandler = Callable[[str, str], dict[str, Any] | None]
+_SemsGatewayHostPattern = re.compile(
+    r"(?P<region>[a-z0-9]+(?:-[a-z0-9]+)*)-gateway\.semsportal\.com"
+)
+_SemsLegacyHostPattern = re.compile(
+    r"(?P<region>[a-z0-9]+(?:-[a-z0-9]+)*)\.semsportal\.com"
+)
 
 
 class ApiEndpoint(NamedTuple):
@@ -159,6 +173,92 @@ _WEB_TELECOUNTING_SLOW_GROUPS = (
 _WEB_TELECOUNTING_SLOW_GROUPS_TTL_SECONDS = 600
 
 
+@dataclass(frozen=True, slots=True)
+class _SlowTelecountingCacheState:
+    """Cohesive cache state for staggered telecounting slow groups."""
+
+    date: str
+    groups: tuple[dict[str, Any], ...] = ()
+    group_times: dict[str, float] = field(default_factory=dict)
+
+    @classmethod
+    def load(
+        cls,
+        payload: Any,
+        today: str,
+    ) -> _SlowTelecountingCacheState:
+        """Load same-day slow-group state, rejecting malformed cache data."""
+        if not isinstance(payload, dict):
+            return cls(date=today)
+        if payload.get("date") != today:
+            return cls(date=today)
+        raw_groups = payload.get("groups")
+        groups = (
+            tuple(group for group in raw_groups if isinstance(group, dict))
+            if isinstance(raw_groups, list)
+            else ()
+        )
+        raw_group_times = payload.get("group_times")
+        group_times = (
+            {
+                group: timestamp
+                for group, timestamp in raw_group_times.items()
+                if group in _WEB_TELECOUNTING_SLOW_GROUPS
+                and isinstance(timestamp, (int, float))
+            }
+            if isinstance(raw_group_times, dict)
+            else {}
+        )
+        return cls(date=today, groups=groups, group_times=group_times)
+
+    def stale_group(self, now: float, local_now: datetime) -> str | None:
+        """Return one slow group that is stale, or none during rollover."""
+        if _in_midnight_rollover(local_now):
+            return None
+        return next(
+            (
+                group
+                for group in _WEB_TELECOUNTING_SLOW_GROUPS
+                if group not in self.group_times
+                or now - self.group_times[group]
+                >= _WEB_TELECOUNTING_SLOW_GROUPS_TTL_SECONDS
+            ),
+            None,
+        )
+
+    def merge_group(
+        self,
+        group: str,
+        group_items: list[dict[str, Any]],
+        now: float,
+    ) -> _SlowTelecountingCacheState:
+        """Replace one slow group and advance only its refresh timestamp."""
+        groups = tuple(item for item in self.groups if item.get("code") != group)
+        groups += tuple(
+            item
+            for item in group_items
+            if item.get("code") != _WEB_TELECOUNTING_REAL_GROUP
+        )
+        group_times = {**self.group_times, group: now}
+        return _SlowTelecountingCacheState(
+            date=self.date,
+            groups=groups,
+            group_times=group_times,
+        )
+
+    def payload(self) -> dict[str, Any]:
+        """Serialize state for the generic web cache."""
+        return {
+            "date": self.date,
+            "groups": [
+                item
+                for item in self.groups
+                if item.get("code") != _WEB_TELECOUNTING_REAL_GROUP
+            ],
+            "group_times": dict(self.group_times),
+        }
+
+
 def _in_midnight_rollover(now: datetime) -> bool:
     """Return True while SEMS may still report the previous day's counters.
 
@@ -173,6 +273,9 @@ _SMART_METER_COUNTER_KEYS = tuple(
     for period in ("Today", "Week", "Month", "Year", "Total")
     for prefix in _SMART_METER_COUNTER_PREFIXES
 )
+_SMART_METER_DAILY_COUNTER_KEYS = tuple(
+    f"{prefix}Today" for prefix in _SMART_METER_COUNTER_PREFIXES
+)
 _LIFETIME_COUNTER_KEYS = (
     "etotal",
     "echarge_total",
@@ -182,6 +285,200 @@ _LIFETIME_COUNTER_KEYS = (
 )
 # A smart-meter counter drop seen on this many consecutive polls is accepted.
 _SMART_METER_DROP_ACCEPT_POLLS = 3
+
+
+@dataclass(frozen=True, slots=True)
+class _CounterReconciliationResult:
+    """Published counters and optional cache state after reconciliation."""
+
+    published: dict[str, Any]
+    cache_payload: dict[str, Any] | None
+
+
+class _CounterStateReconciler:
+    """Own counter rollover, plausibility, fallback, and cache invariants."""
+
+    @staticmethod
+    def reconcile(  # noqa: C901, PLR0912
+        *,
+        device_type: str,
+        serial_number: str,
+        now: datetime,
+        counters: dict[str, Any],
+        previous: dict[str, Any],
+    ) -> _CounterReconciliationResult:
+        """Reconcile fresh counters against the last valid normalized state."""
+        counters = dict(counters)
+        previous_periods = previous.get("_periods", {})
+        if not isinstance(previous_periods, dict):
+            previous_periods = {}
+
+        if _in_midnight_rollover(now):
+            _LOGGER.debug(
+                "Keeping SEMS+ counters for %s during the midnight rollover",
+                redact_value(serial_number),
+            )
+            if previous:
+                retained = {
+                    key: value
+                    for key, value in previous.items()
+                    if not key.startswith("_")
+                }
+                missing_daily_keys = {
+                    "eday",
+                    "eChargeDay",
+                    "eDischargeDay",
+                    *_SMART_METER_DAILY_COUNTER_KEYS,
+                }
+                for key in missing_daily_keys:
+                    if key not in counters:
+                        retained.pop(key, None)
+                return _CounterReconciliationResult(retained, None)
+            return _CounterReconciliationResult({}, None)
+
+        counter_periods = {
+            "eday": now.date().isoformat(),
+            "eweek": f"{now.isocalendar().year}-W{now.isocalendar().week}",
+            "thismonthetotle": f"{now.year}-{now.month}",
+            "eyear": str(now.year),
+            "eChargeDay": now.date().isoformat(),
+            "eDischargeDay": now.date().isoformat(),
+        }
+        for prefix in _SMART_METER_COUNTER_PREFIXES:
+            counter_periods.update(
+                {
+                    f"{prefix}Today": counter_periods["eday"],
+                    f"{prefix}Week": counter_periods["eweek"],
+                    f"{prefix}Month": counter_periods["thismonthetotle"],
+                    f"{prefix}Year": counter_periods["eyear"],
+                }
+            )
+        counter_periods = {
+            key: period for key, period in counter_periods.items() if key in counters
+        }
+
+        previous_drops = previous.get("_drops", {})
+        if not isinstance(previous_drops, dict):
+            previous_drops = {}
+        previous_rollovers = previous.get("_rollover_pending", {})
+        if not isinstance(previous_rollovers, dict):
+            previous_rollovers = {}
+        current_period = now.date().isoformat()
+        pending_rollovers = {
+            key: period
+            for key, period in previous_rollovers.items()
+            if period == current_period
+        }
+        drops: dict[str, int] = {}
+        for key in (
+            "eday",
+            "eweek",
+            "thismonthetotle",
+            "eyear",
+            "etotal",
+            "eChargeDay",
+            "eDischargeDay",
+            "echarge_total",
+            "edischarge_total",
+            *_SMART_METER_COUNTER_KEYS,
+        ):
+            value = counters.get(key)
+            if value is None:
+                continue
+            old_value = previous.get(key)
+            if key in _LIFETIME_COUNTER_KEYS and value <= 0 and old_value is None:
+                del counters[key]
+                continue
+
+            period = counter_periods.get(key)
+            rollover_pending = (
+                period is not None and pending_rollovers.get(key) == period
+            )
+            rollover_started = (
+                not rollover_pending
+                and device_type == "SMART_METER"
+                and key in _SMART_METER_DAILY_COUNTER_KEYS
+                and period is not None
+                and previous_periods.get(key)
+                == (now.date() - timedelta(days=1)).isoformat()
+                and isinstance(old_value, (int, float))
+                and old_value >= 1.0
+            )
+            if rollover_started:
+                pending_rollovers[key] = period
+                rollover_pending = True
+
+            if (
+                rollover_pending
+                and isinstance(old_value, (int, float))
+                and old_value >= 1.0
+                and value >= old_value * 0.95
+            ):
+                pending_rollovers[key] = period
+                counters[key] = old_value
+                counter_periods.pop(key, None)
+                continue
+
+            same_period = (
+                key not in counter_periods
+                or previous_periods.get(key) == counter_periods.get(key)
+                or rollover_pending
+            )
+            if (
+                same_period
+                and isinstance(old_value, (int, float))
+                and old_value > 0
+                and (value <= 0 or value < old_value)
+            ):
+                if key in _SMART_METER_COUNTER_KEYS:
+                    drop_count = (
+                        1 if rollover_started else int(previous_drops.get(key, 0)) + 1
+                    )
+                    if drop_count >= _SMART_METER_DROP_ACCEPT_POLLS:
+                        _LOGGER.info(
+                            "Accepting SEMS+ %s counter drop for %s after %s polls",
+                            key,
+                            redact_value(serial_number),
+                            drop_count,
+                        )
+                        pending_rollovers.pop(key, None)
+                        continue
+                    drops[key] = drop_count
+                    _LOGGER.debug(
+                        "Holding SEMS+ %s counter for %s",
+                        key,
+                        redact_value(serial_number),
+                    )
+                    counters[key] = old_value
+                    if rollover_pending:
+                        counter_periods.pop(key, None)
+                    continue
+
+                _LOGGER.warning(
+                    "Ignoring an invalid SEMS+ %s counter for %s",
+                    key,
+                    redact_value(serial_number),
+                )
+                counters[key] = old_value
+
+        for key, value in previous.items():
+            if not key.startswith("_") and key not in counters:
+                if key in _SMART_METER_DAILY_COUNTER_KEYS:
+                    continue
+                counters[key] = value
+
+        cache_payload = None
+        if counters:
+            cache_payload = {
+                **previous,
+                **counters,
+                "_periods": {**previous_periods, **counter_periods},
+                "_drops": drops,
+                "_rollover_pending": pending_rollovers,
+            }
+        return _CounterReconciliationResult(counters, cache_payload)
+
+
 _WEB_STATION_FLOW_ENDPOINT = ApiEndpoint("/sems-plant/api/stations/flow", "web")
 _WEB_STATION_LIST_ENDPOINT = ApiEndpoint("/sems-plant/api/portal/stations/page", "web")
 _WEB_STATION_STATISTICS_ENDPOINT = ApiEndpoint(
@@ -227,7 +524,13 @@ _WEB_CACHE_PERSISTENT_PREFIXES = ("counters:",)
 class SemsApi:
     """Interface to the SEMS API."""
 
-    def __init__(self, hass: HomeAssistant, username: str, password: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        username: str,
+        password: str,
+        use_async_transport: bool = False,
+    ) -> None:
         """Init dummy hub."""
         self._hass = hass
         self._username = username
@@ -240,6 +543,18 @@ class SemsApi:
         self._web_cache_lock = threading.Lock()
         self._web_cache_pruned_at = time.monotonic()
         self._session = requests.Session()
+        self._aiohttp_transport: AsyncSemsTransport | None = None
+        self._aiohttp_loop: asyncio.AbstractEventLoop | None = None
+        if use_async_transport:
+            try:
+                loop = hass.loop
+                session = async_get_clientsession(hass)
+            except AttributeError, RuntimeError, TypeError:
+                pass
+            else:
+                if isinstance(loop, asyncio.AbstractEventLoop):
+                    self._aiohttp_transport = AsyncSemsTransport(session)
+                    self._aiohttp_loop = loop
         self._request_slots = threading.BoundedSemaphore(_MaxConcurrentRequests)
         # Logins are serialized. Each successful login bumps the generation of
         # its token type, so a request that was rejected with an older token
@@ -251,6 +566,7 @@ class SemsApi:
             "web": 0,
         }
         self._last_login_rejection_code: str | None = None
+        self._saw_credential_rejection = False
         self._auth_rejections = 0
         self._session_failure_logged = False
         self._cooldown_lock = threading.Lock()
@@ -274,6 +590,8 @@ class SemsApi:
 
     def test_authentication(self) -> bool:
         """Test if we can authenticate with the host."""
+        self._last_login_rejection_code = None
+        self._saw_credential_rejection = False
         try:
             self._web_token = self._get_web_login_token(self._username, self._password)
         except (
@@ -283,7 +601,9 @@ class SemsApi:
             ValueError,
             requests.RequestException,
         ) as exception:
-            _LOGGER.warning("SEMS+ Web authentication failed: %s", exception)
+            _LOGGER.warning(
+                "SEMS+ Web authentication failed (%s)", type(exception).__name__
+            )
         else:
             if self._web_token is not None:
                 return True
@@ -291,12 +611,50 @@ class SemsApi:
         try:
             self._token = self.getLoginToken(self._username, self._password)
         except (AttributeError, KeyError, TypeError, ValueError) as exception:
-            _LOGGER.exception("SEMS Authentication exception: %s", exception)
+            _LOGGER.error(
+                "SEMS authentication returned an invalid response (%s)",
+                type(exception).__name__,
+            )
+            raise SemsConnectionError(
+                "SEMS authentication response was invalid"
+            ) from exception
+        if self._token is not None:
+            return True
+        if self._saw_credential_rejection:
             return False
-        else:
-            return self._token is not None
+        raise SemsConnectionError("SEMS authentication failed to connect")
 
-    def _make_http_request(
+    def _execute_async_http_request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        data: str | None,
+        json_data: dict[str, Any] | None,
+    ) -> AioHttpResponseAdapter:
+        """Bridge the compatibility caller to HA's injected aiohttp loop."""
+        if self._aiohttp_transport is None or self._aiohttp_loop is None:
+            raise requests.ConnectionError("aiohttp transport is unavailable")
+        try:
+            future = asyncio.run_coroutine_threadsafe(
+                self._aiohttp_transport.request(
+                    method,
+                    url,
+                    headers,
+                    data,
+                    json_data,
+                ),
+                self._aiohttp_loop,
+            )
+            return future.result(timeout=_RequestTimeout + 5)
+        except TimeoutError as err:
+            raise requests.Timeout("SEMS aiohttp request timed out") from err
+        except aiohttp.ClientError as err:
+            raise requests.ConnectionError(str(err)) from err
+        except RuntimeError as err:
+            raise requests.ConnectionError(str(err)) from err
+
+    def _make_http_request(  # noqa: C901, PLR0912
         self,
         url: str,
         headers: dict[str, str],
@@ -309,19 +667,41 @@ class SemsApi:
         """Make a generic HTTP request with error handling and optional code validation."""
         self._raise_if_cooling_down(operation_name)
         try:
-            _LOGGER.debug("SEMS - Making %s to %s", operation_name, url)
+            _LOGGER.debug(
+                "SEMS - Making %s to %s", operation_name, _safe_url_for_log(url)
+            )
             with self._request_slots:
-                response = self._session.request(
-                    method.upper(),
-                    url,
-                    headers={"User-Agent": _BrowserUserAgent, **headers},
-                    data=data,
-                    json=json_data,
-                    timeout=_RequestTimeout,
-                )
+                request_headers = {"User-Agent": _BrowserUserAgent, **headers}
+                response: requests.Response | AioHttpResponseAdapter
+                if (
+                    self._aiohttp_transport is not None
+                    and self._aiohttp_loop is not None
+                ):
+                    response = self._execute_async_http_request(
+                        method,
+                        url,
+                        request_headers,
+                        data,
+                        json_data,
+                    )
+                else:
+                    response = self._session.request(
+                        method.upper(),
+                        url,
+                        headers=request_headers,
+                        data=data,
+                        json=json_data,
+                        timeout=_RequestTimeout,
+                        allow_redirects=False,
+                    )
 
-            _LOGGER.debug("%s Response: %s", operation_name, response)
-            # _LOGGER.debug("%s Response text: %s", operation_name, response.text)
+            if response.status_code in (301, 302, 303, 307, 308):
+                raise requests.HTTPError(
+                    f"{operation_name} returned an unexpected redirect",
+                    response=response
+                    if isinstance(response, requests.Response)
+                    else None,
+                )
 
             if response.status_code == 429:
                 retry_after = self._start_cooldown(
@@ -341,24 +721,25 @@ class SemsApi:
             json_response: dict[str, Any] = response.json()
             response_code = json_response.get("code")
 
-            if self._is_sensitive_operation(operation_name):
-                _LOGGER.debug(
-                    "SEMS - %s response payload: %s",
-                    operation_name,
-                    redact_for_log(json_response),
-                )
-
             _LOGGER.debug(
-                "SEMS - %s response summary: code=%s msg=%s description=%s api=%s has_data=%s",
+                "%s Response: %s",
                 operation_name,
-                response_code,
-                json_response.get("msg"),
-                json_response.get("description"),
-                json_response.get("api")
-                or (
-                    json_response.get("data", {}).get("api")
-                    if isinstance(json_response.get("data"), dict)
-                    else None
+                redact_for_log(json_response),
+            )
+            _LOGGER.debug(
+                "SEMS - %s response summary: code=%s msg=%s description=%s "
+                "api=%s has_data=%s",
+                operation_name,
+                _safe_response_code_for_log(response_code),
+                redact_for_log(json_response.get("msg")),
+                redact_for_log(json_response.get("description")),
+                redact_for_log(
+                    json_response.get("api")
+                    or (
+                        json_response.get("data", {}).get("api")
+                        if isinstance(json_response.get("data"), dict)
+                        else None
+                    )
                 ),
                 json_response.get("data") not in (None, "", [], {}),
             )
@@ -390,7 +771,7 @@ class SemsApi:
                 _LOGGER.debug(
                     "%s rejected the token with code %s: %s",
                     operation_name,
-                    response_code,
+                    _safe_response_code_for_log(response_code),
                     self._response_error_message(json_response),
                 )
                 raise SemsAuthExpiredError(
@@ -403,7 +784,7 @@ class SemsApi:
                     _LOGGER.warning(
                         "%s failed with code: %s, message: %s",
                         operation_name,
-                        response_code,
+                        _safe_response_code_for_log(response_code),
                         self._response_error_message(json_response),
                     )
                     return None
@@ -411,28 +792,42 @@ class SemsApi:
             return json_response
 
         except requests.HTTPError as exception:
-            if (response := exception.response) is not None:
-                if self._is_sensitive_operation(operation_name):
-                    _LOGGER.error(
-                        "Unable to complete %s: status=%s url=%s (response body redacted)",
-                        operation_name,
-                        response.status_code,
-                        response.url,
-                    )
-                else:
-                    _LOGGER.error(
-                        "Unable to complete %s: status=%s url=%s body=%s",
-                        operation_name,
-                        response.status_code,
-                        response.url,
-                        response.text,
-                    )
+            http_response = exception.response
+            if http_response is not None:
+                try:
+                    error_body: Any = http_response.json()
+                except ValueError:
+                    error_body = http_response.text
+                _LOGGER.error(
+                    "Unable to complete %s: status=%s endpoint=%s body=%s",
+                    operation_name,
+                    http_response.status_code,
+                    _safe_url_for_log(str(http_response.url)),
+                    redact_for_log(error_body),
+                )
             else:
-                _LOGGER.error("Unable to complete %s: %s", operation_name, exception)
+                _LOGGER.error(
+                    "Unable to complete %s: %s",
+                    operation_name,
+                    redact_sensitive_text(str(exception)),
+                )
             raise
         except (requests.RequestException, ValueError, KeyError) as exception:
-            _LOGGER.warning("Unable to complete %s: %s", operation_name, exception)
+            _LOGGER.warning(
+                "Unable to complete %s: %s",
+                operation_name,
+                redact_sensitive_text(str(exception)),
+            )
             raise
+
+    @staticmethod
+    def _response_error_message(json_response: dict[str, Any]) -> str:
+        """Return the server's useful text with sensitive patterns protected."""
+        for key in ("msg", "description", "errorMsg", "translationCode"):
+            message = json_response.get(key)
+            if isinstance(message, str) and message:
+                return redact_sensitive_text(message)
+        return "Unknown error"
 
     @staticmethod
     def _parse_retry_after(value: str | None) -> int | None:
@@ -484,15 +879,6 @@ class SemsApi:
         """Return True if the operation name indicates it handles sensitive credentials."""
         return "login" in operation_name.lower()
 
-    @staticmethod
-    def _response_error_message(json_response: dict[str, Any]) -> str:
-        """Return the most useful non-sensitive message from an API response."""
-        for key in ("msg", "description", "errorMsg", "translationCode"):
-            message = json_response.get(key)
-            if isinstance(message, str) and message:
-                return message
-        return "Unknown error"
-
     def _hash_password_for_new_login(self, password: str) -> str:
         """Return the SEMS+ password encoding."""
         # MD5 is required by the SEMS+ API protocol; usedforsecurity=False avoids
@@ -509,47 +895,67 @@ class SemsApi:
         )
 
     def _extract_gateway_region(self, api_base: str) -> str | None:
-        """Return the SEMS region prefix from a gateway API base."""
-        host = api_base.split("//", 1)[-1].split("/", 1)[0]
-        if host.endswith("-gateway.semsportal.com"):
-            return host.removesuffix("-gateway.semsportal.com") or None
+        """Return the region from a strictly validated SEMS API base."""
+        try:
+            parsed = urlsplit(api_base)
+            port = parsed.port
+        except ValueError:
+            return None
 
-        if host.endswith(".semsportal.com"):
-            return host.split(".", 1)[0] or None
+        if (
+            parsed.scheme != "https"
+            or parsed.username is not None
+            or parsed.password is not None
+            or port is not None
+            or parsed.query
+            or parsed.fragment
+            or parsed.hostname is None
+        ):
+            return None
+
+        path = parsed.path.rstrip("/")
+        if path == "/web/sems":
+            match = _SemsGatewayHostPattern.fullmatch(parsed.hostname)
+        elif path == "/api":
+            match = _SemsLegacyHostPattern.fullmatch(parsed.hostname)
+        else:
+            return None
+
+        if match is not None:
+            return match.group("region")
 
         return None
 
+    def _validated_api_base(self, api_base: str) -> str | None:
+        """Rebuild a validated SEMS API base from fixed URL components."""
+        region = self._extract_gateway_region(api_base)
+        if region is None:
+            return None
+
+        path = urlsplit(api_base).path
+        trailing_slash = "/" if path.endswith("/") else ""
+        if path.rstrip("/") == "/web/sems":
+            return f"https://{region}-gateway.semsportal.com/web/sems{trailing_slash}"
+        return f"https://{region}.semsportal.com/api{trailing_slash}"
+
     def _normalize_powerstation_api_base(self, api_base: str, url_part: str) -> str:
         """Return the effective API base for PowerStation requests."""
+        validated_base = self._validated_api_base(api_base)
+        if validated_base is None:
+            raise ValueError("SEMS login returned an unsupported API base")
+
         if not self._is_powerstation_route(url_part):
-            return api_base
+            return validated_base
 
-        if "/web/sems" not in api_base and "/sems/" not in api_base:
-            return api_base
+        if urlsplit(validated_base).path.rstrip("/") != "/web/sems":
+            return validated_base
 
-        region = None
-        if isinstance(self._token, dict) and isinstance(self._token.get("region"), str):
-            region = self._token["region"] or None
+        region = self._extract_gateway_region(validated_base)
         if region is None:
-            region = self._extract_gateway_region(api_base)
-
-        if region:
-            rewritten_base = f"https://{region}.semsportal.com/api"
-            _LOGGER.debug(
-                "SEMS - Rewriting API base from %s to %s for %s",
-                api_base,
-                rewritten_base,
-                url_part,
-            )
-            return rewritten_base
-
-        _LOGGER.debug(
-            "SEMS - Rewriting API base from %s to fallback %s for %s",
-            api_base,
-            _LegacyApiFallback,
-            url_part,
-        )
-        return _LegacyApiFallback
+            raise ValueError("SEMS login returned an unsupported API base")
+        rewritten_base = f"https://{region}.semsportal.com/api"
+        _LOGGER.debug("SEMS - Rewriting a regional PowerStation API route")
+        return rewritten_base
 
     def _get_authenticated_request_context(
         self,
@@ -570,15 +976,15 @@ class SemsApi:
         )
 
         api_base = self._normalize_powerstation_api_base(token["api"], url_part)
-        api_url = api_base + url_part
+        api_url = f"{api_base.rstrip('/')}/{url_part.lstrip('/')}"
         headers = self._build_authenticated_headers(token)
 
         _LOGGER.debug(
             "SEMS - %s request context: api_base=%s effective_api_base=%s url_part=%s token=%s",
             operation_name,
-            token.get("api"),
-            api_base,
-            url_part,
+            redact_for_log(token.get("api")),
+            redact_for_log(api_base),
+            redact_for_log(url_part),
             redact_for_log(token),
         )
         return api_url, headers, generation
@@ -636,18 +1042,15 @@ class SemsApi:
                 return token, self._token_generation[token_type]
 
             code = self._last_login_rejection_code
-            if code is not None and code not in _TransientLoginCodes:
+            if code in _CredentialRejectionCodes:
                 self._auth_rejections += 1
             if self._auth_rejections >= _AuthRejectionsBeforeReauth:
-                raise SemsAuthError(
-                    f"SEMS rejected the credentials {self._auth_rejections} "
-                    f"times in a row (code {code})"
-                )
+                raise SemsAuthError("SEMS repeatedly rejected the account credentials")
             retry_after = self._start_cooldown()
             _LOGGER.warning(
                 "SEMS %s login failed (code %s); pausing requests for %ss",
                 token_type,
-                code,
+                _safe_response_code_for_log(code),
                 retry_after,
             )
             raise SemsRateLimitedError(
@@ -715,22 +1118,32 @@ class SemsApi:
             else token_data.get("api")
         )
         if isinstance(api_url, str) and api_url:
-            return api_url
-
-        if fallback_api_url is None:
+            validated_api_url = self._validated_api_base(api_url)
+            if validated_api_url is not None:
+                return validated_api_url
             _LOGGER.error(
-                "SEMS %s login response missing api field: keys=%s",
+                "SEMS %s login response contained an unsupported api host or path",
                 login_mode,
-                list(json_response.keys()),
             )
             return None
 
+        if fallback_api_url is None:
+            _LOGGER.error(
+                "SEMS %s login response missing its API endpoint",
+                login_mode,
+            )
+            return None
+
+        validated_fallback = self._validated_api_base(fallback_api_url)
+        if validated_fallback is None:
+            _LOGGER.error("SEMS %s login fallback api is invalid", login_mode)
+            return None
+
         _LOGGER.debug(
-            "SEMS %s login response missing api field, falling back to %s",
+            "SEMS %s login response missing its API endpoint; using validated fallback",
             login_mode,
-            fallback_api_url,
         )
-        return fallback_api_url
+        return validated_fallback
 
     def _extract_login_token(
         self,
@@ -746,14 +1159,18 @@ class SemsApi:
         code = json_response.get("code")
         if code not in _SuccessCodes:
             self._last_login_rejection_code = str(code)
+            self._saw_credential_rejection |= (
+                self._last_login_rejection_code in _CredentialRejectionCodes
+            )
             _LOGGER.debug(
-                "SEMS %s login failed during %s with code %s, msg=%s, description=%s, api=%s, data_type=%s",
+                "SEMS %s login failed during %s with code %s, msg=%s, "
+                "description=%s, api=%s, data_type=%s",
                 login_mode,
                 operation_name,
-                code,
-                json_response.get("msg"),
-                json_response.get("description"),
-                json_response.get("api"),
+                _safe_response_code_for_log(code),
+                redact_for_log(json_response.get("msg")),
+                redact_for_log(json_response.get("description")),
+                redact_for_log(json_response.get("api")),
                 type(json_response.get("data")).__name__,
             )
             return None
@@ -761,10 +1178,9 @@ class SemsApi:
         token_data = json_response.get("data")
         if not isinstance(token_data, dict) or not token_data:
             _LOGGER.error(
-                "SEMS %s login response data was missing or invalid: data_type=%s, keys=%s",
+                "SEMS %s login response data was missing or invalid: data_type=%s",
                 login_mode,
                 type(token_data).__name__,
-                list(json_response.keys()),
             )
             return None
 
@@ -864,9 +1280,9 @@ class SemsApi:
                 raise
             except (requests.RequestException, ValueError, KeyError) as exception:
                 _LOGGER.warning(
-                    "SEMS %s login failed; trying the next authentication method: %s",
+                    "SEMS %s login transport failed; trying the next authentication method: %s",
                     login_mode,
-                    exception,
+                    redact_sensitive_text(str(exception)),
                 )
                 continue
 
@@ -881,7 +1297,7 @@ class SemsApi:
         )
         return None
 
-    def _make_api_call(
+    def _make_api_call(  # noqa: C901
         self,
         url_part: str,
         data: str | None = None,
@@ -946,7 +1362,11 @@ class SemsApi:
                 raise
             except (requests.RequestException, ValueError, KeyError) as exception:
                 # _make_http_request already logged the failure.
-                _LOGGER.debug("Unable to complete %s: %s", operation_name, exception)
+                _LOGGER.debug(
+                    "Unable to complete %s (%s)",
+                    operation_name,
+                    type(exception).__name__,
+                )
                 return None
 
             if json_response is None:
@@ -955,48 +1375,73 @@ class SemsApi:
                 raise OutOfRetries(f"{operation_name} returned an API error")
 
             self._session_failure_logged = False
-            if is_web and not self._is_sensitive_operation(operation_name):
+            if is_web:
                 _LOGGER.debug(
                     "SEMS - %s response data: %s",
                     operation_name,
                     redact_for_log(json_response.get("data")),
                 )
-
             return json_response.get("data", {}) if is_web else json_response["data"]
 
     def _log_session_failure(self, operation_name: str, err: Exception) -> None:
         """Warn once while SEMS keeps rejecting fresh tokens."""
         if self._session_failure_logged:
-            _LOGGER.debug("%s failed after re-authentication: %s", operation_name, err)
+            _LOGGER.debug(
+                "%s failed after re-authentication: %s",
+                operation_name,
+                redact_sensitive_text(str(err)),
+            )
             return
         self._session_failure_logged = True
         _LOGGER.warning(
             "SEMS rejected the session for %s even after re-authentication: %s. "
             "Further failures are logged at debug level until a request succeeds.",
             operation_name,
-            err,
+            redact_sensitive_text(str(err)),
         )
 
     def getPowerStationIds(
         self, renewToken: bool = False, maxTokenRetries: int = 2
     ) -> list[str]:
         """Get power station ids from the SEMS+ Web API."""
-        result = self._make_api_call(
-            _WEB_STATION_LIST_ENDPOINT.url_part,
-            data=json.dumps({"current": 1, "size": 100}),
-            renewToken=renewToken,
-            maxTokenRetries=maxTokenRetries,
-            operation_name="getPowerStationIds API call",
-            is_web=True,
-            token_type=_WEB_STATION_LIST_ENDPOINT.token_type,
-        )
-        if not isinstance(result, dict):
-            return []
-        return [
-            station["id"]
-            for station in result.get("dataList", [])
-            if isinstance(station, dict) and isinstance(station.get("id"), str)
-        ]
+        station_ids: list[str] = []
+        current = 1
+        stations_returned = 0
+        while True:
+            result = self._make_api_call(
+                _WEB_STATION_LIST_ENDPOINT.url_part,
+                data=json.dumps({"current": current, "size": 100}),
+                renewToken=renewToken,
+                maxTokenRetries=maxTokenRetries,
+                operation_name="getPowerStationIds API call",
+                is_web=True,
+                token_type=_WEB_STATION_LIST_ENDPOINT.token_type,
+            )
+            if not isinstance(result, dict):
+                break
+            stations = result.get("dataList", [])
+            if not isinstance(stations, list):
+                break
+            station_ids.extend(
+                station["id"]
+                for station in stations
+                if isinstance(station, dict) and isinstance(station.get("id"), str)
+            )
+            stations_returned += len(stations)
+            total = result.get("total")
+            page = result.get("current")
+            if (
+                not isinstance(total, int)
+                or isinstance(total, bool)
+                or not isinstance(page, int)
+                or isinstance(page, bool)
+                or page != current
+                or stations_returned >= total
+                or not stations
+            ):
+                break
+            current += 1
+        return station_ids
 
     def getData(
         self,
@@ -1013,7 +1458,7 @@ class SemsApi:
             include_last_month=include_last_month,
         )
 
-    def _get_web_statistics(
+    def _get_web_statistics(  # noqa: C901, PLR0912
         self,
         power_station_id: str,
         dimension: str,
@@ -1036,7 +1481,13 @@ class SemsApi:
             and time.monotonic() - cached[0] < refresh
         ):
             return cached_statistics
+        recent_failure = self._get_web_cache_entry(f"failed:{cache_key}")
         if self._recently_failed(cache_key):
+            if recent_failure and recent_failure[1] == "permission":
+                raise SemsPermissionError(
+                    "getWebStationStatistics",
+                    "denied by cached permission response",
+                )
             return cached_statistics
 
         try:
@@ -1056,8 +1507,15 @@ class SemsApi:
                 is_web=True,
                 token_type=_WEB_STATION_STATISTICS_ENDPOINT.token_type,
             )
-        except OutOfRetries as err:
-            _LOGGER.debug("SEMS %s statistics unavailable: %s", dimension, err)
+        except SemsPermissionError:
+            self._remember_failure(cache_key, "permission")
+            raise
+        except (OutOfRetries, SemsRateLimitedError) as err:
+            _LOGGER.debug(
+                "SEMS %s statistics unavailable (%s)",
+                dimension,
+                type(err).__name__,
+            )
             response = None
         if not isinstance(response, dict):
             self._remember_failure(cache_key)
@@ -1077,11 +1535,7 @@ class SemsApi:
                 value = statistic.get("val")
                 if not isinstance(value, (int, float, str)):
                     continue
-                try:
-                    numeric_value = float(value)
-                except TypeError, ValueError:
-                    continue
-                if math.isfinite(numeric_value):
+                if (numeric_value := parse_float(value)) is not None:
                     values.append(numeric_value)
             if values:
                 parsed[item] = values
@@ -1097,43 +1551,24 @@ class SemsApi:
             value = response.get(summary_key)
             if not isinstance(value, (int, float, str)):
                 continue
-            try:
-                numeric_value = float(value)
-            except TypeError, ValueError:
-                continue
-            if math.isfinite(numeric_value) and item not in parsed:
+            numeric_value = parse_float(value)
+            if numeric_value is not None and item not in parsed:
                 parsed[item] = [numeric_value]
         for summary_key in _WEB_STATISTICS_RATE_MAP:
             value = response.get(summary_key)
             if not isinstance(value, (int, float, str)):
                 continue
-            try:
-                numeric_value = float(value)
-            except TypeError, ValueError:
-                continue
-            if math.isfinite(numeric_value):
+            if (numeric_value := parse_float(value)) is not None:
                 parsed[summary_key] = [numeric_value]
 
-        response_dates: list[str] = []
-        for item_data in response.get("dataList", []):
-            if not isinstance(item_data, dict):
-                continue
-            for statistic in item_data.get("statisticsList", []):
-                if not isinstance(statistic, dict):
-                    continue
-                date = statistic.get("date")
-                if isinstance(date, str):
-                    response_dates.append(date)
         _LOGGER.debug(
             "SEMS - getWebStationStatistics response: dimension=%s "
-            "requested=%s..%s items=%s points=%s dates=%s..%s",
+            "requested=%s..%s items=%s points=%s",
             dimension,
             start.date(),
             end.date(),
-            sorted(parsed),
+            len(parsed),
             sum(len(values) for values in parsed.values()),
-            min(response_dates) if response_dates else None,
-            max(response_dates) if response_dates else None,
         )
         self._set_web_cache_entry(cache_key, (time.monotonic(), parsed))
         return parsed
@@ -1147,6 +1582,28 @@ class SemsApi:
         """Write one response-cache entry safely across executor threads."""
         with self._web_cache_lock:
             self._web_cache[key] = value
+
+    def _get_cached_public_counters(
+        self,
+        cache_key: str,
+        device_type: str,
+    ) -> dict[str, Any] | None:
+        """Return normalized public counters from cache for a failed refresh."""
+        cached = self._get_web_cache_entry(cache_key)
+        if not cached or not isinstance(cached[1], dict):
+            return None
+        public = {
+            key: value for key, value in cached[1].items() if not key.startswith("_")
+        }
+        if device_type == "SMART_METER":
+            now = dt_util.now()
+            fallback_hold = (now.hour == 23 and now.minute >= 58) or (
+                now.hour == 0 and now.minute <= 20
+            )
+            if fallback_hold:
+                for key in _SMART_METER_DAILY_COUNTER_KEYS:
+                    public.pop(key, None)
+        return public or None
 
     def _prune_web_cache(self) -> None:
         """Drop cache entries that have not been refreshed for a long time."""
@@ -1169,19 +1626,64 @@ class SemsApi:
             failed and time.monotonic() - failed[0] < _WEB_FAILED_REQUEST_RETRY_SECONDS
         )
 
-    def _remember_failure(self, cache_key: str) -> None:
+    def _remember_failure(self, cache_key: str, reason: str | None = None) -> None:
         """Delay the next attempt of a failed optional request."""
-        self._set_web_cache_entry(f"failed:{cache_key}", (time.monotonic(), None))
+        self._set_web_cache_entry(f"failed:{cache_key}", (time.monotonic(), reason))
 
-    def _get_web_energy_statistics(
+    def _cached_fetch(
+        self,
+        cache_key: str,
+        ttl: float,
+        fetch: Callable[[], _CachedT | None],
+        *,
+        is_valid: Callable[[_CachedT], bool] | None = None,
+    ) -> _CachedT | None:
+        """Return a fresh cached value or one bounded optional fetch."""
+        cached = self._get_web_cache_entry(cache_key)
+        if cached and time.monotonic() - cached[0] < ttl and cached[1] is not None:
+            cached_value = cast(_CachedT, cached[1])
+            if is_valid is None or is_valid(cached_value):
+                return cached_value
+        if self._recently_failed(cache_key):
+            return cast(_CachedT, cached[1]) if cached else None
+
+        try:
+            value = fetch()
+        except OutOfRetries, SemsPermissionError, SemsRateLimitedError:
+            self._remember_failure(cache_key)
+            return cast(_CachedT, cached[1]) if cached else None
+        if value is None or (is_valid is not None and not is_valid(value)):
+            self._remember_failure(cache_key)
+            return cast(_CachedT, cached[1]) if cached else None
+        self._set_web_cache_entry(cache_key, (time.monotonic(), value))
+        return value
+
+    def _get_web_energy_statistics(  # noqa: C901, PLR0912
         self,
         power_station_id: str,
         inverters: list[dict[str, Any]],
         include_last_month: bool = False,
     ) -> tuple[dict[str, Any], dict[str, float], str | None, float | None] | None:
         """Return chart and lifetime statistics without making them coordinator-critical."""
+        cache_key: str | None = None
+        cached_statistics: (
+            tuple[dict[str, Any], dict[str, float], str | None, float | None] | None
+        ) = None
         try:
             now = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            cache_key = f"energy_statistics:{power_station_id}:{now.date()}:{include_last_month}"
+            cached = self._get_web_cache_entry(cache_key)
+            if cached and isinstance(cached[1], tuple) and len(cached[1]) == 4:
+                charts_cache, totals_cache, currency_cache, last_month_cache = cached[1]
+                if isinstance(charts_cache, dict) and isinstance(totals_cache, dict):
+                    cached_statistics = (
+                        charts_cache,
+                        totals_cache,
+                        currency_cache if isinstance(currency_cache, str) else None,
+                        last_month_cache
+                        if isinstance(last_month_cache, (int, float))
+                        else None,
+                    )
             current_year = now.year
             charts: dict[str, Any] = {}
             totals: dict[str, float] = {}
@@ -1246,6 +1748,15 @@ class SemsApi:
                     future.result() for future in historic_statistics_futures
                 ]
 
+            if (
+                production_data is None
+                and all(data is None for data in statistic_data)
+                and all(data is None for data in historic_statistics_by_year)
+            ):
+                if cached_statistics is None and cache_key is not None:
+                    self._remember_failure(cache_key)
+                return cached_statistics
+
             if production_data and isinstance(production_data.get("currency"), str):
                 currency = production_data.get("currency")
             for (_dimension, start, _), data in zip(
@@ -1279,15 +1790,21 @@ class SemsApi:
                 elif start == previous_month_start:
                     last_month_pv = sum(data.get("proSystemTotalStats", []))
 
-            for historic_statistics in historic_statistics_by_year:
-                if not historic_statistics:
-                    continue
-                for item, values in historic_statistics.items():
-                    mapped_target = _WEB_STATISTICS_KEY_MAP.get(item)
-                    if mapped_target is not None:
-                        totals[mapped_target] = totals.get(mapped_target, 0) + sum(
-                            values
-                        )
+            if all(
+                historic_statistics is not None
+                for historic_statistics in historic_statistics_by_year
+            ):
+                for historic_statistics in historic_statistics_by_year:
+                    if historic_statistics is None:
+                        continue
+                    for item, values in historic_statistics.items():
+                        mapped_target = _WEB_STATISTICS_KEY_MAP.get(item)
+                        if mapped_target is not None:
+                            totals[mapped_target] = totals.get(mapped_target, 0) + sum(
+                                values
+                            )
+            else:
+                totals = {}
             self_use = totals.get("selfUseOfPv")
             consumption = totals.get("consumptionOfLoad")
             production_total = totals.get("sum")
@@ -1296,276 +1813,340 @@ class SemsApi:
             if self_use is not None and production_total:
                 totals["selfUseRate"] = self_use / production_total
 
-            return charts, totals, currency, last_month_pv
+            if cached_statistics is not None:
+                if statistic_data and statistic_data[0] is None:
+                    charts = {**cached_statistics[0], **charts}
+                if any(data is None for data in historic_statistics_by_year):
+                    totals = cached_statistics[1].copy()
+                if currency is None:
+                    currency = cached_statistics[2]
+                if (
+                    include_last_month
+                    and last_month_pv is None
+                    and statistic_data
+                    and statistic_data[-1] is None
+                ):
+                    last_month_pv = cached_statistics[3]
+
+            result = charts, totals, currency, last_month_pv
+            if cache_key is not None:
+                self._set_web_cache_entry(cache_key, (time.monotonic(), result))
+            return result
+        except SemsPermissionError as err:
+            _LOGGER.debug(
+                "SEMS station statistics unavailable (%s)", type(err).__name__
+            )
+            return cached_statistics
         except (OutOfRetries, SemsRateLimitedError) as err:
-            _LOGGER.debug("SEMS station statistics unavailable: %s", err)
-            return None
+            _LOGGER.debug(
+                "SEMS station statistics unavailable (%s)", type(err).__name__
+            )
+            if cached_statistics is None and cache_key is not None:
+                self._remember_failure(cache_key)
+            return cached_statistics
 
     def _get_web_production(
         self, power_station_id: str, start: datetime, end: datetime
     ) -> dict[str, Any] | None:
         """Get optional flat station production totals and currency."""
         cache_key = f"production:{power_station_id}:{start.date()}:{end.date()}"
-        cached = self._get_web_cache_entry(cache_key)
-        cached_data = cached[1] if cached and isinstance(cached[1], dict) else None
-        if (
-            cached is not None
-            and cached_data is not None
-            and time.monotonic() - cached[0] < _WEB_STATISTICS_REFRESH_SECONDS
-        ):
-            return cached_data
-        if self._recently_failed(cache_key):
-            return cached_data
 
-        try:
-            response = self._make_api_call(
-                _WEB_STATION_PRODUCTION_ENDPOINT.url_part,
-                data=json.dumps(
-                    {
-                        "stationId": power_station_id,
-                        "items": [
-                            "proConsumStats",
-                            "proGridStats",
-                            "proPurchaseStats",
-                            "profitGridStats",
-                            "profitProStats",
-                            "proSystemTotalStats",
-                        ],
-                        "dimension": "day",
-                        "isReport": False,
-                        "startTime": start.strftime("%Y-%m-%d %H:%M:%S"),
-                        "endTime": end.strftime("%Y-%m-%d %H:%M:%S"),
-                    }
-                ),
-                operation_name="getWebStationProduction API call",
-                is_web=True,
-                token_type=_WEB_STATION_PRODUCTION_ENDPOINT.token_type,
-            )
-        except OutOfRetries as err:
-            _LOGGER.debug("SEMS station production unavailable: %s", err)
-            response = None
-        if not isinstance(response, dict):
-            self._remember_failure(cache_key)
-            return cached[1] if cached else None
-        self._set_web_cache_entry(cache_key, (time.monotonic(), response))
-        return response
+        def fetch() -> dict[str, Any] | None:
+            try:
+                response = self._make_api_call(
+                    _WEB_STATION_PRODUCTION_ENDPOINT.url_part,
+                    data=json.dumps(
+                        {
+                            "stationId": power_station_id,
+                            "items": [
+                                "proConsumStats",
+                                "proGridStats",
+                                "proPurchaseStats",
+                                "profitGridStats",
+                                "profitProStats",
+                                "proSystemTotalStats",
+                            ],
+                            "dimension": "day",
+                            "isReport": False,
+                            "startTime": start.strftime("%Y-%m-%d %H:%M:%S"),
+                            "endTime": end.strftime("%Y-%m-%d %H:%M:%S"),
+                        }
+                    ),
+                    operation_name="getWebStationProduction API call",
+                    is_web=True,
+                    token_type=_WEB_STATION_PRODUCTION_ENDPOINT.token_type,
+                )
+            except (OutOfRetries, SemsPermissionError, SemsRateLimitedError) as err:
+                _LOGGER.debug(
+                    "SEMS station production unavailable (%s)", type(err).__name__
+                )
+                raise
+            return response if isinstance(response, dict) else None
 
-    def getWebData(
+        return self._cached_fetch(
+            cache_key,
+            _WEB_STATISTICS_REFRESH_SECONDS,
+            fetch,
+            is_valid=lambda value: isinstance(value, dict),
+        )
+
+    def _fetch_web_station_devices(
         self,
-        powerStationId: str,
-        renewToken: bool = False,
-        maxTokenRetries: int = 2,
-        include_last_month: bool = False,
-    ) -> dict[str, Any]:
-        """Build the legacy coordinator shape from SEMS+ Web responses."""
-        self._prune_web_cache()
-        cooldown_strikes = self._cooldown_strikes
-        inverters: list[dict[str, Any]] = []
-        smart_meters: list[dict[str, Any]] = []
-        ev_chargers: dict[str, dict[str, Any]] = {}
-        unavailable_inverter_sources: dict[str, set[str]] = {}
-        unavailable_homekit_sources: set[str] = set()
-        device_cache_key = f"devices:{powerStationId}"
-        cached_devices = self._get_web_cache_entry(device_cache_key)
-        device_inventory_unavailable = False
+        power_station_id: str,
+        renew_token: bool,
+        max_token_retries: int,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Fetch the station device inventory, retaining a recent fallback."""
+        cache_key = f"devices:{power_station_id}"
+        cached = self._get_web_cache_entry(cache_key)
         try:
             devices = self.getWebInverterDevices(
-                powerStationId, renewToken, maxTokenRetries
+                power_station_id,
+                renew_token,
+                max_token_retries,
             )
         except OutOfRetries, SemsRateLimitedError:
             if (
-                cached_devices is None
-                or time.monotonic() - cached_devices[0]
-                >= _WEB_DEVICE_LIST_CACHE_SECONDS
-                or not isinstance(cached_devices[1], list)
-                or not cached_devices[1]
+                cached is None
+                or time.monotonic() - cached[0] >= _WEB_DEVICE_LIST_CACHE_SECONDS
+                or not isinstance(cached[1], list)
+                or not cached[1]
             ):
                 raise
             _LOGGER.debug("SEMS+ device discovery unavailable; using recent inventory")
             devices = [
                 {key: value for key, value in device.items() if key != "status"}
-                for device in cached_devices[1]
+                for device in cached[1]
                 if isinstance(device, dict)
             ]
-            device_inventory_unavailable = True
-        else:
-            self._set_web_cache_entry(device_cache_key, (time.monotonic(), devices))
+            return devices, True
+        self._set_web_cache_entry(cache_key, (time.monotonic(), devices))
+        return devices, False
 
-        flow_unavailable = False
+    def _fetch_optional_station_flow(
+        self,
+        power_station_id: str,
+        renew_token: bool,
+        max_token_retries: int,
+    ) -> tuple[dict[str, Any], bool]:
+        """Fetch station flow, marking it unavailable but not coordinator-critical."""
         try:
-            flow = self.getWebStationFlow(powerStationId, renewToken, maxTokenRetries)
+            return (
+                self.getWebStationFlow(
+                    power_station_id,
+                    renew_token,
+                    max_token_retries,
+                ),
+                False,
+            )
         except (OutOfRetries, SemsRateLimitedError, SemsPermissionError) as err:
-            _LOGGER.debug("SEMS station flow unavailable: %s", err)
-            flow = {}
-            flow_unavailable = True
+            _LOGGER.debug("SEMS station flow unavailable (%s)", type(err).__name__)
+            return {}, True
 
-        for device in devices:
+    def _parse_web_device(  # noqa: C901
+        self,
+        power_station_id: str,
+        device: dict[str, Any],
+        renew_token: bool,
+        max_token_retries: int,
+        inventory_unavailable: bool,
+    ) -> tuple[dict[str, Any] | None, str, set[str]]:
+        """Fetch optional telemetry for one discovered device."""
+        serial_number = device.get("sn")
+        if not isinstance(serial_number, str):
+            return None, "", set()
+        device_type = device.get("deviceType", "INVERTER")
+        if not isinstance(device_type, str):
+            device_type = "INVERTER"
+        device_data = dict(device)
+        unavailable_sources: set[str] = set()
+        if inventory_unavailable and device_type in _WEB_INVERTER_ENTITY_TYPES:
+            unavailable_sources.add("device_status")
+        if device_type == "EV_CHARGER":
+            return device_data, device_type, unavailable_sources
+        if device_type == "DONGLE":
+            return device_data, device_type, unavailable_sources
+
+        try:
+            telemetry = self.getWebInverterTelemetry(
+                power_station_id,
+                serial_number,
+                renew_token,
+                max_token_retries,
+                device_type=device_type,
+            )
+            device_data.update(telemetry)
+        except SemsPermissionError as err:
+            _LOGGER.warning(
+                "SEMS+ denied inverter telemetry access for %s (%s). "
+                "Check the GoodWe account or plant permissions.",
+                redact_value(serial_number),
+                type(err).__name__,
+            )
+            unavailable_sources.add("telemetry")
+        except (OutOfRetries, SemsRateLimitedError) as err:
+            _LOGGER.debug(
+                "SEMS+ inverter telemetry unavailable for %s (%s)",
+                redact_value(serial_number),
+                type(err).__name__,
+            )
+            unavailable_sources.add("telemetry")
+
+        if "pac" not in device_data and device_data.get("status") in (-1, 0):
+            device_data["pac"] = 0
+        try:
+            device_data.update(
+                self.getWebInverterTelecounting(
+                    power_station_id,
+                    serial_number,
+                    renew_token,
+                    max_token_retries,
+                    device_type=device_type,
+                )
+            )
+        except SemsPermissionError as err:
+            _LOGGER.warning(
+                "SEMS+ denied inverter counter access for %s (%s). "
+                "Check the GoodWe account or plant permissions.",
+                redact_value(serial_number),
+                type(err).__name__,
+            )
+            unavailable_sources.add("counters")
+        except (OutOfRetries, SemsRateLimitedError) as err:
+            _LOGGER.debug(
+                "SEMS+ inverter counters unavailable for %s (%s)",
+                redact_value(serial_number),
+                type(err).__name__,
+            )
+            unavailable_sources.add("counters")
+
+        if device_type == "BATTERY_RACK":
+            device_data = normalize_battery_rack(device_data)
+        device_data.setdefault("powerstation_id", power_station_id)
+        if "model_type" not in device_data and device_type in (
+            "INVERTER",
+            "ENERGY_STORAGE_INTEGRATED_CABINET",
+            "BATTERY_RACK",
+        ):
+            name = device_data.get("name")
+            subtype = device_data.get("subtype")
+            device_data["model_type"] = (
+                f"{name} ({subtype})"
+                if name and subtype
+                else name or subtype or "unknown"
+            )
+        return device_data, device_type, unavailable_sources
+
+    def _parse_web_devices(
+        self,
+        power_station_id: str,
+        raw: RawStationData,
+        renew_token: bool,
+        max_token_retries: int,
+    ) -> ParsedStationData:
+        """Parse discovered devices into the legacy station result shape."""
+        devices: list[ParsedDeviceRecord] = []
+        ev_chargers: dict[str, dict[str, Any]] = {}
+        unavailable_inverter_sources: dict[str, set[str]] = {}
+        unavailable_homekit_sources: set[str] = set()
+        for device in raw.devices:
             serial_number = device.get("sn")
             if not isinstance(serial_number, str):
                 continue
-            device_type = device.get("deviceType", "INVERTER")
-            if not isinstance(device_type, str):
-                device_type = "INVERTER"
-            device_data = dict(device)
+            device_data, device_type, unavailable_sources = self._parse_web_device(
+                power_station_id,
+                device,
+                renew_token,
+                max_token_retries,
+                raw.device_inventory_unavailable,
+            )
+            if device_data is None:
+                continue
             if device_type == "EV_CHARGER":
                 ev_chargers[serial_number] = self.getWebEvCharger(
-                    powerStationId, device_data, renewToken, maxTokenRetries
+                    power_station_id,
+                    device_data,
+                    renew_token,
+                    max_token_retries,
                 )
                 continue
-            if (
-                device_inventory_unavailable
-                and device_type in _WEB_INVERTER_ENTITY_TYPES
-            ):
-                unavailable_inverter_sources.setdefault(serial_number, set()).add(
-                    "device_status"
+            if unavailable_sources:
+                if device_type == "SMART_METER":
+                    unavailable_homekit_sources.update(unavailable_sources)
+                else:
+                    unavailable_inverter_sources.setdefault(
+                        serial_number, set()
+                    ).update(unavailable_sources)
+            devices.append(
+                ParsedDeviceRecord(
+                    serial_number=serial_number,
+                    device_type=device_type,
+                    data=device_data,
+                    unavailable_sources=frozenset(unavailable_sources),
                 )
-            # Dongles have status, but no useful telemetry or counters. Avoid
-            # making unsupported requests for them while preserving their
-            # device/entity entry.
-            if device_type != "DONGLE":
-                unavailable_sources: set[str] = set()
-                try:
-                    telemetry = self.getWebInverterTelemetry(
-                        powerStationId,
-                        serial_number,
-                        renewToken,
-                        maxTokenRetries,
-                        device_type=device_type,
-                    )
-                    device_data.update(telemetry)
-                except SemsPermissionError as err:
-                    _LOGGER.warning(
-                        "SEMS+ denied telemetry access for inverter %s: %s. "
-                        "Check the GoodWe account or plant permissions.",
-                        serial_number,
-                        err,
-                    )
-                    unavailable_sources.add("telemetry")
-                except (OutOfRetries, SemsRateLimitedError) as err:
-                    _LOGGER.debug(
-                        "SEMS+ telemetry unavailable for inverter %s: %s",
-                        serial_number,
-                        err,
-                    )
-                    unavailable_sources.add("telemetry")
-                if "pac" not in device_data and device_data.get("status") in (-1, 0):
-                    device_data["pac"] = 0
-                try:
-                    device_data.update(
-                        self.getWebInverterTelecounting(
-                            powerStationId,
-                            serial_number,
-                            renewToken,
-                            maxTokenRetries,
-                            device_type=device_type,
-                        )
-                    )
-                except SemsPermissionError as err:
-                    _LOGGER.warning(
-                        "SEMS+ denied counter access for inverter %s: %s. "
-                        "Check the GoodWe account or plant permissions.",
-                        serial_number,
-                        err,
-                    )
-                    unavailable_sources.add("counters")
-                except (OutOfRetries, SemsRateLimitedError) as err:
-                    _LOGGER.debug(
-                        "SEMS+ counters unavailable for inverter %s: %s",
-                        serial_number,
-                        err,
-                    )
-                    unavailable_sources.add("counters")
-                if unavailable_sources:
-                    if device_type == "SMART_METER":
-                        unavailable_homekit_sources.update(unavailable_sources)
-                    else:
-                        unavailable_inverter_sources.setdefault(
-                            serial_number, set()
-                        ).update(unavailable_sources)
-            if device_type == "BATTERY_RACK":
-                battery_data = {
-                    key: device_data.pop(key)
-                    for key in (
-                        "pbattery",
-                        "vbattery",
-                        "ibattery",
-                        "soc",
-                        "soh",
-                        "bms_temperature",
-                        "bms_charge_i_max",
-                        "bms_discharge_i_max",
-                    )
-                    if key in device_data
-                }
-                if battery_data:
-                    device_data["battery_count"] = 1
-                    device_data["more_batterys"] = [battery_data]
-            device_data.setdefault("powerstation_id", powerStationId)
-            if device_type == "SMART_METER":
-                smart_meters.append(device_data)
-                continue
-            if device_type not in _WEB_INVERTER_ENTITY_TYPES:
-                continue
-            if "model_type" not in device_data:
-                name = device_data.get("name")
-                subtype = device_data.get("subtype")
-                device_data["model_type"] = (
-                    f"{name} ({subtype})"
-                    if name and subtype
-                    else name or subtype or "unknown"
-                )
-            inverters.append({"invert_full": device_data})
+            )
+        return ParsedStationData(
+            devices=tuple(devices),
+            ev_chargers=ev_chargers,
+            unavailable_inverter_sources=unavailable_inverter_sources,
+            unavailable_homekit_sources=unavailable_homekit_sources,
+        )
 
-        real_inverters = [
-            inverter
-            for inverter in inverters
-            if inverter["invert_full"].get("deviceType") in _WEB_REAL_INVERTER_TYPES
-        ]
-        result: dict[str, Any] = {"inverter": inverters}
-        if ev_chargers:
-            result["ev_chargers"] = ev_chargers
+    def _merge_web_station_flow(
+        self,
+        result: dict[str, Any],
+        flow: dict[str, Any],
+        flow_unavailable: bool,
+        ev_chargers: dict[str, dict[str, Any]],
+        real_inverters: list[dict[str, Any]],
+        smart_meters: list[dict[str, Any]],
+    ) -> None:
+        """Merge optional station-flow data into the legacy result."""
         if flow_unavailable:
             for charger in ev_chargers.values():
                 charger["unavailable_sources"].add("flow")
         if len(ev_chargers) == 1 and flow.get("pEvChar") is not None:
-            # Station flow reports the (total) EV charging power in kW; it can
-            # only be attributed to a charger when the station has one.
-            try:
+            if (ev_charger_power := parse_float(flow.get("pEvChar"))) is not None:
                 next(iter(ev_chargers.values()))["charging_power"] = (
-                    abs(float(flow["pEvChar"])) * 1000
+                    abs(ev_charger_power) * 1000
                 )
-            except TypeError, ValueError:
+            else:
                 _LOGGER.debug("SEMS station flow has an invalid pEvChar value")
-        if flow:
+        if not flow:
+            return
+        if (
+            not smart_meters
+            and len(real_inverters) == 1
+            and (grid_power := parse_float(flow.get("pGrid"))) is not None
+        ):
+            real_inverters[0]["invert_full"]["pmeter"] = grid_power * 1000
+        if len(real_inverters) == 1:
+            inverter_full = real_inverters[0]["invert_full"]
             if (
-                not smart_meters
-                and len(real_inverters) == 1
-                and (grid_power := flow.get("pGrid")) is not None
+                "pac" not in inverter_full
+                and (solar_power := parse_float(flow.get("pAc"))) is not None
             ):
-                try:
-                    for inverter in real_inverters:
-                        inverter["invert_full"]["pmeter"] = float(grid_power) * 1000
-                except TypeError, ValueError:
-                    _LOGGER.debug("SEMS station flow has an invalid pGrid value")
-            if len(real_inverters) == 1:
-                inverter_full = real_inverters[0]["invert_full"]
-                if (
-                    "pac" not in inverter_full
-                    and (solar_power := flow.get("pAc")) is not None
-                ):
-                    try:
-                        inverter_full["pac"] = float(solar_power) * 1000
-                    except TypeError, ValueError:
-                        _LOGGER.debug("SEMS station flow has an invalid pAc value")
-            result.update(
-                {
-                    "hasPowerflow": True,
-                    "powerflow": self._normalize_web_homekit_data(
-                        flow, smart_meters[0] if smart_meters else None
-                    ),
-                    "hasEnergeStatisticsCharts": True,
-                }
-            )
+                inverter_full["pac"] = solar_power * 1000
+        result.update(
+            {
+                "hasPowerflow": True,
+                "powerflow": self._normalize_web_homekit_data(
+                    flow,
+                    smart_meters[0] if smart_meters else None,
+                ),
+                "hasEnergeStatisticsCharts": True,
+            }
+        )
+
+    def _merge_web_storage_cabinets(
+        self,
+        power_station_id: str,
+        inverters: list[dict[str, Any]],
+        unavailable_inverter_sources: dict[str, set[str]],
+        renew_token: bool,
+        max_token_retries: int,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Fetch cabinet and battery enrichment into inverter records."""
         storage_cabinets: dict[str, list[dict[str, Any]]] = {}
         for inverter in inverters:
             inverter_full = inverter["invert_full"]
@@ -1575,7 +2156,7 @@ class SemsApi:
             ):
                 continue
             serial_number = inverter_full["sn"]
-            cache_key = f"cabinets:{powerStationId}:{serial_number}"
+            cache_key = f"cabinets:{power_station_id}:{serial_number}"
             cached = self._get_web_cache_entry(cache_key)
             if (
                 cached
@@ -1585,7 +2166,10 @@ class SemsApi:
             else:
                 try:
                     cabinets = self.getEnergyStorageIntegratedCabinets(
-                        powerStationId, serial_number, renewToken, maxTokenRetries
+                        power_station_id,
+                        serial_number,
+                        renew_token,
+                        max_token_retries,
                     )
                 except (
                     OutOfRetries,
@@ -1593,9 +2177,9 @@ class SemsApi:
                     SemsRateLimitedError,
                 ) as err:
                     _LOGGER.debug(
-                        "SEMS related storage devices unavailable for %s: %s",
-                        serial_number,
-                        err,
+                        "SEMS related storage devices unavailable for %s (%s)",
+                        redact_value(serial_number),
+                        type(err).__name__,
                     )
                     unavailable_inverter_sources.setdefault(serial_number, set()).add(
                         "cabinets"
@@ -1606,24 +2190,45 @@ class SemsApi:
                 elif cached:
                     cabinets = cached[1]
             storage_cabinets[serial_number] = cabinets
-            batteries = self._get_web_batteries(powerStationId, cabinets)
+            batteries = self._get_web_batteries(power_station_id, cabinets)
             if batteries:
                 inverter_full["battery_count"] = len(batteries)
                 inverter_full["more_batterys"] = batteries
-        if any(storage_cabinets.values()):
-            result["info"] = {"is_stored": True}
-            result["_energy_storage_cabinets"] = storage_cabinets
-        statistics = self._get_web_energy_statistics(
-            powerStationId,
-            inverters,
-            include_last_month=include_last_month,
-        )
+        return storage_cabinets
+
+    def _merge_web_statistics(
+        self,
+        power_station_id: str,
+        inverters: list[dict[str, Any]],
+        smart_meters: list[dict[str, Any]],
+        real_inverters: list[dict[str, Any]],
+        include_last_month: bool,
+        unavailable_homekit_sources: set[str],
+        result: dict[str, Any],
+    ) -> None:
+        """Merge optional chart and lifetime statistics into the station result."""
+        try:
+            statistics = self._get_web_energy_statistics(
+                power_station_id,
+                inverters,
+                include_last_month=include_last_month,
+            )
+        except (OutOfRetries, SemsPermissionError, SemsRateLimitedError) as err:
+            _LOGGER.debug(
+                "SEMS station statistics unavailable (%s)",
+                type(err).__name__,
+            )
+            statistics = None
+            unavailable_homekit_sources.add("statistics")
+        if statistics is None and self._recently_failed(
+            "energy_statistics:"
+            f"{power_station_id}:{dt_util.now().date()}:{include_last_month}"
+        ):
+            unavailable_homekit_sources.add("statistics")
         charts, totals, currency, last_month_pv = (
             statistics if statistics is not None else ({}, {}, None, None)
         )
         if smart_meters:
-            # The smart meter measures grid import/export directly; prefer its
-            # counters over station statistics, which may omit or zero them.
             for source, stats, target in (
                 ("proPurchaseStatsToday", charts, "buy"),
                 ("proGridStatsToday", charts, "sell"),
@@ -1647,6 +2252,88 @@ class SemsApi:
                 invert_full["lastmonthetotle"] = last_month_pv
         if currency is not None:
             result["kpi"] = {"currency": currency}
+
+    def getWebData(
+        self,
+        powerStationId: str,
+        renewToken: bool = False,
+        maxTokenRetries: int = 2,
+        include_last_month: bool = False,
+    ) -> dict[str, Any]:
+        """Build the legacy coordinator shape from SEMS+ Web responses."""
+        self._prune_web_cache()
+        cooldown_strikes = self._cooldown_strikes
+        devices, inventory_unavailable = self._fetch_web_station_devices(
+            powerStationId,
+            renewToken,
+            maxTokenRetries,
+        )
+        flow, flow_unavailable = self._fetch_optional_station_flow(
+            powerStationId,
+            renewToken,
+            maxTokenRetries,
+        )
+        raw = RawStationData(
+            devices=tuple(devices),
+            flow=flow,
+            flow_unavailable=flow_unavailable,
+            device_inventory_unavailable=inventory_unavailable,
+        )
+        parsed = self._parse_web_devices(
+            powerStationId,
+            raw,
+            renewToken,
+            maxTokenRetries,
+        )
+        inverters = [
+            {"invert_full": record.data}
+            for record in parsed.devices
+            if record.device_type in _WEB_INVERTER_ENTITY_TYPES
+        ]
+        smart_meters = [
+            record.data
+            for record in parsed.devices
+            if record.device_type == "SMART_METER"
+        ]
+        ev_chargers = parsed.ev_chargers
+        unavailable_inverter_sources = parsed.unavailable_inverter_sources
+        unavailable_homekit_sources = parsed.unavailable_homekit_sources
+
+        real_inverters = [
+            inverter
+            for inverter in inverters
+            if inverter["invert_full"].get("deviceType") in _WEB_REAL_INVERTER_TYPES
+        ]
+        result: dict[str, Any] = {"inverter": inverters}
+        if ev_chargers:
+            result["ev_chargers"] = ev_chargers
+        self._merge_web_station_flow(
+            result,
+            flow,
+            flow_unavailable,
+            ev_chargers,
+            real_inverters,
+            smart_meters,
+        )
+        storage_cabinets = self._merge_web_storage_cabinets(
+            powerStationId,
+            inverters,
+            unavailable_inverter_sources,
+            renewToken,
+            maxTokenRetries,
+        )
+        if any(storage_cabinets.values()):
+            result["info"] = {"is_stored": True}
+            result["_energy_storage_cabinets"] = storage_cabinets
+        self._merge_web_statistics(
+            powerStationId,
+            inverters,
+            smart_meters,
+            real_inverters,
+            include_last_month,
+            unavailable_homekit_sources,
+            result,
+        )
         if unavailable_inverter_sources or unavailable_homekit_sources:
             result["unavailable_data_sources"] = {
                 "inverters": unavailable_inverter_sources,
@@ -1655,7 +2342,7 @@ class SemsApi:
         self._reset_cooldown_after_poll(cooldown_strikes)
         return result
 
-    def getWebEvCharger(
+    def getWebEvCharger(  # noqa: C901, PLR0912
         self,
         powerStationId: str,
         device: dict[str, Any],
@@ -1704,7 +2391,12 @@ class SemsApi:
                         token_type=endpoint.token_type,
                     )
             except (OutOfRetries, SemsRateLimitedError, SemsPermissionError) as err:
-                _LOGGER.debug("SEMS EV charger %s unavailable: %s", name, err)
+                _LOGGER.debug(
+                    "SEMS EV charger %s unavailable for %s (%s)",
+                    name,
+                    redact_value(serial_number),
+                    type(err).__name__,
+                )
                 unavailable_sources.add(name)
                 continue
             charger["factors"].update(
@@ -1742,7 +2434,12 @@ class SemsApi:
                     token_type="web",
                 )
             except (OutOfRetries, SemsRateLimitedError, SemsPermissionError) as err:
-                _LOGGER.debug("SEMS EV charger %s unavailable: %s", key, err)
+                _LOGGER.debug(
+                    "SEMS EV charger %s unavailable for %s (%s)",
+                    key,
+                    redact_value(serial_number),
+                    type(err).__name__,
+                )
                 unavailable_sources.add(key)
                 continue
             if not isinstance(result, dict):
@@ -1773,7 +2470,11 @@ class SemsApi:
                     token_type="web",
                 )
             except (OutOfRetries, SemsRateLimitedError, SemsPermissionError) as err:
-                _LOGGER.debug("SEMS EV charger detail unavailable: %s", err)
+                _LOGGER.debug(
+                    "SEMS EV charger detail unavailable for %s (%s)",
+                    redact_value(serial_number),
+                    type(err).__name__,
+                )
                 unavailable_sources.add("detail")
             else:
                 if isinstance(detail, dict):
@@ -1796,9 +2497,8 @@ class SemsApi:
                 if not isinstance(factor, dict):
                     continue
                 code = factor.get("code")
-                try:
-                    value = float(factor["data"])
-                except KeyError, TypeError, ValueError:
+                value = parse_float(factor.get("data"))
+                if value is None:
                     continue
                 if not isinstance(code, str):
                     continue
@@ -1912,6 +2612,16 @@ class SemsApi:
         return result if isinstance(result, dict) else {}
 
     @staticmethod
+    def _web_pv_source(flow: dict[str, Any]) -> str:
+        sources = ("pSystem", "pThird", "pAc")
+        pv_source = next((source for source in sources if source in flow), "pAc")
+        for source in sources:
+            value = SemsApi._numeric_web_factor(flow, source)
+            if value is not None and value != 0:
+                return source
+        return pv_source
+
+    @staticmethod
     def _normalize_web_homekit_data(
         flow: dict[str, Any], smart_meter: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -1928,7 +2638,7 @@ class SemsApi:
             "isSemsPlusFlow": True,
         }
         for source, target in (
-            ("pSystem" if "pSystem" in flow else "pAc", "pv"),
+            (SemsApi._web_pv_source(flow), "pv"),
             ("pGrid", "grid"),
             ("pConsum", "load"),
             ("pBat", "battery"),
@@ -1992,15 +2702,9 @@ class SemsApi:
     @staticmethod
     def _numeric_web_factor(factors: dict[str, Any], code: str) -> float | None:
         """Return a numeric SEMS+ factor, if present and valid."""
-        value = factors.get(code)
-        if value is None:
-            return None
-        try:
-            return float(value)
-        except TypeError, ValueError:
-            return None
+        return parse_float(factors.get(code))
 
-    def getWebInverterDevices(
+    def getWebInverterDevices(  # noqa: C901
         self, powerStationId: str, renewToken: bool = False, maxTokenRetries: int = 2
     ) -> list[dict[str, Any]]:
         """Discover inverter devices through the SEMS+ Web API."""
@@ -2044,7 +2748,7 @@ class SemsApi:
                         )
         return devices
 
-    def getWebInverterTelemetry(
+    def getWebInverterTelemetry(  # noqa: C901, PLR0912
         self,
         powerStationId: str,
         serialNumber: str,
@@ -2082,6 +2786,9 @@ class SemsApi:
             "PHASE-B:Vac": "vac2",
             "PHASE-C:Vac": "vac3",
             "Iac": "iac1",
+            "PHASE-A:Iac": "iac1",
+            "PHASE-B:Iac": "iac2",
+            "PHASE-C:Iac": "iac3",
             "Fac": "fac1",
             "gridPF": "power_factor",
         }
@@ -2129,7 +2836,7 @@ class SemsApi:
                     telemetry[target] = value * multiplier
         return telemetry
 
-    def _fetch_web_telecounting_groups(
+    def _fetch_web_telecounting_groups(  # noqa: C901
         self,
         powerStationId: str,
         serialNumber: str,
@@ -2144,7 +2851,8 @@ class SemsApi:
         parameters (A0400, #294), and also rejects requesting every group at
         once. Each request therefore asks for ``telecounting_real`` plus one
         period group. Today and lifetime are polled every cycle; the slower
-        week/month/year groups are refreshed at most every few minutes.
+        week/month/year groups are refreshed one stale group at a time at most
+        every few minutes.
 
         Cached slow groups are only reused on the local day they were fetched,
         and never cached during the midnight rollover window: SEMS can report
@@ -2161,26 +2869,17 @@ class SemsApi:
         now = time.monotonic()
         local_now = dt_util.now()
         today = local_now.date().isoformat()
-        cached_groups: list[dict[str, Any]] | None = None
-        if (
-            cached is not None
-            and isinstance(cached[1], dict)
-            and cached[1].get("date") == today
-            and isinstance(cached[1].get("groups"), list)
-        ):
-            cached_groups = cached[1]["groups"]
-        refresh_slow = (
-            cached is None
-            or cached_groups is None
-            or now - cached[0] >= _WEB_TELECOUNTING_SLOW_GROUPS_TTL_SECONDS
+        slow_cache = _SlowTelecountingCacheState.load(
+            cached[1] if cached is not None else None,
+            today,
         )
+        stale_slow_group = slow_cache.stale_group(now, local_now)
         groups = list(_WEB_TELECOUNTING_FAST_GROUPS)
-        if refresh_slow:
-            groups.extend(_WEB_TELECOUNTING_SLOW_GROUPS)
+        if stale_slow_group is not None:
+            groups.append(stale_slow_group)
 
         merged: list[dict[str, Any]] = []
-        slow_groups: list[dict[str, Any]] = []
-        slow_groups_received: set[str] = set()
+        slow_group_received = False
         last_error: Exception | None = None
         succeeded = 0
         for group in groups:
@@ -2205,31 +2904,37 @@ class SemsApi:
                 merged.extend(group_items)
                 if group in _WEB_TELECOUNTING_SLOW_GROUPS:
                     if any(item.get("code") == group for item in group_items):
-                        slow_groups_received.add(group)
-                    slow_groups.extend(
-                        item
-                        for item in group_items
-                        if item.get("code") != _WEB_TELECOUNTING_REAL_GROUP
-                    )
+                        slow_group_received = True
+                        slow_cache = slow_cache.merge_group(
+                            group,
+                            group_items,
+                            now,
+                        )
 
         if succeeded == 0:
             if last_error is not None:
                 raise last_error
             return None
 
-        if refresh_slow and all(
-            group in slow_groups_received for group in _WEB_TELECOUNTING_SLOW_GROUPS
+        if (
+            stale_slow_group is not None
+            and not slow_group_received
+            and not slow_cache.groups
+            and last_error is not None
         ):
-            if not _in_midnight_rollover(local_now):
-                self._set_web_cache_entry(
-                    cache_key, (now, {"date": today, "groups": slow_groups})
-                )
-        elif cached_groups is not None:
+            raise last_error
+
+        if slow_group_received and not _in_midnight_rollover(local_now):
+            self._set_web_cache_entry(
+                cache_key,
+                (now, slow_cache.payload()),
+            )
+        if not _in_midnight_rollover(local_now) and slow_cache.groups:
             # Cached groups go first so freshly fetched factors take precedence.
-            merged = [*cached_groups, *merged]
+            merged = [*slow_cache.groups, *merged]
         return merged
 
-    def getWebInverterTelecounting(
+    def getWebInverterTelecounting(  # noqa: C901
         self,
         powerStationId: str,
         serialNumber: str,
@@ -2238,15 +2943,23 @@ class SemsApi:
         device_type: str = "INVERTER",
     ) -> dict[str, Any]:
         """Get normalized inverter energy counters from SEMS+ Web."""
-        result = self._fetch_web_telecounting_groups(
-            powerStationId,
-            serialNumber,
-            device_type,
-            renewToken,
-            maxTokenRetries,
-            "getWebInverterTelecounting API call",
-        )
+        cache_key = f"counters:{powerStationId}:{serialNumber}:{device_type}"
+        try:
+            result = self._fetch_web_telecounting_groups(
+                powerStationId,
+                serialNumber,
+                device_type,
+                renewToken,
+                maxTokenRetries,
+                "getWebInverterTelecounting API call",
+            )
+        except OutOfRetries, SemsRateLimitedError:
+            if previous := self._get_cached_public_counters(cache_key, device_type):
+                return previous
+            raise
         if result is None:
+            if previous := self._get_cached_public_counters(cache_key, device_type):
+                return previous
             raise OutOfRetries("SEMS+ counter request failed")
         factors = self._flatten_web_factors(
             result if isinstance(result, list) else None
@@ -2270,133 +2983,25 @@ class SemsApi:
             for key in _SMART_METER_COUNTER_KEYS:
                 if (value := self._numeric_web_factor(factors, key)) is not None:
                     counters[key] = value
-        cache_key = f"counters:{powerStationId}:{serialNumber}:{device_type}"
         cached = self._get_web_cache_entry(cache_key)
         previous = cached[1] if cached and isinstance(cached[1], dict) else {}
-        previous_periods = previous.get("_periods", {})
-        if not isinstance(previous_periods, dict):
-            previous_periods = {}
         now = dt_util.now()
-        # Around midnight SEMS can report the previous day's counters for
-        # several minutes after the reset (#94). Don't publish or cache them
-        # before the portal has settled.
-        # 23:58-00:20 is the window users in #94 have relied on for years.
-        if _in_midnight_rollover(now):
-            _LOGGER.debug(
-                "Keeping SEMS+ counters for %s during the midnight rollover",
-                serialNumber,
-            )
-            return (
-                {
-                    key: value
-                    for key, value in previous.items()
-                    if not key.startswith("_")
-                }
-                if previous
-                else {}
-            )
-        counter_periods = {
-            "eday": now.date().isoformat(),
-            "eweek": f"{now.isocalendar().year}-W{now.isocalendar().week}",
-            "thismonthetotle": f"{now.year}-{now.month}",
-            "eyear": str(now.year),
-            "eChargeDay": now.date().isoformat(),
-            "eDischargeDay": now.date().isoformat(),
-        }
-        for prefix in _SMART_METER_COUNTER_PREFIXES:
-            counter_periods.update(
-                {
-                    f"{prefix}Today": counter_periods["eday"],
-                    f"{prefix}Week": counter_periods["eweek"],
-                    f"{prefix}Month": counter_periods["thismonthetotle"],
-                    f"{prefix}Year": counter_periods["eyear"],
-                }
-            )
-        counter_periods = {
-            key: period for key, period in counter_periods.items() if key in counters
-        }
-        previous_drops = previous.get("_drops", {})
-        if not isinstance(previous_drops, dict):
-            previous_drops = {}
-        drops: dict[str, int] = {}
-        for key in (
-            "eday",
-            "eweek",
-            "thismonthetotle",
-            "eyear",
-            "etotal",
-            "eChargeDay",
-            "eDischargeDay",
-            "echarge_total",
-            "edischarge_total",
-            *_SMART_METER_COUNTER_KEYS,
-        ):
-            value = counters.get(key)
-            if value is None:
-                continue
-            old_value = previous.get(key)
-            if key in _LIFETIME_COUNTER_KEYS and value <= 0 and old_value is None:
-                # Lifetime totals of a commissioned inverter are never 0.
-                # Without a cached value (after a restart) publish nothing.
-                del counters[key]
-                continue
-            same_period = key not in counter_periods or (
-                previous_periods.get(key) == counter_periods.get(key)
-            )
-            if (
-                same_period
-                and isinstance(old_value, (int, float))
-                and old_value > 0
-                and (value <= 0 or value < old_value)
-            ):
-                if key in _SMART_METER_COUNTER_KEYS:
-                    # SEMS+ sometimes returns 0 for a single poll (#295). Hold
-                    # the previous value, but accept a drop that persists, so
-                    # a late or genuine reset is not held for the whole period.
-                    drop_count = int(previous_drops.get(key, 0)) + 1
-                    if drop_count >= _SMART_METER_DROP_ACCEPT_POLLS:
-                        _LOGGER.info(
-                            "Accepting SEMS+ %s counter drop for %s after %s "
-                            "polls: %s after %s",
-                            key,
-                            serialNumber,
-                            drop_count,
-                            value,
-                            old_value,
-                        )
-                        continue
-                    drops[key] = drop_count
-                    _LOGGER.debug(
-                        "Holding SEMS+ %s counter for %s: %s after %s",
-                        key,
-                        serialNumber,
-                        value,
-                        old_value,
-                    )
-                    counters[key] = old_value
-                    continue
-                _LOGGER.warning(
-                    "Ignoring invalid SEMS+ %s counter for %s: %s after %s",
-                    key,
-                    serialNumber,
-                    value,
-                    old_value,
-                )
-                counters[key] = old_value
-        if counters:
+        reconciliation = _CounterStateReconciler.reconcile(
+            device_type=device_type,
+            serial_number=serialNumber,
+            now=now,
+            counters=counters,
+            previous=previous,
+        )
+        if reconciliation.cache_payload is not None:
             self._set_web_cache_entry(
                 cache_key,
                 (
                     time.monotonic(),
-                    {
-                        **previous,
-                        **counters,
-                        "_periods": {**previous_periods, **counter_periods},
-                        "_drops": drops,
-                    },
+                    reconciliation.cache_payload,
                 ),
             )
-        return counters
+        return reconciliation.published
 
     def getEnergyStorageIntegratedCabinets(
         self,
@@ -2437,10 +3042,11 @@ class SemsApi:
                 )
             except (OutOfRetries, SemsPermissionError, SemsRateLimitedError) as err:
                 _LOGGER.debug(
-                    "SEMS BAT_SYS telemetry unavailable for %s: %s",
-                    serial_number,
-                    err,
+                    "SEMS battery telemetry unavailable for %s (%s)",
+                    redact_value(serial_number),
+                    type(err).__name__,
                 )
+                batteries.append({"sn": serial_number})
                 continue
             battery: dict[str, Any] = {"sn": serial_number}
             for source, target in (
@@ -2458,25 +3064,6 @@ class SemsApi:
             if len(battery) > 1:
                 batteries.append(battery)
         return batteries
-
-    def getBatterySystemDevices(
-        self,
-        powerStationId: str,
-        serialNumber: str,
-        renewToken: bool = False,
-        maxTokenRetries: int = 2,
-    ) -> list[dict[str, Any]]:
-        """Discover attached BAT_SYS devices without making them mandatory."""
-        result = self._make_api_call(
-            f"/sems-plant/api/equipments/{serialNumber}/relatedDevices"
-            f"?sn={serialNumber}&deviceType=BAT_SYS&pwId={powerStationId}",
-            method="GET",
-            renewToken=renewToken,
-            maxTokenRetries=maxTokenRetries,
-            operation_name="getBatterySystemDevices API call",
-            is_web=True,
-        )
-        return result if isinstance(result, list) else []
 
     def getBatterySystemTelemetry(
         self,
@@ -2642,7 +3229,7 @@ class SemsApi:
         )
         return result if isinstance(result, dict) else {}
 
-    def getInverterControlFunctions(
+    def getInverterControlFunctions(  # noqa: C901
         self,
         serialNumber: str,
         renewToken: bool = False,
@@ -2756,13 +3343,14 @@ class SemsApi:
         renewToken: bool = False,
         maxTokenRetries: int = 2,
     ) -> None:
-        self.setDeviceFunctionParameters(
+        self._set_immediate_charging_value(
             plant_id,
             serial_number,
             device_name,
-            {function_address: 0},
+            function_address,
+            function_id,
+            0,
             {"stop_charging": "remote_Switch_off"},
-            {function_address: function_id},
             renewToken,
             maxTokenRetries,
         )
@@ -2777,12 +3365,36 @@ class SemsApi:
         renewToken: bool = False,
         maxTokenRetries: int = 2,
     ) -> None:
+        self._set_immediate_charging_value(
+            plant_id,
+            serial_number,
+            device_name,
+            function_address,
+            function_id,
+            1,
+            {"immediate_charge": "on"},
+            renewToken,
+            maxTokenRetries,
+        )
+
+    def _set_immediate_charging_value(
+        self,
+        plant_id: str,
+        serial_number: str,
+        device_name: str,
+        function_address: str,
+        function_id: str,
+        value: int,
+        control_log: dict[str, str],
+        renewToken: bool = False,
+        maxTokenRetries: int = 2,
+    ) -> None:
         self.setDeviceFunctionParameters(
             plant_id,
             serial_number,
             device_name,
-            {function_address: 1},
-            {"immediate_charge": "on"},
+            {function_address: value},
+            control_log,
             {function_address: function_id},
             renewToken,
             maxTokenRetries,
@@ -2906,25 +3518,108 @@ class SemsApi:
         except requests.HTTPError as e:
             if hasattr(e.response, "status_code") and e.response.status_code != 200:
                 _LOGGER.warning(
-                    "%s not successful, retrying with new token, %s retries remaining",
+                    "%s not successful (%s), retrying with new token, %s retries remaining",
                     operation_name,
+                    redact_sensitive_text(str(e)),
                     maxTokenRetries,
                 )
                 return self._make_control_api_call(
                     data, True, maxTokenRetries - 1, operation_name
                 )
-            _LOGGER.error("Unable to execute %s: %s", operation_name, e)
+            _LOGGER.error(
+                "Unable to execute %s: %s",
+                operation_name,
+                redact_sensitive_text(str(e)),
+            )
             return False
         except SemsAuthExpiredError:
             return self._make_control_api_call(
                 data, True, maxTokenRetries - 1, operation_name
             )
         except SemsRateLimitedError as exception:
-            _LOGGER.warning("Unable to execute %s: %s", operation_name, exception)
+            _LOGGER.warning(
+                "Unable to execute %s: %s",
+                operation_name,
+                redact_sensitive_text(str(exception)),
+            )
             return False
         except (requests.RequestException, ValueError, KeyError) as exception:
-            _LOGGER.error("Unable to execute %s: %s", operation_name, exception)
+            _LOGGER.error(
+                "Unable to execute %s: %s",
+                operation_name,
+                redact_sensitive_text(str(exception)),
+            )
             return False
+
+    @staticmethod
+    def _find_control_function(
+        function_menus: dict[str, Any],
+        function_name: str,
+    ) -> dict[str, Any] | None:
+        """Find a dedicated function or its shared status-setting fallback."""
+        return find_control_function(function_menus, function_name)
+
+    @staticmethod
+    def _parse_control_attributes(
+        function: dict[str, Any],
+        function_name: str,
+    ) -> tuple[str, str, int, str, str] | None:
+        """Parse one discovered write command into address/value metadata."""
+        return parse_control_attributes(function, function_name)
+
+    def _try_web_change_status(
+        self,
+        inverter_sn: str,
+        plant_id: str,
+        device_name: str,
+        function_name: str,
+        renew_token: bool,
+        max_token_retries: int,
+    ) -> tuple[bool, bool]:
+        """Try one discovered command and report whether valid metadata existed."""
+        try:
+            function_menus = self.getInverterControlFunctions(
+                inverter_sn,
+                renewToken=renew_token,
+                maxTokenRetries=max_token_retries,
+            )
+        except (
+            OutOfRetries,
+            SemsConnectionError,
+            SemsPermissionError,
+            SemsRateLimitedError,
+        ):
+            function_menus = {}
+        function = self._find_control_function(function_menus, function_name)
+        if function is None:
+            return False, False
+        parsed = self._parse_control_attributes(function, function_name)
+        if parsed is None:
+            return False, False
+        address, function_id, value, log_name, log_action = parsed
+        _LOGGER.debug(
+            "SEMS+ Web inverter command for %s: %s -> %s (address %s, value %s)",
+            redact_value(device_name),
+            log_name,
+            log_action,
+            address,
+            value,
+        )
+        try:
+            succeeded = self.setDeviceFunctionParameters(
+                plant_id,
+                inverter_sn,
+                device_name,
+                {address: value},
+                {log_name: log_action},
+                {address: function_id},
+                renewToken=renew_token,
+                maxTokenRetries=max_token_retries,
+                virtual_sn=inverter_sn,
+            )
+        except OutOfRetries:
+            succeeded = False
+        return succeeded, True
 
     def change_status(
         self,
@@ -2936,105 +3631,38 @@ class SemsApi:
         maxTokenRetries: int = 2,
     ) -> None:
         """Change inverter status through SEMS+ Web, falling back to legacy API."""
+        web_status = str(status)
+        web_function_names = {
+            "1": "restart",
+            "2": "shutdown",
+            "4": "start_up",
+        }
         if plant_id is not None and device_name is not None:
-            web_status = str(status)
-            function_name = {"2": "shutdown", "4": "start_up"}.get(web_status)
+            function_name = web_function_names.get(web_status)
             if function_name is not None:
-                try:
-                    function_menus = self.getInverterControlFunctions(
-                        inverterSn,
-                        renewToken=renewToken,
-                        maxTokenRetries=maxTokenRetries,
-                    )
-                except OutOfRetries:
-                    function_menus = {}
-
-                functions = function_menus.get("functions")
-                if not isinstance(functions, list):
-                    functions = []
-                function = next(
-                    (
-                        item
-                        for item in functions
-                        if isinstance(item, dict)
-                        and item.get("translateKey") == function_name
-                    ),
-                    None,
+                web_succeeded, restart_action_discovered = self._try_web_change_status(
+                    inverterSn,
+                    plant_id,
+                    device_name,
+                    function_name,
+                    renewToken,
+                    maxTokenRetries,
                 )
-                if function is None:
-                    function = next(
-                        (
-                            item
-                            for item in functions
-                            if isinstance(item, dict)
-                            and item.get("translateKey") == "status_setting"
-                        ),
-                        None,
+                if web_succeeded:
+                    return
+                if web_status == "1" and not restart_action_discovered:
+                    _LOGGER.warning(
+                        "SEMS+ Web restart command unavailable; trying Start up"
                     )
-                if function is not None:
-                    address = function.get("address")
-                    function_id = function.get("id")
-                    control_attrs = function.get("controlAttr")
-                    if isinstance(control_attrs, str):
-                        try:
-                            control_attrs = json.loads(control_attrs)
-                        except json.JSONDecodeError:
-                            control_attrs = []
-                    control_action = (
-                        "stop"
-                        if function.get("translateKey") == "status_setting"
-                        and function_name == "shutdown"
-                        else function_name
+                    start_succeeded, _ = self._try_web_change_status(
+                        inverterSn,
+                        plant_id,
+                        device_name,
+                        "start_up",
+                        renewToken,
+                        maxTokenRetries,
                     )
-                    control_attr = (
-                        next(
-                            (
-                                item
-                                for item in control_attrs
-                                if isinstance(item, dict)
-                                and item.get("transKey") == control_action
-                            ),
-                            None,
-                        )
-                        if isinstance(control_attrs, list)
-                        else None
-                    )
-                    log_name = function.get("translateKey")
-                    log_action = (
-                        control_attr.get("transKey")
-                        if isinstance(control_attr, dict)
-                        else None
-                    )
-                    try:
-                        if (
-                            address is None
-                            or function_id is None
-                            or not str(address)
-                            or not str(function_id)
-                            or control_attr is None
-                            or not isinstance(log_name, str)
-                            or not isinstance(log_action, str)
-                        ):
-                            raise ValueError
-                        address = str(address)
-                        function_id = str(function_id)
-                        value = int(control_attr["value"])
-                        web_control_succeeded = self.setDeviceFunctionParameters(
-                            plant_id,
-                            inverterSn,
-                            device_name,
-                            {address: value},
-                            {log_name: log_action},
-                            {address: function_id},
-                            renewToken=renewToken,
-                            maxTokenRetries=maxTokenRetries,
-                            virtual_sn=inverterSn,
-                        )
-                    except KeyError, TypeError, ValueError:
-                        web_control_succeeded = False
-                    except OutOfRetries:
-                        web_control_succeeded = False
-                    if web_control_succeeded:
+                    if start_succeeded:
                         return
                 _LOGGER.warning(
                     "SEMS+ Web inverter status command failed; trying legacy API"
@@ -3050,16 +3678,17 @@ class SemsApi:
             data,
             renewToken=renewToken,
             maxTokenRetries=maxTokenRetries,
-            operation_name=f"power control command for inverter {inverterSn}",
+            operation_name="legacy inverter power control API call",
         )
 
         if not success:
-            action = {"2": "stop", "4": "start"}.get(str(status), str(status))
-            device = device_name or inverterSn
-            station = f" at station {plant_id}" if plant_id else ""
+            action = {"2": "stop", "4": "start"}.get(str(status), "control")
+            device = redact_value(device_name or inverterSn)
+            serial = redact_value(inverterSn)
+            station = f" at station {redact_value(plant_id)}" if plant_id else ""
             message = (
                 f"Unable to {action} inverter {device} "
-                f"(serial {inverterSn}){station}. SEMS+ Web control was rejected "
+                f"(serial {serial}){station}. SEMS+ Web control was rejected "
                 "and the legacy control request also failed. Verify that the "
                 "GoodWe account has remote-control permission and re-register "
                 "the integration with that account."
@@ -3089,9 +3718,15 @@ class SemsAuthError(exceptions.HomeAssistantError):
     """Error to indicate SEMS repeatedly rejected the credentials."""
 
 
+class SemsConnectionError(exceptions.HomeAssistantError):
+    """Error to indicate SEMS login transport failed."""
+
+
 class SemsPermissionError(exceptions.HomeAssistantError):
     """Error to indicate the SEMS API denied access to an operation."""
 
-    def __init__(self, operation_name: str, message: str):
+    def __init__(self, operation_name: str, message: str = "access denied"):
         """Initialize the permission error."""
-        super().__init__(f"{operation_name} was denied: {message}")
+        super().__init__(
+            f"{operation_name} was denied: {redact_sensitive_text(message)}"
+        )

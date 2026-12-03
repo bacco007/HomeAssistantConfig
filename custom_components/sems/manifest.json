@@ -1,6 +1,10 @@
 {
   "domain": "sems",
   "name": "GoodWe SEMS API",
+  "categories": [
+    "energy.solar_batteries",
+    "energy.meters_monitoring"
+  ],
   "codeowners": [
     "@TimSoethout"
   ],
@@ -11,5 +15,5 @@
   "issue_tracker": "https://github.com/TimSoethout/goodwe-sems-home-assistant/issues",
   "loggers": ["custom_components.sems"],
   "requirements": [],
-  "version": "11.13.4"
+  "version": "11.13.5"
 }
