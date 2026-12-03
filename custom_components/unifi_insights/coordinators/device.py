@@ -41,6 +41,8 @@ from custom_components.unifi_insights.const import (
     DOMAIN,
     SCAN_INTERVAL_DEVICE,
     SCAN_INTERVAL_DEVICE_DETAILS,
+    UPLINK_SOURCE_CURRENT,
+    UPLINK_SOURCE_LAST,
 )
 from custom_components.unifi_insights.data_transforms import (
     CPU_STAT_KEYS,
@@ -55,6 +57,7 @@ from custom_components.unifi_insights.data_transforms import (
     normalize_legacy_storage,
     normalize_legacy_wans,
     normalize_official_ports,
+    valid_network_led_brightness,
 )
 from custom_components.unifi_insights.topology import (
     first_present,
@@ -530,37 +533,60 @@ def reconcile_pending_outlet_writes(
     return result, kept
 
 
-class PendingLedWrite(NamedTuple):
-    """A successful LED write awaiting confirmation from a device poll."""
+LED_MODE_FIELD: Final = "led_override"
+LED_BRIGHTNESS_FIELD: Final = "led_override_color_brightness"
+# The LED fields a write can change: the mode (#504) and the brightness (#523).
+type LedField = Literal["led_override", "led_override_color_brightness"]
+# (site_id, device_id, field): each written field is held on its own.
+type PendingLedKey = tuple[str, str, LedField]
 
-    mode: NetworkLedOverride
+
+class PendingLedWrite(NamedTuple):
+    """A successful LED field write awaiting confirmation from a device poll."""
+
+    value: NetworkLedOverride | int
     written_at: float
+
+
+def _led_field_reported(field: LedField, value: object) -> bool:
+    """Return whether a polled record reports a valid value for an LED field."""
+    if field == LED_MODE_FIELD:
+        return is_network_led_override(value)
+    return valid_network_led_brightness(value) is not None
 
 
 def _hold_led_writes(
     site_id: str,
     devices: dict[str, Any],
-    pending: Mapping[tuple[str, str], PendingLedWrite],
+    pending: Mapping[PendingLedKey, PendingLedWrite],
     now: float,
-) -> tuple[dict[str, Any], dict[tuple[str, str], PendingLedWrite]]:
-    """Hold unconfirmed modes over stale polls without adding missing capability."""
+) -> tuple[dict[str, Any], dict[PendingLedKey, PendingLedWrite]]:
+    """
+    Hold unconfirmed LED fields over stale polls without adding missing capability.
+
+    The mode and the brightness intents are independent: each one has its own
+    value, write time, confirmation and expiry. A field is overlaid only when
+    the poll still reports a valid value for it. Each overlay builds on the
+    copy that earlier intents of the same device made, so the fields of one
+    device do not replace each other. The polled maps are never mutated.
+    """
     result = devices
-    kept: dict[tuple[str, str], PendingLedWrite] = {}
+    kept: dict[PendingLedKey, PendingLedWrite] = {}
     for key, write in pending.items():
-        write_site_id, device_id = key
+        write_site_id, device_id, field = key
         if (
             write_site_id != site_id
             or now - write.written_at >= OUTLET_WRITE_GUARD_SECONDS
         ):
             continue
-        device = devices.get(device_id)
-        if not isinstance(device, dict) or device.get("led_override") == write.mode:
+        device = result.get(device_id)
+        if not isinstance(device, dict) or device.get(field) == write.value:
             continue
         kept[key] = write
-        if is_network_led_override(device.get("led_override")):
+        if _led_field_reported(field, device.get(field)):
             if result is devices:
                 result = dict(devices)
-            result[device_id] = {**device, "led_override": write.mode}
+            result[device_id] = {**device, field: write.value}
     return result, kept
 
 
@@ -886,7 +912,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         # Successful outlet writes the controller has not reported back yet
         # (#376), committed at snapshot publication.
         self._pending_outlet_writes: dict[PendingOutletKey, PendingOutletWrite] = {}
-        self._pending_led_writes: dict[tuple[str, str], PendingLedWrite] = {}
+        self._pending_led_writes: dict[PendingLedKey, PendingLedWrite] = {}
         # Payload integrity of each device's latest raw poll (#376), committed
         # with the pending map. A failed refresh changes neither.
         self._outlet_payload_provenance: dict[
@@ -1176,15 +1202,25 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
     def _merge_legacy_led_data(
         device: dict[str, Any], legacy: dict[str, Any] | None
     ) -> None:
-        """Publish LED capability and its write identifier from the classic record."""
-        device.pop("led_override", None)
+        """
+        Publish LED capability and its write identifier from the classic record.
+
+        The LED fields are cleared first, so a value from the v1 record, or a
+        raw classic value the fallback path copied, never reaches the snapshot.
+        Only valid values of the matching classic record are copied back.
+        """
+        device.pop(LED_MODE_FIELD, None)
         device.pop("led_device_id", None)
-        if legacy is not None and is_network_led_override(
-            mode := legacy.get("led_override")
-        ):
-            device["led_override"] = mode
+        device.pop(LED_BRIGHTNESS_FIELD, None)
+        if legacy is None:
+            return
+        if is_network_led_override(mode := legacy.get(LED_MODE_FIELD)):
+            device[LED_MODE_FIELD] = mode
             if is_legacy_led_device_id(legacy_id := legacy.get("_id")):
                 device["led_device_id"] = legacy_id
+        brightness = valid_network_led_brightness(legacy.get(LED_BRIGHTNESS_FIELD))
+        if brightness is not None:
+            device[LED_BRIGHTNESS_FIELD] = brightness
 
     @classmethod
     def _merge_legacy_outlet_data(
@@ -1247,6 +1283,12 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         the classic ``/stat/device`` record is the only source of which device
         (and port) this one hangs off. ``last_uplink`` keeps the same keys when
         the device is offline and ``uplink`` has been emptied.
+
+        ``uplink_source`` records which of the two named the parent:
+        ``current`` for ``uplink`` and ``last`` for the ``last_uplink``
+        overlay. The topology graph ignores it; the device groups panel only
+        trusts a current link. It is an internal marker: the topology
+        snapshot serialises an allowlist and never emits it.
         """
         block: dict[str, Any] = {}
 
@@ -1256,16 +1298,19 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
 
         uplink = legacy.get("uplink")
         link = uplink if isinstance(uplink, dict) else {}
+        uplink_source = UPLINK_SOURCE_CURRENT
         if cls._normalize_mac(link.get("uplink_mac")) is None:
             last_uplink = legacy.get("last_uplink")
             if isinstance(last_uplink, dict) and cls._normalize_mac(
                 last_uplink.get("uplink_mac")
             ):
                 link = {**link, **last_uplink}
+                uplink_source = UPLINK_SOURCE_LAST
 
         uplink_mac = cls._normalize_mac(link.get("uplink_mac"))
         if uplink_mac is not None:
             block["uplink_mac"] = uplink_mac
+            block["uplink_source"] = uplink_source
         for source_key, block_key in (
             ("uplink_remote_port", "uplink_remote_port"),
             ("port_idx", "uplink_port_idx"),
@@ -2116,7 +2161,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             # Pending outlet writes of sites and devices no longer polled are
             # dropped here; a failed refresh never gets this far.
             pending_outlet_writes: dict[PendingOutletKey, PendingOutletWrite] = {}
-            pending_led_writes: dict[tuple[str, str], PendingLedWrite] = {}
+            pending_led_writes: dict[PendingLedKey, PendingLedWrite] = {}
             # Rebuilt from this poll only, so a device or site that is no
             # longer polled loses its provenance (a reappearing device starts
             # cold). A failed refresh never gets here.
@@ -2391,27 +2436,111 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="command_failed"
                 )
+            result = await self._async_write_led_mode(
+                site_id, device_id, site_name, legacy_id, mode
+            )
+        await self.async_request_refresh()
+        return result
+
+    async def async_set_led_brightness(
+        self, site_id: str, device_id: str, percent: int
+    ) -> bool:
+        """
+        Set the status LED brightness, and switch an ``off`` LED on (#523).
+
+        This is Home Assistant's turn-on with a brightness. The brightness is
+        written first. Then, only when the current mode is ``off``, mode
+        ``on`` is written; modes ``on`` and ``default`` are kept. Each
+        successful write is published and held until a poll confirms it. A
+        failed brightness write changes nothing and writes no mode. A failed
+        mode write keeps the published brightness, requests the refresh and
+        raises its error.
+        """
+        site_name = await self.config_coordinator.async_resolve_legacy_site_name(
+            site_id, verified_only=False
+        )
+        mode_error: HomeAssistantError | None = None
+        async with self._debounced_refresh.async_lock():
+            device = self.get_device(site_id, device_id) or {}
+            legacy_id = device.get("led_device_id")
+            mode = device.get(LED_MODE_FIELD)
+            brightness = valid_network_led_brightness(percent)
+            if (
+                brightness is None
+                or not is_network_led_override(mode)
+                or valid_network_led_brightness(device.get(LED_BRIGHTNESS_FIELD))
+                is None
+                or not is_legacy_led_device_id(legacy_id)
+            ):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN, translation_key="command_failed"
+                )
             result = await async_execute_command(
                 CommandFailure(
                     translation_key="command_failed",
                     rejected_translation_key="command_failed",
                 ),
-                self.network_client.devices.set_led_override,
+                self.network_client.devices.set_led_brightness,
                 site_name,
                 legacy_id,
-                mode,
+                brightness,
             )
-            self._pending_led_writes[site_id, device_id] = PendingLedWrite(
-                mode, time.monotonic()
-            )
-            self._publish_led_override(site_id, device_id, mode)
+            self._record_led_write(site_id, device_id, LED_BRIGHTNESS_FIELD, brightness)
+            if mode == "off":
+                try:
+                    await self._async_write_led_mode(
+                        site_id, device_id, site_name, legacy_id, "on"
+                    )
+                except HomeAssistantError as err:
+                    mode_error = err
         await self.async_request_refresh()
+        if mode_error is not None:
+            raise mode_error
         return result
 
-    def _publish_led_override(
-        self, site_id: str, device_id: str, mode: NetworkLedOverride
+    async def _async_write_led_mode(
+        self,
+        site_id: str,
+        device_id: str,
+        site_name: str,
+        legacy_id: str,
+        mode: NetworkLedOverride,
+    ) -> bool:
+        """Write the LED mode, then record and publish it. Call under the lock."""
+        result = await async_execute_command(
+            CommandFailure(
+                translation_key="command_failed",
+                rejected_translation_key="command_failed",
+            ),
+            self.network_client.devices.set_led_override,
+            site_name,
+            legacy_id,
+            mode,
+        )
+        self._record_led_write(site_id, device_id, LED_MODE_FIELD, mode)
+        return result
+
+    def _record_led_write(
+        self,
+        site_id: str,
+        device_id: str,
+        field: LedField,
+        value: NetworkLedOverride | int,
     ) -> None:
-        """Publish a copy of the device path with the new LED mode."""
+        """Hold a successful LED field write and publish it at once."""
+        self._pending_led_writes[site_id, device_id, field] = PendingLedWrite(
+            value, time.monotonic()
+        )
+        self._publish_led_field(site_id, device_id, field, value)
+
+    def _publish_led_field(
+        self,
+        site_id: str,
+        device_id: str,
+        field: LedField,
+        value: NetworkLedOverride | int,
+    ) -> None:
+        """Publish a copy of the device path with one new LED field."""
         if (device := self.get_device(site_id, device_id)) is None:
             return
         devices = self.data["devices"]
@@ -2421,7 +2550,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                 **devices,
                 site_id: {
                     **devices[site_id],
-                    device_id: {**device, "led_override": mode},
+                    device_id: {**device, field: value},
                 },
             },
         }

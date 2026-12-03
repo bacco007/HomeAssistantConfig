@@ -930,6 +930,16 @@ async def async_get_config_entry_diagnostics(
     innerspace_coord = getattr(data, "innerspace_coordinator", None)
     if not isinstance(innerspace_snapshot, Mapping) and innerspace_coord is not None:
         innerspace_snapshot = innerspace_coord.data
+    config_coordinator = getattr(data, "config_coordinator", None)
+    raw_section_failures = (
+        config_coordinator.section_failure_summary()
+        if config_coordinator is not None
+        and callable(getattr(config_coordinator, "section_failure_summary", None))
+        else []
+    )
+    config_section_failures = (
+        raw_section_failures if isinstance(raw_section_failures, list) else []
+    )
     diagnostics_data: dict[str, Any] = {
         "library_version": library_version,
         "connection": connection_info,
@@ -939,6 +949,7 @@ async def async_get_config_entry_diagnostics(
         "internet_activity_status": build_internet_activity_status_diagnostics(
             raw_status
         ),
+        "config_section_failures": config_section_failures,
     }
     diagnostics_data["innerspace"] = build_innerspace_diagnostics_summary(
         innerspace_snapshot if isinstance(innerspace_snapshot, Mapping) else {},

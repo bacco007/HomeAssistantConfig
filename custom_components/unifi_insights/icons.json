@@ -194,6 +194,18 @@
       "fob_keypad_beep_volume": {
         "default": "mdi:volume-high"
       },
+      "fob_keypad_arm_indicator_interval": {
+        "default": "mdi:timer-outline"
+      },
+      "fob_keypad_arm_indicator_brightness": {
+        "default": "mdi:brightness-percent"
+      },
+      "fob_keypad_night_indicator_interval": {
+        "default": "mdi:timer-outline"
+      },
+      "fob_keypad_night_indicator_brightness": {
+        "default": "mdi:brightness-percent"
+      },
       "fob_arm_control": {
         "default": "mdi:shield-key"
       },
@@ -389,6 +401,18 @@
         "default": "mdi:dialpad",
         "state": {
           "off": "mdi:volume-off"
+        }
+      },
+      "fob_keypad_arm_indicator": {
+        "default": "mdi:led-on",
+        "state": {
+          "off": "mdi:led-off"
+        }
+      },
+      "fob_keypad_night_indicator": {
+        "default": "mdi:led-on",
+        "state": {
+          "off": "mdi:led-off"
         }
       },
       "camera_microphone": {

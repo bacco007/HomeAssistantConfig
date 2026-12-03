@@ -142,18 +142,30 @@ class UnifiNetworkDeviceUpdate(
             return None
         return get_field(device_data, "firmwareVersion", "firmware_version", "version")  # type: ignore[no-any-return]
 
+    @staticmethod
+    def _is_firmware_updatable(device_data: dict[str, Any]) -> bool:
+        """Return True if the controller flags a firmware update for the device."""
+        return bool(
+            get_field(
+                device_data, "firmwareUpdatable", "firmware_updatable", default=False
+            )
+        )
+
     @property
     def latest_version(self) -> str | None:
-        """Return the latest available firmware version."""
+        """
+        Return the latest available firmware version.
+
+        When the controller flags an update without providing a target version,
+        returns a fallback marker (`<installed>+update` or `update-available`)
+        that differs from `installed_version` so `has_update` decides the state.
+        """
         device_data = self._device_data
         if not device_data:
             return None
 
         # Check if update is available
-        is_updatable = get_field(
-            device_data, "firmwareUpdatable", "firmware_updatable", default=False
-        )
-        if is_updatable:
+        if self._is_firmware_updatable(device_data):
             # Try to get the actual available firmware version
             new_version = get_field(
                 device_data,
@@ -164,7 +176,8 @@ class UnifiNetworkDeviceUpdate(
             )
             if new_version:
                 return new_version  # type: ignore[no-any-return]
-            # Fallback: indicate update by returning a synthetic higher version
+            # Fallback marker that differs from installed_version; has_update
+            # decides the entity state when no target version is reported.
             current = self.installed_version
             if current:
                 return f"{current}+update"
@@ -172,6 +185,14 @@ class UnifiNetworkDeviceUpdate(
 
         # No update available - return current version
         return self.installed_version
+
+    @property
+    def has_update(self) -> bool:
+        """Return True if an update is available according to the controller."""
+        device_data = self._device_data
+        if device_data and self._is_firmware_updatable(device_data):
+            return True
+        return super().has_update
 
     @property
     def in_progress(self) -> bool:

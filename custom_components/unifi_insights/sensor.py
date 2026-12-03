@@ -3014,8 +3014,11 @@ def _discover_radio_sensors(
 # Spec enum for linkStationThreadNetwork.role.
 THREAD_ROLES: list[str] = ["disabled", "detached", "child", "router", "leader"]
 ARM_CONTROL_STATES: list[str] = ["enabled", "disabled"]
-# fobKeypadSettings.beepVolume range per spec, in percent.
+# fobKeypadSettings ranges per spec: beep volume 0-100 %, Arm/Night key
+# indicator interval 1-60 s and brightness 1-100 % (Protect 7.4.112).
 _MAX_BEEP_VOLUME = 100
+_INDICATOR_INTERVAL_RANGE = (1, 60)
+_INDICATOR_BRIGHTNESS_RANGE = (1, 100)
 
 
 def _has_arm_control(data: dict[str, Any]) -> bool:
@@ -3023,16 +3026,40 @@ def _has_arm_control(data: dict[str, Any]) -> bool:
     return nested_dict(data, "armControlSettings") is not None
 
 
-def _keypad_volume(data: dict[str, Any]) -> int | None:
-    """Return the keypress beep volume, 0-100 % per spec."""
-    value = (nested_dict(data, "keypadSettings") or {}).get("beepVolume")
-    if (
-        isinstance(value, int)
-        and not isinstance(value, bool)
-        and 0 <= value <= _MAX_BEEP_VOLUME
-    ):
+def _keypad_int(
+    data: dict[str, Any], key: str, value_range: tuple[int, int]
+) -> int | None:
+    """Return an integer keypad setting inside its spec range, else None."""
+    value = (nested_dict(data, "keypadSettings") or {}).get(key)
+    low, high = value_range
+    if isinstance(value, int) and not isinstance(value, bool) and low <= value <= high:
         return value
     return None
+
+
+def _keypad_volume(data: dict[str, Any]) -> int | None:
+    """Return the keypress beep volume, 0-100 % per spec."""
+    return _keypad_int(data, "beepVolume", (0, _MAX_BEEP_VOLUME))
+
+
+def _keypad_arm_indicator_interval(data: dict[str, Any]) -> int | None:
+    """Return the seconds between Arm key blinks, 1-60 per spec."""
+    return _keypad_int(data, "armIndicatorInterval", _INDICATOR_INTERVAL_RANGE)
+
+
+def _keypad_arm_indicator_brightness(data: dict[str, Any]) -> int | None:
+    """Return the Arm key blink brightness, 1-100 % per spec."""
+    return _keypad_int(data, "armIndicatorBrightness", _INDICATOR_BRIGHTNESS_RANGE)
+
+
+def _keypad_night_indicator_interval(data: dict[str, Any]) -> int | None:
+    """Return the seconds between Night key blinks, 1-60 per spec."""
+    return _keypad_int(data, "nightIndicatorInterval", _INDICATOR_INTERVAL_RANGE)
+
+
+def _keypad_night_indicator_brightness(data: dict[str, Any]) -> int | None:
+    """Return the Night key blink brightness, 1-100 % per spec."""
+    return _keypad_int(data, "nightIndicatorBrightness", _INDICATOR_BRIGHTNESS_RANGE)
 
 
 def _thread_role(data: dict[str, Any]) -> str | None:
@@ -3129,6 +3156,48 @@ SECURITY_SENSOR_TYPES: tuple[UnifiProtectSecuritySensorEntityDescription, ...] =
         entity_registry_enabled_default=False,
         device_types=(DEVICE_TYPE_FOB,),
         value_fn=_keypad_volume,
+        supported_fn=has_keypad,
+    ),
+    UnifiProtectSecuritySensorEntityDescription(
+        key="fob_keypad_arm_indicator_interval",
+        translation_key="fob_keypad_arm_indicator_interval",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=SensorDeviceClass.DURATION,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        device_types=(DEVICE_TYPE_FOB,),
+        value_fn=_keypad_arm_indicator_interval,
+        supported_fn=has_keypad,
+    ),
+    UnifiProtectSecuritySensorEntityDescription(
+        key="fob_keypad_arm_indicator_brightness",
+        translation_key="fob_keypad_arm_indicator_brightness",
+        native_unit_of_measurement=PERCENTAGE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        device_types=(DEVICE_TYPE_FOB,),
+        value_fn=_keypad_arm_indicator_brightness,
+        supported_fn=has_keypad,
+    ),
+    UnifiProtectSecuritySensorEntityDescription(
+        key="fob_keypad_night_indicator_interval",
+        translation_key="fob_keypad_night_indicator_interval",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=SensorDeviceClass.DURATION,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        device_types=(DEVICE_TYPE_FOB,),
+        value_fn=_keypad_night_indicator_interval,
+        supported_fn=has_keypad,
+    ),
+    UnifiProtectSecuritySensorEntityDescription(
+        key="fob_keypad_night_indicator_brightness",
+        translation_key="fob_keypad_night_indicator_brightness",
+        native_unit_of_measurement=PERCENTAGE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        device_types=(DEVICE_TYPE_FOB,),
+        value_fn=_keypad_night_indicator_brightness,
         supported_fn=has_keypad,
     ),
     UnifiProtectSecuritySensorEntityDescription(

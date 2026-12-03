@@ -31,8 +31,10 @@ from .const import (
 from .data_transforms import (
     MAX_LED_LEVEL,
     MIN_LED_LEVEL,
+    ha_brightness_to_network_led,
     is_legacy_led_device_id,
     is_network_led_override,
+    network_led_brightness_to_ha,
     protect_collection,
     protect_device,
     valid_led_level,
@@ -139,9 +141,14 @@ async def async_setup_entry(
 
 
 class UnifiNetworkLedLight(UnifiInsightsEntity, LightEntity):
-    """An on/off control for a Network device's status LED."""
+    """
+    A control for a Network device's status LED.
 
-    _attr_color_mode = ColorMode.ONOFF
+    The light offers brightness when the device's classic record reports
+    ``led_override_color_brightness`` (#523); otherwise it is on/off. The
+    colour modes follow the current snapshot, because the capability can
+    appear or disappear between polls.
+    """
 
     def __init__(
         self,
@@ -149,9 +156,33 @@ class UnifiNetworkLedLight(UnifiInsightsEntity, LightEntity):
         site_id: str,
         device_id: str,
     ) -> None:
-        """Set up an on/off light on the existing Network device."""
+        """Set up the status LED light on the existing Network device."""
         super().__init__(coordinator, NETWORK_LED, site_id, device_id)
-        self._attr_supported_color_modes = {ColorMode.ONOFF}
+
+    def _snapshot_brightness(self) -> int | None:
+        """Return the LED brightness on Home Assistant's 0-255 scale, or None."""
+        return network_led_brightness_to_ha(
+            (self.device_data or {}).get("led_override_color_brightness")
+        )
+
+    @property
+    def supported_color_modes(self) -> set[ColorMode]:
+        """Return brightness when the snapshot reports it, else on/off."""
+        if self._snapshot_brightness() is None:
+            return {ColorMode.ONOFF}
+        return {ColorMode.BRIGHTNESS}
+
+    @property
+    def color_mode(self) -> ColorMode:
+        """Return the one supported colour mode."""
+        if self._snapshot_brightness() is None:
+            return ColorMode.ONOFF
+        return ColorMode.BRIGHTNESS
+
+    @property
+    def brightness(self) -> int | None:
+        """Return the reported brightness; Home Assistant shows it only when on."""
+        return self._snapshot_brightness()
 
     @property
     def available(self) -> bool:
@@ -173,11 +204,23 @@ class UnifiNetworkLedLight(UnifiInsightsEntity, LightEntity):
             return False
         return None
 
-    async def async_turn_on(self, **_kwargs: Any) -> None:
-        """Turn the status LED on."""
-        await self.coordinator.device_coordinator.async_set_led_override(
-            self._site_id, self._device_id, mode="on"
-        )
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """
+        Turn the status LED on, at a brightness when one is given.
+
+        With a brightness and brightness capability, the owner writes the
+        brightness and switches an ``off`` LED on. Otherwise mode ``on`` is
+        written.
+        """
+        owner = self.coordinator.device_coordinator
+        if ATTR_BRIGHTNESS in kwargs and self._snapshot_brightness() is not None:
+            await owner.async_set_led_brightness(
+                self._site_id,
+                self._device_id,
+                ha_brightness_to_network_led(kwargs[ATTR_BRIGHTNESS]),
+            )
+            return
+        await owner.async_set_led_override(self._site_id, self._device_id, mode="on")
 
     async def async_turn_off(self, **_kwargs: Any) -> None:
         """Turn the status LED off."""

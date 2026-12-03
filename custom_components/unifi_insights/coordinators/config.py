@@ -6,13 +6,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Mapping
-from dataclasses import replace
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from unifi_official_api import (
@@ -110,11 +113,44 @@ LEGACY_REMAP_COOLDOWN: Final = 60
 # Seconds a detected statistics engine source is trusted before re-probing.
 STATS_SOURCE_TTL: Final = 3600.0
 
+# Exponential backoff bounds (seconds) and Repair threshold for persistently
+# failing optional config sections (e.g., firewall_rules HTTP 500).
+SECTION_BACKOFF_BASE_SECONDS: Final = int(SCAN_INTERVAL_CONFIG.total_seconds())
+SECTION_BACKOFF_MAX_SECONDS: Final = 3600
+SECTION_REPAIR_FAILURE_THRESHOLD: Final = 2
+CONFIG_SECTION_STALE_ISSUE_PREFIX: Final = "config_section_stale_"
+
+# Scoped per-task/refresh bypass so an overlapping poll cannot clear another
+# explicit refresh's forced retry request.
+_FORCE_SECTION_RETRY: ContextVar[bool] = ContextVar(
+    "unifi_insights_force_section_retry", default=False
+)
+
+
+@dataclass(slots=True)
+class _SectionFailureState:
+    """Track consecutive failures and backoff state for one (section, site_id)."""
+
+    consecutive_failures: int
+    error_category: str
+    status_code: int | None
+    first_failed_at: float
+    last_failed_at: float
+    next_retry_at: float
+
+
+def _error_status_code(err: BaseException) -> int | None:
+    """Return an integer HTTP status code from an exception when present."""
+    status = getattr(err, "status_code", None)
+    if isinstance(status, int) and not isinstance(status, bool):
+        return status
+    return None
+
 
 def _error_category(err: BaseException) -> str:
     """Return a bounded, value-free label for a failed optional-section fetch."""
-    status = getattr(err, "status_code", None)
-    if isinstance(status, int) and not isinstance(status, bool):
+    status = _error_status_code(err)
+    if status is not None:
         return f"{type(err).__name__}({status})"
     return type(err).__name__
 
@@ -210,6 +246,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         self.available_sites: dict[str, str] = {}
         self._warned_no_selected_sites = False
         self._failed_sections: set[tuple[str, str]] = set()
+        self._section_failures: dict[tuple[str, str], _SectionFailureState] = {}
+        self._pending_forced_retry = False
         self._voucher_site_request_seq: dict[str, int] = {}
         self._voucher_site_committed_seq: dict[str, int] = {}
         # Per-site settings for the next generated voucher, replaced, never
@@ -241,6 +279,88 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         """Return True if the last refresh fetched WiFi networks for a site."""
         return self._section_available("wifi", site_id)
 
+    def force_section_retry(self) -> None:
+        """Bypass optional-section backoff on the next coordinator refresh."""
+        self._pending_forced_retry = True
+
+    @contextmanager
+    def section_retry_bypass(self) -> Iterator[None]:
+        """Bypass optional-section backoff within the current task context."""
+        token = _FORCE_SECTION_RETRY.set(True)
+        try:
+            yield
+        finally:
+            _FORCE_SECTION_RETRY.reset(token)
+
+    def section_failure_summary(self) -> list[dict[str, Any]]:
+        """Return a privacy-safe, allowlisted summary of failing config sections."""
+        if not self._section_failures:
+            return []
+        now = self._clock()
+        site_ids = sorted(
+            {
+                *self.data.get("sites", {}).keys(),
+                *(site_id for _, site_id in self._section_failures),
+            }
+        )
+        site_indices = {site_id: idx for idx, site_id in enumerate(site_ids)}
+        summaries: list[dict[str, Any]] = []
+        for (section, site_id), state in sorted(
+            self._section_failures.items(),
+            key=lambda item: (item[0][0], site_indices[item[0][1]]),
+        ):
+            section_map = self.data.get(section, {})
+            stale_data_retained = isinstance(section_map, Mapping) and bool(
+                section_map.get(site_id)
+            )
+            summaries.append(
+                {
+                    "section": section,
+                    "site_index": site_indices[site_id],
+                    "error_category": state.error_category,
+                    "status_code": state.status_code,
+                    "consecutive_failures": state.consecutive_failures,
+                    "backoff_active": now < state.next_retry_at,
+                    "stale_data_retained": stale_data_retained,
+                }
+            )
+        return summaries
+
+    def _section_repair_issue_id(self) -> str:
+        """Return the Repair issue ID for this config entry."""
+        return f"{CONFIG_SECTION_STALE_ISSUE_PREFIX}{self.config_entry.entry_id}"
+
+    def _clear_section_repair_issue(self) -> None:
+        """Remove any active stale-section Repair issue for this config entry."""
+        ir.async_delete_issue(self.hass, DOMAIN, self._section_repair_issue_id())
+
+    def _sync_section_repair_issue(self) -> None:
+        """Create, update, or delete the consolidated stale-section Repair issue."""
+        issue_id = self._section_repair_issue_id()
+        affected_sections = sorted(
+            {
+                section
+                for (section, _), state in self._section_failures.items()
+                if state.consecutive_failures >= SECTION_REPAIR_FAILURE_THRESHOLD
+            }
+        )
+        if not affected_sections:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="config_section_stale",
+            translation_placeholders={
+                "entry_title": self.config_entry.title,
+                "sections": ", ".join(affected_sections),
+            },
+        )
+
     async def _fetch_optional_section(
         self,
         section: str,
@@ -258,6 +378,27 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         """
         if outcomes is None:
             outcomes = {}
+        key = (section, site_id)
+        now = self._clock()
+        if (
+            section != "internet_activity"
+            and not _FORCE_SECTION_RETRY.get()
+            and (failure := self._section_failures.get(key)) is not None
+            and now < failure.next_retry_at
+        ):
+            remaining = max(0, round(failure.next_retry_at - now))
+            _LOGGER.debug(
+                "Config coordinator: Skipping %s fetch for site %s during backoff "
+                "(category=%s, status=%s, failures=%d, retry_in=%ds)",
+                section,
+                site_id,
+                failure.error_category,
+                failure.status_code,
+                failure.consecutive_failures,
+                remaining,
+            )
+            outcomes[key] = SECTION_OUTCOME_FAILED
+            return None
         try:
             result = await fetch()
         except UniFiAuthenticationError as err:
@@ -267,9 +408,34 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         except Exception as err:
             if not self._is_unsupported_response(err):
                 if section != "internet_activity":
+                    prev = self._section_failures.get(key)
+                    consecutive = (
+                        (prev.consecutive_failures + 1) if prev is not None else 1
+                    )
+                    first_failed_at = prev.first_failed_at if prev is not None else now
+                    # Back off starting on the second consecutive failure so a
+                    # single transient glitch retries on the next 5-minute poll.
+                    delay = (
+                        min(
+                            SECTION_BACKOFF_BASE_SECONDS * (2 ** (consecutive - 1)),
+                            SECTION_BACKOFF_MAX_SECONDS,
+                        )
+                        if consecutive >= SECTION_REPAIR_FAILURE_THRESHOLD
+                        else 0
+                    )
+                    status_code = _error_status_code(err)
+                    error_category = _error_category(err)
+                    self._section_failures[key] = _SectionFailureState(
+                        consecutive_failures=consecutive,
+                        error_category=error_category,
+                        status_code=status_code,
+                        first_failed_at=first_failed_at,
+                        last_failed_at=now,
+                        next_retry_at=now + delay,
+                    )
                     log = (
                         _LOGGER.debug
-                        if (section, site_id) in self._failed_sections
+                        if key in self._failed_sections
                         else _LOGGER.warning
                     )
                     # A record that failed to parse: the message names its
@@ -282,6 +448,16 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                         site_id,
                         err_msg,
                     )
+                    _LOGGER.debug(
+                        "Config coordinator: Optional section %s failed for site %s "
+                        "(category=%s, status=%s, failures=%d, next_retry_in=%ds)",
+                        section,
+                        site_id,
+                        error_category,
+                        status_code,
+                        consecutive,
+                        delay,
+                    )
                 else:
                     _LOGGER.debug(
                         "Config coordinator: Unable to fetch %s for site %s (%s)",
@@ -289,12 +465,16 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                         site_id,
                         _error_category(err),
                     )
-                outcomes[(section, site_id)] = SECTION_OUTCOME_FAILED
+                outcomes[key] = SECTION_OUTCOME_FAILED
                 return None
             unsupported = err
         else:
-            outcomes[(section, site_id)] = SECTION_OUTCOME_OK
+            if section != "internet_activity":
+                self._section_failures.pop(key, None)
+            outcomes[key] = SECTION_OUTCOME_OK
             return result
+        if section != "internet_activity":
+            self._section_failures.pop(key, None)
         _LOGGER.debug(
             "Config coordinator: %s not available for site %s: %s",
             section,
@@ -305,7 +485,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             if section == "internet_activity"
             else unsupported,
         )
-        outcomes[(section, site_id)] = SECTION_OUTCOME_UNSUPPORTED
+        outcomes[key] = SECTION_OUTCOME_UNSUPPORTED
         return []
 
     async def _call_site_report(
@@ -455,6 +635,9 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch configuration data from API."""
+        force_retry = _FORCE_SECTION_RETRY.get() or self._pending_forced_retry
+        self._pending_forced_retry = False
+        token = _FORCE_SECTION_RETRY.set(force_retry)
         try:
             sites_models = await self._async_fetch_sites()
             site_list = [self._model_to_dict(s) for s in sites_models]
@@ -472,6 +655,9 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             if not sites:
                 self._internet_activity_no_data_sites.clear()
                 self._stats_site_ids = {}
+                self._failed_sections.clear()
+                self._section_failures.clear()
+                self._clear_section_repair_issue()
                 cleared: dict[str, Any] = {
                     **self.data,
                     "sites": sites,
@@ -741,6 +927,12 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                     site_id,
                 )
             self._failed_sections = failed_sections
+            self._section_failures = {
+                key: state
+                for key, state in self._section_failures.items()
+                if key[1] in sites
+            }
+            self._sync_section_repair_issue()
             committed["rule_changes"] = self._rule_changes(committed, section_outcomes)
             self.data = committed
             self._available = True
@@ -759,6 +951,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             raise
         except Exception as err:
             self._handle_generic_error(err)
+        finally:
+            _FORCE_SECTION_RETRY.reset(token)
 
         return self.data  # pragma: no cover
 
@@ -788,7 +982,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         v_seq = self._voucher_site_request_seq.get(site_id, 0) + 1
         self._voucher_site_request_seq[site_id] = v_seq
         failed: set[tuple[str, str]] = set()
-        inventory = await async_fetch_site_vouchers(self, site_id, failed)
+        with self.section_retry_bypass():
+            inventory = await async_fetch_site_vouchers(self, site_id, failed)
         if v_seq >= self._voucher_site_committed_seq.get(site_id, 0):
             self._voucher_site_committed_seq[site_id] = v_seq
             vouchers = {**self.data.get("vouchers", {}), site_id: inventory}
@@ -801,6 +996,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             }
             self._failed_sections.discard(("vouchers", site_id))
             self._failed_sections |= failed
+            self._sync_section_repair_issue()
             self.async_update_listeners()
 
     def get_voucher_settings(self, site_id: str) -> VoucherSettings:
@@ -1245,7 +1441,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             }
             self.async_update_listeners()
 
-        await self.async_refresh()
+        with self.section_retry_bypass():
+            await self.async_refresh()
         if not self.last_update_success:
             _LOGGER.debug(
                 "Config coordinator: refresh after a %s write failed: %s",
@@ -1277,7 +1474,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
 
         async def _async_retry(_now: datetime) -> None:
             self._rule_refresh_retries.pop(key, None)
-            await self.async_refresh()
+            with self.section_retry_bypass():
+                await self.async_refresh()
 
         self._rule_refresh_retries[key] = async_call_later(
             self.hass, RULE_REFRESH_RETRY_DELAY, _async_retry
@@ -1301,6 +1499,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             wifi_id,
             enabled=enabled,
         )
+        self.force_section_retry()
         await self.async_request_refresh()
 
     async def async_authorize_guest(self, site_id: str, client_id: str) -> None:
@@ -1328,10 +1527,11 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         )
 
     async def async_shutdown(self) -> None:
-        """Cancel pending rule refresh retries, then shut down."""
+        """Cancel pending rule refresh retries, clear repair issues, then shut down."""
         for cancel in self._rule_refresh_retries.values():
             cancel()
         self._rule_refresh_retries.clear()
+        self._clear_section_repair_issue()
         await super().async_shutdown()
 
     def _filter_selected_sites(

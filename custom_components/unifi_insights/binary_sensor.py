@@ -1222,10 +1222,25 @@ def _thread_problem(data: dict[str, Any]) -> bool | None:
     return None
 
 
+def _keypad_flag(data: dict[str, Any], key: str) -> bool | None:
+    """Return a boolean keypad setting, or None when absent or not a bool."""
+    value = (nested_dict(data, "keypadSettings") or {}).get(key)
+    return value if isinstance(value, bool) else None
+
+
 def _keypad_beep(data: dict[str, Any]) -> bool | None:
     """Return whether a keypress beeps."""
-    value = (nested_dict(data, "keypadSettings") or {}).get("beepEnabled")
-    return value if isinstance(value, bool) else None
+    return _keypad_flag(data, "beepEnabled")
+
+
+def _keypad_arm_indicator(data: dict[str, Any]) -> bool | None:
+    """Return whether the Arm key blinks while its profile is armed (7.4.112)."""
+    return _keypad_flag(data, "armIndicatorEnabled")
+
+
+def _keypad_night_indicator(data: dict[str, Any]) -> bool | None:
+    """Return whether the Night key blinks while its profile is armed (7.4.112)."""
+    return _keypad_flag(data, "nightIndicatorEnabled")
 
 
 def _tamper_attributes(data: dict[str, Any]) -> dict[str, Any]:
@@ -1286,6 +1301,24 @@ SECURITY_BINARY_SENSOR_TYPES: tuple[
         entity_registry_enabled_default=False,
         device_types=(DEVICE_TYPE_FOB,),
         value_fn=_keypad_beep,
+        supported_fn=has_keypad,
+    ),
+    UnifiProtectSecurityBinarySensorEntityDescription(
+        key="fob_keypad_arm_indicator",
+        translation_key="fob_keypad_arm_indicator",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        device_types=(DEVICE_TYPE_FOB,),
+        value_fn=_keypad_arm_indicator,
+        supported_fn=has_keypad,
+    ),
+    UnifiProtectSecurityBinarySensorEntityDescription(
+        key="fob_keypad_night_indicator",
+        translation_key="fob_keypad_night_indicator",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        device_types=(DEVICE_TYPE_FOB,),
+        value_fn=_keypad_night_indicator,
         supported_fn=has_keypad,
     ),
 )

@@ -44,6 +44,7 @@ from .const import (
     CAMERA_TYPE_DOORBELL_MAIN,
     CAMERA_TYPE_DOORBELL_PACKAGE,
     CAMERA_TYPE_DOORBELL_WITH_PACKAGE_DETECTION,
+    CONF_TRACKED_CLIENTS,
     DEVICE_TYPE_ALARM_HUB,
     DEVICE_TYPE_LINK_STATION,
     GATEWAY_MODEL_PREFIXES,
@@ -593,6 +594,21 @@ def uplink_rate_bps(
                 return bytes_to_bits_per_second(value)
             return as_bits_per_second(value)
     return None
+
+
+def tracked_client_macs(options: Mapping[str, Any]) -> frozenset[str]:
+    """
+    Return the saved Tracked clients filter as lowercase MACs.
+
+    An absent or empty option is an empty filter: every client of the enabled
+    types is tracked. Lowercase is the MAC spelling of the tracker unique_id
+    and of the `client_<mac>` device, so saved values compare against both.
+    """
+    return frozenset(
+        mac.lower()
+        for mac in options.get(CONF_TRACKED_CLIENTS) or ()
+        if isinstance(mac, str) and mac
+    )
 
 
 def client_connection_type(client: Mapping[str, Any]) -> ClientConnectionType | None:
@@ -1411,6 +1427,54 @@ def is_network_led_override(value: object) -> TypeIs[NetworkLedOverride]:
 def is_legacy_led_device_id(value: object) -> TypeGuard[str]:
     """Return whether the classic device ID is safe as one LED route segment."""
     return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]+", value) is not None
+
+
+# The Network status LED brightness, a percentage on the classic device record
+# (``led_override_color_brightness``, #523). Home Assistant uses 0-255.
+MIN_NETWORK_LED_BRIGHTNESS = 0
+MAX_NETWORK_LED_BRIGHTNESS = 100
+_HA_MAX_BRIGHTNESS = 255
+
+
+def valid_network_led_brightness(value: object) -> int | None:
+    """
+    Return a Network LED brightness percentage as an int, or None if invalid.
+
+    Integers and whole-number floats from 0 to 100 are accepted. Booleans,
+    strings, fractions, non-finite and out-of-range values are not.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not value.is_integer():
+        return None
+    percent = int(value)
+    if MIN_NETWORK_LED_BRIGHTNESS <= percent <= MAX_NETWORK_LED_BRIGHTNESS:
+        return percent
+    return None
+
+
+def network_led_brightness_to_ha(value: object) -> int | None:
+    """Map a valid Network LED percentage to Home Assistant's 0-255, or None."""
+    percent = valid_network_led_brightness(value)
+    if percent is None:
+        return None
+    return round(percent * _HA_MAX_BRIGHTNESS / MAX_NETWORK_LED_BRIGHTNESS)
+
+
+def ha_brightness_to_network_led(brightness: float) -> int:
+    """
+    Map a Home Assistant brightness (0-255) to a Network LED percentage.
+
+    The result is clamped to 1-100, so the lowest Home Assistant brightness
+    writes 1 % instead of 0 %. Home Assistant sends brightness 0 to turn-off.
+    """
+    return max(
+        1,
+        min(
+            MAX_NETWORK_LED_BRIGHTNESS,
+            round(brightness * MAX_NETWORK_LED_BRIGHTNESS / _HA_MAX_BRIGHTNESS),
+        ),
+    )
 
 
 def valid_led_level(value: Any) -> int | None:

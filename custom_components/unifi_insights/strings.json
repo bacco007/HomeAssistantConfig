@@ -146,18 +146,22 @@
           "track_wired_clients": "Track Wired Clients",
           "client_control": "Enable Client Control",
           "site_ids": "Sites",
+          "tracked_clients": "Tracked clients",
           "track_subscribers": "Track individual subscribers as devices",
           "carrier_actions": "Enable service actions (suspend and resume subscribers)",
-          "access_webhook": "Receive Access door events (granted and denied)"
+          "access_webhook": "Receive Access door events (granted and denied)",
+          "group_devices_by_uplink": "Group devices by network uplink"
         },
         "data_description": {
           "track_wifi_clients": "Create device tracker entities for connected WiFi clients. This may create many entities.",
           "track_wired_clients": "Create device tracker entities for connected wired (LAN) clients. This may create many entities.",
           "client_control": "Create allow/block switch and reconnect button entities for connected clients, and Wake-on-LAN buttons (disabled by default) for wired clients. Turning this off removes client buttons.",
           "site_ids": "Only poll these sites. Leave empty to include every site on the console. Unselected sites are not queried, which reduces API traffic on multi-site consoles.",
+          "tracked_clients": "Only track these clients. Leave empty to track every client of the enabled types. The WiFi and wired options still apply, so a selected client of a type that is turned off is not tracked. A selected client that is away keeps its tracker and shows Away. Deselecting a client removes its tracker, and its client device when nothing else uses it.",
           "track_subscribers": "Create device entries for each subscriber in your Carrier Fabric organisation.",
           "carrier_actions": "Allow suspending and resuming subscriber services from Home Assistant.",
-          "access_webhook": "Home Assistant must be reachable from the console for these events. Turn off to remove the Access webhook."
+          "access_webhook": "Home Assistant must be reachable from the console for these events. Turn off to remove the Access webhook.",
+          "group_devices_by_uplink": "Adds a \"UniFi devices\" sidebar panel for administrators that lists each device under the switch, access point or gateway it is directly connected to. Device names, IDs, areas and automations do not change, and the integration's own device list stays as it is."
         }
       }
     }
@@ -765,6 +769,18 @@
       "fob_keypad_beep_volume": {
         "name": "Keypad Beep Volume"
       },
+      "fob_keypad_arm_indicator_interval": {
+        "name": "Keypad Arm Indicator Interval"
+      },
+      "fob_keypad_arm_indicator_brightness": {
+        "name": "Keypad Arm Indicator Brightness"
+      },
+      "fob_keypad_night_indicator_interval": {
+        "name": "Keypad Night Indicator Interval"
+      },
+      "fob_keypad_night_indicator_brightness": {
+        "name": "Keypad Night Indicator Brightness"
+      },
       "fob_arm_control": {
         "name": "Arm Control",
         "state": {
@@ -852,6 +868,12 @@
       },
       "fob_keypad_beep": {
         "name": "Keypad Beep"
+      },
+      "fob_keypad_arm_indicator": {
+        "name": "Keypad Arm Indicator"
+      },
+      "fob_keypad_night_indicator": {
+        "name": "Keypad Night Indicator"
       },
       "camera_microphone": {
         "name": "Microphone"
@@ -1464,6 +1486,12 @@
     },
     "speaker_siren_stop_unavailable": {
       "message": "The speaker is offline or its firmware does not support sirens."
+    }
+  },
+  "issues": {
+    "config_section_stale": {
+      "title": "Configuration section unavailable for {entry_title}",
+      "description": "UniFi Insights could not refresh {sections} on {entry_title} across multiple polls. Existing entities remain unavailable and keep their last known state while retries back off automatically."
     }
   }
 }
