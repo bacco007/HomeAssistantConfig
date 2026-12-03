@@ -1,0 +1,45 @@
+{
+    "phrases": {
+        "no_station": "Nem tudom elérni az ADS-B állomást.",
+        "nothing_overhead": "Nincs jelenleg felettünk semmi.",
+        "overhead": "{aircraft} azonsítójú repülőgép felettünk, {altitude} magasságon.",
+        "climbing": "{altitude} magasságon és emelkedik",
+        "flying_from": "{origin}-ból repül {destination}-ba.",
+        "descending": "{altitude} magasságon és süllyed",
+        "where": ", {distance} távolságra {sector}-tól",
+        "a_minute_ago": "egy perce",
+        "just_now": "most",
+        "minutes_ago": "{count} perce",
+        "one_aircraft": "egy repülőgép",
+        "n_aircraft": "{count} repülőgép",
+        "knots": "{value} csomó",
+        "feet": "{value} láb magasan",
+        "kilometres": "{value} km",
+        "miles": "{value} mérföld",
+        "nautical_miles": "{value} tengeri mérföld",
+        "reason_radio_failure": "rádióhibát",
+        "reason_hijack": "eltérítést",
+        "reason_emergency": "vészhelyzetet",
+        "kilometres_an_hour": "{value} kmh",
+        "miles_an_hour": "{value} mph",
+        "no_emergency": "Egyetlen repülőgép sem jelent vészhelyzetet.",
+        "metres": "{value} méter magasan",
+        "not_heard": "Nem hallom a {aircraft} repülőgépet pillanatnyilag.",
+        "reason_downed": "lezuhant",
+        "emergency": "{aircraft} {reason} jelent, helyzete: {where}, {altitude}."
+    },
+    "sectors": {
+        "n": "észak",
+        "ne": "északkelet",
+        "e": "kelet",
+        "se": "délkelet",
+        "s": "dél",
+        "sw": "délnyugat",
+        "w": "nyugat",
+        "nw": "északnyugat"
+    },
+    "numbers": {
+        "thousands": " ",
+        "decimal": ","
+    }
+}

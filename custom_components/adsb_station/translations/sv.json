@@ -1,0 +1,801 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ADS-B-station",
+        "description": "Ange adressen till din mottagare. Home Assistant ansluter dit för att hitta avkodaren som tillhandahåller aircraft.json och datainsamlarna fr24feed, PiAware och pfclient.",
+        "data": {
+          "host": "Värd"
+        },
+        "data_description": {
+          "host": "IP-adressen eller värdnamnet för maskinen som kör avkodaren, till exempel 192.168.1.50."
+        }
+      },
+      "found": {
+        "title": "Hittade på {host}",
+        "description": "{found}\n\n{first} har lagts till nu med avkodaren ansluten. Andra datainsamlare som hittas visas under **Upptäckt** och kan läggas till med ett klick. Välj manuellt om du föredrar det.",
+        "menu_options": {
+          "add": "Lägg till",
+          "manual": "Välj manuellt"
+        }
+      },
+      "nothing_found": {
+        "title": "Inget nytt hittat",
+        "description": "Ingen datainsamlare som ännu inte är inställd svarade på {host}. Välj själv vilka tjänster som körs där.",
+        "menu_options": {
+          "fr24feed": "Flightradar24-datainsamlare (fr24feed)",
+          "piaware": "FlightAware-datainsamlare (PiAware)",
+          "planefinder": "Plane Finder-datainsamlare (pfclient)",
+          "receiver": "Endast ADS-B-mottagare"
+        }
+      },
+      "fr24feed": {
+        "title": "Flightradar24-datainsamlare",
+        "description": "Ange adressen till din Flightradar24-datainsamlare. Home Assistant hämtar statussidan som fr24feed tillhandahåller på din mottagare.",
+        "data": {
+          "host": "Värd",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-adressen eller värdnamnet för enheten som kör fr24feed, till exempel 192.168.1.50.",
+          "port": "Porten för fr24feed-statussidan. Standard är 8754."
+        }
+      },
+      "piaware": {
+        "title": "FlightAware-datainsamlare",
+        "description": "Ange adressen till maskinen som kör PiAware. Porten är den där statussidan finns tillgänglig; standardporten är 8080.",
+        "data": {
+          "host": "Värd",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-adressen eller värdnamnet för enheten som kör PiAware, till exempel 192.168.1.50.",
+          "port": "Porten där status.json finns. FlightAwares egna verktyg använder 8080. Om något annat använder stationens webbserver kan filen finnas på en annan port."
+        }
+      },
+      "planefinder": {
+        "title": "Plane Finder-datainsamlare",
+        "description": "Ange adressen till maskinen som kör pfclient. Porten där dess webbgränssnitt finns är 30053 som standard.",
+        "data": {
+          "host": "Värd",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "IP-adressen eller värdnamnet för enheten som kör pfclient, till exempel 192.168.1.50.",
+          "port": "Porten för pfclient-webbgränssnittet. Standard är 30053."
+        }
+      },
+      "receiver": {
+        "title": "ADS-B-mottagare",
+        "description": "Ange adressen till maskinen som kör avkodaren. Home Assistant letar efter avkodarens aircraft.json på de vanliga platserna.",
+        "data": {
+          "host": "Värd"
+        },
+        "data_description": {
+          "host": "IP-adressen eller värdnamnet för enheten som kör avkodaren, till exempel 192.168.1.50."
+        }
+      },
+      "aircraft": {
+        "title": "ADS-B-mottagare",
+        "description": "Home Assistant kan också läsa avkodarens aircraft.json för att hämta antal mottagna flygplan, meddelandehastighet och maximal räckvidd. Lämna fältet tomt för att hoppa över detta. Lämna det också tomt om en annan post för stationen redan hämtar data från avkodaren; annars räknas flygplanen dubbelt.",
+        "data": {
+          "aircraft_url": "URL till aircraft.json"
+        },
+        "data_description": {
+          "aircraft_url": "Fullständig URL till aircraft.json, till exempel http://192.168.1.50:8080/dump1090/data/aircraft.json. Upptäcks automatiskt när det är möjligt."
+        }
+      },
+      "receiver_url": {
+        "title": "aircraft.json",
+        "description": "Det är härifrån data hämtas, så fältet är obligatoriskt. Alla avkodare som tillhandahåller aircraft.json fungerar, oavsett vilket nätverk du skickar data till.",
+        "data": {
+          "aircraft_url": "URL till aircraft.json"
+        },
+        "data_description": {
+          "aircraft_url": "Fullständig URL till aircraft.json, till exempel http://192.168.1.50/tar1090/data/aircraft.json. Upptäcks automatiskt när det är möjligt."
+        }
+      },
+      "manual": {
+        "title": "Välj manuellt",
+        "description": "Välj vad du vill lägga till. Adressen fylls i åt dig.",
+        "menu_options": {
+          "fr24feed": "Flightradar24-datainsamlare (fr24feed)",
+          "piaware": "FlightAware-datainsamlare (PiAware)",
+          "planefinder": "Plane Finder-datainsamlare (pfclient)",
+          "receiver": "Endast ADS-B-mottagare"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Lägg till {name}?",
+        "description": "Hittades bredvid en station som du har lagt till. Den läggs till utan avkodare, eftersom en annan post redan läser in data från den."
+      }
+    },
+    "error": {
+      "cannot_connect": "Det gick inte att ansluta till datainsamlaren",
+      "invalid_response": "Adressen svarar, men visar inte statussidan för den här datainsamlaren. Kontrollera porten.",
+      "cannot_connect_aircraft": "Det gick inte att ansluta till ADS-B-mottagaren",
+      "invalid_aircraft_response": "Den här webbadressen tillhandahåller ingen aircraft.json-fil",
+      "aircraft_url_required": "Utan en datainsamlare krävs en aircraft.json-URL",
+      "unknown": "Oväntat fel"
+    },
+    "abort": {
+      "already_configured": "Denna station är redan konfigurerad",
+      "reconfigure_successful": "Stationen har uppdaterats",
+      "wrong_feeder": "Den här adressen tillhör en annan datainsamlare",
+      "cannot_connect": "Det gick inte att ansluta till datainsamlaren",
+      "invalid_response": "Adressen svarar, men visar inte statussidan för den här datainsamlaren. Kontrollera porten.",
+      "cannot_connect_aircraft": "Det gick inte att ansluta till ADS-B-mottagaren",
+      "invalid_aircraft_response": "Den här webbadressen tillhandahåller ingen aircraft.json-fil",
+      "unknown": "Oväntat fel"
+    },
+    "flow_title": "{name}"
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ADS-B-stationsalternativ",
+        "description": "{measured_from}",
+        "data": {
+          "scan_interval": "Uppdateringsintervall",
+          "statistics_interval": "Statistikintervall",
+          "proximity_radius": "Närhetsradie",
+          "proximity_max_altitude": "Höjdgräns för närhet",
+          "keep_passages": "Spara överflygningar",
+          "map_aircraft": "Flygplan på kartan",
+          "look_up_routes": "Slå upp flygrutter",
+          "look_up_photos": "Slå upp flygplansfoton",
+          "watchlist": "Bevakningslista",
+          "aircraft_database": "Hämta flygplansdatabas",
+          "units": "Enheter",
+          "follow_units": "Låt sensorer med egna enheter följa stationens enhetsinställning"
+        },
+        "data_description": {
+          "scan_interval": "Hur ofta flygplanen läses av, i sekunder. All avläsning sker i ditt eget nätverk, så du kan använda ett kort intervall.",
+          "statistics_interval": "Hur ofta statistiken från datainsamlaren och avkodaren läses av, i sekunder. Statistiken är räknare och medelvärden för en minut, så tätare avläsning belastar mest Home Assistants historikdatabas. En station som bara skickar data läses av enbart med det här intervallet.",
+          "proximity_radius": "Hur nära ett flygplan måste vara för att räknas som närliggande, i enheten som visas bredvid. Tio kilometer, ungefär sex engelska mil, motsvarar ungefär vad du kan se och höra.",
+          "proximity_max_altitude": "Högsta höjd ett flygplan får ha för att räknas som närliggande, i enheten som visas bredvid. Om fältet lämnas tomt avgör bara radien. Radien är en cirkel på marken, så utan ett höjdtak räknas även ett trafikflygplan på 36 000 fot rakt ovanför som närliggande. Höjdgränsen påverkar närliggande flygplan, flygplan som passerar rakt ovanför och registrerade överflygningar. Den påverkar inte mottagningsstatus eller räckviddsrekord, och nödanrop rapporteras oavsett höjd.",
+          "keep_passages": "Hur många dagar överflygningar ska sparas efter att listan Överflygningar i dag nollställs vid midnatt. Använd åtgärden Lista överflygningar för att söka bland dem. 0 innebär att inga överflygningar sparas. De lagras i en egen fil under .storage, cirka 200 byte per överflygning, och filen skrivs högst var femtonde minut.",
+          "map_aircraft": "Visar varje flygplan inom närhetsradien som en egen entitet på kartan så länge det finns där. Entiteterna registreras eller sparas inte, så de försvinner utan spår när flygplanet har passerat. Därför kan de inte byta namn eller döljas var för sig och visas inte under enheten för den här stationen.",
+          "look_up_routes": "Flygplan sänder inte varifrån de kommer eller vart de är på väg, så integrationen frågar en internettjänst. Den använder routeset, samma källa som tar1090. Endast flygplan inom närhetsradien, flygplan som väntas passera och flygplan på bevakningslistan slås upp. Svaren sparas under resten av dagen.",
+          "look_up_photos": "Hämtar foton från Planespotters.net för flygplan inom närhetsradien, flygplan som väntas passera och flygplan på bevakningslistan. Endast den identifierare som flygplanet sänder skickas till tjänsten, och svaren sparas i ett dygn. Fotona får användas om fotografen anges och länkas till sin sida. Därför visas de som attribut i ett instrumentpanelskort i stället för som entitetsbilder.",
+          "watchlist": "Flygplan att hålla koll på när de dyker upp, ett per rad. Bevakningen har ingen radie; den visar om flygplanet över huvud taget är i luften, oavsett avstånd. En rad kan innehålla en hexkod (484123), registreringsbeteckning eller anropssignal (PH-BXA, KLM123), flygplanstyp (EC35), transponderkod (7700), början på en registreringsbeteckning eller anropssignal (PH-B*, KLM*), militär trafik, helikopter eller ett land (country:US).",
+          "aircraft_database": "Avkodaren identifierar inte flygplan, så registreringsbeteckningar och flygplanstyper saknas. Funktionen hämtar databasen tar1090-db (data från Mictronics, cirka 9 MB) från GitHub till Home Assistant högst en gång i veckan. Databasen sparas lokalt och tar cirka 26 MB. Flygplanen du tar emot slås upp mot den. Ingen information om flygplanen skickas från ditt nätverk. Om du stänger av funktionen raderas filen.",
+          "units": "Enheterna för höjd, hastighet och avstånd i sensorer, attribut, händelser, röstmeddelanden och kort samt för värden du anger här och i åtgärdernas filter. Som standard följer Home Assistant sitt enhetssystem: metriskt eller brittisk-amerikanskt. Flygenheter innebär fot, knop och nautiska mil.",
+          "follow_units": "De här sensorerna fick en enhet manuellt och följer därför inte inställningen ovan:\n\n{sensors}\n\nMarkera det här alternativet och spara för att ta bort enheten manuellt, så använder sensorerna samma enheter som stationen. Alternativet visas bara när en sådan sensor finns."
+        }
+      }
+    },
+    "error": {
+      "unreadable_watchlist": "Följande rader är inte hexkoder, registreringsbeteckningar eller anropssignaler, flygplanstyper, transponderkoder eller grupper som KLM*, military eller country:US: {lines}"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "aircraft_tracked": {
+        "name": "Spårade flygplan"
+      },
+      "aircraft_tracked_adsb": {
+        "name": "Spårade flygplan via ADS-B"
+      },
+      "aircraft_uploaded": {
+        "name": "Uppladdade flygplan"
+      },
+      "feed_status": {
+        "name": "Dataflödesstatus",
+        "state": {
+          "connected": "Ansluten",
+          "connecting": "Ansluter",
+          "reconnecting": "Återansluter",
+          "disconnected": "Frånkopplad"
+        }
+      },
+      "feed_mode": {
+        "name": "Dataflödesläge"
+      },
+      "feed_alias": {
+        "name": "Dataflödesalias"
+      },
+      "map_size": {
+        "name": "Kartstorlek"
+      },
+      "resets": {
+        "name": "Återställningar"
+      },
+      "last_connected": {
+        "name": "Senaste anslutning"
+      },
+      "last_disconnected": {
+        "name": "Senaste frånkoppling"
+      },
+      "cpu_temperature": {
+        "name": "CPU-temperatur"
+      },
+      "aircraft_received": {
+        "name": "Mottagna flygplan"
+      },
+      "aircraft_military": {
+        "name": "Militära flygplan"
+      },
+      "aircraft_helicopter": {
+        "name": "Helikoptrar"
+      },
+      "aircraft_airline": {
+        "name": "Flygbolagsflygningar"
+      },
+      "aircraft_other": {
+        "name": "Andra flygplan"
+      },
+      "aircraft_with_position": {
+        "name": "Flygplan med position"
+      },
+      "messages": {
+        "name": "Meddelanden"
+      },
+      "message_rate": {
+        "name": "Meddelandehastighet"
+      },
+      "max_range": {
+        "name": "Maximal räckvidd"
+      },
+      "receiver_updated": {
+        "name": "Senaste mottagaruppdatering"
+      },
+      "signal": {
+        "name": "Signalnivå"
+      },
+      "noise": {
+        "name": "Brusnivå"
+      },
+      "signal_to_noise": {
+        "name": "Signal-brusförhållande"
+      },
+      "peak_signal": {
+        "name": "Högsta signalnivå"
+      },
+      "strong_signals": {
+        "name": "Starka signaler"
+      },
+      "samples_dropped": {
+        "name": "Förlorade samplingar"
+      },
+      "messages_accepted": {
+        "name": "Accepterade meddelanden"
+      },
+      "tracks": {
+        "name": "Spår"
+      },
+      "single_message_tracks": {
+        "name": "Spår med ett enda meddelande"
+      },
+      "decoder_started": {
+        "name": "Avkodaren startades"
+      },
+      "demodulator_load": {
+        "name": "Demodulatorbelastning"
+      },
+      "closest_aircraft": {
+        "name": "Närmaste flygplan"
+      },
+      "gain": {
+        "name": "Förstärkning"
+      },
+      "aircraft_nearby": {
+        "name": "Flygplan i närheten"
+      },
+      "overhead_flight": {
+        "name": "Flygning rakt ovanför"
+      },
+      "passages_today": {
+        "name": "Överflygningar i dag"
+      },
+      "heard_today": {
+        "name": "Hörda flygplan i dag"
+      },
+      "aircraft_ever_heard": {
+        "name": "Flygplan hörda senaste året"
+      },
+      "highest_aircraft": {
+        "name": "Högst flygande flygplan"
+      },
+      "fastest_aircraft": {
+        "name": "Snabbaste flygplanet"
+      },
+      "clock_drift": {
+        "name": "Klockdrift"
+      },
+      "timing_source": {
+        "name": "Tidskälla"
+      },
+      "feed_server": {
+        "name": "Dataflödesserver"
+      },
+      "resyncs": {
+        "name": "Omsynkroniseringar"
+      },
+      "error_rate": {
+        "name": "Meddelandefelfrekvens"
+      },
+      "aircraft_adsb": {
+        "name": "Flygplan via ADS-B"
+      },
+      "aircraft_mlat": {
+        "name": "Flygplan via MLAT"
+      },
+      "aircraft_mode_s": {
+        "name": "Flygplan via Mode S"
+      },
+      "frequency_error": {
+        "name": "Frekvensfel"
+      },
+      "positions_decoded": {
+        "name": "Positioner avkodade"
+      },
+      "positions_rejected": {
+        "name": "Positioner avvisade"
+      },
+      "max_range_n": {
+        "name": "Räckviddsrekord norr"
+      },
+      "max_range_ne": {
+        "name": "Räckviddsrekord nordost"
+      },
+      "max_range_e": {
+        "name": "Räckviddsrekord österut"
+      },
+      "max_range_se": {
+        "name": "Räckviddsrekord sydost"
+      },
+      "max_range_s": {
+        "name": "Räckviddsrekord söderut"
+      },
+      "max_range_sw": {
+        "name": "Räckviddsrekord sydväst"
+      },
+      "max_range_w": {
+        "name": "Räckviddsrekord västerut"
+      },
+      "max_range_nw": {
+        "name": "Räckviddsrekord nordväst"
+      },
+      "range_record": {
+        "name": "Räckviddsrekord"
+      },
+      "altitude_record": {
+        "name": "Höjdrekord"
+      },
+      "speed_record": {
+        "name": "Hastighetsrekord"
+      },
+      "piaware_radio": {
+        "name": "Radio",
+        "state": {
+          "green": "OK",
+          "amber": "Varning",
+          "red": "Fel"
+        }
+      },
+      "piaware_feed": {
+        "name": "Foder",
+        "state": {
+          "green": "OK",
+          "amber": "Varning",
+          "red": "Fel"
+        }
+      },
+      "piaware_mlat": {
+        "name": "MLAT",
+        "state": {
+          "green": "OK",
+          "amber": "Varning",
+          "red": "Fel"
+        }
+      },
+      "piaware_service": {
+        "name": "PiAware-tjänst",
+        "state": {
+          "green": "OK",
+          "amber": "Varning",
+          "red": "Fel"
+        }
+      },
+      "piaware_cpu_load": {
+        "name": "CPU-belastning"
+      },
+      "piaware_started": {
+        "name": "Senaste systemstart"
+      },
+      "piaware_cpu_temperature": {
+        "name": "CPU-temperatur"
+      },
+      "pf_message_rate": {
+        "name": "Meddelandehastighet"
+      },
+      "pf_messages": {
+        "name": "Mode S-meddelanden"
+      },
+      "pf_modeac_messages": {
+        "name": "Mode A/C-meddelanden"
+      },
+      "pf_crc_errors": {
+        "name": "CRC-fel"
+      },
+      "pf_uploaded": {
+        "name": "Uppladdade data"
+      },
+      "pf_mlat_uploaded": {
+        "name": "Uppladdade MLAT-data"
+      },
+      "pf_receiver_rate": {
+        "name": "Mottagarens datahastighet"
+      },
+      "gps_interference": {
+        "name": "GPS-störningar"
+      }
+    },
+    "binary_sensor": {
+      "receiver": {
+        "name": "Mottagare",
+        "state": {
+          "off": "Frånkopplad",
+          "on": "Ansluten"
+        }
+      },
+      "feed": {
+        "name": "Dataflöde",
+        "state": {
+          "off": "Frånkopplad",
+          "on": "Ansluten"
+        }
+      },
+      "mlat": {
+        "name": "MLAT",
+        "state": {
+          "off": "Fungerar inte",
+          "on": "Fungerar"
+        }
+      },
+      "receiver_silent": {
+        "name": "Mottagaren är tyst",
+        "state": {
+          "off": "Levererar",
+          "on": "Tyst"
+        }
+      },
+      "status_stale": {
+        "name": "Statussidan har hängt sig",
+        "state": {
+          "off": "Uppdaterad",
+          "on": "Har hängt sig"
+        }
+      },
+      "connector": {
+        "name": "Anslutning {connection}"
+      },
+      "emergency": {
+        "name": "Nödkod",
+        "state": {
+          "off": "Ingen",
+          "on": "Upptäckt"
+        }
+      },
+      "nearby": {
+        "name": "Flygplan rakt ovanför",
+        "state": {
+          "off": "Ingen",
+          "on": "rakt ovanför"
+        }
+      },
+      "pf_mlat": {
+        "name": "MLAT",
+        "state": {
+          "off": "Skickar inte",
+          "on": "Sänder"
+        }
+      },
+      "watchlist": {
+        "name": "Bevakade flygplan inom räckvidd"
+      },
+      "gps_interference": {
+        "name": "GPS-störningar",
+        "state_attributes": {
+          "level": {
+            "name": "Nivå",
+            "state": {
+              "none": "Ingen",
+              "possible": "Möjlig",
+              "likely": "Troligt"
+            }
+          }
+        }
+      }
+    },
+    "button": {
+      "reset_range": {
+        "name": "Nollställ rekord"
+      }
+    },
+    "event": {
+      "watchlist": {
+        "name": "Bevakningslista",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "in_range": "Inom räckhåll",
+              "left": "Har lämnat området"
+            }
+          }
+        }
+      },
+      "distress": {
+        "name": "Flygplan i nöd",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "emergency": "Nödsituation",
+              "hijack": "Kapning",
+              "radio_failure": "Radiofel",
+              "downed": "Haveri"
+            }
+          }
+        }
+      },
+      "records": {
+        "name": "Rekord",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "range": "Räckvidd",
+              "altitude": "Höjd",
+              "speed": "Hastighet"
+            }
+          }
+        }
+      }
+    },
+    "text": {
+      "watch": {
+        "name": "Bevakningslista: lägg till"
+      },
+      "unwatch": {
+        "name": "Bevakningslista: ta bort"
+      }
+    }
+  },
+  "issues": {
+    "receiver_silent": {
+      "title": "{station} hör ingenting",
+      "description": "Dongeln till {station} har inte levererat något till avkodaren under {minutes} minuter. En fungerande dongel skickar vidare miljontals samplingar per sekund, oavsett om något flyger eller inte. Problemet gäller alltså dongeln, inte en tom himmel: den har kopplats bort från USB-bussen, eller så återanslöt den inte efter en omstart eftersom den aldrig blev strömlös.\n\nKoppla ur dongeln och anslut den igen, eller starta om avkodaren. Meddelandet försvinner automatiskt så snart dongeln börjar leverera igen."
+    },
+    "bad_tuner": {
+      "title": "Dongeln till {station} har en tuner som tar emot 1090 MHz dåligt",
+      "description": "readsb rapporterar att dongeln till {station} har en tuner av typen FC0012, FC0013 eller FC2580. De används i billiga USB-tv-mottagare och fungerar dåligt på 1090 MHz, så stationen tar emot betydligt färre flygplan och på kortare avstånd än den skulle kunna. Det är inget trasigt; dongeln är bara av fel typ.\n\nAnvänd en dongel som är avsedd för ADS-B eller har en tuner av typen R820T, R828D eller R860. Meddelandet försvinner automatiskt när readsb inte längre rapporterar detta."
+    },
+    "units_changed": {
+      "title": "Enheterna för {station} har ändrats",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Enheter för {station}",
+            "description": "Sedan version 1.4 använder {station} de enheter du väljer här för höjd, hastighet och avstånd överallt: i sensorer och deras attribut, i händelser och åtgärder, i Aktivitet, Assist och kortet. Enheterna är nu {units}. Tidigare angavs höjd i fot, hastighet i knop och avstånd i kilometer.\n\nVärden du själv har angett använder också de här enheterna, till exempel en höjd, hastighet eller ett avstånd som en automation jämför eller kortets map_range och max_altitude. Dessa värden kan inte konverteras automatiskt. Kontrollera dem eller välj Flygenheter för att behålla höjd i fot, hastighet i knop och avstånd i nautiska mil.",
+            "data": {
+              "units": "Enheter"
+            }
+          }
+        },
+        "abort": {
+          "station_removed": "Stationen har tagits bort."
+        }
+      }
+    },
+    "units_set_by_hand": {
+      "title": "Enheter inställda för hand på {station}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Enheter inställda för hand på {station}",
+            "description": "Dessa sensorer fick en egen enhet och följer därför inte inställningen Enheter, som övriga sensorer gör:\n\n{sensors}\n\nDet gjordes troligen när höjd, hastighet och avstånd hade olika enheter. Home Assistant har inget sätt att ångra valet. Låt sensorerna följa inställningen eller behåll enheterna som de är. Du kan fortfarande aktivera följning i rutan under Enheter i Konfigurera.",
+            "menu_options": {
+              "follow": "Låt dem följa inställningen",
+              "keep": "Behåll dem som de är"
+            }
+          }
+        },
+        "abort": {
+          "station_removed": "Stationen har tagits bort."
+        }
+      }
+    },
+    "sentences_outdated": {
+      "title": "Assist-meningarna behöver kopieras igen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Assist-meningarna behöver kopieras igen",
+            "description": "Meningsfilerna i custom_sentences är äldre än de som medföljer den här versionen av ADS-B Station. Assist känner därför inte igen frågor som har lagts till sedan dess. Kopiera filerna igen, så läser Assist in dem, eller behåll din egen kopia om du har ändrat den med avsikt. En senare uppdatering som ändrar meningarna frågar igen.",
+            "menu_options": {
+              "update": "Kopiera dem igen",
+              "keep": "Behåll mitt exemplar"
+            }
+          }
+        },
+        "abort": {
+          "kept": "Din kopia behålls. Kör adsb_station.install_sentences om du senare vill använda de medföljande meningarna."
+        }
+      }
+    }
+  },
+  "services": {
+    "look_up_aircraft": {
+      "name": "Slå upp flygplan",
+      "description": "Returnerar alla uppgifter som stationen fick om flygplanet vid sin senaste avläsning. Sök med hexkod eller anropssignal.",
+      "fields": {
+        "aircraft": {
+          "name": "Flygplan",
+          "description": "Hexkoden eller anropssignalen. Om stationen inte tar emot flygplanet returneras ingen information, men det räknas inte som ett fel."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Vilken station du vill fråga. Behövs bara när flera av dina poster har varsin mottagare."
+        }
+      }
+    },
+    "list_passages": {
+      "name": "Lista överflygningar",
+      "description": "Returnerar matchande överflygningar som stationen har sparat, med den senaste först. Antalet dagar som sparas ställs in under Konfigurera.",
+      "fields": {
+        "aircraft": {
+          "name": "Flygplan",
+          "description": "Hexkod, anropssignal eller registreringsbeteckning. Lämna fältet tomt för att ta med alla flygplan."
+        },
+        "start": {
+          "name": "Från",
+          "description": "Visar bara överflygningar som började vid eller efter den här tidpunkten."
+        },
+        "end": {
+          "name": "Till",
+          "description": "Visar bara överflygningar som började vid eller före den här tidpunkten."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Vilken station du vill fråga. Behövs bara när flera av dina poster har varsin mottagare."
+        }
+      }
+    },
+    "list_aircraft": {
+      "name": "Lista flygplan",
+      "description": "Returnerar alla flygplan som stationen tar emot och som matchar filtren, med det närmaste först. Utan filter visas alla flygplan som avkodaren har, även de som är långt utanför närhetsradien.",
+      "fields": {
+        "max_distance": {
+          "name": "Inom",
+          "description": "Maximalt avstånd från stationen, i dess valda enheter. Flygplan utan rapporterad position utelämnas eftersom avståndet inte kan avgöras."
+        },
+        "min_altitude": {
+          "name": "Högre än",
+          "description": "Höjd i stationens valda enheter. Flygplan som inte rapporterar höjd utelämnas."
+        },
+        "max_altitude": {
+          "name": "Lägre än",
+          "description": "Höjd i stationens valda enheter. Flygplan som inte rapporterar höjd utelämnas."
+        },
+        "military": {
+          "name": "Militär",
+          "description": "På: visa bara militär trafik. Av: visa all annan trafik."
+        },
+        "category": {
+          "name": "Kategori",
+          "description": "Flygplanets sändarkategori, från A0 till D7. A7 är helikopter och B6 är drönare."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Vilken station du vill fråga. Behövs bara när flera av dina poster har varsin mottagare."
+        }
+      }
+    },
+    "install_sentences": {
+      "name": "Installera röstmeningar",
+      "description": "Kopierar de talade fraser som följer med integrationen till konfigurationsmappen, där Assist kan läsa dem. Endast en administratör kan köra åtgärden. Kör conversation.reload efteråt eller starta om Home Assistant."
+    },
+    "speak": {
+      "name": "Säg ett svar",
+      "description": "Returnerar ett av de elva upplästa svaren som text, redo för en meningstrigger eller ett meddelande. Behöver inga meningsfiler.",
+      "fields": {
+        "question": {
+          "name": "Fråga",
+          "description": "Vilken av de elva frågorna svaret ska besvara: vad som är rakt ovanför, hur många flygplan som är där uppe, vilket som är närmast, om en viss sorts trafik finns inom räckhåll, vart flygplanet rakt ovanför är på väg, vad som passerade senast, vilket flygplan som flyger högst eller snabbast, vilket som är längst bort, om något flygplan rapporterar en nödsituation eller uppgifter om ett flygplan du anger."
+        },
+        "aircraft": {
+          "name": "Flygplan",
+          "description": "Endast för flygplansfrågan: dess hexkod, anropssignal eller registreringsbeteckning. Svaret säger vad det är, var det är, hur högt och vart det är på väg."
+        },
+        "kind": {
+          "name": "Typ",
+          "description": "Endast för trafikfrågan: militär, helikopter eller drönare."
+        },
+        "language": {
+          "name": "Språk",
+          "description": "Språket svaret ska ges på. Som standard används språket i Home Assistant. Engelska och nederländska stöds; svar på andra språk ges på engelska."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Vilken station du vill fråga. Behövs bara när flera av dina poster har varsin mottagare."
+        }
+      }
+    },
+    "watch": {
+      "name": "Bevaka ett flygplan",
+      "description": "Lägger till en rad på stationens bevakningslista, som om den lades till under Konfigurera. Flygplanet bevakas från nästa avläsning.",
+      "fields": {
+        "aircraft": {
+          "name": "Flygplan",
+          "description": "En hexkod (484123), en registreringsbeteckning eller anropssignal (PH-BXA, KLM123), en flygplanstyp (EC35) eller en transponderkod (7700). En rad som redan finns på listan lämnas oförändrad."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Vilken stations bevakningslista som ska ändras. Behövs bara om flera av dina poster har varsin mottagare."
+        }
+      }
+    },
+    "unwatch": {
+      "name": "Sluta bevaka ett flygplan",
+      "description": "Tar bort en rad från stationens bevakningslista, oavsett hur raden skrevs in.",
+      "fields": {
+        "aircraft": {
+          "name": "Flygplan",
+          "description": "Raden som ska tas bort. PH-BXA tar även bort PHBXA."
+        },
+        "config_entry": {
+          "name": "Station",
+          "description": "Vilken stations bevakningslista som ska ändras. Behövs bara om flera av dina poster har varsin mottagare."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_receiver": {
+      "message": "Ingen ADS-B-station har ännu läst av sin mottagare, så det finns inget att svara med."
+    },
+    "several_receivers": {
+      "message": "Flera stationer har en mottagare ({stations}), så anropet måste ange vilken station som ska användas."
+    },
+    "station_not_loaded": {
+      "message": "Den stationen är inte konfigurerad, så det går inte att fråga den."
+    },
+    "station_without_aircraft": {
+      "message": "{station} har ingen egen mottagare och hör därför inga flygplan. Använd posten som är ansluten till avkodaren."
+    },
+    "sentences_not_written": {
+      "message": "Meningarna kunde inte skrivas till din konfigurationskatalog: {error}"
+    },
+    "no_watchlist_station": {
+      "message": "Ingen av dina ADS-B-stationer har en mottagare ansluten, så det finns ingen bevakningslista att ändra."
+    },
+    "unreadable_watchlist_line": {
+      "message": "{line} är varken en hexkod, registreringsbeteckning eller anropssignal, flygplanstyp, transponderkod eller en grupp som KLM*, military eller country:US."
+    },
+    "not_on_watchlist": {
+      "message": "{line} finns inte på bevakningslistan för {station}."
+    },
+    "no_passage_station": {
+      "message": "Ingen av dina ADS-B-stationer har en mottagare ansluten, så det finns inga överflygningar att slå upp."
+    },
+    "passages_not_kept": {
+      "message": "{station} sparar bara överflygningarna från i dag. Ange hur många dagar de ska sparas under Konfigurera."
+    }
+  },
+  "selector": {
+    "measured_from": {
+      "options": {
+        "receiver": "Avstånd, närhetsradien och räckviddsposterna mäts från antennpositionen som avkodaren publicerar i receiver.json.",
+        "home_location": "Avstånd, närhetsradien och räckviddsposterna mäts från Home Assistants hemposition eftersom avkodaren inte publicerar antennens position. Om antennen står någon annanstans ställer du in positionen i avkodaren. readsb och dump1090-fa stöder detta, men det gör inte fr24feeds egen avkodare."
+      }
+    },
+    "units": {
+      "options": {
+        "auto": "Som i Home Assistant",
+        "nautical": "Flygenheter (ft, kt, NM)",
+        "metric": "Metriska enheter (m, km/h, km)",
+        "imperial": "Brittisk-amerikanska enheter (ft, mph, mi)"
+      }
+    }
+  }
+}
