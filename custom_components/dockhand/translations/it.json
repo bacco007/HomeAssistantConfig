@@ -28,23 +28,23 @@
         "description": "Scegli quali gruppi di entità facoltativi creare. Tutto può essere modificato in seguito tramite Configura.",
         "data": {
           "enable_schedules": "Abilita sensori pianificazione",
-          "enable_images": "Abilita sensori immagini",
-          "enable_volumes": "Abilita sensori volumi",
-          "enable_networks": "Abilita sensori reti",
+          "enable_images": "Abilita sensori image",
+          "enable_volumes": "Abilita sensori volume",
+          "enable_networks": "Abilita sensori network",
           "enable_runtime_controls": "Abilita controlli runtime (avanzato)",
-          "enable_resource_stats": "Abilita sensori CPU/memoria/rete/I-O disco per container e stack",
+          "enable_resource_stats": "Abilita sensori CPU/memoria/network/I-O disco per container e stack",
           "enable_update_entities": "Abilita entità di aggiornamento",
           "enable_precise_updates": "Abilita versioni di aggiornamento precise"
         },
         "data_description": {
           "enable_schedules": "Abilita i sensori per le pianificazioni di manutenzione Dockhand.",
-          "enable_images": "Abilita i sensori per le immagini Docker per ogni ambiente.",
-          "enable_volumes": "Abilita i sensori per i volumi Docker per ogni ambiente.",
-          "enable_networks": "Abilita i sensori per le reti Docker per ogni ambiente.",
-          "enable_runtime_controls": "Crea entità number/select per modificare in tempo reale i limiti di CPU, memoria e processi, e la policy di riavvio, di un container senza stack. Non disponibile per i container gestiti da Compose.",
+          "enable_images": "Abilita i sensori per le image Docker per ogni ambiente.",
+          "enable_volumes": "Abilita i sensori per i volume Docker per ogni ambiente.",
+          "enable_networks": "Abilita i sensori per i network Docker per ogni ambiente.",
+          "enable_runtime_controls": "Crea entità number/select per modificare in tempo reale i limiti di CPU, memoria e processi, e la restart policy, di un container senza stack. Non disponibile per i container gestiti da Compose.",
           "enable_resource_stats": "Crea sensori di CPU, memoria, rete e I/O del disco per ogni container, più i totali di ogni stack. Disattivato per impostazione predefinita perché sono molte entità che la maggior parte delle persone non usa; disattivandolo vengono rimosse anche quelle già create.",
           "enable_update_entities": "Crea un'entità di aggiornamento di Home Assistant per ogni container. Disattiva questa opzione se gestisci gli aggiornamenti in un altro modo e non vuoi che i container di Dockhand appaiano nella gestione aggiornamenti di HA. Nasconde anche il pulsante \"Aggiorna tutto\"; \"Controlla aggiornamenti\" continua comunque a funzionare.",
-          "enable_precise_updates": "Aggiorna le entità di aggiornamento per mostrare numeri di versione precisi (digest immagine) tramite query periodiche al registro, invece di un semplice tag immagine. È anche l'unico modo per vedere lo stato di aggiornamento dei contenitori protetti di Dockhand stesso (Dockhand e Hawser) — Dockhand non espone mai il loro stato di aggiornamento tramite i normali dati di controllo aggiornamenti in cache. Richiede \"Abilita entità di aggiornamento\" sopra."
+          "enable_precise_updates": "Aggiorna le entità di aggiornamento per mostrare numeri di versione precisi (digest image) tramite query periodiche al registro, invece di un semplice tag image. È anche l'unico modo per vedere lo stato di aggiornamento dei container protetti di Dockhand stesso (Dockhand e Hawser) — Dockhand non espone mai il loro stato di aggiornamento tramite i normali dati di controllo aggiornamenti in cache. Richiede \"Abilita entità di aggiornamento\" sopra."
         }
       },
       "reauth_confirm": {
@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "Impossibile connettersi a Dockhand. Controlla l'URL API e la connettività di rete.",
+      "not_dockhand": "Quell'indirizzo ha risposto, ma non come l'API di Dockhand. Inserisci l'indirizzo e la porta di Dockhand, non una pagina di Home Assistant o una pagina di accesso davanti; per un'app Dockhand in Home Assistant, consulta la documentazione di configurazione.",
       "invalid_auth": "Token API non valido. Assicurati di aver copiato il token completo che inizia con dh_.",
       "already_configured": "Questa istanza Dockhand è già configurata."
     },
@@ -90,23 +91,23 @@
         "description": "Scegli quali gruppi di entità facoltativi creare. Per modificare URL, SSL o token API, usa invece Riconfigura.",
         "data": {
           "enable_schedules": "Abilita sensori pianificazione",
-          "enable_images": "Abilita sensori immagini",
-          "enable_volumes": "Abilita sensori volumi",
-          "enable_networks": "Abilita sensori reti",
+          "enable_images": "Abilita sensori image",
+          "enable_volumes": "Abilita sensori volume",
+          "enable_networks": "Abilita sensori network",
           "enable_runtime_controls": "Abilita controlli runtime (avanzato)",
-          "enable_resource_stats": "Abilita sensori CPU/memoria/rete/I-O disco per container e stack",
+          "enable_resource_stats": "Abilita sensori CPU/memoria/network/I-O disco per container e stack",
           "enable_update_entities": "Abilita entità di aggiornamento",
           "enable_precise_updates": "Abilita versioni di aggiornamento precise"
         },
         "data_description": {
           "enable_schedules": "Abilita i sensori per le pianificazioni di manutenzione Dockhand.",
-          "enable_images": "Abilita i sensori per le immagini Docker per ogni ambiente.",
-          "enable_volumes": "Abilita i sensori per i volumi Docker per ogni ambiente.",
-          "enable_networks": "Abilita i sensori per le reti Docker per ogni ambiente.",
-          "enable_runtime_controls": "Crea entità number/select per modificare in tempo reale i limiti di CPU, memoria e processi, e la policy di riavvio, di un container senza stack. Non disponibile per i container gestiti da Compose.",
+          "enable_images": "Abilita i sensori per le image Docker per ogni ambiente.",
+          "enable_volumes": "Abilita i sensori per i volume Docker per ogni ambiente.",
+          "enable_networks": "Abilita i sensori per i network Docker per ogni ambiente.",
+          "enable_runtime_controls": "Crea entità number/select per modificare in tempo reale i limiti di CPU, memoria e processi, e la restart policy, di un container senza stack. Non disponibile per i container gestiti da Compose.",
           "enable_resource_stats": "Crea sensori di CPU, memoria, rete e I/O del disco per ogni container, più i totali di ogni stack. Disattivato per impostazione predefinita perché sono molte entità che la maggior parte delle persone non usa; disattivandolo vengono rimosse anche quelle già create.",
           "enable_update_entities": "Crea un'entità di aggiornamento di Home Assistant per ogni container. Disattiva questa opzione se gestisci gli aggiornamenti in un altro modo e non vuoi che i container di Dockhand appaiano nella gestione aggiornamenti di HA. Nasconde anche il pulsante \"Aggiorna tutto\"; \"Controlla aggiornamenti\" continua comunque a funzionare.",
-          "enable_precise_updates": "Aggiorna le entità di aggiornamento per mostrare numeri di versione precisi (digest immagine) tramite query periodiche al registro, invece di un semplice tag immagine. È anche l'unico modo per vedere lo stato di aggiornamento dei contenitori protetti di Dockhand stesso (Dockhand e Hawser) — Dockhand non espone mai il loro stato di aggiornamento tramite i normali dati di controllo aggiornamenti in cache. Richiede \"Abilita entità di aggiornamento\" sopra."
+          "enable_precise_updates": "Aggiorna le entità di aggiornamento per mostrare numeri di versione precisi (digest image) tramite query periodiche al registro, invece di un semplice tag image. È anche l'unico modo per vedere lo stato di aggiornamento dei container protetti di Dockhand stesso (Dockhand e Hawser) — Dockhand non espone mai il loro stato di aggiornamento tramite i normali dati di controllo aggiornamenti in cache. Richiede \"Abilita entità di aggiornamento\" sopra."
         },
         "sections": {
           "environment_entities": {
@@ -170,13 +171,13 @@
         "name": "Stack"
       },
       "image_count": {
-        "name": "Numero immagini"
+        "name": "Numero image"
       },
       "volume_count": {
-        "name": "Numero volumi"
+        "name": "Numero volume"
       },
       "network_count": {
-        "name": "Numero reti"
+        "name": "Numero network"
       },
       "disk_usage": {
         "name": "Utilizzo del disco"
@@ -195,20 +196,20 @@
           "created": "Creato",
           "running": "In esecuzione",
           "paused": "In pausa",
-          "restarting": "Riavvio",
+          "restarting": "In riavvio",
           "removing": "Rimozione",
           "exited": "Terminato",
           "dead": "Morto"
         },
         "state_attributes": {
           "exit_code": {
-            "name": "Codice di uscita"
+            "name": "Exit code"
           },
           "image": {
-            "name": "Immagine"
+            "name": "Image"
           },
           "networks": {
-            "name": "Reti"
+            "name": "Network"
           },
           "restart_count": {
             "name": "Numero di riavvii"
@@ -237,7 +238,7 @@
         "state": {
           "running": "In esecuzione",
           "partial": "Parziale",
-          "restarting": "Riavvio",
+          "restarting": "In riavvio",
           "stopped": "Fermato",
           "created": "Creato"
         },
@@ -270,13 +271,13 @@
         }
       },
       "hawser_agent_version": {
-        "name": "Versione agente Hawser",
+        "name": "Versione agent Hawser",
         "state_attributes": {
           "agent_id": {
-            "name": "ID agente"
+            "name": "ID agent"
           },
           "agent_name": {
-            "name": "Nome agente"
+            "name": "Nome agent"
           }
         }
       },
@@ -288,16 +289,17 @@
               "container_update": "Aggiornamento container",
               "container_start": "Avvio container",
               "container_stop": "Arresto container",
-              "git_stack_sync": "Sincronizzazione stack Git",
+              "git_stack_sync": "Sincronizzazione git stack",
               "system_cleanup": "Pulizia del sistema",
               "env_update_check": "Controllo aggiornamenti dell’ambiente",
-              "image_prune": "Pulizia immagini",
+              "image_prune": "Prune delle image",
+              "build_cache_prune": "Prune della build cache",
               "backup": "Backup",
-              "repo_prune": "Pulizia repository",
-              "repo_check": "Controllo repository",
+              "repo_prune": "Prune del repository",
+              "repo_check": "Controllo del repository",
               "repo_verify": "Verifica repository",
-              "stack_deploy": "Distribuzione stack",
-              "deploy_log_reconcile": "Riconciliazione log di distribuzione",
+              "stack_deploy": "Deploy dello stack",
+              "deploy_log_reconcile": "Riconciliazione log di deploy",
               "env_report": "Rapporto di stato"
             },
             "name": "Tipo"
@@ -306,7 +308,7 @@
             "name": "Espressione cron"
           },
           "enabled": {
-            "name": "Attivato"
+            "name": "Abilitato"
           },
           "environment": {
             "name": "Ambiente"
@@ -332,16 +334,17 @@
               "container_update": "Aggiornamento container",
               "container_start": "Avvio container",
               "container_stop": "Arresto container",
-              "git_stack_sync": "Sincronizzazione stack Git",
+              "git_stack_sync": "Sincronizzazione git stack",
               "system_cleanup": "Pulizia del sistema",
               "env_update_check": "Controllo aggiornamenti dell’ambiente",
-              "image_prune": "Pulizia immagini",
+              "image_prune": "Prune delle image",
+              "build_cache_prune": "Prune della build cache",
               "backup": "Backup",
-              "repo_prune": "Pulizia repository",
-              "repo_check": "Controllo repository",
+              "repo_prune": "Prune del repository",
+              "repo_check": "Controllo del repository",
               "repo_verify": "Verifica repository",
-              "stack_deploy": "Distribuzione stack",
-              "deploy_log_reconcile": "Riconciliazione log di distribuzione",
+              "stack_deploy": "Deploy dello stack",
+              "deploy_log_reconcile": "Riconciliazione log di deploy",
               "env_report": "Rapporto di stato"
             },
             "name": "Tipo"
@@ -356,7 +359,7 @@
             "name": "Durata (ms)"
           },
           "enabled": {
-            "name": "Attivato"
+            "name": "Abilitato"
           },
           "environment": {
             "name": "Ambiente"
@@ -371,9 +374,9 @@
             "name": "Avviato il"
           },
           "triggered_by": {
-            "name": "Avviato da",
+            "name": "Attivato da",
             "state": {
-              "cron": "Pianificata",
+              "cron": "Pianificato",
               "manual": "Manuale",
               "webhook": "Webhook"
             }
@@ -393,13 +396,13 @@
         "name": "Utilizzo memoria %"
       },
       "container_memory_limit": {
-        "name": "Limite memoria"
+        "name": "Limite di memoria"
       },
       "container_network_rx": {
-        "name": "Rete in entrata"
+        "name": "Network in entrata"
       },
       "container_network_tx": {
-        "name": "Rete in uscita"
+        "name": "Network in uscita"
       },
       "container_block_read": {
         "name": "Disco lettura"
@@ -414,13 +417,13 @@
         "name": "Utilizzo memoria"
       },
       "stack_memory_limit": {
-        "name": "Limite memoria"
+        "name": "Limite di memoria"
       },
       "stack_network_rx": {
-        "name": "Rete in entrata"
+        "name": "Network in entrata"
       },
       "stack_network_tx": {
-        "name": "Rete in uscita"
+        "name": "Network in uscita"
       },
       "stack_block_read": {
         "name": "Disco lettura"
@@ -444,7 +447,7 @@
             "name": "Errore di sincronizzazione"
           },
           "auto_update": {
-            "name": "Distribuzione automatica"
+            "name": "Deploy automatico"
           },
           "webhook_enabled": {
             "name": "Webhook attivato"
@@ -465,8 +468,11 @@
       "host_docker_version": {
         "name": "Versione Docker"
       },
+      "state_since": {
+        "name": "Stato da"
+      },
       "uptime": {
-        "name": "Tempo di attività"
+        "name": "Uptime"
       },
       "vulnerabilities": {
         "name": "Vulnerabilità"
@@ -474,10 +480,10 @@
       "connection_type": {
         "name": "Tipo di connessione",
         "state": {
-          "socket": "Socket Unix",
+          "socket": "Unix socket",
           "direct": "Connessione diretta",
-          "hawser-standard": "Agente Hawser (standard)",
-          "hawser-edge": "Agente Hawser (edge)"
+          "hawser-standard": "Agent Hawser (standard)",
+          "hawser-edge": "Agent Hawser (edge)"
         }
       },
       "containers_running": {
@@ -529,13 +535,13 @@
         "name": "Memoria totale"
       },
       "disk_usage_images": {
-        "name": "Spazio su disco delle immagini"
+        "name": "Spazio su disco delle image"
       },
       "disk_usage_containers": {
         "name": "Spazio su disco dei container"
       },
       "disk_usage_volumes": {
-        "name": "Spazio su disco dei volumi"
+        "name": "Spazio su disco dei volume"
       },
       "disk_usage_build_cache": {
         "name": "Spazio su disco della cache di build"
@@ -556,7 +562,7 @@
             "name": "In uso"
           },
           "labels": {
-            "name": "Etichette"
+            "name": "Label"
           },
           "mountpoint": {
             "name": "Punto di montaggio"
@@ -585,7 +591,7 @@
         "name": "Vulnerabilità basse"
       },
       "images_scanned": {
-        "name": "Immagini scansionate"
+        "name": "Image scansionate"
       },
       "hawser_last_seen": {
         "name": "Hawser visto l'ultima volta"
@@ -677,13 +683,13 @@
             "name": "Driver"
           },
           "internal": {
-            "name": "Interna"
+            "name": "Interno"
           },
           "scope": {
             "name": "Ambito"
           },
           "subnet": {
-            "name": "Sottorete"
+            "name": "Subnet"
           }
         }
       }
@@ -699,12 +705,12 @@
             "name": "Porta"
           },
           "labels": {
-            "name": "Etichette"
+            "name": "Label"
           }
         }
       },
       "vulnerability_scanning": {
-        "name": "Scansione vulnerabilità"
+        "name": "Scansione delle vulnerabilità"
       },
       "git_stack_sync_error": {
         "name": "Errore di sincronizzazione",
@@ -736,7 +742,7 @@
         "name": "Aggiornamento automatico"
       },
       "git_stack_auto_deploy": {
-        "name": "Distribuzione automatica"
+        "name": "Deploy automatico"
       },
       "schedule_enabled": {
         "name": "Abilitata"
@@ -754,24 +760,27 @@
         "name": "Aggiornamento automatico"
       },
       "image_pruning": {
-        "name": "Pulizia immagini"
+        "name": "Prune delle image"
+      },
+      "build_cache_pruning": {
+        "name": "Prune della build cache"
       }
     },
     "button": {
       "check_updates": {
-        "name": "Controlla aggiornamenti immagini"
+        "name": "Controlla aggiornamenti image"
       },
       "restart": {
         "name": "Riavvia"
       },
       "git_stack_deploy": {
-        "name": "Distribuisci"
+        "name": "Deploy"
       },
       "git_stack_sync": {
-        "name": "Sincronizza da Git"
+        "name": "Sync da Git"
       },
       "stack_deploy": {
-        "name": "Ridistribuisci"
+        "name": "Redeploy"
       },
       "env_bulk_update": {
         "name": "Aggiorna tutti i container"
@@ -783,16 +792,19 @@
         "name": "Esegui ora"
       },
       "prune_images": {
-        "name": "Elimina immagini inutilizzate"
+        "name": "Prune delle image inutilizzate"
       },
       "prune_containers": {
-        "name": "Elimina container arrestati"
+        "name": "Prune dei container arrestati"
       },
       "prune_networks": {
-        "name": "Elimina reti inutilizzate"
+        "name": "Prune dei network inutilizzati"
       },
       "prune_volumes": {
-        "name": "Elimina volumi inutilizzati"
+        "name": "Prune dei volume inutilizzati"
+      },
+      "prune_build_cache": {
+        "name": "Prune della build cache"
       }
     },
     "number": {
@@ -808,11 +820,11 @@
     },
     "select": {
       "container_restart_policy": {
-        "name": "Criterio di riavvio",
+        "name": "Restart policy",
         "state": {
           "no": "No",
           "always": "Sempre",
-          "unless-stopped": "Salvo se arrestato",
+          "unless-stopped": "A meno che non venga fermato",
           "on-failure": "In caso di errore"
         }
       },
@@ -826,10 +838,17 @@
         }
       },
       "image_prune_mode": {
-        "name": "Modalità pulizia immagini",
+        "name": "Modalità prune delle image",
         "state": {
-          "dangling": "Solo immagini orfane",
-          "all": "Tutte le immagini inutilizzate"
+          "dangling": "Solo image orfane",
+          "all": "Tutte le image inutilizzate"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Modalità prune della build cache",
+        "state": {
+          "dangling": "Solo cache orfana",
+          "all": "Tutta la cache inutilizzata"
         }
       },
       "default_vulnerability_scanner": {
@@ -845,7 +864,7 @@
         "name": "Modalità di raccolta eventi",
         "state": {
           "stream": "Stream",
-          "poll": "Polling"
+          "poll": "Poll"
         }
       },
       "event_poll_interval": {
@@ -879,7 +898,7 @@
             }
           },
           "exit_code": {
-            "name": "Codice di uscita"
+            "name": "Exit code"
           }
         }
       }
@@ -952,10 +971,6 @@
       "title": "Limite di memoria ripristinato automaticamente per {container}",
       "description": "Il container \"{container}\" ha smesso di funzionare poco dopo l'abbassamento del suo limite di memoria, il che può accadere quando il nuovo limite è inferiore all'utilizzo effettivo del container e il kernel lo applica immediatamente. Il limite di memoria è stato ripristinato automaticamente al suo valore precedente ({memory_bytes} byte). Controlla i log e lo stato di salute attuale del container in Dockhand."
     },
-    "event_collection_poll": {
-      "title": "Dockhand interroga gli eventi Docker",
-      "description": "Dockhand raccoglie gli eventi Docker con un polling ogni {interval} secondi invece di riceverli in stream. Per {environments}, gli aggiornamenti in tempo reale e le entità degli eventi Docker possono arrivare fino a {interval} secondi in ritardo e, con un intervallo superiore a 30 secondi, alcuni eventi non arrivano mai: ogni polling legge solo gli ultimi 30 secondi. Per riceverli in stream, imposta Modalità di raccolta eventi del dispositivo Dockhand su Stream (in Dockhand: Settings → General → Activity event collection mode). Se preferisci il polling, ignora questo problema: torna solo dopo un passaggio a Stream e di nuovo a Polling."
-    },
     "retired_entities_automation": {
       "title": "{name} usa entità Dockhand sostituite",
       "description": "Dockhand ha sostituito alcune delle sue entità con entità nuove, e l’automazione {link} usa ancora entità vecchie. Modificala in modo che usi le nuove entità (entità vecchia → entità nuova):\n\n{entities}\n\nQuesta riparazione scompare quando non le usa più."
@@ -979,22 +994,26 @@
           "description": "Cosa eliminare."
         },
         "all_images": {
-          "name": "Tutte le immagini inutilizzate",
-          "description": "Elimina anche le immagini con tag che nessun container usa, non solo quelle orfane (senza tag)."
+          "name": "Tutte le image inutilizzate",
+          "description": "Elimina anche le image con tag che nessun container usa, non solo quelle orfane (senza tag)."
+        },
+        "all_build_cache": {
+          "name": "Tutta la build cache inutilizzata",
+          "description": "Elimina anche la build cache non più usata, non solo quella orfana. Gli stack costruiti al deploy ricostruiranno ogni servizio al deploy successivo."
         }
       }
     },
     "recreate_container": {
       "name": "Ricrea container",
-      "description": "Ricrea un container dalla sua configurazione attuale, come salvandolo nell'editor di Dockhand, scaricando facoltativamente prima la sua immagine.",
+      "description": "Ricrea un container dalla sua configurazione attuale, come salvandolo nell'editor di Dockhand, scaricando facoltativamente prima la sua image.",
       "fields": {
         "device_id": {
           "name": "Container",
           "description": "Il container da ricreare."
         },
         "pull": {
-          "name": "Scarica immagine",
-          "description": "Scarica di nuovo prima l'immagine del container, per ottenere un'immagine più recente con lo stesso tag."
+          "name": "Pull dell'image",
+          "description": "Scarica di nuovo prima l'image del container, per ottenere un'image più recente con lo stesso tag."
         }
       }
     }
@@ -1003,45 +1022,49 @@
     "prune_resources": {
       "options": {
         "containers": "Container arrestati",
-        "images": "Immagini",
-        "volumes": "Volumi inutilizzati",
-        "networks": "Reti inutilizzate"
+        "images": "Image",
+        "volumes": "Volume inutilizzati",
+        "networks": "Network inutilizzati",
+        "build_cache": "Build cache"
       }
     },
     "environment_entities": {
       "options": {
-        "vulnerability_scanning": "Scansione vulnerabilità",
+        "vulnerability_scanning": "Scansione delle vulnerabilità",
         "activity_events": "Eventi di attività",
         "disk_usage": "Utilizzo del disco",
         "vulnerabilities": "Vulnerabilità",
-        "prune_images": "Elimina immagini inutilizzate",
-        "prune_containers": "Elimina container arrestati",
-        "prune_networks": "Elimina reti inutilizzate",
-        "prune_volumes": "Elimina volumi inutilizzati",
+        "prune_images": "Prune delle image inutilizzate",
+        "prune_containers": "Prune dei container arrestati",
+        "prune_networks": "Prune dei network inutilizzati",
+        "prune_volumes": "Prune dei volume inutilizzati",
+        "prune_build_cache": "Prune della build cache",
         "pinned_digest_updates": "Aggiornamenti di digest fissato",
         "held_updates": "Aggiornamenti trattenuti",
-        "hawser_agent_version": "Versione agente Hawser",
+        "hawser_agent_version": "Versione agent Hawser",
         "hawser_last_seen": "Hawser visto l'ultima volta",
         "host_docker_version": "Versione Docker",
         "host_platform": "Piattaforma host",
-        "uptime": "Tempo di attività"
+        "uptime": "Uptime"
       }
     },
     "container_entities": {
       "options": {
         "docker_event": "Evento Docker",
         "pause": "Metti in pausa",
-        "container_auto_update": "Aggiornamento automatico"
+        "container_auto_update": "Aggiornamento automatico",
+        "state_since": "Stato da",
+        "vulnerabilities": "Vulnerabilità"
       }
     },
     "stack_entities": {
       "options": {
-        "git_stack_auto_deploy": "Distribuzione automatica"
+        "git_stack_auto_deploy": "Deploy automatico"
       }
     }
   },
   "common": {
-    "release_notes_image": "Immagine: {image}",
+    "release_notes_image": "Image: {image}",
     "newer_tag_available": "È disponibile un tag di versione più recente: **{tag}**.",
     "newer_tag_also_available": "È disponibile anche un tag di versione più recente: **{tag}**. Per passarci, aggiorna il tag nel file compose o nella configurazione del container.",
     "newer_tag_advisory_only": "È solo un avviso: il container è vincolato al tag attuale, quindi Installa non lo porterà a questa versione. Per aggiornare, cambia il tag nel file compose o nella configurazione del container.",
@@ -1049,11 +1072,29 @@
     "versions_skipped": "_{count} versione/i saltata/e lungo il percorso._",
     "view_full_release_notes": "Visualizza le note di rilascio complete",
     "view_release_notes": "Visualizza le note di rilascio",
-    "pinned_to_digest": "**Vincolato a un digest.** Il tag dell'immagine punta a un nuovo digest, ma questo container è vincolato a quello vecchio. Per aggiornarlo, cambia il digest nel file compose o nel comando di avvio; Installa scaricherebbe di nuovo solo l'immagine vincolata.",
-    "update_held": "**Aggiornamento trattenuto:** mancano {hours} ora/e all'età minima dell'immagine impostata in Dockhand. Dopo potrà essere installato.",
-    "update_held_until_check": "**Aggiornamento trattenuto:** la nuova immagine ha raggiunto l'età minima impostata in Dockhand. Potrà essere installato al prossimo controllo degli aggiornamenti di Dockhand (o dopo **Controlla aggiornamenti immagini**).",
-    "scanner_may_block_update": "Questo ambiente analizza le immagini alla ricerca di vulnerabilità prima dell'aggiornamento. In base alla policy configurata, questo aggiornamento può essere bloccato se i risultati superano la soglia.",
+    "pinned_to_digest": "**Vincolato a un digest.** Il tag dell'image punta a un nuovo digest, ma questo container è vincolato a quello vecchio. Per aggiornarlo, cambia il digest nel file compose o nel comando di avvio; Installa scaricherebbe di nuovo solo l'image vincolata.",
+    "update_held": "**Aggiornamento trattenuto:** mancano {hours} ora/e all'età minima dell'image impostata in Dockhand. Dopo potrà essere installato.",
+    "update_held_until_check": "**Aggiornamento trattenuto:** la nuova image ha raggiunto l'età minima impostata in Dockhand. Potrà essere installato al prossimo controllo degli aggiornamenti di Dockhand (o dopo **Controlla aggiornamenti image**).",
+    "scanner_may_block_update": "Questo ambiente analizza le image alla ricerca di vulnerabilità prima dell'aggiornamento. In base alla policy configurata, questo aggiornamento può essere bloccato se i risultati superano la soglia.",
     "system_container_update": "Questo è un container di sistema e deve essere aggiornato direttamente sull'host Docker.",
-    "updates_disabled_by_label": "Aggiornamenti disattivati tramite l'etichetta `dockhand.update=false`."
+    "updates_disabled_by_label": "Aggiornamenti disattivati tramite la label `dockhand.update=false`.",
+    "fetch_resource_auto_update_settings": "impostazioni di aggiornamento automatico",
+    "fetch_resource_container_stats": "statistiche dei container",
+    "fetch_resource_container_vulnerabilities": "vulnerabilità per container",
+    "fetch_resource_containers": "container",
+    "fetch_resource_environments": "ambienti",
+    "fetch_resource_git_stacks": "stack Git",
+    "fetch_resource_host": "dettagli dell’host",
+    "fetch_resource_images": "image",
+    "fetch_resource_networks": "network",
+    "fetch_resource_pending_updates": "aggiornamenti in sospeso",
+    "fetch_resource_recent_events": "eventi recenti",
+    "fetch_resource_runtime_config": "impostazioni di esecuzione dei container",
+    "fetch_resource_schedules": "pianificazioni",
+    "fetch_resource_stack_stats": "statistiche degli stack",
+    "fetch_resource_stacks": "stack",
+    "fetch_resource_volume_sizes": "dimensioni dei volume",
+    "fetch_resource_volumes": "volume",
+    "fetch_resource_vulnerabilities": "conteggi delle vulnerabilità"
   }
 }

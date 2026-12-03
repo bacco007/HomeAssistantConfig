@@ -18,6 +18,7 @@ from .entity import (
 )
 from .entity_defaults import enabling_chosen
 from .env_settings import (
+    BUILD_CACHE_PRUNE,
     ENVIRONMENT,
     IMAGE_PRUNE,
     STATS,
@@ -258,6 +259,12 @@ ENV_SETTING_SWITCHES = (
         read=IMAGE_PRUNE,
         field="enabled",
         unique_suffix="image_prune_enabled",
+    ),
+    EnvSettingDescription(
+        key="build_cache_pruning",
+        read=BUILD_CACHE_PRUNE,
+        field="enabled",
+        unique_suffix="build_cache_prune_enabled",
     ),
 )
 

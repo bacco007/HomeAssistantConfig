@@ -25,6 +25,7 @@ from .const import CONF_ENABLE_RUNTIME_CONTROLS, DOMAIN
 from .coordinator import DockhandFastCoordinator, DockhandSlowCoordinator
 from .entity_defaults import enabling_chosen
 from .env_settings import (
+    BUILD_CACHE_PRUNE,
     IMAGE_PRUNE,
     SCANNER,
     DockhandEnvSettingEntity,
@@ -273,6 +274,13 @@ ENV_SETTING_SELECTS = (
         read=IMAGE_PRUNE,
         field="pruneMode",
         unique_suffix="prune_mode",
+        options=["dangling", "all"],
+    ),
+    EnvSettingSelectDescription(
+        key="build_cache_prune_mode",
+        read=BUILD_CACHE_PRUNE,
+        field="pruneMode",
+        unique_suffix="build_cache_prune_mode",
         options=["dangling", "all"],
     ),
 )

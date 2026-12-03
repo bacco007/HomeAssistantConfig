@@ -18,7 +18,12 @@ prune:
             - images
             - volumes
             - networks
+            - build_cache
     all_images:
+      default: false
+      selector:
+        boolean:
+    all_build_cache:
       default: false
       selector:
         boolean:

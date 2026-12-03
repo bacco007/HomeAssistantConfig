@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "No se puede conectar a Dockhand. Comprueba la URL de la API y la conectividad de red.",
+      "not_dockhand": "Esa dirección respondió, pero no como la API de Dockhand. Introduce la dirección y el puerto propios de Dockhand, no una página de Home Assistant ni una página de inicio de sesión delante; para una app de Dockhand en Home Assistant, consulta la documentación de configuración.",
       "invalid_auth": "Token de API inválido. Asegúrate de haber copiado el token completo que comienza con dh_.",
       "already_configured": "Esta instancia de Dockhand ya está configurada."
     },
@@ -292,6 +293,7 @@
               "system_cleanup": "Limpieza del sistema",
               "env_update_check": "Comprobación de actualizaciones del entorno",
               "image_prune": "Limpieza de imágenes",
+              "build_cache_prune": "Limpieza de caché de compilación",
               "backup": "Copia de seguridad",
               "repo_prune": "Limpieza de repositorios",
               "repo_check": "Comprobación de repositorio",
@@ -336,6 +338,7 @@
               "system_cleanup": "Limpieza del sistema",
               "env_update_check": "Comprobación de actualizaciones del entorno",
               "image_prune": "Limpieza de imágenes",
+              "build_cache_prune": "Limpieza de caché de compilación",
               "backup": "Copia de seguridad",
               "repo_prune": "Limpieza de repositorios",
               "repo_check": "Comprobación de repositorio",
@@ -464,6 +467,9 @@
       },
       "host_docker_version": {
         "name": "Versión de Docker"
+      },
+      "state_since": {
+        "name": "Estado desde"
       },
       "uptime": {
         "name": "Tiempo de actividad"
@@ -755,6 +761,9 @@
       },
       "image_pruning": {
         "name": "Limpieza de imágenes"
+      },
+      "build_cache_pruning": {
+        "name": "Limpieza de caché de compilación"
       }
     },
     "button": {
@@ -793,6 +802,9 @@
       },
       "prune_volumes": {
         "name": "Eliminar volúmenes sin usar"
+      },
+      "prune_build_cache": {
+        "name": "Limpiar caché de compilación"
       }
     },
     "number": {
@@ -830,6 +842,13 @@
         "state": {
           "dangling": "Solo imágenes huérfanas",
           "all": "Todas las imágenes sin usar"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Modo de limpieza de caché de compilación",
+        "state": {
+          "dangling": "Solo caché huérfana",
+          "all": "Toda la caché sin usar"
         }
       },
       "default_vulnerability_scanner": {
@@ -952,10 +971,6 @@
       "title": "Límite de memoria revertido automáticamente para {container}",
       "description": "El contenedor \"{container}\" dejó de ejecutarse poco después de reducir su límite de memoria, lo cual puede ocurrir cuando el nuevo límite es inferior al uso real del contenedor y el kernel lo aplica de inmediato. El límite de memoria se ha revertido automáticamente a su valor anterior ({memory_bytes} bytes). Compruebe los registros y el estado actual del contenedor en Dockhand."
     },
-    "event_collection_poll": {
-      "title": "Dockhand sondea los eventos de Docker",
-      "description": "Dockhand recoge los eventos de Docker con un sondeo cada {interval} segundos en lugar de recibirlos en stream. Para {environments}, las actualizaciones en directo y las entidades de eventos de Docker pueden llegar hasta {interval} segundos tarde, y con un intervalo de más de 30 segundos algunos eventos nunca llegan: cada sondeo solo lee los últimos 30 segundos. Para recibirlos en stream, pon Modo de recogida de eventos del dispositivo Dockhand en Stream (en Dockhand: Settings → General → Activity event collection mode). Si prefieres el sondeo, ignora este problema: solo vuelve tras cambiar a Stream y de nuevo a Sondeo."
-    },
     "retired_entities_automation": {
       "title": "{name} usa entidades de Dockhand reemplazadas",
       "description": "Dockhand reemplazó algunas de sus entidades por otras nuevas, y la automatización {link} todavía usa entidades antiguas. Edítala para que use las entidades nuevas (entidad antigua → entidad nueva):\n\n{entities}\n\nEsta reparación desaparece cuando ya no las use."
@@ -981,6 +996,10 @@
         "all_images": {
           "name": "Todas las imágenes sin usar",
           "description": "Eliminar también las imágenes etiquetadas que ningún contenedor usa, no solo las huérfanas (sin etiqueta)."
+        },
+        "all_build_cache": {
+          "name": "Toda la caché de compilación sin usar",
+          "description": "Eliminar también la caché de compilación que ya no se usa, no solo la huérfana. Los stacks que se compilan al desplegar reconstruirán cada servicio en el próximo despliegue."
         }
       }
     },
@@ -1005,7 +1024,8 @@
         "containers": "Contenedores detenidos",
         "images": "Imágenes",
         "volumes": "Volúmenes sin usar",
-        "networks": "Redes sin usar"
+        "networks": "Redes sin usar",
+        "build_cache": "Caché de compilación"
       }
     },
     "environment_entities": {
@@ -1018,6 +1038,7 @@
         "prune_containers": "Eliminar contenedores detenidos",
         "prune_networks": "Eliminar redes sin usar",
         "prune_volumes": "Eliminar volúmenes sin usar",
+        "prune_build_cache": "Limpiar caché de compilación",
         "pinned_digest_updates": "Actualizaciones de digest fijado",
         "held_updates": "Actualizaciones retenidas",
         "hawser_agent_version": "Versión del agente Hawser",
@@ -1031,7 +1052,9 @@
       "options": {
         "docker_event": "Evento de Docker",
         "pause": "Pausar",
-        "container_auto_update": "Actualización automática"
+        "container_auto_update": "Actualización automática",
+        "state_since": "Estado desde",
+        "vulnerabilities": "Vulnerabilidades"
       }
     },
     "stack_entities": {
@@ -1054,6 +1077,24 @@
     "update_held_until_check": "**Actualización retenida:** la nueva imagen ya alcanzó la antigüedad mínima configurada en Dockhand. Se podrá instalar cuando Dockhand vuelva a buscar actualizaciones (o después de **Comprobar actualizaciones de imágenes**).",
     "scanner_may_block_update": "Este entorno analiza las imágenes en busca de vulnerabilidades antes de actualizar. Según la política configurada, esta actualización puede bloquearse si los hallazgos superan el umbral.",
     "system_container_update": "Este es un contenedor del sistema y debe actualizarse directamente en el host de Docker.",
-    "updates_disabled_by_label": "Actualizaciones desactivadas mediante la etiqueta `dockhand.update=false`."
+    "updates_disabled_by_label": "Actualizaciones desactivadas mediante la etiqueta `dockhand.update=false`.",
+    "fetch_resource_auto_update_settings": "ajustes de actualización automática",
+    "fetch_resource_container_stats": "estadísticas de contenedores",
+    "fetch_resource_container_vulnerabilities": "vulnerabilidades por contenedor",
+    "fetch_resource_containers": "contenedores",
+    "fetch_resource_environments": "entornos",
+    "fetch_resource_git_stacks": "stacks de Git",
+    "fetch_resource_host": "detalles del host",
+    "fetch_resource_images": "imágenes",
+    "fetch_resource_networks": "redes",
+    "fetch_resource_pending_updates": "actualizaciones pendientes",
+    "fetch_resource_recent_events": "eventos recientes",
+    "fetch_resource_runtime_config": "ajustes de ejecución de contenedores",
+    "fetch_resource_schedules": "programaciones",
+    "fetch_resource_stack_stats": "estadísticas de stacks",
+    "fetch_resource_stacks": "stacks",
+    "fetch_resource_volume_sizes": "tamaños de volúmenes",
+    "fetch_resource_volumes": "volúmenes",
+    "fetch_resource_vulnerabilities": "recuentos de vulnerabilidades"
   }
 }

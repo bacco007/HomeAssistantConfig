@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "Kan inte ansluta till Dockhand. Kontrollera API-URL och nätverksanslutning.",
+      "not_dockhand": "Den adressen svarade, men inte som Dockhands API. Ange Dockhands egen adress och port, inte en Home Assistant-sida eller en inloggningssida framför den; för en Dockhand-app i Home Assistant, se installationsdokumentationen.",
       "invalid_auth": "Ogiltig API-token. Se till att du kopierade hela token som börjar med dh_.",
       "already_configured": "Denna Dockhand-instans är redan konfigurerad."
     },
@@ -292,6 +293,7 @@
               "system_cleanup": "Systemrensning",
               "env_update_check": "Uppdateringskontroll för miljö",
               "image_prune": "Rensning av avbildningar",
+              "build_cache_prune": "Rensning av byggcache",
               "backup": "Säkerhetskopiering",
               "repo_prune": "Rensning av repo",
               "repo_check": "Repokontroll",
@@ -336,6 +338,7 @@
               "system_cleanup": "Systemrensning",
               "env_update_check": "Uppdateringskontroll för miljö",
               "image_prune": "Rensning av avbildningar",
+              "build_cache_prune": "Rensning av byggcache",
               "backup": "Säkerhetskopiering",
               "repo_prune": "Rensning av repo",
               "repo_check": "Repokontroll",
@@ -464,6 +467,9 @@
       },
       "host_docker_version": {
         "name": "Docker-version"
+      },
+      "state_since": {
+        "name": "Tillstånd sedan"
       },
       "uptime": {
         "name": "Drifttid"
@@ -755,6 +761,9 @@
       },
       "image_pruning": {
         "name": "Rensning av images"
+      },
+      "build_cache_pruning": {
+        "name": "Rensning av byggcache"
       }
     },
     "button": {
@@ -793,6 +802,9 @@
       },
       "prune_volumes": {
         "name": "Rensa oanvända volymer"
+      },
+      "prune_build_cache": {
+        "name": "Rensa byggcache"
       }
     },
     "number": {
@@ -830,6 +842,13 @@
         "state": {
           "dangling": "Endast föräldralösa images",
           "all": "Alla oanvända images"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Rensningsläge för byggcache",
+        "state": {
+          "dangling": "Endast föräldralös cache",
+          "all": "All oanvänd cache"
         }
       },
       "default_vulnerability_scanner": {
@@ -952,10 +971,6 @@
       "title": "Minnesgräns återställd automatiskt för {container}",
       "description": "Container \"{container}\" slutade köras strax efter att dess minnesgräns sänktes, vilket kan inträffa när den nya gränsen är lägre än containerns faktiska användning och kärnan tillämpar den omedelbart. Minnesgränsen har automatiskt återställts till sitt tidigare värde ({memory_bytes} bytes). Kontrollera containerns loggar och aktuella hälsostatus i Dockhand."
     },
-    "event_collection_poll": {
-      "title": "Dockhand frågar efter Docker-händelser",
-      "description": "Dockhand samlar in Docker-händelser genom att fråga var {interval}:e sekund i stället för att strömma dem. För {environments} kan liveuppdateringar och Docker-händelseentiteter komma upp till {interval} sekunder för sent, och med ett intervall över 30 sekunder kommer vissa händelser aldrig fram: varje avfrågning läser bara de senaste 30 sekunderna. Ställ in Insamling av händelser på Dockhand-enheten på Ström för att strömma dem (i Dockhand: Settings → General → Activity event collection mode). Om du föredrar avfrågning, ignorera det här problemet: det kommer bara tillbaka efter ett byte till Ström och tillbaka till Avfrågning."
-    },
     "retired_entities_automation": {
       "title": "{name} använder ersatta Dockhand-entiteter",
       "description": "Dockhand har ersatt några av sina entiteter med nya, och automationen {link} använder fortfarande gamla. Redigera den så att den använder de nya entiteterna (gammal entitet → ny entitet):\n\n{entities}\n\nDen här reparationen försvinner när den inte längre använder dem."
@@ -981,6 +996,10 @@
         "all_images": {
           "name": "Alla oanvända images",
           "description": "Ta även bort taggade images som ingen container använder, inte bara hängande (otaggade)."
+        },
+        "all_build_cache": {
+          "name": "All oanvänd byggcache",
+          "description": "Ta även bort byggcache som inte längre används, inte bara föräldralös cache. Stackar som byggs vid driftsättning bygger då om varje tjänst vid nästa driftsättning."
         }
       }
     },
@@ -1005,7 +1024,8 @@
         "containers": "Stoppade containrar",
         "images": "Images",
         "volumes": "Oanvända volymer",
-        "networks": "Oanvända nätverk"
+        "networks": "Oanvända nätverk",
+        "build_cache": "Byggcache"
       }
     },
     "environment_entities": {
@@ -1018,6 +1038,7 @@
         "prune_containers": "Rensa stoppade containrar",
         "prune_networks": "Rensa oanvända nätverk",
         "prune_volumes": "Rensa oanvända volymer",
+        "prune_build_cache": "Rensa byggcache",
         "pinned_digest_updates": "Uppdateringar för låsta digester",
         "held_updates": "Tillbakahållna uppdateringar",
         "hawser_agent_version": "Hawser-agentversion",
@@ -1031,7 +1052,9 @@
       "options": {
         "docker_event": "Docker-händelse",
         "pause": "Pausa",
-        "container_auto_update": "Automatisk uppdatering"
+        "container_auto_update": "Automatisk uppdatering",
+        "state_since": "Tillstånd sedan",
+        "vulnerabilities": "Sårbarheter"
       }
     },
     "stack_entities": {
@@ -1054,6 +1077,24 @@
     "update_held_until_check": "**Uppdatering kvarhållen:** den nya imagen har nått den minsta ålder som är inställd i Dockhand. Den kan installeras nästa gång Dockhand söker efter uppdateringar (eller efter **Sök efter image-uppdateringar**).",
     "scanner_may_block_update": "Den här miljön skannar images efter sårbarheter före uppdatering. Beroende på den inställda policyn kan uppdateringen blockeras om fynden överskrider tröskeln.",
     "system_container_update": "Det här är en systemcontainer och måste uppdateras direkt på Docker-värden.",
-    "updates_disabled_by_label": "Uppdateringar inaktiverade via etiketten `dockhand.update=false`."
+    "updates_disabled_by_label": "Uppdateringar inaktiverade via etiketten `dockhand.update=false`.",
+    "fetch_resource_auto_update_settings": "inställningar för automatisk uppdatering",
+    "fetch_resource_container_stats": "containerstatistik",
+    "fetch_resource_container_vulnerabilities": "sårbarheter per container",
+    "fetch_resource_containers": "containrar",
+    "fetch_resource_environments": "miljöer",
+    "fetch_resource_git_stacks": "Git-stackar",
+    "fetch_resource_host": "värdinformation",
+    "fetch_resource_images": "avbilder",
+    "fetch_resource_networks": "nätverk",
+    "fetch_resource_pending_updates": "väntande uppdateringar",
+    "fetch_resource_recent_events": "senaste händelser",
+    "fetch_resource_runtime_config": "körinställningar för containrar",
+    "fetch_resource_schedules": "scheman",
+    "fetch_resource_stack_stats": "stackstatistik",
+    "fetch_resource_stacks": "stackar",
+    "fetch_resource_volume_sizes": "volymstorlekar",
+    "fetch_resource_volumes": "volymer",
+    "fetch_resource_vulnerabilities": "antal sårbarheter"
   }
 }

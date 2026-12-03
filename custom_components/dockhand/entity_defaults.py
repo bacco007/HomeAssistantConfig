@@ -40,6 +40,7 @@ OPTIONAL_ENTITIES: dict[str, tuple[str, ...]] = {
         "prune_containers",
         "prune_networks",
         "prune_volumes",
+        "prune_build_cache",
         "pinned_digest_updates",
         "held_updates",
         "hawser_agent_version",
@@ -52,6 +53,8 @@ OPTIONAL_ENTITIES: dict[str, tuple[str, ...]] = {
         "docker_event",
         "pause",
         "container_auto_update",
+        "state_since",
+        "vulnerabilities",
     ),
     "stack": ("git_stack_auto_deploy",),
 }

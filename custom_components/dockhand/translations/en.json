@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "Unable to connect to Dockhand. Check the API URL and network connectivity.",
+      "not_dockhand": "That address answered, but not as Dockhand's API. Enter Dockhand's own address and port, not a Home Assistant page or a login page in front of it; for a Dockhand app in Home Assistant, see the setup docs.",
       "invalid_auth": "Invalid API token. Make sure you copied the full token starting with dh_.",
       "already_configured": "This Dockhand instance is already configured."
     },
@@ -292,6 +293,7 @@
               "system_cleanup": "System cleanup",
               "env_update_check": "Environment update check",
               "image_prune": "Image prune",
+              "build_cache_prune": "Build cache prune",
               "backup": "Backup",
               "repo_prune": "Repo prune",
               "repo_check": "Repo check",
@@ -336,6 +338,7 @@
               "system_cleanup": "System cleanup",
               "env_update_check": "Environment update check",
               "image_prune": "Image prune",
+              "build_cache_prune": "Build cache prune",
               "backup": "Backup",
               "repo_prune": "Repo prune",
               "repo_check": "Repo check",
@@ -464,6 +467,9 @@
       },
       "host_docker_version": {
         "name": "Docker version"
+      },
+      "state_since": {
+        "name": "State since"
       },
       "uptime": {
         "name": "Uptime"
@@ -755,6 +761,9 @@
       },
       "image_pruning": {
         "name": "Image pruning"
+      },
+      "build_cache_pruning": {
+        "name": "Build cache pruning"
       }
     },
     "button": {
@@ -793,6 +802,9 @@
       },
       "prune_volumes": {
         "name": "Prune unused volumes"
+      },
+      "prune_build_cache": {
+        "name": "Prune build cache"
       }
     },
     "number": {
@@ -830,6 +842,13 @@
         "state": {
           "dangling": "Dangling images only",
           "all": "All unused images"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Build cache prune mode",
+        "state": {
+          "dangling": "Dangling cache only",
+          "all": "All unused cache"
         }
       },
       "default_vulnerability_scanner": {
@@ -952,10 +971,6 @@
       "title": "Memory limit auto-reverted for {container}",
       "description": "Container \"{container}\" stopped running shortly after its memory limit was lowered, which can happen when the new limit is below the container's actual usage and the kernel enforces it immediately. The memory limit has been automatically reverted to its previous value ({memory_bytes} bytes). Check the container's logs and current health in Dockhand."
     },
-    "event_collection_poll": {
-      "title": "Dockhand polls for Docker events",
-      "description": "Dockhand is set to collect Docker events by polling every {interval} seconds instead of streaming them. For {environments}, live updates and Docker event entities can be up to {interval} seconds late, and with an interval over 30 seconds some events never arrive: each poll reads only the last 30 seconds. To stream them, set Event collection mode on the Dockhand device to Stream (in Dockhand: Settings → General → Activity event collection mode). If you prefer polling, ignore this issue: it comes back only after a switch to Stream and back to Poll."
-    },
     "retired_entities_automation": {
       "title": "{name} uses replaced Dockhand entities",
       "description": "Dockhand replaced some of its entities with new ones, and the automation {link} still uses old ones. Edit it to use the new entities (old entity → new entity):\n\n{entities}\n\nThis repair goes away once it no longer uses them."
@@ -981,6 +996,10 @@
         "all_images": {
           "name": "All unused images",
           "description": "Also delete tagged images that no container uses, not only dangling (untagged) ones."
+        },
+        "all_build_cache": {
+          "name": "All unused build cache",
+          "description": "Also delete build cache that's no longer used, not only dangling cache. Stacks built on deploy then rebuild every service on their next deploy."
         }
       }
     },
@@ -1005,7 +1024,8 @@
         "containers": "Stopped containers",
         "images": "Images",
         "volumes": "Unused volumes",
-        "networks": "Unused networks"
+        "networks": "Unused networks",
+        "build_cache": "Build cache"
       }
     },
     "environment_entities": {
@@ -1018,6 +1038,7 @@
         "prune_containers": "Prune stopped containers",
         "prune_networks": "Prune unused networks",
         "prune_volumes": "Prune unused volumes",
+        "prune_build_cache": "Prune build cache",
         "pinned_digest_updates": "Pinned digest updates",
         "held_updates": "Held updates",
         "hawser_agent_version": "Hawser agent version",
@@ -1031,7 +1052,9 @@
       "options": {
         "docker_event": "Docker event",
         "pause": "Pause",
-        "container_auto_update": "Auto update"
+        "container_auto_update": "Auto update",
+        "state_since": "State since",
+        "vulnerabilities": "Vulnerabilities"
       }
     },
     "stack_entities": {
@@ -1054,6 +1077,24 @@
     "update_held_until_check": "**Update held:** the new image has reached the minimum image age set in Dockhand. It can be installed once Dockhand next checks for updates (or after **Check for image updates**).",
     "scanner_may_block_update": "This environment scans images for vulnerabilities before updating. Depending on its configured policy, this update may be blocked if findings exceed the threshold.",
     "system_container_update": "This is a system container and must be updated directly on the Docker host.",
-    "updates_disabled_by_label": "Updates disabled via the `dockhand.update=false` label."
+    "updates_disabled_by_label": "Updates disabled via the `dockhand.update=false` label.",
+    "fetch_resource_auto_update_settings": "auto-update settings",
+    "fetch_resource_container_stats": "container stats",
+    "fetch_resource_container_vulnerabilities": "vulnerabilities by container",
+    "fetch_resource_containers": "containers",
+    "fetch_resource_environments": "environments",
+    "fetch_resource_git_stacks": "Git stacks",
+    "fetch_resource_host": "host details",
+    "fetch_resource_images": "images",
+    "fetch_resource_networks": "networks",
+    "fetch_resource_pending_updates": "pending updates",
+    "fetch_resource_recent_events": "recent events",
+    "fetch_resource_runtime_config": "container runtime settings",
+    "fetch_resource_schedules": "schedules",
+    "fetch_resource_stack_stats": "stack stats",
+    "fetch_resource_stacks": "stacks",
+    "fetch_resource_volume_sizes": "volume sizes",
+    "fetch_resource_volumes": "volumes",
+    "fetch_resource_vulnerabilities": "vulnerability counts"
   }
 }

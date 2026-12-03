@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Mapping
 from typing import Any, override
 
@@ -16,7 +17,7 @@ from homeassistant.helpers.selector import (
 )
 
 from . import DockhandConfigEntry
-from .api import DockhandAuthError, DockhandClient
+from .api import DockhandAuthError, DockhandClient, DockhandUnexpectedResponseError
 from .const import (
     CONF_API_TOKEN,
     CONF_API_URL,
@@ -124,6 +125,9 @@ def _entity_sections(options: Mapping[str, Any]) -> dict[Any, Any]:
                                 multiple=True,
                                 mode=SelectSelectorMode.LIST,
                                 translation_key=f"{kind}_entities",
+                                # By name in the user's language: the
+                                # tuples' order is just when each was added.
+                                sort=True,
                             )
                         ),
                     }
@@ -191,6 +195,18 @@ def _unique_id(api_url: str) -> str:
     return api_url.rstrip("/").lower()
 
 
+_LOGGER = logging.getLogger(__name__)
+
+
+def _probe_failure(err: Exception) -> str:
+    """The form error for a failed connection check, logged with the reason
+    so a debug log shows why setup refused the address."""
+    _LOGGER.debug("Dockhand: connection check failed: %s", err, exc_info=err)
+    if isinstance(err, DockhandUnexpectedResponseError):
+        return "not_dockhand"
+    return "cannot_connect"
+
+
 class DockhandConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     # Set in const.py, where the rename rules that depend on them live.
     VERSION = SCHEMA_VERSION
@@ -250,8 +266,8 @@ class DockhandConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._connection_data = user_input
                 self._flow_origin = "user"
                 return await self.async_step_token()
-            except Exception:
-                errors["base"] = "cannot_connect"
+            except Exception as err:
+                errors["base"] = _probe_failure(err)
 
         return self.async_show_form(
             step_id="user",
@@ -286,8 +302,8 @@ class DockhandConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
             except DockhandAuthError:
                 errors["base"] = "invalid_auth"
-            except Exception:
-                errors["base"] = "cannot_connect"
+            except Exception as err:
+                errors["base"] = _probe_failure(err)
 
         return self.async_show_form(
             step_id="token",
@@ -323,8 +339,8 @@ class DockhandConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="reauth_successful")
             except DockhandAuthError:
                 errors["base"] = "invalid_auth"
-            except Exception:
-                errors["base"] = "cannot_connect"
+            except Exception as err:
+                errors["base"] = _probe_failure(err)
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -392,8 +408,8 @@ class DockhandConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._connection_data = probe_data
                     self._flow_origin = "reconfigure"
                     return await self.async_step_token()
-                except Exception:
-                    errors["base"] = "cannot_connect"
+                except Exception as err:
+                    errors["base"] = _probe_failure(err)
                 else:
                     # A cleared token that still probes fine means auth is off.
                     updated = {**entry.data, **probe_data}

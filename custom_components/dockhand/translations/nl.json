@@ -30,9 +30,9 @@
           "enable_schedules": "Planningssensoren inschakelen",
           "enable_images": "Image-sensoren inschakelen",
           "enable_volumes": "Volume-sensoren inschakelen",
-          "enable_networks": "Netwerksensoren inschakelen",
+          "enable_networks": "Networksensoren inschakelen",
           "enable_runtime_controls": "Runtime-besturing inschakelen (geavanceerd)",
-          "enable_resource_stats": "CPU-/geheugen-/netwerk-/schijf-I/O-sensoren voor containers en stacks inschakelen",
+          "enable_resource_stats": "CPU-/geheugen-/network-/schijf-I/O-sensoren voor containers en stacks inschakelen",
           "enable_update_entities": "Update-entiteiten inschakelen",
           "enable_precise_updates": "Precieze updateversies inschakelen"
         },
@@ -40,9 +40,9 @@
           "enable_schedules": "Schakelt sensoren in voor Dockhand-onderhoudsplanningen.",
           "enable_images": "Schakelt sensoren in voor Docker-images per omgeving.",
           "enable_volumes": "Schakelt sensoren in voor Docker-volumes per omgeving.",
-          "enable_networks": "Schakelt sensoren in voor Docker-netwerken per omgeving.",
-          "enable_runtime_controls": "Maakt number/select-entiteiten aan om de CPU-, geheugen- en proceslimieten en het herstartbeleid van een stack-loze container live te wijzigen. Niet beschikbaar voor containers die door Compose worden beheerd.",
-          "enable_resource_stats": "Maakt CPU-, geheugen-, netwerk- en schijf-I/O-sensoren per container, plus totalen per stack. Standaard uit, omdat het veel entiteiten zijn die de meeste mensen niet nodig hebben; uitschakelen verwijdert ook de al aangemaakte.",
+          "enable_networks": "Schakelt sensoren in voor Docker-networks per omgeving.",
+          "enable_runtime_controls": "Maakt number/select-entiteiten aan om de CPU-, geheugen- en proceslimieten en de restart policy van een stack-loze container live te wijzigen. Niet beschikbaar voor containers die door Compose worden beheerd.",
+          "enable_resource_stats": "Maakt CPU-, geheugen-, network- en schijf-I/O-sensoren per container, plus totalen per stack. Standaard uit, omdat het veel entiteiten zijn die de meeste mensen niet nodig hebben; uitschakelen verwijdert ook de al aangemaakte.",
           "enable_update_entities": "Maakt een Home Assistant-update-entiteit aan voor elke container. Schakel dit uit als je updates op een andere manier beheert en niet wilt dat Dockhands containers verschijnen in HA's eigen updatebeheer. Verbergt ook de knop \"Alles bijwerken\"; \"Controleren op updates\" blijft hoe dan ook werken.",
           "enable_precise_updates": "Werkt update-entiteiten bij om precieze versienummers (image-digests) te tonen via periodieke registerquery's, in plaats van alleen een image-tag. Dit is ook de enige manier om de updatestatus te zien van Dockhands eigen beschermde containers (zichzelf en Hawser) — Dockhand toont hun updatestatus nooit via de normale gecachte update-controlegegevens. Vereist \"Update-entiteiten inschakelen\" hierboven."
         }
@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "Kan geen verbinding maken met Dockhand. Controleer de API-URL en netwerkverbinding.",
+      "not_dockhand": "Dat adres antwoordde, maar niet als de API van Dockhand. Voer het eigen adres en de poort van Dockhand in, geen Home Assistant-pagina of een inlogpagina ervoor; zie voor een Dockhand-app in Home Assistant de installatiedocumentatie.",
       "invalid_auth": "Ongeldig API-token. Zorg ervoor dat je het volledige token hebt gekopieerd dat begint met dh_.",
       "already_configured": "Deze Dockhand-instantie is al geconfigureerd."
     },
@@ -92,9 +93,9 @@
           "enable_schedules": "Planningssensoren inschakelen",
           "enable_images": "Image-sensoren inschakelen",
           "enable_volumes": "Volume-sensoren inschakelen",
-          "enable_networks": "Netwerksensoren inschakelen",
+          "enable_networks": "Networksensoren inschakelen",
           "enable_runtime_controls": "Runtime-besturing inschakelen (geavanceerd)",
-          "enable_resource_stats": "CPU-/geheugen-/netwerk-/schijf-I/O-sensoren voor containers en stacks inschakelen",
+          "enable_resource_stats": "CPU-/geheugen-/network-/schijf-I/O-sensoren voor containers en stacks inschakelen",
           "enable_update_entities": "Update-entiteiten inschakelen",
           "enable_precise_updates": "Precieze updateversies inschakelen"
         },
@@ -102,9 +103,9 @@
           "enable_schedules": "Schakelt sensoren in voor Dockhand-onderhoudsplanningen.",
           "enable_images": "Schakelt sensoren in voor Docker-images per omgeving.",
           "enable_volumes": "Schakelt sensoren in voor Docker-volumes per omgeving.",
-          "enable_networks": "Schakelt sensoren in voor Docker-netwerken per omgeving.",
-          "enable_runtime_controls": "Maakt number/select-entiteiten aan om de CPU-, geheugen- en proceslimieten en het herstartbeleid van een stack-loze container live te wijzigen. Niet beschikbaar voor containers die door Compose worden beheerd.",
-          "enable_resource_stats": "Maakt CPU-, geheugen-, netwerk- en schijf-I/O-sensoren per container, plus totalen per stack. Standaard uit, omdat het veel entiteiten zijn die de meeste mensen niet nodig hebben; uitschakelen verwijdert ook de al aangemaakte.",
+          "enable_networks": "Schakelt sensoren in voor Docker-networks per omgeving.",
+          "enable_runtime_controls": "Maakt number/select-entiteiten aan om de CPU-, geheugen- en proceslimieten en de restart policy van een stack-loze container live te wijzigen. Niet beschikbaar voor containers die door Compose worden beheerd.",
+          "enable_resource_stats": "Maakt CPU-, geheugen-, network- en schijf-I/O-sensoren per container, plus totalen per stack. Standaard uit, omdat het veel entiteiten zijn die de meeste mensen niet nodig hebben; uitschakelen verwijdert ook de al aangemaakte.",
           "enable_update_entities": "Maakt een Home Assistant-update-entiteit aan voor elke container. Schakel dit uit als je updates op een andere manier beheert en niet wilt dat Dockhands containers verschijnen in HA's eigen updatebeheer. Verbergt ook de knop \"Alles bijwerken\"; \"Controleren op updates\" blijft hoe dan ook werken.",
           "enable_precise_updates": "Werkt update-entiteiten bij om precieze versienummers (image-digests) te tonen via periodieke registerquery's, in plaats van alleen een image-tag. Dit is ook de enige manier om de updatestatus te zien van Dockhands eigen beschermde containers (zichzelf en Hawser) — Dockhand toont hun updatestatus nooit via de normale gecachte update-controlegegevens. Vereist \"Update-entiteiten inschakelen\" hierboven."
         },
@@ -176,7 +177,7 @@
         "name": "Aantal volumes"
       },
       "network_count": {
-        "name": "Aantal netwerken"
+        "name": "Aantal networks"
       },
       "disk_usage": {
         "name": "Schijfgebruik"
@@ -190,25 +191,25 @@
         }
       },
       "state": {
-        "name": "Toestand",
+        "name": "Staat",
         "state": {
           "created": "Aangemaakt",
           "running": "Actief",
           "paused": "Gepauzeerd",
           "restarting": "Herstarten",
           "removing": "Verwijderen",
-          "exited": "Gestopt",
+          "exited": "Afgesloten",
           "dead": "Dood"
         },
         "state_attributes": {
           "exit_code": {
-            "name": "Afsluitcode"
+            "name": "Exit code"
           },
           "image": {
             "name": "Image"
           },
           "networks": {
-            "name": "Netwerken"
+            "name": "Networks"
           },
           "restart_count": {
             "name": "Aantal herstarts"
@@ -229,7 +230,7 @@
         "state": {
           "healthy": "Gezond",
           "unhealthy": "Ongezond",
-          "starting": "Opstarten"
+          "starting": "Starten"
         }
       },
       "status": {
@@ -256,7 +257,7 @@
             "state": {
               "internal": "Intern",
               "git": "Git",
-              "untracked": "Niet bijgehouden"
+              "untracked": "Niet gevolgd"
             }
           }
         }
@@ -281,23 +282,24 @@
         }
       },
       "next_run": {
-        "name": "Volgende uitvoering",
+        "name": "Volgende run",
         "state_attributes": {
           "schedule_type": {
             "state": {
-              "container_update": "Containerupdate",
-              "container_start": "Container starten",
-              "container_stop": "Container stoppen",
-              "git_stack_sync": "Git-stacksynchronisatie",
+              "container_update": "Container-update",
+              "container_start": "Container start",
+              "container_stop": "Container stop",
+              "git_stack_sync": "Git stack-sync",
               "system_cleanup": "Systeemopschoning",
               "env_update_check": "Updatecontrole voor omgeving",
-              "image_prune": "Images opschonen",
-              "backup": "Back-up",
-              "repo_prune": "Repository opschonen",
-              "repo_check": "Repositorycontrole",
+              "image_prune": "Image prune",
+              "build_cache_prune": "Build cache prune",
+              "backup": "Backup",
+              "repo_prune": "Repo prune",
+              "repo_check": "Repo-controle",
               "repo_verify": "Repositoryverificatie",
-              "stack_deploy": "Stack uitrollen",
-              "deploy_log_reconcile": "Afstemming van implementatielogboek",
+              "stack_deploy": "Stack-deploy",
+              "deploy_log_reconcile": "Deploy-log afstemmen",
               "env_report": "Statusrapport"
             },
             "name": "Type"
@@ -329,19 +331,20 @@
         "state_attributes": {
           "schedule_type": {
             "state": {
-              "container_update": "Containerupdate",
-              "container_start": "Container starten",
-              "container_stop": "Container stoppen",
-              "git_stack_sync": "Git-stacksynchronisatie",
+              "container_update": "Container-update",
+              "container_start": "Container start",
+              "container_stop": "Container stop",
+              "git_stack_sync": "Git stack-sync",
               "system_cleanup": "Systeemopschoning",
               "env_update_check": "Updatecontrole voor omgeving",
-              "image_prune": "Images opschonen",
-              "backup": "Back-up",
-              "repo_prune": "Repository opschonen",
-              "repo_check": "Repositorycontrole",
+              "image_prune": "Image prune",
+              "build_cache_prune": "Build cache prune",
+              "backup": "Backup",
+              "repo_prune": "Repo prune",
+              "repo_check": "Repo-controle",
               "repo_verify": "Repositoryverificatie",
-              "stack_deploy": "Stack uitrollen",
-              "deploy_log_reconcile": "Afstemming van implementatielogboek",
+              "stack_deploy": "Stack-deploy",
+              "deploy_log_reconcile": "Deploy-log afstemmen",
               "env_report": "Statusrapport"
             },
             "name": "Type"
@@ -371,7 +374,7 @@
             "name": "Gestart op"
           },
           "triggered_by": {
-            "name": "Gestart door",
+            "name": "Getriggerd door",
             "state": {
               "cron": "Gepland",
               "manual": "Handmatig",
@@ -396,10 +399,10 @@
         "name": "Geheugenlimiet"
       },
       "container_network_rx": {
-        "name": "Netwerk in"
+        "name": "Network in"
       },
       "container_network_tx": {
-        "name": "Netwerk uit"
+        "name": "Network uit"
       },
       "container_block_read": {
         "name": "Schijf lezen"
@@ -417,10 +420,10 @@
         "name": "Geheugenlimiet"
       },
       "stack_network_rx": {
-        "name": "Netwerk in"
+        "name": "Network in"
       },
       "stack_network_tx": {
-        "name": "Netwerk uit"
+        "name": "Network uit"
       },
       "stack_block_read": {
         "name": "Schijf lezen"
@@ -444,7 +447,7 @@
             "name": "Synchronisatiefout"
           },
           "auto_update": {
-            "name": "Automatisch uitrollen"
+            "name": "Automatisch deployen"
           },
           "webhook_enabled": {
             "name": "Webhook ingeschakeld"
@@ -465,6 +468,9 @@
       "host_docker_version": {
         "name": "Docker-versie"
       },
+      "state_since": {
+        "name": "Staat sinds"
+      },
       "uptime": {
         "name": "Uptime"
       },
@@ -476,7 +482,7 @@
         "state": {
           "socket": "Unix-socket",
           "direct": "Directe verbinding",
-          "hawser-standard": "Hawser-agent (standaard)",
+          "hawser-standard": "Hawser-agent (standard)",
           "hawser-edge": "Hawser-agent (edge)"
         }
       },
@@ -514,7 +520,7 @@
         "name": "Updates voor systeemcontainers"
       },
       "version_tag_updates": {
-        "name": "Nieuwere versietags"
+        "name": "Nieuwere versie-tags"
       },
       "pinned_digest_updates": {
         "name": "Updates voor vastgezette digests"
@@ -562,7 +568,7 @@
             "name": "Koppelpunt"
           },
           "scope": {
-            "name": "Bereik"
+            "name": "Scope"
           }
         }
       },
@@ -680,7 +686,7 @@
             "name": "Intern"
           },
           "scope": {
-            "name": "Bereik"
+            "name": "Scope"
           },
           "subnet": {
             "name": "Subnet"
@@ -704,7 +710,7 @@
         }
       },
       "vulnerability_scanning": {
-        "name": "Kwetsbaarheidsscan"
+        "name": "Kwetsbaarheden scannen"
       },
       "git_stack_sync_error": {
         "name": "Synchronisatiefout",
@@ -736,7 +742,7 @@
         "name": "Automatisch bijwerken"
       },
       "git_stack_auto_deploy": {
-        "name": "Automatisch implementeren"
+        "name": "Automatisch deployen"
       },
       "schedule_enabled": {
         "name": "Ingeschakeld"
@@ -754,7 +760,10 @@
         "name": "Automatisch bijwerken"
       },
       "image_pruning": {
-        "name": "Image-opschoning"
+        "name": "Image-pruning"
+      },
+      "build_cache_pruning": {
+        "name": "Build cache-pruning"
       }
     },
     "button": {
@@ -762,16 +771,16 @@
         "name": "Controleren op image-updates"
       },
       "restart": {
-        "name": "Herstart"
+        "name": "Herstarten"
       },
       "git_stack_deploy": {
-        "name": "Implementeren"
+        "name": "Deployen"
       },
       "git_stack_sync": {
         "name": "Synchroniseren vanuit Git"
       },
       "stack_deploy": {
-        "name": "Opnieuw implementeren"
+        "name": "Opnieuw deployen"
       },
       "env_bulk_update": {
         "name": "Alle containers bijwerken"
@@ -783,16 +792,19 @@
         "name": "Nu uitvoeren"
       },
       "prune_images": {
-        "name": "Ongebruikte images opschonen"
+        "name": "Ongebruikte images prunen"
       },
       "prune_containers": {
-        "name": "Gestopte containers opschonen"
+        "name": "Gestopte containers prunen"
       },
       "prune_networks": {
-        "name": "Ongebruikte netwerken opschonen"
+        "name": "Ongebruikte networks prunen"
       },
       "prune_volumes": {
-        "name": "Ongebruikte volumes opschonen"
+        "name": "Ongebruikte volumes prunen"
+      },
+      "prune_build_cache": {
+        "name": "Build cache prunen"
       }
     },
     "number": {
@@ -808,7 +820,7 @@
     },
     "select": {
       "container_restart_policy": {
-        "name": "Herstartbeleid",
+        "name": "Restart policy",
         "state": {
           "no": "Nee",
           "always": "Altijd",
@@ -828,8 +840,15 @@
       "image_prune_mode": {
         "name": "Opschoonmodus images",
         "state": {
-          "dangling": "Alleen losse images",
+          "dangling": "Alleen dangling images",
           "all": "Alle ongebruikte images"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Opschoonmodus build cache",
+        "state": {
+          "dangling": "Alleen dangling cache",
+          "all": "Alle ongebruikte cache"
         }
       },
       "default_vulnerability_scanner": {
@@ -845,7 +864,7 @@
         "name": "Verzamelen van gebeurtenissen",
         "state": {
           "stream": "Stream",
-          "poll": "Polling"
+          "poll": "Poll"
         }
       },
       "event_poll_interval": {
@@ -869,7 +888,7 @@
               "health_status_starting": "Statuscontrole start",
               "health_status_unhealthy": "Statuscontrole mislukt",
               "kill": "Geforceerd gestopt",
-              "oom": "Geen geheugen meer",
+              "oom": "Onvoldoende geheugen",
               "pause": "Gepauzeerd",
               "restart": "Opnieuw gestart",
               "start": "Gestart",
@@ -879,7 +898,7 @@
             }
           },
           "exit_code": {
-            "name": "Afsluitcode"
+            "name": "Exit code"
           }
         }
       }
@@ -952,10 +971,6 @@
       "title": "Geheugenlimiet automatisch teruggezet voor {container}",
       "description": "Container \"{container}\" stopte kort na het verlagen van de geheugenlimiet, wat kan gebeuren wanneer de nieuwe limiet lager is dan het werkelijke gebruik van de container en de kernel deze onmiddellijk afdwingt. De geheugenlimiet is automatisch teruggezet naar de vorige waarde ({memory_bytes} bytes). Controleer de logboeken en huidige status van de container in Dockhand."
     },
-    "event_collection_poll": {
-      "title": "Dockhand pollt Docker-gebeurtenissen",
-      "description": "Dockhand verzamelt Docker-gebeurtenissen door elke {interval} seconden te pollen in plaats van ze te streamen. Voor {environments} kunnen live updates en Docker-gebeurtenisentiteiten tot {interval} seconden te laat zijn, en bij een interval van meer dan 30 seconden komen sommige gebeurtenissen nooit aan: elke poll leest alleen de laatste 30 seconden. Zet Verzamelen van gebeurtenissen op het Dockhand-apparaat op Stream om ze te streamen (in Dockhand: Settings → General → Activity event collection mode). Geef je de voorkeur aan pollen, negeer dit probleem dan: het komt pas terug na een wissel naar Stream en terug naar Polling."
-    },
     "retired_entities_automation": {
       "title": "{name} gebruikt vervangen Dockhand-entiteiten",
       "description": "Dockhand heeft enkele van zijn entiteiten vervangen door nieuwe, en de automatisering {link} gebruikt nog oude. Bewerk deze zodat de nieuwe entiteiten worden gebruikt (oude entiteit → nieuwe entiteit):\n\n{entities}\n\nDeze reparatie verdwijnt zodra ze niet meer worden gebruikt."
@@ -981,6 +996,10 @@
         "all_images": {
           "name": "Alle ongebruikte images",
           "description": "Verwijder ook getagde images die door geen container worden gebruikt, niet alleen zwevende (ongetagde)."
+        },
+        "all_build_cache": {
+          "name": "Alle ongebruikte build cache",
+          "description": "Verwijder ook build cache die niet meer wordt gebruikt, niet alleen dangling cache. Stacks die bij deploy worden gebouwd, bouwen dan bij de volgende deploy elke service opnieuw."
         }
       }
     },
@@ -993,7 +1012,7 @@
           "description": "De container die opnieuw moet worden aangemaakt."
         },
         "pull": {
-          "name": "Image ophalen",
+          "name": "Image pullen",
           "description": "Haal eerst de image van de container opnieuw op, zodat een nieuwere image met dezelfde tag wordt gebruikt."
         }
       }
@@ -1005,19 +1024,21 @@
         "containers": "Gestopte containers",
         "images": "Images",
         "volumes": "Ongebruikte volumes",
-        "networks": "Ongebruikte netwerken"
+        "networks": "Ongebruikte networks",
+        "build_cache": "Build cache"
       }
     },
     "environment_entities": {
       "options": {
-        "vulnerability_scanning": "Kwetsbaarheidsscan",
+        "vulnerability_scanning": "Kwetsbaarheden scannen",
         "activity_events": "Activiteitsgebeurtenissen",
         "disk_usage": "Schijfgebruik",
         "vulnerabilities": "Kwetsbaarheden",
-        "prune_images": "Ongebruikte images opschonen",
-        "prune_containers": "Gestopte containers opschonen",
-        "prune_networks": "Ongebruikte netwerken opschonen",
-        "prune_volumes": "Ongebruikte volumes opschonen",
+        "prune_images": "Ongebruikte images prunen",
+        "prune_containers": "Gestopte containers prunen",
+        "prune_networks": "Ongebruikte networks prunen",
+        "prune_volumes": "Ongebruikte volumes prunen",
+        "prune_build_cache": "Build cache prunen",
         "pinned_digest_updates": "Updates voor vastgezette digests",
         "held_updates": "Tegengehouden updates",
         "hawser_agent_version": "Hawser-agentversie",
@@ -1031,12 +1052,14 @@
       "options": {
         "docker_event": "Docker-gebeurtenis",
         "pause": "Pauzeren",
-        "container_auto_update": "Automatisch bijwerken"
+        "container_auto_update": "Automatisch bijwerken",
+        "state_since": "Staat sinds",
+        "vulnerabilities": "Kwetsbaarheden"
       }
     },
     "stack_entities": {
       "options": {
-        "git_stack_auto_deploy": "Automatisch implementeren"
+        "git_stack_auto_deploy": "Automatisch deployen"
       }
     }
   },
@@ -1054,6 +1077,24 @@
     "update_held_until_check": "**Update vastgehouden:** de nieuwe image heeft de minimale leeftijd uit Dockhand bereikt. Hij kan worden geïnstalleerd zodra Dockhand opnieuw op updates controleert (of na **Controleren op image-updates**).",
     "scanner_may_block_update": "Deze omgeving scant images op kwetsbaarheden voordat er wordt bijgewerkt. Afhankelijk van het ingestelde beleid kan deze update worden geblokkeerd als de bevindingen de drempel overschrijden.",
     "system_container_update": "Dit is een systeemcontainer en moet direct op de Docker-host worden bijgewerkt.",
-    "updates_disabled_by_label": "Updates uitgeschakeld via het label `dockhand.update=false`."
+    "updates_disabled_by_label": "Updates uitgeschakeld via het label `dockhand.update=false`.",
+    "fetch_resource_auto_update_settings": "instellingen voor automatisch bijwerken",
+    "fetch_resource_container_stats": "containerstatistieken",
+    "fetch_resource_container_vulnerabilities": "kwetsbaarheden per container",
+    "fetch_resource_containers": "containers",
+    "fetch_resource_environments": "omgevingen",
+    "fetch_resource_git_stacks": "Git-stacks",
+    "fetch_resource_host": "hostgegevens",
+    "fetch_resource_images": "images",
+    "fetch_resource_networks": "networks",
+    "fetch_resource_pending_updates": "openstaande updates",
+    "fetch_resource_recent_events": "recente gebeurtenissen",
+    "fetch_resource_runtime_config": "runtime-instellingen van containers",
+    "fetch_resource_schedules": "planningen",
+    "fetch_resource_stack_stats": "stackstatistieken",
+    "fetch_resource_stacks": "stacks",
+    "fetch_resource_volume_sizes": "volumegroottes",
+    "fetch_resource_volumes": "volumes",
+    "fetch_resource_vulnerabilities": "aantallen kwetsbaarheden"
   }
 }

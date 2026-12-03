@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "无法连接到 Dockhand。请检查 API URL 和网络连接。",
+      "not_dockhand": "该地址有响应，但不是 Dockhand 的 API。请输入 Dockhand 自身的地址和端口，而不是 Home Assistant 页面或其前面的登录页面；如果是 Home Assistant 中的 Dockhand 应用，请参阅设置文档。",
       "invalid_auth": "无效的 API 令牌。请确保复制了以 dh_ 开头的完整令牌。",
       "already_configured": "此 Dockhand 实例已配置。"
     },
@@ -292,6 +293,7 @@
               "system_cleanup": "系统清理",
               "env_update_check": "环境更新检查",
               "image_prune": "镜像清理",
+              "build_cache_prune": "构建缓存清理",
               "backup": "备份",
               "repo_prune": "仓库清理",
               "repo_check": "仓库检查",
@@ -336,6 +338,7 @@
               "system_cleanup": "系统清理",
               "env_update_check": "环境更新检查",
               "image_prune": "镜像清理",
+              "build_cache_prune": "构建缓存清理",
               "backup": "备份",
               "repo_prune": "仓库清理",
               "repo_check": "仓库检查",
@@ -464,6 +467,9 @@
       },
       "host_docker_version": {
         "name": "Docker 版本"
+      },
+      "state_since": {
+        "name": "状态开始时间"
       },
       "uptime": {
         "name": "正常运行时间"
@@ -755,6 +761,9 @@
       },
       "image_pruning": {
         "name": "镜像清理"
+      },
+      "build_cache_pruning": {
+        "name": "构建缓存清理"
       }
     },
     "button": {
@@ -793,6 +802,9 @@
       },
       "prune_volumes": {
         "name": "清理未使用的卷"
+      },
+      "prune_build_cache": {
+        "name": "清理构建缓存"
       }
     },
     "number": {
@@ -830,6 +842,13 @@
         "state": {
           "dangling": "仅悬空镜像",
           "all": "所有未使用的镜像"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "构建缓存清理模式",
+        "state": {
+          "dangling": "仅悬空缓存",
+          "all": "所有未使用的缓存"
         }
       },
       "default_vulnerability_scanner": {
@@ -952,10 +971,6 @@
       "title": "已自动恢复 {container} 的内存限制",
       "description": "容器 \"{container}\" 在其内存限制被降低后不久就停止运行，当新限制低于容器实际使用量时，内核会立即强制执行该限制，从而导致此情况。内存限制已自动恢复为先前的值（{memory_bytes} 字节）。请在 Dockhand 中检查该容器的日志和当前健康状态。"
     },
-    "event_collection_poll": {
-      "title": "Dockhand 正在轮询 Docker 事件",
-      "description": "Dockhand 设置为每 {interval} 秒轮询一次 Docker 事件，而不是以流式接收。对于 {environments}，实时更新和 Docker 事件实体最多可能延迟 {interval} 秒；间隔超过 30 秒时，部分事件永远不会到达：每次轮询只读取最近 30 秒。要以流式接收，请将 Dockhand 设备上的“事件收集模式”设为“流式”（在 Dockhand 中：Settings → General → Activity event collection mode）。如果你更喜欢轮询，请忽略此问题：只有在切换到“流式”再切回“轮询”后才会再次出现。"
-    },
     "retired_entities_automation": {
       "title": "{name} 使用了已被替换的 Dockhand 实体",
       "description": "Dockhand 已将部分实体替换为新实体，而自动化 {link} 仍在使用旧实体。请编辑它，改用新实体（旧实体 → 新实体）：\n\n{entities}\n\n当它不再使用这些实体时，此修复项会自动消失。"
@@ -981,6 +996,10 @@
         "all_images": {
           "name": "所有未使用的镜像",
           "description": "同时删除没有容器使用的带标签镜像，而不仅仅是悬空（无标签）镜像。"
+        },
+        "all_build_cache": {
+          "name": "所有未使用的构建缓存",
+          "description": "同时删除不再使用的构建缓存，而不仅仅是悬空缓存。部署时构建的 stack 会在下次部署时重建所有服务。"
         }
       }
     },
@@ -1005,7 +1024,8 @@
         "containers": "已停止的容器",
         "images": "镜像",
         "volumes": "未使用的卷",
-        "networks": "未使用的网络"
+        "networks": "未使用的网络",
+        "build_cache": "构建缓存"
       }
     },
     "environment_entities": {
@@ -1018,6 +1038,7 @@
         "prune_containers": "清理已停止的容器",
         "prune_networks": "清理未使用的网络",
         "prune_volumes": "清理未使用的卷",
+        "prune_build_cache": "清理构建缓存",
         "pinned_digest_updates": "固定摘要更新",
         "held_updates": "暂缓的更新",
         "hawser_agent_version": "Hawser 代理版本",
@@ -1031,7 +1052,9 @@
       "options": {
         "docker_event": "Docker 事件",
         "pause": "暂停",
-        "container_auto_update": "自动更新"
+        "container_auto_update": "自动更新",
+        "state_since": "状态开始时间",
+        "vulnerabilities": "漏洞"
       }
     },
     "stack_entities": {
@@ -1054,6 +1077,24 @@
     "update_held_until_check": "**更新已暂缓：** 新镜像已达到 Dockhand 中设置的最短存在时间。Dockhand 下次检查更新后（或执行 **检查镜像更新** 后）即可安装。",
     "scanner_may_block_update": "此环境会在更新前扫描镜像漏洞。根据所配置的策略，如果发现的问题超过阈值，此更新可能会被阻止。",
     "system_container_update": "这是系统容器，必须直接在 Docker 主机上更新。",
-    "updates_disabled_by_label": "已通过 `dockhand.update=false` 标签禁用更新。"
+    "updates_disabled_by_label": "已通过 `dockhand.update=false` 标签禁用更新。",
+    "fetch_resource_auto_update_settings": "自动更新设置",
+    "fetch_resource_container_stats": "容器统计",
+    "fetch_resource_container_vulnerabilities": "按容器的漏洞",
+    "fetch_resource_containers": "容器",
+    "fetch_resource_environments": "环境",
+    "fetch_resource_git_stacks": "Git 堆栈",
+    "fetch_resource_host": "主机详情",
+    "fetch_resource_images": "镜像",
+    "fetch_resource_networks": "网络",
+    "fetch_resource_pending_updates": "待处理更新",
+    "fetch_resource_recent_events": "最近事件",
+    "fetch_resource_runtime_config": "容器运行时设置",
+    "fetch_resource_schedules": "计划",
+    "fetch_resource_stack_stats": "堆栈统计",
+    "fetch_resource_stacks": "堆栈",
+    "fetch_resource_volume_sizes": "卷大小",
+    "fetch_resource_volumes": "卷",
+    "fetch_resource_vulnerabilities": "漏洞计数"
   }
 }

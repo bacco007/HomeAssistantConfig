@@ -44,6 +44,7 @@ class DockhandService(StrEnum):
 class DockhandServiceArgument(StrEnum):
     RESOURCES = "resources"
     ALL_IMAGES = "all_images"
+    ALL_BUILD_CACHE = "all_build_cache"
     PULL = "pull"
 
 
@@ -54,6 +55,9 @@ PRUNE_SCHEMA = vol.Schema(
             cv.ensure_list, [vol.In(list(PRUNE_RESOURCES))], vol.Length(min=1)
         ),
         vol.Optional(DockhandServiceArgument.ALL_IMAGES, default=False): cv.boolean,
+        vol.Optional(
+            DockhandServiceArgument.ALL_BUILD_CACHE, default=False
+        ): cv.boolean,
     }
 )
 
@@ -132,6 +136,7 @@ async def _async_prune(call: ServiceCall) -> ServiceResponse:
         env_id,
         call.data[DockhandServiceArgument.RESOURCES],
         call.data[DockhandServiceArgument.ALL_IMAGES],
+        call.data[DockhandServiceArgument.ALL_BUILD_CACHE],
     )
     return dict(report)
 

@@ -37,6 +37,7 @@ from .helpers import (
 # slow poll's per-environment `settings`.
 STATS = "stats"
 IMAGE_PRUNE = "image_prune"
+BUILD_CACHE_PRUNE = "build_cache_prune"
 SCANNER = "scanner"
 
 # Where a setting is written.
@@ -109,6 +110,15 @@ async def async_save_setting(
         )
         await async_dockhand_action(
             client.async_set_image_prune_settings(env_id, {**current, field: value})
+        )
+    elif target == BUILD_CACHE_PRUNE:
+        current = await async_dockhand_action(
+            client.async_get_build_cache_prune_settings(env_id)
+        )
+        await async_dockhand_action(
+            client.async_set_build_cache_prune_settings(
+                env_id, {**current, field: value}
+            )
         )
     else:
         await async_dockhand_action(client.async_set_scanner(env_id, value))

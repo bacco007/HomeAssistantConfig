@@ -7,6 +7,7 @@ from typing import Any, override
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -37,10 +38,18 @@ from .helpers import (
     _compose_project,
     _coordinator_env,
     _extract_runtime_config,
+    async_common_texts,
+    container_state_key,
+    container_state_since,
+    container_state_since_unique_id,
     create_issue,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+# Seconds a container has to have been there before it gets a device and
+# entities (DockhandFastCoordinator._settled_containers).
+NEW_CONTAINER_SETTLE = 60.0
 
 # Seconds to wait before each successive 401 retry in DockhandFastCoordinator.
 # Without retries, one transient 401 (e.g. during a brief Dockhand restart or
@@ -54,6 +63,25 @@ _AUTH_RETRY_DELAYS: tuple[int, ...] = (5, 25)
 
 def _safe_list(value: Any) -> list:
     return value if isinstance(value, list) else []
+
+
+def _container_vulnerabilities(answer: Any) -> dict[str, dict[str, int]] | None:
+    """Each scanned container's total and per-severity counts, by name, from
+    Dockhand's grouped vulnerability counts; None when the answer has no
+    `groups` (a Dockhand without grouping, or a failed fetch)."""
+    groups = answer.get("groups") if isinstance(answer, dict) else None
+    if not isinstance(groups, list):
+        return None
+    counts: dict[str, dict[str, int]] = {}
+    for group in groups:
+        if not isinstance(group, dict) or not group.get("name"):
+            continue
+        counts[group["name"]] = {
+            severity: value
+            for severity in ("total", "critical", "high", "medium", "low")
+            if isinstance(value := group.get(severity), int)
+        }
+    return counts
 
 
 def _unwrap(
@@ -352,6 +380,13 @@ class DockhandFastCoordinator(_TimedCoordinator[dict[str, Any]]):
         self._tag_catalog: dict[int, tags.Tag] = {}
         self._tag_assignments: dict[int, tuple[dict, dict]] = {}
         self._tags_read_at: dict[int | None, float] = {}
+        # Per environment and container name: the state key it was last
+        # read for (helpers.container_state_key) and when it entered that
+        # state, so Docker's inspect data is only read again on a change.
+        self._state_since: dict[int, dict[str, tuple[tuple[Any, ...], Any]]] = {}
+        # Per environment: container names already settled (None) or first
+        # seen at a loop time, for _settled_containers.
+        self._first_seen: dict[int, dict[str, float | None]] = {}
         super().__init__(
             hass,
             _LOGGER,
@@ -421,7 +456,9 @@ class DockhandFastCoordinator(_TimedCoordinator[dict[str, Any]]):
         assert result is not None  # loop always breaks or raises above
         self._full_poll_generation += 1
         self._as_of = dict.fromkeys(_all_envs(result), started)
-        _sync_fetch_issues(self.hass, self.config_entry, "fast", result, result)
+        await _async_sync_fetch_issues(
+            self.hass, self.config_entry, "fast", result, result
+        )
         return result
 
     async def _fetch(self) -> dict[str, Any]:
@@ -670,6 +707,8 @@ class DockhandFastCoordinator(_TimedCoordinator[dict[str, Any]]):
                 "containers",
             )
         )
+        if "containers" not in failures:
+            containers = self._settled_containers(env_id, containers)
         stacks = _safe_list(
             _unwrap(
                 results["stacks"],
@@ -688,6 +727,11 @@ class DockhandFastCoordinator(_TimedCoordinator[dict[str, Any]]):
             )
         }
         container_tags, stack_tags = await self._async_tags(env_id, containers, stacks)
+        state_since = (
+            None
+            if "containers" in failures
+            else await self._async_state_since(env_id, containers)
+        )
         self._apply_system_check_results(
             env_id,
             containers,
@@ -705,12 +749,110 @@ class DockhandFastCoordinator(_TimedCoordinator[dict[str, Any]]):
             "pending_update_details": pending_update_details,
             "container_tags": container_tags,
             "stack_tags": stack_tags,
+            "state_since": state_since,
             # Checked by __init__.py's _build_live_sets before an empty
             # list counts as grounds for cleanup. Unconfirmed emptiness
             # isn't a failure, so it raises no repair issue.
             "fetch_failures": failures,
             "unconfirmed": unconfirmed,
         }
+
+    def _settled_containers(self, env_id: int, containers: list) -> list:
+        """The containers that have been there a while. One first seen less
+        than NEW_CONTAINER_SETTLE seconds ago is left out until it has been,
+        so a throwaway container (`docker run --rm`, `compose run`, a backup
+        job, Dockhand's `<name>-old` copy during an update) doesn't get a
+        device and entities that its removal then takes away, leaving their
+        statistics orphaned. Everything in an environment's first read is
+        settled, so a restart delays nothing; a settled name stays settled
+        when it comes back (an update or redeploy recreates it under the
+        same name); a name that goes before it settles is forgotten."""
+        now = self.hass.loop.time()
+        seen = self._first_seen.get(env_id)
+        present: set[str] = {
+            name
+            for c in containers
+            if isinstance(c, dict) and isinstance(name := c.get("name"), str)
+        }
+        if seen is None:
+            self._first_seen[env_id] = dict.fromkeys(present)
+            return containers
+        for name in list(seen):
+            if seen[name] is not None and name not in present:
+                del seen[name]
+        for name in present:
+            first = seen.setdefault(name, now)
+            if first is not None and now - first >= NEW_CONTAINER_SETTLE:
+                seen[name] = None
+        return [
+            c
+            for c in containers
+            if not isinstance(c, dict)
+            or not isinstance(name := c.get("name"), str)
+            or seen.get(name) is None
+        ]
+
+    async def _async_state_since(
+        self, env_id: int, containers: list[dict]
+    ) -> dict[str, Any]:
+        """When each container entered its current state, for the containers
+        whose State since sensor is enabled. The containers list doesn't
+        say, so each one's inspect data is read, but only when it's first
+        seen or its state changes (helpers.container_state_key), a few at a
+        time. A failed read is tried again on the next poll."""
+        registry = er.async_get(self.hass)
+        entry_id = self.config_entry.entry_id if self.config_entry else ""
+
+        def enabled(name: str) -> bool:
+            entity_id = registry.async_get_entity_id(
+                "sensor",
+                DOMAIN,
+                container_state_since_unique_id(entry_id, env_id, name),
+            )
+            entity = registry.async_get(entity_id) if entity_id else None
+            return entity is not None and entity.disabled_by is None
+
+        wanted = {
+            c["name"]: c
+            for c in containers
+            if isinstance(c, dict) and c.get("name") and enabled(c["name"])
+        }
+        known = {
+            name: value
+            for name, value in self._state_since.get(env_id, {}).items()
+            if name in wanted
+        }
+        self._state_since[env_id] = known
+        stale = [
+            c
+            for name, c in wanted.items()
+            if name not in known or known[name][0] != container_state_key(c)
+        ]
+        if stale:
+            limit = asyncio.Semaphore(4)
+
+            async def read(container: dict) -> None:
+                async with limit:
+                    try:
+                        inspect = await self.client.async_get_container_inspect(
+                            env_id, container["id"]
+                        )
+                    except Exception as err:  # noqa: BLE001 - retried next poll
+                        _LOGGER.debug(
+                            "Dockhand: couldn't read when %s (env=%s) changed "
+                            "state: %s",
+                            container["name"],
+                            env_id,
+                            err,
+                        )
+                        return
+                known[container["name"]] = (
+                    container_state_key(container),
+                    container_state_since(inspect, container),
+                )
+
+            await asyncio.gather(*(read(c) for c in stale))
+        return {name: value for name, (_, value) in known.items()}
 
     async def async_refresh_environment(self, env_id: int) -> None:
         """Re-fetch one environment's containers, stacks and update flags,
@@ -885,6 +1027,7 @@ async def _fetch_env_settings(
     aren't created."""
     named = {
         "image_prune": client.async_get_image_prune_settings(env_id),
+        "build_cache_prune": client.async_get_build_cache_prune_settings(env_id),
         "scanner": client.async_get_scanner_setting(env_id),
     }
     out: dict[str, Any] = {}
@@ -987,10 +1130,9 @@ class DockhandSlowCoordinator(_TimedCoordinator[dict[str, Any]]):
             ) from err
         except Exception as err:
             raise _update_failed(err) from err
-        _sync_fetch_issues(
+        await _async_sync_fetch_issues(
             self.hass, self.config_entry, "slow", result, self._fast_coordinator.data
         )
-        self._sync_event_collection_issue(result)
         self._async_follow_runs(result["schedules"])
         return result
 
@@ -1036,40 +1178,7 @@ class DockhandSlowCoordinator(_TimedCoordinator[dict[str, Any]]):
         it, without pushing back the poll."""
         collection = await self._fetch_event_collection()
         self.data = {**(self.data or {}), "event_collection": collection}
-        self._sync_event_collection_issue(self.data)
         self.async_update_listeners()
-
-    def _sync_event_collection_issue(self, data: dict[str, Any]) -> None:
-        """A repair while Dockhand polls for events instead of streaming
-        them and an environment depends on that (Hawser Edge agents send
-        theirs). The issue stays while polling, so one the user ignored
-        stays ignored; it comes back only after a switch to Stream and back."""
-        if self.config_entry is None:
-            return
-        entry_id = self.config_entry.entry_id
-        issue_id = f"{entry_id}_event_collection_poll"
-        collection = data.get("event_collection") or {}
-        affected = [
-            (env.get("stats") or {}).get("name", f"Environment {env_id}")
-            for env_id, env in _all_envs(self._fast_coordinator.data).items()
-            if (env.get("stats") or {}).get("connectionType") != "hawser-edge"
-        ]
-        if collection.get("mode") == "poll" and affected:
-            create_issue(
-                self.hass,
-                entry_id,
-                issue_id,
-                is_fixable=False,
-                is_persistent=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="event_collection_poll",
-                translation_placeholders={
-                    "interval": str(collection.get("interval") or 60),
-                    "environments": ", ".join(sorted(affected)),
-                },
-            )
-        elif collection:
-            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     async def async_refresh_scanner_default(self) -> None:
         """Read the default scanner back after Home Assistant changed it,
@@ -1255,6 +1364,9 @@ class DockhandSlowCoordinator(_TimedCoordinator[dict[str, Any]]):
                 named["vulnerabilities"] = self.client.async_get_vulnerabilities_count(
                     env_id
                 )
+                named["container_vulnerabilities"] = (
+                    self.client.async_get_container_vulnerabilities(env_id)
+                )
             # Always fetched: a single bulk call per environment (not
             # per-container/per-stack like runtime controls), so there's no
             # meaningful API cost to gate. Entities are only created for
@@ -1362,6 +1474,18 @@ class DockhandSlowCoordinator(_TimedCoordinator[dict[str, Any]]):
                         results["vulnerabilities"] = (
                             summary if isinstance(summary, dict) else {}
                         )
+                    elif key == "container_vulnerabilities":
+                        results["container_vulnerabilities"] = (
+                            _container_vulnerabilities(
+                                _unwrap(
+                                    val,
+                                    {},
+                                    f"container_vulnerabilities env={env_id}",
+                                    failures,
+                                    "container_vulnerabilities",
+                                )
+                            )
+                        )
                     else:
                         results[key] = _safe_list(
                             _unwrap(val, [], f"{key} env={env_id}", failures, key)
@@ -1391,6 +1515,10 @@ class DockhandSlowCoordinator(_TimedCoordinator[dict[str, Any]]):
                 "auto_update_settings": results.get("auto_update_settings", {}),
                 "recent_events": results.get("recent_events", []),
                 "vulnerabilities": results.get("vulnerabilities", {}),
+                # None while scanning is off, the fetch failed, or Dockhand
+                # can't group its counts (older than 1.0.59): no
+                # per-container vulnerability sensors then.
+                "container_vulnerabilities": results.get("container_vulnerabilities"),
                 "settings": results.get("settings", {}),
                 "env_meta": env_meta.get(env_id, {}),
                 # See the fast coordinator's matching keys.
@@ -1422,7 +1550,7 @@ class DockhandSlowCoordinator(_TimedCoordinator[dict[str, Any]]):
         }
 
 
-def _sync_fetch_issues(
+async def _async_sync_fetch_issues(
     hass: HomeAssistant,
     config_entry: ConfigEntry | None,
     source: str,
@@ -1474,6 +1602,18 @@ def _sync_fetch_issues(
         return
     entry_id = config_entry.entry_id
     stats_envs = _all_envs(stats_source)
+    text = await async_common_texts(hass)
+
+    def names(failures: set[str]) -> str:
+        # Each resource by its translated name (common.fetch_resource_<key>),
+        # alphabetically; the key itself if one has no name.
+        named = [
+            name
+            if (name := text(f"fetch_resource_{key}")) != f"fetch_resource_{key}"
+            else key
+            for key in failures
+        ]
+        return ", ".join(sorted(named, key=str.casefold))
 
     top_failures: set[str] = result.get("fetch_failures") or set()
     top_issue_id = f"{entry_id}_fetch_failed_top_level_{source}"
@@ -1486,7 +1626,7 @@ def _sync_fetch_issues(
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="fetch_failed_top_level",
-            translation_placeholders={"resources": ", ".join(sorted(top_failures))},
+            translation_placeholders={"resources": names(top_failures)},
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, top_issue_id)
@@ -1510,7 +1650,7 @@ def _sync_fetch_issues(
                 translation_key="fetch_failed_env",
                 translation_placeholders={
                     "env_name": env_name,
-                    "resources": ", ".join(sorted(env_failures)),
+                    "resources": names(env_failures),
                 },
             )
         else:

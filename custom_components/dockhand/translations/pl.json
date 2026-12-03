@@ -74,6 +74,7 @@
     },
     "error": {
       "cannot_connect": "Nie można połączyć się z Dockhand. Sprawdź adres URL API i połączenie sieciowe.",
+      "not_dockhand": "Ten adres odpowiedział, ale nie jako API Dockhand. Wpisz własny adres i port Dockhand, a nie stronę Home Assistant ani stronę logowania przed nim; w przypadku aplikacji Dockhand w Home Assistant zobacz dokumentację konfiguracji.",
       "invalid_auth": "Nieprawidłowy token API. Upewnij się, że skopiowałeś pełny token zaczynający się od dh_.",
       "already_configured": "Ta instancja Dockhand jest już skonfigurowana."
     },
@@ -292,6 +293,7 @@
               "system_cleanup": "Czyszczenie systemu",
               "env_update_check": "Sprawdzanie aktualizacji środowiska",
               "image_prune": "Czyszczenie obrazów",
+              "build_cache_prune": "Czyszczenie cache budowania",
               "backup": "Backup",
               "repo_prune": "Czyszczenie repozytorium",
               "repo_check": "Sprawdzenie repozytorium",
@@ -336,6 +338,7 @@
               "system_cleanup": "Czyszczenie systemu",
               "env_update_check": "Sprawdzanie aktualizacji środowiska",
               "image_prune": "Czyszczenie obrazów",
+              "build_cache_prune": "Czyszczenie cache budowania",
               "backup": "Backup",
               "repo_prune": "Czyszczenie repozytorium",
               "repo_check": "Sprawdzenie repozytorium",
@@ -464,6 +467,9 @@
       },
       "host_docker_version": {
         "name": "Wersja Dockera"
+      },
+      "state_since": {
+        "name": "Stan od"
       },
       "uptime": {
         "name": "Czas działania"
@@ -755,6 +761,9 @@
       },
       "image_pruning": {
         "name": "Czyszczenie obrazów"
+      },
+      "build_cache_pruning": {
+        "name": "Czyszczenie cache budowania"
       }
     },
     "button": {
@@ -793,6 +802,9 @@
       },
       "prune_volumes": {
         "name": "Usuń nieużywane wolumeny"
+      },
+      "prune_build_cache": {
+        "name": "Wyczyść cache budowania"
       }
     },
     "number": {
@@ -830,6 +842,13 @@
         "state": {
           "dangling": "Tylko osierocone obrazy",
           "all": "Wszystkie nieużywane obrazy"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Tryb czyszczenia cache budowania",
+        "state": {
+          "dangling": "Tylko osierocony cache",
+          "all": "Cały nieużywany cache"
         }
       },
       "default_vulnerability_scanner": {
@@ -952,10 +971,6 @@
       "title": "Limit pamięci automatycznie przywrócony dla {container}",
       "description": "Kontener \"{container}\" przestał działać wkrótce po obniżeniu limitu pamięci, co może się zdarzyć, gdy nowy limit jest niższy niż rzeczywiste zużycie kontenera, a jądro systemu natychmiast go egzekwuje. Limit pamięci został automatycznie przywrócony do poprzedniej wartości ({memory_bytes} bajtów). Sprawdź dzienniki i bieżący stan kontenera w Dockhand."
     },
-    "event_collection_poll": {
-      "title": "Dockhand odpytuje o zdarzenia Dockera",
-      "description": "Dockhand zbiera zdarzenia Dockera, odpytując co {interval} sekund, zamiast odbierać je strumieniowo. Dla {environments} aktualizacje na żywo i encje zdarzeń Dockera mogą się spóźniać nawet o {interval} sekund, a przy interwale powyżej 30 sekund niektóre zdarzenia nigdy nie docierają: każde odpytanie czyta tylko ostatnie 30 sekund. Aby odbierać je strumieniowo, ustaw Tryb zbierania zdarzeń urządzenia Dockhand na Strumień (w Dockhand: Settings → General → Activity event collection mode). Jeśli wolisz odpytywanie, zignoruj ten problem: wróci dopiero po przełączeniu na Strumień i z powrotem na Odpytywanie."
-    },
     "retired_entities_automation": {
       "title": "{name} używa zastąpionych encji Dockhand",
       "description": "Dockhand zastąpił niektóre swoje encje nowymi, a automatyzacja {link} nadal używa starych. Zmień ją tak, aby używała nowych encji (stara encja → nowa encja):\n\n{entities}\n\nTa naprawa zniknie, gdy przestanie ich używać."
@@ -981,6 +996,10 @@
         "all_images": {
           "name": "Wszystkie nieużywane obrazy",
           "description": "Usuń także otagowane obrazy, których nie używa żaden kontener, a nie tylko wiszące (bez tagu)."
+        },
+        "all_build_cache": {
+          "name": "Cały nieużywany cache budowania",
+          "description": "Usuń także cache budowania, który nie jest już używany, a nie tylko osierocony. Stacki budowane przy wdrożeniu przebudują wtedy każdą usługę przy następnym wdrożeniu."
         }
       }
     },
@@ -1005,7 +1024,8 @@
         "containers": "Zatrzymane kontenery",
         "images": "Obrazy",
         "volumes": "Nieużywane wolumeny",
-        "networks": "Nieużywane sieci"
+        "networks": "Nieużywane sieci",
+        "build_cache": "Cache budowania"
       }
     },
     "environment_entities": {
@@ -1018,6 +1038,7 @@
         "prune_containers": "Usuń zatrzymane kontenery",
         "prune_networks": "Usuń nieużywane sieci",
         "prune_volumes": "Usuń nieużywane wolumeny",
+        "prune_build_cache": "Wyczyść cache budowania",
         "pinned_digest_updates": "Aktualizacje przypiętych digestów",
         "held_updates": "Wstrzymane aktualizacje",
         "hawser_agent_version": "Wersja agenta Hawser",
@@ -1031,7 +1052,9 @@
       "options": {
         "docker_event": "Zdarzenie Dockera",
         "pause": "Wstrzymaj",
-        "container_auto_update": "Automatyczna aktualizacja"
+        "container_auto_update": "Automatyczna aktualizacja",
+        "state_since": "Stan od",
+        "vulnerabilities": "Podatności"
       }
     },
     "stack_entities": {
@@ -1054,6 +1077,24 @@
     "update_held_until_check": "**Aktualizacja wstrzymana:** nowy obraz osiągnął minimalny wiek ustawiony w Dockhand. Będzie można ją zainstalować przy następnym sprawdzeniu aktualizacji przez Dockhand (lub po **Sprawdź aktualizacje obrazów**).",
     "scanner_may_block_update": "To środowisko skanuje obrazy pod kątem podatności przed aktualizacją. Zależnie od skonfigurowanej zasady ta aktualizacja może zostać zablokowana, jeśli wyniki przekroczą próg.",
     "system_container_update": "To kontener systemowy, który trzeba zaktualizować bezpośrednio na hoście Dockera.",
-    "updates_disabled_by_label": "Aktualizacje wyłączone etykietą `dockhand.update=false`."
+    "updates_disabled_by_label": "Aktualizacje wyłączone etykietą `dockhand.update=false`.",
+    "fetch_resource_auto_update_settings": "ustawienia automatycznych aktualizacji",
+    "fetch_resource_container_stats": "statystyki kontenerów",
+    "fetch_resource_container_vulnerabilities": "podatności według kontenera",
+    "fetch_resource_containers": "kontenery",
+    "fetch_resource_environments": "środowiska",
+    "fetch_resource_git_stacks": "stosy Git",
+    "fetch_resource_host": "szczegóły hosta",
+    "fetch_resource_images": "obrazy",
+    "fetch_resource_networks": "sieci",
+    "fetch_resource_pending_updates": "oczekujące aktualizacje",
+    "fetch_resource_recent_events": "ostatnie zdarzenia",
+    "fetch_resource_runtime_config": "ustawienia uruchamiania kontenerów",
+    "fetch_resource_schedules": "harmonogramy",
+    "fetch_resource_stack_stats": "statystyki stosów",
+    "fetch_resource_stacks": "stosy",
+    "fetch_resource_volume_sizes": "rozmiary woluminów",
+    "fetch_resource_volumes": "woluminy",
+    "fetch_resource_vulnerabilities": "liczby podatności"
   }
 }

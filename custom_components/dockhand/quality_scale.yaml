@@ -147,10 +147,14 @@ rules:
       before saving — confirmed from Dockhand's source that this still runs
       through its shared auth check (unlike GET /health, which has none at
       all), and returns a small, fixed-size payload with no per-environment
-      or secret data. If auth is required (401), async_step_token validates
-      the provided token with another probe before saving. Raises
-      appropriate errors for invalid token and connection failure with
-      translated error keys.
+      or secret data. The answer has to be Dockhand's (a hostname and a
+      platform), so an address that answers with something else, such as
+      Home Assistant's own page for a Dockhand app, is refused with the
+      not_dockhand error rather than saved. If auth is required (401),
+      async_step_token validates the provided token with another probe
+      before saving. Raises appropriate errors for invalid token, connection
+      failure and a wrong address with translated error keys, and logs why
+      at debug level.
 
   test-before-setup:
     status: done
@@ -369,7 +373,10 @@ rules:
       pre-register all devices from initial coordinator data. All platform
       modules register coordinator listeners that call async_add_entities for
       newly discovered resources (containers, stacks, images, networks, volumes,
-      schedules, update entities). The Containers group device is only created
+      schedules, update entities). A new container is added once it has been
+      there a minute (the fast coordinator's _settled_containers), so a
+      throwaway one never gets a device and entities its removal takes away
+      again. The Containers group device is only created
       when at least one freestanding (non-Compose) container exists, and is
       removed when an online environment transitions to all-Compose. Stale
       devices and entities are cleaned up by _cleanup_stale_registry(), which
@@ -407,7 +414,8 @@ rules:
       vulnerability scanning, activity events and disk usage (with their
       parts), vulnerability counts, the prune buttons, pinned-digest and held
       update counts, the Hawser and host info sensors, a container's Docker
-      event entity, Pause button and auto-update switch, and a git stack's
+      event entity, State since sensor, Pause button and auto-update switch,
+      and a git stack's
       auto-deploy switch. Configure's bulk sections turn a type on for every
       device. The container Health sensor is enabled: it only exists when the
       container has a healthcheck. The container and stack resource stats,
@@ -467,9 +475,7 @@ rules:
       see why some entities are unavailable); runtime_update_warning when
       Dockhand returns warnings for a live resource-limit change;
       runtime_memory_reverted when lowering a memory limit stopped the
-      container and the integration put the previous limit back;
-      event_collection_poll while Dockhand polls for Docker events instead of
-      streaming them; and retired_entities_automation and
+      container and the integration put the previous limit back; and retired_entities_automation and
       retired_entities_script, one per automation or script still using an
       entity a release replaced, linking to its editor (retired.py).
 
