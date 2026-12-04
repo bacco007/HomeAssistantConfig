@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     _INTEGRATION_VERSION,
     KEY_DEW_POINT_C,
+    KEY_LUX,
     KEY_NORM_HUMIDITY,
     KEY_NORM_PRESSURE_HPA,
     KEY_NORM_TEMP_C,
@@ -25,6 +26,7 @@ from .const import (
     KEY_RAIN_TODAY_MM,
     KEY_SEA_LEVEL_PRESSURE_HPA,
     KEY_UV,
+    LUX_TO_WM2_FACTOR,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -115,6 +117,16 @@ async def async_upload_wunderground(coord: Any, session: aiohttp.ClientSession |
         params["humidity"] = int(float(humidity))
     if press is not None:
         params["baromin"] = _hpa_to_inhg(float(press))
+    uv = data.get(KEY_UV)
+    if uv is not None:
+        params["UV"] = round(float(uv), 2)
+    solar_radiation = coord._get_solar_radiation()
+    if solar_radiation is None and coord.et0_illuminance_fallback:
+        lux = data.get(KEY_LUX)
+        if lux is not None:
+            solar_radiation = float(lux) * LUX_TO_WM2_FACTOR
+    if solar_radiation is not None:
+        params["solarradiation"] = round(solar_radiation, 2)
 
     url = "https://weatherstation.wunderground.com/weatherstation/updateweatherstation.php"
     try:
