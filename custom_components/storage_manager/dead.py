@@ -115,6 +115,9 @@ class DeadEntities:
             used = usage.get(entity_id)
             item["used"] = used.as_dict() if used is not None and used.used else None
             item["dynamic"] = bool(used and used.dynamic)
+            # switched-off automations, scripts or helpers that name it: no
+            # use today, but they miss it when switched on again (shown)
+            item["inactive"] = list(used.inactive) if used is not None and not used.used else []
             item["selectable"] = item["kind"] != "yaml" and item["used"] is None
             item.pop("changed", None)
         items = sorted(found.values(), key=lambda i: (not i["selectable"], -i["bytes"]))

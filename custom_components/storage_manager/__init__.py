@@ -62,6 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: StorageConfigEntry) -> b
 
     _update_issues()
     entry.async_on_unload(coordinator.async_add_listener(_update_issues))
+    # every update reaches the panels that subscribed (websocket_api._subscribe)
+    entry.async_on_unload(coordinator.async_add_listener(coordinator.notify))
 
     async def _hourly(_now: datetime) -> None:
         await coordinator.async_run_retention(include_drop=True, include_daily=False)

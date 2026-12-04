@@ -31,6 +31,7 @@ from .const import ALL_TIERS, DOMAIN, SIGNAL_UPDATED
 from .coordinator import StorageCoordinator
 from .health import ATTESTATIONS
 from .repack import REPACK_METHODS
+from .store import REQUEST_ID
 from .targets import ALL_CLEAN_TARGETS
 
 ENTITY_ID = vol.All(str, vol.Match(r"^[a-z0-9_]+\.[a-z0-9_]+$"))
@@ -52,11 +53,15 @@ def _wrap(
     """Translate errors into websocket errors."""
 
     async def handler(hass: HomeAssistant, connection: ActiveConnection, msg: Msg) -> None:
+        # history entries written while this command runs carry the panel's id
+        token = REQUEST_ID.set(msg.get("request_id"))
         try:
             result = await func(hass, _coordinator(hass), msg)
         except HomeAssistantError as err:
             connection.send_error(msg["id"], "storage_manager_error", str(err))
             return
+        finally:
+            REQUEST_ID.reset(token)
         connection.send_result(msg["id"], result)
 
     return handler
@@ -70,7 +75,14 @@ def _register(hass: HomeAssistant, schema: dict[Any, Any], func: Command) -> Non
         hass,
         command,
         handler,
-        BASE_COMMAND_MESSAGE_SCHEMA.extend({vol.Required("type"): command, **extra}),
+        BASE_COMMAND_MESSAGE_SCHEMA.extend(
+            {
+                vol.Required("type"): command,
+                # the panel's own id for the command (see store.REQUEST_ID)
+                vol.Optional("request_id"): vol.All(str, vol.Length(min=1, max=64)),
+                **extra,
+            }
+        ),
     )
 
 
@@ -332,19 +344,10 @@ def _subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: Msg) -> N
     def _forward() -> None:
         connection.send_message(event_message(msg["id"], {"updated": True}))
 
-    unsub_signal = async_dispatcher_connect(hass, SIGNAL_UPDATED, _forward)
-    unsub_coordinator: Callable[[], None] | None = None
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    if entries:
-        unsub_coordinator = entries[0].runtime_data.async_add_listener(_forward)
-
-    @callback
-    def _unsub() -> None:
-        unsub_signal()
-        if unsub_coordinator:
-            unsub_coordinator()
-
-    connection.subscriptions[msg["id"]] = _unsub
+    # Only the signal: the coordinator sends it with every update. A panel
+    # that subscribes while Home Assistant starts, before the entry is
+    # loaded, then still hears of the updates that follow.
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_UPDATED, _forward)
     connection.send_result(msg["id"])
 
 

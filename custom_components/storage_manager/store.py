@@ -6,6 +6,7 @@ https://github.com/tonylofgren/aurora-smart-home
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 import time
 from typing import Any
@@ -23,6 +24,11 @@ from .const import (
     STORAGE_VERSION,
     TIER_DEFAULT,
 )
+
+# The panel's id for the WebSocket command now running (set in
+# websocket_api._wrap). History entries carry it, so a panel whose answer
+# was lost with a dropped connection can tell whether its action ran.
+REQUEST_ID: ContextVar[str | None] = ContextVar("storage_manager_request_id", default=None)
 
 SAVE_DELAY = 10
 DB_SAMPLE_MAX_AGE_DAYS = 90
@@ -278,6 +284,8 @@ class ManagerStore:
             "started": dt_util.utcnow().isoformat(),
             "details": details,
         }
+        if request_id := REQUEST_ID.get():
+            self.data.running["request_id"] = request_id
         await self.async_save()
 
     async def async_clear_running(self) -> None:
@@ -299,6 +307,7 @@ class ManagerStore:
                 "started": running.get("started"),
                 **(running.get("details") or {}),
             },
+            request_id=running.get("request_id"),
         )
         return running
 
@@ -330,14 +339,23 @@ class ManagerStore:
         self.data.db_samples.append(sample)
         self.schedule_save()
 
-    def log(self, action: str, freed: int, details: dict[str, Any] | None = None) -> None:
-        """Record a cleanup action."""
+    def log(
+        self,
+        action: str,
+        freed: int,
+        details: dict[str, Any] | None = None,
+        *,
+        request_id: str | None = None,
+    ) -> None:
+        """Record a cleanup action (with the panel's request id, if any)."""
         entry: dict[str, Any] = {
             "time": dt_util.utcnow().isoformat(),
             "action": action,
             "freed_bytes": int(max(freed, 0)),
             "details": details or {},
         }
+        if request_id := request_id or REQUEST_ID.get():
+            entry["request_id"] = request_id
         self.data.history.append(entry)
         undo_info = entry["details"].get("undo")
         if isinstance(undo_info, dict) and undo_info.get("id"):

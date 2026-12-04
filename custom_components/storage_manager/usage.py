@@ -27,6 +27,8 @@ import math
 import re
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_OFF
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -99,6 +101,10 @@ class EntityUsage:
     dynamic: list[str] = field(default_factory=list)
     # dashboards that show the entity in any card (titles)
     dashboard_cards: list[str] = field(default_factory=list)
+    # references from switched-off things, which do not count as use: an
+    # automation turned off, a disabled automation or script, a helper whose
+    # config entry is disabled or all of whose entities are
+    inactive: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def history_readers(self) -> list[dict[str, str]]:
@@ -124,6 +130,7 @@ class EntityUsage:
             "yaml": self.yaml,
             "dynamic": self.dynamic,
             "dashboard_cards": self.dashboard_cards,
+            "inactive": self.inactive,
         }
 
     @property
@@ -415,14 +422,36 @@ def _is_total(hass: HomeAssistant, entity_id: str) -> bool:
     )
 
 
-def _helpers(hass: HomeAssistant) -> dict[str, list[dict[str, str]]]:
-    out: dict[str, list[dict[str, str]]] = {}
+def _switched_off(hass: HomeAssistant, entity_id: str) -> bool:
+    """An automation turned off, or any entity disabled in the registry."""
+    entry = er.async_get(hass).async_get(entity_id)
+    if entry is not None and entry.disabled_by is not None:
+        return True
+    state = hass.states.get(entity_id)
+    return entity_id.startswith("automation.") and state is not None and state.state == STATE_OFF
+
+
+def _entry_off(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """A config entry that is disabled, or all of whose entities are."""
+    if entry.disabled_by is not None:
+        return True
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    return bool(entities) and all(e.disabled_by is not None for e in entities)
+
+
+def _helpers(hass: HomeAssistant) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
     for entry in hass.config_entries.async_entries():
         if entry.domain in ("storage_manager",):
             continue
         refs = set(_entity_refs(dict(entry.options))) | set(_entity_refs(dict(entry.data)))
+        if not refs:
+            continue
+        off = _entry_off(hass, entry)
         for entity_id in refs:
-            out.setdefault(entity_id, []).append({"domain": entry.domain, "title": entry.title})
+            out.setdefault(entity_id, []).append(
+                {"domain": entry.domain, "title": entry.title, "off": off}
+            )
     return out
 
 
@@ -462,10 +491,29 @@ async def async_collect(hass: HomeAssistant, entity_ids: Iterable[str]) -> dict[
 
     result: dict[str, EntityUsage] = {}
     for entity_id in wanted:
+        automations = sorted(automations_fn(hass, entity_id)) if automations_fn else []
+        scripts = sorted(scripts_fn(hass, entity_id)) if scripts_fn else []
+        entity_helpers = helpers.get(entity_id, [])
+        inactive = [
+            {"type": kind, "id": ref}
+            for kind, refs in (("automation", automations), ("script", scripts))
+            for ref in refs
+            if _switched_off(hass, ref)
+        ] + [
+            {"type": "helper", "domain": h["domain"], "title": h["title"]}
+            for h in entity_helpers
+            if h.get("off")
+        ]
+        off_ids = {i["id"] for i in inactive if "id" in i}
         usage = EntityUsage(
-            automations=sorted(automations_fn(hass, entity_id)) if automations_fn else [],
-            scripts=sorted(scripts_fn(hass, entity_id)) if scripts_fn else [],
-            helpers=helpers.get(entity_id, []),
+            automations=[a for a in automations if a not in off_ids],
+            scripts=[s for s in scripts if s not in off_ids],
+            helpers=[
+                {"domain": h["domain"], "title": h["title"]}
+                for h in entity_helpers
+                if not h.get("off")
+            ],
+            inactive=inactive,
             dashboards=[d for d in dashboards.get(entity_id, []) if d["days"]],
             energy=entity_id in energy or (energy_unknown and _is_total(hass, entity_id)),
             statistics_cards=sorted(

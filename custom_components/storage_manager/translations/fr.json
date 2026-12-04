@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Ajoute un panneau latéral qui montre ce qui occupe votre disque et permet de récupérer de l'espace en toute sécurité. Rien n'est supprimé sans votre confirmation."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager est déjà configuré.",
+      "single_instance_allowed": "Storage Manager est déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options de Storage Manager",
+        "data": {
+          "low_space_percent": "Avertir sous cet espace libre",
+          "forecast_warning_days": "Avertir si plein d'ici",
+          "backup_rotation": "Rotation des sauvegardes locales",
+          "keep_daily": "Garder les quotidiennes",
+          "keep_weekly": "Garder les hebdomadaires",
+          "keep_monthly": "Garder les mensuelles",
+          "require_offsite": "Supprimer seulement si stockée ailleurs",
+          "backup_before_delete": "Sauvegarder avant de supprimer dans la base de données",
+          "targeted_backup": "Sauvegarde ciblée avec annulation au lieu d'une sauvegarde complète",
+          "nightly_run": "Maintenance nocturne à 04:37",
+          "update_interval": "Intervalle de mise à jour",
+          "analysis_hour": "Analyse quotidienne de la base de données à",
+          "extra_folders": "Autres dossiers pour l'explorateur de dossiers"
+        },
+        "data_description": {
+          "low_space_percent": "Crée un problème de réparation quand l'espace libre passe sous cette part.",
+          "forecast_warning_days": "Jours avant que le disque soit plein selon la tendance de croissance.",
+          "backup_rotation": "Supprime, lors d'un nettoyage, les copies locales de sauvegarde hors du plan quotidien/hebdomadaire/mensuel.",
+          "require_offsite": "Garde une copie locale sauf si la même sauvegarde existe à un autre emplacement (NAS, cloud).",
+          "backup_before_delete": "Avant de supprimer l'historique ou des statistiques, une sauvegarde de Home Assistant avec la base de données est créée et vérifiée. Une sauvegarde avec la base de données des six dernières heures est réutilisée.",
+          "targeted_backup": "Pour l'historique orphelin, les statistiques, les entités mortes et les événements, seules les lignes supprimées sont enregistrées, et l'historique propose Annuler. Si ce n'est pas possible (trop de lignes, trop peu d'espace), la sauvegarde complète est créée comme avant. La purge globale utilise toujours la sauvegarde complète.",
+          "nightly_run": "Applique chaque nuit les niveaux de conservation et les limites des statistiques à long terme. Désactivez-la pour lancer l'action storage_manager.run_nightly depuis votre propre automatisation.",
+          "extra_folders": "Chemins absolus de dossiers que l'explorateur peut aussi analyser, par exemple un disque monté. Lecture seule : rien n'y est modifié ni supprimé. Les dossiers système comme /proc ne sont pas autorisés."
+        }
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Saisissez des chemins absolus qui commencent par /.",
+      "folder_system": "Les dossiers système (/, /proc, /sys, /dev, /run) ne peuvent pas être analysés.",
+      "folder_symlink": "Ce chemin est un lien symbolique. Saisissez le dossier vers lequel il pointe.",
+      "folder_missing": "Ce dossier n'existe pas ou n'est pas visible pour Home Assistant."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Espace disque libre"
+      },
+      "disk_used_percent": {
+        "name": "Disque utilisé"
+      },
+      "days_until_full": {
+        "name": "Jours avant saturation"
+      },
+      "growth_per_day": {
+        "name": "Croissance par jour"
+      },
+      "database_size": {
+        "name": "Taille de la base de données"
+      },
+      "local_backups_size": {
+        "name": "Sauvegardes locales"
+      },
+      "reclaimable": {
+        "name": "Récupérable"
+      },
+      "freed_total": {
+        "name": "Libéré au total"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Nettoyage sûr"
+      },
+      "analyze_database": {
+        "name": "Analyser la base de données"
+      },
+      "repack_database": {
+        "name": "Recompacter la base de données"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "L'espace disque devient faible",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Nettoyage sûr",
+            "description": "{free} libres ({percent} % du disque).\n\nCela supprime les copies locales de sauvegarde hors de votre rotation ({backups}) et les fichiers régénérables comme les caches et les anciens journaux ({files}).\n\nPour nettoyer la base de données, ouvrez le [panneau Storage Manager]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager n'est pas chargé.",
+          "nothing_to_clean": "Rien ne peut être supprimé en toute sécurité pour le moment. Ouvrez le [panneau Storage Manager]({panel}) pour raccourcir la conservation des plus grosses entités de la base de données."
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "Le disque sera bientôt plein",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Nettoyage sûr",
+            "description": "{free} libres ({percent} % du disque).\n\nCela supprime les copies locales de sauvegarde hors de votre rotation ({backups}) et les fichiers régénérables ({files}).\n\nPour nettoyer la base de données, ouvrez le [panneau Storage Manager]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager n'est pas chargé.",
+          "nothing_to_clean": "Rien ne peut être supprimé en toute sécurité pour le moment. Ouvrez le [panneau Storage Manager]({panel}) pour raccourcir la conservation des plus grosses entités de la base de données."
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Redémarrer pour appliquer les exclusions du recorder",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Redémarrer Home Assistant",
+            "description": "Le recorder ne lit ses filtres qu'au démarrage. {count} entités modifiées prennent effet après un redémarrage."
+          }
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Configurer les packages pour ne plus enregistrer des entités",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Configurer les packages",
+            "description": "Storage Manager écrit les exclusions du recorder dans son propre fichier package et ne modifie jamais votre configuration.yaml. Ajoutez-y vous-même ces lignes (s'il a déjà une section homeassistant:, ajoutez seulement la ligne packages: en dessous), puis confirmez ici et redémarrez :\n\n```yaml\n{snippet}```"
+          }
+        },
+        "error": {
+          "not_found": "La ligne packages n'est pas encore dans configuration.yaml."
+        }
+      }
+    },
+    "heavy_writers": {
+      "title": "Des entités écrivent soudain beaucoup plus d'historique",
+      "description": "{count} entités écrivent au moins dix fois plus de lignes par jour que d'habitude (habituel → maintenant) : {entities}\n\nCela suit souvent une mise à jour d'un appareil ou d'une intégration. Ouvrez Storage Manager → Base de données pour voir l'entité, raccourcir son historique ou la désactiver, ou y marquer le nouveau rythme comme normal. Limiter à la source (par exemple dans ESPHome) aide le plus."
+    },
+    "database_damaged": {
+      "title": "La base de données du recorder est endommagée",
+      "description": "La vérification d'intégrité de SQLite a trouvé des erreurs : {details}\n\nStorage Manager ne supprime rien de la base de données tant qu'une vérification n'a pas réussi. Quand Home Assistant rencontre lui-même les dommages, il met la base de côté et en démarre une nouvelle, vide. Consultez la documentation du recorder pour vos options, restaurez une sauvegarde si vous avez besoin de l'ancien historique, puis relancez la vérification depuis le panneau Storage Manager."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager ne connaît pas ce schéma du recorder",
+      "description": "Il manque à la base de données du recorder (schéma {version}) ce dont les requêtes de Storage Manager ont besoin : {missing}.\n\nL'analyse, les nettoyages dans la base de données et la limite des statistiques à long terme sont désactivés jusqu'à une mise à jour de Storage Manager ; rien n'a été modifié. Les sauvegardes, les fichiers, la conservation par niveaux, les réglages du recorder et l'annulation continuent de fonctionner."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager n'est pas chargé."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Sauvegardes locales (rotation)",
+        "files": "Caches et anciens journaux",
+        "orphans": "Historique des entités supprimées",
+        "statistics": "Statistiques des entités supprimées",
+        "purge": "Purger l'ancien historique maintenant",
+        "repack": "Recompacter la base de données",
+        "docker": "Images Docker inutilisées (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Par défaut",
+        "7": "7 jours",
+        "3": "3 jours",
+        "1": "1 jour",
+        "drop": "Dernière heure seulement"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Nettoyer",
+      "description": "Récupère de l'espace disque. Par défaut, les cibles sûres.",
+      "fields": {
+        "targets": {
+          "name": "Cibles",
+          "description": "Ce qu'il faut nettoyer."
+        },
+        "dry_run": {
+          "name": "Simulation",
+          "description": "Indique seulement ce qui serait libéré."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Lancer la maintenance nocturne",
+      "description": "Applique maintenant les niveaux de conservation et les limites des statistiques à long terme, comme le fait l'exécution nocturne. Déclenche storage_manager_nightly_run une fois terminé."
+    },
+    "analyze_database": {
+      "name": "Analyser la base de données",
+      "description": "Estime la taille de chaque entité enregistrée."
+    },
+    "set_retention": {
+      "name": "Définir la conservation",
+      "description": "Conserver l'historique d'entités moins longtemps que le réglage global.",
+      "fields": {
+        "entity_id": {
+          "name": "Entités",
+          "description": "Entités à modifier."
+        },
+        "tier": {
+          "name": "Conservation",
+          "description": "Durée de conservation de l'historique."
+        },
+        "purge_now": {
+          "name": "Purger maintenant",
+          "description": "Supprime l'historique plus ancien immédiatement au lieu de la prochaine exécution planifiée."
+        }
+      }
+    }
+  }
+}

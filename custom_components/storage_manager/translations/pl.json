@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Dodaje panel boczny, który pokazuje, co zajmuje dysk, i pozwala bezpiecznie odzyskać miejsce. Nic nie jest usuwane bez Twojego potwierdzenia."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager jest już skonfigurowany.",
+      "single_instance_allowed": "Storage Manager jest już skonfigurowany."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Storage Manager",
+        "data": {
+          "low_space_percent": "Ostrzegaj poniżej wolnego miejsca",
+          "forecast_warning_days": "Ostrzegaj, gdy pełny w ciągu",
+          "backup_rotation": "Rotacja lokalnych kopii zapasowych",
+          "keep_daily": "Zachowaj dzienne",
+          "keep_weekly": "Zachowaj tygodniowe",
+          "keep_monthly": "Zachowaj miesięczne",
+          "require_offsite": "Usuwaj tylko, gdy zapisana gdzie indziej",
+          "backup_before_delete": "Kopia zapasowa przed usuwaniem z bazy danych",
+          "targeted_backup": "Kopia wybranych wierszy z Cofnij zamiast pełnej kopii",
+          "nightly_run": "Nocna konserwacja o 04:37",
+          "update_interval": "Interwał aktualizacji",
+          "analysis_hour": "Codzienna analiza bazy danych o",
+          "extra_folders": "Więcej folderów dla przeglądarki folderów"
+        },
+        "data_description": {
+          "low_space_percent": "Tworzy zgłoszenie naprawy, gdy wolne miejsce spadnie poniżej tego udziału.",
+          "forecast_warning_days": "Liczba dni do zapełnienia dysku według trendu wzrostu.",
+          "backup_rotation": "Podczas czyszczenia usuwa lokalne kopie zapasowe spoza planu dziennego/tygodniowego/miesięcznego.",
+          "require_offsite": "Zachowuje lokalną kopię, chyba że ta sama kopia zapasowa istnieje w innej lokalizacji (NAS, chmura).",
+          "backup_before_delete": "Przed usunięciem historii lub statystyk tworzona i sprawdzana jest kopia zapasowa Home Assistant z bazą danych. Kopia z bazą danych z ostatnich sześciu godzin jest używana ponownie.",
+          "targeted_backup": "Dla osieroconej historii, statystyk, martwych encji i zdarzeń zapisywane są tylko usuwane wiersze, a historia oferuje Cofnij. Jeśli to niemożliwe (za dużo wierszy, za mało miejsca), jak dotąd tworzona jest pełna kopia. Globalne czyszczenie zawsze używa pełnej kopii.",
+          "nightly_run": "Co noc stosuje poziomy przechowywania i limity statystyk długoterminowych. Wyłącz, aby uruchamiać akcję storage_manager.run_nightly z własnej automatyzacji.",
+          "extra_folders": "Ścieżki bezwzględne folderów, które przeglądarka folderów może też skanować, na przykład zamontowany dysk. Tylko odczyt: nic w nich nie jest zmieniane ani usuwane. Foldery systemowe, takie jak /proc, są niedozwolone."
+        }
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Wpisz ścieżki bezwzględne zaczynające się od /.",
+      "folder_system": "Folderów systemowych (/, /proc, /sys, /dev, /run) nie można skanować.",
+      "folder_symlink": "Ta ścieżka to dowiązanie symboliczne. Wpisz folder, na który wskazuje.",
+      "folder_missing": "Ten folder nie istnieje lub nie jest widoczny dla Home Assistant."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Wolne miejsce na dysku"
+      },
+      "disk_used_percent": {
+        "name": "Zajętość dysku"
+      },
+      "days_until_full": {
+        "name": "Dni do zapełnienia"
+      },
+      "growth_per_day": {
+        "name": "Wzrost dziennie"
+      },
+      "database_size": {
+        "name": "Rozmiar bazy danych"
+      },
+      "local_backups_size": {
+        "name": "Lokalne kopie zapasowe"
+      },
+      "reclaimable": {
+        "name": "Do odzyskania"
+      },
+      "freed_total": {
+        "name": "Zwolniono łącznie"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Bezpieczne czyszczenie"
+      },
+      "analyze_database": {
+        "name": "Analizuj bazę danych"
+      },
+      "repack_database": {
+        "name": "Przepakuj bazę danych"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "Kończy się miejsce na dysku",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bezpieczne czyszczenie",
+            "description": "Wolne: {free} ({percent} % dysku).\n\nZostaną usunięte lokalne kopie zapasowe spoza rotacji ({backups}) oraz pliki tworzone ponownie, takie jak pamięć podręczna i stare logi ({files}).\n\nAby wyczyścić bazę danych, otwórz [panel Storage Manager]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "nothing_to_clean": "Teraz nie da się niczego bezpiecznie usunąć. Otwórz [panel Storage Manager]({panel}), aby skrócić przechowywanie największych encji w bazie danych."
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "Dysk wkrótce się zapełni",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bezpieczne czyszczenie",
+            "description": "Wolne: {free} ({percent} % dysku).\n\nZostaną usunięte lokalne kopie zapasowe spoza rotacji ({backups}) oraz pliki tworzone ponownie ({files}).\n\nAby wyczyścić bazę danych, otwórz [panel Storage Manager]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "nothing_to_clean": "Teraz nie da się niczego bezpiecznie usunąć. Otwórz [panel Storage Manager]({panel}), aby skrócić przechowywanie największych encji w bazie danych."
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Uruchom ponownie, aby zastosować wykluczenia recordera",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Uruchom ponownie Home Assistant",
+            "description": "Recorder odczytuje swoje filtry tylko przy starcie. Zmienione encje ({count}) zadziałają po ponownym uruchomieniu."
+          }
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Skonfiguruj packages, aby przestać zapisywać encje",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Skonfiguruj packages",
+            "description": "Storage Manager zapisuje wykluczenia recordera we własnym pliku package i nigdy nie zmienia Twojego configuration.yaml. Dodaj do niego te wiersze samodzielnie (jeśli ma już sekcję homeassistant:, dodaj pod nią tylko wiersz packages:), a następnie potwierdź tutaj i uruchom ponownie:\n\n```yaml\n{snippet}```"
+          }
+        },
+        "error": {
+          "not_found": "Wiersza packages nie ma jeszcze w configuration.yaml."
+        }
+      }
+    },
+    "heavy_writers": {
+      "title": "Encje nagle zapisują znacznie więcej historii",
+      "description": "Encje zapisujące co najmniej dziesięć razy więcej wierszy dziennie niż zwykle ({count}; zwykle → teraz): {entities}\n\nCzęsto następuje to po aktualizacji urządzenia lub integracji. Otwórz Storage Manager → Baza danych, aby zobaczyć encję, skrócić jej historię lub ją wyłączyć albo oznaczyć tam nowe tempo jako normalne. Najbardziej pomaga ograniczenie u źródła (na przykład w ESPHome)."
+    },
+    "database_damaged": {
+      "title": "Baza danych recordera jest uszkodzona",
+      "description": "Sprawdzenie integralności SQLite wykryło błędy: {details}\n\nStorage Manager nic nie usuwa z bazy danych, dopóki sprawdzenie znów się nie powiedzie. Gdy Home Assistant sam natrafi na uszkodzenie, odkłada bazę danych na bok i zaczyna nową, pustą. Opcje opisuje dokumentacja recordera; przywróć kopię zapasową, jeśli potrzebujesz starej historii, i uruchom sprawdzenie ponownie z panelu Storage Manager."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager nie zna tego schematu recordera",
+      "description": "W bazie danych recordera (schemat {version}) brakuje tego, czego potrzebują własne zapytania Storage Manager: {missing}.\n\nAnaliza, czyszczenie w bazie danych i limit statystyk długoterminowych są wyłączone do czasu aktualizacji Storage Manager; nic nie zostało zmienione. Kopie zapasowe, pliki, przechowywanie według poziomów, ustawienia recordera i Cofnij działają dalej."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager nie jest załadowany."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Lokalne kopie zapasowe (rotacja)",
+        "files": "Pamięć podręczna i stare logi",
+        "orphans": "Historia usuniętych encji",
+        "statistics": "Statystyki usuniętych encji",
+        "purge": "Wyczyść teraz starą historię",
+        "repack": "Przepakuj bazę danych",
+        "docker": "Nieużywane obrazy Dockera (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Domyślne",
+        "7": "7 dni",
+        "3": "3 dni",
+        "1": "1 dzień",
+        "drop": "Tylko ostatnia godzina"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Wyczyść",
+      "description": "Odzyskaj miejsce na dysku. Domyślnie bezpieczne cele.",
+      "fields": {
+        "targets": {
+          "name": "Cele",
+          "description": "Co wyczyścić."
+        },
+        "dry_run": {
+          "name": "Próba",
+          "description": "Tylko podaj, co zostałoby zwolnione."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Uruchom nocną konserwację",
+      "description": "Zastosuj teraz poziomy przechowywania i limity statystyk długoterminowych, tak jak robi to nocne uruchomienie. Po zakończeniu wywołuje storage_manager_nightly_run."
+    },
+    "analyze_database": {
+      "name": "Analizuj bazę danych",
+      "description": "Oszacuj rozmiar każdej zapisywanej encji."
+    },
+    "set_retention": {
+      "name": "Ustaw przechowywanie",
+      "description": "Przechowuj historię encji krócej niż w ustawieniu globalnym.",
+      "fields": {
+        "entity_id": {
+          "name": "Encje",
+          "description": "Encje do zmiany."
+        },
+        "tier": {
+          "name": "Przechowywanie",
+          "description": "Jak długo przechowywana jest historia."
+        },
+        "purge_now": {
+          "name": "Wyczyść teraz",
+          "description": "Usuń starszą historię od razu zamiast przy następnym zaplanowanym uruchomieniu."
+        }
+      }
+    }
+  }
+}

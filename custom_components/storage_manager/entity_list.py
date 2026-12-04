@@ -212,11 +212,15 @@ class EntityList:
             | set(data.excluded)
         )
         known = self._c.known_entities()
+        # disabled entities that something switched on still uses: listed too,
+        # an automation or a card naming them no longer works
+        disabled = {e.entity_id for e in ent_reg.entities.values() if e.disabled_by is not None}
         try:
-            usage = await self.async_usage(ids)
+            usage = await self.async_usage(ids | disabled)
         except Exception:  # noqa: BLE001 - the list works without the usage facet
             _LOGGER.debug("Usage for the entity list not available", exc_info=True)
             usage = {}
+        ids |= {e for e in disabled if (u := usage.get(e)) is not None and u.used}
         rows: list[dict[str, Any]] = []
         for entity_id in ids:
             entry = ent_reg.async_get(entity_id)
@@ -257,6 +261,7 @@ class EntityList:
                     "advice": advice.get(entity_id),
                     "newest": info.get("newest"),
                     "used": _used_flag(usage.get(entity_id)),
+                    "disabled": entry is not None and entry.disabled_by is not None,
                     "defined_in": _defined_in(entry, state),
                 }
             )
@@ -266,6 +271,7 @@ class EntityList:
         inbox = build_inbox(rows)
         return {
             "rows": rows,
+            "disabled_used": sum(1 for r in rows if r["disabled"] and r["used"] == "yes"),
             "analysis_at": analysis.get("generated_at"),
             "calibrated": (analysis.get("totals") or {}).get("calibrated", False),
             "estimated_sizes": (analysis.get("totals") or {}).get("estimated_sizes", True),

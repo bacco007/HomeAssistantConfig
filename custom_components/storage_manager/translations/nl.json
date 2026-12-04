@@ -1,0 +1,229 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Voegt een zijbalkpaneel toe dat laat zien wat je schijf gebruikt en waarmee je veilig ruimte terugwint. Er wordt niets verwijderd zonder je bevestiging."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager is al ingesteld.",
+      "single_instance_allowed": "Storage Manager is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties van Storage Manager",
+        "data": {
+          "low_space_percent": "Waarschuwen onder vrije ruimte",
+          "forecast_warning_days": "Waarschuwen als vol binnen",
+          "backup_rotation": "Lokale back-ups roteren",
+          "keep_daily": "Dagelijkse bewaren",
+          "keep_weekly": "Wekelijkse bewaren",
+          "keep_monthly": "Maandelijkse bewaren",
+          "require_offsite": "Alleen verwijderen als elders opgeslagen",
+          "backup_before_delete": "Back-up maken voor verwijderen uit de database",
+          "targeted_backup": "Gerichte back-up met ongedaan maken in plaats van een volledige back-up",
+          "nightly_run": "Nachtelijk onderhoud om 04:37",
+          "update_interval": "Update-interval",
+          "analysis_hour": "Dagelijkse database-analyse om",
+          "extra_folders": "Meer mappen voor de mapverkenner"
+        },
+        "data_description": {
+          "low_space_percent": "Maakt een reparatiemelding aan als de vrije ruimte onder dit aandeel zakt.",
+          "forecast_warning_days": "Dagen tot de schijf vol is volgens de groeitrend.",
+          "backup_rotation": "Verwijdert bij een opruiming lokale back-upkopieën die buiten het dag-/week-/maandschema vallen.",
+          "require_offsite": "Bewaart een lokale kopie tenzij dezelfde back-up op een andere locatie bestaat (NAS, cloud).",
+          "backup_before_delete": "Voordat geschiedenis of statistieken worden verwijderd, wordt een back-up van Home Assistant met de database gemaakt en gecontroleerd. Een back-up met de database van de laatste zes uur wordt hergebruikt.",
+          "targeted_backup": "Voor verweesde geschiedenis, statistieken, dode entiteiten en gebeurtenissen worden alleen de verwijderde rijen bewaard, en de geschiedenis biedt Ongedaan maken. Als dat niet kan (te veel rijen, te weinig ruimte), wordt zoals voorheen de volledige back-up gemaakt. De globale opschoning gebruikt altijd de volledige back-up.",
+          "nightly_run": "Past elke nacht de bewaarniveaus en de limieten voor langetermijnstatistieken toe. Zet het uit om de actie storage_manager.run_nightly vanuit je eigen automatisering te starten.",
+          "extra_folders": "Absolute paden van mappen die de mapverkenner ook mag scannen, bijvoorbeeld een gekoppelde schijf. Alleen-lezen: er wordt niets in gewijzigd of verwijderd. Systeemmappen zoals /proc zijn niet toegestaan."
+        }
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Voer absolute paden in die met / beginnen.",
+      "folder_system": "Systeemmappen (/, /proc, /sys, /dev, /run) kunnen niet worden gescand.",
+      "folder_symlink": "Dat pad is een symbolische koppeling. Voer de map in waarnaar het verwijst.",
+      "folder_missing": "Die map bestaat niet of is niet zichtbaar voor Home Assistant."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Vrije schijfruimte"
+      },
+      "disk_used_percent": {
+        "name": "Schijf gebruikt"
+      },
+      "days_until_full": {
+        "name": "Dagen tot vol"
+      },
+      "growth_per_day": {
+        "name": "Groei per dag"
+      },
+      "database_size": {
+        "name": "Databasegrootte"
+      },
+      "local_backups_size": {
+        "name": "Lokale back-ups"
+      },
+      "reclaimable": {
+        "name": "Terug te winnen"
+      },
+      "freed_total": {
+        "name": "In totaal vrijgemaakt"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Veilige opruiming"
+      },
+      "analyze_database": {
+        "name": "Database analyseren"
+      },
+      "repack_database": {
+        "name": "Database herverpakken"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "De schijfruimte raakt op",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Veilige opruiming",
+            "description": "{free} vrij ({percent} % van de schijf).\n\nDit verwijdert lokale back-upkopieën buiten je rotatie ({backups}) en bestanden die opnieuw worden aangemaakt, zoals caches en oude logboeken ({files}).\n\nOpen voor de database het [Storage Manager-paneel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "nothing_to_clean": "Er kan nu niets veilig worden verwijderd. Open het [Storage Manager-paneel]({panel}) om de bewaartermijn van de grootste database-entiteiten in te korten."
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "De schijf is binnenkort vol",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Veilige opruiming",
+            "description": "{free} vrij ({percent} % van de schijf).\n\nDit verwijdert lokale back-upkopieën buiten je rotatie ({backups}) en bestanden die opnieuw worden aangemaakt ({files}).\n\nOpen voor de database het [Storage Manager-paneel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "nothing_to_clean": "Er kan nu niets veilig worden verwijderd. Open het [Storage Manager-paneel]({panel}) om de bewaartermijn van de grootste database-entiteiten in te korten."
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Herstart om recorder-uitsluitingen toe te passen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Home Assistant herstarten",
+            "description": "De recorder leest zijn filters alleen bij het opstarten. {count} gewijzigde entiteiten werken na een herstart."
+          }
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Stel packages in om entiteiten niet meer op te nemen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Packages instellen",
+            "description": "Storage Manager schrijft recorder-uitsluitingen in zijn eigen package-bestand en wijzigt nooit je configuration.yaml. Voeg deze regels er zelf aan toe (als er al een homeassistant:-sectie is, voeg dan alleen de regel packages: daaronder toe), bevestig hier en herstart:\n\n```yaml\n{snippet}```"
+          }
+        },
+        "error": {
+          "not_found": "De regel packages staat nog niet in configuration.yaml."
+        }
+      }
+    },
+    "heavy_writers": {
+      "title": "Entiteiten schrijven plots veel meer geschiedenis",
+      "description": "{count} entiteiten schrijven minstens tien keer zoveel rijen per dag als normaal (normaal → nu): {entities}\n\nDit volgt vaak op een update van een apparaat of integratie. Open Storage Manager → Database om de entiteit te bekijken, de geschiedenis in te korten of uit te schakelen, of markeer daar het nieuwe tempo als normaal. Afremmen bij de bron (bijvoorbeeld in ESPHome) helpt het meest."
+    },
+    "database_damaged": {
+      "title": "De recorder-database is beschadigd",
+      "description": "De integriteitscontrole van SQLite vond fouten: {details}\n\nStorage Manager verwijdert niets uit de database tot een controle weer slaagt. Als Home Assistant zelf op de schade stuit, zet het de database opzij en begint het een nieuwe, lege. Zie de recorder-documentatie voor je opties, zet een back-up terug als je de oude geschiedenis nodig hebt en voer de controle opnieuw uit vanuit het Storage Manager-paneel."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager kent dit recorder-schema niet",
+      "description": "De recorder-database (schema {version}) mist wat de eigen query's van Storage Manager nodig hebben: {missing}.\n\nDe analyse, de opruimingen in de database en de limiet voor langetermijnstatistieken zijn uitgeschakeld tot Storage Manager is bijgewerkt; er is niets gewijzigd. Back-ups, bestanden, bewaren per niveau, de recorder-instellingen en ongedaan maken blijven werken."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager is niet geladen."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Lokale back-ups (rotatie)",
+        "files": "Caches en oude logboeken",
+        "orphans": "Geschiedenis van verwijderde entiteiten",
+        "statistics": "Statistieken van verwijderde entiteiten",
+        "purge": "Oude geschiedenis nu opschonen",
+        "repack": "Database herverpakken",
+        "docker": "Ongebruikte Docker-images (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Standaard",
+        "7": "7 dagen",
+        "3": "3 dagen",
+        "1": "1 dag",
+        "drop": "Alleen het laatste uur"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Opruimen",
+      "description": "Schijfruimte terugwinnen. Standaard de veilige doelen.",
+      "fields": {
+        "targets": {
+          "name": "Doelen",
+          "description": "Wat er moet worden opgeruimd."
+        },
+        "dry_run": {
+          "name": "Proefrun",
+          "description": "Alleen melden wat zou worden vrijgemaakt."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Nachtelijk onderhoud uitvoeren",
+      "description": "Past nu de bewaarniveaus en de limieten voor langetermijnstatistieken toe, zoals de nachtelijke run. Vuurt storage_manager_nightly_run af als het klaar is."
+    },
+    "analyze_database": {
+      "name": "Database analyseren",
+      "description": "Schat de grootte van elke opgenomen entiteit."
+    },
+    "set_retention": {
+      "name": "Bewaartermijn instellen",
+      "description": "De geschiedenis van entiteiten korter bewaren dan de globale instelling.",
+      "fields": {
+        "entity_id": {
+          "name": "Entiteiten",
+          "description": "Entiteiten om te wijzigen."
+        },
+        "tier": {
+          "name": "Bewaartermijn",
+          "description": "Hoe lang de geschiedenis wordt bewaard."
+        },
+        "purge_now": {
+          "name": "Nu opschonen",
+          "description": "Oudere geschiedenis meteen verwijderen in plaats van bij de volgende geplande run."
+        }
+      }
+    }
+  }
+}
