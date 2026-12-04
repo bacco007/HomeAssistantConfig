@@ -80,14 +80,27 @@ class OpenNEMDataUpdateCoordinator(DataUpdateCoordinator):
         url = {
             "nem": API_ENDPOINT_NEM, "au": API_ENDPOINT_AU, "wa": API_ENDPOINT_WA,
         }.get(self.region_name, API_ENDPOINT.format(f"{self.region_name.upper()}1"))
+        static_error = None
         try:
             async with self.session.get(url, timeout=aiohttp.ClientTimeout(total=20)) as response:
                 response.raise_for_status()
                 payload = await response.json()
             snapshot = parse_feed(payload, self.region_name)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            raise UpdateFailed(f"{self.region_name.upper()}: {err}") from err
+            static_error = err
+            snapshot = {
+                "last_update": None,
+                "sample_times": {},
+                "sample_ages_seconds": {},
+                "sample_sources": {},
+                "data_issues": {"static_feed": str(err)},
+            }
 
+        api_usable = False
         if self.region_name in ENRICHMENT_REGIONS:
-            await enrich(self.session, snapshot, f"{self.region_name.upper()}1", self.api_key)
+            api_usable = await enrich(
+                self.session, snapshot, f"{self.region_name.upper()}1", self.api_key
+            )
+        if static_error is not None and not api_usable:
+            raise UpdateFailed(f"{self.region_name.upper()}: {static_error}") from static_error
         return snapshot

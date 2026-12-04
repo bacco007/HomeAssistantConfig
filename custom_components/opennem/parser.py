@@ -5,22 +5,8 @@ from math import isfinite
 import re
 from typing import Any
 
-FOSSIL = frozenset({
-    "coal_black", "coal_brown", "distillate", "gas_ccgt", "gas_ocgt",
-    "gas_recip", "gas_steam", "gas_wcmg",
-})
-RENEWABLE = frozenset({
-    "bioenergy_biomass", "bioenergy_biogas", "hydro", "solar_utility",
-    "solar_rooftop", "solar_thermal", "wind", "wind_offshore",
-})
-GENERATION = FOSSIL | RENEWABLE | {"nuclear"}
-POWER = GENERATION | {
-    "battery", "battery_charging", "battery_discharging", "pumps",
-    "imports", "exports", "interconnector", "aggregator_vpp", "aggregator_dr",
-}
-MAX_TOTAL_LAG = timedelta(minutes=30)
-MAX_TEMPERATURE_AGE = timedelta(hours=1)
-
+from .freshness import MAX_TOTAL_AGE, max_age, parse_utc
+from .fueltech import FUELTECHS
 
 @dataclass(frozen=True)
 class Series:
@@ -39,19 +25,12 @@ class Series:
         return None
 
 
-def _utc(value: str) -> datetime:
-    timestamp = datetime.fromisoformat(value)
-    if timestamp.utcoffset() is None:
-        raise ValueError("Missing timestamp offset")
-    return timestamp.astimezone(UTC)
-
-
 def _series(history: dict) -> Series:
     match = re.fullmatch(r"([1-9][0-9]*)([mh])", history["interval"])
     if not match:
         raise ValueError("Unsupported history interval")
     interval = timedelta(minutes=int(match[1]) * (60 if match[2] == "h" else 1))
-    start, last = _utc(history["start"]), _utc(history["last"])
+    start, last = parse_utc(history["start"]), parse_utc(history["last"])
     values = history["data"]
     if not isinstance(values, list) or not values:
         raise ValueError("Empty or invalid history")
@@ -60,7 +39,7 @@ def _series(history: dict) -> Series:
     return Series(start, last, interval, values)
 
 
-def parse_feed(payload: Any, region: str) -> dict[str, Any]:
+def parse_feed(payload: Any, region: str, *, now: datetime | None = None) -> dict[str, Any]:
     """Return the latest measurements and time-aligned generation totals."""
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         raise ValueError("Invalid static feed response")
@@ -70,10 +49,12 @@ def parse_feed(payload: Any, region: str) -> dict[str, Any]:
     if (str(payload.get("network")).lower(), str(payload.get("code")).lower()) != (network, code):
         raise ValueError("Response is for a different network or region")
     try:
-        published = _utc(payload["created_at"])
+        published = parse_utc(payload["created_at"])
     except (KeyError, TypeError, ValueError) as err:
         raise ValueError("Invalid feed publication time") from err
 
+    now = now if now is not None else datetime.now(UTC)
+    cutoff = min(published, now)
     prefix = f"au.{network}" + (f".{code}" if code != network else "")
     identities = {
         f"{prefix}.demand": ("demand", "power", "MW"),
@@ -83,7 +64,7 @@ def parse_feed(payload: Any, region: str) -> dict[str, Any]:
         f"{prefix}.temperature": ("temperature", "temperature", "C"),
     }
     identities.update({
-        f"{prefix}.fuel_tech.{fuel}.power": (fuel, "power", "MW") for fuel in POWER
+        f"{prefix}.fuel_tech.{fuel}.power": (fuel, "power", "MW") for fuel in FUELTECHS
     })
     series: dict[str, Series | None] = {}
     issues = {}
@@ -106,22 +87,36 @@ def parse_feed(payload: Any, region: str) -> dict[str, Any]:
             series[key] = None
             issues[key] = str(err)
 
+    if not any(history is not None for history in series.values()):
+        raise ValueError("Feed has no usable measurement series")
+
     values: dict[str, Any] = {}
-    timestamps = {}
+    timestamps: dict[str, str] = {}
+    ages: dict[str, int] = {}
+
+    def publish(key: str, value: float, timestamp: datetime) -> None:
+        values[key] = round(value, 2)
+        timestamps[key] = timestamp.isoformat()
+        ages[key] = int((now - timestamp).total_seconds())
+
     for key, history in series.items():
         if history is None:
             continue
-        timestamp = min(history.last, published)
+        timestamp = min(history.last, cutoff)
         timestamp -= (timestamp - history.start) % history.interval
         value = history.value_at(timestamp)
+        age_limit = max_age(key, history.interval)
         if key == "temperature":
             while value is None and timestamp - history.interval >= max(
-                history.start, published - MAX_TEMPERATURE_AGE
+                history.start, now - age_limit
             ):
                 timestamp -= history.interval
                 value = history.value_at(timestamp)
-            if published - timestamp > MAX_TEMPERATURE_AGE:
-                value = None
+        if timestamp >= history.start:
+            ages[key] = int((now - timestamp).total_seconds())
+        if timestamp >= history.start and now - timestamp > age_limit:
+            issues[key] = "Stale reading"
+            continue
         if value is None:
             issues[key] = "No usable reading"
             continue
@@ -129,38 +124,58 @@ def parse_feed(payload: Any, region: str) -> dict[str, Any]:
             value = -abs(value)
         elif key == "imports":
             value = abs(value)
-        values[key] = round(value, 2)
-        timestamps[key] = timestamp.isoformat()
+        publish(key, value, timestamp)
 
-    if not values:
-        raise ValueError("Feed has no usable readings")
-    generation_keys = GENERATION & series.keys()
-    if generation_keys and all(series[key] is not None for key in generation_keys):
-        histories = {key: series[key] for key in sorted(generation_keys)}
-        anchor = min(histories.values(), key=lambda history: history.last)
-        timestamp = min(anchor.last, published)
-        timestamp -= (timestamp - anchor.start) % anchor.interval
-        while timestamp >= max(anchor.start, published - MAX_TOTAL_LAG):
-            samples = {key: history.value_at(timestamp) for key, history in histories.items()}
-            if all(value is not None for value in samples.values()):
-                fossil = sum(samples[key] for key in samples if key in FOSSIL)
-                renewables = sum(samples[key] for key in samples if key in RENEWABLE)
-                generation = fossil + renewables + samples.get("nuclear", 0)
-                values.update(
-                    fossilfuel=round(fossil, 2), renewables=round(renewables, 2),
-                    generation=round(generation, 2),
-                )
-                for key in ("fossilfuel", "renewables", "generation"):
-                    timestamps[key] = timestamp.isoformat()
-                demand = series.get("demand")
-                if region != "wa" and demand is not None:
-                    aligned_demand = demand.value_at(timestamp)
-                    if aligned_demand is not None:
-                        values["genvsdemand"] = round(generation - aligned_demand, 2)
-                        timestamps["genvsdemand"] = timestamp.isoformat()
-                break
-            timestamp -= anchor.interval
+    generation_keys = {
+        key for key in series if key in FUELTECHS and FUELTECHS[key].generation
+    }
+    for key, category in (
+        ("fossilfuel", "fossil"), ("renewables", "renewable"), ("generation", None)
+    ):
+        contributors = sorted(
+            fuel for fuel in generation_keys
+            if category is None or FUELTECHS[fuel].generation == category
+        )
+        if not contributors:
+            if key == "generation":
+                issues[key] = "No generation series in the feed"
+            continue
+        histories = [series[fuel] for fuel in contributors]
+        aligned = _aligned_total(histories, cutoff, now - MAX_TOTAL_AGE)
+        if aligned is None:
+            issues[key] = "No recent common interval for contributing series"
+            continue
+        total, timestamp = aligned
+        publish(key, total, timestamp)
+        if key == "generation" and region != "wa":
+            demand = series.get("demand")
+            if demand is not None and now - timestamp <= max_age("demand", demand.interval):
+                aligned_demand = demand.value_at(timestamp)
+                if aligned_demand is not None:
+                    publish("genvsdemand", total - aligned_demand, timestamp)
 
-    if "generation" not in values:
-        issues["generation"] = "No recent common interval for generation series"
-    return {**values, "last_update": published, "sample_times": timestamps, "data_issues": issues}
+    return {
+        **values,
+        "last_update": published,
+        "sample_times": timestamps,
+        "sample_ages_seconds": ages,
+        "sample_sources": dict.fromkeys(timestamps, "static"),
+        "data_issues": issues,
+    }
+
+
+def _aligned_total(
+    histories: list[Series | None], cutoff: datetime, earliest: datetime
+) -> tuple[float, datetime] | None:
+    if any(history is None for history in histories):
+        return None
+    valid = [history for history in histories if history is not None]
+    anchor = max(valid, key=lambda history: history.interval)
+    timestamp = min(cutoff, *(history.last for history in valid))
+    timestamp -= (timestamp - anchor.start) % anchor.interval
+    while timestamp >= max(earliest, *(history.start for history in valid)):
+        samples = [history.value_at(timestamp) for history in valid]
+        if all(sample is not None for sample in samples):
+            return sum(sample for sample in samples if sample is not None), timestamp
+        timestamp -= anchor.interval
+    return None

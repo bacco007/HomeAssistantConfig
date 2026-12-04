@@ -2,7 +2,7 @@
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_ATTRIBUTION, UnitOfPower, UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -11,24 +11,20 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import OpenNEMDataUpdateCoordinator
 from .const import (
     ATTRIBUTION, DEFAULT_FORCE_UPDATE, DEFAULT_ICON, DEFAULT_NAME, DOMAIN,
-    ENRICHMENT_REGIONS,
 )
-from .parser import POWER
 
-POWER_LABELS = {
-    "aggregator_vpp": "Aggregator (VPP)",
-    "aggregator_dr": "Aggregator (DR)",
-    "solar_thermal": "Solar (Thermal)",
-    "wind_offshore": "Offshore wind",
+from .fueltech import FUELTECHS
+
+MEASUREMENT_LABELS = {
+    **{key: fuel.label for key, fuel in FUELTECHS.items()},
     "fossilfuel": "Fossil generation",
     "renewables": "Renewable generation",
     "genvsdemand": "Generation minus demand",
     "curtailment_solar_utility": "Utility solar curtailment",
     "curtailment_wind": "Wind curtailment",
-    "solar_utility": "Utility solar",
-    "solar_rooftop": "Rooftop solar",
-}
-API_LABELS = {
+    "demand": "Demand",
+    "price": "Wholesale price",
+    "temperature": "Temperature",
     "api_battery_net_power": "API net battery power",
     "api_demand": "API demand",
     "api_flow_imports": "API regional imports",
@@ -40,59 +36,51 @@ API_LABELS = {
 }
 
 
-MEASUREMENT_ICONS = {
-    "mdi:battery-charging": ("battery_charging",),
-    "mdi:battery-minus": ("battery_discharging",),
-    "mdi:battery": ("battery", "api_battery_net_power"),
-    "mdi:leaf": ("bioenergy_biogas", "bioenergy_biomass", "renewables"),
-    "mdi:factory": ("coal_black", "coal_brown", "fossilfuel"),
-    "mdi:oil": ("distillate",),
-    "mdi:fire": ("gas_ccgt", "gas_ocgt", "gas_recip", "gas_steam", "gas_wcmg"),
-    "mdi:water": ("hydro",),
-    "mdi:pump": ("pumps",),
-    "mdi:solar-panel": ("solar_rooftop", "solar_thermal", "solar_utility", "curtailment_solar_utility"),
-    "mdi:wind-turbine": ("wind", "wind_offshore", "curtailment_wind"),
-    "mdi:atom": ("nuclear",),
-    "mdi:power-plug": ("aggregator_vpp", "aggregator_dr"),
-    "mdi:arrow-down-bold": ("imports", "api_flow_imports"),
-    "mdi:arrow-up-bold": ("exports", "api_flow_exports"),
-    "mdi:swap-horizontal": ("interconnector", "genvsdemand", "api_net_export"),
-    "mdi:flash": ("demand", "api_demand"),
-    "mdi:cash": ("price", "api_price", "api_price_min_24h", "api_price_max_24h"),
-    "mdi:thermometer": ("temperature",),
-}
 ICON_BY_MEASUREMENT = {
-    key: icon for icon, keys in MEASUREMENT_ICONS.items() for key in keys
+    **{key: fuel.icon for key, fuel in FUELTECHS.items()},
+    "api_battery_net_power": "mdi:battery",
+    "renewables": "mdi:leaf",
+    "fossilfuel": "mdi:factory",
+    "curtailment_solar_utility": "mdi:solar-panel",
+    "curtailment_wind": "mdi:wind-turbine",
+    "api_flow_imports": "mdi:arrow-down-bold",
+    "api_flow_exports": "mdi:arrow-up-bold",
+    "genvsdemand": "mdi:swap-horizontal",
+    "api_net_export": "mdi:swap-horizontal",
+    "demand": "mdi:flash",
+    "api_demand": "mdi:flash",
+    "price": "mdi:cash",
+    "api_price": "mdi:cash",
+    "api_price_min_24h": "mdi:cash",
+    "api_price_max_24h": "mdi:cash",
+    "temperature": "mdi:thermometer",
 }
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Register sensors once so late-arriving metrics can become available."""
+    """Register measurements when they first appear in a successful refresh."""
     coordinator = entry.runtime_data
-    region = coordinator.region_name
-    labels = {key: key.replace("_", " ").capitalize() for key in sorted(POWER)}
-    labels.update(POWER_LABELS)
-    if region != "au":
-        labels.update(demand="Demand", price="Wholesale price")
-    if region in {"au", "wa"}:
-        labels.pop("genvsdemand")
-        labels.pop("curtailment_solar_utility")
-        labels.pop("curtailment_wind")
-    else:
-        labels["temperature"] = "Temperature"
-    if region in ENRICHMENT_REGIONS:
-        labels.update(API_LABELS)
-
     generation = OpenNEMSensor(coordinator, entry)
-    async_add_entities([
-        generation,
-        *(
-            OpenNEMMeasurementSensor(coordinator, entry, generation.device_info, key, name)
-            for key, name in labels.items()
-        ),
-    ])
+    async_add_entities([generation])
+    pending = MEASUREMENT_LABELS.copy()
+
+    @callback
+    def async_add_new_measurements() -> None:
+        if not coordinator.last_update_success:
+            return
+        present = [key for key in pending if coordinator.data.get(key) is not None]
+        if present:
+            async_add_entities([
+                OpenNEMMeasurementSensor(
+                    coordinator, entry, generation.device_info, key, pending.pop(key)
+                )
+                for key in present
+            ])
+
+    entry.async_on_unload(coordinator.async_add_listener(async_add_new_measurements))
+    async_add_new_measurements()
 
 
 class OpenNEMSensor(CoordinatorEntity[OpenNEMDataUpdateCoordinator], SensorEntity):
@@ -128,6 +116,7 @@ class OpenNEMSensor(CoordinatorEntity[OpenNEMDataUpdateCoordinator], SensorEntit
             "region": self.coordinator.region_name,
             **self.coordinator.data,
         }
+
 
 class OpenNEMMeasurementSensor(CoordinatorEntity[OpenNEMDataUpdateCoordinator], SensorEntity):
     """Expose a single feed measurement with independent availability."""
@@ -165,5 +154,16 @@ class OpenNEMMeasurementSensor(CoordinatorEntity[OpenNEMDataUpdateCoordinator], 
 
     @property
     def extra_state_attributes(self) -> dict:
-        sample_time = self.coordinator.data.get("sample_times", {}).get(self._key)
-        return {"sample_time": sample_time} if sample_time else {}
+        snapshot = self.coordinator.data
+        attributes = {}
+        for field, attribute in (
+            ("sample_times", "sample_time"),
+            ("sample_ages_seconds", "sample_age_seconds"),
+            ("sample_sources", "source"),
+        ):
+            value = snapshot.get(field, {}).get(self._key)
+            if value is not None:
+                attributes[attribute] = value
+        if fuel := FUELTECHS.get(self._key):
+            attributes.update(fueltech_group=fuel.group, renewable=fuel.renewable)
+        return attributes

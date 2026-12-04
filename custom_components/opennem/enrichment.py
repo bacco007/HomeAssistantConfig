@@ -1,23 +1,25 @@
 """Additional API data for regional NEM entries."""
 from asyncio import gather
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from math import isfinite
 
 import aiohttp
 
-from .parser import _utc
+from .freshness import MAX_MARKET_AGE, parse_utc
 
 API_ROOT = "https://api.openelectricity.org.au/v4"
 
 
-def parse_api_data(payload: dict, region: str, route: str) -> tuple[dict, dict]:
-    """Extract timestamped measurements from an authenticated response."""
+def parse_api_data(
+    payload: dict, region: str, route: str, *, now: datetime
+) -> tuple[dict, dict]:
+    """Extract timestamped measurements from an API response."""
     if not isinstance(payload, dict) or payload.get("success") is not True:
         raise ValueError("API reported an unsuccessful response")
     datasets = payload.get("data")
     if not isinstance(datasets, list):
         raise ValueError("Missing API datasets")
-    published = _utc(payload["created_at"])
+    cutoff = min(now, parse_utc(payload["created_at"]))
     values, timestamps = {}, {}
     for dataset in datasets:
         if dataset.get("network_code") != "NEM":
@@ -48,8 +50,8 @@ def parse_api_data(payload: dict, region: str, route: str) -> tuple[dict, dict]:
                 stamp, value = point
                 if type(value) not in (int, float) or not isfinite(value):
                     continue
-                stamp = _utc(stamp)
-                if stamp <= published:
+                stamp = parse_utc(stamp)
+                if stamp <= cutoff:
                     readings[stamp] = value
             if not readings:
                 continue
@@ -84,8 +86,10 @@ def parse_api_data(payload: dict, region: str, route: str) -> tuple[dict, dict]:
     return values, timestamps
 
 
-async def enrich(session, snapshot: dict, region: str, api_key: str | None) -> None:
-    """Add independent route results while retaining the static snapshot on failures."""
+async def enrich(
+    session, snapshot: dict, region: str, api_key: str | None, *, now: datetime | None = None
+) -> bool:
+    """Add fresh API data and return whether any API measurement was usable."""
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
 
     async def fetch(route, params):
@@ -100,7 +104,9 @@ async def enrich(session, snapshot: dict, region: str, api_key: str | None) -> N
                 if response.status != 200:
                     return {}, {}, f"HTTP {response.status}"
                 payload = await response.json()
-            values, timestamps = parse_api_data(payload, region, route)
+            values, timestamps = parse_api_data(
+                payload, region, route, now=now if now is not None else datetime.now(UTC)
+            )
             return values, timestamps, None
         except (aiohttp.ClientError, TimeoutError):
             return {}, {}, "Request failed"
@@ -113,8 +119,37 @@ async def enrich(session, snapshot: dict, region: str, api_key: str | None) -> N
             ("metrics", metric) for metric in ("price", "demand", "flow_imports", "flow_exports")
         ]),
     )
+    current_time = now if now is not None else datetime.now(UTC)
+    usable = False
     for name, (values, timestamps, error) in zip(("production", "market"), (production, market)):
-        snapshot.update(values)
-        snapshot["sample_times"].update(timestamps)
         if error:
             snapshot["data_issues"][f"api_{name}"] = error
+        for key, value in values.items():
+            timestamp = parse_utc(timestamps[key])
+            age = current_time - timestamp
+            snapshot["sample_ages_seconds"][key] = int(age.total_seconds())
+            if age > MAX_MARKET_AGE:
+                snapshot["data_issues"][key] = "Stale API reading"
+                continue
+            snapshot[key] = value
+            snapshot["sample_times"][key] = timestamps[key]
+            snapshot["sample_sources"][key] = "market_api" if name == "market" else "production_api"
+            usable = True
+
+    for key, api_key_name in {
+        "demand": "api_demand",
+        "price": "api_price",
+        "imports": "api_flow_imports",
+        "exports": "api_flow_exports",
+    }.items():
+        timestamps = snapshot["sample_times"]
+        api_timestamp = timestamps.get(api_key_name)
+        if api_timestamp is None or api_timestamp <= timestamps.get(key, ""):
+            continue
+        snapshot[key] = snapshot[api_key_name]
+        timestamps[key] = api_timestamp
+        snapshot["sample_sources"][key] = "market_api"
+        snapshot["sample_ages_seconds"][key] = snapshot["sample_ages_seconds"][api_key_name]
+        if issue := snapshot["data_issues"].pop(key, None):
+            snapshot["data_issues"][f"static_{key}"] = issue
+    return usable
