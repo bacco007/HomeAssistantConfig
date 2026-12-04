@@ -59,11 +59,18 @@ def expand_orders(
         if order["enable"] != 1:
             continue
         weekdays = {DAYS.index(day) for day in mask_to_days(order["day"])}
-        rooms = describe_order(order)["rooms"]
+        details = describe_order(order)
+        rooms = details["rooms"]
+        if details["room_selection_complete"]:
+            room_description = ", ".join(rooms) if rooms else "none"
+        else:
+            room_description = (
+                f"{', '.join(rooms)} (incomplete)" if rooms else "unknown"
+            )
         description = "\n".join(
             [
                 f"Schedule {order['id']}",
-                f"Rooms: {', '.join(rooms) if rooms else 'unknown'}",
+                f"Rooms: {room_description}",
             ]
         )
         current = range_start.astimezone(tz).date() - timedelta(days=1)

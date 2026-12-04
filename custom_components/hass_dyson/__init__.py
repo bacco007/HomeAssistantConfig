@@ -76,7 +76,7 @@ from .coordinator import (
     DysonCloudAccountCoordinator,
     DysonDataUpdateCoordinator,
 )
-from .device_utils import mask_serial, uses_jdm_commands
+from .device_utils import is_non_connected, mask_serial, uses_jdm_commands
 from .services import (
     async_remove_cloud_services,
     async_remove_device_services_for_coordinator,
@@ -360,6 +360,12 @@ async def _process_account_devices(
     """Process devices for account-level entry."""
     for device_info in devices:
         device_serial = device_info["serial_number"]
+
+        if is_non_connected(device_info.get("connection_category")):
+            _LOGGER.debug(
+                "Skipping non-connected device %s", mask_serial(device_serial)
+            )
+            continue
 
         # Check if device already has its own config entry
         existing_entries = [

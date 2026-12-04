@@ -383,6 +383,11 @@ class DysonConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # from libdyson_rest — normalise to string value before comparing.
             connection_cat = getattr(device, "connection_category", None)
             connection_cat_val = getattr(connection_cat, "value", connection_cat)
+            from .device_utils import is_non_connected
+
+            if is_non_connected(connection_cat_val):
+                _LOGGER.debug("Device %s is non-connected — not supported", name)
+                return False
             if connection_cat_val == "lecOnly":
                 _LOGGER.debug(
                     "Device %s is a BLE-only device (lecOnly) — supported", name

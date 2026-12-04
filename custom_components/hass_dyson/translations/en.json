@@ -264,7 +264,12 @@
         "name": "WiFi Signal"
       },
       "connection_status": {
-        "name": "Connection Status"
+        "name": "Connection Status",
+        "state": {
+          "local": "Local",
+          "cloud": "Cloud",
+          "disconnected": "Disconnected"
+        }
       },
       "ip_address": {
         "name": "Device Address"
@@ -300,7 +305,15 @@
         "name": "Air Quality Index"
       },
       "aqi_category": {
-        "name": "Air Quality Category"
+        "name": "Air Quality Category",
+        "state": {
+          "good": "Good",
+          "fair": "Fair",
+          "poor": "Poor",
+          "very_poor": "Very Poor",
+          "extremely_poor": "Extremely Poor",
+          "severe": "Severe"
+        }
       },
       "dominant_pollutant": {
         "name": "Dominant Pollutant"
@@ -445,11 +458,23 @@
       "fan_control_mode": {
         "name": "Fan Control Mode"
       },
+      "oscillation": {
+        "state": {
+          "off": "Off"
+        }
+      },
       "oscillation_mode": {
-        "name": "Oscillation"
+        "name": "Oscillation",
+        "state": {
+          "breeze": "Breeze",
+          "custom": "Custom"
+        }
       },
       "tilt_oscillation_mode": {
-        "name": "Tilt"
+        "name": "Tilt",
+        "state": {
+          "breeze": "Breeze"
+        }
       },
       "heating_mode": {
         "name": "Heating Mode"
@@ -610,6 +635,69 @@
       },
       "ble_vacuum_dust_illumination_auto": {
         "name": "Dust Illumination Auto Available"
+      },
+      "fault_aqs": {
+        "name": "Fault Air Quality Sensor"
+      },
+      "fault_fltr": {
+        "name": "Fault Filter"
+      },
+      "fault_hflr": {
+        "name": "Fault HEPA Filter"
+      },
+      "fault_cflr": {
+        "name": "Fault Carbon Filter"
+      },
+      "fault_mflr": {
+        "name": "Fault Motor"
+      },
+      "fault_temp": {
+        "name": "Fault Temperature Sensor"
+      },
+      "fault_humi": {
+        "name": "Fault Humidity Sensor"
+      },
+      "fault_pwr": {
+        "name": "Fault Power Supply"
+      },
+      "fault_wifi": {
+        "name": "Fault WiFi Connection"
+      },
+      "fault_sys": {
+        "name": "Fault System"
+      },
+      "fault_brsh": {
+        "name": "Fault Brush"
+      },
+      "fault_bin": {
+        "name": "Fault Dustbin"
+      },
+      "fault_tnke": {
+        "name": "Fault Water Level"
+      },
+      "fault_tnkp": {
+        "name": "Fault Water Tank Status"
+      },
+      "robot_fault_airways": {
+        "name": "Fault Airways"
+      },
+      "robot_fault_battery": {
+        "name": "Fault Battery"
+      },
+      "robot_fault_brush_bar_and_traction": {
+        "name": "Fault Brush Bar & Traction"
+      },
+      "robot_fault_charge_station": {
+        "name": "Fault Charge Station"
+      },
+      "robot_fault_lift": {
+        "name": "Fault Lift"
+      },
+      "robot_fault_lost": {
+        "name": "Fault Lost"
+      },
+      "robot_fault_optics": {
+        "name": "Fault Optics"
       }
     },
     "update": {

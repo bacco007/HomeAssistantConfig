@@ -76,9 +76,18 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import (
     _CO2_UNAVAILABLE_STATES,
     _PM_SENSOR_UNAVAILABLE_STATES,
+    AQI_CATEGORY_EXTREMELY_POOR,
+    AQI_CATEGORY_FAIR,
+    AQI_CATEGORY_GOOD,
+    AQI_CATEGORY_POOR,
+    AQI_CATEGORY_SEVERE,
+    AQI_CATEGORY_VERY_POOR,
     CAPABILITY_EXTENDED_AQ,
     CAPABILITY_FORMALDEHYDE,
     CAPABILITY_VOC,
+    CONNECTION_STATUS_CLOUD,
+    CONNECTION_STATUS_DISCONNECTED,
+    CONNECTION_STATUS_LOCAL,
     CONSUMABLE_TYPE_NAMES,
     DOMAIN,
     HOST_SOURCE_CONFIGURED,
@@ -812,25 +821,41 @@ class DysonAQISensor(DysonEntity, SensorEntity):
         super()._handle_coordinator_update()
 
 
+# State keys of the enum sensors, translated in entity.sensor.<key>.state
+AQI_CATEGORY_STATES: dict[str, str] = {
+    AQI_CATEGORY_GOOD: "good",
+    AQI_CATEGORY_FAIR: "fair",
+    AQI_CATEGORY_POOR: "poor",
+    AQI_CATEGORY_VERY_POOR: "very_poor",
+    AQI_CATEGORY_EXTREMELY_POOR: "extremely_poor",
+    AQI_CATEGORY_SEVERE: "severe",
+}
+CONNECTION_STATUS_STATES: dict[str, str] = {
+    CONNECTION_STATUS_LOCAL: "local",
+    CONNECTION_STATUS_CLOUD: "cloud",
+    CONNECTION_STATUS_DISCONNECTED: "disconnected",
+}
+
+
 class DysonAQICategorySensor(DysonEntity, SensorEntity):
     """Text category AQI sensor for Dyson devices with EnvironmentalData capability.
 
-    This sensor reports the air quality category as text (Good, Fair, Poor, etc.)
-    based on the overall AQI calculation. Useful for automations that need
-    readable air quality status.
+    This sensor reports the air quality category based on the overall AQI
+    calculation. It is an enum sensor: the state is a fixed key and Home
+    Assistant shows the translated category name.
 
     Attributes:
-        device_class: None (text sensor)
+        device_class: SensorDeviceClass.ENUM
         icon: mdi:air-filter for visual representation
         entity_category: None (measurement sensor)
 
-    Categories:
-        - Good: Best air quality (AQI 0-50)
-        - Fair: Acceptable air quality (AQI 51-100)
-        - Poor: Unhealthy for sensitive groups (AQI 101-150)
-        - Very Poor: Unhealthy (AQI 151-200)
-        - Extremely Poor: Very unhealthy (AQI 201-300)
-        - Severe: Hazardous (AQI 301-500)
+    States:
+        - good: Best air quality (AQI 0-50)
+        - fair: Acceptable air quality (AQI 51-100)
+        - poor: Unhealthy for sensitive groups (AQI 101-150)
+        - very_poor: Unhealthy (AQI 151-200)
+        - extremely_poor: Very unhealthy (AQI 201-300)
+        - severe: Hazardous (AQI 301-500)
 
     Data Source:
         Uses same calculation as DysonAQISensor, reporting the category
@@ -854,6 +879,8 @@ class DysonAQICategorySensor(DysonEntity, SensorEntity):
         self._attr_unique_id = f"{coordinator.serial_number}_aqi_category"
         self._attr_translation_key = "aqi_category"
         self._attr_icon = "mdi:air-filter"
+        self._attr_device_class = SensorDeviceClass.ENUM
+        self._attr_options = list(AQI_CATEGORY_STATES.values())
 
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
@@ -873,7 +900,7 @@ class DysonAQICategorySensor(DysonEntity, SensorEntity):
             )
 
             old_value = self._attr_native_value
-            self._attr_native_value = aqi_category
+            self._attr_native_value = AQI_CATEGORY_STATES.get(aqi_category or "")
 
             # Store numeric AQI and dominant pollutants as extra state attributes
             if aqi_value is not None:
@@ -2987,14 +3014,17 @@ class DysonConnectionStatusSensor(DysonEntity, SensorEntity):
         self._attr_translation_key = "connection_status"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
         self._attr_icon = "mdi:connection"
-        self._attr_device_class = None
+        self._attr_device_class = SensorDeviceClass.ENUM
+        self._attr_options = list(CONNECTION_STATUS_STATES.values())
 
     @property
-    def native_value(self) -> str:
-        """Return the connection status."""
+    def native_value(self) -> str | None:
+        """Return the connection status as a translatable state key."""
         if self.coordinator.device:
-            return self.coordinator.device.connection_status
-        return "Disconnected"
+            return CONNECTION_STATUS_STATES.get(
+                self.coordinator.device.connection_status
+            )
+        return CONNECTION_STATUS_STATES[CONNECTION_STATUS_DISCONNECTED]
 
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""

@@ -127,10 +127,10 @@ class DysonOscillationModeSelect(DysonEntity, SelectEntity):
         self._attr_unique_id = f"{coordinator.serial_number}_oscillation_mode"
         self._attr_translation_key = "oscillation_mode"
         self._attr_icon = "mdi:rotate-3d-variant"
-        self._attr_options = ["45°", "90°", "180°", "350°", "Custom"]
+        self._attr_options = ["45°", "90°", "180°", "350°", "custom"]
         # Breeze mode is only available on devices that also have Humidifier capability
         if "Humidifier" in coordinator.device_capabilities:
-            self._attr_options.insert(self._attr_options.index("Custom"), "Breeze")
+            self._attr_options.insert(self._attr_options.index("custom"), "breeze")
         # ``_saved_sweep_midpoint`` stores the HA-computed midpoint of osal/osau
         # (i.e. (osal + osau) / 2) before entering 350° mode so that the fan's
         # pointing direction can be restored when the user leaves 350° mode.
@@ -200,14 +200,14 @@ class DysonOscillationModeSelect(DysonEntity, SelectEntity):
         reflects the configured oscillation pattern (ancp / angle preset).
         """
         if not self.coordinator.device:
-            return "Custom"
+            return "custom"
 
         product_state = self.coordinator.data.get("product-state", {})
 
         ancp = self.coordinator.device.get_state_value(product_state, "ancp", "")
 
-        if ancp == "BRZE" and "Breeze" in self._attr_options:
-            return "Breeze"
+        if ancp == "BRZE" and "breeze" in self._attr_options:
+            return "breeze"
 
         # Trust ancp for named presets.  The HA integration sends
         # {ancp:X, osal:Y, osau:Z, oson:ON} for preset selections.  The device
@@ -235,7 +235,7 @@ class DysonOscillationModeSelect(DysonEntity, SelectEntity):
         except ValueError, TypeError:
             pass
 
-        return "Custom"
+        return "custom"
 
     def _should_save_midpoint_on_state_change(self, new_mode: str) -> bool:
         """Return True when an external device change just entered 350° mode.
@@ -440,11 +440,11 @@ class DysonOscillationModeSelect(DysonEntity, SelectEntity):
             return
 
         try:
-            if option == "Breeze":
+            if option == "breeze":
                 await self.coordinator.device.set_oscillation_breeze()
                 return
 
-            if option == "Custom":
+            if option == "custom":
                 # Re-send the current osal/osau with ancp=CUST to explicitly put
                 # the device into custom mode (e.g. when switching from a named
                 # preset).  Does not touch oson.
@@ -582,7 +582,7 @@ class DysonOscillationModeDay0Select(DysonEntity, SelectEntity):
         self._attr_translation_key = "oscillation"
         self._attr_icon = "mdi:rotate-3d-variant"
         # Simplified to just the three working preset options
-        self._attr_options = ["Off", "15°", "40°", "70°"]
+        self._attr_options = ["off", "15°", "40°", "70°"]
         # Fixed center angle for Day0 - middle of allowed range (142°-212°)
         self._center_angle = 177
         if coordinator.data and coordinator.device:
@@ -593,13 +593,13 @@ class DysonOscillationModeDay0Select(DysonEntity, SelectEntity):
     def _detect_mode_from_angles(self) -> str:
         """Detect current oscillation mode from device ANCP value."""
         if not self.coordinator.device:
-            return "Off"
+            return "off"
 
         product_state = self.coordinator.data.get("product-state", {})
         oson = self.coordinator.device.get_state_value(product_state, "oson", "OFF")
 
         if oson == "OFF":
-            return "Off"
+            return "off"
 
         # Day0 devices use ancp as a zero-padded preset code ("0015", "0040", "0070")
         ancp_raw = self.coordinator.device.get_state_value(
@@ -651,7 +651,7 @@ class DysonOscillationModeDay0Select(DysonEntity, SelectEntity):
             return
 
         try:
-            if option == "Off":
+            if option == "off":
                 await self.coordinator.device.set_oscillation(False)
                 _LOGGER.debug(
                     "Day0: Turned off oscillation for %s",
@@ -1373,7 +1373,7 @@ class DysonTiltOscillationModeSelect(DysonEntity, SelectEntity):
         self._attr_unique_id = f"{coordinator.serial_number}_tilt_oscillation_mode"
         self._attr_translation_key = "tilt_oscillation_mode"
         self._attr_icon = "mdi:angle-acute"
-        self._attr_options = ["0°", "25°", "50°", "Breeze"]
+        self._attr_options = ["0°", "25°", "50°", "breeze"]
         if coordinator.data and coordinator.device:
             self._attr_current_option = self._detect_tilt_mode()
         else:
@@ -1383,7 +1383,7 @@ class DysonTiltOscillationModeSelect(DysonEntity, SelectEntity):
         """Detect the current tilt oscillation mode from device state.
 
         Returns:
-            One of "0°", "25°", "50°", "Breeze".
+            One of "0°", "25°", "50°", "breeze".
         """
         if not self.coordinator.device:
             return "0°"
@@ -1392,7 +1392,7 @@ class DysonTiltOscillationModeSelect(DysonEntity, SelectEntity):
         oton = self.coordinator.device.get_state_value(product_state, "oton", "OFF")
 
         if oton == "ON":
-            return "Breeze"
+            return "breeze"
 
         otal = self.coordinator.device.get_state_value(product_state, "otal", "0000")
         if otal == "0025":
@@ -1417,7 +1417,10 @@ class DysonTiltOscillationModeSelect(DysonEntity, SelectEntity):
             return
 
         try:
-            await self.coordinator.device.set_tilt_oscillation(option)
+            # The option is a translation key; the device API expects "Breeze"
+            await self.coordinator.device.set_tilt_oscillation(
+                "Breeze" if option == "breeze" else option
+            )
 
             # Optimistic update for responsive UI
             self._attr_current_option = option

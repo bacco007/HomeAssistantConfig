@@ -358,7 +358,7 @@ class DysonProductErrorSensor(DysonEntity, BinarySensorEntity):  # type: ignore[
         """Initialize the product error sensor."""
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.serial_number}_product_error"
-        # The repair issue is the main signal; this sensor is for automations
+        # This sensor is a diagnostic sensor that also exposes fault keys that do not raise a repair, useful for monitoring device health and automations.
         self._attr_entity_registry_enabled_default = False
         self._attr_translation_key = "product_error"
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
@@ -379,6 +379,26 @@ class DysonProductErrorSensor(DysonEntity, BinarySensorEntity):  # type: ignore[
         super()._handle_coordinator_update()
 
 
+# English names of the fault codes that have a translated entity name. Each code
+# needs a matching entity.binary_sensor.fault_<code> entry in every translation file.
+FAULT_FRIENDLY_NAMES: dict[str, str] = {
+    "aqs": "Air Quality Sensor",
+    "fltr": "Filter",
+    "hflr": "HEPA Filter",
+    "cflr": "Carbon Filter",
+    "mflr": "Motor",
+    "temp": "Temperature Sensor",
+    "humi": "Humidity Sensor",
+    "pwr": "Power Supply",
+    "wifi": "WiFi Connection",
+    "sys": "System",
+    "brsh": "Brush",
+    "bin": "Dustbin",
+    "tnke": "Water Level",
+    "tnkp": "Water Tank Status",
+}
+
+
 class DysonFaultSensor(DysonEntity, BinarySensorEntity):  # type: ignore[misc]
     """Representation of a device fault status."""
 
@@ -395,29 +415,18 @@ class DysonFaultSensor(DysonEntity, BinarySensorEntity):  # type: ignore[misc]
         self._fault_code = fault_code
         self._fault_info = fault_info
         self._attr_unique_id = f"{coordinator.serial_number}_fault_{fault_code}"
-        self._attr_name = f"Fault {self._get_fault_friendly_name()}"
+        if fault_code in FAULT_FRIENDLY_NAMES:
+            # Name from translations: entity.binary_sensor.fault_<code>
+            self._attr_translation_key = f"fault_{fault_code}"
+        else:
+            # Codes without a known name keep the untranslated fallback name
+            self._attr_name = f"Fault {self._get_fault_friendly_name()}"
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def _get_fault_friendly_name(self) -> str:
         """Get a friendly name for the fault code."""
-        fault_names = {
-            "aqs": "Air Quality Sensor",
-            "fltr": "Filter",
-            "hflr": "HEPA Filter",
-            "cflr": "Carbon Filter",
-            "mflr": "Motor",
-            "temp": "Temperature Sensor",
-            "humi": "Humidity Sensor",
-            "pwr": "Power Supply",
-            "wifi": "WiFi Connection",
-            "sys": "System",
-            "brsh": "Brush",
-            "bin": "Dustbin",
-            "tnke": "Water Level",
-            "tnkp": "Water Tank Status",
-        }
-        return fault_names.get(self._fault_code, self._fault_code.upper())
+        return FAULT_FRIENDLY_NAMES.get(self._fault_code, self._fault_code.upper())
 
     def _get_fault_icon(self, is_fault: bool = False) -> str:
         """Get an appropriate icon for the fault type based on state."""
@@ -617,11 +626,12 @@ class DysonRobotFaultSensor(DysonEntity, BinarySensorEntity):  # type: ignore[mi
     def __init__(self, coordinator: DysonDataUpdateCoordinator, subsystem: str) -> None:
         super().__init__(coordinator)
         self._subsystem = subsystem
-        friendly, icon = ROBOT_FAULT_SUBSYSTEMS[subsystem]
+        _friendly, icon = ROBOT_FAULT_SUBSYSTEMS[subsystem]
         self._attr_unique_id = (
             f"{coordinator.serial_number}_robot_fault_{subsystem.lower()}"
         )
-        self._attr_name = f"Fault {friendly}"
+        # Name from translations: entity.binary_sensor.robot_fault_<subsystem>
+        self._attr_translation_key = f"robot_fault_{subsystem.lower()}"
         self._attr_icon = icon
         self._attr_device_class = BinarySensorDeviceClass.PROBLEM
         self._attr_entity_category = EntityCategory.DIAGNOSTIC

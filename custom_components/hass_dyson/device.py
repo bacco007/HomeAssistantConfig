@@ -263,6 +263,18 @@ class DysonDevice:
         """
         return DEVICE_CATEGORY_ROBOT in self.device_category
 
+    def _robot_idle_on_dock(self) -> bool:
+        """Check if device is a robot vacuum that is not out cleaning or mapping.
+
+        A docked robot goes to sleep when nothing talks to it and wakes up on
+        the next command. Every request keeps it awake (the MyDyson app has the
+        same effect for as long as it is open), so the periodic polls are
+        skipped in this state. Nothing is lost: the robot pushes STATE-CHANGE
+        messages on its own, and the current state is requested once on every
+        (re)connect.
+        """
+        return self._is_robot_vacuum() and not self._robot_session_active
+
     def _get_preferred_connection_type(self) -> str:
         """Determine the preferred connection type based on connection_type setting."""
         if self.connection_type == "cloud_only":
@@ -1421,6 +1433,10 @@ class DysonDevice:
                 if not self._connected:
                     break
 
+                if self._robot_idle_on_dock():
+                    # Polling would keep a docked robot from going to sleep
+                    continue
+
                 current_time = time.time()
                 if current_time - self._last_heartbeat >= self._heartbeat_interval:
                     _LOGGER.debug("Sending heartbeat to device %s", self._log_serial)
@@ -2035,6 +2051,15 @@ class DysonDevice:
             self._state_data["cleaningProgramme"] = programme
             if programme.get("persistentMapId"):
                 self._state_data["persistentMapId"] = programme["persistentMapId"]
+        # A robot reports a transition as a top-level "newstate". Mirror it (and
+        # the battery level) into the keys a CURRENT-STATE reply uses, so
+        # robot_state follows pushed transitions right away instead of waiting
+        # for the next polled CURRENT-STATE - which a docked robot no longer gets.
+        pushed_state = data.get("newstate")
+        if isinstance(pushed_state, str) and pushed_state:
+            self._state_data["state"] = pushed_state
+            if "batteryChargeLevel" in data:
+                self._state_data["batteryChargeLevel"] = data["batteryChargeLevel"]
         self._clear_robot_faults(data.get("oldActiveFaults"))
         self._update_robot_session(data.get("newstate") or data.get("state"))
         _LOGGER.debug("State change for %s", self._log_serial)
@@ -2622,6 +2647,14 @@ class DysonDevice:
         """
         if not self.is_connected:
             raise RuntimeError(f"Device {self.serial_number} is not connected")
+
+        if self._robot_idle_on_dock():
+            # Polling would keep a docked robot from going to sleep; it reports
+            # its faults in the STATE-CHANGE messages it pushes.
+            _LOGGER.debug(
+                "Not requesting faults from docked robot %s", self._log_serial
+            )
+            return
 
         _LOGGER.debug("Requesting current faults from %s", self._log_serial)
 

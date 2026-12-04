@@ -245,9 +245,10 @@ set_robot_schedule:
   description: >-
     Create or change a cleaning schedule stored on a Dyson Spot+Scrub robot.
     MyDyson shows schedules written here. Without a schedule ID a new
-    schedule is created from the robot's current room settings (days and
-    time are required); with a schedule ID only the fields given change.
-    The schedule ID is returned, and shown on the robot's Schedules sensor.
+    schedule inherits the robot's current room settings and selection (days
+    and time are required). Updating room modes rebuilds room preferences from
+    the current settings. The response and Schedules sensor show selected
+    room names, IDs, and whether the room selection is complete.
   fields:
     device_id:
       name: Device

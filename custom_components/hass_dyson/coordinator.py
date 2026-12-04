@@ -60,6 +60,7 @@ from .const import (
     DISCOVERY_STICKER,
     DOMAIN,
     EVENT_DEVICE_FAULT,
+    FAULT_TRANSLATIONS,
     HOST_SOURCE_CLOUD_API,
     HOST_SOURCE_CONFIGURED,
     HOST_SOURCE_DHCP,
@@ -70,7 +71,7 @@ from .const import (
     UnsupportedDeviceError,
 )
 from .device import DysonDevice
-from .device_utils import mask_email, mask_serial
+from .device_utils import is_non_connected, mask_email, mask_serial
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -1328,9 +1329,13 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             True if device has connected_configuration (MQTT or cloud), False otherwise
         """
         try:
-            # lecOnly devices communicate exclusively over BLE — no MQTT support
             connection_category = getattr(device_info, "connection_category", None)
-            if connection_category == "lecOnly":
+            connection_category = getattr(
+                connection_category, "value", connection_category
+            )
+            if connection_category == "lecOnly" or is_non_connected(
+                connection_category
+            ):
                 return False
 
             connected_config = getattr(device_info, "connected_configuration", None)
@@ -2231,12 +2236,10 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_update_product_error_issue(self) -> None:
-        """Raise a repair issue while a self-check in CURRENT-FAULTS fails.
+        """Raise a repair issue while a mapped self-check fails.
 
-        Most of these faults need someone at the device, so they belong in
-        Repairs rather than only in a sensor (#553). The issue lists the
-        failing keys and clears itself once every check passes again, for
-        example after the device was unplugged for a minute.
+        Unknown fault keys remain visible in the product error sensor but
+        do not raise a repair until their meaning is known.
         """
         device = self.device
         if device is None or DEVICE_CATEGORY_EC not in self.device_category:
@@ -2245,7 +2248,10 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if errors is None:
             # No CURRENT-FAULTS message yet; keep whatever was raised before
             return
-        if not errors:
+        known_errors = {
+            key: value for key, value in errors.items() if key in FAULT_TRANSLATIONS
+        }
+        if not known_errors:
             ir.async_delete_issue(self.hass, DOMAIN, self._product_error_issue_id)
             return
         ir.async_create_issue(
@@ -2257,7 +2263,9 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             translation_key="product_error",
             translation_placeholders={
                 "device_name": self.config_entry.title,
-                "errors": ", ".join(f"{key}: {value}" for key, value in errors.items()),
+                "errors": ", ".join(
+                    f"{key}: {value}" for key, value in known_errors.items()
+                ),
             },
         )
 
@@ -2726,7 +2734,8 @@ class DysonCloudAccountCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Initialize known devices from config
         for device_info in config_entry.data.get("devices", []):
-            self._last_known_devices.add(device_info["serial_number"])
+            if not is_non_connected(device_info.get("connection_category")):
+                self._last_known_devices.add(device_info["serial_number"])
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Update data by checking for new devices in the cloud account."""
@@ -2825,17 +2834,25 @@ class DysonCloudAccountCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _process_device_changes(self, devices, updated_devices):
         """Process new and changed devices."""
+        connectable_devices = [
+            device
+            for device in devices
+            if not is_non_connected(getattr(device, "connection_category", None))
+        ]
         # Check for new devices
-        current_devices = {device.serial_number for device in devices}
+        current_devices = {device.serial_number for device in connectable_devices}
         new_devices = current_devices - self._last_known_devices
 
         if new_devices:
-            await self._handle_new_devices(devices, new_devices, updated_devices)
+            await self._handle_new_devices(
+                connectable_devices, new_devices, updated_devices
+            )
         else:
             _LOGGER.debug(
                 "No new devices found in cloud account %s", mask_email(self._email)
             )
 
+        self._last_known_devices = current_devices
         return new_devices
 
     async def _handle_new_devices(self, devices, new_devices, updated_devices):
@@ -2895,9 +2912,6 @@ class DysonCloudAccountCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Auto-add disabled, %d new devices will be available for manual setup",
                 len(new_devices),
             )
-
-        # Update our known devices set
-        self._last_known_devices = {device.serial_number for device in devices}
 
     async def _create_device_entry(self, device) -> None:
         """Create a new device config entry."""

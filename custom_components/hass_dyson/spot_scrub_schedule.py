@@ -43,7 +43,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .device_utils import mask_serial
-from .spot_scrub import read_preferences, resolve_room_settings, room_settings_payload
+from .spot_scrub import (
+    read_preferences,
+    resolve_room_settings,
+    room_name,
+    room_settings_payload,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,23 +121,59 @@ def validate_order(params: Any) -> dict[str, Any]:
     return params
 
 
-def room_names(order: dict[str, Any]) -> list[str]:
-    """Room names in an order's room plan, in the order MyDyson lists them."""
+def _selected_rooms(order: dict[str, Any]) -> tuple[list[str], list[int], bool]:
+    """Return selected names and IDs, plus whether the selection is complete."""
     rows = order.get("room_preference")
-    if not isinstance(rows, list):
-        return []
-    return [row[1] for row in rows if isinstance(row, list) and len(row) > 1 and row[1]]
+    if (
+        type(order.get("is_global")) is not int
+        or order["is_global"] != 0
+        or order.get("areas") != []
+        or not isinstance(rows, list)
+    ):
+        return [], [], False
+
+    names: list[str] = []
+    ids: list[int] = []
+    complete = True
+    for row in rows:
+        if (
+            not isinstance(row, list)
+            or len(row) not in (11, 12)
+            or type(row[8]) is not int
+            or row[8] not in (0, 1)
+        ):
+            complete = False
+            continue
+        if row[8] == 0:
+            continue
+        if type(row[0]) is not int or not isinstance(row[1], str):
+            complete = False
+            continue
+        try:
+            name = room_name(row)
+        except ValueError:
+            complete = False
+            continue
+        if not name.strip():
+            complete = False
+            continue
+        names.append(name)
+        ids.append(row[0])
+    return names, ids, complete
 
 
 def describe_order(order: dict[str, Any]) -> dict[str, Any]:
     """A readable summary of one order for attributes and service responses."""
+    names, ids, complete = _selected_rooms(order)
     return {
         "schedule_id": order["id"],
         "enabled": order["enable"] == 1,
         "days": mask_to_days(order["day"]),
         "time": f"{order['hour']:02d}:{order['minute']:02d}",
         "repeat": order.get("repeat") == 1,
-        "rooms": room_names(order),
+        "rooms": names,
+        "room_ids": ids,
+        "room_selection_complete": complete,
     }
 
 

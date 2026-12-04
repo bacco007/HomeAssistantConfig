@@ -237,7 +237,12 @@
         "name": "WiFi-Signal"
       },
       "connection_status": {
-        "name": "Verbindungsstatus"
+        "name": "Verbindungsstatus",
+        "state": {
+          "local": "Lokal",
+          "cloud": "Cloud",
+          "disconnected": "Getrennt"
+        }
       },
       "ip_address": {
         "name": "Geräteadresse"
@@ -273,7 +278,15 @@
         "name": "Luftqualitätsindex"
       },
       "aqi_category": {
-        "name": "Luftqualitätskategorie"
+        "name": "Luftqualitätskategorie",
+        "state": {
+          "good": "Gut",
+          "fair": "Mäßig",
+          "poor": "Schlecht",
+          "very_poor": "Sehr schlecht",
+          "extremely_poor": "Extrem schlecht",
+          "severe": "Gefährlich"
+        }
       },
       "dominant_pollutant": {
         "name": "Dominierender Schadstoff"
@@ -356,6 +369,9 @@
       },
       "robot_current_room": {
         "name": "Aktueller Raum"
+      },
+      "jdm_schedules": {
+        "name": "Zeitpläne"
       }
     },
     "switch": {
@@ -442,11 +458,23 @@
       "fan_control_mode": {
         "name": "Lüfter-Steuerungsmodus"
       },
+      "oscillation": {
+        "state": {
+          "off": "Aus"
+        }
+      },
       "oscillation_mode": {
-        "name": "Oszillation"
+        "name": "Oszillation",
+        "state": {
+          "breeze": "Brise",
+          "custom": "Benutzerdefiniert"
+        }
       },
       "tilt_oscillation_mode": {
-        "name": "Neigung"
+        "name": "Neigung",
+        "state": {
+          "breeze": "Brise"
+        }
       },
       "heating_mode": {
         "name": "Heizmodus"
@@ -607,6 +635,69 @@
       },
       "ble_vacuum_dust_illumination_auto": {
         "name": "Automatische Staubbeleuchtung verfügbar"
+      },
+      "fault_aqs": {
+        "name": "Fehler Luftqualitätssensor"
+      },
+      "fault_fltr": {
+        "name": "Fehler Filter"
+      },
+      "fault_hflr": {
+        "name": "Fehler HEPA-Filter"
+      },
+      "fault_cflr": {
+        "name": "Fehler Aktivkohlefilter"
+      },
+      "fault_mflr": {
+        "name": "Fehler Motor"
+      },
+      "fault_temp": {
+        "name": "Fehler Temperatursensor"
+      },
+      "fault_humi": {
+        "name": "Fehler Feuchtigkeitssensor"
+      },
+      "fault_pwr": {
+        "name": "Fehler Stromversorgung"
+      },
+      "fault_wifi": {
+        "name": "Fehler WiFi-Verbindung"
+      },
+      "fault_sys": {
+        "name": "Fehler System"
+      },
+      "fault_brsh": {
+        "name": "Fehler Bürste"
+      },
+      "fault_bin": {
+        "name": "Fehler Staubbehälter"
+      },
+      "fault_tnke": {
+        "name": "Fehler Wasserstand"
+      },
+      "fault_tnkp": {
+        "name": "Fehler Wassertankstatus"
+      },
+      "robot_fault_airways": {
+        "name": "Fehler Luftwege"
+      },
+      "robot_fault_battery": {
+        "name": "Fehler Akku"
+      },
+      "robot_fault_brush_bar_and_traction": {
+        "name": "Fehler Bürstenwalze & Antrieb"
+      },
+      "robot_fault_charge_station": {
+        "name": "Fehler Ladestation"
+      },
+      "robot_fault_lift": {
+        "name": "Fehler Anheben"
+      },
+      "robot_fault_lost": {
+        "name": "Fehler Orientierung verloren"
+      },
+      "robot_fault_optics": {
+        "name": "Fehler Optik"
       }
     },
     "update": {
@@ -787,6 +878,15 @@
     },
     "spot_scrub_request_failed": {
       "message": "Der Reinigungsmodus konnte nicht bestätigt werden. Überprüfen Sie die Roboterverbindung und die Raumeinstellungen in MyDyson und versuchen Sie es erneut."
+    },
+    "jdm_schedule_failed": {
+      "message": "Der Zeitplan des Roboters konnte nicht geändert werden. Prüfen Sie die Verbindung zum Roboter und versuchen Sie es dann erneut."
+    },
+    "jdm_schedule_unknown": {
+      "message": "Der Zeitplan {schedule_id} ist Home Assistant nicht bekannt. Wurde er in MyDyson angelegt, während Home Assistant nicht lief, schalten Sie ihn in MyDyson aus und wieder ein, damit Home Assistant ihn übernimmt."
+    },
+    "jdm_schedule_unsupported": {
+      "message": "Roboter-Zeitpläne gibt es nur für Dyson Spot+Scrub-Roboter."
     }
   },
   "issues": {
@@ -815,6 +915,10 @@
           "reload_failed": "Das Gerät konnte nicht neu geladen werden. Prüfe die Verbindung und versuche es erneut."
         }
       }
+    },
+    "jdm_schedules_out_of_sync": {
+      "title": "Zeitpläne von {device_name} sind nicht synchron",
+      "description": "Der Roboter meldet {robot_total} Zeitplan/Zeitpläne, Home Assistant kennt aber {known_total}, oder ein Zeitplan wurde geändert, während Home Assistant nicht mitlesen konnte (zum Beispiel während eines Neustarts). Home Assistant übernimmt einen Zeitplan, sobald er gespeichert wird. Schalten Sie in MyDyson jeden Zeitplan aus und wieder ein (oder bearbeiten und speichern Sie ihn); diese Warnung verschwindet von selbst, sobald Roboter und Home Assistant übereinstimmen. Listet Home Assistant noch einen Zeitplan, den MyDyson nicht mehr hat, löschen Sie ihn mit der Aktion „Delete Robot Schedule (Spot+Scrub)“."
     }
   }
 }

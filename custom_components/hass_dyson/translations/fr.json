@@ -237,7 +237,12 @@
         "name": "Signal WiFi"
       },
       "connection_status": {
-        "name": "État de connexion"
+        "name": "État de connexion",
+        "state": {
+          "local": "Local",
+          "cloud": "Cloud",
+          "disconnected": "Déconnecté"
+        }
       },
       "ip_address": {
         "name": "Adresse de l’appareil"
@@ -273,7 +278,15 @@
         "name": "Indice de qualité de l'air"
       },
       "aqi_category": {
-        "name": "Catégorie de qualité de l'air"
+        "name": "Catégorie de qualité de l'air",
+        "state": {
+          "good": "Bonne",
+          "fair": "Moyenne",
+          "poor": "Mauvaise",
+          "very_poor": "Très mauvaise",
+          "extremely_poor": "Extrêmement mauvaise",
+          "severe": "Dangereuse"
+        }
       },
       "dominant_pollutant": {
         "name": "Polluant dominant"
@@ -356,6 +369,9 @@
       },
       "robot_current_room": {
         "name": "Pièce actuelle"
+      },
+      "jdm_schedules": {
+        "name": "Programmations"
       }
     },
     "switch": {
@@ -442,11 +458,23 @@
       "fan_control_mode": {
         "name": "Mode de contrôle du ventilateur"
       },
+      "oscillation": {
+        "state": {
+          "off": "Désactivé"
+        }
+      },
       "oscillation_mode": {
-        "name": "Oscillation"
+        "name": "Oscillation",
+        "state": {
+          "breeze": "Brise",
+          "custom": "Personnalisé"
+        }
       },
       "tilt_oscillation_mode": {
-        "name": "Inclinaison"
+        "name": "Inclinaison",
+        "state": {
+          "breeze": "Brise"
+        }
       },
       "heating_mode": {
         "name": "Mode de chauffage"
@@ -607,6 +635,69 @@
       },
       "ble_vacuum_dust_illumination_auto": {
         "name": "Éclairage automatique de la poussière disponible"
+      },
+      "fault_aqs": {
+        "name": "Défaut capteur de qualité de l'air"
+      },
+      "fault_fltr": {
+        "name": "Défaut filtre"
+      },
+      "fault_hflr": {
+        "name": "Défaut filtre HEPA"
+      },
+      "fault_cflr": {
+        "name": "Défaut filtre à charbon"
+      },
+      "fault_mflr": {
+        "name": "Défaut moteur"
+      },
+      "fault_temp": {
+        "name": "Défaut capteur de température"
+      },
+      "fault_humi": {
+        "name": "Défaut capteur d'humidité"
+      },
+      "fault_pwr": {
+        "name": "Défaut alimentation"
+      },
+      "fault_wifi": {
+        "name": "Défaut connexion WiFi"
+      },
+      "fault_sys": {
+        "name": "Défaut système"
+      },
+      "fault_brsh": {
+        "name": "Défaut brosse"
+      },
+      "fault_bin": {
+        "name": "Défaut bac à poussière"
+      },
+      "fault_tnke": {
+        "name": "Défaut niveau d'eau"
+      },
+      "fault_tnkp": {
+        "name": "Défaut état du réservoir d'eau"
+      },
+      "robot_fault_airways": {
+        "name": "Défaut circuit d'air"
+      },
+      "robot_fault_battery": {
+        "name": "Défaut batterie"
+      },
+      "robot_fault_brush_bar_and_traction": {
+        "name": "Défaut brosse rotative et traction"
+      },
+      "robot_fault_charge_station": {
+        "name": "Défaut station de charge"
+      },
+      "robot_fault_lift": {
+        "name": "Défaut soulèvement"
+      },
+      "robot_fault_lost": {
+        "name": "Défaut robot perdu"
+      },
+      "robot_fault_optics": {
+        "name": "Défaut optique"
       }
     },
     "update": {
@@ -787,6 +878,15 @@
     },
     "spot_scrub_request_failed": {
       "message": "Impossible de confirmer le mode de nettoyage. Vérifiez la connexion du robot et les paramètres des pièces dans MyDyson, puis réessayez."
+    },
+    "jdm_schedule_failed": {
+      "message": "Impossible de modifier la programmation du robot. Vérifiez la connexion du robot, puis réessayez."
+    },
+    "jdm_schedule_unknown": {
+      "message": "La programmation {schedule_id} est inconnue de Home Assistant. Si elle a été créée dans MyDyson pendant que Home Assistant ne fonctionnait pas, désactivez-la puis réactivez-la dans MyDyson pour que Home Assistant l'apprenne."
+    },
+    "jdm_schedule_unsupported": {
+      "message": "Les programmations du robot ne sont disponibles que pour les robots Dyson Spot+Scrub."
     }
   },
   "issues": {
@@ -815,6 +915,10 @@
           "reload_failed": "Impossible de recharger l’appareil. Vérifiez sa connexion et réessayez."
         }
       }
+    },
+    "jdm_schedules_out_of_sync": {
+      "title": "Les programmations de {device_name} ne sont pas synchronisées",
+      "description": "Le robot signale {robot_total} programmation(s) mais Home Assistant en connaît {known_total}, ou une programmation a été modifiée pendant que Home Assistant ne suivait pas (par exemple pendant un redémarrage). Home Assistant apprend une programmation chaque fois qu'elle est enregistrée. Dans MyDyson, désactivez puis réactivez chaque programmation (ou modifiez-la et enregistrez-la) ; cet avertissement disparaît de lui-même dès que le robot et Home Assistant concordent. Si Home Assistant affiche encore une programmation que MyDyson n'a plus, supprimez-la avec l'action « Delete Robot Schedule (Spot+Scrub) »."
     }
   }
 }

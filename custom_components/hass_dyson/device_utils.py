@@ -112,6 +112,11 @@ def uses_jdm_commands(device: Any) -> bool:
     return getattr(device, "mqtt_prefix", None) in JDM_MQTT_PREFIXES
 
 
+def is_non_connected(connection_category: Any) -> bool:
+    """Return whether the cloud connection category indicates no connectivity."""
+    return getattr(connection_category, "value", connection_category) == "nonConnected"
+
+
 def normalize_device_category(category: Any) -> list[str]:
     """Normalize device category to a consistent list format.
 

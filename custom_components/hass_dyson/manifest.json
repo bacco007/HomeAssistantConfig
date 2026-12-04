@@ -35,5 +35,5 @@
     "libdyson-rest==0.17.2",
     "paho-mqtt>=2.1.0"
   ],
-  "version": "0.40.0"
+  "version": "0.40.1"
 }
