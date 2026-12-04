@@ -1,127 +1,169 @@
-"""OpenNEM Sensor"""
-import logging
-
-import voluptuous as vol
+"""OpenNEM generation and measurement sensors."""
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_ATTRIBUTION
+from homeassistant.const import ATTR_ATTRIBUTION, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import OpenNEMDataUpdateCoordinator
-
 from .const import (
-    ATTRIBUTION,
-    DEFAULT_NAME,
-    DEFAULT_FORCE_UPDATE,
-    DEFAULT_ICON,
-    DEVICE_CLASS,
-    DOMAIN,
+    ATTRIBUTION, DEFAULT_FORCE_UPDATE, DEFAULT_ICON, DEFAULT_NAME, DOMAIN,
+    ENRICHMENT_REGIONS,
 )
+from .parser import POWER
 
-_LOGGER = logging.getLogger(__name__)
+POWER_LABELS = {
+    "aggregator_vpp": "Aggregator (VPP)",
+    "aggregator_dr": "Aggregator (DR)",
+    "solar_thermal": "Solar (Thermal)",
+    "wind_offshore": "Offshore wind",
+    "fossilfuel": "Fossil generation",
+    "renewables": "Renewable generation",
+    "genvsdemand": "Generation minus demand",
+    "curtailment_solar_utility": "Utility solar curtailment",
+    "curtailment_wind": "Wind curtailment",
+    "solar_utility": "Utility solar",
+    "solar_rooftop": "Rooftop solar",
+}
+API_LABELS = {
+    "api_battery_net_power": "API net battery power",
+    "api_demand": "API demand",
+    "api_flow_imports": "API regional imports",
+    "api_flow_exports": "API regional exports",
+    "api_net_export": "API regional net export",
+    "api_price": "API wholesale price",
+    "api_price_min_24h": "API wholesale price minimum (24 hours)",
+    "api_price_max_24h": "API wholesale price maximum (24 hours)",
+}
+
+
+MEASUREMENT_ICONS = {
+    "mdi:battery-charging": ("battery_charging",),
+    "mdi:battery-minus": ("battery_discharging",),
+    "mdi:battery": ("battery", "api_battery_net_power"),
+    "mdi:leaf": ("bioenergy_biogas", "bioenergy_biomass", "renewables"),
+    "mdi:factory": ("coal_black", "coal_brown", "fossilfuel"),
+    "mdi:oil": ("distillate",),
+    "mdi:fire": ("gas_ccgt", "gas_ocgt", "gas_recip", "gas_steam", "gas_wcmg"),
+    "mdi:water": ("hydro",),
+    "mdi:pump": ("pumps",),
+    "mdi:solar-panel": ("solar_rooftop", "solar_thermal", "solar_utility", "curtailment_solar_utility"),
+    "mdi:wind-turbine": ("wind", "wind_offshore", "curtailment_wind"),
+    "mdi:atom": ("nuclear",),
+    "mdi:power-plug": ("aggregator_vpp", "aggregator_dr"),
+    "mdi:arrow-down-bold": ("imports", "api_flow_imports"),
+    "mdi:arrow-up-bold": ("exports", "api_flow_exports"),
+    "mdi:swap-horizontal": ("interconnector", "genvsdemand", "api_net_export"),
+    "mdi:flash": ("demand", "api_demand"),
+    "mdi:cash": ("price", "api_price", "api_price_min_24h", "api_price_max_24h"),
+    "mdi:thermometer": ("temperature",),
+}
+ICON_BY_MEASUREMENT = {
+    key: icon for icon, keys in MEASUREMENT_ICONS.items() for key in keys
+}
 
 
 async def async_setup_entry(
-    hass: HomeAssistant,
-    config_entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Setup Sensor Platform"""
-    coordinator = hass.data[DOMAIN][config_entry.entry_id]
-    config_entry_unique_id = config_entry.unique_id
-    async_add_entities([OpenNEMSensor(coordinator, config_entry_unique_id)], True)
-    _LOGGER.debug("OpenNEM: Sensor Setup Complete")
+    """Register sensors once so late-arriving metrics can become available."""
+    coordinator = entry.runtime_data
+    region = coordinator.region_name
+    labels = {key: key.replace("_", " ").capitalize() for key in sorted(POWER)}
+    labels.update(POWER_LABELS)
+    if region != "au":
+        labels.update(demand="Demand", price="Wholesale price")
+    if region in {"au", "wa"}:
+        labels.pop("genvsdemand")
+        labels.pop("curtailment_solar_utility")
+        labels.pop("curtailment_wind")
+    else:
+        labels["temperature"] = "Temperature"
+    if region in ENRICHMENT_REGIONS:
+        labels.update(API_LABELS)
+
+    generation = OpenNEMSensor(coordinator, entry)
+    async_add_entities([
+        generation,
+        *(
+            OpenNEMMeasurementSensor(coordinator, entry, generation.device_info, key, name)
+            for key, name in labels.items()
+        ),
+    ])
 
 
-class OpenNEMSensor(CoordinatorEntity):
-    """Representation of Sensor"""
+class OpenNEMSensor(CoordinatorEntity[OpenNEMDataUpdateCoordinator], SensorEntity):
+    """Expose instantaneous generation and its supporting measurements."""
 
-    coordinator: OpenNEMDataUpdateCoordinator
     _attr_force_update = DEFAULT_FORCE_UPDATE
+    _attr_icon = DEFAULT_ICON
+    _attr_native_unit_of_measurement = UnitOfPower.MEGA_WATT
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
 
-    def __init__(
-        self, coordinator: OpenNEMDataUpdateCoordinator, config_entry_unique_id: str
-    ) -> None:
-        """Init Sensor"""
+    def __init__(self, coordinator: OpenNEMDataUpdateCoordinator, entry: ConfigEntry) -> None:
         super().__init__(coordinator)
-        self._config_entry_unique_id = config_entry_unique_id
-        self._name = f"{DEFAULT_NAME} {coordinator.region_name.upper()}"
-        self._attr_unique_id = f"{self._config_entry_unique_id}_sensor"
-        self._icon = DEFAULT_ICON
-        self._state = None
-
-        self._generation = None
-        self._renewables = None
-        self._lastupdate = None
-        self._region = coordinator._region
-
+        self._attr_name = f"{DEFAULT_NAME} {coordinator.region_name.upper()}"
+        self._attr_unique_id = f"{entry.unique_id}_sensor"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, self.coordinator.config.entry_id)},
-            #default_name=f"{DEFAULT_NAME} {self._region.upper()}",
-            #default_mode=f"{self._region.upper()}",
-            name=self._name,
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=self._attr_name,
             entry_type=DeviceEntryType.SERVICE,
             configuration_url="https://opennem.org.au/",
             manufacturer="OpenNEM",
-            model=f"{self._region.upper()}",
+            model=coordinator.region_name.upper(),
         )
 
     @property
-    def name(self):
-        """Return Name"""
-        return self._name
+    def native_value(self) -> float | None:
+        return self.coordinator.data.get("generation")
 
     @property
-    def icon(self):
-        """Return Icon"""
-        return self._icon
+    def extra_state_attributes(self) -> dict:
+        return {
+            ATTR_ATTRIBUTION: ATTRIBUTION,
+            "region": self.coordinator.region_name,
+            **self.coordinator.data,
+        }
+
+class OpenNEMMeasurementSensor(CoordinatorEntity[OpenNEMDataUpdateCoordinator], SensorEntity):
+    """Expose a single feed measurement with independent availability."""
+
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_attribution = ATTRIBUTION
+
+    def __init__(
+        self, coordinator: OpenNEMDataUpdateCoordinator, entry: ConfigEntry,
+        device_info: DeviceInfo, key: str, name: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._key = key
+        self._attr_device_info = device_info
+        self._attr_name = name
+        self._attr_unique_id = f"{entry.unique_id}_{key}"
+        self._attr_icon = ICON_BY_MEASUREMENT[key]
+        if key == "price" or key.startswith("api_price"):
+            self._attr_native_unit_of_measurement = "AUD/MWh"
+        elif key == "temperature":
+            self._attr_device_class = SensorDeviceClass.TEMPERATURE
+            self._attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+        else:
+            self._attr_device_class = SensorDeviceClass.POWER
+            self._attr_native_unit_of_measurement = UnitOfPower.MEGA_WATT
 
     @property
-    def unit_of_measurement(self):
-        """Returns Unit of Measure"""
-        return "MW"
-
-    @property
-    def device_class(self):
-        """Returns Device Class"""
-        return DEVICE_CLASS
-
-    @property
-    def state(self):
-        """Return State of Sensor"""
-        if self.coordinator.data:
-            _LOGGER.debug(
-                "OpenNEM [%s1]: Updating state from %s",
-                self._region,
-                self.coordinator.data,
-            )
-            if "generation" in self.coordinator.data.keys():
-                self._state = self.coordinator.data["generation"]
-            else:
-                self._state = None
-        return self._state
-
-    @property
-    def extra_state_attributes(self):
-        """Return Entity specific State Attributes"""
-        _LOGGER.debug(
-            "OpenNEM [%s1]: Updating attributes from %s",
-            self._region,
-            self.coordinator.data,
-        )
-        attrs = {}
-        if self.coordinator.data is None:
-            return attrs
-        attrs[ATTR_ATTRIBUTION] = ATTRIBUTION
-        attrs["region"] = self._region
-        for val in self.coordinator.data:
-            attrs[val] = self.coordinator.data[val]
-        return attrs
+    def native_value(self) -> float | None:
+        return self.coordinator.data.get(self._key)
 
     @property
     def available(self) -> bool:
-        """Return Entity Availability"""
-        return self.coordinator.last_update_success
+        return super().available and self.native_value is not None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        sample_time = self.coordinator.data.get("sample_times", {}).get(self._key)
+        return {"sample_time": sample_time} if sample_time else {}

@@ -1,11 +1,13 @@
 {
   "domain": "opennem",
   "name": "OpenNEM",
-  "version": "2025.05.2",
+  "version": "2025.05.10",
   "documentation": "https://github.com/bacco007/sensor.opennem",
   "issue_tracker": "https://github.com/bacco007/sensor.opennem/issues",
   "dependencies": [],
-  "codeowners": ["@bacco007"],
+  "codeowners": [
+    "@bacco007"
+  ],
   "config_flow": true,
   "requirements": [],
   "iot_class": "cloud_polling"

@@ -1,20 +1,34 @@
 {
   "config": {
-    "abort": { "already_configured": "Region is already configured" },
-    "error": { "already_configured": "Region is already configured" },
+    "abort": {
+      "already_configured": "Region is already configured",
+      "invalid_region": "Unsupported region"
+    },
+    "error": {
+      "already_configured": "Region is already configured"
+    },
     "flow_title": "OpenNEM",
     "step": {
       "user": {
         "title": "OpenNEM",
-        "data": { "region": "Choose Region to Monitor" }
+        "data": {
+          "region": "Choose Region to Monitor"
+        }
       }
     }
   },
   "options": {
+    "abort": {
+      "api_region_unsupported": "API enrichment is available for individual NEM regions."
+    },
     "step": {
-      "user": {
-        "title": "OpenNEM",
-        "data": { "region": "Choose Region to Monitor" }
+      "init": {
+        "title": "Open Electricity API enrichment",
+        "description": "API enrichment runs without a key. Enter a key if the service requires one, or leave the field empty to keep an existing key.",
+        "data": {
+          "api_key": "Open Electricity API key",
+          "clear_api_key": "Remove the saved API key"
+        }
       }
     }
   }
