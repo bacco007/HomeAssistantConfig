@@ -78,6 +78,11 @@ class ABCEmergencyEntity(CoordinatorEntity[ABCEmergencyCoordinator]):
         )
 
     @property
+    def available(self) -> bool:
+        """Return whether this entity has current data for its monitored location."""
+        return super().available and self.data.location_available
+
+    @property
     def data(self) -> CoordinatorData:
         """Return coordinator data.
 

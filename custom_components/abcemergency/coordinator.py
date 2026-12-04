@@ -13,6 +13,7 @@ The coordinator supports three instance types:
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
@@ -472,12 +473,16 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         longitude = person_state.attributes.get("longitude")
 
         if latitude is None or longitude is None:
-            # Person location is unknown - return empty data
+            # Unknown location cannot prove that any previously known alert cleared.
+            # Keep last known snapshot; entity availability communicates stale data.
             _LOGGER.debug("Person %s has no location data", self._person_entity_id)
+            if self.data is not None:
+                return replace(
+                    self.data,
+                    instance_type=INSTANCE_TYPE_PERSON,
+                    location_available=False,
+                )
             return CoordinatorData(
-                incidents=[],
-                total_count=0,
-                nearby_count=0,
                 instance_type=INSTANCE_TYPE_PERSON,
                 location_available=False,
             )
@@ -767,6 +772,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             status=card_body.get("status"),
             size=card_body.get("size"),
             source=card_body.get("source", "Unknown"),
+            instructions=card_body.get("instructions") or None,
+            warning_url=(
+                f"https://www.abc.net.au{emergency['to']}" if emergency.get("to") else None
+            ),
             location=location,
             updated=updated,
             distance_km=distance,
@@ -783,7 +792,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Extract location coordinates AND polygon geometry from geometry.
 
         Handles various geometry types:
-        - GeometryCollection: Uses first Point geometry for location, extracts polygon
+        - GeometryCollection: Uses first Point geometry for location, extracts all Polygon members
         - Point: Uses coordinates directly, no polygon
         - Polygon/MultiPolygon: Calculates centroid, extracts polygon coordinates
 
@@ -809,15 +818,33 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         location = Coordinate(latitude=coords[1], longitude=coords[0])
                     break
 
-            # Second pass: extract Polygon for containment
-            for geom in geometries:
-                if geom["type"] == "Polygon":
-                    # mypy narrows type after the check above, no cast needed
-                    polygons = [self._extract_stored_polygon(geom["coordinates"])]
-                    # If no point found, use polygon centroid for location
-                    if location is None:
-                        location = self._calculate_polygon_centroid_from_polygon(geom)
-                    break
+            # Collect every supported Polygon and MultiPolygon member in order.
+            # Preserve holes and flatten MultiPolygon members into stored polygons.
+            polygon_geometries = [geom for geom in geometries if geom["type"] == "Polygon"]
+            multipolygon_geometries = [
+                geom for geom in geometries if geom["type"] == "MultiPolygon"
+            ]
+            polygon_members_present = bool(polygon_geometries or multipolygon_geometries)
+            if polygon_members_present:
+                polygons = [
+                    self._extract_stored_polygon(polygon["coordinates"])
+                    for polygon in polygon_geometries
+                ]
+                for multipolygon in multipolygon_geometries:
+                    polygons.extend(
+                        self._extract_stored_polygon(coordinates)
+                        for coordinates in multipolygon["coordinates"]
+                    )
+
+            # Use the first polygonal member only when no point is present.
+            if location is None:
+                if polygon_geometries:
+                    location = self._calculate_polygon_centroid_from_polygon(polygon_geometries[0])
+                elif multipolygon_geometries:
+                    first_multipolygon = cast(
+                        TopLevelMultiPolygonGeometry, multipolygon_geometries[0]
+                    )
+                    location = self._calculate_multipolygon_centroid(first_multipolygon)
 
         elif geom_type == "Point":
             point = cast(TopLevelPointGeometry, geometry)
@@ -1045,6 +1072,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Build set of currently containing incident IDs
         current_containing_ids = {inc.id for inc in data.containing_incidents}
 
+        # Unknown person coordinates are not evidence that the person left a zone.
+        # Preserve prior state and sensor/event semantics until coordinates return.
+        if self._instance_type == INSTANCE_TYPE_PERSON and not data.location_available:
+            return
+
         # Handle first containment check - populate state without firing events
         if self._first_containment_check:
             self._previous_containment_state = {
@@ -1059,12 +1091,6 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 inc.id: inc for inc in data.containing_incidents
             }
             self._first_containment_check = False
-            return
-
-        # Handle person mode with unknown location - clear state without firing events
-        if self._instance_type == INSTANCE_TYPE_PERSON and not data.location_available:
-            self._previous_containment_state = {}
-            self._previously_containing_incidents = {}
             return
 
         # Get monitored coordinates

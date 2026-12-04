@@ -67,6 +67,8 @@ class EmergencyIncident:
     source: str
     location: Coordinate
     updated: datetime
+    instructions: str | None = None
+    warning_url: str | None = None
     distance_km: float | None = None
     bearing: float | None = None
     direction: str | None = None

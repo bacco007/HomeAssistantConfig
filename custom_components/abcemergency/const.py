@@ -7,7 +7,7 @@ across all 8 Australian states/territories.
 
 from __future__ import annotations
 
-from typing import Final, Literal, TypedDict
+from typing import Final, Literal, NotRequired, TypedDict
 
 # Integration Domain
 DOMAIN: Final = "abcemergency"
@@ -238,11 +238,11 @@ class MultiPolygonGeometry(TypedDict):
 
 
 class GeometryCollectionGeometry(TypedDict):
-    """GeoJSON GeometryCollection - can contain Points and Polygons."""
+    """GeoJSON GeometryCollection with Point and supported Polygonal members."""
 
     type: Literal["GeometryCollection"]
     crs: CRS
-    geometries: list[PointGeometry | PolygonGeometry]
+    geometries: list[PointGeometry | PolygonGeometry | MultiPolygonGeometry]
 
 
 class TopLevelPointGeometry(TypedDict, total=False):
@@ -309,6 +309,7 @@ class CardBody(TypedDict):
     size: str | None  # Fire size, e.g., "100 ha", "706.500"; None for non-fire
     status: str | None  # Incident status
     source: str  # Source organization
+    instructions: NotRequired[str | None]  # Source-authored instructions, when present
 
 
 class Emergency(TypedDict):
