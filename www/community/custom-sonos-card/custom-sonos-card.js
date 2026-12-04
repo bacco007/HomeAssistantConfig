@@ -8,14 +8,14 @@ var __esmMin = (fn, res, err) => () => {
 		throw err = [e], e;
 	}
 };
-var __exportAll = (all, no_symbols) => {
-	let target = {};
+var __exportAll = (all, flags) => {
+	let target = Object.setPrototypeOf({}, null);
 	for (var name in all) __defProp(target, name, {
 		get: all[name],
 		enumerable: true
 	});
-	if (!no_symbols) __defProp(target, Symbol.toStringTag, { value: "Module" });
-	return target;
+	if (!(flags & 1)) __defProp(target, Symbol.toStringTag, { value: "Module" });
+	return flags & 2 ? target : Object.preventExtensions(target);
 };
 // node_modules/@lit/reactive-element/css-tag.js
 /**
@@ -26,7 +26,7 @@ var __exportAll = (all, no_symbols) => {
 var t$5 = globalThis;
 var e$7 = t$5.ShadowRoot && (void 0 === t$5.ShadyCSS || t$5.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype;
 var s$5 = Symbol();
-var o$6 = /* @__PURE__ */ new WeakMap();
+var o$5 = /* @__PURE__ */ new WeakMap();
 var n$8 = class {
 	constructor(t, e, o) {
 		if (this._$cssResult$ = !0, o !== s$5) throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");
@@ -37,7 +37,7 @@ var n$8 = class {
 		const s = this.t;
 		if (e$7 && void 0 === t) {
 			const e = void 0 !== s && 1 === s.length;
-			e && (t = o$6.get(s)), void 0 === t && ((this.o = t = new CSSStyleSheet()).replaceSync(this.cssText), e && o$6.set(s, t));
+			e && (t = o$5.get(s)), void 0 === t && ((this.o = t = new CSSStyleSheet()).replaceSync(this.cssText), e && o$5.set(s, t));
 		}
 		return t;
 	}
@@ -70,7 +70,7 @@ var c$6 = e$7 ? (t) => t : (t) => t instanceof CSSStyleSheet ? ((t) => {
 * @license
 * Copyright 2017 Google LLC
 * SPDX-License-Identifier: BSD-3-Clause
-*/ var { is: i$7, defineProperty: e$6, getOwnPropertyDescriptor: h$4, getOwnPropertyNames: r$6, getOwnPropertySymbols: o$5, getPrototypeOf: n$7 } = Object, a$1 = globalThis, c$5 = a$1.trustedTypes, l$2 = c$5 ? c$5.emptyScript : "", p$2 = a$1.reactiveElementPolyfillSupport, d$2 = (t, s) => t, u$3 = {
+*/ var { is: i$7, defineProperty: e$6, getOwnPropertyDescriptor: h$4, getOwnPropertyNames: r$6, getOwnPropertySymbols: o$4, getPrototypeOf: n$7 } = Object, a$1 = globalThis, c$5 = a$1.trustedTypes, l$2 = c$5 ? c$5.emptyScript : "", p$2 = a$1.reactiveElementPolyfillSupport, d$2 = (t, s) => t, u$3 = {
 	toAttribute(t, s) {
 		switch (s) {
 			case Boolean:
@@ -151,7 +151,7 @@ var y$1 = class extends HTMLElement {
 	static finalize() {
 		if (this.hasOwnProperty(d$2("finalized"))) return;
 		if (this.finalized = !0, this._$Ei(), this.hasOwnProperty(d$2("properties"))) {
-			const t = this.properties, s = [...r$6(t), ...o$5(t)];
+			const t = this.properties, s = [...r$6(t), ...o$4(t)];
 			for (const i of s) this.createProperty(i, t[i]);
 		}
 		const t = this[Symbol.metadata];
@@ -305,8 +305,8 @@ var i$6 = (t) => t;
 var s$4 = t$4.trustedTypes;
 var e$5 = s$4 ? s$4.createPolicy("lit-html", { createHTML: (t) => t }) : void 0;
 var h$3 = "$lit$";
-var o$4 = `lit$${Math.random().toFixed(9).slice(2)}$`;
-var n$6 = "?" + o$4;
+var o$3 = `lit$${Math.random().toFixed(9).slice(2)}$`;
+var n$6 = "?" + o$3;
 var r$5 = `<${n$6}>`;
 var l$1 = document;
 var c$4 = () => l$1.createComment("");
@@ -343,7 +343,7 @@ var N = (t, i) => {
 		let a, u, d = -1, f = 0;
 		for (; f < s.length && (c.lastIndex = f, u = c.exec(s), null !== u);) f = c.lastIndex, c === v$1 ? "!--" === u[1] ? c = _ : void 0 !== u[1] ? c = m$2 : void 0 !== u[2] ? (y.test(u[2]) && (n = RegExp("</" + u[2], "g")), c = p$1) : void 0 !== u[3] && (c = p$1) : c === p$1 ? ">" === u[0] ? (c = n ?? v$1, d = -1) : void 0 === u[1] ? d = -2 : (d = c.lastIndex - u[2].length, a = u[1], c = void 0 === u[3] ? p$1 : "\"" === u[3] ? $ : g) : c === $ || c === g ? c = p$1 : c === _ || c === m$2 ? c = v$1 : (c = p$1, n = void 0);
 		const x = c === p$1 && t[i + 1].startsWith("/>") ? " " : "";
-		l += c === v$1 ? s + r$5 : d >= 0 ? (e.push(a), s.slice(0, d) + h$3 + s.slice(d) + o$4 + x) : s + o$4 + (-2 === d ? i : x);
+		l += c === v$1 ? s + r$5 : d >= 0 ? (e.push(a), s.slice(0, d) + h$3 + s.slice(d) + o$3 + x) : s + o$3 + (-2 === d ? i : x);
 	}
 	return [V(t, l + (t[s] || "<?>") + (2 === i ? "</svg>" : 3 === i ? "</math>" : "")), e];
 };
@@ -360,7 +360,7 @@ var S = class S {
 		for (; null !== (r = P.nextNode()) && d.length < u;) {
 			if (1 === r.nodeType) {
 				if (r.hasAttributes()) for (const t of r.getAttributeNames()) if (t.endsWith(h$3)) {
-					const i = v[a++], s = r.getAttribute(t).split(o$4), e = /([.?@])?(.*)/.exec(i);
+					const i = v[a++], s = r.getAttribute(t).split(o$3), e = /([.?@])?(.*)/.exec(i);
 					d.push({
 						type: 1,
 						index: l,
@@ -368,12 +368,12 @@ var S = class S {
 						strings: s,
 						ctor: "." === e[1] ? I : "?" === e[1] ? L : "@" === e[1] ? z : H
 					}), r.removeAttribute(t);
-				} else t.startsWith(o$4) && (d.push({
+				} else t.startsWith(o$3) && (d.push({
 					type: 6,
 					index: l
 				}), r.removeAttribute(t));
 				if (y.test(r.tagName)) {
-					const t = r.textContent.split(o$4), i = t.length - 1;
+					const t = r.textContent.split(o$3), i = t.length - 1;
 					if (i > 0) {
 						r.textContent = s$4 ? s$4.emptyScript : "";
 						for (let s = 0; s < i; s++) r.append(t[s], c$4()), P.nextNode(), d.push({
@@ -389,10 +389,10 @@ var S = class S {
 			});
 			else {
 				let t = -1;
-				for (; -1 !== (t = r.data.indexOf(o$4, t + 1));) d.push({
+				for (; -1 !== (t = r.data.indexOf(o$3, t + 1));) d.push({
 					type: 7,
 					index: l
-				}), t += o$4.length - 1;
+				}), t += o$3.length - 1;
 			}
 			l++;
 		}
@@ -562,7 +562,7 @@ var Z = class {
 };
 var j$1 = {
 	M: h$3,
-	P: o$4,
+	P: o$3,
 	A: n$6,
 	C: 1,
 	L: N,
@@ -576,8 +576,7 @@ var j$1 = {
 	B: I,
 	F: Z
 };
-var B = t$4.litHtmlPolyfillSupport;
-B?.(S, k), (t$4.litHtmlVersions ??= []).push("3.3.3");
+(0, t$4.litHtmlPolyfillSupport)?.(S, k), (t$4.litHtmlVersions ??= []).push("3.3.3");
 var D = (t, i, s) => {
 	const e = s?.renderBefore ?? i;
 	let h = e._$litPart$;
@@ -616,8 +615,7 @@ var i$5 = class extends y$1 {
 	}
 };
 i$5._$litElement$ = !0, i$5["finalized"] = !0, s$3.litElementHydrateSupport?.({ LitElement: i$5 });
-var o$3 = s$3.litElementPolyfillSupport;
-o$3?.({ LitElement: i$5 });
+(0, s$3.litElementPolyfillSupport)?.({ LitElement: i$5 });
 (s$3.litElementVersions ??= []).push("4.2.2");
 // node_modules/@lit/reactive-element/decorators/custom-element.js
 /**
@@ -822,8 +820,6 @@ var SESSION_STORAGE_PLAYER_ID = "sonos-card-player-id";
 var HASS_MORE_INFO = "hass-more-info";
 var listStyle = i$8`
   .list {
-    --mdc-theme-primary: var(--primary-color);
-    --mdc-list-vertical-padding: 0px;
     overflow: hidden;
   }
 `;
@@ -980,6 +976,9 @@ function itemsWithFallbacks(mediaPlayerItems, config) {
 			thumbnail
 		};
 	});
+}
+function stopListActivation(event) {
+	if (event.key === "Enter" || event.key === " ") event.stopPropagation();
 }
 function renderFavoritesItem(item, showTitle = true, titleColor, titleBgColor) {
 	const titleStyle = o$1({
@@ -1392,7 +1391,7 @@ function findPlayer(mediaPlayers, playerId) {
 function delay(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
-// \0@oxc-project+runtime@0.156.0/helpers/esm/decorate.js
+// \0@oxc-project+runtime@0.160.0/helpers/esm/decorate.js
 function __decorate$1(decorators, target, key, desc) {
 	var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
 	if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
@@ -1803,7 +1802,7 @@ var i$1 = class {
 * Copyright 2017 Google LLC
 * SPDX-License-Identifier: BSD-3-Clause
 */ var n$1 = (t) => !n$3(t) && "function" == typeof t.then;
-var h = 1073741823;
+var h = 0x3fffffff;
 var c$1 = class extends f {
 	constructor() {
 		super(...arguments), this._$Cwt = h, this._$Cbt = [], this._$CK = new s(this), this._$CX = new i$1();
@@ -2251,6 +2250,26 @@ var r = (r, o, t) => {
 	return t?.();
 };
 // src/services/music-assistant-collection-service.ts
+var SPOTIFY_ARTIST_TRACKS_COMMAND = "music/artists/top_tracks";
+async function getSpotifyArtistTracks(sendCommand, { provider, item_id }) {
+	try {
+		const tracks = await sendCommand({
+			provider_instance_id_or_domain: provider,
+			item_id
+		});
+		if (!Array.isArray(tracks)) throw new Error("Invalid Spotify artist tracks response");
+		return tracks.map((track) => ({
+			...track,
+			image: track.image ?? remoteImage(track) ?? remoteImage(track.album)
+		}));
+	} catch (error) {
+		if (error?.message?.includes(`Invalid command: music/artists/top_tracks`)) return;
+		throw error;
+	}
+}
+function remoteImage(item) {
+	return item?.metadata?.images?.find((image) => image.remotely_accessible)?.path;
+}
 async function getMusicAssistantCollectionItems(hass, uri, mediaType, configEntryId) {
 	const service = mediaType === "podcast" ? "get_podcast_episodes" : `get_${mediaType}_tracks`;
 	try {
@@ -2283,6 +2302,15 @@ function transformCollectionItem(item, mediaType) {
 		mediaType,
 		imageUrl: item.media_image || void 0,
 		favorite: item.favorite
+	};
+}
+// src/utils/music-assistant-uri.ts
+function getMusicAssistantItemIdentity(uri, mediaType) {
+	const match = /^([\w-]+):\/\/([^/]+)\/(.+)$/.exec(uri);
+	if (!match || match[2] !== mediaType) return;
+	return {
+		provider: match[1],
+		item_id: match[3]
 	};
 }
 // src/services/music-assistant-service.ts
@@ -2555,6 +2583,11 @@ var MusicAssistantService = class {
 	* Get collection items based on media type
 	*/
 	async getCollectionItems(uri, mediaType, massQueueConfigEntryId) {
+		const identity = mediaType === "artist" ? getMusicAssistantItemIdentity(uri, mediaType) : void 0;
+		if (identity && (identity.provider === "spotify" || identity.provider.startsWith("spotify--"))) {
+			const tracks = await getSpotifyArtistTracks((data) => this.sendMassCommand(massQueueConfigEntryId, SPOTIFY_ARTIST_TRACKS_COMMAND, data, true), identity);
+			if (tracks) return this.transformResults({ tracks }, "track");
+		}
 		return getMusicAssistantCollectionItems(this.hass, uri, mediaType, massQueueConfigEntryId);
 	}
 	async findRelatedEntityId(mediaPlayer, entityType, namePart) {
@@ -2600,14 +2633,15 @@ var MusicAssistantService = class {
 			config_entry_id: massQueueConfigEntryId
 		});
 	}
-	/**
-	* Add an item to favorites via Music Assistant API
-	* Uses music/favorites/add_item which accepts a URI and handles
-	* adding to library + setting favorite automatically
-	*/
-	async addToFavorites(massQueueConfigEntryId, uri) {
+	async addToFavorites(massQueueConfigEntryId, item) {
+		const identity = getMusicAssistantItemIdentity(item.uri, item.mediaType);
+		const favoriteItem = identity && identity.provider !== "library" ? {
+			...identity,
+			name: item.title,
+			media_type: item.mediaType
+		} : item.uri;
 		try {
-			await this.sendMassCommand(massQueueConfigEntryId, "music/favorites/add_item", { item: uri });
+			await this.sendMassCommand(massQueueConfigEntryId, "music/favorites/add_item", { item: favoriteItem });
 			return true;
 		} catch (e) {
 			console.error("Failed to add to favorites:", e);
@@ -2673,11 +2707,15 @@ var MusicAssistantService = class {
 	async resolveLibraryItemId(massQueueConfigEntryId, uri, mediaType, itemId, provider) {
 		if (provider === "library" && itemId) return itemId;
 		if (uri.startsWith(LIBRARY_URI_PREFIX)) return uri.split("/").pop();
-		if (itemId && provider) {
+		const identity = itemId && provider ? {
+			item_id: itemId,
+			provider
+		} : getMusicAssistantItemIdentity(uri, mediaType);
+		if (identity) {
 			const libraryItem = await this.sendMassCommand(massQueueConfigEntryId, "music/get_library_item", {
 				media_type: mediaType,
-				item_id: itemId,
-				provider_instance_id_or_domain: provider
+				item_id: identity.item_id,
+				provider_instance_id_or_domain: identity.provider
 			}, true);
 			return libraryItem?.item_id ? String(libraryItem.item_id) : void 0;
 		}
@@ -3298,12 +3336,11 @@ var Store = class {
 		return result;
 	}
 	getMediaPlayerHassEntities(hass) {
-		const hassWithEntities = hass;
 		const filtered = Object.values(hass.states).filter((hassEntity) => {
 			if (hassEntity.entity_id.includes("media_player")) {
 				if (this.config.allowPlayerVolumeEntityOutsideOfGroup && hassEntity.entity_id === this.config.player?.volumeEntityId) return true;
-				if (isSonosCard(this.config)) return entityMatchSonos(this.config, hassEntity, hassWithEntities);
-				else return entityMatchMxmp(this.config, hassEntity, hassWithEntities);
+				if (isSonosCard(this.config)) return entityMatchSonos(this.config, hassEntity, hass);
+				else return entityMatchMxmp(this.config, hassEntity, hass);
 			}
 			return false;
 		});
@@ -3440,6 +3477,30 @@ var TimeFormat;
 	TimeFormat["am_pm"] = "12";
 	TimeFormat["twenty_four"] = "24";
 })(TimeFormat || (TimeFormat = {}));
+var TimeZone;
+(function(TimeZone) {
+	TimeZone["local"] = "local";
+	TimeZone["server"] = "server";
+})(TimeZone || (TimeZone = {}));
+var DateFormat;
+(function(DateFormat) {
+	DateFormat["language"] = "language";
+	DateFormat["system"] = "system";
+	DateFormat["DMY"] = "DMY";
+	DateFormat["MDY"] = "MDY";
+	DateFormat["YMD"] = "YMD";
+})(DateFormat || (DateFormat = {}));
+var FirstWeekday;
+(function(FirstWeekday) {
+	FirstWeekday["language"] = "language";
+	FirstWeekday["monday"] = "monday";
+	FirstWeekday["tuesday"] = "tuesday";
+	FirstWeekday["wednesday"] = "wednesday";
+	FirstWeekday["thursday"] = "thursday";
+	FirstWeekday["friday"] = "friday";
+	FirstWeekday["saturday"] = "saturday";
+	FirstWeekday["sunday"] = "sunday";
+})(FirstWeekday || (FirstWeekday = {}));
 /**
 * Dispatches a custom event with an optional detail value.
 *
@@ -3529,7 +3590,7 @@ var GROUPS_SCHEMA = [
 	{
 		name: "backgroundColor",
 		type: "string",
-		help: "Background color for group buttons"
+		help: "Default background color for group buttons"
 	},
 	{
 		name: "buttonWidth",
@@ -3549,6 +3610,11 @@ var GROUPS_SCHEMA = [
 		name: "itemMargin",
 		type: "string",
 		help: "Margin around groups list items (e.g., 5px, 0.5rem)"
+	},
+	{
+		name: "selectedBackgroundColor",
+		type: "string",
+		help: "Background color for the selected group"
 	},
 	{
 		name: "speakersFontSize",
@@ -5879,35 +5945,25 @@ var Group = class extends i$5 {
 		};
 	}
 	render() {
-		const { hideCurrentTrack, itemMargin, backgroundColor, speakersFontSize, titleFontSize, compact } = this.store.config.groups ?? {};
+		const { hideCurrentTrack, itemMargin, backgroundColor, selectedBackgroundColor, speakersFontSize, titleFontSize, compact } = this.store.config.groups ?? {};
+		const groupBackground = this.selected && typeof selectedBackgroundColor === "string" && selectedBackgroundColor.trim() || backgroundColor;
 		const currentTrack = hideCurrentTrack ? "" : this.player.getCurrentTrack();
 		const speakerList = getSpeakerList(this.player, this.store.predefinedGroups);
 		const icons = this.player.members.map((member) => member.attributes.icon).filter((icon) => icon);
-		const listItemStyle = o$1({
+		const buttonStyle = o$1({
 			...itemMargin ? { margin: itemMargin } : {},
-			...backgroundColor ? { background: backgroundColor } : {}
+			...groupBackground ? { background: groupBackground } : {}
 		});
 		const speakersStyle = o$1(speakersFontSize ? { fontSize: `${speakersFontSize}rem` } : {});
 		const titleStyle = o$1(titleFontSize ? { fontSize: `${titleFontSize}rem` } : {});
+		const isPlaying = this.player.isPlaying();
 		return b`
-      <mwc-list-item
-        hasMeta
-        class=${compact ? "compact" : ""}
-        ?selected=${this.selected}
-        ?activated=${this.selected}
-        @click=${() => this.handleGroupClicked()}
-        style=${listItemStyle}
-      >
-        <div class="row">
-          <sonos-group-icons .icons=${icons}></sonos-group-icons>
-          <div class="text">
-            <span class="speakers" style=${speakersStyle}>${speakerList}</span>
-            <span class="song-title" style=${titleStyle}>${currentTrack}</span>
-          </div>
-        </div>
-
-        <sonos-playing-bars slot="meta" .show=${this.player.isPlaying()}></sonos-playing-bars>
-      </mwc-list-item>
+      <ha-list-item-button class=${compact ? "compact" : ""} aria-current=${this.selected} @click=${this.handleGroupClicked} style=${buttonStyle}>
+        <sonos-group-icons slot="start" .icons=${icons}></sonos-group-icons>
+        <span slot="headline" class="speakers" style=${speakersStyle}>${speakerList}</span>
+        <span slot="supporting-text" class="song-title" style=${titleStyle} ?hidden=${!currentTrack}>${currentTrack}</span>
+        <sonos-playing-bars slot="end" .show=${isPlaying} ?hidden=${!isPlaying}></sonos-playing-bars>
+      </ha-list-item-button>
     `;
 	}
 	connectedCallback() {
@@ -5929,56 +5985,53 @@ var Group = class extends i$5 {
 	}
 	static get styles() {
 		return i$8`
-      mwc-list-item {
-        --group-color: var(--primary-color);
-        --mdc-theme-primary: var(--group-color);
-        height: fit-content;
-        margin: 1rem;
-        border-radius: 1rem;
-        color: var(--secondary-text-color);
-        background: color-mix(in srgb, var(--group-color) 12%, var(--secondary-background-color));
-        padding-left: 0;
+      :host {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
       }
 
-      mwc-list-item[selected] {
+      ha-list-item-button {
+        --group-color: var(--primary-color);
+        --ha-row-item-padding-inline: 0 16px;
+        --ha-row-item-padding-block: 1em;
+        --ha-row-item-gap: 0;
+        --ha-list-item-focus-radius: 1rem;
+        margin: 0.5rem 1rem;
+        border-radius: 1rem;
+        font: inherit;
+        text-align: start;
+        color: var(--secondary-text-color);
+        background: var(--secondary-background-color);
+        background: color-mix(in srgb, var(--group-color) 12%, var(--secondary-background-color));
+      }
+
+      [aria-current='true'] {
         --group-color: var(--accent-color);
       }
 
-      mwc-list-item.compact {
-        margin: 0.3rem;
-      }
-
-      .row {
-        color: var(--secondary-text-color);
-        display: flex;
-        margin: 1em 0;
-        align-items: center;
-      }
-
-      .text {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
+      .compact {
+        --ha-row-item-padding-block: 0.1em;
+        margin: 0.15rem 0.3rem;
       }
 
       .speakers {
+        color: var(--secondary-text-color);
         white-space: initial;
         font-size: calc(var(--sonos-font-size, 1rem) * 1.1);
         font-weight: bold;
       }
 
       .song-title {
+        color: var(--secondary-text-color);
         font-size: calc(var(--sonos-font-size, 1rem) * 0.9);
       }
 
-      .compact ha-icon {
-        --mdc-icon-size: 2em;
-      }
-      .compact div {
-        margin: 0.1em;
-      }
       sonos-playing-bars {
         margin-left: 0.5rem;
+      }
+
+      [hidden] {
+        display: none;
       }
     `;
 	}
@@ -5992,12 +6045,12 @@ var Groups = class extends i$5 {
 	render() {
 		const { buttonWidth } = this.store.config.groups ?? {};
 		return b`
-      <mwc-list activatable class="list" style=${buttonWidth ? o$1({ width: `${buttonWidth}rem` }) : ""}>
+      <ha-list-base class="list" style=${buttonWidth ? o$1({ width: `${buttonWidth}rem` }) : ""}>
         ${this.store.allGroups.map((group) => {
 			const selected = this.store.activePlayer.id === group.id;
-			return b` <sonos-group .store=${this.store} .player=${group} .selected=${selected}></sonos-group> `;
+			return b`<sonos-group .store=${this.store} .player=${group} .selected=${selected}></sonos-group>`;
 		})}
-      </mwc-list>
+      </ha-list-base>
     `;
 	}
 	static get styles() {
@@ -6056,7 +6109,7 @@ var FavoritesList = class extends i$5 {
 	render() {
 		const items = getFavoriteItems(this.items, this.store.config);
 		return b`
-      <mwc-list multi class="list">
+      <ha-list-base class="list">
         ${items.map((item, index) => {
 			return b`
             <sonos-favorite-type-header
@@ -6067,7 +6120,7 @@ var FavoritesList = class extends i$5 {
             <sonos-media-row @click=${() => this.dispatchEvent(customEvent(MEDIA_ITEM_SELECTED, item))} .item=${item} .store=${this.store}></sonos-media-row>
           `;
 		})}
-      </mwc-list>
+      </ha-list-base>
     `;
 	}
 	static get styles() {
@@ -6721,11 +6774,11 @@ init_BaseLayout();
 * SPDX-License-Identifier: BSD-3-Clause
 */
 function paddingValueToNumber(v) {
-	if (v === "match-gap") return Infinity;
+	if (v === "match-gap") return 1e400;
 	return parseInt(v);
 }
 function gapValueToNumber(v) {
-	if (v === "auto") return Infinity;
+	if (v === "auto") return 1e400;
 	return parseInt(v);
 }
 function gap1(direction) {
@@ -6877,12 +6930,12 @@ var GridBaseLayout = class extends SizeGapPaddingBaseLayout {
 		const [padding2Start, padding2End] = this._padding2;
 		["_gap1", "_gap2"].forEach((gap) => {
 			const gapValue = this[gap];
-			if (gapValue === Infinity && ![
+			if (gapValue === 1e400 && ![
 				"space-between",
 				"space-around",
 				"space-evenly"
 			].includes(justify)) throw new Error(`grid layout: gap can only be set to 'auto' when justify is set to 'space-between', 'space-around' or 'space-evenly'`);
-			if (gapValue === Infinity && gap === "_gap2") throw new Error(`grid layout: ${gap2(this.direction)}-gap cannot be set to 'auto' when direction is set to ${this.direction}`);
+			if (gapValue === 1e400 && gap === "_gap2") throw new Error(`grid layout: ${gap2(this.direction)}-gap cannot be set to 'auto' when direction is set to ${this.direction}`);
 		});
 		const usePaddingAndGap2 = this.flex || [
 			"start",
@@ -6893,15 +6946,15 @@ var GridBaseLayout = class extends SizeGapPaddingBaseLayout {
 			rolumns: -1,
 			itemSize1: -1,
 			itemSize2: -1,
-			gap1: this._gap1 === Infinity ? -1 : this._gap1,
+			gap1: this._gap1 === 1e400 ? -1 : this._gap1,
 			gap2: usePaddingAndGap2 ? this._gap2 : 0,
 			padding1: {
-				start: padding1Start === Infinity ? this._gap1 : padding1Start,
-				end: padding1End === Infinity ? this._gap1 : padding1End
+				start: padding1Start === 1e400 ? this._gap1 : padding1Start,
+				end: padding1End === 1e400 ? this._gap1 : padding1End
 			},
 			padding2: usePaddingAndGap2 ? {
-				start: padding2Start === Infinity ? this._gap2 : padding2Start,
-				end: padding2End === Infinity ? this._gap2 : padding2End
+				start: padding2Start === 1e400 ? this._gap2 : padding2Start,
+				end: padding2End === 1e400 ? this._gap2 : padding2End
 			} : {
 				start: 0,
 				end: 0
@@ -6952,10 +7005,10 @@ var GridBaseLayout = class extends SizeGapPaddingBaseLayout {
 					metrics.gap2 = Math.round(spaceToDivide / (metrics.rolumns + 1));
 					pos = metrics.gap2;
 				}
-				if (this._gap1 === Infinity) {
+				if (this._gap1 === 1e400) {
 					metrics.gap1 = metrics.gap2;
-					if (padding1Start === Infinity) metrics.padding1.start = pos;
-					if (padding1End === Infinity) metrics.padding1.end = pos;
+					if (padding1Start === 1e400) metrics.padding1.start = pos;
+					if (padding1End === 1e400) metrics.padding1.end = pos;
 				}
 			}
 			for (let i = 0; i < metrics.rolumns; i++) {
@@ -7360,6 +7413,7 @@ var assetsURL = function(dep) {
 	return "/" + dep;
 };
 var seen = {};
+var failedCssLinks = {};
 var isCssPreloadUrl = function isCssPreloadUrl(url) {
 	return url.pathname.endsWith(".css");
 };
@@ -7373,7 +7427,7 @@ var preloadOnce = function preloadOnce(seen, href, preload) {
 	const preloadPromise = promise.then(() => {
 		seen[href] = void 0;
 	}, (err) => {
-		seen[href] = void 0;
+		delete seen[href];
 		throw err;
 	});
 	seen[href] = preloadPromise;
@@ -7419,20 +7473,26 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 						if (link.rel === "stylesheet") preloadedHrefs.styles.add(link.href);
 					}
 				}
-				if ((isCss ? preloadedHrefs.styles : preloadedHrefs.all).has(dep.href)) return;
+				const preloadedHrefSet = isCss ? preloadedHrefs.styles : preloadedHrefs.all;
+				const failedCssLink = isCss ? failedCssLinks[dep.href] : void 0;
+				if (!failedCssLink && preloadedHrefSet.has(dep.href)) return;
 				const link = document.createElement("link");
 				link.rel = isCss ? "stylesheet" : scriptRel;
 				if (!isCss) link.as = "script";
 				link.crossOrigin = "";
 				link.href = dep.href;
 				if (cspNonce) link.setAttribute("nonce", cspNonce);
-				document.head.appendChild(link);
+				if (failedCssLink) delete failedCssLinks[dep.href];
+				if (failedCssLink?.isConnected) failedCssLink.replaceWith(link);
+				else document.head.appendChild(link);
 				if (isCss) return new Promise((res, rej) => {
 					const handleSettle = (e) => {
 						link.removeEventListener("load", handleSettle);
 						link.removeEventListener("error", handleSettle);
-						if (e.type === "error") rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
-						else res(e);
+						if (e.type === "error") {
+							failedCssLinks[dep.href] = link;
+							rej(/* @__PURE__ */ new Error(`Unable to preload CSS for ${dep}`));
+						} else res(e);
 					};
 					link.addEventListener("load", handleSettle);
 					link.addEventListener("error", handleSettle);
@@ -7664,7 +7724,7 @@ var init_flow = __esmMin((() => {
 			if (lastItem.pos + this._metricsCache.getChildSize(this._last) < lower) return this._calculateAnchor(lower, upper);
 			if (firstMin > upper) return this._calculateAnchor(lower, upper);
 			let candidateIdx = this._firstVisible - 1;
-			let cMax = -Infinity;
+			let cMax = -1e400;
 			while (cMax < lower) cMax = this._getPhysicalItem(++candidateIdx).pos + this._metricsCache.getChildSize(candidateIdx);
 			return candidateIdx;
 		}
@@ -8300,7 +8360,7 @@ var Virtualizer = class {
 		}
 	}
 	element(index) {
-		if (index === Infinity) index = this._items.length - 1;
+		if (index === 1e400) index = this._items.length - 1;
 		return this._items?.[index] === void 0 ? void 0 : { scrollIntoView: (options = {}) => this._scrollElementIntoView({
 			...options,
 			index
@@ -8625,28 +8685,24 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
 			const mediaClass = MediaClassBrowserSettings[this._currentItem.media_class];
 			const backgroundImage = mediaClass.show_list_images && child.thumbnail ? this._getThumbnailURLorBase64(child.thumbnail).then((value) => `url(${value})`) : "none";
 			return b`
-      <ha-list-item @click=${this._childClicked} .item=${child} .graphic=${mediaClass.show_list_images ? "medium" : "avatar"}>
-        ${backgroundImage === "none" && !child.can_play ? b`<ha-svg-icon
-              .path=${MediaClassBrowserSettings[child.media_class === "directory" ? child.children_media_class || child.media_class : child.media_class].icon}
-              slot="graphic"
-            ></ha-svg-icon>` : b`<div
-              class=${e({
-				graphic: true,
-				thumbnail: mediaClass.show_list_images === true
-			})}
-              style="background-image: ${m(backgroundImage, "")}"
-              slot="graphic"
-            >
-              ${child.can_play ? b`<ha-icon-button
-                    class="play ${e({ show: !mediaClass.show_list_images || !child.thumbnail })}"
-                    .item=${child}
-                    .label=${this.hass.localize(`ui.components.media-browser.${this.action}-media`)}
-                    .path=${this.action === "play" ? mdiPlay : mdiPlus}
-                    @click=${this._actionClicked}
-                  ></ha-icon-button>` : A}
-            </div>`}
-        <span class="title">${child.title}</span>
-      </ha-list-item>
+      <div class="browse-list-row ${e({ "list-thumbnail": mediaClass.show_list_images === true })}">
+        <ha-list-item-button @click=${this._childClicked} .item=${child}>
+          <div class="graphic" slot="start" style="background-image: ${m(backgroundImage, "")}">
+            ${backgroundImage === "none" && !child.can_play ? b`<ha-svg-icon
+                  .path=${MediaClassBrowserSettings[child.media_class === "directory" ? child.children_media_class || child.media_class : child.media_class].icon}
+                ></ha-svg-icon>` : A}
+          </div>
+          <span slot="headline" class="title">${child.title}</span>
+        </ha-list-item-button>
+        ${child.can_play ? b`<ha-icon-button
+              class="play ${e({ show: !mediaClass.show_list_images || !child.thumbnail })}"
+              .item=${child}
+              .label=${this.hass.localize(`ui.components.media-browser.${this.action}-media`)}
+              .path=${this.action === "play" ? mdiPlay : mdiPlus}
+              @click=${this._actionClicked}
+              @keydown=${stopListActivation}
+            ></ha-icon-button>` : A}
+      </div>
     `;
 		};
 		this._actionClicked = (ev) => {
@@ -8806,7 +8862,7 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
 				return !child.media_content_type || child.can_expand || canPlay;
 			});
 		}
-		const mediaClass = MediaClassBrowserSettings[currentItem.media_class];
+		MediaClassBrowserSettings[currentItem.media_class];
 		const childrenMediaClass = currentItem.children_media_class ? MediaClassBrowserSettings[currentItem.children_media_class] : MediaClassBrowserSettings.directory;
 		const backgroundImage = currentItem.thumbnail ? this._getThumbnailURLorBase64(currentItem.thumbnail).then((value) => `url(${value})`) : "none";
 		return b`
@@ -8889,7 +8945,7 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
                                 ` : this.hass.localize("ui.components.media-browser.no_items")}
                           </div>
                         ` : this.preferredLayout === "list" ? b`
-                            <ha-list>
+                            <ha-list-base>
                               <sonos-lit-virtualizer
                                 scroller
                                 .items=${children}
@@ -8897,13 +8953,13 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
                                 .renderItem=${this._renderListItem}
                               ></sonos-lit-virtualizer>
                               ${currentItem.not_shown ? b`
-                                    <ha-list-item noninteractive class="not-shown" .graphic=${mediaClass.show_list_images ? "medium" : "avatar"}>
-                                      <span class="title">
+                                    <ha-list-item-base class="not-shown">
+                                      <span slot="headline" class="title">
                                         ${this.hass.localize("ui.components.media-browser.not_shown", { count: currentItem.not_shown })}
                                       </span>
-                                    </ha-list-item>
+                                    </ha-list-item-base>
                                   ` : ""}
-                            </ha-list>
+                            </ha-list-base>
                           ` : this.itemsPerRow ? b`
                               <div class="children flex-grid" style="--items-per-row: ${this.itemsPerRow}">
                                 ${children.map((child) => this._renderGridItem(child))}
@@ -8940,7 +8996,7 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
                                       </div>
                                     ` : ""}
                               ` : b`
-                                <ha-list>
+                                <ha-list-base>
                                   <sonos-lit-virtualizer
                                     scroller
                                     .items=${children}
@@ -8948,13 +9004,13 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
                                     .renderItem=${this._renderListItem}
                                   ></sonos-lit-virtualizer>
                                   ${currentItem.not_shown ? b`
-                                        <ha-list-item noninteractive class="not-shown" .graphic=${mediaClass.show_list_images ? "medium" : "avatar"}>
-                                          <span class="title">
+                                        <ha-list-item-base class="not-shown">
+                                          <span slot="headline" class="title">
                                             ${this.hass.localize("ui.components.media-browser.not_shown", { count: currentItem.not_shown })}
                                           </span>
-                                        </ha-list-item>
+                                        </ha-list-item-base>
                                       ` : ""}
-                                </ha-list>
+                                </ha-list-base>
                               `}
           </div>
         </div>
@@ -9217,23 +9273,14 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
 
         /* ============= CHILDREN ============= */
 
-        ha-list {
-          --mdc-list-vertical-padding: 0;
-          --mdc-list-item-graphic-margin: 0;
-          --mdc-theme-text-icon-on-background: var(--secondary-text-color);
+        ha-list-base {
           margin-top: 10px;
         }
 
-        ha-list li:last-child {
-          display: none;
-        }
-
-        ha-list li[divider] {
-          border-bottom-color: var(--divider-color);
-        }
-
-        ha-list-item {
-          width: 100%;
+        ha-list-item-button {
+          --ha-row-item-padding-block: 4px;
+          --ha-row-item-gap: 12px;
+          color: var(--secondary-text-color);
         }
 
         div.children {
@@ -9363,7 +9410,16 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
             opacity 0.1s ease-out;
         }
 
-        ha-list-item .graphic {
+        .browse-list-row {
+          position: relative;
+          --list-graphic-size: 40px;
+        }
+
+        .browse-list-row.list-thumbnail {
+          --list-graphic-size: 56px;
+        }
+
+        .browse-list-row .graphic {
           background-size: contain;
           background-repeat: no-repeat;
           background-position: center;
@@ -9371,31 +9427,42 @@ var HaMediaPlayerBrowse = class HaMediaPlayerBrowse extends i$5 {
           display: flex;
           align-content: center;
           align-items: center;
+          justify-content: center;
           line-height: initial;
+          width: var(--list-graphic-size);
+          height: var(--list-graphic-size);
         }
 
-        ha-list-item .graphic .play {
+        .browse-list-row .play {
+          position: absolute;
+          top: 50%;
+          inset-inline-start: calc(var(--ha-space-4, 16px) + (var(--list-graphic-size) - 40px) / 2);
+          translate: 0 -50%;
           opacity: 0;
+          pointer-events: none;
           transition: all 0.5s;
           background-color: rgba(var(--rgb-card-background-color), 0.5);
           border-radius: var(--ha-border-radius-circle);
-          --mdc-icon-button-size: 40px;
+          --ha-icon-button-size: 40px;
         }
 
-        ha-list-item:hover .graphic .play {
+        .browse-list-row:is(:hover, :focus-within) .play,
+        .browse-list-row .play.show {
           opacity: 1;
+          pointer-events: auto;
           color: var(--primary-text-color);
         }
 
-        ha-list-item .graphic .play.show {
-          opacity: 1;
+        .browse-list-row .play.show {
           background-color: transparent;
         }
 
-        ha-list-item .title {
-          margin-left: 16px;
-          margin-inline-start: 16px;
-          margin-inline-end: initial;
+        @media (hover: none) {
+          .browse-list-row .play {
+            opacity: 1;
+            pointer-events: auto;
+            color: var(--primary-text-color);
+          }
         }
 
         /* ============= Narrow ============= */
@@ -10882,47 +10949,64 @@ var MediaRow = class extends i$5 {
 		const bgColor = this.selected ? selectedItemBackgroundColor : itemBackgroundColor;
 		const textColor = this.selected ? selectedItemTextColor : itemTextColor;
 		const listItemHeight = this.store.config.listItemHeight;
-		const cssVars = (bgColor ? `--secondary-background-color: ${bgColor};` : "") + (textColor ? `--secondary-text-color: ${textColor};` : "") + (listItemHeight ? `height: ${listItemHeight}rem;` : "");
+		const rowStyle = o$1({
+			background: bgColor,
+			"--secondary-text-color": textColor,
+			"--row-height": listItemHeight ? `${listItemHeight}rem` : void 0
+		});
 		const hasBadges = this.showFavoriteBadge || this.showLibraryBadge || this.isFavorite !== null || this.isInLibrary !== null;
 		const showClickableHeart = this.isFavorite !== null;
 		const showClickableLibrary = this.isInLibrary !== null;
 		return b`
-      <mwc-list-item
-        ?hasMeta=${this.playing || hasBadges}
-        ?selected=${this.selected}
-        ?activated=${this.selected}
-        class="button ${this.searchHighlight ? "search-highlight" : ""}"
-        style="${cssVars}"
-      >
-        <div class="row">
-          ${this.showCheckbox ? b`<div class="icon-slot">
-                  <ha-checkbox .checked=${this.checked} @change=${this.onCheckboxChange} @click=${(e) => e.stopPropagation()}></ha-checkbox>
-                </div>` : this.showQueueButton ? b`<div class="icon-slot">
-                    <sonos-icon-button
-                      class=${e({
-			"queue-btn": true,
-			disabled: this.queueButtonDisabled
-		})}
-                      .path=${mdiSkipNext}
-                      ?disabled=${this.queueButtonDisabled}
-                      @click=${this.onQueueClick}
-                    ></sonos-icon-button>
-                  </div>` : A}
-          ${renderFavoritesItem(this.item)}
-        </div>
-        <div class="meta-content" slot="meta">
-          <sonos-playing-bars .show=${this.playing}></sonos-playing-bars>
-          ${hasBadges ? b`<div class="badges">
-                  ${showClickableHeart ? b`<div class="badge-toggle ${this.favoriteLoading ? "loading" : ""}" @click=${this.onFavoriteClick}>
+      <div class=${e({
+			"row-frame": true,
+			current: this.selected,
+			"search-highlight": this.searchHighlight
+		})} style=${rowStyle}>
+        ${this.showCheckbox ? b`<ha-checkbox
+                class="icon-slot"
+                aria-label=${`Select ${this.item.title}`}
+                .checked=${this.checked}
+                @change=${this.onCheckboxChange}
+                @click=${(e) => e.stopPropagation()}
+                @keydown=${stopListActivation}
+              ></ha-checkbox>` : this.showQueueButton ? b`<sonos-icon-button
+                  class="icon-slot queue-btn"
+                  title="Play next"
+                  .path=${mdiSkipNext}
+                  ?disabled=${this.queueButtonDisabled}
+                  @click=${this.onQueueClick}
+                  @keydown=${stopListActivation}
+                ></sonos-icon-button>` : A}
+        <ha-list-item-button aria-current=${this.selected}>
+          <div class="row" slot="headline">${renderFavoritesItem(this.item)}</div>
+        </ha-list-item-button>
+        <div class="meta-content" ?hidden=${!this.playing && !hasBadges}>
+          <sonos-playing-bars .show=${this.playing} ?hidden=${!this.playing}></sonos-playing-bars>
+          ${hasBadges ? b`<div class="badges" @keydown=${stopListActivation}>
+                  ${showClickableHeart ? b`<button
+                          type="button"
+                          class="badge-toggle"
+                          aria-label="Favorite"
+                          aria-pressed=${this.isFavorite}
+                          ?disabled=${this.favoriteLoading}
+                          @click=${this.onFavoriteClick}
+                        >
                           ${this.favoriteLoading ? b`<ha-circular-progress indeterminate size="tiny"></ha-circular-progress>` : b`<ha-svg-icon class=${this.isFavorite ? "accent" : ""} .path=${this.isFavorite ? mdiHeart : mdiHeartOutline}></ha-svg-icon>`}
-                        </div>` : this.showFavoriteBadge ? b`<ha-svg-icon class="accent" .path=${mdiHeart}></ha-svg-icon>` : A}
-                  ${showClickableLibrary ? b`<div class="badge-toggle ${this.libraryLoading ? "loading" : ""}" @click=${this.onLibraryClick}>
+                        </button>` : this.showFavoriteBadge ? b`<ha-svg-icon class="accent" .path=${mdiHeart}></ha-svg-icon>` : A}
+                  ${showClickableLibrary ? b`<button
+                          type="button"
+                          class="badge-toggle"
+                          aria-label="In library"
+                          aria-pressed=${this.isInLibrary}
+                          ?disabled=${this.libraryLoading}
+                          @click=${this.onLibraryClick}
+                        >
                           ${this.libraryLoading ? b`<ha-circular-progress indeterminate size="tiny"></ha-circular-progress>` : b`<ha-svg-icon class=${this.isInLibrary ? "accent" : ""} .path=${mdiBookshelf}></ha-svg-icon>`}
-                        </div>` : this.showLibraryBadge ? b`<ha-svg-icon class="accent" .path=${mdiBookshelf}></ha-svg-icon>` : A}
+                        </button>` : this.showLibraryBadge ? b`<ha-svg-icon class="accent" .path=${mdiBookshelf}></ha-svg-icon>` : A}
                 </div>` : A}
-          <slot></slot>
         </div>
-      </mwc-list-item>
+      </div>
     `;
 	}
 	onCheckboxChange(e) {
@@ -10963,18 +11047,37 @@ var MediaRow = class extends i$5 {
         :host {
           display: block;
           min-width: 0;
+          padding-block: 0.15rem;
         }
-        .mdc-deprecated-list-item__text {
-          width: 100%;
-        }
-        .button {
-          margin: 0.3rem;
-          border-radius: 0.3rem;
-          height: 1.8rem;
+        .row-frame {
+          display: flex;
+          align-items: center;
+          margin-inline: 0.3rem;
           padding-inline: 0.1rem;
+          border-radius: 0.3rem;
+          color: var(--secondary-text-color);
+          --ha-row-item-min-height: var(--row-height, 1.8rem);
         }
 
-        .button.search-highlight {
+        ha-list-item-button {
+          flex: 1;
+          min-width: 0;
+          --ha-row-item-padding-inline: 0;
+          --ha-row-item-padding-block: 0;
+          --ha-row-item-gap: 0;
+          --ha-list-item-focus-radius: 0.3rem;
+          color: inherit;
+        }
+
+        ha-list-item-button::part(base) {
+          height: var(--ha-row-item-min-height);
+        }
+
+        .current {
+          background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        }
+
+        .search-highlight {
           outline: 2px solid var(--primary-color, #03a9f4);
           outline-offset: -2px;
         }
@@ -10995,19 +11098,13 @@ var MediaRow = class extends i$5 {
         }
 
         ha-checkbox {
-          --mdc-checkbox-unchecked-color: var(--secondary-text-color);
-          flex-shrink: 0;
+          --ha-checkbox-unchecked-color: var(--secondary-text-color);
         }
 
         .queue-btn {
           flex-shrink: 0;
-          --mdc-icon-button-size: 36px;
-          --mdc-icon-size: 20px;
-        }
-
-        .queue-btn.disabled {
-          color: var(--disabled-text-color);
-          cursor: default;
+          --icon-button-size: min(36px, var(--row-height, 1.8rem));
+          --icon-size: 20px;
         }
 
         .thumbnail {
@@ -11031,14 +11128,17 @@ var MediaRow = class extends i$5 {
           padding-inline: 4px;
         }
 
+        [hidden] {
+          display: none;
+        }
+
         .badges {
           display: flex;
           align-items: center;
           gap: 2px;
         }
 
-        .badges > *:not(.badge-toggle) {
-          --mdc-icon-size: 16px;
+        .badges ha-svg-icon {
           width: 16px;
           height: 16px;
           opacity: 0.7;
@@ -11050,6 +11150,10 @@ var MediaRow = class extends i$5 {
         }
 
         .badge-toggle {
+          border: 0;
+          padding: 0;
+          background: transparent;
+          color: inherit;
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -11058,32 +11162,16 @@ var MediaRow = class extends i$5 {
           height: 20px;
         }
 
-        .badge-toggle ha-svg-icon {
-          --mdc-icon-size: 16px;
-          width: 16px;
-          height: 16px;
-          opacity: 0.7;
-        }
-
         .badge-toggle:hover ha-svg-icon {
           opacity: 1;
         }
 
-        .badge-toggle.loading {
-          pointer-events: none;
+        .badge-toggle:disabled {
+          cursor: default;
         }
 
         .badge-toggle ha-circular-progress {
           --md-circular-progress-size: 14px;
-        }
-
-        mwc-list-item {
-          --mdc-list-item-meta-size: auto;
-          overflow: visible;
-        }
-
-        .mdc-deprecated-list-item__meta {
-          margin-right: 4px;
         }
       `, mediaItemTitleStyle];
 	}
@@ -11129,7 +11217,7 @@ var QueueList = class extends i$5 {
 		return b`
       <div class="list ${this.searchExpanded ? "search-active" : ""}">
         <div class="loading" ?hidden=${!this.loading}><ha-spinner></ha-spinner></div>
-        <mwc-list multi ?hidden=${this.loading}>
+        <ha-list-base ?hidden=${this.loading}>
           ${this.displayItems.map((item, index) => {
 			const realIndex = this.shownIndices.length > 0 ? this.shownIndices[index] : index;
 			const isSelected = this.selectedIndex >= 0 && realIndex === this.selectedIndex;
@@ -11166,7 +11254,7 @@ var QueueList = class extends i$5 {
               ></sonos-media-row>
             `;
 		})}
-        </mwc-list>
+        </ha-list-base>
       </div>
     `;
 	}
@@ -12218,7 +12306,7 @@ function cycleLibraryFilter(current) {
 }
 async function toggleMassItemProperty(svc, configEntryId, item, kind) {
 	if (kind === "favorite" ? item.favorite : item.inLibrary) return kind === "favorite" ? svc.removeFromFavorites(configEntryId, item.uri, item.mediaType, item.itemId, item.provider) : svc.removeFromLibrary(configEntryId, item.uri, item.mediaType, item.itemId, item.provider);
-	return kind === "favorite" ? svc.addToFavorites(configEntryId, item.uri) : svc.addToLibrary(configEntryId, item.uri);
+	return kind === "favorite" ? svc.addToFavorites(configEntryId, item) : svc.addToLibrary(configEntryId, item.uri);
 }
 var ALL_SEARCH_TYPES = [
 	"track",
@@ -12994,7 +13082,7 @@ var SearchResults = class extends i$5 {
 	renderList(hasContent) {
 		return b`
       <div class="list" ?hidden=${!hasContent}>
-        <mwc-list multi>
+        <ha-list-base>
           ${c(this.results, (item) => item.uri, (item, index) => {
 			return b`
                 <sonos-media-row
@@ -13013,7 +13101,7 @@ var SearchResults = class extends i$5 {
                 ></sonos-media-row>
               `;
 		})}
-        </mwc-list>
+        </ha-list-base>
       </div>
     `;
 	}
@@ -13288,11 +13376,11 @@ var SearchBrowseView = class extends i$5 {
       <div class="no-results" ?hidden=${!this.browseError}>${this.browseError}</div>
       <div class="no-results" ?hidden=${this.browseLoading || !!this.browseError || this.browseResults.length > 0}>No items found</div>
       <div class="list" ?hidden=${this.browseResults.length === 0}>
-        <mwc-list multi>
+        <ha-list-base>
           ${c(this.browseResults, (browseItem) => browseItem.uri, (browseItem, index) => {
 			return b` <sonos-media-row @click=${() => this.onBrowseItemClick(index)} .item=${toMediaPlayerItem(browseItem)} .store=${this.store}></sonos-media-row> `;
 		})}
-        </mwc-list>
+        </ha-list-base>
       </div>
     `;
 	}
@@ -13343,7 +13431,7 @@ var SearchBrowseView = class extends i$5 {
 		}
 	}
 	static get styles() {
-		return [listStyle, i$8`
+		return [i$8`
         :host {
           display: flex;
           flex-direction: column;
