@@ -112,8 +112,9 @@ class Function:
         )
 
         #
-        # start a task which is a reaper for canceled tasks, since some # functions
-        # like TrigInfo.stop() can't be async (it's called from a __del__ method)
+        # start a task which is a reaper for canceled tasks, since some callers
+        # can't await the task they cancel, eg: task.cancel() and task.unique()
+        # can cancel the task they run in
         #
         async def task_reaper(reaper_q):
             while True:
@@ -209,7 +210,7 @@ class Function:
         await asyncio.sleep(float(duration))
 
     @classmethod
-    async def event_fire(cls, event_type, **kwargs):
+    async def event_fire(cls, event_type, /, **kwargs):
         """Implement event.fire()."""
         curr_task = asyncio.current_task()
         if "context" in kwargs and isinstance(kwargs["context"], Context):
@@ -237,7 +238,8 @@ class Function:
             if name in cls.unique_name2task:
                 task = cls.unique_name2task[name]
                 if kill_me:
-                    if task != curr_task:
+                    # outside a function (e.g., in a script preamble) kill_me does nothing
+                    if task != curr_task and curr_task in cls.our_tasks:
                         #
                         # it seems we can't cancel ourselves, so we
                         # tell the reaper task to cancel us
@@ -320,7 +322,7 @@ class Function:
         return cls.hass.services.has_service(domain, name)
 
     @classmethod
-    async def service_call(cls, domain, name, **kwargs):
+    async def service_call(cls, domain, name, /, **kwargs):
         """Implement service.call()."""
         curr_task = asyncio.current_task()
         hass_args = {}
@@ -469,7 +471,7 @@ class Function:
 
     @classmethod
     def service_register(
-        cls, global_ctx_name, domain, service, callback, supports_response=SupportsResponse.NONE
+        cls, global_ctx_name, domain, service, callback, supports_response=SupportsResponse.NONE, schema=None
     ):
         """Register a new service callback."""
         key = f"{domain}.{service}"
@@ -482,7 +484,9 @@ class Function:
                 f"{global_ctx_name}: can't register service {key}; already defined in {cls.service2global_ctx[key]}"
             )
         cls.service_cnt[key] += 1
-        cls.hass.services.async_register(domain, service, callback, supports_response=supports_response)
+        cls.hass.services.async_register(
+            domain, service, callback, schema=schema, supports_response=supports_response
+        )
 
     @classmethod
     def service_remove(cls, global_ctx_name, domain, service):
@@ -502,7 +506,7 @@ class Function:
             cls.task2cb[task] = {"ctx": ast_ctx, "cb": {}}
 
     @classmethod
-    def task_add_done_callback(cls, task, ast_ctx, callback, *args, **kwargs):
+    def task_add_done_callback(cls, task, ast_ctx, callback, /, *args, **kwargs):
         """Add a done callback to the given task."""
         if ast_ctx is None:
             ast_ctx = cls.task2cb[task]["ctx"]

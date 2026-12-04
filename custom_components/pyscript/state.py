@@ -209,8 +209,12 @@ class State:
                 continue
             state_var_name = f"{parts[0]}.{parts[1]}"
             if state_var_name not in cls.notify or queue not in cls.notify[state_var_name]:
-                return
+                continue
             del cls.notify[state_var_name][queue]
+            if not cls.notify[state_var_name]:
+                # notify_var_last is only kept current for watched entities, so drop it too
+                del cls.notify[state_var_name]
+                cls.notify_var_last.pop(state_var_name, None)
 
     @classmethod
     async def update(cls, new_vars: dict[str, Any], func_args: dict[str, Any]) -> None:
@@ -389,7 +393,6 @@ class State:
                         ("context", [Context], Function.task2context.get(curr_task, None)),
                         ("blocking", [bool], None),
                         ("return_response", [bool], None),
-                        ("limit", [float, int], None),
                     ]:
                         if keyword in kwargs and type(kwargs[keyword]) in typ:
                             hass_args[keyword] = kwargs.pop(keyword)

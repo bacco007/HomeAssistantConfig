@@ -11,6 +11,7 @@ from os.path import isdir as os_path_isdir
 import shutil
 import time
 import traceback
+from types import ModuleType
 from typing import Any
 
 import voluptuous as vol
@@ -29,7 +30,7 @@ from homeassistant.core import Event as HAEvent, HomeAssistant, ServiceCall, Sup
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.restore_state import DATA_RESTORE_STATE
-from homeassistant.helpers.typing import ConfigType
+from homeassistant.helpers.typing import ConfigType, NoEventData
 from homeassistant.loader import bind_hass
 
 from .const import (
@@ -49,29 +50,38 @@ from .const import (
 )
 from .decorator import DecoratorRegistry
 from .eval import AstEval
-from .event import Event
 from .function import Function
 from .global_ctx import GlobalContext, GlobalContextMgr
 from .jupyter_kernel import Kernel
-from .mqtt import Mqtt
 from .requirements import install_requirements
 from .state import State, StateVal
 from .stubs.generator import StubsGenerator
-from .trigger import TrigTime
-from .webhook import Webhook
+from .task_functions import TaskFunctions
 
 _LOGGER = logging.getLogger(LOGGER_PATH)
 
-PYSCRIPT_SCHEMA = vol.Schema(
-    {
-        vol.Optional(CONF_ALLOW_ALL_IMPORTS, default=False): cv.boolean,
-        vol.Optional(CONF_HASS_IS_GLOBAL, default=False): cv.boolean,
-        vol.Optional(CONF_LEGACY_DECORATORS, default=False): cv.boolean,
-    },
-    extra=vol.ALLOW_EXTRA,
+PYSCRIPT_SCHEMA = vol.All(
+    cv.removed(CONF_LEGACY_DECORATORS, raise_if_present=False),
+    vol.Schema(
+        {
+            vol.Optional(CONF_ALLOW_ALL_IMPORTS, default=False): cv.boolean,
+            vol.Optional(CONF_HASS_IS_GLOBAL, default=False): cv.boolean,
+        },
+        extra=vol.ALLOW_EXTRA,
+    ),
 )
 
 CONFIG_SCHEMA = vol.Schema({DOMAIN: PYSCRIPT_SCHEMA}, extra=vol.ALLOW_EXTRA)
+
+
+def _relative_script_path(path: str, root: str, path_module: ModuleType = os.path) -> str:
+    """Return a slash-separated path relative to the pyscript root."""
+    return path_module.relpath(path, root).replace(path_module.sep, "/")
+
+
+def _is_requirements_file(path: str, path_module: ModuleType = os.path) -> bool:
+    """Match a requirements file using the host path rules."""
+    return path_module.basename(path) == REQUIREMENTS_FILE
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -90,16 +100,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def restore_state(hass: HomeAssistant) -> None:
     """Restores the persisted pyscript state."""
     # this is a hack accessing hass internals; should re-implement using RestoreEntity
-    restore_data = hass.data[DATA_RESTORE_STATE]
-    # Home Assistant 2026.11 split last_states by entity id and by registry id;
-    # pyscript states have no registry entry
-    last_states = getattr(restore_data, "last_states_by_entity_id", None)
-    if last_states is None:
-        last_states = restore_data.last_states
-    for entity_id, value in last_states.items():
-        if entity_id.startswith("pyscript."):
-            last_state = value.state
-            hass.states.async_set(entity_id, last_state.state, last_state.attributes)
+    # if hass internals change, log the error rather than failing pyscript setup
+    try:
+        restore_data = hass.data[DATA_RESTORE_STATE]
+        # Home Assistant 2026.11 split last_states by entity id and by registry id;
+        # pyscript states have no registry entry
+        last_states = getattr(restore_data, "last_states_by_entity_id", None)
+        if last_states is None:
+            last_states = restore_data.last_states
+        for entity_id, value in last_states.items():
+            if entity_id.startswith("pyscript."):
+                last_state = value.state
+                hass.states.async_set(entity_id, last_state.state, last_state.attributes)
+    except Exception as exc:
+        _LOGGER.error("Unable to restore persisted pyscript state variables: %s", exc)
 
 
 async def update_yaml_config(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
@@ -124,15 +138,14 @@ async def update_yaml_config(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     # since they affect all scripts
     #
     config_save = {
-        param: config_entry.data.get(param, False)
-        for param in [CONF_HASS_IS_GLOBAL, CONF_ALLOW_ALL_IMPORTS, CONF_LEGACY_DECORATORS]
+        param: config_entry.data.get(param, False) for param in [CONF_HASS_IS_GLOBAL, CONF_ALLOW_ALL_IMPORTS]
     }
     if DOMAIN not in hass.data:
         hass.data.setdefault(DOMAIN, {})
     if CONFIG_ENTRY_OLD in hass.data[DOMAIN]:
         old_entry = hass.data[DOMAIN][CONFIG_ENTRY_OLD]
         hass.data[DOMAIN][CONFIG_ENTRY_OLD] = config_save
-        for param in [CONF_HASS_IS_GLOBAL, CONF_ALLOW_ALL_IMPORTS, CONF_LEGACY_DECORATORS]:
+        for param in [CONF_HASS_IS_GLOBAL, CONF_ALLOW_ALL_IMPORTS]:
             if old_entry.get(param, False) != config_entry.data.get(param, False):
                 return True
     hass.data[DOMAIN][CONFIG_ENTRY_OLD] = config_save
@@ -181,12 +194,12 @@ async def watchdog_start(
             hass.bus.listen_once(EVENT_HOMEASSISTANT_STOP, self.shutdown)
             _LOGGER.debug("watchdog init path=%s", path)
 
-        def startup(self, event: Event | None) -> None:
+        def startup(self, event: HAEvent[NoEventData] | None) -> None:
             """Start the observer."""
             _LOGGER.debug("watchdog startup")
             self._observer.start()
 
-        def shutdown(self, event: Event | None) -> None:
+        def shutdown(self, event: HAEvent[NoEventData] | None) -> None:
             """Stop the observer."""
             self._observer.stop()
             self._observer.join()
@@ -225,9 +238,11 @@ async def watchdog_start(
             # also check dest_path: atomic saves (tempfile + os.replace) surface
             # as a moved event whose src_path is an unrelated temp name
             paths = (event.src_path, event.dest_path)
-            for valid_suffix in [".py", ".yaml", "/" + REQUIREMENTS_FILE]:
+            for valid_suffix in [".py", ".yaml"]:
                 if any(path.endswith(valid_suffix) for path in paths):
                     return True
+            if any(_is_requirements_file(path) for path in paths):
+                return True
             return do_reload
 
         while True:
@@ -260,10 +275,28 @@ async def watchdog_start(
     observer = watchdog.observers.Observer()
     if observer is not None:
         # don't run watchdog when we are testing (Observer() patches to None)
-        hass.data[DOMAIN][WATCHDOG_TASK] = Function.create_task(task_watchdog(watchdog_q))
+        #
+        # not a Function task: scripts reloaded by this task run their preamble in it,
+        # and task.unique() there must not let a user function cancel this task
+        #
+        hass.data[DOMAIN][WATCHDOG_TASK] = hass.async_create_background_task(
+            task_watchdog(watchdog_q), "pyscript watchdog"
+        )
 
         await hass.async_add_executor_job(WatchDogHandler, watchdog_q, observer, pyscript_folder)
         _LOGGER.debug("watchdog started job and task folder=%s", pyscript_folder)
+
+
+async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+    """Migrate an old config entry."""
+    if config_entry.version > 1:
+        # downgrade from a newer major version
+        return False
+    if config_entry.minor_version < 2:
+        # 1.2: the legacy_decorators option was removed
+        data = {key: val for key, val in config_entry.data.items() if key != CONF_LEGACY_DECORATORS}
+        hass.config_entries.async_update_entry(config_entry, data=data, minor_version=2)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
@@ -279,14 +312,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
             global_ctx_only = "*"
 
     Function.init(hass)
-    Event.init(hass)
-    Mqtt.init(hass)
-    TrigTime.init(hass)
     State.init(hass)
-    Webhook.init(hass)
     State.register_functions()
+    TaskFunctions.register_functions()
     GlobalContextMgr.init()
-    DecoratorRegistry.init(hass, config_entry)
+    DecoratorRegistry.init(hass)
 
     pyscript_folder = hass.config.path(FOLDER)
     if not await hass.async_add_executor_job(os_path_isdir, pyscript_folder):
@@ -533,11 +563,11 @@ async def load_scripts(
         for path, match, check_config, autoload in load_paths:
             for this_path in sorted(glob.glob(os.path.join(pyscript_dir, path, match), recursive=True)):
                 rel_import_path = None
-                rel_path = this_path
-                if rel_path.startswith(pyscript_dir):
-                    rel_path = rel_path[len(pyscript_dir) :]
-                if rel_path.startswith("/"):
-                    rel_path = rel_path[1:]
+                try:
+                    rel_path = _relative_script_path(this_path, pyscript_dir)
+                except ValueError as exc:
+                    _LOGGER.error("load_scripts: skipping %s due to exception %s", this_path, exc)
+                    continue
                 if rel_path[0] == "#" or rel_path.find("/#") >= 0:
                     # skip "commented" files and directories
                     continue

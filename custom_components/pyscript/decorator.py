@@ -5,14 +5,11 @@ from __future__ import annotations
 import ast
 import asyncio
 import logging
-import os
 from typing import Any, ClassVar
 import weakref
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, HomeAssistant
 
-from .const import CONF_LEGACY_DECORATORS
 from .decorator_abc import (
     CallHandlerDecorator,
     CallResultHandlerDecorator,
@@ -25,6 +22,7 @@ from .decorator_abc import (
 )
 from .eval import AstEval, EvalFunc, EvalFuncVar
 from .function import Function
+from .logbook import RUNNING_EVENT_FUNC_ARGS
 from .state import State
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,20 +50,10 @@ class DecoratorRegistry:
     hass: ClassVar[HomeAssistant]
 
     @classmethod
-    def init(cls, hass: HomeAssistant, config_entry: ConfigEntry = None) -> None:
+    def init(cls, hass: HomeAssistant) -> None:
         """Initialize the decorator registry."""
         cls.hass = hass
         cls._decorators = {}
-        disabled = False
-        if config_entry is not None and config_entry.data.get(CONF_LEGACY_DECORATORS, False):
-            disabled = True
-        elif "PYTEST_CURRENT_TEST" in os.environ and "NODM" in os.environ:
-            disabled = True
-
-        if disabled:
-            _LOGGER.warning("Using legacy decorators")
-            return
-
         DecoratorManager.hass = hass
 
         Function.register_ast({"task.wait_until": DecoratorRegistry.wait_until_factory})
@@ -248,11 +236,21 @@ class FunctionDecoratorManager(DecoratorManager):
 
         self.logger = self.eval_func.logger
 
-        def on_func_var_deleted():
+        def stop_deleted_func():
             if self.status is DecoratorManagerStatus.RUNNING:
                 self.hass.async_create_task(self.safe_await(self.stop()))
 
-        weakref.finalize(eval_func_var, on_func_var_deleted)
+        def on_func_var_deleted():
+            # garbage collection can run this in any thread, so hand off to the loop
+            try:
+                self.hass.loop.call_soon_threadsafe(stop_deleted_func)
+            except RuntimeError:
+                # once HA has closed the loop at shutdown there is nothing left to stop
+                pass
+
+        # not at interpreter exit either, the loop is closed by then
+        self.func_var_finalizer = weakref.finalize(eval_func_var, on_func_var_deleted)
+        self.func_var_finalizer.atexit = False
 
     async def _call(self, data: DispatchData) -> None:
         handlers = self.get_decorators(CallHandlerDecorator)
@@ -269,13 +267,30 @@ class FunctionDecoratorManager(DecoratorManager):
         ev_name = self.name.replace(".", "_")
         ev_entity_id = f"pyscript.{ev_name}"
 
-        event_data = {"name": ev_name, "entity_id": ev_entity_id, "func_args": data.func_args}
+        event_func_args = {
+            key: data.func_args[key] for key in RUNNING_EVENT_FUNC_ARGS if key in data.func_args
+        }
+        event_data = {"name": ev_name, "entity_id": ev_entity_id, "func_args": event_func_args}
         self.hass.bus.async_fire("pyscript_running", event_data, context=data.hass_context)
         # Store HASS Context for this Task
         Function.store_hass_context(data.hass_context)
 
         try:
-            result = await data.call_ast_ctx.call_func(self.eval_func, None, **data.func_args)
+            # Calls are always by keyword only, so keep only what the function's signature can accept —
+            # excluding posonly params, since they can never be filled this way.
+            func_args = self.eval_func.func_def.args
+            if func_args.kwarg:
+                call_kwargs = data.func_args
+            else:
+                accepted = {a.arg for a in func_args.args + func_args.kwonlyargs}
+                call_kwargs = {k: v for k, v in data.func_args.items() if k in accepted}
+            result = await data.call_ast_ctx.call_func(self.eval_func, None, **call_kwargs)
+        except asyncio.CancelledError:
+            # the call was killed while running; let result handlers answer their callers
+            self.logger.debug("Call cancelled for %s", self.name)
+            for result_handler_dec in result_handlers:
+                await self.safe_await(result_handler_dec.handle_call_canceled(data))
+            raise
         except Exception as e:
             for result_handler_dec in result_handlers:
                 await self.safe_await(result_handler_dec.handle_call_exception(data, e))
@@ -286,7 +301,7 @@ class FunctionDecoratorManager(DecoratorManager):
             await self.safe_await(result_handler_dec.handle_call_result(data, result))
 
     async def dispatch(self, data: DispatchData) -> None:
-        """Handle a trigger dispatch: run guards, create a context, and invoke the function."""
+        """Handle a trigger dispatch: run the trigger handlers, then start the call."""
         _LOGGER.debug("Dispatching for %s: %s", self.name, data)
 
         decorators = self.get_decorators(TriggerHandlerDecorator)
@@ -297,6 +312,10 @@ class FunctionDecoratorManager(DecoratorManager):
                     await self.safe_await(result_handler_dec.handle_call_canceled(data))
                 return
 
+        await self.start_call(data)
+
+    async def start_call(self, data: DispatchData) -> None:
+        """Create a context and invoke the function; an explicit call starts here, without the trigger handlers."""
         action_ast_ctx = AstEval(
             f"{self.eval_func.global_ctx_name}.{self.eval_func.name}", self.eval_func.global_ctx
         )
@@ -317,4 +336,5 @@ class FunctionDecoratorManager(DecoratorManager):
         )
 
         task = Function.create_task(self._call(data), ast_ctx=action_ast_ctx)
+        data.call_task = task
         Function.task_done_callback_ctx(task, action_ast_ctx)
