@@ -23,6 +23,7 @@ from pyastroweatherio import AstroWeather
 from .const import (
     ASTROWEATHER_PLATFORMS,
     CONF_CONDITION_CALM_WEIGHT,
+    CONF_IMAGING_WINDOW_THRESHOLD,
     CONF_CONDITION_CLOUDCOVER_HIGH_WEAKENING,
     CONF_CONDITION_CLOUDCOVER_LOW_WEAKENING,
     CONF_CONDITION_CLOUDCOVER_MEDIUM_WEAKENING,
@@ -41,6 +42,7 @@ from .const import (
     CONF_TIMEZONE_INFO,
     CONF_UPTONIGHT_PATH,
     DEFAULT_CONDITION_CALM_WEIGHT,
+    DEFAULT_IMAGING_WINDOW_THRESHOLD,
     DEFAULT_CONDITION_CLOUDCOVER_HIGH_WEAKENING,
     DEFAULT_CONDITION_CLOUDCOVER_LOW_WEAKENING,
     DEFAULT_CONDITION_CLOUDCOVER_MEDIUM_WEAKENING,
@@ -190,6 +192,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     CONF_CONDITION_CALM_WEIGHT,
                     DEFAULT_CONDITION_CALM_WEIGHT,
                 ),
+                CONF_IMAGING_WINDOW_THRESHOLD: entry.data.get(
+                    CONF_IMAGING_WINDOW_THRESHOLD,
+                    DEFAULT_IMAGING_WINDOW_THRESHOLD,
+                ),
                 CONF_UPTONIGHT_PATH: entry.data.get(
                     CONF_UPTONIGHT_PATH,
                     DEFAULT_UPTONIGHT_PATH,
@@ -259,6 +265,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         seeing_weight=entry.options.get(CONF_CONDITION_SEEING_WEIGHT),
         transparency_weight=entry.options.get(CONF_CONDITION_TRANSPARENCY_WEIGHT),
         calm_weight=entry.options.get(CONF_CONDITION_CALM_WEIGHT),
+        imaging_window_threshold=entry.options.get(CONF_IMAGING_WINDOW_THRESHOLD, DEFAULT_IMAGING_WINDOW_THRESHOLD),
         uptonight_path=entry.options.get(CONF_UPTONIGHT_PATH),
         experimental_features=entry.options.get(CONF_EXPERIMENTAL_FEATURES),
         forecast_model=(

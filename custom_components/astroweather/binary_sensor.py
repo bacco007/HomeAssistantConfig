@@ -44,6 +44,18 @@ SENSOR_TYPES = {
         "mdi:arrow-down-bold-circle-outline",
         None,
     ],
+    "imaging_window_active": [
+        "Imaging Window Active",
+        None,
+        "mdi:telescope",
+        None,
+    ],
+    "dew_risk": [
+        "Dew Risk",
+        None,
+        "mdi:water-alert",
+        None,
+    ],
     "gfs_supplementary_data": [
         "GFS Supplementary Data",
         None,

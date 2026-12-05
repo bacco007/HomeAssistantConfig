@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 # Domain and platforms
 # #####################################################
 DOMAIN = "astroweather"
-VERSION = "0.83.0"
+VERSION = "0.84.0"
 MANUFACTURER = "AstroWeather"
 
 ASTROWEATHER_PLATFORMS = (
@@ -38,6 +38,7 @@ CONF_CONDITION_SEEING_WEIGHT = "seeing_weight"
 CONF_CONDITION_TRANSPARENCY_WEIGHT = "transparency_weight"
 CONF_CONDITION_CALM_WEIGHT = "calm_weight"
 CONF_UPTONIGHT_PATH = "uptonight_path"
+CONF_IMAGING_WINDOW_THRESHOLD = "imaging_window_threshold"
 CONF_EXPERIMENTAL_FEATURES = "experimental_features"
 CONF_OPEN_METEO_SERVICE = DISABLED
 
@@ -62,6 +63,7 @@ DEFAULT_CONDITION_SEEING_WEIGHT = 40
 DEFAULT_CONDITION_TRANSPARENCY_WEIGHT = 20
 DEFAULT_CONDITION_CALM_WEIGHT = 40
 DEFAULT_UPTONIGHT_PATH = "/config/www"
+DEFAULT_IMAGING_WINDOW_THRESHOLD = 60  # minimum condition % (Good)
 DEFAULT_EXPERIMENTAL_FEATURES = False
 DEFAULT_OPEN_METEO_SERVICE = "icon_seamless"
 FORECAST_TYPE_HOURLY = "hourly"
@@ -107,6 +109,10 @@ ATTR_WEATHER_MOON_NEXT_RISING = "moon_next_rising"
 ATTR_WEATHER_MOON_NEXT_SETTING = "moon_next_setting"
 ATTR_WEATHER_MOON_NEXT_TRANSIT = "moon_next_transit"
 ATTR_WEATHER_MOON_TRANSIT_ALTITUDE = "moon_transit_altitude"
+ATTR_WEATHER_IMAGING_WINDOW_START = "imaging_window_start"
+ATTR_WEATHER_IMAGING_WINDOW_END = "imaging_window_end"
+ATTR_WEATHER_IMAGING_WINDOW_CONDITION = "imaging_window_condition"
+ATTR_WEATHER_DEW_RISK_FROM = "dew_risk_from"
 ATTR_WEATHER_MOON_PHASE = "moon_phase"
 ATTR_WEATHER_MOON_ICON = "moon_icon"
 ATTR_WEATHER_NEXT_DARK_NIGHT = "moon_next_dark_night"

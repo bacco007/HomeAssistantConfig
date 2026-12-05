@@ -72,6 +72,10 @@ from .const import (
     ATTR_WEATHER_MOON_NEXT_SETTING,
     ATTR_WEATHER_MOON_NEXT_TRANSIT,
     ATTR_WEATHER_MOON_TRANSIT_ALTITUDE,
+    ATTR_WEATHER_IMAGING_WINDOW_START,
+    ATTR_WEATHER_IMAGING_WINDOW_END,
+    ATTR_WEATHER_IMAGING_WINDOW_CONDITION,
+    ATTR_WEATHER_DEW_RISK_FROM,
     ATTR_WEATHER_MOON_PHASE,
     ATTR_WEATHER_NEXT_DARK_NIGHT,
     ATTR_WEATHER_PRECIPITATION_AMOUNT,
@@ -479,6 +483,12 @@ class AstroWeatherWeather(AstroWeatherEntity, WeatherEntity):
             return self._current.moon_transit_altitude
         return None
 
+    def _current_attr(self, name: str):
+        """Return an attribute of the current data."""
+        if self._current is not None:
+            return getattr(self._current, name, None)
+        return None
+
     @property
     def moon_phase(self) -> int:
         """Return moon phase."""
@@ -576,6 +586,10 @@ class AstroWeatherWeather(AstroWeatherEntity, WeatherEntity):
             ATTR_WEATHER_MOON_NEXT_SETTING: self.moon_next_setting,
             ATTR_WEATHER_MOON_NEXT_TRANSIT: self.moon_next_transit,
             ATTR_WEATHER_MOON_TRANSIT_ALTITUDE: self.moon_transit_altitude,
+            ATTR_WEATHER_IMAGING_WINDOW_START: self._current_attr("imaging_window_start"),
+            ATTR_WEATHER_IMAGING_WINDOW_END: self._current_attr("imaging_window_end"),
+            ATTR_WEATHER_IMAGING_WINDOW_CONDITION: self._current_attr("imaging_window_condition"),
+            ATTR_WEATHER_DEW_RISK_FROM: self._current_attr("dew_risk_from"),
             ATTR_WEATHER_MOON_PHASE: self.moon_phase,
             ATTR_WEATHER_MOON_ICON: self.moon_icon,
             ATTR_WEATHER_NEXT_DARK_NIGHT: self.moon_next_dark_night,

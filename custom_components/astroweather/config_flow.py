@@ -15,6 +15,7 @@ from homeassistant.helpers.selector import selector
 
 from .const import (
     CONF_CONDITION_CALM_WEIGHT,
+    CONF_IMAGING_WINDOW_THRESHOLD,
     CONF_CONDITION_CLOUDCOVER_HIGH_WEAKENING,
     CONF_CONDITION_CLOUDCOVER_LOW_WEAKENING,
     CONF_CONDITION_CLOUDCOVER_MEDIUM_WEAKENING,
@@ -28,6 +29,7 @@ from .const import (
     CONF_TIMEZONE_INFO,
     CONF_UPTONIGHT_PATH,
     DEFAULT_CONDITION_CALM_WEIGHT,
+    DEFAULT_IMAGING_WINDOW_THRESHOLD,
     DEFAULT_CONDITION_CLOUDCOVER_HIGH_WEAKENING,
     DEFAULT_CONDITION_CLOUDCOVER_LOW_WEAKENING,
     DEFAULT_CONDITION_CLOUDCOVER_MEDIUM_WEAKENING,
@@ -81,6 +83,8 @@ def _get_current_values(hass: HomeAssistant, data: ConfigType):
         data[CONF_CONDITION_TRANSPARENCY_WEIGHT] = DEFAULT_CONDITION_TRANSPARENCY_WEIGHT
     if CONF_CONDITION_CALM_WEIGHT not in data:
         data[CONF_CONDITION_CALM_WEIGHT] = DEFAULT_CONDITION_CALM_WEIGHT
+    if CONF_IMAGING_WINDOW_THRESHOLD not in data:
+        data[CONF_IMAGING_WINDOW_THRESHOLD] = DEFAULT_IMAGING_WINDOW_THRESHOLD
     if CONF_FORECAST_INTERVAL not in data:
         data[CONF_FORECAST_INTERVAL] = DEFAULT_FORECAST_INTERVAL
     if CONF_UPTONIGHT_PATH not in data:
@@ -144,6 +148,9 @@ def _get_config_data(hass: HomeAssistant, data: ConfigType, user_input: ConfigTy
             data[CONF_CONDITION_TRANSPARENCY_WEIGHT],
         ),
         CONF_CONDITION_CALM_WEIGHT: user_input.get(CONF_CONDITION_CALM_WEIGHT, data[CONF_CONDITION_CALM_WEIGHT]),
+        CONF_IMAGING_WINDOW_THRESHOLD: user_input.get(
+            CONF_IMAGING_WINDOW_THRESHOLD, data[CONF_IMAGING_WINDOW_THRESHOLD]
+        ),
         CONF_FORECAST_INTERVAL: user_input.get(CONF_FORECAST_INTERVAL, data[CONF_FORECAST_INTERVAL]),
         CONF_UPTONIGHT_PATH: user_input.get(CONF_UPTONIGHT_PATH, data[CONF_UPTONIGHT_PATH]),
         CONF_EXPERIMENTAL_FEATURES: user_input.get(CONF_EXPERIMENTAL_FEATURES, data[CONF_EXPERIMENTAL_FEATURES]),
@@ -216,6 +223,13 @@ def get_calculation_schema(hass: HomeAssistant, data: ConfigType) -> Schema:
             vol.Required(
                 CONF_CONDITION_CALM_WEIGHT,
                 default=data[CONF_CONDITION_CALM_WEIGHT],
+            ): vol.All(
+                vol.Coerce(int),
+                vol.Range(min=1, max=100),
+            ),
+            vol.Required(
+                CONF_IMAGING_WINDOW_THRESHOLD,
+                default=data[CONF_IMAGING_WINDOW_THRESHOLD],
             ): vol.All(
                 vol.Coerce(int),
                 vol.Range(min=1, max=100),
@@ -306,6 +320,9 @@ def _update_calculation_input(data: ConfigType, calculation_input: ConfigType) -
         )
         data[CONF_CONDITION_CALM_WEIGHT] = calculation_input.get(
             CONF_CONDITION_CALM_WEIGHT, DEFAULT_CONDITION_CALM_WEIGHT
+        )
+        data[CONF_IMAGING_WINDOW_THRESHOLD] = calculation_input.get(
+            CONF_IMAGING_WINDOW_THRESHOLD, DEFAULT_IMAGING_WINDOW_THRESHOLD
         )
         data[CONF_FORECAST_INTERVAL] = calculation_input.get(CONF_FORECAST_INTERVAL, DEFAULT_FORECAST_INTERVAL)
         data[CONF_UPTONIGHT_PATH] = calculation_input.get(CONF_UPTONIGHT_PATH, DEFAULT_UPTONIGHT_PATH)

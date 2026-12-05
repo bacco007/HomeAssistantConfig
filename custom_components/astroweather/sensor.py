@@ -426,6 +426,50 @@ SENSOR_TYPES = {
         SensorDeviceClass.TIMESTAMP,
         None,
     ],
+    "imaging_window_start": [
+        "Imaging Window Start",
+        None,
+        "mdi:telescope",
+        SensorDeviceClass.TIMESTAMP,
+        None,
+    ],
+    "imaging_window_end": [
+        "Imaging Window End",
+        None,
+        "mdi:telescope",
+        SensorDeviceClass.TIMESTAMP,
+        None,
+    ],
+    "imaging_window_duration": [
+        "Imaging Window Duration",
+        UnitOfTime.HOURS,
+        "mdi:timer-sand",
+        SensorDeviceClass.DURATION,
+        None,
+    ],
+    "imaging_window_condition": [
+        "Imaging Window Condition",
+        PERCENTAGE,
+        "mdi:star-four-points-outline",
+        None,
+        None,
+    ],
+    "dew_spread": [
+        # A temperature difference: no temperature device class, it would be converted
+        # like an absolute temperature for Fahrenheit users.
+        "Dew Point Spread",
+        UnitOfTemperature.CELSIUS,
+        "mdi:thermometer-water",
+        None,
+        STATE_CLASS_MEASUREMENT,
+    ],
+    "dew_risk_from": [
+        "Dew Risk From",
+        None,
+        "mdi:water-alert-outline",
+        SensorDeviceClass.TIMESTAMP,
+        None,
+    ],
     "night_duration_astronomical": [
         "Astronomical Night Duration",
         UnitOfTime.SECONDS,
