@@ -468,6 +468,37 @@
     "active_calories",
   ];
 
+  // Entity ID for a metric. Normal IDs are `sensor.<metric>_<user>`; when Home
+  // Assistant has rebuilt them from the device name they become
+  // `sensor.health_bridge_<user>_<metric>_<user>`. Use whichever exists.
+  function eid(hass, m, user) {
+    const short = `sensor.${m}_${user}`;
+    const states = (hass && hass.states) || {};
+    if (states[short]) return short;
+    const long = `sensor.health_bridge_${user}_${m}_${user}`;
+    return states[long] ? long : short;
+  }
+
+  // Pull the user out of an entity ID in either naming style.
+  function userFromId(id) {
+    for (const a of USER_ANCHORS) {
+      const pfx = `sensor.${a}_`;
+      if (id.startsWith(pfx)) return id.slice(pfx.length);
+    }
+    const lp = "sensor.health_bridge_";
+    if (id.startsWith(lp)) {
+      const rest = id.slice(lp.length);
+      for (const a of USER_ANCHORS) {
+        const i = rest.indexOf(`_${a}_`);
+        if (i > 0) {
+          const u = rest.slice(0, i);
+          if (rest === `${u}_${a}_${u}`) return u;
+        }
+      }
+    }
+    return null;
+  }
+
   function resolveUser(hass, config) {
     if (config && config.user) return config.user;
 
@@ -477,19 +508,16 @@
       for (const ent of Object.values(entities)) {
         if (ent.platform !== "health_bridge" || typeof ent.entity_id !== "string")
           continue;
-        for (const a of USER_ANCHORS) {
-          const pfx = `sensor.${a}_`;
-          if (ent.entity_id.startsWith(pfx)) return ent.entity_id.slice(pfx.length);
-        }
+        const u = userFromId(ent.entity_id);
+        if (u) return u;
       }
     }
 
     // Fallback: sniff the live states for a well-known metric.
     if (hass && hass.states) {
-      for (const a of USER_ANCHORS) {
-        const pfx = `sensor.${a}_`;
-        const key = Object.keys(hass.states).find((id) => id.startsWith(pfx));
-        if (key) return key.slice(pfx.length);
+      for (const id of Object.keys(hass.states)) {
+        const u = userFromId(id);
+        if (u) return u;
       }
     }
     return null;
@@ -549,7 +577,7 @@
     }
 
     _relevantSignature(hass, user) {
-      const ids = this.metricSuffixes().map((m) => `sensor.${m}_${user}`);
+      const ids = this.metricSuffixes().map((m) => eid(hass, m, user));
       return ids
         .map((id) => {
           const s = hass.states[id];
@@ -597,7 +625,7 @@
       const userChanged = this._histUser !== user;
       this._histUser = user;
       const liveIds = this.liveSuffixes
-        ? this.liveSuffixes().map((m) => `sensor.${m}_${user}`)
+        ? this.liveSuffixes().map((m) => eid(this._hass, m, user))
         : [this.primaryEntity(user)];
       const liveSig =
         `${this._config.style}|${this._config.theme}|` +
@@ -674,11 +702,11 @@
       ];
     }
     primaryEntity(user) {
-      return `sensor.sleep_duration_${user}`;
+      return eid(this._hass, "sleep_duration", user);
     }
 
     renderInner(hass, user) {
-      const S = (m) => `sensor.${m}_${user}`;
+      const S = (m) => eid(hass, m, user);
       const hours = numState(hass, S("sleep_duration"));
       const deep = numState(hass, S("sleep_deep_hours"));
       const rem = numState(hass, S("sleep_rem_hours"));
@@ -998,10 +1026,10 @@
   class HBWorkoutCard extends HBBaseCard {
     static get kind() { return "workout"; }
     metricSuffixes() { return ["last_apple_workout"]; }
-    primaryEntity(user) { return `sensor.last_apple_workout_${user}`; }
+    primaryEntity(user) { return eid(this._hass, "last_apple_workout", user); }
 
     renderInner(hass, user) {
-      const s = hass.states[`sensor.last_apple_workout_${user}`];
+      const s = hass.states[eid(hass, "last_apple_workout", user)];
       const a = (s && s.attributes) || {};
       const missing = !s || ["unknown", "unavailable"].includes(s.state);
       const type = a.workout_type;
@@ -1064,10 +1092,10 @@
       return ["steps", "heart_rate", "resting_heart_rate", "active_calories",
         "distance", "exercise_time", "flights_climbed"];
     }
-    primaryEntity(user) { return `sensor.steps_${user}`; }
+    primaryEntity(user) { return eid(this._hass, "steps", user); }
 
     renderInner(hass, user) {
-      const S = (m) => `sensor.${m}_${user}`;
+      const S = (m) => eid(hass, m, user);
       const steps = numState(hass, S("steps"));
       const kcal = numState(hass, S("active_calories"));
 
@@ -1123,12 +1151,12 @@
     static get kind() { return "heart"; }
     static get usesHistory() { return true; }
     metricSuffixes() { return ["heart_rate"]; }
-    primaryEntity(user) { return `sensor.heart_rate_${user}`; }
+    primaryEntity(user) { return eid(this._hass, "heart_rate", user); }
 
     async _loadHistory(user) {
       const end = Date.now();
       const start = end - 6 * 3600 * 1000;
-      const raw = await this._fetchHistory(`sensor.heart_rate_${user}`, start, end);
+      const raw = await this._fetchHistory(eid(this._hass, "heart_rate", user), start, end);
       const pts = (raw || [])
         .map((x) => ({ t: Number(x.t), v: Number(x.v) }))
         .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v) && p.v > 0);
@@ -1141,7 +1169,7 @@
     }
 
     _paint(user) {
-      const hass = this._hass, S = (m) => `sensor.${m}_${user}`;
+      const hass = this._hass, S = (m) => eid(hass, m, user);
       const rest = numState(hass, S("resting_heart_rate"));
       const h = this._hist || { pts: [] };
       const graph = h.pts.length > 1
@@ -1174,10 +1202,10 @@
         "wake_time",
       ];
     }
-    primaryEntity(user) { return `sensor.sleep_details_${user}`; }
+    primaryEntity(user) { return eid(this._hass, "sleep_details", user); }
 
     _sessionBounds(user) {
-      const S = (m) => `sensor.${m}_${user}`;
+      const S = (m) => eid(this._hass, m, user);
       const parseTs = (id) => {
         const r = rawState(this._hass, S(id));
         if (!r || ["unknown", "unavailable"].includes(r)) return null;
@@ -1200,7 +1228,7 @@
         end = now;
         start = now - 14 * 3600 * 1000;
       }
-      const raw = await this._fetchHistory(`sensor.sleep_details_${user}`, start, end);
+      const raw = await this._fetchHistory(eid(this._hass, "sleep_details", user), start, end);
       if (raw === null) {
         this._hist = { segs: [], error: true };
         this._renderCached(user);
@@ -1236,7 +1264,7 @@
     }
 
     _paint(user) {
-      const hass = this._hass, S = (m) => `sensor.${m}_${user}`;
+      const hass = this._hass, S = (m) => eid(hass, m, user);
       const num = (m) => {
         const v = numState(hass, S(m));
         return v == null ? null : Math.max(0, v);

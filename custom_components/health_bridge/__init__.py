@@ -63,7 +63,7 @@ CONFIG_SCHEMA = vol.Schema(
 
 # Built-in Lovelace cards. Bump CARD_VERSION whenever the JS changes so the
 # `?v=` query busts the browser cache (same lesson as the promo-site deploy).
-CARD_VERSION = "0.5.0"
+CARD_VERSION = "0.5.1"
 _CARD_URL = "/health_bridge/health-bridge-cards.js"
 
 
