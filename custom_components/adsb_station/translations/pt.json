@@ -1,0 +1,801 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Estação ADS-B",
+        "description": "Qual o endereço do seu receptor? O Home Assistant procura lá o descodificador que serve o ficheiro aircraft.json e os feeders: fr24feed, PiAware e pfclient.",
+        "data": {
+          "host": "Servidor"
+        },
+        "data_description": {
+          "host": "O endereço IP ou o hostname do dispositivo que executa o descodificador. Por exemplo, 192.168.1.50."
+        }
+      },
+      "piaware": {
+        "data_description": {
+          "host": "O endereço IP ou o hostname do dispositivo que executa o PiAware. Por exemplo, 192.168.1.50.",
+          "port": "A porta na qual o ficheiro status.json é servido. As próprias ferramentas da FlightAware utilizam a porta 8080; uma estação cujo servidor web foi assumido por outro serviço poderá servi-lo noutra porta."
+        },
+        "data": {
+          "port": "Porta",
+          "host": "Servidor"
+        },
+        "title": "Feeder FlightAware",
+        "description": "Insira o endereço da máquina onde o PiAware está a correr. A porta é a que disponibiliza a respetiva página de estado, 8080 por omissão."
+      },
+      "planefinder": {
+        "data": {
+          "port": "Porta",
+          "host": "Servidor"
+        },
+        "data_description": {
+          "host": "O endereço IP ou o hostname do dispositivo que executa o pfclient. Por exemplo, 192.168.1.50.",
+          "port": "A porta da interface web do pfclient. 30053 por omissão."
+        },
+        "title": "Feeder Plane Finder",
+        "description": "Insira o endereço da máquina onde o pfclient está a correr. A porta é a que disponibiliza a respetiva interface web, 30053 por omissão."
+      },
+      "manual": {
+        "menu_options": {
+          "fr24feed": "Feeder Flightradar24 (fr24feed)",
+          "piaware": "Feeder FlightAware (PiAware)",
+          "planefinder": "Feeder Plane Finder (pfclient)",
+          "receiver": "Receptor ADS-B apenas"
+        },
+        "title": "Escolha manualmente",
+        "description": "Escolha o que adicionar. O endereço é preenchido automaticamente."
+      },
+      "discovery_confirm": {
+        "title": "Adicionar {name}?",
+        "description": "Encontrado junto a uma estação que adicionou. É adicionado sem o descodificador, uma vez que outra entrada já o lê."
+      },
+      "fr24feed": {
+        "title": "Feeder Flightradar24",
+        "data": {
+          "port": "Porta",
+          "host": "Servidor"
+        },
+        "data_description": {
+          "host": "O endereço IP ou o hostname do dispositivo que executa fr24feed. Por exemplo, 192.168.1.50.",
+          "port": "A porta da página de estado do fr24feed. Por omissão é 8754."
+        },
+        "description": "Insira o endereço do seu feeder do Flightradar24. O Home Assistant lê a página de estado que o fr24feed disponibiliza no seu próprio recetor."
+      },
+      "aircraft": {
+        "data": {
+          "aircraft_url": "URL do ficheiro aircraft.json"
+        },
+        "data_description": {
+          "aircraft_url": "O URL completo para o ficheiro aircraft.json. Por exemplo, http://192.168.1.50:8080/dump1090/data/aircraft.json. Detectado automaticamente sempre que possível."
+        },
+        "title": "Receptor ADS-B",
+        "description": "O Home Assistant também pode ler o aircraft.json do seu descodificador para obter o número de aeronaves recebidas, a taxa de mensagens e o alcance máximo. Deixe o campo vazio para ignorar este passo. Deixe-o vazio se outra entrada nesta estação já lê o descodificador, caso contrário as respetivas aeronaves serão contadas duas vezes."
+      },
+      "nothing_found": {
+        "title": "Nada novo encontrado",
+        "menu_options": {
+          "fr24feed": "Feeder Flightradar24 (fr24feed)",
+          "piaware": "Feeder FlightAware (PiAware)",
+          "planefinder": "Feeder Plane Finder (pfclient)",
+          "receiver": "Receptor ADS-B apenas"
+        },
+        "description": "Nenhum feeder por configurar respondeu em {host}. Escolha o que está lá a correr."
+      },
+      "found": {
+        "menu_options": {
+          "add": "Adicionar",
+          "manual": "Escolha manualmente"
+        },
+        "title": "Encontrado em {host}",
+        "description": "{found}\n\n{first} é adicionado agora, com o descodificador associado. Qualquer outro feeder encontrado aparece de seguida em **Descobertos**, para adicionar com um clique. Escolha manualmente se não for isso que pretende."
+      },
+      "receiver_url": {
+        "title": "aircraft.json",
+        "data": {
+          "aircraft_url": "URL do ficheiro aircraft.json"
+        },
+        "description": "Obrigatório, uma vez que é a origem dos dados. Qualquer descodificador que disponibilize um aircraft.json funciona, independentemente da rede que alimenta.",
+        "data_description": {
+          "aircraft_url": "O URL completo para o aircraft.json. Por exemplo, http://192.168.1.50/tar1090/data/aircraft.json. Detetado automaticamente sempre que possível."
+        }
+      },
+      "receiver": {
+        "data": {
+          "host": "Servidor"
+        },
+        "title": "Receptor ADS-B",
+        "description": "Insira o endereço da máquina onde o seu descodificador está a correr. O Home Assistant procura o ficheiro aircraft.json nos locais habituais.",
+        "data_description": {
+          "host": "O endereço IP ou hostname do dispositivo onde o descodificador está a correr. Por exemplo, 192.168.1.50."
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Ligação ao feeder falhou",
+      "already_configured": "Esta estação já está configurada",
+      "cannot_connect_aircraft": "Ligação ao receptor ADS-B falhou",
+      "invalid_aircraft_response": "Este URL não serve o ficheiro aircraft.json",
+      "unknown": "Erro inesperado",
+      "reconfigure_successful": "A estação foi atualizada com sucesso",
+      "wrong_feeder": "Este endereço pertence a outro feeder",
+      "invalid_response": "Este endereço responde, mas não com a página de estado deste feeder. Verifique a porta."
+    },
+    "flow_title": "{name}",
+    "error": {
+      "unknown": "Erro inesperado",
+      "cannot_connect": "Ligação ao feeder falhou",
+      "cannot_connect_aircraft": "Ligação ao receptor de ADS-B falhou",
+      "aircraft_url_required": "Sem um feeder, é necessário um URL para o ficheiro aircraft.json",
+      "invalid_aircraft_response": "Este URL não aponta para o ficheiro aircraft.json",
+      "invalid_response": "Este endereço responde, mas não com a página de estado deste feeder. Verifique a porta."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opções da estação ADS-B",
+        "description": "{measured_from}",
+        "data": {
+          "scan_interval": "Frequência de atualização",
+          "statistics_interval": "Intervalo de estatísticas",
+          "map_aircraft": "Aeronaves no mapa",
+          "watchlist": "Watchlist",
+          "units": "Unidades",
+          "aircraft_database": "Descarregar uma base de dados de aeronaves",
+          "look_up_routes": "Procurar rotas de voos",
+          "look_up_photos": "Procurar fotos das aeronaves",
+          "proximity_radius": "Raio de proximidade",
+          "proximity_max_altitude": "Teto de sobrevoo",
+          "keep_passages": "Manter passagens",
+          "follow_units": "Permitir que sensores com unidade própria acompanhem"
+        },
+        "data_description": {
+          "scan_interval": "Com que frequência as aeronaves são lidas, em segundos. Corre localmente na rede, pelo que um intervalo curto não é um problema.",
+          "statistics_interval": "Com que frequência são lidos o feeder e as estatísticas do descodificador, em segundos. São contadores e médias por minuto, pelo que lê-los com mais frequência só enche o histórico. Uma estação que apenas alimenta é lida exclusivamente neste intervalo.",
+          "proximity_radius": "Quão longe uma aeronave tem de estar para contar como próxima, na unidade apresentada. Dez quilómetros, cerca de seis milhas, é aproximadamente o que consegue ver e ouvir.",
+          "proximity_max_altitude": "Quão alta uma aeronave pode estar para ainda contar como próxima, na unidade apresentada. Se deixar o campo vazio, apenas o raio decide, o que convém ter em conta: um raio é um círculo no solo, pelo que, sem um teto, um avião comercial a 36 000 pés está em sobrevoo. Aplica-se ao que está próximo, ao que está em sobrevoo e ao que conta como sobrevoo, e a mais nada: a aeronave continua a contar como recebida, continua a estabelecer recordes de alcance e um squawk de emergência continua a ser comunicado a qualquer altitude.",
+          "keep_passages": "Por quantos dias os sobrevoos são guardados após o contador de Sobrevoos hoje reiniciar à meia-noite, para os consultar com a ação Listar sobrevoos. O valor 0 não guarda nenhum. São guardados num ficheiro próprio em .storage, cerca de 200 bytes por sobrevoo, escrito no máximo a cada 15 min.",
+          "map_aircraft": "Coloca cada aeronave no mapa como uma entidade própria, enquanto permanecer dentro do raio de proximidade. Nada é registado nem guardado, pelo que não deixam rasto assim que seguem viagem; isto também significa que não podem ser renomeadas nem ocultadas individualmente e não aparecem listadas no dispositivo desta estação.",
+          "look_up_routes": "Nenhuma aeronave transmite de onde vem ou para onde vai, pelo que essa informação tem de ser consultada num serviço na internet. Utiliza o routeset, a mesma fonte usada pelo tar1090. Só são pesquisadas as aeronaves dentro do raio de proximidade, as que estão prestes a sobrevoar e as que estão na lista de monitorização. As respostas são guardadas apenas durante o dia.",
+          "look_up_photos": "Adiciona uma fotografia (do Planespotters.net) de cada aeronave: dentro do raio de proximidade, prestes a sobrevoar, ou na lista de monitorização. Apenas é enviado o endereço que a aeronave transmite e as respostas são guardadas durante um dia. As fotografias são cedidas com a condição de o fotógrafo ser identificado junto à imagem e de esta ter ligação para a respetiva página, pelo que vêm como atributos para um cartão do painel e não como imagens da entidade.",
+          "watchlist": "Aeronaves que vale a pena acompanhar sempre que aparecem, uma por linha. Não há raio de ação: verifica apenas se a aeronave está no ar, por mais longe que esteja. Uma linha pode ser: um hex code (484123), uma matrícula ou um callsign (PH-BXA, KLM123), um tipo de aeronave (EC35), um squawk (7700), o início de uma matrícula ou callsign (PH-B*, KLM*), militar, helicóptero ou um país (país:US).",
+          "aircraft_database": "O seu descodificador não identifica nenhuma aeronave por si só; faltam matrículas e tipos. Esta opção transfere a tabela tar1090-db (dados da Mictronics, cerca de 9 MB) diretamente do GitHub para o seu Home Assistant, no máximo uma vez por semana, guarda-a em disco (cerca de 26 MB) e consulta as aeronaves que deteta. Nenhuma informação sobre elas sai da sua rede. Ao desativar esta opção, o ficheiro é eliminado.",
+          "units": "Em que unidades são apresentadas as altitudes, velocidades e distâncias nos sensores, nos respetivos atributos e eventos, por voz e no cartão, bem como os valores que preenche: o raio e o teto, e os filtros das ações. \"Como o Home Assistant\" segue o sistema de unidades configurado no sistema: métrico ou imperial (para unidades dos EUA). \"Aviação\" utiliza pés, nós e milhas náuticas.",
+          "follow_units": "A estes sensores foi atribuída uma unidade manualmente, pelo que não seguem as unidades acima:\n\n{sensors}\n\nMarque esta opção e guarde para limpar a unidade e apresentar as unidades da estação como as dos restantes. Esta caixa só aparece enquanto existir algum sensor nestas condições."
+        }
+      }
+    },
+    "error": {
+      "unreadable_watchlist": "Estas linhas não correspondem a um hex code, matrícula ou callsign, tipo de aeronave, squawk ou grupo como KLM*, militar ou país:US: {lines}"
+    }
+  },
+  "issues": {
+    "receiver_silent": {
+      "title": "{station} não ouve nada",
+      "description": "O dongle de {station} não envia nada para o descodificador há {minutes} minutos. Um dongle a funcionar envia milhões de amostras por segundo, quer haja ou não algo a voar, pelo que o problema é o dongle, não um céu calmo: desligou-se do barramento USB ou não voltou a iniciar após um reinício porque nunca perdeu energia.\n\nDesligue o dongle e volte a ligar, ou reinicie o descodificador. Esta mensagem desaparece automaticamente assim que o dongle voltar a enviar dados."
+    },
+    "bad_tuner": {
+      "title": "O dongle de {station} tem um sintonizador que capta mal os 1090 MHz",
+      "description": "O readsb indica que o dongle de {station} tem um sintonizador FC0012, FC0013 ou FC2580. Estes provêm de pens de TV baratas e recebem mal os 1090 MHz, pelo que a estação deteta muito menos aeronaves — e a uma distância muito menor — do que poderia. Nada está avariado; é apenas o tipo de dongle errado.\n\nUtilize um dongle concebido para ADS-B ou um com sintonizador R820T, R828D ou R860. Esta mensagem desaparece automaticamente assim que o readsb deixar de o comunicar."
+    },
+    "units_changed": {
+      "title": "Unidades alteradas para {station}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unidades de {station}",
+            "description": "Desde a versão 1.4, a estação {station} apresenta, em todo o lado, as altitudes, velocidades e distâncias nas unidades aqui escolhidas. Nos sensores, nos respetivos atributos, nos eventos, nas ações, na Atividade, no Assist e no cartão. Estão agora em {units}; antes, as altitudes eram em pés, as velocidades em nós e as distâncias em quilómetros.\n\nOs valores que introduziu manualmente também são lidos nestas unidades: uma automatização que compare uma altitude, velocidade ou distância, bem como os parâmetros map_range e max_altitude do cartão. Nada pode converter esses valores por si, pelo que convém revê-los, ou escolha \"Aviação\" para manter as altitudes em pés, as velocidades em nós, e as distâncias em milhas náuticas.",
+            "data": {
+              "units": "Unidades"
+            }
+          }
+        },
+        "abort": {
+          "station_removed": "A estação foi removida."
+        }
+      }
+    },
+    "units_set_by_hand": {
+      "title": "Unidades definidas manualmente em {station}",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Unidades definidas manualmente em {station}",
+            "description": "A estes sensores foi atribuída uma unidade própria, pelo que não seguem a definição de Unidades como os restantes:\n\n{sensors}\n\nIsto foi muito provavelmente feito enquanto as altitudes, velocidades e distâncias ainda estavam misturadas, e o Home Assistant não tem forma de o anular. Permita que acompanhem a definição ou mantenha-os como estão; a caixa em Unidades, em Configurar, continuará a permitir que acompanhem mais tarde.",
+            "menu_options": {
+              "follow": "Permitir que sigam a definição",
+              "keep": "Manter como estão"
+            }
+          }
+        },
+        "abort": {
+          "station_removed": "A estação foi removida."
+        }
+      }
+    },
+    "sentences_outdated": {
+      "title": "É necessário voltar a copiar as frases do Assist",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "É necessário voltar a copiar as frases do Assist",
+            "description": "Os ficheiros de frases em custom_sentences são mais antigos do que os incluídos nesta versão do ADS-B Station, pelo que o Assist não compreende as perguntas adicionadas entretanto. Volte a copiá-los, o que também faz com que o Assist os leia; ou mantenha a sua cópia, caso a tenha alterado propositadamente. Uma atualização posterior que altere as frases voltará a perguntar.",
+            "menu_options": {
+              "update": "Copiar de novo",
+              "keep": "Manter a cópia atual"
+            }
+          }
+        },
+        "abort": {
+          "kept": "A sua cópia foi mantida. Execute adsb_station.install_sentences sempre que pretender utilizar os ficheiros incluídos."
+        }
+      }
+    }
+  },
+  "entity": {
+    "text": {
+      "unwatch": {
+        "name": "Watchlist: remover"
+      },
+      "watch": {
+        "name": "Watchlist: adicionar"
+      }
+    },
+    "sensor": {
+      "piaware_started": {
+        "name": "Último arranque"
+      },
+      "piaware_cpu_temperature": {
+        "name": "Temperatura CPU"
+      },
+      "pf_message_rate": {
+        "name": "Taxa de mensagens"
+      },
+      "pf_messages": {
+        "name": "Mensagens Mode S"
+      },
+      "pf_modeac_messages": {
+        "name": "Mensagens Modo A/C"
+      },
+      "pf_crc_errors": {
+        "name": "Erros CRC"
+      },
+      "pf_uploaded": {
+        "name": "Enviados"
+      },
+      "pf_mlat_uploaded": {
+        "name": "Envios MLAT"
+      },
+      "pf_receiver_rate": {
+        "name": "Freq. dados receptor"
+      },
+      "gps_interference": {
+        "name": "Interferência GPS"
+      },
+      "signal": {
+        "name": "Nível sinal"
+      },
+      "noise": {
+        "name": "Nível ruído"
+      },
+      "signal_to_noise": {
+        "name": "Rácio Sinal/Ruído"
+      },
+      "peak_signal": {
+        "name": "Pico de nível de sinal"
+      },
+      "strong_signals": {
+        "name": "Sinais fortes"
+      },
+      "samples_dropped": {
+        "name": "Amostras descartadas"
+      },
+      "messages_accepted": {
+        "name": "Mensagens aceites"
+      },
+      "cpu_temperature": {
+        "name": "Temperatura CPU"
+      },
+      "aircraft_mlat": {
+        "name": "Aeronaves via MLAT"
+      },
+      "aircraft_military": {
+        "name": "Aeronaves militares"
+      },
+      "aircraft_tracked": {
+        "name": "Aeronaves monitorizadas"
+      },
+      "aircraft_tracked_adsb": {
+        "name": "Aeronaves monitorizadas via ADSB-B"
+      },
+      "aircraft_uploaded": {
+        "name": "Aeronaves transmitidas"
+      },
+      "feed_status": {
+        "name": "Estado do Feed",
+        "state": {
+          "connected": "Ligado",
+          "connecting": "A ligar",
+          "reconnecting": "A voltar a ligar",
+          "disconnected": "Desligado"
+        }
+      },
+      "feed_mode": {
+        "name": "Modo de feed"
+      },
+      "feed_alias": {
+        "name": "Nome alternativo do feed"
+      },
+      "map_size": {
+        "name": "Tamanho do mapa"
+      },
+      "last_connected": {
+        "name": "Última ligação"
+      },
+      "last_disconnected": {
+        "name": "Última vez desligado"
+      },
+      "aircraft_received": {
+        "name": "Aeronaves recebidas"
+      },
+      "aircraft_helicopter": {
+        "name": "Helicópteros"
+      },
+      "aircraft_airline": {
+        "name": "Voos comerciais"
+      },
+      "aircraft_other": {
+        "name": "Outras aeronaves"
+      },
+      "aircraft_with_position": {
+        "name": "Aeronaves com posição"
+      },
+      "messages": {
+        "name": "Mensagens"
+      },
+      "message_rate": {
+        "name": "Taxa de mensagens"
+      },
+      "max_range": {
+        "name": "Alcance máximo"
+      },
+      "receiver_updated": {
+        "name": "Recetor atualizado"
+      },
+      "tracks": {
+        "name": "Trajetos"
+      },
+      "single_message_tracks": {
+        "name": "Trajetos de mensagem única"
+      },
+      "decoder_started": {
+        "name": "Descodificador iniciado"
+      },
+      "demodulator_load": {
+        "name": "Carga do desmodulador"
+      },
+      "closest_aircraft": {
+        "name": "Aeronave mais próxima"
+      },
+      "gain": {
+        "name": "Ganho"
+      },
+      "aircraft_nearby": {
+        "name": "Aeronaves próximas"
+      },
+      "overhead_flight": {
+        "name": "Sobrevoo"
+      },
+      "passages_today": {
+        "name": "Sobrevoos hoje"
+      },
+      "heard_today": {
+        "name": "Detetadas hoje"
+      },
+      "aircraft_ever_heard": {
+        "name": "Total de aeronaves detetadas"
+      },
+      "highest_aircraft": {
+        "name": "Aeronave mais alta"
+      },
+      "fastest_aircraft": {
+        "name": "Aeronave mais rápida"
+      },
+      "clock_drift": {
+        "name": "Desvio do relógio"
+      },
+      "timing_source": {
+        "name": "Fonte de sincronização"
+      },
+      "feed_server": {
+        "name": "Servidor de feed"
+      },
+      "resyncs": {
+        "name": "Ressincronizações"
+      },
+      "error_rate": {
+        "name": "Taxa de erro de mensagens"
+      },
+      "aircraft_adsb": {
+        "name": "Aeronaves via ADS-B"
+      },
+      "aircraft_mode_s": {
+        "name": "Aeronaves via Mode S"
+      },
+      "frequency_error": {
+        "name": "Erro de frequência"
+      },
+      "positions_decoded": {
+        "name": "Posições descodificadas"
+      },
+      "positions_rejected": {
+        "name": "Posições rejeitadas"
+      },
+      "max_range_n": {
+        "name": "Recorde de alcance a norte"
+      },
+      "max_range_ne": {
+        "name": "Recorde de alcance a nordeste"
+      },
+      "max_range_e": {
+        "name": "Recorde de alcance a este"
+      },
+      "max_range_se": {
+        "name": "Recorde de alcance a sudeste"
+      },
+      "max_range_s": {
+        "name": "Recorde de alcance a sul"
+      },
+      "max_range_sw": {
+        "name": "Recorde de alcance a sudoeste"
+      },
+      "max_range_w": {
+        "name": "Recorde de alcance a oeste"
+      },
+      "max_range_nw": {
+        "name": "Recorde de alcance a noroeste"
+      },
+      "range_record": {
+        "name": "Recorde de alcance"
+      },
+      "altitude_record": {
+        "name": "Recorde de altitude"
+      },
+      "speed_record": {
+        "name": "Recorde de velocidade"
+      },
+      "piaware_radio": {
+        "name": "Rádio",
+        "state": {
+          "green": "OK",
+          "amber": "Aviso",
+          "red": "Problema"
+        }
+      },
+      "piaware_feed": {
+        "name": "Feed",
+        "state": {
+          "green": "OK",
+          "amber": "Aviso",
+          "red": "Problema"
+        }
+      },
+      "piaware_mlat": {
+        "name": "MLAT",
+        "state": {
+          "green": "OK",
+          "amber": "Aviso",
+          "red": "Problema"
+        }
+      },
+      "piaware_service": {
+        "name": "Serviço PiAware",
+        "state": {
+          "green": "OK",
+          "amber": "Aviso",
+          "red": "Problema"
+        }
+      },
+      "piaware_cpu_load": {
+        "name": "Carga do CPU"
+      },
+      "resets": {
+        "name": "Reposições"
+      }
+    },
+    "binary_sensor": {
+      "receiver": {
+        "name": "Receptor",
+        "state": {
+          "off": "Desligado",
+          "on": "Ligado"
+        }
+      },
+      "feed": {
+        "name": "Feed",
+        "state": {
+          "off": "Desligado",
+          "on": "Ligado"
+        }
+      },
+      "mlat": {
+        "name": "MLAT",
+        "state": {
+          "on": "A trabalhar",
+          "off": "Não funciona"
+        }
+      },
+      "emergency": {
+        "state": {
+          "on": "Detectado",
+          "off": "Nenhum"
+        },
+        "name": "Squawk de emergência"
+      },
+      "nearby": {
+        "name": "Aeronaves em sobrevoo",
+        "state": {
+          "off": "Nenhum",
+          "on": "Sobrevoo"
+        }
+      },
+      "pf_mlat": {
+        "name": "MLAT",
+        "state": {
+          "off": "Não está a enviar",
+          "on": "A enviar"
+        }
+      },
+      "gps_interference": {
+        "state_attributes": {
+          "level": {
+            "name": "Nível",
+            "state": {
+              "none": "Nenhum",
+              "possible": "Possível",
+              "likely": "Provável"
+            }
+          }
+        },
+        "name": "Interferência de GPS"
+      },
+      "status_stale": {
+        "state": {
+          "off": "Atualizado",
+          "on": "Bloqueada"
+        },
+        "name": "Página de estado bloqueada"
+      },
+      "receiver_silent": {
+        "name": "Receptor calado",
+        "state": {
+          "on": "Calado",
+          "off": "A transmitir"
+        }
+      },
+      "connector": {
+        "name": "Ligação {connection}"
+      },
+      "watchlist": {
+        "name": "Watchlist ao alcance"
+      }
+    },
+    "event": {
+      "distress": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "emergency": "Emergência",
+              "hijack": "Assalto",
+              "radio_failure": "Falha no rádio",
+              "downed": "Caído"
+            }
+          }
+        },
+        "name": "Aeronaves em perigo"
+      },
+      "records": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "altitude": "Altitude",
+              "speed": "Velocidade",
+              "range": "Alcance"
+            }
+          }
+        },
+        "name": "Recordes"
+      },
+      "watchlist": {
+        "name": "Watchlist",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "left": "Esquerda",
+              "in_range": "Ao alcance"
+            }
+          }
+        }
+      }
+    },
+    "button": {
+      "reset_range": {
+        "name": "Repor recordes"
+      }
+    }
+  },
+  "services": {
+    "look_up_aircraft": {
+      "name": "Procurar aeronave",
+      "description": "Responde, com base na última leitura, com tudo o que esta estação sabe sobre uma aeronave, por hex code ou callsign.",
+      "fields": {
+        "aircraft": {
+          "name": "Aeronave",
+          "description": "O hex code ou o callsign, em maiúsculas ou minúsculas. Uma aeronave que esta estação não esteja a detetar não mostra resultados, o que não é um erro."
+        },
+        "config_entry": {
+          "name": "Estação",
+          "description": "Que estação consultar. Necessário apenas quando mais de uma das suas entradas tem um recetor."
+        }
+      }
+    },
+    "list_passages": {
+      "name": "Listar sobrevoos",
+      "description": "Responde com os sobrevoos guardados por esta estação que correspondam aos critérios, do mais recente para o mais antigo. O número de dias que são guardados é definido em Configurar.",
+      "fields": {
+        "aircraft": {
+          "name": "Aeronave",
+          "description": "Um hex code, callsign, ou matrícula. Deixe em branco para listar todas as aeronaves."
+        },
+        "start": {
+          "name": "A partir de",
+          "description": "Sobrevoos a partir deste instante."
+        },
+        "end": {
+          "name": "Até",
+          "description": "Sobrevoos que começaram até este instante."
+        },
+        "config_entry": {
+          "name": "Estação",
+          "description": "Que estação consultar. Necessário apenas quando mais do que uma das suas entradas tem um recetor."
+        }
+      }
+    },
+    "list_aircraft": {
+      "name": "Listar aeronaves",
+      "description": "Responde com todas as aeronaves que esta estação está a detetar e que correspondam aos critérios, das mais próximas para as mais distantes. Sem qualquer filtro, devolve tudo o que o descodificador tem em memória, o que vai muito além do raio de proximidade.",
+      "fields": {
+        "max_distance": {
+          "name": "Num raio de",
+          "description": "Até que distância pesquisar, nas unidades da estação. Aeronaves que não tenham reportado posição são excluídas, porque não é possível saber a que distância se encontram."
+        },
+        "min_altitude": {
+          "name": "Acima de",
+          "description": "Nas unidades da estação. Aeronaves que não reportem altitude são excluídas."
+        },
+        "max_altitude": {
+          "name": "Abaixo de",
+          "description": "Nas unidades da estação. Aeronaves que não reportem altitude são excluídas."
+        },
+        "military": {
+          "name": "Militar",
+          "description": "Ative para tráfego exclusivamente militar; desative para tudo o resto."
+        },
+        "category": {
+          "name": "Categoria",
+          "description": "A categoria de emissor que uma aeronave transmite, de A0 a D7. A7 corresponde a helicóptero e B6 a drone."
+        },
+        "config_entry": {
+          "name": "Estação",
+          "description": "Que estação consultar. Necessário apenas quando mais do que uma das suas entradas tem um recetor."
+        }
+      }
+    },
+    "install_sentences": {
+      "name": "Instalar frases de voz",
+      "description": "Copia as frases de voz incluídas nesta integração para a sua pasta de configuração, de onde o Assist as lê. Apenas um administrador pode executar esta ação. Depois execute conversation.reload ou reinicie."
+    },
+    "speak": {
+      "name": "Dizer uma resposta",
+      "description": "Devolve uma das onze respostas de voz em texto, pronta para um comando de voz ou para ser lida num anúncio. Não requer ficheiros de frases.",
+      "fields": {
+        "question": {
+          "name": "Questão",
+          "description": "Qual das onze questões responder: o que está em sobrevoo; quantas aeronaves estão no ar; qual está mais próxima; se existe um determinado tipo de tráfego ao alcance; para onde vai a aeronave em sobrevoo; qual foi a última a sobrevoar; qual voa mais alto ou mais rápido; qual está mais distante; se alguma reporta emergência ou informações sobre uma aeronave específica que indicar."
+        },
+        "aircraft": {
+          "name": "Aeronave",
+          "description": "Apenas para a questão sobre uma aeronave específica: o respetivo hex code, callsign ou matrícula. A resposta indica o que é, onde está, a que altitude e para onde vai."
+        },
+        "kind": {
+          "name": "Tipo",
+          "description": "Apenas para a questão do tráfego: militar, helicóptero ou drone."
+        },
+        "language": {
+          "name": "Idioma",
+          "description": "Em que idioma responder. Por omissão, utiliza o idioma do seu Home Assistant; suporta respostas faladas em inglês e neerlandês, sendo qualquer outro idioma respondido em inglês."
+        },
+        "config_entry": {
+          "name": "Estação",
+          "description": "Que estação consultar. Necessário apenas quando mais do que uma das suas entradas tem um recetor."
+        }
+      }
+    },
+    "watch": {
+      "name": "Monitorizar aeronave",
+      "description": "Adiciona uma linha à watchlist de uma estação, como se tivesse sido adicionada em Configurar. Passa a ser monitorizada a partir da próxima leitura.",
+      "fields": {
+        "aircraft": {
+          "name": "Aeronave",
+          "description": "Um hex code (484123), uma matrícula ou um callsign (PH-BXA, KLM123), um tipo de aeronave (EC35) ou um squawk (7700). Uma linha que já esteja na lista permanece inalterada."
+        },
+        "config_entry": {
+          "name": "Estação",
+          "description": "Que watchlist alterar. Necessário apenas quando mais do que uma das suas entradas tem um recetor."
+        }
+      }
+    },
+    "unwatch": {
+      "name": "Deixar de monitorizar aeronave",
+      "description": "Remove uma linha da watchlist de uma estação, independentemente de como tenha sido adicionada lá.",
+      "fields": {
+        "aircraft": {
+          "name": "Aeronave",
+          "description": "A linha a remover. PH-BXA também remove PHBXA."
+        },
+        "config_entry": {
+          "name": "Estação",
+          "description": "Que watchlist alterar. Necessário apenas quando mais do que uma das suas entradas tem um recetor."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "no_receiver": {
+      "message": "Ainda nenhuma estação ADS-B leu o seu receptor, pelo que não há dados para responder."
+    },
+    "several_receivers": {
+      "message": "Mais de uma estação tem um recetor ({stations}), pelo que esta chamada tem de indicar qual consultar."
+    },
+    "station_not_loaded": {
+      "message": "Essa estação ainda não está configurada, pelo que não pode ser consultada."
+    },
+    "station_without_aircraft": {
+      "message": "A estação {station} não tem recetor próprio; não deteta aeronaves. Consulte a entrada com o seu descodificador."
+    },
+    "sentences_not_written": {
+      "message": "Não foi possível gravar as frases na sua pasta de configuração: {error}"
+    },
+    "no_watchlist_station": {
+      "message": "Nenhuma das suas estações ADS-B tem recetor, pelo que não há nenhuma watchlist para alterar."
+    },
+    "unreadable_watchlist_line": {
+      "message": "{line} não é um hex code, matrícula ou callsign, tipo de aeronave, squawk ou grupo como KLM*, militar ou país:US."
+    },
+    "not_on_watchlist": {
+      "message": "{line} não está na watchlist de {station}."
+    },
+    "no_passage_station": {
+      "message": "Nenhuma das suas estações ADS-B tem recetor, pelo que não há sobrevoos para consultar."
+    },
+    "passages_not_kept": {
+      "message": "A estação {station} não mantém sobrevoos além do contador de hoje. Defina o número de dias a guardar em Configurar."
+    }
+  },
+  "selector": {
+    "measured_from": {
+      "options": {
+        "receiver": "As distâncias, o raio de proximidade e os recordes de alcance são calculados com base na posição da antena que o seu descodificador publica em receiver.json.",
+        "home_location": "As distâncias, o raio de proximidade e os recordes de alcance são calculados com base na localização da casa no Home Assistant, uma vez que o seu descodificador não publica a posição da antena. Se a antena estiver noutro local, defina a respetiva posição no descodificador: o readsb e o dump1090-fa aceitam-na, mas o descodificador próprio do fr24feed não."
+      }
+    },
+    "units": {
+      "options": {
+        "auto": "Como o Home Assistant",
+        "nautical": "Aviação (ft, kt, NM)",
+        "metric": "Métrico (m, km/h, km)",
+        "imperial": "Imperial (ft, mph, mi)"
+      }
+    }
+  }
+}
