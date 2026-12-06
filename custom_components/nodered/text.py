@@ -3,20 +3,13 @@
 from typing import Any
 
 from homeassistant.components.text import RestoreText, TextMode
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON, CONF_TYPE
+from homeassistant.const import CONF_ICON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import (
-    CONF_TEXT,
-    CONF_VALUE,
-    EVENT_VALUE_CHANGE,
-    HA_MAX_STATE_LENGTH,
-    TEXT_ICON,
-)
-from .entity import NodeRedEntity, async_setup_discovery
+from .const import CONF_TEXT, HA_MAX_STATE_LENGTH, TEXT_ICON
+from .entity import NodeRedInputEntity, async_setup_discovery
 
 CONF_MAX_LENGTH = "max_length"
 CONF_MIN_LENGTH = "min_length"
@@ -39,39 +32,43 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedText, async_add_entities)
 
 
-class NodeRedText(NodeRedEntity, RestoreText):
+class NodeRedText(NodeRedInputEntity, RestoreText):
     """Node-RED text class."""
 
-    _bidirectional = True
+    _attr_native_value = None
     component = CONF_TEXT
     update_attrs = (
-        *NodeRedEntity.update_attrs,
+        *NodeRedInputEntity.update_attrs,
         "_attr_native_value",
     )
 
-    async def async_added_to_hass(self) -> None:
-        """Restore native_*."""
-        await super().async_added_to_hass()
-        if (last_text_data := await self.async_get_last_text_data()) is None:
-            return
-        self._attr_native_max = last_text_data.native_max
-        self._attr_native_min = last_text_data.native_min
-        self._attr_native_value = last_text_data.native_value
+    async def async_get_restored_value(self) -> str | None:
+        """Return the text saved before Home Assistant restarted, if any."""
+        if last_text_data := await self.async_get_last_text_data():
+            return last_text_data.native_value
+        return None
+
+    def default_value(self) -> str:
+        """Use empty text, like input_text."""
+        return ""
+
+    def accept_value(self, value: str) -> str:
+        """Return the value, or raise vol.Invalid if the limits or pattern reject it."""
+        previous = self._attr_native_value
+        self._attr_native_value = value
+        try:
+            self.validate_state()
+        finally:
+            self._attr_native_value = previous
+        return value
 
     async def async_set_value(self, value: str) -> None:
         """Set new value."""
-        self._connection.send_message(
-            event_message(
-                self._message_id, {CONF_TYPE: EVENT_VALUE_CHANGE, CONF_VALUE: value}
-            )
-        )
+        self.apply_value_from_ha(value)
 
-    def update_entity_state_attributes(self, msg: dict[str, Any]) -> None:
-        """Update the entity state attributes."""
-        super().update_entity_state_attributes(msg)
-        # Home Assistant measures the value's length, so it must be a string
-        state = msg.get(CONF_STATE)
-        self._attr_native_value = str(state) if state is not None else None
+    def value_from_node_red(self, state: Any) -> str:
+        """Use the state as a string, since HA measures the value's length."""
+        return str(state)
 
     def update_discovery_config(self, msg: dict[str, Any]) -> None:
         """Update the entity config."""
