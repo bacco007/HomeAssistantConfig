@@ -1,0 +1,29 @@
+warning_entered:
+  target:
+    entity:
+      integration: abcemergency
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: abcemergency
+    event_type:
+      required: false
+      selector:
+        text:
+
+warning_escalated:
+  target:
+    entity:
+      integration: abcemergency
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: abcemergency
+    event_type:
+      required: false
+      selector:
+        text:

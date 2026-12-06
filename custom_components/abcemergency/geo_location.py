@@ -18,7 +18,7 @@ from homeassistant.util import slugify
 
 from .const import DOMAIN, GeoJSONMultiPolygon, GeoJSONPolygon
 from .coordinator import ABCEmergencyCoordinator
-from .models import EmergencyIncident
+from .models import CoordinatorData, EmergencyIncident
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -39,6 +39,28 @@ def _get_instance_source(entry: ConfigEntry) -> str:
         The entry title as the source string, or a default if no title.
     """
     return entry.title or "ABC Emergency"
+
+
+def _marker_incidents(data: CoordinatorData) -> list[EmergencyIncident]:
+    """Return nearby incidents plus containing incidents outside every radius.
+
+    Containing incidents whose centroid is beyond the configured radius are not
+    in ``data.incidents`` (nearby), but containment sensors advertise their
+    geo_location entity IDs, so a marker must exist for them (issue #127).
+
+    Args:
+        data: The coordinator data.
+
+    Returns:
+        Unique incidents in nearby order, followed by containing-only incidents.
+    """
+    incidents = list(data.incidents)
+    seen = {incident.id for incident in incidents}
+    for incident in data.containing_incidents:
+        if incident.id not in seen:
+            seen.add(incident.id)
+            incidents.append(incident)
+    return incidents
 
 
 class ABCEmergencyGeolocationEvent(
@@ -108,6 +130,7 @@ class ABCEmergencyGeolocationEvent(
             "agency": self._incident.source,  # Renamed from 'source' to avoid conflict with geo_location source property
             "direction": self._incident.direction,
             "updated": self._incident.updated.isoformat(),
+            "warning_url": self._incident.warning_url,
         }
         if self._incident.size:
             attrs["size"] = self._incident.size
@@ -158,7 +181,7 @@ class ABCEmergencyGeolocationEvent(
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
         # Find this incident in the updated data
-        for incident in self.coordinator.data.incidents:
+        for incident in _marker_incidents(self.coordinator.data):
             if incident.id == self._incident.id:
                 self._incident = incident
                 self._attr_name = incident.headline
@@ -201,13 +224,14 @@ class ABCEmergencyGeoLocationManager:
         if self._coordinator.data is None:
             return
 
-        current_ids = {i.id for i in self._coordinator.data.incidents}
+        incidents = _marker_incidents(self._coordinator.data)
+        current_ids = {i.id for i in incidents}
         existing_ids = set(self._entities.keys())
 
         # Add new incidents
         new_ids = current_ids - existing_ids
         if new_ids:
-            new_incidents = [i for i in self._coordinator.data.incidents if i.id in new_ids]
+            new_incidents = [i for i in incidents if i.id in new_ids]
             new_entities = [
                 ABCEmergencyGeolocationEvent(
                     self._coordinator, incident, instance_source=self._instance_source

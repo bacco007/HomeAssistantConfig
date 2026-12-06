@@ -62,6 +62,7 @@
       "api_error": "ABC Emergency API returned an error. Please try again later.",
       "unknown": "Unexpected error occurred. Check logs for details.",
       "name_required": "Please enter a zone name",
+      "unsupported_location": "The selected point is outside the ABC Emergency coverage area (Australia). Move the pin to a location within an Australian state or territory.",
       "person_required": "Please select a person entity"
     },
     "abort": {
@@ -155,6 +156,22 @@
       "inside_advice": {
         "name": "Inside Advice Zone"
       }
+    }
+  },
+  "triggers": {
+    "warning_entered": {
+      "name": "Warning area started covering this location",
+      "description": "Fires when a warning area starts covering the monitored location of the selected ABC Emergency entry."
+    },
+    "warning_escalated": {
+      "name": "Warning escalated while covering this location",
+      "description": "Fires when a warning covering the monitored location of the selected ABC Emergency entry escalates."
+    }
+  },
+  "conditions": {
+    "currently_covered": {
+      "name": "Currently covered by a warning",
+      "description": "True while a warning covers the monitored location of the selected ABC Emergency entry, from the latest snapshot."
     }
   }
 }

@@ -49,10 +49,31 @@ class ABCEmergencySensorEntityDescription(SensorEntityDescription):
     location_only: bool = False  # Only for zone/person instances
 
 
+def _notification_incident_attr(data: CoordinatorData) -> dict[str, Any] | None:
+    """Return the selected notification incident record, or None when none applies."""
+    record = data.notification_incident
+    if record is None:
+        return None
+    return {
+        "id": record.id,
+        "headline": record.headline,
+        "official_warning_tier": record.official_warning_tier,
+        "contains_point": record.contains_point,
+        "distance_km": round(record.distance_km, 1) if record.distance_km is not None else None,
+        "event_type": record.event_type,
+        "hazard_severity": record.hazard_severity,
+    }
+
+
 def _get_nearest_incident_attrs(data: CoordinatorData) -> dict[str, Any]:
-    """Get attributes for nearest incident sensor."""
+    """Get attributes for nearest incident sensor.
+
+    ``notification_incident`` is additive: it may describe a different incident
+    than the legacy nearest-incident keys, selected by official tier first.
+    """
     if not data.nearest_incident:
-        return {}
+        record = _notification_incident_attr(data)
+        return {} if record is None else {"notification_incident": record}
     return {
         "headline": data.nearest_incident.headline,
         "alert_level": data.nearest_incident.alert_level,
@@ -64,6 +85,7 @@ def _get_nearest_incident_attrs(data: CoordinatorData) -> dict[str, Any]:
         "direction": data.nearest_incident.direction,
         "contains_point": data.nearest_incident.contains_point,
         "has_polygon": data.nearest_incident.has_polygon,
+        "notification_incident": _notification_incident_attr(data),
     }
 
 
@@ -285,7 +307,7 @@ LOCATION_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = 
         native_unit_of_measurement=UnitOfLength.KILOMETERS,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: (
-            round(data.nearest_distance_km, 1) if data.nearest_distance_km else None
+            round(data.nearest_distance_km, 1) if data.nearest_distance_km is not None else None
         ),
         attr_fn=_get_nearest_incident_attrs,
         location_only=True,

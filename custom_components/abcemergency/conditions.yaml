@@ -1,0 +1,14 @@
+currently_covered:
+  target:
+    entity:
+      integration: abcemergency
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: abcemergency
+    event_type:
+      required: false
+      selector:
+        text:

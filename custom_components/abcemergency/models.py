@@ -86,6 +86,35 @@ class EmergencyIncident:
     _prepared_polygons: list[Any] | None = field(default=None, repr=False, compare=False)
 
 
+@dataclass(frozen=True)
+class NotificationIncident:
+    """The one incident a notification should describe for a monitored location.
+
+    Selected once per coordinator update across incidents whose polygon contains
+    the monitored point OR whose centroid is within the configured radius. Every
+    field is copied from that single incident, so a notification never pairs one
+    incident's tier with another incident's headline or distance.
+
+    Attributes:
+        id: Stable incident id; the identity of the selected incident.
+        headline: The incident's own headline (may be blank).
+        official_warning_tier: Explicitly issued AWS tier, or None when the source
+            issued no recognized tier (a hazard, never an inferred warning).
+        contains_point: True only when this incident's polygon contains the point.
+        distance_km: Distance to the incident's reported location, or None.
+        event_type: Incident type (e.g. Bushfire, Flood).
+        hazard_severity: Raw source hazard severity, independent from the tier.
+    """
+
+    id: str
+    headline: str
+    official_warning_tier: str | None
+    contains_point: bool
+    distance_km: float | None
+    event_type: str
+    hazard_severity: str
+
+
 @dataclass
 class CoordinatorData:
     """Data returned by the coordinator.
@@ -113,6 +142,7 @@ class CoordinatorData:
         inside_advice: True if inside polygon with moderate or higher alert level.
         highest_containing_alert_level: Compatibility level bucket among containing incidents.
         highest_containing_official_warning_tier: Highest explicitly issued AWS tier in containment.
+        notification_incident: Single incident selected for notifications (zone/person only).
     """
 
     incidents: list[EmergencyIncident] = field(default_factory=list)
@@ -135,3 +165,4 @@ class CoordinatorData:
     inside_advice: bool = False
     highest_containing_alert_level: str = ""
     highest_containing_official_warning_tier: str = ""
+    notification_incident: NotificationIncident | None = None

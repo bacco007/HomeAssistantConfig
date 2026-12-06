@@ -71,6 +71,7 @@ from .const import (
     STATES,
 )
 from .exceptions import ABCEmergencyAPIError, ABCEmergencyConnectionError
+from .helpers import get_state_from_coordinates
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -198,29 +199,45 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
             if not zone_name:
                 errors["base"] = "name_required"
             else:
-                # Check for duplicate zone name
-                unique_id = f"abc_emergency_zone_{slugify(zone_name)}"
-                await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_configured()
-
-                self._data[CONF_ZONE_NAME] = zone_name
-
                 # Get location (LocationSelector always returns valid data with required=True)
                 location = user_input.get("location", {})
                 if location:
-                    self._data[CONF_LATITUDE] = location.get("latitude")
-                    self._data[CONF_LONGITUDE] = location.get("longitude")
+                    latitude = location.get("latitude")
+                    longitude = location.get("longitude")
                 else:  # pragma: no cover - defensive fallback, Required selector always provides value
-                    self._data[CONF_LATITUDE] = self.hass.config.latitude
-                    self._data[CONF_LONGITUDE] = self.hass.config.longitude
+                    latitude = self.hass.config.latitude
+                    longitude = self.hass.config.longitude
 
-                return await self.async_step_zone_radius()
+                # Reject points outside supported coverage before creating the entry (#139)
+                if (
+                    latitude is None
+                    or longitude is None
+                    or get_state_from_coordinates(float(latitude), float(longitude)) is None
+                ):
+                    errors["base"] = "unsupported_location"
+                else:
+                    # Check for duplicate zone name
+                    unique_id = f"abc_emergency_zone_{slugify(zone_name)}"
+                    await self.async_set_unique_id(unique_id)
+                    self._abort_if_unique_id_configured()
 
-        # Default location to home
-        default_location = {
+                    self._data[CONF_ZONE_NAME] = zone_name
+                    self._data[CONF_LATITUDE] = latitude
+                    self._data[CONF_LONGITUDE] = longitude
+
+                    return await self.async_step_zone_radius()
+
+        # Default location to the rejected point so it stays editable, else home
+        default_location: dict[str, float] = {
             "latitude": self.hass.config.latitude,
             "longitude": self.hass.config.longitude,
         }
+        submitted: dict[str, Any] = (user_input or {}).get("location") or {}
+        if submitted.get("latitude") is not None and submitted.get("longitude") is not None:
+            default_location = {
+                "latitude": float(submitted["latitude"]),
+                "longitude": float(submitted["longitude"]),
+            }
 
         return self.async_show_form(
             step_id="zone_name",

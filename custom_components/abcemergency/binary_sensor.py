@@ -74,11 +74,16 @@ def _get_emergency_attrs(
 
     # For location-based, find nearest; for state, just take the first
     if data.instance_type != INSTANCE_TYPE_STATE:
-        nearest = min(matching, key=lambda i: i.distance_km or float("inf"))
+        nearest = min(
+            matching,
+            key=lambda i: i.distance_km if i.distance_km is not None else float("inf"),
+        )
         return {
             "count": len(matching),
             "nearest_headline": nearest.headline,
-            "nearest_distance_km": round(nearest.distance_km, 1) if nearest.distance_km else None,
+            "nearest_distance_km": (
+                round(nearest.distance_km, 1) if nearest.distance_km is not None else None
+            ),
             "nearest_direction": nearest.direction,
         }
     else:
