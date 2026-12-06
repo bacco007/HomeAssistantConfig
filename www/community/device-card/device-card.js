@@ -635,6 +635,15 @@ const $e92876f5a6849818$export$b6b5fe522e6ef18a = (hass, config, device)=>{
 
 
 
+const $8dc66e7a4cb4d971$export$25c5ef030dd0e68e = (entity)=>entity.state === 'unavailable';
+const $8dc66e7a4cb4d971$export$3b8a32145ce395a1 = (unit, flagUnavailable = false)=>unit ? [
+        ...unit.controls,
+        ...unit.sensors,
+        ...unit.diagnostics,
+        ...unit.configurations
+    ].some((entity)=>entity.isProblemEntity && entity.isActive || flagUnavailable && $8dc66e7a4cb4d971$export$25c5ef030dd0e68e(entity)) : false;
+
+
 var $c982213da4aa951b$exports = {};
 "use strict";
 Object.defineProperty($c982213da4aa951b$exports, "__esModule", {
@@ -1361,11 +1370,13 @@ Object.defineProperty($5c300232e2fb99f1$exports, "__esModule", {
     options = options || {};
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- upstream HA
     // @ts-ignore
-    detail = detail === null || detail === undefined ? {} : detail;
+    // Diverges from upstream (Sonar S6606): `??` is equivalent to the explicit
+    // null/undefined ternaries used upstream.
+    detail = detail ?? {};
     const event = new Event(type, {
-        bubbles: options.bubbles === undefined ? true : options.bubbles,
+        bubbles: options.bubbles ?? true,
         cancelable: Boolean(options.cancelable),
-        composed: options.composed === undefined ? true : options.composed
+        composed: options.composed ?? true
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- upstream HA Event detail
     event.detail = detail;
@@ -1410,7 +1421,7 @@ var $12a7dbfb4049bb75$exports = {};
 
 
 // List of attributes to exclude
-const $5cc8c88379d13dba$var$EXCLUDE_LIST = [
+const $5cc8c88379d13dba$var$EXCLUDE_LIST = new Set([
     'icon',
     'friendly_name',
     'entity_picture',
@@ -1418,14 +1429,14 @@ const $5cc8c88379d13dba$var$EXCLUDE_LIST = [
     'assumed_state',
     'attribution',
     'hidden'
-];
+]);
 const $5cc8c88379d13dba$export$16bd37df0047a29c = (entity)=>{
     // Filter out common attributes that are less interesting or already shown.
     // entity_id is listed first as it's logically superior to individual attributes.
     const attributes = Object.entries({
         entity_id: entity.entity_id,
         ...entity.attributes
-    }).filter(([key])=>!$5cc8c88379d13dba$var$EXCLUDE_LIST.includes(key));
+    }).filter(([key])=>!$5cc8c88379d13dba$var$EXCLUDE_LIST.has(key));
     // Open the entity's more-info dialog. The event bubbles + is composed by
     // default, so it reaches HA's more-info handler across the shadow boundary.
     const openMoreInfo = (ev)=>{
@@ -1951,6 +1962,7 @@ class $a56ca3d5ac1672a8$export$c22534166de5f0ff extends (0, $5af8360155067557$ex
    */ render() {
         let statusClassName;
         if (this.entity.isProblemEntity) statusClassName = this.entity.isActive ? 'status-error' : 'status-ok';
+        if (this.config?.features?.includes('flag_unavailable') && (0, $8dc66e7a4cb4d971$export$25c5ef030dd0e68e)(this.entity)) statusClassName = 'status-error';
         const unitOfMeasurement = this.entity.attributes.unit_of_measurement;
         const showBar = typeof unitOfMeasurement === 'string' && unitOfMeasurement.includes('%') && !Number.isNaN(Number(this.entity.state));
         const inverseEntities = this.config?.inverse_percent || [];
@@ -2265,7 +2277,7 @@ var $f14e78138687b521$exports = {};
 Object.defineProperty($f14e78138687b521$exports, "__esModule", {
     value: true
 });
-$f14e78138687b521$exports.getDevice = void 0;
+$f14e78138687b521$exports.isDeviceInConfigEntries = $f14e78138687b521$exports.getDeviceConfigEntryIds = $f14e78138687b521$exports.getDevice = void 0;
 /**
  * Retrieves a device from `hass.devices`.
  */ const $f14e78138687b521$var$getDevice = (hass, deviceId)=>{
@@ -2274,6 +2286,7 @@ $f14e78138687b521$exports.getDevice = void 0;
     return {
         id: device.id,
         config_entries: device.config_entries,
+        config_entry_id: device.config_entry_id,
         identifiers: device.identifiers,
         manufacturer: device.manufacturer,
         model: device.model,
@@ -2284,6 +2297,21 @@ $f14e78138687b521$exports.getDevice = void 0;
     };
 };
 $f14e78138687b521$exports.getDevice = $f14e78138687b521$var$getDevice;
+/**
+ * Returns the config entry ids a device belongs to.
+ * Prefers `config_entry_id` (HA 2026.8+) and falls back to the deprecated
+ * `config_entries` list for older Home Assistant versions.
+ */ const $f14e78138687b521$var$getDeviceConfigEntryIds = (device)=>{
+    if (device.config_entry_id) return [
+        device.config_entry_id
+    ];
+    return device.config_entries ?? [];
+};
+$f14e78138687b521$exports.getDeviceConfigEntryIds = $f14e78138687b521$var$getDeviceConfigEntryIds;
+/**
+ * Whether a device belongs to any of the given config entries.
+ */ const $f14e78138687b521$var$isDeviceInConfigEntries = (device, entryIds)=>(0, $f14e78138687b521$exports.getDeviceConfigEntryIds)(device).some((id)=>entryIds.includes(id));
+$f14e78138687b521$exports.isDeviceInConfigEntries = $f14e78138687b521$var$isDeviceInConfigEntries;
 
 
 var $acba4c6c62d44419$exports = {};
@@ -2552,13 +2580,6 @@ const $562e4e067cd81a2b$export$30c823bc834d6ab4 = (hass, config)=>{
     }
 };
 
-
-const $8dc66e7a4cb4d971$export$3b8a32145ce395a1 = (unit)=>unit ? [
-        ...unit.controls,
-        ...unit.sensors,
-        ...unit.diagnostics,
-        ...unit.configurations
-    ].some((entity)=>entity.isProblemEntity && entity.isActive) : false;
 
 
 
@@ -3021,7 +3042,7 @@ class $76efc5be730c974a$export$cee8aa229c046b5e extends (0, $3c586c3c0c49fb9f$ex
    */ render() {
         if (!this._device) return 0, $f58f44579a4747ac$export$45b790e32b2810ee;
         if ((0, $6ba6bcddf6d39f36$exports.hasFeature)(this._config, 'entity_picture')) return (0, $856d8633325a4fe5$export$1188214e9d38144e)(this._device);
-        const problem = (0, $8dc66e7a4cb4d971$export$3b8a32145ce395a1)(this._device);
+        const problem = (0, $8dc66e7a4cb4d971$export$3b8a32145ce395a1)(this._device, (0, $6ba6bcddf6d39f36$exports.hasFeature)(this._config, 'flag_unavailable'));
         const entity = (0, $da09c6fad515207c$export$69836945d4c6961f)(this._hass, this._config);
         const headerContent = (0, $b7f3e24f44369f7c$export$3b502e1826736bc0)({
             config: this._config,
@@ -3441,6 +3462,10 @@ const $84451a3e48ae541f$var$featuresSchema = (integration, entities)=>{
                             {
                                 label: 'Show Hidden Entities',
                                 value: 'show_hidden_entities'
+                            },
+                            {
+                                label: 'Flag Unavailable Entities',
+                                value: 'flag_unavailable'
                             }
                         ]
                     }
@@ -3633,8 +3658,6 @@ const $cb8155104ca16d79$export$f093f430ec40add0 = (deviceIds, hass, sortConfig)=
 };
 
 
-const $be605d8f132c1e28$export$48cc0f50054c9113 = (device, entryIds)=>device.config_entries?.some((entryId)=>entryIds.includes(entryId)) ?? false;
-
 
 async function $21a2be1ad8240bf4$export$75025f85344f722b(hass, params) {
     const { integration: integration, includeDevices: includeDevices, excludeDevices: excludeDevices = [], sortDevices: sortConfig } = params;
@@ -3645,7 +3668,7 @@ async function $21a2be1ad8240bf4$export$75025f85344f722b(hass, params) {
     const configEntries = results.map((e)=>e.entry_id);
     const devices = [];
     for (const device of Object.values(hass.devices)){
-        if (!(0, $be605d8f132c1e28$export$48cc0f50054c9113)(device, configEntries)) continue;
+        if (!(0, $f14e78138687b521$exports.isDeviceInConfigEntries)(device, configEntries)) continue;
         const hasIncludeList = !!includeDevices && includeDevices.length > 0;
         const isIncluded = hasIncludeList ? (0, $8e9091561798c377$export$74ca6da3809e132c)(device.id, device.name, device.name_by_user, includeDevices) : includeDevices === undefined; // undefined = include all, [] = include none
         const isExcluded = (0, $8e9091561798c377$export$74ca6da3809e132c)(device.id, device.name, device.name_by_user, excludeDevices);
@@ -4112,7 +4135,7 @@ class $bb372a36f92bd9c9$export$9e322cdd8735282 extends (0, $ab210b2da7b39b9d$exp
 
 
 var $b06602ab53bd58a3$exports = {};
-$b06602ab53bd58a3$exports = JSON.parse("{\"name\":\"device-card\",\"version\":\"2.0.0\",\"author\":{\"name\":\"Patrick Masters\",\"url\":\"https://curiouscat.consulting/projects/ha-device-card?utm_source=github-device-card&utm_medium=package-metadata&utm_campaign=oss-presence&utm_content=author-url\"},\"license\":\"ISC\",\"prettier\":\"@homeassistant-extras/config/prettier\",\"description\":\"Custom Home Assistant card to show info about your devices.\",\"homepage\":\"https://homeassistant-extras.github.io/device-card/\",\"repository\":{\"type\":\"git\",\"url\":\"https://github.com/homeassistant-extras/device-card.git\"},\"bugs\":{\"url\":\"https://github.com/homeassistant-extras/device-card/issues\"},\"source\":\"src/index.ts\",\"module\":\"dist/device-card.js\",\"targets\":{\"module\":{\"includeNodeModules\":true}},\"@parcel/resolver-default\":{\"packageExports\":true},\"scripts\":{\"watch\":\"parcel watch\",\"build\":\"parcel build\",\"lint\":\"eslint .\",\"lint:fix\":\"eslint . --fix\",\"format\":\"prettier --write .\",\"pass\":\"yarn format && yarn typecheck && yarn lint && yarn test\",\"typecheck\":\"tsc --noEmit && tsc -p tsconfig.test.json --noEmit\",\"test\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha\",\"test:coverage\":\"nyc yarn test\",\"test:watch\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha --watch\",\"update\":\"npx npm-check-updates -u && yarn install\"},\"devDependencies\":{\"@eslint/js\":\"^10.0.1\",\"@homeassistant-extras/config\":\"^0.3.1\",\"@istanbuljs/nyc-config-typescript\":\"^1.0.2\",\"@open-wc/testing\":\"^5.0.0\",\"@parcel/transformer-inline-string\":\"^2.16.4\",\"@testing-library/dom\":\"^10.4.2\",\"@trivago/prettier-plugin-sort-imports\":\"^6.0.2\",\"@types/chai\":\"^5.2.3\",\"@types/jsdom\":\"^30.0.0\",\"@types/mocha\":\"^10.0.10\",\"@types/node\":\"^26.6.6\",\"@types/sinon\":\"^22.0.2\",\"chai\":\"^6.3.0\",\"eslint\":\"^10.14.0\",\"eslint-plugin-lit\":\"^2.3.1\",\"eslint-plugin-wc\":\"^3.1.0\",\"globals\":\"^17.14.0\",\"jsdom\":\"^31.0.0\",\"mocha\":\"^12.0.3\",\"nyc\":\"^18.0.0\",\"parcel\":\"^2.16.4\",\"prettier\":\"3.9.10\",\"prettier-plugin-organize-imports\":\"^4.3.0\",\"proxyquire\":\"^2.1.3\",\"sinon\":\"^22.1.0\",\"ts-node\":\"^10.9.2\",\"tsconfig-paths\":\"^4.2.0\",\"typescript\":\"^6.0.3\",\"typescript-eslint\":\"^8.72.1\"},\"dependencies\":{\"@homeassistant-extras/hass\":\"^0.8.0\",\"@lit/task\":\"^1.0.3\",\"fast-deep-equal\":\"^3.1.3\",\"lit\":\"^3.3.3\"}}");
+$b06602ab53bd58a3$exports = JSON.parse("{\"name\":\"device-card\",\"version\":\"2.1.0\",\"author\":{\"name\":\"Patrick Masters\",\"url\":\"https://curiouscat.consulting/projects/ha-device-card?utm_source=github-device-card&utm_medium=package-metadata&utm_campaign=oss-presence&utm_content=author-url\"},\"license\":\"ISC\",\"prettier\":\"@homeassistant-extras/config/prettier\",\"description\":\"Custom Home Assistant card to show info about your devices.\",\"homepage\":\"https://homeassistant-extras.github.io/device-card/\",\"repository\":{\"type\":\"git\",\"url\":\"https://github.com/homeassistant-extras/device-card.git\"},\"bugs\":{\"url\":\"https://github.com/homeassistant-extras/device-card/issues\"},\"source\":\"src/index.ts\",\"module\":\"dist/device-card.js\",\"targets\":{\"module\":{\"includeNodeModules\":true}},\"@parcel/resolver-default\":{\"packageExports\":true},\"scripts\":{\"watch\":\"parcel watch\",\"build\":\"parcel build\",\"lint\":\"eslint .\",\"lint:fix\":\"eslint . --fix\",\"format\":\"prettier --write .\",\"pass\":\"yarn format && yarn typecheck && yarn lint && yarn test\",\"typecheck\":\"tsc --noEmit && tsc -p tsconfig.test.json --noEmit\",\"test\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha\",\"test:coverage\":\"nyc yarn test\",\"test:watch\":\"TS_NODE_PROJECT='./tsconfig.test.json' mocha --watch\",\"update\":\"npx npm-check-updates -u && yarn install\"},\"devDependencies\":{\"@eslint/js\":\"^10.0.1\",\"@homeassistant-extras/config\":\"^0.3.1\",\"@istanbuljs/nyc-config-typescript\":\"^1.0.2\",\"@open-wc/testing\":\"^5.0.0\",\"@parcel/transformer-inline-string\":\"^2.16.4\",\"@testing-library/dom\":\"^10.4.2\",\"@trivago/prettier-plugin-sort-imports\":\"^6.0.3\",\"@types/chai\":\"^5.2.3\",\"@types/jsdom\":\"^30.0.0\",\"@types/mocha\":\"^10.0.10\",\"@types/node\":\"^26.6.11\",\"@types/sinon\":\"^22.0.2\",\"chai\":\"^6.3.0\",\"eslint\":\"^10.16.0\",\"eslint-plugin-lit\":\"^2.3.1\",\"eslint-plugin-wc\":\"^3.1.0\",\"globals\":\"^17.15.0\",\"jsdom\":\"^31.0.1\",\"mocha\":\"^12.0.3\",\"nyc\":\"^18.0.0\",\"parcel\":\"^2.16.4\",\"prettier\":\"3.10.2\",\"prettier-plugin-organize-imports\":\"^4.3.0\",\"proxyquire\":\"^2.1.3\",\"sinon\":\"^22.1.0\",\"ts-node\":\"^10.9.2\",\"tsconfig-paths\":\"^4.2.0\",\"typescript\":\"^6.0.3\",\"typescript-eslint\":\"^8.74.0\"},\"dependencies\":{\"@homeassistant-extras/hass\":\"^0.9.0\",\"@lit/task\":\"^1.0.3\",\"fast-deep-equal\":\"^3.1.3\",\"lit\":\"^3.3.3\"}}");
 
 
 // Kick off HA card helper resolution once when the bundle loads
