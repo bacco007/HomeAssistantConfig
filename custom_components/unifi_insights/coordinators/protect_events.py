@@ -60,6 +60,7 @@ from custom_components.unifi_insights.const import (
     TIMELINE_MAX_HOURS,
 )
 from custom_components.unifi_insights.data_transforms import (
+    any_nvr_has_local_arm_mode,
     any_nvr_uses_external_alarm_manager,
     get_field,
 )
@@ -712,6 +713,11 @@ class DispatchDigitalInput:
 
 
 @dataclass(frozen=True, slots=True)
+class ForgetGlobalAlarmManagerAnswer:
+    """External alarm management took over: drop the probe's answer and timers."""
+
+
+@dataclass(frozen=True, slots=True)
 class Escalate:
     """A transient error outlasted its window: the caller re-raises it."""
 
@@ -725,7 +731,14 @@ class Log:
     args: tuple[Any, ...] = ()
 
 
-type Effect = PublishUpdate | RemoveDevice | DispatchDigitalInput | Escalate | Log
+type Effect = (
+    PublishUpdate
+    | RemoveDevice
+    | DispatchDigitalInput
+    | ForgetGlobalAlarmManagerAnswer
+    | Escalate
+    | Log
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -913,6 +926,13 @@ def reconcile(
         and not any_nvr_uses_external_alarm_manager(nvrs)
     ):
         _apply_external_profiles_disabled(run)
+    if (
+        nvrs is not previous_nvrs
+        and any_nvr_uses_external_alarm_manager(nvrs)
+        and not any_nvr_has_local_arm_mode(nvrs)
+    ):
+        # Ahead of any PublishUpdate, so no listener sees the stale answer.
+        run.effects.insert(0, ForgetGlobalAlarmManagerAnswer())
     return run.step()
 
 

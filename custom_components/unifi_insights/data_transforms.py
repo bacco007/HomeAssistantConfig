@@ -850,6 +850,22 @@ def uses_external_alarm_manager(nvr: object) -> bool:
     )
 
 
+def any_nvr_has_local_arm_mode(nvrs: object) -> bool:
+    """
+    Return whether any NVR reports an arm mode that it manages itself.
+
+    Older firmware reports no arm mode. An NVR that uses an external alarm
+    manager (Global Automations, the only mode from Protect 7.4.112) still
+    reports one, but it stays "disabled" and its local panel is not shown.
+    """
+    return isinstance(nvrs, Mapping) and any(
+        isinstance(nvr, Mapping)
+        and isinstance(nvr.get("armMode"), Mapping)
+        and not uses_external_alarm_manager(nvr)
+        for nvr in nvrs.values()
+    )
+
+
 def any_nvr_uses_external_alarm_manager(nvrs: object) -> bool:
     """Return whether any NVR in the collection uses external alarm management."""
     return isinstance(nvrs, Mapping) and any(
@@ -1334,6 +1350,7 @@ def network_radio_details(
 
 __all__ = [
     "CPU_STAT_KEYS",
+    "DRIVE_PROBLEM_STATUSES",
     "MEMORY_STAT_KEYS",
     "NETWORK_DEVICE_STATES",
     "NETWORK_FACTS_KEY",
@@ -1363,6 +1380,26 @@ __all__ = [
     "device_online_state",
     "device_ports",
     "device_serviceable",
+    "drive_disk_problem",
+    "drive_disk_problem_attributes",
+    "drive_fan_profile_attributes",
+    "drive_hub_online",
+    "drive_mapping",
+    "drive_memory_usage",
+    "drive_nic_link_speed",
+    "drive_non_empty_str",
+    "drive_non_negative_number",
+    "drive_numeric_value",
+    "drive_pool_free_bytes",
+    "drive_pool_problem",
+    "drive_pool_problem_attributes",
+    "drive_pool_usage_percent",
+    "drive_pool_used_bytes",
+    "drive_status_is_problem",
+    "drive_storage_capacity",
+    "drive_storage_counts",
+    "drive_storage_problem",
+    "drive_storage_problem_attributes",
     "first_not_none",
     "get_field",
     "get_site_gateway_id",
@@ -2079,3 +2116,321 @@ def always_true(_data: dict[str, Any]) -> bool:
 def present_attributes(**attributes: Any) -> dict[str, Any]:
     """Drop attributes that are None rather than reporting null values."""
     return {key: value for key, value in attributes.items() if value is not None}
+
+
+# --- UniFi Drive transforms --------------------------------------------------
+
+DRIVE_PROBLEM_STATUSES: Final = frozenset(
+    {
+        "degraded",
+        "failed",
+        "failing",
+        "warning",
+        "error",
+        "critical",
+        "offline",
+        "unhealthy",
+        "bad",
+        "prefail",
+        "corrupted",
+        "crashed",
+        "missing",
+        "fault",
+        "faulted",
+    }
+)
+
+_DRIVE_OFFLINE_STATES: Final = frozenset(
+    {"offline", "disconnected", "down", "stopped", "unavailable", "error"}
+)
+_DRIVE_NIC_SPEED_RE: Final = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z/]*)\s*$")
+_DRIVE_NIC_UNIT_MULTIPLIERS: Final[dict[str, float]] = {
+    "": 1.0,
+    "m": 1.0,
+    "mbps": 1.0,
+    "mb/s": 1.0,
+    "g": 1000.0,
+    "gbe": 1000.0,
+    "gbps": 1000.0,
+    "gb/s": 1000.0,
+    "k": 0.001,
+    "kbps": 0.001,
+    "kb/s": 0.001,
+}
+
+
+def drive_non_empty_str(value: object) -> str | None:
+    """Return a stripped non-empty string, or None otherwise."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped:
+            return stripped
+    return None
+
+
+def drive_numeric_value(value: Any) -> int | float | None:
+    """Return a finite int or float, rejecting booleans and preserving 0."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and math.isfinite(value):
+        return value
+    return None
+
+
+def drive_non_negative_number(value: object) -> int | float | None:
+    """Return a finite non-negative int/float, preserving 0/0.0, or None."""
+    numeric = drive_numeric_value(value)
+    return numeric if numeric is not None and numeric >= 0 else None
+
+
+def drive_mapping(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    """Return a mapping section from a Drive snapshot, or an empty dict."""
+    section = data.get(key)
+    return section if isinstance(section, Mapping) else {}
+
+
+def drive_status_is_problem(status: object) -> bool:
+    """Return True when a Drive pool or disk status indicates a problem."""
+    return isinstance(status, str) and status.strip().lower() in DRIVE_PROBLEM_STATUSES
+
+
+def drive_storage_counts(
+    data: Mapping[str, Any],
+) -> tuple[int, int, int, int] | None:
+    """Return (pool_count, disk_count, degraded_pools, unhealthy_disks) or None."""
+    storage = data.get("storage")
+    if not isinstance(storage, Mapping):
+        return None
+    raw_pools = storage.get("pools")
+    raw_disks = storage.get("disks")
+    pools = raw_pools if isinstance(raw_pools, list) else []
+    disks = raw_disks if isinstance(raw_disks, list) else []
+    degraded_pools = sum(
+        1
+        for pool in pools
+        if isinstance(pool, Mapping) and drive_status_is_problem(pool.get("status"))
+    )
+    unhealthy_disks = sum(
+        1
+        for disk in disks
+        if isinstance(disk, Mapping)
+        and (
+            drive_status_is_problem(disk.get("status"))
+            or drive_status_is_problem(disk.get("smart_status"))
+        )
+    )
+    return len(pools), len(disks), degraded_pools, unhealthy_disks
+
+
+def drive_storage_capacity(
+    data: Mapping[str, Any],
+) -> tuple[int | float | None, int | float | None, int | float | None, float | None]:
+    """Aggregate used/free/total bytes and usage percentage across Drive pools."""
+    storage = drive_mapping(data, "storage")
+    pools = storage.get("pools")
+    if not isinstance(pools, list) or not pools:
+        return None, None, None, None
+
+    used_sum = 0.0
+    free_sum = 0.0
+    total_sum = 0.0
+    has_used = False
+    has_free = False
+    has_total = False
+    pct_used_sum = 0.0
+    pct_total_sum = 0.0
+
+    for pool in pools:
+        if not isinstance(pool, Mapping):
+            continue
+        p_total = drive_non_negative_number(pool.get("total_bytes"))
+        p_used = drive_non_negative_number(pool.get("used_bytes"))
+        p_free = drive_non_negative_number(pool.get("free_bytes"))
+
+        if p_used is None and p_total is not None and p_free is not None:
+            p_used = max(0.0, p_total - p_free)
+        if p_free is None and p_total is not None and p_used is not None:
+            p_free = max(0.0, p_total - p_used)
+        if p_total is None and p_used is not None and p_free is not None:
+            p_total = p_used + p_free
+
+        if p_used is not None:
+            used_sum += p_used
+            has_used = True
+        if p_free is not None:
+            free_sum += p_free
+            has_free = True
+        if p_total is not None:
+            total_sum += p_total
+            has_total = True
+        if p_total is not None and p_used is not None:
+            pct_used_sum += p_used
+            pct_total_sum += p_total
+
+    usage_pct: float | None = None
+    if pct_total_sum > 0:
+        usage_pct = round(min(100.0, (pct_used_sum / pct_total_sum) * 100.0), 1)
+
+    return (
+        int(used_sum)
+        if has_used and used_sum.is_integer()
+        else (used_sum if has_used else None),
+        int(free_sum)
+        if has_free and free_sum.is_integer()
+        else (free_sum if has_free else None),
+        int(total_sum)
+        if has_total and total_sum.is_integer()
+        else (total_sum if has_total else None),
+        usage_pct,
+    )
+
+
+def drive_memory_usage(data: Mapping[str, Any]) -> float | int | None:
+    """Return memory usage percentage, falling back to used/total bytes."""
+    device_info = drive_mapping(data, "device_info")
+    direct = drive_non_negative_number(device_info.get("memory_usage"))
+    if direct is not None:
+        return direct
+    used = drive_non_negative_number(device_info.get("memory_used_bytes"))
+    total = drive_non_negative_number(device_info.get("memory_total_bytes"))
+    if used is not None and total is not None and total > 0:
+        return round(min(100.0, (used / total) * 100.0), 1)
+    return None
+
+
+def drive_nic_link_speed(data: Mapping[str, Any]) -> float | int | None:
+    """Return NIC link speed in Mbps from numeric or formatted string values."""
+    raw = drive_mapping(data, "device_info").get("nic_link_speed")
+    if (numeric := drive_non_negative_number(raw)) is not None:
+        return numeric
+    if isinstance(raw, str) and (match := _DRIVE_NIC_SPEED_RE.fullmatch(raw)):
+        amount = float(match.group(1))
+        unit = match.group(2).lower()
+        multiplier = _DRIVE_NIC_UNIT_MULTIPLIERS.get(unit)
+        if multiplier is not None and math.isfinite(amount):
+            return amount * multiplier
+    return None
+
+
+def drive_fan_profile_attributes(data: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Return available fan profiles when reported by Drive."""
+    raw_profiles = drive_mapping(data, "fan_control").get("available_profiles")
+    if isinstance(raw_profiles, list):
+        profiles = [
+            stripped
+            for item in raw_profiles
+            if (stripped := drive_non_empty_str(item)) is not None
+        ]
+        if profiles:
+            return {"available_profiles": profiles}
+    return None
+
+
+def _drive_pool_complement_bytes(
+    pool: Mapping[str, Any], primary_key: str, other_key: str
+) -> int | float | None:
+    """Return a pool byte metric or derive it from ``total_bytes - other_key``."""
+    direct = drive_numeric_value(pool.get(primary_key))
+    if direct is not None:
+        return direct
+    total = drive_numeric_value(pool.get("total_bytes"))
+    other = drive_numeric_value(pool.get(other_key))
+    if total is not None and other is not None:
+        return max(0, total - other)
+    return None
+
+
+def drive_pool_used_bytes(pool: Mapping[str, Any]) -> int | float | None:
+    """Return pool used bytes, deriving from total - free when absent."""
+    return _drive_pool_complement_bytes(pool, "used_bytes", "free_bytes")
+
+
+def drive_pool_free_bytes(pool: Mapping[str, Any]) -> int | float | None:
+    """Return pool free bytes, deriving from total - used when absent."""
+    return _drive_pool_complement_bytes(pool, "free_bytes", "used_bytes")
+
+
+def drive_pool_usage_percent(pool: Mapping[str, Any]) -> float | None:
+    """Return pool storage usage percentage rounded to one decimal."""
+    total = drive_numeric_value(pool.get("total_bytes"))
+    if total is None or total <= 0:
+        return None
+    used = drive_pool_used_bytes(pool)
+    if used is None:
+        return None
+    return float(min(100.0, max(0.0, round(float(used) / float(total) * 100, 1))))
+
+
+def drive_hub_online(data: Mapping[str, Any]) -> bool:
+    """Return True when the Drive console reports an online/active state."""
+    system_info = data.get("system_info")
+    raw_state = (
+        system_info.get("device_state") if isinstance(system_info, Mapping) else None
+    )
+    if device_state := drive_non_empty_str(raw_state):
+        return device_state.lower() not in _DRIVE_OFFLINE_STATES
+    return True
+
+
+def drive_storage_problem(data: Mapping[str, Any]) -> bool | None:
+    """Return True when any Drive pool or disk reports a degraded/failing state."""
+    counts = drive_storage_counts(data)
+    if counts is None:
+        return None
+    _, _, degraded_pools, unhealthy_disks = counts
+    return degraded_pools > 0 or unhealthy_disks > 0
+
+
+def drive_storage_problem_attributes(
+    data: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Return safe summary counts for the Drive storage problem sensor."""
+    counts = drive_storage_counts(data)
+    if counts is None:
+        return None
+    pool_count, disk_count, degraded_pools, unhealthy_disks = counts
+    return {
+        "pool_count": pool_count,
+        "disk_count": disk_count,
+        "degraded_pools": degraded_pools,
+        "unhealthy_disks": unhealthy_disks,
+    }
+
+
+def drive_pool_problem(pool: Mapping[str, Any]) -> bool | None:
+    """Return True when a Drive storage pool reports a problem status."""
+    status = drive_non_empty_str(pool.get("status"))
+    if status is None:
+        return None
+    return drive_status_is_problem(status)
+
+
+def drive_pool_problem_attributes(pool: Mapping[str, Any]) -> dict[str, Any]:
+    """Return safe attributes for a Drive pool problem binary sensor."""
+    return present_attributes(
+        pool_number=pool.get("number"),
+        pool_type=pool.get("type"),
+        status=pool.get("status"),
+        raid_level=pool.get("raid_level"),
+    )
+
+
+def drive_disk_problem(disk: Mapping[str, Any]) -> bool | None:
+    """Return True when a Drive physical disk reports a problem or bad SMART."""
+    status = drive_non_empty_str(disk.get("status"))
+    smart_status = drive_non_empty_str(disk.get("smart_status"))
+    if status is None and smart_status is None:
+        return None
+    return drive_status_is_problem(status) or drive_status_is_problem(smart_status)
+
+
+def drive_disk_problem_attributes(disk: Mapping[str, Any]) -> dict[str, Any]:
+    """Return safe attributes for a Drive disk problem binary sensor (no serial)."""
+    return present_attributes(
+        bay=disk.get("bay"),
+        disk_type=disk.get("type"),
+        status=disk.get("status"),
+        smart_status=disk.get("smart_status"),
+    )

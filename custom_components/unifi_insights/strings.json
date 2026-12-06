@@ -799,6 +799,90 @@
       },
       "wifi_client_count": {
         "name": "Connected clients"
+      },
+      "drive_storage_usage": {
+        "name": "Storage usage"
+      },
+      "drive_storage_used": {
+        "name": "Storage used"
+      },
+      "drive_storage_free": {
+        "name": "Storage free"
+      },
+      "drive_storage_total": {
+        "name": "Storage total"
+      },
+      "drive_disks_at_risk": {
+        "name": "Disks at risk"
+      },
+      "drive_cpu_usage": {
+        "name": "CPU usage"
+      },
+      "drive_cpu_temperature": {
+        "name": "CPU temperature"
+      },
+      "drive_memory_usage": {
+        "name": "Memory usage"
+      },
+      "drive_network_rx_rate": {
+        "name": "Network RX rate"
+      },
+      "drive_network_tx_rate": {
+        "name": "Network TX rate"
+      },
+      "drive_fan_profile": {
+        "name": "Fan profile"
+      },
+      "drive_pool_count": {
+        "name": "Pool count"
+      },
+      "drive_nic_link_speed": {
+        "name": "NIC link speed"
+      },
+      "drive_uptime": {
+        "name": "Uptime"
+      },
+      "drive_firmware_version": {
+        "name": "UniFi OS version"
+      },
+      "drive_app_version": {
+        "name": "Drive app version"
+      },
+      "drive_pool_usage": {
+        "name": "Usage"
+      },
+      "drive_pool_used": {
+        "name": "Used capacity"
+      },
+      "drive_pool_free": {
+        "name": "Free capacity"
+      },
+      "drive_pool_total": {
+        "name": "Total capacity"
+      },
+      "drive_pool_status": {
+        "name": "Pool status"
+      },
+      "drive_pool_raid_level": {
+        "name": "RAID level"
+      },
+      "drive_disk_temperature": {
+        "name": "Temperature"
+      },
+      "drive_disk_smart_status": {
+        "name": "SMART status"
+      },
+      "drive_disk_power_on_hours": {
+        "name": "Power-on hours"
+      },
+      "drive_disk_capacity": {
+        "name": "Capacity"
+      },
+      "drive_disk_bad_sectors": {
+        "name": "Bad sectors"
+      },
+      "drive_disk_wear_level": {
+        "name": "Wear level"
       }
     },
     "binary_sensor": {
@@ -880,6 +964,18 @@
       },
       "storage_degraded": {
         "name": "Storage degraded"
+      },
+      "drive_online": {
+        "name": "Online"
+      },
+      "drive_storage_problem": {
+        "name": "Storage problem"
+      },
+      "drive_pool_problem": {
+        "name": "Pool problem"
+      },
+      "drive_disk_problem": {
+        "name": "Disk problem"
       }
     },
     "button": {
@@ -1492,6 +1588,18 @@
     "config_section_stale": {
       "title": "Configuration section unavailable for {entry_title}",
       "description": "UniFi Insights could not refresh {sections} on {entry_title} across multiple polls. Existing entities remain unavailable and keep their last known state while retries back off automatically."
+    },
+    "drive_disk_failing": {
+      "title": "Physical disk failure in {bay}",
+      "description": "A physical disk in {bay} of your UniFi Drive console reported a SMART or health failure. Open UniFi Drive on your console to inspect the disk and replace it if needed."
+    },
+    "drive_pool_degraded": {
+      "title": "Storage pool degraded: {pool}",
+      "description": "{pool} on your UniFi Drive console is degraded. Open UniFi Drive on your console to check pool redundancy and disk health."
+    },
+    "drive_pool_failed": {
+      "title": "Storage pool failure: {pool}",
+      "description": "{pool} on your UniFi Drive console has failed. Open UniFi Drive on your console immediately to inspect the storage pool."
     }
   }
 }

@@ -34,6 +34,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import CarrierFabricData
@@ -79,6 +80,11 @@ from .const import (
     SITE_MANAGER_ISP_SAMPLE_PERIOD,
 )
 from .coordinators import UnifiInsightsFacadeCoordinator
+from .coordinators.drive import (
+    UnifiInsightsDriveCoordinator,
+    drive_ready_signal,
+    drive_storage_records,
+)
 from .coordinators.mobility import UnifiInsightsMobilityCoordinator
 from .data_transforms import (
     RADIO_BAND_LABELS,
@@ -90,6 +96,18 @@ from .data_transforms import (
     always_true,
     count_active_vouchers,
     device_facts,
+    drive_fan_profile_attributes,
+    drive_mapping,
+    drive_memory_usage,
+    drive_nic_link_speed,
+    drive_non_empty_str,
+    drive_non_negative_number,
+    drive_numeric_value,
+    drive_pool_free_bytes,
+    drive_pool_usage_percent,
+    drive_pool_used_bytes,
+    drive_storage_capacity,
+    drive_storage_counts,
     find_storage_mount,
     get_storage_mounts,
     has_keypad,
@@ -125,6 +143,9 @@ from .data_transforms import get_port_label as _get_port_label
 from .entity import (
     UnifiCarrierFabricEntity,
     UnifiCarrierFabricSubscriberEntity,
+    UnifiDriveDiskEntity,
+    UnifiDriveEntity,
+    UnifiDrivePoolEntity,
     UnifiInnerSpaceEntity,
     UnifiInsightsEntity,
     UnifiMobilityRouterEntity,
@@ -132,8 +153,11 @@ from .entity import (
     UnifiSiteEntity,
     UnifiSiteManagerIspEntity,
     async_add_mobility_router_entities,
+    async_resolve_drive_hub_device_id,
     carrier_organisation_device_fields,
     device_has_feature,
+    drive_disk_key,
+    drive_pool_key,
     first_not_none,
     get_field,
     mobility_workspace_device_info,
@@ -1685,6 +1709,25 @@ async def async_setup_entry(
     if mobility_coordinator := config_entry.runtime_data.mobility_coordinator:
         async_setup_mobility_sensors(
             hass, config_entry, mobility_coordinator, async_add_entities
+        )
+
+    drive_coordinator = getattr(config_entry.runtime_data, "drive_coordinator", None)
+    if isinstance(drive_coordinator, UnifiInsightsDriveCoordinator):
+        async_setup_drive_sensors(
+            hass, config_entry, drive_coordinator, async_add_entities
+        )
+    else:
+        # Drive found by a re-check after setup is added without a reload.
+        @callback
+        def _async_add_drive(coordinator: UnifiInsightsDriveCoordinator) -> None:
+            async_setup_drive_sensors(
+                hass, config_entry, coordinator, async_add_entities
+            )
+
+        config_entry.async_on_unload(
+            async_dispatcher_connect(
+                hass, drive_ready_signal(config_entry.entry_id), _async_add_drive
+            )
         )
 
     # Clean up stale port entities from previous runs
@@ -4174,3 +4217,466 @@ async def async_setup_carrier_fabric_sensors(
     setup_complete = True
     async_add_entities(initial_entities)
     config_entry.async_on_unload(coordinator.async_add_listener(async_discover_sensors))
+
+
+# --- UniFi Drive -------------------------------------------------------------
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnifiDriveSensorEntityDescription(SensorEntityDescription):
+    """Describes a UniFi Drive hub, pool, or physical disk sensor."""
+
+    value_fn: Callable[[Mapping[str, Any]], StateType]
+    available_fn: Callable[[Mapping[str, Any]], bool] | None = None
+    attributes_fn: Callable[[Mapping[str, Any]], dict[str, Any] | None] | None = None
+
+
+DRIVE_HUB_SENSORS: tuple[UnifiDriveSensorEntityDescription, ...] = (
+    UnifiDriveSensorEntityDescription(
+        key="drive_storage_usage",
+        translation_key="drive_storage_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda data: drive_storage_capacity(data)[3],
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_storage_used",
+        translation_key="drive_storage_used",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.TERABYTES,
+        suggested_display_precision=2,
+        value_fn=lambda data: drive_storage_capacity(data)[0],
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_storage_free",
+        translation_key="drive_storage_free",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.TERABYTES,
+        suggested_display_precision=2,
+        value_fn=lambda data: drive_storage_capacity(data)[1],
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_storage_total",
+        translation_key="drive_storage_total",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.TERABYTES,
+        suggested_display_precision=2,
+        value_fn=lambda data: drive_storage_capacity(data)[2],
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_disks_at_risk",
+        translation_key="drive_disks_at_risk",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: (
+            counts[3] if (counts := drive_storage_counts(data)) is not None else None
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_cpu_usage",
+        translation_key="drive_cpu_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda data: drive_non_negative_number(
+            drive_mapping(data, "device_info").get("cpu_usage")
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_cpu_temperature",
+        translation_key="drive_cpu_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
+        value_fn=lambda data: drive_numeric_value(
+            drive_mapping(data, "device_info").get("cpu_temperature")
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_memory_usage",
+        translation_key="drive_memory_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=drive_memory_usage,
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_network_rx_rate",
+        translation_key="drive_network_rx_rate",
+        device_class=SensorDeviceClass.DATA_RATE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfDataRate.BYTES_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        suggested_display_precision=1,
+        available_fn=lambda data: bool(data.get("network_io_available")),
+        value_fn=lambda data: drive_non_negative_number(
+            drive_mapping(data, "network_io").get("rx_bytes_per_sec")
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_network_tx_rate",
+        translation_key="drive_network_tx_rate",
+        device_class=SensorDeviceClass.DATA_RATE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfDataRate.BYTES_PER_SECOND,
+        suggested_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        suggested_display_precision=1,
+        available_fn=lambda data: bool(data.get("network_io_available")),
+        value_fn=lambda data: drive_non_negative_number(
+            drive_mapping(data, "network_io").get("tx_bytes_per_sec")
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_fan_profile",
+        translation_key="drive_fan_profile",
+        available_fn=lambda data: bool(data.get("fan_control_available")),
+        value_fn=lambda data: drive_non_empty_str(
+            drive_mapping(data, "fan_control").get("active_profile")
+        ),
+        attributes_fn=drive_fan_profile_attributes,
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_count",
+        translation_key="drive_pool_count",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda data: (
+            counts[0] if (counts := drive_storage_counts(data)) is not None else None
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_nic_link_speed",
+        translation_key="drive_nic_link_speed",
+        device_class=SensorDeviceClass.DATA_RATE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfDataRate.MEGABITS_PER_SECOND,
+        suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=drive_nic_link_speed,
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_uptime",
+        translation_key="drive_uptime",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.DAYS,
+        suggested_display_precision=1,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda data: drive_non_negative_number(
+            drive_mapping(data, "device_info").get("uptime_seconds")
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_firmware_version",
+        translation_key="drive_firmware_version",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda data: drive_non_empty_str(
+            drive_mapping(data, "device_info").get("firmware_version")
+        ),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_app_version",
+        translation_key="drive_app_version",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda data: drive_non_empty_str(
+            drive_mapping(data, "device_info").get("drive_version")
+        ),
+    ),
+)
+
+DRIVE_POOL_SENSOR_TYPES: tuple[UnifiDriveSensorEntityDescription, ...] = (
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_usage",
+        translation_key="drive_pool_usage",
+        native_unit_of_measurement=PERCENTAGE,
+        suggested_display_precision=1,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=drive_pool_usage_percent,
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_used",
+        translation_key="drive_pool_used",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=drive_pool_used_bytes,
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_free",
+        translation_key="drive_pool_free",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=drive_pool_free_bytes,
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_total",
+        translation_key="drive_pool_total",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda pool: drive_numeric_value(pool.get("total_bytes")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_status",
+        translation_key="drive_pool_status",
+        value_fn=lambda pool: drive_non_empty_str(pool.get("status")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_pool_raid_level",
+        translation_key="drive_pool_raid_level",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda pool: drive_non_empty_str(pool.get("raid_level")),
+    ),
+)
+
+DRIVE_DISK_SENSOR_TYPES: tuple[UnifiDriveSensorEntityDescription, ...] = (
+    UnifiDriveSensorEntityDescription(
+        key="drive_disk_temperature",
+        translation_key="drive_disk_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda disk: drive_numeric_value(disk.get("temperature")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_disk_smart_status",
+        translation_key="drive_disk_smart_status",
+        value_fn=lambda disk: drive_non_empty_str(disk.get("smart_status")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_disk_power_on_hours",
+        translation_key="drive_disk_power_on_hours",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda disk: drive_numeric_value(disk.get("power_on_hours")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_disk_capacity",
+        translation_key="drive_disk_capacity",
+        device_class=SensorDeviceClass.DATA_SIZE,
+        native_unit_of_measurement=UnitOfInformation.BYTES,
+        suggested_unit_of_measurement=UnitOfInformation.GIBIBYTES,
+        suggested_display_precision=2,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda disk: drive_numeric_value(disk.get("capacity_bytes")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_disk_bad_sectors",
+        translation_key="drive_disk_bad_sectors",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda disk: drive_numeric_value(disk.get("bad_sectors")),
+    ),
+    UnifiDriveSensorEntityDescription(
+        key="drive_disk_wear_level",
+        translation_key="drive_disk_wear_level",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        value_fn=lambda disk: drive_numeric_value(disk.get("wear_level")),
+    ),
+)
+
+
+class UnifiDriveHubSensor(UnifiDriveEntity, SensorEntity):
+    """Telemetry sensor attached to the UniFi Drive hub device."""
+
+    entity_description: UnifiDriveSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsDriveCoordinator,
+        description: UnifiDriveSensorEntityDescription,
+    ) -> None:
+        """Initialize the Drive hub sensor."""
+        super().__init__(coordinator, description)
+
+    @property
+    def available(self) -> bool:
+        """Return True when core Drive data and any optional source are available."""
+        if not super().available:
+            return False
+        if self.entity_description.available_fn is not None:
+            return self.entity_description.available_fn(self.coordinator.data)
+        return True
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the sensor value from the Drive coordinator snapshot."""
+        if not isinstance(self.coordinator.data, Mapping) or not self.coordinator.data:
+            return None
+        return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return optional attributes when defined for this sensor."""
+        if (
+            self.entity_description.attributes_fn is None
+            or not isinstance(self.coordinator.data, Mapping)
+            or not self.coordinator.data
+        ):
+            return None
+        return self.entity_description.attributes_fn(self.coordinator.data)
+
+
+class UnifiDrivePoolSensor(UnifiDrivePoolEntity, SensorEntity):
+    """Sensor attached to a UniFi Drive storage pool child device."""
+
+    entity_description: UnifiDriveSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsDriveCoordinator,
+        description: UnifiDriveSensorEntityDescription,
+        pool_key: str,
+        hub_device_id: str,
+    ) -> None:
+        """Initialize the Drive pool sensor."""
+        super().__init__(coordinator, description, pool_key, hub_device_id)
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the pool sensor value."""
+        pool = self.pool_data
+        if pool is None:
+            return None
+        return self.entity_description.value_fn(pool)
+
+
+class UnifiDriveDiskSensor(UnifiDriveDiskEntity, SensorEntity):
+    """Sensor attached to a UniFi Drive physical disk child device."""
+
+    entity_description: UnifiDriveSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsDriveCoordinator,
+        description: UnifiDriveSensorEntityDescription,
+        disk_key: str,
+        hub_device_id: str,
+    ) -> None:
+        """Initialize the Drive disk sensor."""
+        super().__init__(coordinator, description, disk_key, hub_device_id)
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the disk sensor value."""
+        disk = self.disk_data
+        if disk is None:
+            return None
+        return self.entity_description.value_fn(disk)
+
+
+@callback
+def async_setup_drive_sensors(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    coordinator: UnifiInsightsDriveCoordinator,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Register UniFi Drive hub, storage pool, and physical disk sensors."""
+    known_keys: set[tuple[str, str, str]] = set()
+    initial_entities: list[SensorEntity] = [
+        UnifiDriveHubSensor(coordinator, description)
+        for description in DRIVE_HUB_SENSORS
+    ]
+    setup_complete = False
+
+    @callback
+    def async_discover_drive_sensors() -> None:
+        """Discover newly added Drive pool and disk sensors."""
+        storage = (
+            coordinator.data.get("storage")
+            if isinstance(coordinator.data, Mapping)
+            else None
+        )
+        active_items: set[tuple[str, str]] = set()
+        pending: list[tuple[str, str, UnifiDriveSensorEntityDescription]] = []
+        for kind, records, key_fn, descriptions in (
+            (
+                "pool",
+                drive_storage_records(storage, "pools"),
+                drive_pool_key,
+                DRIVE_POOL_SENSOR_TYPES,
+            ),
+            (
+                "disk",
+                drive_storage_records(storage, "disks"),
+                drive_disk_key,
+                DRIVE_DISK_SENSOR_TYPES,
+            ),
+        ):
+            for record in records:
+                item_key = key_fn(record)
+                if item_key is None:
+                    continue
+                active_items.add((kind, item_key))
+                pending.extend(
+                    (kind, item_key, description)
+                    for description in descriptions
+                    if (kind, item_key, description.key) not in known_keys
+                )
+
+        if coordinator.last_update_success:
+            known_keys.difference_update(
+                {k for k in known_keys if (k[0], k[1]) not in active_items}
+            )
+
+        if not pending:
+            return
+
+        hub_device_id = async_resolve_drive_hub_device_id(hass, coordinator)
+        new_entities: list[SensorEntity] = []
+        for kind, item_key, description in pending:
+            known_keys.add((kind, item_key, description.key))
+            if kind == "pool":
+                new_entities.append(
+                    UnifiDrivePoolSensor(
+                        coordinator, description, item_key, hub_device_id
+                    )
+                )
+            else:
+                new_entities.append(
+                    UnifiDriveDiskSensor(
+                        coordinator, description, item_key, hub_device_id
+                    )
+                )
+
+        if not setup_complete:
+            initial_entities.extend(new_entities)
+        else:
+            async_add_entities(new_entities)
+
+    async_discover_drive_sensors()
+    setup_complete = True
+    async_add_entities(initial_entities)
+    config_entry.async_on_unload(
+        coordinator.async_add_listener(async_discover_drive_sensors)
+    )

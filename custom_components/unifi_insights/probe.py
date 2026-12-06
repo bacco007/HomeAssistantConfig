@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
     from unifi_official_api.access import UniFiAccessClient
     from unifi_official_api.carrier_fabric import UniFiCarrierFabricClient
+    from unifi_official_api.drive import DriveSystemInfo, UniFiDriveClient
     from unifi_official_api.innerspace import UniFiInnerSpaceClient
     from unifi_official_api.network import UniFiNetworkClient
     from unifi_official_api.protect import UniFiProtectClient
@@ -67,6 +68,7 @@ class ProbeResult:
     sites: list[Any] = field(default_factory=list)
     org_id: str | None = None
     missing_scope: bool = False
+    drive_system_info: DriveSystemInfo | None = None
     # Sanitised failure detail (see describe_error). Only the InnerSpace
     # probe sets these; they never hold messages, bodies, or URLs.
     endpoint: str | None = None
@@ -408,3 +410,30 @@ async def async_probe_carrier_fabric(
         return ProbeResult(ProbeStatus.EMPTY, org_id=org_id)
 
     return ProbeResult(ProbeStatus.AVAILABLE, org_id=org_id)
+
+
+async def async_probe_drive(client: UniFiDriveClient) -> ProbeResult:
+    """
+    Probe the UniFi Drive application via its storage proxy endpoint.
+
+    ``/api/system`` exists on every UniFi OS console, so Drive availability is
+    confirmed against ``GET /proxy/drive/api/v2/storage`` first. Once Drive is
+    confirmed present, ``/api/system`` is fetched best-effort for 3rd-fallback
+    console MAC identity.
+    """
+    try:
+        await client.get_storage()
+    except Exception as err:
+        status = (
+            ProbeStatus.ERROR if is_malformed_response(err) else classify_error(err)
+        )
+        _LOGGER.debug("Drive API probe (storage): %s (%r)", status, err)
+        return ProbeResult(status, err)
+
+    system_info: DriveSystemInfo | None = None
+    try:
+        system_info = await client.get_system_info()
+    except Exception as err:
+        _LOGGER.debug("Drive API probe (system): %s (%r)", classify_error(err), err)
+
+    return ProbeResult(ProbeStatus.AVAILABLE, drive_system_info=system_info)

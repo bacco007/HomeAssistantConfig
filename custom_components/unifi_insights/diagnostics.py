@@ -31,7 +31,7 @@ from .coordinators.carrier_fabric import (
     SERVICE_PLAN_ALLOWLIST,
     SUBSCRIBER_ALLOWLIST,
 )
-from .data_transforms import NETWORK_FACTS_KEY
+from .data_transforms import NETWORK_FACTS_KEY, get_field
 from .innerspace_transforms import build_innerspace_diagnostics_summary
 
 # CarrierFabricData is imported inside functions: __init__.py imports this
@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 
     from . import CarrierFabricConfigEntry, UnifiInsightsConfigEntry
     from .coordinators.access import UnifiInsightsAccessCoordinator
+    from .coordinators.drive import UnifiInsightsDriveCoordinator
     from .coordinators.mobility import UnifiInsightsMobilityCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ TO_REDACT = {
     "led_device_id",
     "serial",
     "serialNumber",
+    "serial_number",
     "hardwareId",
     "hardware_id",
     # HA config entry fields
@@ -219,6 +221,7 @@ MAC_KEYS = frozenset(
         "lanMac",
         "lan_mac",
         "client_mac",
+        "normalized_mac",
     }
 )
 
@@ -740,6 +743,215 @@ def _access_diagnostics(coordinator: UnifiInsightsAccessCoordinator) -> dict[str
     }
 
 
+DRIVE_TO_REDACT = TO_REDACT | PERSONAL_NAMES | {"serialNo", "wwn"}
+
+
+def _drive_diagnostics(coordinator: UnifiInsightsDriveCoordinator) -> dict[str, Any]:
+    """
+    Build a bounded, redacted diagnostic summary for UniFi Drive.
+
+    Only allowlisted telemetry, capacity, pool status, and SMART summary fields
+    are extracted so arbitrary extra fields, raw SMART blobs, serials, IPs, and
+    hostnames cannot leak. Sensitive identifiers pass through DRIVE_TO_REDACT
+    and the global _anonymize_macs pass.
+    """
+    data = coordinator.data if isinstance(coordinator.data, Mapping) else {}
+    system_raw = data.get("system_info")
+    system_info = system_raw if isinstance(system_raw, Mapping) else {}
+    device_raw = data.get("device_info")
+    device_info = device_raw if isinstance(device_raw, Mapping) else {}
+    storage_raw = data.get("storage")
+    storage = storage_raw if isinstance(storage_raw, Mapping) else {}
+    network_io_raw = data.get("network_io")
+    network_io = network_io_raw if isinstance(network_io_raw, Mapping) else {}
+    fan_raw = data.get("fan_control")
+    fan_control = fan_raw if isinstance(fan_raw, Mapping) else {}
+
+    raw_pools = storage.get("pools")
+    pools = [
+        {
+            "id": get_field(pool, "id", "poolId", "pool_id"),
+            "number": pool.get("number"),
+            "raid_level": get_field(
+                pool, "raid_level", "raidLevel", "raidType", "raid"
+            ),
+            "type": pool.get("type"),
+            "status": pool.get("status"),
+            "total_bytes": get_field(
+                pool, "total_bytes", "totalBytes", "capacityBytes", "totalSize", "size"
+            ),
+            "used_bytes": get_field(
+                pool, "used_bytes", "usedBytes", "usedSize", "used"
+            ),
+            "free_bytes": get_field(
+                pool,
+                "free_bytes",
+                "freeBytes",
+                "availableBytes",
+                "freeSize",
+                "available",
+            ),
+        }
+        for pool in (raw_pools if isinstance(raw_pools, list) else ())
+        if isinstance(pool, Mapping)
+    ]
+
+    raw_disks = storage.get("disks")
+    disks = [
+        {
+            "id": disk.get("id"),
+            "bay": get_field(disk, "bay", "slot", "bayNumber", "slotNumber"),
+            "model": disk.get("model"),
+            "serial": get_field(disk, "serial", "serialNumber", "serial_number"),
+            "firmware": get_field(disk, "firmware", "firmwareVersion", "fwVersion"),
+            "type": get_field(disk, "type", "diskType", "mediaType"),
+            "status": disk.get("status"),
+            "capacity_bytes": get_field(
+                disk, "capacity_bytes", "capacityBytes", "sizeBytes", "size", "capacity"
+            ),
+            "temperature": get_field(disk, "temperature", "temp", "temperatureC"),
+            "power_on_hours": get_field(
+                disk, "power_on_hours", "powerOnHours", "powerOnTime"
+            ),
+            "smart_status": get_field(
+                disk, "smart_status", "smartStatus", "smartHealth"
+            ),
+            "wear_level": get_field(
+                disk, "wear_level", "wearLevel", "wearPercentage", "wear"
+            ),
+            "bad_sectors": get_field(
+                disk,
+                "bad_sectors",
+                "badSectors",
+                "reallocatedSectors",
+                "uncorrectableSectors",
+            ),
+        }
+        for disk in (raw_disks if isinstance(raw_disks, list) else ())
+        if isinstance(disk, Mapping)
+    ]
+
+    raw_cache_slots = storage.get("cache_slots")
+    cache_slots = [
+        {
+            "id": slot.get("id"),
+            "slot": get_field(slot, "slot", "bay", "slotNumber"),
+            "model": slot.get("model"),
+            "type": slot.get("type"),
+            "status": slot.get("status"),
+            "capacity_bytes": get_field(
+                slot, "capacity_bytes", "capacityBytes", "sizeBytes", "size"
+            ),
+            "temperature": get_field(slot, "temperature", "temp", "temperatureC"),
+            "wear_level": get_field(slot, "wear_level", "wearLevel", "wear"),
+        }
+        for slot in (raw_cache_slots if isinstance(raw_cache_slots, list) else ())
+        if isinstance(slot, Mapping)
+    ]
+
+    raw_profiles = get_field(
+        fan_control, "available_profiles", "availableProfiles", "profiles", "modes"
+    )
+    available_profiles = (
+        [p for p in raw_profiles if isinstance(p, str)]
+        if isinstance(raw_profiles, list)
+        else []
+    )
+
+    payload = {
+        "last_update_success": coordinator.last_update_success,
+        "last_update": data.get("last_update"),
+        "network_io_available": bool(data.get("network_io_available")),
+        "fan_control_available": bool(data.get("fan_control_available")),
+        "system_info": {
+            "mac": system_info.get("mac"),
+            "normalized_mac": system_info.get("normalized_mac"),
+            "device_state": get_field(system_info, "device_state", "deviceState"),
+            "cloud_connected": get_field(
+                system_info, "cloud_connected", "cloudConnected"
+            ),
+        },
+        "device_info": {
+            "model": device_info.get("model"),
+            "firmware_version": get_field(
+                device_info,
+                "firmware_version",
+                "firmwareVersion",
+                "unifiOsVersion",
+                "osVersion",
+                "version",
+            ),
+            "drive_version": get_field(
+                device_info, "drive_version", "driveVersion", "appVersion"
+            ),
+            "cpu_usage": get_field(
+                device_info, "cpu_usage", "cpuUsage", "cpuPercent", "cpuUtilization"
+            ),
+            "cpu_temperature": get_field(
+                device_info, "cpu_temperature", "cpuTemperature", "cpuTemp"
+            ),
+            "memory_usage": get_field(
+                device_info, "memory_usage", "memoryUsage", "memoryPercent"
+            ),
+            "memory_total_bytes": get_field(
+                device_info,
+                "memory_total_bytes",
+                "memoryTotalBytes",
+                "totalMemoryBytes",
+                "totalMemory",
+            ),
+            "memory_used_bytes": get_field(
+                device_info,
+                "memory_used_bytes",
+                "memoryUsedBytes",
+                "usedMemoryBytes",
+                "usedMemory",
+            ),
+            "nic_link_speed": get_field(
+                device_info,
+                "nic_link_speed",
+                "nicLinkSpeed",
+                "linkSpeed",
+                "nicSpeedMbps",
+            ),
+            "uptime_seconds": get_field(
+                device_info, "uptime_seconds", "uptimeSeconds", "uptime"
+            ),
+        },
+        "storage": {
+            "pools": pools,
+            "disks": disks,
+            "cache_slots": cache_slots,
+        },
+        "network_io": {
+            "rx_bytes_per_sec": get_field(
+                network_io,
+                "rx_bytes_per_sec",
+                "rxBytesPerSec",
+                "rxRate",
+                "rx",
+                "rxBytes",
+            ),
+            "tx_bytes_per_sec": get_field(
+                network_io,
+                "tx_bytes_per_sec",
+                "txBytesPerSec",
+                "txRate",
+                "tx",
+                "txBytes",
+            ),
+        },
+        "fan_control": {
+            "active_profile": get_field(
+                fan_control, "active_profile", "activeProfile", "profile", "mode"
+            ),
+            "available_profiles": available_profiles,
+        },
+    }
+    redacted: dict[str, Any] = async_redact_data(payload, DRIVE_TO_REDACT)
+    return redacted
+
+
 KNOWN_INTERNET_ACTIVITY_SOURCES: Final = frozenset({"legacy", "modern", "unknown"})
 KNOWN_INTERNET_ACTIVITY_REASONS: Final = frozenset(
     {
@@ -907,6 +1119,7 @@ async def async_get_config_entry_diagnostics(
             getattr(coordinator, "innerspace_client", None) is not None
             or getattr(data, "innerspace_client", None) is not None
         ),
+        "drive_client_connected": getattr(data, "drive_client", None) is not None,
     }
 
     # WS health signal (task 5): previously no way to tell "connected and
@@ -977,6 +1190,9 @@ async def async_get_config_entry_diagnostics(
     access_coordinator = getattr(data, "access_coordinator", None)
     if access_coordinator is not None:
         diagnostics_data["access"] = _access_diagnostics(access_coordinator)
+    drive_coordinator = getattr(data, "drive_coordinator", None)
+    if drive_coordinator is not None:
+        diagnostics_data["drive"] = _drive_diagnostics(drive_coordinator)
 
     # Last pass over the assembled payload: no MAC address leaves this
     # integration, whatever key the controller sent it under.

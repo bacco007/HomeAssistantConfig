@@ -32,10 +32,11 @@ from .const import (
     VIDEO_MODE_HIGH_FPS,
 )
 from .coordinators.config_sections import (
-    is_predefined_firewall_rule as _is_predefined_firewall_rule,
+    is_derived_firewall_rule,
+    is_predefined_nat_rule,
 )
 from .coordinators.config_sections import (
-    is_predefined_nat_rule,
+    is_predefined_firewall_rule as _is_predefined_firewall_rule,
 )
 from .data_transforms import (
     get_site_gateway_id,
@@ -111,6 +112,12 @@ def _stale_switch_unique_ids(
 ) -> set[str]:
     """
     Return unique_ids of switches whose backing object no longer exists.
+
+    ``is_hidden_fn`` narrows "exists" to the objects that still get a switch:
+    an object it accepts counts as gone, so a switch that the integration no
+    longer creates for it, such as a derived ``(Return)`` firewall policy, is
+    pruned like a deleted one. The empty-collection guard below still looks at
+    the raw collection.
 
     Policy-based-route, firewall-rule, and VPN-client switches have no
     cleanup: deleting the underlying object on the console leaves ``available``
@@ -244,7 +251,7 @@ def _prune_orphaned_switch_entities(
             "_firewall_rule",
             "firewall_rules",
             lambda site_id: site_section_available(data, site_id, "firewall_rules"),
-            None,
+            is_derived_firewall_rule,
         ),
         (
             "_vpn_client",

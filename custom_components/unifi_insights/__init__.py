@@ -7,6 +7,8 @@ import asyncio
 import copy
 import logging
 from dataclasses import dataclass, field
+from datetime import timedelta
+from functools import partial
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final, TypeAlias, TypeIs
 from urllib.parse import unquote
@@ -14,10 +16,13 @@ from urllib.parse import unquote
 import homeassistant.helpers.config_validation as cv
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_VERIFY_SSL, Platform
-from homeassistant.core import callback
+from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util.hass_dict import HassKey
 from unifi_official_api import (
     ApiKeyAuth,
@@ -29,6 +34,7 @@ from unifi_official_api import (
 )
 from unifi_official_api.access import UniFiAccessClient
 from unifi_official_api.carrier_fabric.client import UniFiCarrierFabricClient
+from unifi_official_api.drive import UniFiDriveClient
 from unifi_official_api.innerspace import UniFiInnerSpaceClient
 from unifi_official_api.network import UniFiNetworkClient
 from unifi_official_api.protect import UniFiProtectClient
@@ -39,14 +45,18 @@ from .access_webhook import (
     async_unload_access_webhook,
 )
 from .console_identity import (
+    async_rekey_drive_records,
     build_cloud_site_id,
     is_console_device,
     normalize_console_namespace,
     normalize_mac,
     resolve_console_identity,
+    resolve_console_namespace,
+    resolve_drive_console_identity,
 )
 from .const import (
     CARRIER_FABRIC_REQUEST_TIMEOUT,
+    CLIENT_DEVICE_PREFIX,
     CONF_ACCESS_PORT,
     CONF_ACCESS_TOKEN,
     CONF_ACCESS_WEBHOOK,
@@ -73,6 +83,9 @@ from .const import (
     DEFAULT_GROUP_DEVICES_BY_UPLINK,
     DEFAULT_TRACK_CLIENTS,
     DOMAIN,
+    DRIVE_DEVICE_PREFIX,
+    INNERSPACE_DEVICE_PREFIX,
+    INNERSPACE_FLOOR_PLAN_PREFIX,
     MOBILITY_DEVICE_PREFIX,
     MOBILITY_WORKSPACE_PREFIX,
     SITE_MANAGER_ISP_DEVICE_PREFIX,
@@ -84,6 +97,7 @@ from .coordinators import (
     UnifiInsightsCarrierFabricCoordinator,
     UnifiInsightsConfigCoordinator,
     UnifiInsightsDeviceCoordinator,
+    UnifiInsightsDriveCoordinator,
     UnifiInsightsFacadeCoordinator,
     UnifiInsightsInnerSpaceCoordinator,
     UnifiInsightsMobilityCoordinator,
@@ -91,6 +105,8 @@ from .coordinators import (
     UnifiInsightsSiteManagerCoordinator,
 )
 from .coordinators.access import UnifiInsightsAccessCoordinator
+from .coordinators.drive import drive_active_child_identifiers, drive_ready_signal
+from .coordinators.innerspace import floor_plan_has_device
 from .coordinators.mobility import (
     ACCESS_UNKNOWN,
     async_hand_over_mobility,
@@ -108,6 +124,7 @@ from .probe import (
     ProbeStatus,
     async_probe_access,
     async_probe_carrier_fabric,
+    async_probe_drive,
     async_probe_innerspace,
     async_probe_network,
     async_probe_protect,
@@ -120,7 +137,8 @@ from .websocket_api import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine, Mapping
+    from collections.abc import Callable, Coroutine, Mapping
+    from datetime import datetime
 
     from aiohttp import ClientSession
     from homeassistant.core import HomeAssistant
@@ -145,6 +163,8 @@ class UnifiInsightsData:
     mobility_coordinator: UnifiInsightsMobilityCoordinator | None = None
     access_client: UniFiAccessClient | None = None
     access_coordinator: UnifiInsightsAccessCoordinator | None = None
+    drive_client: UniFiDriveClient | None = None
+    drive_coordinator: UnifiInsightsDriveCoordinator | None = None
     # Facade coordinator for backward compatibility with entity classes
     _facade_coordinator: UnifiInsightsFacadeCoordinator | None = None
     # What the last successful setup applied (see _applied_options), so an
@@ -246,6 +266,97 @@ def _clear_setup_probe_attempts(hass: HomeAssistant, entry_id: str) -> None:
     hass.data.get(_SETUP_PROBE_ATTEMPTS, {}).pop(entry_id, None)
 
 
+# Gaps between Drive re-checks after setup loaded without Drive, each counted
+# from the previous one: checks at about 1, 5 and 20 minutes, which covers a
+# console still starting Drive or finishing an update.
+DRIVE_REDISCOVERY_DELAYS: Final = (
+    timedelta(minutes=1),
+    timedelta(minutes=4),
+    timedelta(minutes=15),
+)
+
+
+@callback
+def _async_schedule_drive_rediscovery(
+    hass: HomeAssistant,
+    entry: UnifiInsightsConfigEntry,
+    client_factory: Callable[[], UniFiDriveClient],
+) -> None:
+    """
+    Re-check Drive a few times after setup and add it in place once it answers.
+
+    Setup loads without Drive when, with another application already working,
+    the Drive proxy answers with the UniFi OS web page or stays unreachable
+    after the setup retries. A console without Drive always answers that way,
+    so setup does not wait on it; a console still starting Drive answers that
+    way only for a while. These quiet re-checks tell the two apart.
+
+    The first time Drive answers and its coordinator refreshes, the Drive
+    coordinator and client join ``entry.runtime_data`` and the sensor
+    platforms add the Drive entities from ``drive_ready_signal``. The entry
+    is not reloaded, so the working applications are never interrupted.
+    After the last re-check nothing more is scheduled. Unloading the entry
+    stops the re-checks, including one already running.
+    """
+    cancel: CALLBACK_TYPE | None = None
+    stopped = False
+    attempt = 0
+
+    async def async_try_add_drive() -> bool:
+        """Probe Drive and attach it to the entry; return True when attached."""
+        client = client_factory()
+        coordinator: UnifiInsightsDriveCoordinator | None = None
+        try:
+            probe = await async_probe_drive(client)
+            if probe.status is ProbeStatus.AVAILABLE and not stopped:
+                coordinator = UnifiInsightsDriveCoordinator(
+                    hass,
+                    entry,
+                    client=client,
+                    initial_system_info=probe.drive_system_info,
+                )
+                await coordinator.async_refresh()
+        finally:
+            if stopped or coordinator is None or not coordinator.last_update_success:
+                if coordinator is not None:
+                    await coordinator.async_shutdown()
+                await _async_close_drive(client)
+                coordinator = None
+        if coordinator is None:
+            return False
+        entry.runtime_data.drive_client = client
+        entry.runtime_data.drive_coordinator = coordinator
+        _LOGGER.info("UniFi Drive is now available on this console; adding it")
+        async_dispatcher_send(hass, drive_ready_signal(entry.entry_id), coordinator)
+        return True
+
+    async def recheck(_now: datetime) -> None:
+        nonlocal attempt, cancel
+        cancel = None
+        if await async_try_add_drive() or stopped:
+            return
+        attempt += 1
+        if attempt < len(DRIVE_REDISCOVERY_DELAYS):
+            _LOGGER.debug("UniFi Drive still not available")
+            cancel = async_call_later(hass, DRIVE_REDISCOVERY_DELAYS[attempt], recheck)
+            return
+        _LOGGER.debug(
+            "UniFi Drive not available after %d re-checks; reload the entry to "
+            "check again",
+            attempt,
+        )
+
+    @callback
+    def stop() -> None:
+        nonlocal stopped
+        stopped = True
+        if cancel is not None:
+            cancel()
+
+    cancel = async_call_later(hass, DRIVE_REDISCOVERY_DELAYS[0], recheck)
+    entry.async_on_unload(stop)
+
+
 def _innerspace_key_accepted_elsewhere(
     innerspace_probe: ProbeResult,
     network_probe: ProbeResult,
@@ -266,15 +377,43 @@ def _innerspace_key_accepted_elsewhere(
     )
 
 
+def _drive_html_on_active_console(
+    drive_probe: ProbeResult | None,
+    *,
+    other_available: bool,
+) -> bool:
+    """
+    Return True when Drive returned a UniFi OS HTML/redirect page on an active console.
+
+    ``UniFiDriveClient`` classifies ``2xx`` HTML pages and ``3xx`` web-UI
+    redirects as ``UniFiConnectionError``. On consoles without UniFi Drive
+    installed (such as a UDM-Pro running Network/Protect), the proxy returns
+    the UniFi OS web UI HTML page for ``/proxy/drive/api/v2/storage``; once
+    another application on the same console already answered with JSON, treat
+    that HTML/redirect response as unsupported rather than retrying setup.
+    """
+    if (
+        not other_available
+        or drive_probe is None
+        or drive_probe.status is not ProbeStatus.UNREACHABLE
+        or not isinstance(drive_probe.error, UniFiConnectionError)
+    ):
+        return False
+    detail = str(drive_probe.error).lower()
+    return "html response" in detail or "redirect" in detail
+
+
 def _raise_for_setup_probes(
     hass: HomeAssistant,
     entry_id: str,
     network_probe: ProbeResult,
     protect_probe: ProbeResult,
     innerspace_probe: ProbeResult | None = None,
+    *,
+    drive_probe: ProbeResult | None = None,
 ) -> None:
     """
-    Decide from the Network, Protect, and InnerSpace probes whether setup can continue.
+    Decide from Network, Protect, InnerSpace, and Drive probes whether setup continues.
 
     - No application usable and one temporarily unreachable (connection,
       timeout, 408, 429, 5xx): retry setup for as long as that lasts. These
@@ -307,13 +446,20 @@ def _raise_for_setup_probes(
     }
     if innerspace_probe is not None:
         probes["InnerSpace"] = innerspace_probe
+    if drive_probe is not None:
+        probes["Drive"] = drive_probe
     available = [
         name for name, probe in probes.items() if probe.status is ProbeStatus.AVAILABLE
     ]
+    drive_html_absent = _drive_html_on_active_console(
+        drive_probe,
+        other_available=any(name != "Drive" for name in available),
+    )
     unreachable = [
         (name, probe.error)
         for name, probe in probes.items()
         if probe.status is ProbeStatus.UNREACHABLE
+        and not (name == "Drive" and drive_html_absent)
     ]
 
     def retry(msg: str, err: Exception | None, budget: str | None) -> None:
@@ -336,6 +482,13 @@ def _raise_for_setup_probes(
     if available:
         _clear_setup_probe_attempts(hass, entry_id)
         for name, probe in probes.items():
+            if name == "Drive" and drive_html_absent:
+                _LOGGER.debug(
+                    "UniFi Drive proxy returned an HTML/redirect page while another "
+                    "application is active; treating Drive as not installed on this "
+                    "console"
+                )
+                continue
             if name == "InnerSpace" and _innerspace_key_accepted_elsewhere(
                 probe, network_probe, protect_probe
             ):
@@ -372,16 +525,20 @@ def _raise_for_setup_probes(
             network_probe.error
             or protect_probe.error
             or (innerspace_probe.error if innerspace_probe is not None else None)
+            or (drive_probe.error if drive_probe is not None else None)
         )
         retry(
-            "No Network sites, Protect NVR, or InnerSpace project found on console "
-            "yet, retrying in case it is still starting",
+            "No Network sites, Protect NVR, InnerSpace project, or UniFi Drive "
+            "found on console yet, retrying in case it is still starting",
             first_err,
             _INCONCLUSIVE,
         )
 
     _clear_setup_probe_attempts(hass, entry_id)
-    msg = "No Network sites, Protect NVR, or InnerSpace project found on console"
+    msg = (
+        "No Network sites, Protect NVR, InnerSpace project, or UniFi Drive "
+        "found on console"
+    )
     _LOGGER.error(msg)
     raise ConfigEntryAuthFailed(msg)
 
@@ -532,6 +689,18 @@ async def async_setup_entry(
                 timeout=30,
                 session=websession,
             )
+            _LOGGER.debug("Initializing UniFi Drive API client (LOCAL)")
+            local_drive_factory = partial(
+                UniFiDriveClient,
+                auth=auth,
+                base_url=entry.data.get(CONF_HOST, DEFAULT_API_HOST),
+                timeout=30,
+                session=websession,
+            )
+            drive_client_factory: Callable[[], UniFiDriveClient] | None = (
+                local_drive_factory
+            )
+            drive_api: UniFiDriveClient | None = local_drive_factory()
         else:
             _LOGGER.debug("Initializing UniFi Protect API client (REMOTE)")
             protect_api = UniFiProtectClient(
@@ -549,17 +718,27 @@ async def async_setup_entry(
                 timeout=30,
                 session=websession,
             )
+            drive_client_factory = None
+            drive_api = None
 
-        # Probe Network, Protect, and InnerSpace applications. Each result says
-        # whether the application is usable, absent, rejecting the key, or
-        # temporarily unreachable.
-        _LOGGER.debug("Validating Network, Protect, and InnerSpace API connections")
+        # Probe Network, Protect, InnerSpace, and (local) Drive applications.
+        # Each result says whether the application is usable, absent, rejecting
+        # the key, or temporarily unreachable.
+        _LOGGER.debug(
+            "Validating Network, Protect, InnerSpace, and Drive API connections"
+        )
         network_probe = await async_probe_network(network_client)
         protect_probe = await async_probe_protect(protect_api)
         innerspace_probe = await async_probe_innerspace(innerspace_api)
+        drive_probe = (
+            await async_probe_drive(drive_api) if drive_api is not None else None
+        )
         network_available = network_probe.status is ProbeStatus.AVAILABLE
         protect_available = protect_probe.status is ProbeStatus.AVAILABLE
         innerspace_available = innerspace_probe.status is ProbeStatus.AVAILABLE
+        drive_available = (
+            drive_probe is not None and drive_probe.status is ProbeStatus.AVAILABLE
+        )
         # Capture bounded evidence before closing an unused client.
         innerspace_probe_record: dict[str, str | int | bool | None] = {
             "status": innerspace_probe.status.value,
@@ -589,14 +768,26 @@ async def async_setup_entry(
                 await innerspace_api.close()
             except Exception as err:
                 _LOGGER.debug("Error closing unused InnerSpace client: %s", err)
+        drive_client: UniFiDriveClient | None = None
+        if drive_available and drive_api is not None:
+            _LOGGER.info("UniFi Drive API validated successfully")
+            drive_client = drive_api
+        elif drive_api is not None:
+            await _async_close_drive(drive_api)
 
-        _raise_for_setup_probes(
-            hass,
-            entry.entry_id,
-            network_probe,
-            protect_probe,
-            innerspace_probe=innerspace_probe,
-        )
+        try:
+            _raise_for_setup_probes(
+                hass,
+                entry.entry_id,
+                network_probe,
+                protect_probe,
+                innerspace_probe=innerspace_probe,
+                drive_probe=drive_probe,
+            )
+        except BaseException:
+            if drive_client is not None:
+                await _async_close_drive(drive_client)
+            raise
 
     # Probe failures are classified in _raise_for_setup_probes; these catch
     # anything raised while building the clients.
@@ -664,17 +855,39 @@ async def async_setup_entry(
             protect_coordinator=protect_coordinator,
         )
 
-    # Fetch initial data - config first, then device/protect/innerspace in parallel
-    _LOGGER.debug("Fetching initial data from coordinators")
-    await config_coordinator.async_config_entry_first_refresh()
+    # 5. Drive coordinator - fast updates (30 seconds) for local UNAS/Drive
+    drive_coordinator: UnifiInsightsDriveCoordinator | None = None
+    if drive_client:
+        drive_coordinator = UnifiInsightsDriveCoordinator(
+            hass=hass,
+            entry=entry,
+            client=drive_client,
+            initial_system_info=(
+                drive_probe.drive_system_info if drive_probe is not None else None
+            ),
+        )
+        entry.async_on_unload(drive_coordinator.async_shutdown)
 
-    # Device coordinator needs sites from config coordinator
-    refresh_tasks = [device_coordinator.async_config_entry_first_refresh()]
-    if protect_coordinator:
-        refresh_tasks.append(protect_coordinator.async_config_entry_first_refresh())
-    if innerspace_coordinator:
-        refresh_tasks.append(innerspace_coordinator.async_config_entry_first_refresh())
-    await asyncio.gather(*refresh_tasks)
+    # Fetch initial data - config first, then device/protect/innerspace/drive.
+    _LOGGER.debug("Fetching initial data from coordinators")
+    try:
+        await config_coordinator.async_config_entry_first_refresh()
+
+        # Device coordinator needs sites from config coordinator
+        refresh_tasks = [device_coordinator.async_config_entry_first_refresh()]
+        if protect_coordinator:
+            refresh_tasks.append(protect_coordinator.async_config_entry_first_refresh())
+        if innerspace_coordinator:
+            refresh_tasks.append(
+                innerspace_coordinator.async_config_entry_first_refresh()
+            )
+        if drive_coordinator:
+            refresh_tasks.append(drive_coordinator.async_config_entry_first_refresh())
+        await asyncio.gather(*refresh_tasks)
+    except BaseException:
+        if drive_client is not None:
+            await _async_close_drive(drive_client)
+        raise
 
     # Discover and update console identity if needed (backward compatibility)
     console_id = entry.data.get(CONF_CONSOLE_ID)
@@ -701,6 +914,16 @@ async def async_setup_entry(
             )
             if not console_name:
                 console_name = found_name
+
+    # 3rd fallback: Drive /api/system MAC only when neither Network nor Protect
+    # yielded one, preserving every existing console's unique_id.
+    if not console_mac and drive_coordinator and drive_coordinator.data:
+        drive_mac, drive_name = resolve_drive_console_identity(
+            drive_coordinator.data.get("system_info")
+        )
+        console_mac = drive_mac
+        if not console_name:
+            console_name = drive_name
 
     if (
         is_local
@@ -747,6 +970,12 @@ async def async_setup_entry(
         updates["title"] = f"UniFi - {console_name}"
 
     if updates:
+        if (
+            "data" in updates
+            and console_id
+            and resolve_console_namespace(entry) is not None
+        ):
+            async_rekey_drive_records(hass, entry, console_id)
         hass.config_entries.async_update_entry(entry, **updates)
 
     # Start the real-time Protect WebSocket subscription (additive to the
@@ -810,6 +1039,8 @@ async def async_setup_entry(
             mobility_coordinator=mobility_coordinator,
             access_client=access_client,
             access_coordinator=access_coordinator,
+            drive_client=drive_client,
+            drive_coordinator=drive_coordinator,
             _facade_coordinator=facade_coordinator,
         )
 
@@ -835,6 +1066,8 @@ async def async_setup_entry(
         entry.runtime_data.applied_options = applied_options
         entry.runtime_data.group_devices_by_uplink = _grouping_option(entry.options)
     except BaseException:
+        if drive_client is not None:
+            await _async_close_drive(drive_client)
         if site_manager_fingerprint:
             await async_release_site_manager(
                 hass, site_manager_fingerprint, entry.entry_id
@@ -859,6 +1092,15 @@ async def async_setup_entry(
     # no reload: a reload would reconcile rows the toggle must leave alone.
     if entry.data != applied_data or options_watch.changed:
         hass.config_entries.async_schedule_reload(entry.entry_id)
+    # Drive answered with the web page or stayed unreachable while another
+    # application loaded: it may still be starting, so check again later.
+    if (
+        drive_client is None
+        and drive_client_factory is not None
+        and drive_probe is not None
+        and drive_probe.status is ProbeStatus.UNREACHABLE
+    ):
+        _async_schedule_drive_rediscovery(hass, entry, drive_client_factory)
     _LOGGER.info("UniFi Insights integration setup completed successfully")
     return True
 
@@ -947,6 +1189,14 @@ async def _async_close_access(client: UniFiAccessClient) -> None:
         _LOGGER.debug("Error closing Access client (%s)", type(err).__name__)
 
 
+async def _async_close_drive(client: UniFiDriveClient) -> None:
+    """Close the Drive client without blocking setup failure or teardown."""
+    try:
+        await client.close()
+    except Exception as err:
+        _LOGGER.debug("Error closing Drive client (%s)", type(err).__name__)
+
+
 async def async_unload_entry(
     hass: HomeAssistant, entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry
 ) -> bool:
@@ -1000,6 +1250,12 @@ async def async_unload_entry(
             except Exception as err:
                 _LOGGER.debug("Error closing InnerSpace client: %s", err)
 
+        # Shutdown Drive coordinator and close Drive client
+        if data.drive_coordinator:
+            await data.drive_coordinator.async_shutdown()
+        if data.drive_client:
+            await _async_close_drive(data.drive_client)
+
         # Close Network client (await the async close)
         try:
             await data.network_client.close()
@@ -1022,7 +1278,7 @@ async def async_unload_entry(
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant,  # noqa: ARG001
+    hass: HomeAssistant,
     entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry,
     device_entry: DeviceEntry,
 ) -> bool:
@@ -1036,9 +1292,10 @@ async def async_remove_config_entry_device(
     camera or NVR on them. WiFi devices carry no site
     id, so they are allowed once no polled site serves that network any more.
     Mobility routers and workspaces are allowed once Mobility no longer
-    reports them. Everything else is refused:
-    devices of polled sites are live, and Protect and client devices are not
-    site-scoped.
+    reports them, and InnerSpace devices and floor plans once InnerSpace no
+    longer reports them. A client's own device is allowed once it holds no
+    entity, enabled or disabled. Everything else is refused: devices of
+    polled sites are live, and Protect devices are not site-scoped.
     """
     runtime_data = getattr(entry, "runtime_data", None)
     if runtime_data is None:
@@ -1077,9 +1334,15 @@ async def async_remove_config_entry_device(
             or _is_stale_mobility_identifier(
                 identifier, runtime_data.mobility_coordinator
             )
+            or _is_stale_drive_identifier(identifier, runtime_data.drive_coordinator)
+            or _is_stale_innerspace_identifier(
+                identifier, runtime_data.innerspace_coordinator
+            )
         )
         for domain, identifier in device_entry.identifiers
     ):
+        return True
+    if _is_empty_client_device(hass, device_entry):
         return True
     return _is_deleted_site_device(
         entry, config_coordinator, polled, device_entry
@@ -1092,10 +1355,11 @@ async def async_remove_config_entry_device(
 # added here, or its devices could be taken for those of a deleted site.
 _NON_SITE_IDENTIFIER_PREFIXES: Final = (
     "wifi_",
-    "client_",
+    CLIENT_DEVICE_PREFIX,
     "protect_",
     "access_",
-    "innerspace_",
+    INNERSPACE_DEVICE_PREFIX,
+    DRIVE_DEVICE_PREFIX,
     MOBILITY_DEVICE_PREFIX,
     "carrier_",
     SITE_MANAGER_ISP_DEVICE_PREFIX,
@@ -1218,6 +1482,83 @@ def _is_stale_mobility_identifier(
         workspace_id = identifier.removeprefix(MOBILITY_WORKSPACE_PREFIX)
         return workspace_id not in data["workspaces"]
     return identifier.removeprefix(MOBILITY_DEVICE_PREFIX) not in data["devices"]
+
+
+def _is_stale_innerspace_identifier(
+    identifier: str, coordinator: UnifiInsightsInnerSpaceCoordinator | None
+) -> bool:
+    """
+    Return True if an InnerSpace device or floor plan is no longer reported.
+
+    An entry without an InnerSpace coordinator can never update the devices it
+    made earlier. Otherwise only a successful poll is proof one is gone. A
+    floor plan only has a device while it has an image
+    (`floor_plan_has_device`, shared with the automatic cleanup).
+    """
+    if not identifier.startswith(INNERSPACE_DEVICE_PREFIX):
+        return False
+    if coordinator is None:
+        return True
+    data = coordinator.data
+    if not coordinator.last_update_success or not isinstance(data, dict):
+        return False
+    records = data.get("devices")
+    if not isinstance(records, dict):
+        return False
+    # A record id may itself start with ``floor_plan_``: the identifier is then
+    # ambiguous, and a live record keeps the device either way.
+    if identifier.removeprefix(INNERSPACE_DEVICE_PREFIX) in records:
+        return False
+    if not identifier.startswith(INNERSPACE_FLOOR_PLAN_PREFIX):
+        return True
+    floor_plans = data.get("floor_plans")
+    if not isinstance(floor_plans, dict):
+        return False
+    plan = floor_plans.get(identifier.removeprefix(INNERSPACE_FLOOR_PLAN_PREFIX))
+    return not floor_plan_has_device(plan)
+
+
+def _is_empty_client_device(hass: HomeAssistant, device_entry: DeviceEntry) -> bool:
+    """
+    Return True for a client's own device that holds no entity.
+
+    Every identifier of this integration must be a ``client_`` one, and no
+    entity of any entry, enabled or disabled, may belong to the device: a
+    tracker that is only disabled still lives there.
+    """
+    identifiers = [
+        identifier
+        for domain, identifier in device_entry.identifiers
+        if domain == DOMAIN
+    ]
+    if not identifiers or not all(
+        identifier.startswith(CLIENT_DEVICE_PREFIX) for identifier in identifiers
+    ):
+        return False
+    return not er.async_entries_for_device(
+        er.async_get(hass), device_entry.id, include_disabled_entities=True
+    )
+
+
+def _is_stale_drive_identifier(
+    identifier: str, coordinator: UnifiInsightsDriveCoordinator | None
+) -> bool:
+    """Return True if a Drive pool or disk child device is no longer reported."""
+    if not identifier.startswith(DRIVE_DEVICE_PREFIX):
+        return False
+    if coordinator is None:
+        return True
+    hub_identifier = coordinator.hub_identifier
+    if not identifier.startswith(
+        (f"{hub_identifier}_pool_", f"{hub_identifier}_disk_")
+    ):
+        return False
+    if not coordinator.last_update_success or not isinstance(coordinator.data, dict):
+        return False
+    storage = coordinator.data.get("storage")
+    if not isinstance(storage, dict):
+        return False
+    return identifier not in drive_active_child_identifiers(hub_identifier, storage)
 
 
 def _is_stale_wifi_identifier(

@@ -316,6 +316,90 @@
       },
       "internet_upload_1m": {
         "default": "mdi:upload-network"
+      },
+      "drive_storage_usage": {
+        "default": "mdi:harddisk"
+      },
+      "drive_storage_used": {
+        "default": "mdi:harddisk"
+      },
+      "drive_storage_free": {
+        "default": "mdi:harddisk"
+      },
+      "drive_storage_total": {
+        "default": "mdi:harddisk"
+      },
+      "drive_disks_at_risk": {
+        "default": "mdi:harddisk-remove"
+      },
+      "drive_cpu_usage": {
+        "default": "mdi:cpu-64-bit"
+      },
+      "drive_cpu_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "drive_memory_usage": {
+        "default": "mdi:memory"
+      },
+      "drive_network_rx_rate": {
+        "default": "mdi:download-network"
+      },
+      "drive_network_tx_rate": {
+        "default": "mdi:upload-network"
+      },
+      "drive_fan_profile": {
+        "default": "mdi:fan"
+      },
+      "drive_pool_count": {
+        "default": "mdi:database"
+      },
+      "drive_nic_link_speed": {
+        "default": "mdi:speedometer"
+      },
+      "drive_uptime": {
+        "default": "mdi:clock-start"
+      },
+      "drive_firmware_version": {
+        "default": "mdi:text-box-check"
+      },
+      "drive_app_version": {
+        "default": "mdi:package-variant"
+      },
+      "drive_pool_usage": {
+        "default": "mdi:chart-donut"
+      },
+      "drive_pool_used": {
+        "default": "mdi:database"
+      },
+      "drive_pool_free": {
+        "default": "mdi:database-outline"
+      },
+      "drive_pool_total": {
+        "default": "mdi:database-cog"
+      },
+      "drive_pool_status": {
+        "default": "mdi:database-check"
+      },
+      "drive_pool_raid_level": {
+        "default": "mdi:server"
+      },
+      "drive_disk_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "drive_disk_smart_status": {
+        "default": "mdi:heart-pulse"
+      },
+      "drive_disk_power_on_hours": {
+        "default": "mdi:clock-outline"
+      },
+      "drive_disk_capacity": {
+        "default": "mdi:harddisk"
+      },
+      "drive_disk_bad_sectors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "drive_disk_wear_level": {
+        "default": "mdi:gauge"
       }
     },
     "binary_sensor": {
@@ -432,6 +516,30 @@
       },
       "site_to_site_vpn": {
         "default": "mdi:vpn"
+      },
+      "drive_online": {
+        "default": "mdi:nas",
+        "state": {
+          "off": "mdi:server-off"
+        }
+      },
+      "drive_storage_problem": {
+        "default": "mdi:harddisk",
+        "state": {
+          "on": "mdi:harddisk-remove"
+        }
+      },
+      "drive_pool_problem": {
+        "default": "mdi:database-check",
+        "state": {
+          "on": "mdi:database-alert"
+        }
+      },
+      "drive_disk_problem": {
+        "default": "mdi:harddisk",
+        "state": {
+          "on": "mdi:harddisk-remove"
+        }
       }
     },
     "button": {

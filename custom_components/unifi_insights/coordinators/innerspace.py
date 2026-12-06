@@ -15,7 +15,10 @@ from unifi_official_api import (
     UniFiTimeoutError,
 )
 
-from custom_components.unifi_insights.const import SCAN_INTERVAL_INNERSPACE
+from custom_components.unifi_insights.const import (
+    INNERSPACE_FLOOR_PLAN_PREFIX,
+    SCAN_INTERVAL_INNERSPACE,
+)
 from custom_components.unifi_insights.data_transforms import (
     normalize_innerspace_snapshot,
 )
@@ -34,6 +37,11 @@ if TYPE_CHECKING:
     from .protect import UnifiInsightsProtectCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def floor_plan_has_device(plan: object) -> bool:
+    """Return whether a floor plan gets an image entity and device (it has an image)."""
+    return isinstance(plan, dict) and bool(plan.get("image_url"))
 
 
 class UnifiInsightsInnerSpaceCoordinator(UnifiInsightsBaseCoordinator):
@@ -88,10 +96,10 @@ class UnifiInsightsInnerSpaceCoordinator(UnifiInsightsBaseCoordinator):
         current_ids = {
             plan_id
             for plan_id, plan in self.data.get("floor_plans", {}).items()
-            if isinstance(plan, dict) and plan.get("image_url")
+            if floor_plan_has_device(plan)
         }
         for plan_id in self._previous_floor_plan_ids - current_ids:
-            self._remove_stale_device(f"innerspace_floor_plan_{plan_id}")
+            self._remove_stale_device(f"{INNERSPACE_FLOOR_PLAN_PREFIX}{plan_id}")
         self._previous_floor_plan_ids = current_ids
 
     def _checked_result[T](self, endpoint: str, result: T | BaseException) -> T:

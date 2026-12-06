@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,7 @@ from homeassistant.const import (
     EntityCategory,
 )
 from homeassistant.core import callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -49,12 +51,24 @@ from .const import (
     SMART_DETECT_VEHICLE,
     STORAGE_NEARLY_FULL_PERCENT,
 )
+from .coordinators.drive import (
+    UnifiInsightsDriveCoordinator,
+    drive_ready_signal,
+    drive_storage_records,
+)
 from .data_transforms import (
     THREAD_DEVICE_TYPES,
     NetworkDeviceFacts,
     NetworkPortFacts,
     always_true,
     device_facts,
+    drive_disk_problem,
+    drive_disk_problem_attributes,
+    drive_hub_online,
+    drive_pool_problem,
+    drive_pool_problem_attributes,
+    drive_storage_problem,
+    drive_storage_problem_attributes,
     fullest_persistent_storage_mount,
     get_port_label,
     has_keypad,
@@ -74,16 +88,22 @@ from .data_transforms import (
     thread_network,
 )
 from .entity import (
+    UnifiDriveDiskEntity,
+    UnifiDriveEntity,
+    UnifiDrivePoolEntity,
     UnifiInsightsEntity,
     UnifiMobilityRouterEntity,
     UnifiProtectEntity,
     async_add_mobility_router_entities,
+    async_resolve_drive_hub_device_id,
+    drive_disk_key,
+    drive_pool_key,
     get_field,
     protect_security_devices,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
@@ -744,6 +764,25 @@ async def async_setup_entry(
             hass, config_entry, mobility_coordinator, async_add_entities
         )
 
+    drive_coordinator = getattr(config_entry.runtime_data, "drive_coordinator", None)
+    if isinstance(drive_coordinator, UnifiInsightsDriveCoordinator):
+        async_setup_drive_binary_sensors(
+            hass, config_entry, drive_coordinator, async_add_entities
+        )
+    else:
+        # Drive found by a re-check after setup is added without a reload.
+        @callback
+        def _async_add_drive(coordinator: UnifiInsightsDriveCoordinator) -> None:
+            async_setup_drive_binary_sensors(
+                hass, config_entry, coordinator, async_add_entities
+            )
+
+        config_entry.async_on_unload(
+            async_dispatcher_connect(
+                hass, drive_ready_signal(config_entry.entry_id), _async_add_drive
+            )
+        )
+
 
 class UnifiInsightsBinarySensor(UnifiInsightsEntity, BinarySensorEntity):
     """Representation of a UniFi Insights Binary Sensor."""
@@ -1351,3 +1390,236 @@ def discover_protect_security_binary_sensors(
                 )
             )
     return entities
+
+
+# --- UniFi Drive -------------------------------------------------------------
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnifiDriveBinarySensorEntityDescription(BinarySensorEntityDescription):
+    """Describes a UniFi Drive hub binary sensor."""
+
+    value_fn: Callable[[Mapping[str, Any]], bool | None]
+    attributes_fn: Callable[[Mapping[str, Any]], dict[str, Any] | None] | None = None
+
+
+DRIVE_HUB_BINARY_SENSORS: tuple[UnifiDriveBinarySensorEntityDescription, ...] = (
+    UnifiDriveBinarySensorEntityDescription(
+        key="drive_online",
+        translation_key="drive_online",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        value_fn=drive_hub_online,
+    ),
+    UnifiDriveBinarySensorEntityDescription(
+        key="drive_storage_problem",
+        translation_key="drive_storage_problem",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=drive_storage_problem,
+        attributes_fn=drive_storage_problem_attributes,
+    ),
+)
+
+DRIVE_POOL_BINARY_SENSORS: tuple[UnifiDriveBinarySensorEntityDescription, ...] = (
+    UnifiDriveBinarySensorEntityDescription(
+        key="drive_pool_problem",
+        translation_key="drive_pool_problem",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=drive_pool_problem,
+        attributes_fn=drive_pool_problem_attributes,
+    ),
+)
+
+DRIVE_DISK_BINARY_SENSORS: tuple[UnifiDriveBinarySensorEntityDescription, ...] = (
+    UnifiDriveBinarySensorEntityDescription(
+        key="drive_disk_problem",
+        translation_key="drive_disk_problem",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        value_fn=drive_disk_problem,
+        attributes_fn=drive_disk_problem_attributes,
+    ),
+)
+
+
+class UnifiDriveHubBinarySensor(UnifiDriveEntity, BinarySensorEntity):
+    """Binary sensor attached to the UniFi Drive hub device."""
+
+    entity_description: UnifiDriveBinarySensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsDriveCoordinator,
+        description: UnifiDriveBinarySensorEntityDescription,
+    ) -> None:
+        """Initialize the Drive hub binary sensor."""
+        super().__init__(coordinator, description)
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the binary sensor state from the Drive coordinator snapshot."""
+        if not self.coordinator.data:
+            return None
+        return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return optional summary attributes when defined for this sensor."""
+        if self.entity_description.attributes_fn is None or not self.coordinator.data:
+            return None
+        return self.entity_description.attributes_fn(self.coordinator.data)
+
+
+class UnifiDrivePoolBinarySensor(UnifiDrivePoolEntity, BinarySensorEntity):
+    """Binary sensor attached to a UniFi Drive storage pool child device."""
+
+    entity_description: UnifiDriveBinarySensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsDriveCoordinator,
+        description: UnifiDriveBinarySensorEntityDescription,
+        pool_key: str,
+        hub_device_id: str,
+    ) -> None:
+        """Initialize the Drive pool binary sensor."""
+        super().__init__(coordinator, description, pool_key, hub_device_id)
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the pool binary sensor state."""
+        pool = self.pool_data
+        if pool is None:
+            return None
+        return self.entity_description.value_fn(pool)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return safe pool attributes when available."""
+        if self.entity_description.attributes_fn is None:
+            return None
+        pool = self.pool_data
+        if pool is None:
+            return None
+        return self.entity_description.attributes_fn(pool) or None
+
+
+class UnifiDriveDiskBinarySensor(UnifiDriveDiskEntity, BinarySensorEntity):
+    """Binary sensor attached to a UniFi Drive physical disk child device."""
+
+    entity_description: UnifiDriveBinarySensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsDriveCoordinator,
+        description: UnifiDriveBinarySensorEntityDescription,
+        disk_key: str,
+        hub_device_id: str,
+    ) -> None:
+        """Initialize the Drive disk binary sensor."""
+        super().__init__(coordinator, description, disk_key, hub_device_id)
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the disk binary sensor state."""
+        disk = self.disk_data
+        if disk is None:
+            return None
+        return self.entity_description.value_fn(disk)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return safe disk attributes when available."""
+        if self.entity_description.attributes_fn is None:
+            return None
+        disk = self.disk_data
+        if disk is None:
+            return None
+        return self.entity_description.attributes_fn(disk) or None
+
+
+@callback
+def async_setup_drive_binary_sensors(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    coordinator: UnifiInsightsDriveCoordinator,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Register UniFi Drive hub, pool, and disk binary sensors."""
+    known_keys: set[tuple[str, str, str]] = set()
+    hub_entities: list[BinarySensorEntity] = [
+        UnifiDriveHubBinarySensor(coordinator, description)
+        for description in DRIVE_HUB_BINARY_SENSORS
+    ]
+    setup_complete = False
+
+    @callback
+    def async_discover_drive_binary_sensors() -> None:
+        """Discover newly added Drive pool and disk binary sensors."""
+        storage = (
+            coordinator.data.get("storage")
+            if isinstance(coordinator.data, Mapping)
+            else None
+        )
+        active_items: set[tuple[str, str]] = set()
+        pending: list[tuple[str, str, UnifiDriveBinarySensorEntityDescription]] = []
+        for kind, records, key_fn, descriptions in (
+            (
+                "pool",
+                drive_storage_records(storage, "pools"),
+                drive_pool_key,
+                DRIVE_POOL_BINARY_SENSORS,
+            ),
+            (
+                "disk",
+                drive_storage_records(storage, "disks"),
+                drive_disk_key,
+                DRIVE_DISK_BINARY_SENSORS,
+            ),
+        ):
+            for record in records:
+                item_key = key_fn(record)
+                if item_key is None:
+                    continue
+                active_items.add((kind, item_key))
+                pending.extend(
+                    (kind, item_key, description)
+                    for description in descriptions
+                    if (kind, item_key, description.key) not in known_keys
+                )
+
+        # Drop keys for removed pools/disks so re-insertion re-registers them.
+        if coordinator.last_update_success:
+            known_keys.difference_update(
+                {k for k in known_keys if (k[0], k[1]) not in active_items}
+            )
+
+        if not pending:
+            return
+
+        hub_device_id = async_resolve_drive_hub_device_id(hass, coordinator)
+        new_entities: list[BinarySensorEntity] = []
+        for kind, item_key, description in pending:
+            known_keys.add((kind, item_key, description.key))
+            if kind == "pool":
+                new_entities.append(
+                    UnifiDrivePoolBinarySensor(
+                        coordinator, description, item_key, hub_device_id
+                    )
+                )
+            else:
+                new_entities.append(
+                    UnifiDriveDiskBinarySensor(
+                        coordinator, description, item_key, hub_device_id
+                    )
+                )
+
+        if not setup_complete:
+            hub_entities.extend(new_entities)
+        else:
+            async_add_entities(new_entities)
+
+    async_discover_drive_binary_sensors()
+    setup_complete = True
+    async_add_entities(hub_entities)
+    config_entry.async_on_unload(
+        coordinator.async_add_listener(async_discover_drive_binary_sensors)
+    )

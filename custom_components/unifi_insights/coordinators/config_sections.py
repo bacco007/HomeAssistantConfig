@@ -52,6 +52,7 @@ __all__ = [
     "async_update_site_internet_activity",
     "client_links",
     "enrich_wifi",
+    "is_derived_firewall_rule",
     "is_predefined_firewall_rule",
     "is_predefined_nat_rule",
     "map_legacy_site_names",
@@ -353,8 +354,25 @@ def rule_display_name(
     return rule_id
 
 
+def is_derived_firewall_rule(rule_data: Any) -> bool:
+    """
+    Return True for a firewall policy that the console generates.
+
+    A policy with "Allow Return Traffic" gets a generated ``<name> (Return)``
+    policy with ``metadata.origin == "DERIVED"``. It has no settings of its
+    own and follows its parent policy. Its id is name-based, and the console
+    re-assigns the ids when any policy is deleted.
+    """
+    if not isinstance(rule_data, dict):
+        return False
+    metadata = rule_data.get("metadata")
+    return isinstance(metadata, dict) and metadata.get("origin") == "DERIVED"
+
+
 def is_predefined_firewall_rule(rule_data: dict[str, Any]) -> bool:
-    """Return True when a firewall rule appears to be system-defined."""
+    """Return True when a firewall rule is system-defined or console-generated."""
+    if is_derived_firewall_rule(rule_data):
+        return True
     metadata = rule_data.get("metadata")
     if isinstance(metadata, dict) and metadata.get("origin") == "SYSTEM_DEFINED":
         return True

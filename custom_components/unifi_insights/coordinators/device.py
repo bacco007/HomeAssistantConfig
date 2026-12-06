@@ -1340,6 +1340,29 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             device_dict["topology"] = block
 
     @classmethod
+    def _merge_legacy_firmware_data(
+        cls,
+        device_dict: dict[str, Any],
+        legacy_devices_by_mac: dict[str, dict[str, Any]],
+    ) -> None:
+        """
+        Attach the legacy firmware target to a v1 device as ``upgradeToFirmware``.
+
+        The v1 record only flags a waiting update (``firmwareUpdatable``); the
+        legacy record names the version it installs. A target the v1 record
+        carries is kept, and a legacy record that is not upgradable, or whose
+        target is blank or not text, adds nothing.
+        """
+        if device_dict.get("upgradeToFirmware"):
+            return
+        legacy_device = cls._legacy_device_for(device_dict, legacy_devices_by_mac)
+        if legacy_device is None or legacy_device.get("upgradable") is False:
+            return
+        target = legacy_device.get("upgrade_to_firmware")
+        if isinstance(target, str) and target.strip():
+            device_dict["upgradeToFirmware"] = target.strip()
+
+    @classmethod
     def _merge_legacy_wan_data(
         cls,
         device_dict: dict[str, Any],
@@ -1922,6 +1945,9 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                     # When legacy is primary, _legacy_device_to_v1_dict()
                     # already embeds the topology block directly.
                     self._merge_legacy_uplink_data(device, legacy_devices_by_mac)
+                    # A legacy-primary record already carries the target under
+                    # its own ``upgrade_to_firmware`` key.
+                    self._merge_legacy_firmware_data(device, legacy_devices_by_mac)
                 # The legacy-to-v1 mapping does not carry WAN links and storage, so they
                 # are merged whichever source is primary.
                 self._merge_legacy_wan_data(device, legacy_devices_by_mac)

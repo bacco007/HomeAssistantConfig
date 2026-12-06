@@ -8,6 +8,7 @@ from .base import UnifiInsightsBaseCoordinator
 from .carrier_fabric import UnifiInsightsCarrierFabricCoordinator
 from .config import UnifiInsightsConfigCoordinator
 from .device import UnifiInsightsDeviceCoordinator
+from .drive import UnifiInsightsDriveCoordinator
 from .facade import UnifiInsightsFacadeCoordinator
 from .innerspace import UnifiInsightsInnerSpaceCoordinator
 from .mobility import UnifiInsightsMobilityCoordinator
@@ -20,6 +21,7 @@ __all__ = [
     "UnifiInsightsCarrierFabricCoordinator",
     "UnifiInsightsConfigCoordinator",
     "UnifiInsightsDeviceCoordinator",
+    "UnifiInsightsDriveCoordinator",
     "UnifiInsightsFacadeCoordinator",
     "UnifiInsightsInnerSpaceCoordinator",
     "UnifiInsightsMobilityCoordinator",

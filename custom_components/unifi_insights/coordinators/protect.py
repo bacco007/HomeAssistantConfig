@@ -22,6 +22,7 @@ from unifi_official_api import (
     UniFiConnectionError,
     UniFiGlobalAlarmManagerError,
     UniFiNotFoundError,
+    UniFiRateLimitError,
     UniFiResponseError,
     UniFiTimeoutError,
 )
@@ -35,6 +36,7 @@ from unifi_official_api.protect.talkback import (
 
 from custom_components.unifi_insights.const import DOMAIN, SCAN_INTERVAL_PROTECT
 from custom_components.unifi_insights.data_transforms import (
+    any_nvr_has_local_arm_mode,
     any_nvr_uses_external_alarm_manager,
 )
 from custom_components.unifi_insights.probe import is_malformed_response
@@ -52,6 +54,7 @@ from .protect_events import (
     Escalate,
     ExternalArmProfilesDisabled,
     Fetched,
+    ForgetGlobalAlarmManagerAnswer,
     Instant,
     Log,
     NoAnswer,
@@ -136,6 +139,15 @@ MAX_SENSOR_REFRESH_LOOP_ITERATIONS: Final = 2
 # be picked up without a reload; doing it hourly rather than every poll keeps
 # an old console from spending a request per family every 30s.
 UNSUPPORTED_RESOURCE_RETRY: Final = timedelta(hours=1)
+
+# A device family Protect answers with HTTP 429 is not asked again until its
+# Retry-After has passed (or the default when it sends none), capped so a
+# bogus Retry-After cannot hide the family for long. The poll asks a dozen
+# endpoints back to back, so an occasional 429 is routine: it is logged at
+# debug, and only PROTECT_RATE_LIMIT_WARN_AFTER answers in a row warn.
+PROTECT_RATE_LIMIT_DEFAULT_BACKOFF: Final = timedelta(seconds=60)
+PROTECT_RATE_LIMIT_MAX_BACKOFF: Final = timedelta(minutes=15)
+PROTECT_RATE_LIMIT_WARN_AFTER: Final = 3
 
 # How often the UniFi global alarm manager is asked about again once Protect
 # has answered. It can be switched on or off in the UniFi app at any time, and
@@ -228,6 +240,10 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         # after a 404 from a Protect version that predates the endpoint.
         # See UNSUPPORTED_RESOURCE_RETRY.
         self._unsupported_until: dict[str, float] = {}
+        # family -> monotonic time before which it is not polled again after
+        # a 429, and the number of 429s in a row. See PROTECT_RATE_LIMIT_*.
+        self._rate_limited_until: dict[str, float] = {}
+        self._rate_limit_streaks: dict[str, int] = {}
         # Families already reported once as unsupported (logged at INFO the
         # first time only, not on every hourly re-probe).
         self._unsupported_logged: set[str] = set()
@@ -523,12 +539,9 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             name=f"{DOMAIN}_protect_sensor_reconciliation",
         )
 
-    def _nvr_has_arm_mode(self) -> bool:
-        """Return whether an NVR reports an arm mode (older firmware does not)."""
-        return any(
-            isinstance(nvr, dict) and isinstance(nvr.get("armMode"), dict)
-            for nvr in self.data["nvrs"].values()
-        )
+    def _nvr_has_local_arm_mode(self) -> bool:
+        """Return whether an NVR manages its own arm mode (the probe's subject)."""
+        return any_nvr_has_local_arm_mode(self.data["nvrs"])
 
     async def _reconcile_nvr_arm_mode(self) -> None:
         """
@@ -559,31 +572,57 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         while it is enabled the alarm control panel would show a false
         "disarmed". Protect refuses to list arm profiles then (a 400 naming
         the global alarm manager), and lists them otherwise, which makes that
-        read-only request the way to tell. Only an NVR that reports an arm
-        mode is asked. It is asked again after `GLOBAL_ALARM_MANAGER_REPROBE`.
-        Any other failure answers nothing: the last known answer stands, and
-        Protect is asked again after `GLOBAL_ALARM_MANAGER_PROBE_BACKOFF`. Until
-        it answers there is no panel, which is why a run of failures is
-        reported (see `_global_alarm_manager_probe_failed`).
+        read-only request the way to tell. It is only asked while an NVR
+        reports an arm mode without an external alarm manager. It is asked
+        again after `GLOBAL_ALARM_MANAGER_REPROBE`. Any other failure answers
+        nothing: the last known answer stands, and Protect is asked again
+        after `GLOBAL_ALARM_MANAGER_PROBE_BACKOFF`. Until it answers there is
+        no panel, which is why a run of failures is reported (see
+        `_global_alarm_manager_probe_failed`).
+
+        An answer or failure that arrives after external alarm management
+        took over is dropped (see `_forget_global_alarm_manager_answer`).
         """
-        if not self.protect_client or not self._nvr_has_arm_mode():
+        if not self.protect_client or not self._nvr_has_local_arm_mode():
             return
         if time.monotonic() < self._global_alarm_manager_probe_after:
             return
+        error: Exception | None = None
+        enabled = False
         try:
             await self.protect_client.arm_profiles.get_all()
         except UniFiGlobalAlarmManagerError:
             enabled = True
         except Exception as err:
-            self._global_alarm_manager_probe_failed(err)
+            error = err
+        if not self._nvr_has_local_arm_mode():
             return
-        else:
-            enabled = False
+        if error is not None:
+            self._global_alarm_manager_probe_failed(error)
+            return
         self._global_alarm_manager_probe_failures = 0
         self._global_alarm_manager_probe_after = (
             time.monotonic() + GLOBAL_ALARM_MANAGER_REPROBE.total_seconds()
         )
         self._set_global_alarm_manager(enabled=enabled)
+
+    @callback
+    def _forget_global_alarm_manager_answer(self) -> None:
+        """
+        Drop the probe's answer, timer and failure count.
+
+        Carries out `ForgetGlobalAlarmManagerAnswer`, which the reconciler
+        emits once no NVR manages its own arm mode any more. An answer
+        from before would otherwise outlive external management: on a return
+        to local mode a stale "off" would show a false "disarmed" panel, and
+        the timer would hold off the probe that corrects it by up to 10
+        minutes. With no answer the panel stays unavailable until Protect is
+        asked again, which the next poll or reconcile tick does at once.
+        """
+        self._global_alarm_manager_probe_after = 0.0
+        self._global_alarm_manager_probe_failures = 0
+        if self.data["global_alarm_manager"] is not None:
+            self.data = {**self.data, "global_alarm_manager": None}
 
     @callback
     def _global_alarm_manager_probe_failed(self, err: Exception) -> None:
@@ -865,6 +904,8 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                     _LOGGER.log(level, msg, *args)
                 case RemoveDevice(identifiers=identifiers):
                     self._remove_stale_device(*identifiers)
+                case ForgetGlobalAlarmManagerAnswer():
+                    self._forget_global_alarm_manager_answer()
                 case DispatchDigitalInput(
                     camera_id=camera_id,
                     input_key=input_key,
@@ -1464,12 +1505,16 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         if not self.protect_client:
             return NoAnswer()
 
-        retry_at = self._unsupported_until.get(collection)
-        if retry_at is not None and time.monotonic() < retry_at:
-            return NoAnswer()
+        now = time.monotonic()
+        for skip_until in (self._unsupported_until, self._rate_limited_until):
+            retry_at = skip_until.get(collection)
+            if retry_at is not None and now < retry_at:
+                return NoAnswer()
 
         endpoint = getattr(self.protect_client, collection)
         answered = collection in self._answered_families
+        # Only a 429 puts the streak back: any other answer ends the run.
+        rate_limit_streak = self._rate_limit_streaks.pop(collection, 0)
         _LOGGER.debug("Protect coordinator: Fetching %s", collection)
         try:
             result = await endpoint.get_all_result(expected_unsupported=not answered)
@@ -1477,6 +1522,9 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             if answered:
                 return NotFound()
             self._mark_family_unsupported(collection, "HTTP 404")
+            return NoAnswer()
+        except UniFiRateLimitError as err:
+            self._mark_family_rate_limited(collection, err, rate_limit_streak + 1)
             return NoAnswer()
         except UniFiResponseError as err:
             if answered or err.status_code >= HTTPStatus.MULTIPLE_CHOICES:
@@ -1490,6 +1538,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
 
         self._log_family_fetch_recovery(collection)
         self._unsupported_until.pop(collection, None)
+        self._rate_limited_until.pop(collection, None)
         self._answered_families.add(collection)
         devices: dict[str, Any] = {}
         for model in result.records:
@@ -1498,6 +1547,32 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             if device_id:
                 devices[device_id] = device
         return Fetched(devices, complete=result.complete)
+
+    def _mark_family_rate_limited(
+        self, collection: str, err: UniFiRateLimitError, streak: int
+    ) -> None:
+        """
+        Back a family off after a 429, warning only when it keeps happening.
+
+        ``streak`` counts this 429 and the ones straight before it. The
+        cached devices are kept (the caller answers NoAnswer). The wait is
+        Protect's Retry-After when it sends a positive one, else the default,
+        and never more than PROTECT_RATE_LIMIT_MAX_BACKOFF.
+        """
+        wait = PROTECT_RATE_LIMIT_DEFAULT_BACKOFF.total_seconds()
+        if err.retry_after is not None and err.retry_after > 0:
+            wait = float(err.retry_after)
+        wait = min(wait, PROTECT_RATE_LIMIT_MAX_BACKOFF.total_seconds())
+        self._rate_limited_until[collection] = time.monotonic() + wait
+        self._rate_limit_streaks[collection] = streak
+        if streak >= PROTECT_RATE_LIMIT_WARN_AFTER:
+            self._log_family_fetch_error(collection, err)
+        else:
+            _LOGGER.debug(
+                "Protect coordinator: %s rate limited (HTTP 429); retrying in %.0fs",
+                collection,
+                wait,
+            )
 
     def _mark_family_unsupported(self, collection: str, reason: str) -> None:
         """Skip a family this Protect version lacks until the next re-probe."""
