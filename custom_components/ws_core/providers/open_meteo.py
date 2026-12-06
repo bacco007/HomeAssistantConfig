@@ -9,7 +9,7 @@ from typing import Any
 import aiohttp
 from homeassistant.util import dt as dt_util
 
-from .base import ForecastProvider, local_datetime_str, utc_datetime_str
+from .base import ForecastProvider, _to_datetime, local_datetime_str, utc_datetime_str
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ def _parse_om_time(raw_t: Any, default_tz: tzinfo | None) -> datetime | None:
     if raw_t is None or raw_t == "":
         return None
     if isinstance(raw_t, (int, float)) and not isinstance(raw_t, bool):
-        return datetime.fromtimestamp(raw_t, tz=UTC)
+        return _to_datetime(raw_t)
     try:
         dt = datetime.fromisoformat(str(raw_t).replace("Z", "+00:00"))
     except ValueError:

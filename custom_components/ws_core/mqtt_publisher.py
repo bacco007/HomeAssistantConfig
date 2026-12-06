@@ -14,7 +14,6 @@ Enable via: switch.ws_enable_mqtt  (disabled by default).
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 from typing import Any
@@ -178,7 +177,7 @@ async def async_publish_discovery(
 ) -> bool:
     """Publish MQTT Discovery payloads for all ws_core sensors.
 
-    Returns False when the broker is not connected, so the caller can retry.
+    Returns False when the broker is disconnected or a retained publish failed.
     """
     mqtt_component = _connected_mqtt(hass)
     if mqtt_component is None:
@@ -193,6 +192,7 @@ async def async_publish_discovery(
         "sw_version": integration_version,
     }
 
+    complete = True
     for _data_key, slug, name, unit, device_class, icon in MQTT_SENSORS:
         unique_id = f"ws_core_{entity_prefix}_{slug}"
         state_topic = f"{state_prefix}/{entity_prefix}/{slug}/state"
@@ -215,8 +215,9 @@ async def async_publish_discovery(
         try:
             await mqtt_component.async_publish(hass, discovery_topic, payload, retain=True)
         except Exception as exc:  # noqa: BLE001
+            complete = False
             _LOGGER.debug("ws_core MQTT discovery publish failed for %s: %s", slug, exc)
-    return True
+    return complete
 
 
 async def async_publish_states(
@@ -252,15 +253,19 @@ async def async_unpublish_discovery(
 ) -> bool:
     """Remove MQTT Discovery entries (publish empty retained messages).
 
-    Returns False when the broker is not connected.
+    Returns False when the broker is disconnected or a retained removal failed.
     """
     mqtt_component = _connected_mqtt(hass)
     if mqtt_component is None:
         return False
 
+    complete = True
     for _data_key, slug, *_ in MQTT_SENSORS:
         unique_id = f"ws_core_{entity_prefix}_{slug}"
         discovery_topic = f"{discovery_prefix}/sensor/{unique_id}/config"
-        with contextlib.suppress(Exception):
+        try:
             await mqtt_component.async_publish(hass, discovery_topic, "", retain=True)
-    return True
+        except Exception as exc:
+            complete = False
+            _LOGGER.debug("ws_core MQTT discovery removal failed for %s: %s", slug, exc)
+    return complete

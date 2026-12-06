@@ -24,15 +24,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json as _json
 import logging
 import math
-import pathlib as _pathlib
 import time
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from statistics import linear_regression
 from typing import Any
 
 import aiohttp
@@ -114,7 +113,6 @@ from .algorithms import (
     gust_is_plausible,
     humidity_level,
     indoor_comfort_score,
-    least_squares_pressure_trend,
     linear_regression_slope,
     moon_next_phase_days,
     moon_phase_days,
@@ -132,6 +130,7 @@ from .algorithms import (
     zambretti_forecast,
 )
 from .const import (
+    _INTEGRATION_VERSION,
     ALERT_DEBOUNCE_OFF_TICKS,
     ALERT_DEBOUNCE_ON_TICKS,
     ALERT_HYSTERESIS_FREEZE_C,
@@ -494,6 +493,7 @@ from .const import (
     KEY_POLLEN_TREE,
     KEY_POLLEN_WEED,
     KEY_PRESSURE_CHANGE_WINDOW_HPA,
+    KEY_PRESSURE_TREND_3H,
     KEY_PRESSURE_TREND_DISPLAY,
     KEY_PRESSURE_TREND_HPAH,
     KEY_PWS_STATUS,
@@ -676,24 +676,6 @@ except ImportError:
 
 _LOGGER = logging.getLogger(__name__)
 
-# Read the integration version without blocking the HA event loop.
-# pathlib.read_text() is a synchronous I/O call; performing it at module-level
-# triggers HA's "Detected blocking call" warning because the module is first
-# imported inside async_setup_entry (i.e. within the event loop).  We therefore
-# read the file once in a thread-safe, non-blocking way: read_bytes() on the
-# manifest is tiny and fast, but we still use executor so the call is explicit.
-# The value is cached in a module-level variable after the first read.
-_INTEGRATION_VERSION: str = "unknown"
-
-
-def _load_integration_version() -> str:
-    """Return the version string from manifest.json (blocking, run via executor)."""
-    try:
-        return _json.loads((_pathlib.Path(__file__).parent / "manifest.json").read_bytes()).get("version", "unknown")
-    except Exception:  # noqa: BLE001
-        return "unknown"
-
-
 # ---------------------------------------------------------------------------
 # Runtime state
 # ---------------------------------------------------------------------------
@@ -710,7 +692,6 @@ class WSStationRuntime:
 
     # Pressure tracking
     pressure_history: deque = field(default_factory=lambda: deque(maxlen=PRESSURE_HISTORY_SAMPLES))
-    pressure_history_ts: Any | None = None
 
     # Wind direction smoothing
     smoothed_wind_dir: float | None = None
@@ -1384,10 +1365,6 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_start(self) -> None:
         self._stopped = False
-        # Resolve the integration version without blocking the event loop.
-        global _INTEGRATION_VERSION
-        if _INTEGRATION_VERSION == "unknown":
-            _INTEGRATION_VERSION = await self.hass.async_add_executor_job(_load_integration_version)
 
         # Load persistent learning state from HA storage
         from homeassistant.helpers.storage import Store
@@ -1618,15 +1595,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if getattr(self, "_pattern", None) is not None:
             await self._pattern.async_save()
         # v2.0: remove MQTT Discovery entries on clean shutdown
-        if getattr(self, "mqtt_enabled", False) and getattr(self, "_mqtt_discovery_published", False):
-            from .mqtt_publisher import async_unpublish_discovery
-
+        if getattr(self, "mqtt_enabled", False):
             with contextlib.suppress(Exception):
-                await async_unpublish_discovery(
-                    self.hass,
-                    self._mqtt_discovery_prefix,
-                    self.entry_options.get("prefix", "ws"),
-                )
+                await self._async_mqtt_clear_discovery()
 
     def _cancel_debounce(self) -> None:
         """Cancel any pending coalesced recompute timer."""
@@ -1685,8 +1656,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _append_and_prune_24h(history: deque, now: Any, value: float) -> None:
-        history.append((now, value))
+    def _append_and_prune_24h(history: deque, now: Any, value: float | None) -> None:
+        if value is not None:
+            history.append((now, value))
         cutoff = now - timedelta(hours=24)
         while history and history[0][0] < cutoff:
             history.popleft()
@@ -1698,12 +1670,13 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         otherwise a temporary view with the reading appended is returned so
         intermediate recomputes stay current without advancing stored state.
         """
-        if value is None:
-            return history
         if sample:
-            self._append_and_prune_24h(history, now, float(value))
+            self._append_and_prune_24h(history, now, value)
             return history
-        return [*history, (now, float(value))]
+        cutoff = now - timedelta(hours=24)
+        if history and history[0][0] < cutoff:
+            history = deque(row for row in history if row[0] >= cutoff)
+        return history if value is None else [*history, (now, value)]
 
     @staticmethod
     def _rolling_values(history: deque) -> list[float]:
@@ -2261,26 +2234,25 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data[KEY_SEA_LEVEL_PRESSURE_HPA] = mslp
             rt.last_mslp = mslp
 
-        # Pressure history (sampled every PRESSURE_HISTORY_INTERVAL_MIN minutes)
+        history = rt.pressure_history
+        interval = timedelta(minutes=PRESSURE_HISTORY_INTERVAL_MIN)
+        cutoff = now - interval * (history.maxlen or PRESSURE_HISTORY_SAMPLES)
+        while history and history[0][0] < cutoff:
+            history.popleft()
+        trend_3h = 0.0
         if pressure_hpa is not None:
-            if rt.pressure_history_ts is None:
-                rt.pressure_history.append(float(pressure_hpa))
-                rt.pressure_history_ts = now
-            else:
-                elapsed_min = (now - rt.pressure_history_ts).total_seconds() / 60.0
-                if elapsed_min >= PRESSURE_HISTORY_INTERVAL_MIN:
-                    rt.pressure_history.append(float(pressure_hpa))
-                    rt.pressure_history_ts = now
+            if not history or now - history[-1][0] >= interval:
+                history.append((now, float(pressure_hpa)))
+            rate = 0.0
+            if len(history) >= 2:
+                first = history[0][0]
+                times_h = [(ts - first).total_seconds() / 3600 for ts, _ in history]
+                rate = linear_regression(times_h, [value for _, value in history]).slope
+            trend_3h = round(3 * rate, 2)
+            data[KEY_PRESSURE_TREND_3H] = trend_3h
+            data[KEY_PRESSURE_TREND_HPAH] = round(rate, 3)
+            data[KEY_PRESSURE_CHANGE_WINDOW_HPA] = round(history[-1][1] - history[0][1], 2)
 
-            if len(rt.pressure_history) >= 2:
-                trend_3h = least_squares_pressure_trend(list(rt.pressure_history))
-                data[KEY_PRESSURE_TREND_HPAH] = trend_3h
-                data[KEY_PRESSURE_CHANGE_WINDOW_HPA] = round(rt.pressure_history[-1] - rt.pressure_history[0], 2)
-            else:
-                data[KEY_PRESSURE_TREND_HPAH] = 0.0
-                data[KEY_PRESSURE_CHANGE_WINDOW_HPA] = 0.0
-
-        trend_3h: float = data.get(KEY_PRESSURE_TREND_HPAH, 0.0)
         data[KEY_PRESSURE_TREND_DISPLAY] = pressure_trend_display(float(trend_3h))
         data["_pressure_trend_arrow"] = pressure_trend_arrow(float(trend_3h))
         # Color ramp: rising=green, steady=white/grey, falling=amber/red
@@ -2367,7 +2339,8 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data[KEY_WIND_GUST_FACTOR] = gf
 
         # v2.0 dominant wind direction + variability (24h circular stats)
-        dir_hist = self._history_view(self._wind_dir_history_24h, now, wind_dir, sample)
+        moving_dir = wind_dir if wind_ms is not None and data[KEY_WIND_BEAUFORT] > 0 else None
+        dir_hist = self._history_view(self._wind_dir_history_24h, now, moving_dir, sample)
         if dir_hist:
             dir_vals = [v for _, v in dir_hist]
             dom = calculate_dominant_wind_direction(dir_vals)
@@ -2475,8 +2448,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._rain_today_last_total = float(rain_total_mm)
         elif rain_total_mm is not None and self._rain_today_last_total is None:
             self._rain_today_last_total = float(rain_total_mm)
-        data["_rain_today_mm"] = round(self._rain_today_mm, 1)
-        data[KEY_RAIN_TODAY_MM] = self._rain_today_mm
+        if rain_total_mm is not None:
+            data["_rain_today_mm"] = round(self._rain_today_mm, 1)
+            data[KEY_RAIN_TODAY_MM] = self._rain_today_mm
 
         # v2.0 — Weekly / monthly / yearly rain accumulators
         # Weekly
@@ -2533,7 +2507,7 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
 
         # v2.0 — Max rain rate in rolling 24h window
-        rate_hist = self._history_view(self._rain_rate_history_24h, now, rain_rate, sample)
+        rate_hist = self._history_view(self._rain_rate_history_24h, now, data.get(KEY_RAIN_RATE_FILT), sample)
         if rate_hist:
             data[KEY_RAIN_RATE_MAX_24H] = round(max(v for _, v in rate_hist), 1)
 
@@ -2577,12 +2551,12 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             wind_speed_ms=float(wind_ms or 0),
             wind_gust_ms=float(gust_ms or 0),
             rain_rate_mmph=float(rain_rate),
-            dew_point_c=float(dew_c or 0),
+            dew_point_c=dew_c,
             # 0 lx is a real reading (dusk, covered sensor), not a missing one
             illuminance_lx=float(lux) if lux is not None else 50000.0,
             uv_index=float(uv or 0),
             zambretti=str(data.get(KEY_ZAMBRETTI_FORECAST, "")),
-            pressure_trend=float(data.get(KEY_PRESSURE_TREND_HPAH, 0)),
+            pressure_trend=float(data.get(KEY_PRESSURE_TREND_3H, 0)),
             sun_elevation=sun_elev,
             sun_azimuth=sun_azimuth,
             is_day=is_day,
@@ -2998,11 +2972,18 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _compute_fire_weather(self, data: dict, tc: float | None, rh: float | None, wind_ms: float | None) -> None:
         """Canadian FWI system (Van Wagner 1987), FFDI and FFWI."""
-        if not self.fire_risk_enabled or tc is None or rh is None:
+        if not self.fire_risk_enabled or tc is None or rh is None or wind_ms is None:
             return
-        rain_24h = float(data.get(KEY_RAIN_ACCUM_24H, 0.0) or 0.0)
+        wind_kmh = wind_ms * 3.6
+        ffdi_val = calculate_ffdi(tc, rh, wind_kmh)
+        data[KEY_FFDI] = ffdi_val
+        data["_ffdi_danger"] = ffdi_danger_level(ffdi_val)
+        data[KEY_FFWI] = calculate_ffwi(tc, rh, wind_ms)
+
+        rain_24h = data.get(KEY_RAIN_ACCUM_24H)
+        if rain_24h is None or data.get(KEY_NORM_RAIN_TOTAL_MM) is None:
+            return
         data["_fire_rain_24h_mm"] = rain_24h
-        wind_kmh = float(wind_ms or 0) * 3.6
 
         # FWI moisture codes advance once per calendar day, on the first
         # reading at or after local noon: the system is defined on noon
@@ -3072,13 +3053,6 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data[KEY_FIRE_RISK_SCORE] = f_score
         data["_fire_danger_level"] = danger
 
-        # v2.0 FFDI (McArthur - Australian) + FFWI (Fosberg - US/global)
-        if tc is not None and rh is not None and wind_ms is not None:
-            ffdi_val = calculate_ffdi(float(tc), float(rh), float(wind_ms) * 3.6)
-            data[KEY_FFDI] = ffdi_val
-            data["_ffdi_danger"] = ffdi_danger_level(ffdi_val)
-            data[KEY_FFWI] = calculate_ffwi(float(tc), float(rh), float(wind_ms))
-
     def _compute_et0(self, data: dict, now: Any, sample: bool = True) -> None:
         """Calculate ET₀ (reference evapotranspiration) via Hargreaves-Samani.  (v0.6.0)
 
@@ -3124,8 +3098,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data[KEY_ET0_HOURLY_MM] = et0_hourly_estimate(et0_daily, self._local_solar_hour(now))
 
         # v2.0 Irrigation water deficit (ET₀ − today's rain)
-        rain_today = data.get("_rain_today_mm", 0.0) or 0.0
-        data[KEY_IRRIGATION_DEFICIT] = calculate_irrigation_deficit(float(et0_daily), float(rain_today))
+        rain_today = data.get(KEY_RAIN_TODAY_MM)
+        if rain_today is not None:
+            data[KEY_IRRIGATION_DEFICIT] = calculate_irrigation_deficit(et0_daily, float(rain_today))
 
     def _compute_solar_energy(self, data: dict, now: Any, max_solar: float | None, sample: bool) -> None:
         """Accumulate observed intervals and matching daily weather inputs."""
@@ -3372,8 +3347,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         tc = data.get(KEY_NORM_TEMP_C)
         rh = data.get(KEY_NORM_HUMIDITY)
-        rain_rate = float(data.get(KEY_RAIN_RATE_FILT) or 0.0)
-        if tc is None or rh is None:
+        rain_rate = data.get(KEY_RAIN_RATE_FILT)
+        if tc is None or rh is None or rain_rate is None:
+            self._snow_last_calc_ts = None
             return
 
         wet_bulb = calculate_wet_bulb(float(tc), float(rh))
@@ -4432,7 +4408,7 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.thunderstorm_enabled and tc is not None and dew_c is not None:
             lux_now = data.get(KEY_LUX)
             wind_now = data.get(KEY_NORM_WIND_SPEED_MS)
-            trend = data.get(KEY_PRESSURE_TREND_HPAH, 0.0)
+            trend = data.get(KEY_PRESSURE_TREND_3H, 0.0)
 
             # Update 1-hour history buffers
             if self._lux_1h_ts is None or (now - self._lux_1h_ts).total_seconds() >= 3600:
@@ -4947,26 +4923,33 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._skill_window_local_prob = data.get(KEY_RAIN_PROBABILITY)
             # Score the provider on the same 6 h as the local model (hourly times are local)
             self._skill_window_api_prob, self._skill_window_api_basis = api_rain_prob_for_window(
-                getattr(self, "_forecast_cache", None), dt_util.as_local(now).strftime("%Y-%m-%dT%H")
+                self._published_forecast(getattr(self, "_forecast_cache", None), now), dt_util.as_local(now)
             )
-            self._skill_window_rain_seen = False
+            self._skill_window_rain_seen = (data.get(KEY_RAIN_RATE_FILT) or 0.0) > 0.1
+            self._skill_window_complete = data.get(KEY_RAIN_RATE_FILT) is not None
+            self._skill_window_last_observation = now
             return
 
         # Track rain in this window
-        rain_rate = float(data.get(KEY_RAIN_RATE_FILT) or 0.0)
-        if rain_rate > 0.1:
+        rain_rate = data.get(KEY_RAIN_RATE_FILT)
+        window_age_h = (now - self._skill_window_start).total_seconds() / 3600.0
+        # The sampling tick is one minute. After a missed interval a dry outcome
+        # is ambiguous, though any confirmed rain still establishes a wet outcome.
+        if (now - self._skill_window_last_observation).total_seconds() > 120 or rain_rate is None:
+            self._skill_window_complete = False
+        self._skill_window_last_observation = now
+        if window_age_h < 6.0 and rain_rate is not None and rain_rate > 0.1:
             self._skill_window_rain_seen = True
 
-        # Close window after 6h and record outcome
-        window_age_h = (now - self._skill_window_start).total_seconds() / 3600.0
         if window_age_h >= 6.0:
-            record_forecast_outcome(
-                self._learning_state,
-                local_prob=self._skill_window_local_prob,
-                openmeteo_prob=self._skill_window_api_prob,
-                rained=self._skill_window_rain_seen,
-                api_basis=self._skill_window_api_basis,
-            )
+            if self._skill_window_rain_seen or self._skill_window_complete:
+                record_forecast_outcome(
+                    self._learning_state,
+                    local_prob=self._skill_window_local_prob,
+                    openmeteo_prob=self._skill_window_api_prob,
+                    rained=self._skill_window_rain_seen,
+                    api_basis=self._skill_window_api_basis,
+                )
             # Reset for next window
             self._skill_window_start = None
 
@@ -5010,14 +4993,12 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     continue
             return out
 
-        pts = rt.pressure_history_ts
         return {
             "temp_history_24h": _dq(rt.temp_history_24h),
             "gust_history_24h": _dq(rt.gust_history_24h),
             "rain_total_history_24h": _dq(rt.rain_total_history_24h),
             "rain_rate_history_24h": _dq(self._rain_rate_history_24h),
-            "pressure_history": [float(v) for v in rt.pressure_history],
-            "pressure_history_ts": pts.isoformat() if hasattr(pts, "isoformat") else None,
+            "pressure_samples": _dq(rt.pressure_history),
             "rain_today_mm": self._rain_today_mm,
             "rain_today_date": self._rain_today_date,
             "rain_today_last_total": self._rain_today_last_total,
@@ -5132,9 +5113,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 try:
                     ts = datetime.fromisoformat(item[0])
                     v = float(item[1])
-                except (ValueError, TypeError, IndexError):
+                except (KeyError, ValueError, TypeError, IndexError):
                     continue
-                if ts >= cutoff:
+                if ts.tzinfo is not None and cutoff <= ts <= now and math.isfinite(v):
                     out.append((ts, v))
             return out
 
@@ -5151,18 +5132,23 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Keep the capacity derived from the configured trend window; a fixed
         # PRESSURE_HISTORY_SAMPLES here silently shrank longer windows to 3h.
-        ph: deque = deque(maxlen=getattr(self, "_pressure_history_samples", PRESSURE_HISTORY_SAMPLES))
-        for v in data.get("pressure_history") or []:
-            try:
-                ph.append(float(v))
-            except (TypeError, ValueError):
-                continue
-        rt.pressure_history = ph
-        pts = data.get("pressure_history_ts")
-        try:
-            rt.pressure_history_ts = datetime.fromisoformat(pts) if pts else None
-        except (ValueError, TypeError):
-            rt.pressure_history_ts = None
+        capacity = getattr(self, "_pressure_history_samples", PRESSURE_HISTORY_SAMPLES)
+        interval = timedelta(minutes=PRESSURE_HISTORY_INTERVAL_MIN)
+        if "pressure_samples" in data:
+            samples = _load_dq("pressure_samples")
+        else:
+            # 3.0.x persisted only the last timestamp and the ordered values.
+            samples = deque()
+            last = dt_util.parse_datetime(str(data.get("pressure_history_ts") or ""))
+            if last is not None and last.tzinfo is not None:
+                values = data.get("pressure_history") or []
+                for i, value in enumerate(reversed(values[-capacity:])):
+                    if isinstance(value, (int, float)) and math.isfinite(value):
+                        samples.appendleft((last - i * interval, float(value)))
+        rt.pressure_history = deque(
+            sorted({ts: v for ts, v in samples if now - capacity * interval <= ts <= now}.items()),
+            maxlen=capacity,
+        )
 
         today = dt_util.now().strftime("%Y-%m-%d")
 
@@ -5844,7 +5830,7 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "dew_point_c": data.get(KEY_DEW_POINT_C),
                 "feels_like_c": data.get(KEY_FEELS_LIKE_C),
                 "pressure_hpa": data.get(KEY_NORM_PRESSURE_HPA),
-                "pressure_trend_3h_hpa": data.get(KEY_PRESSURE_TREND_HPAH),
+                "pressure_trend_3h_hpa": data.get(KEY_PRESSURE_TREND_3H),
                 "pressure_trend_display": data.get(KEY_PRESSURE_TREND_DISPLAY),
                 "wind_speed_ms": data.get(KEY_NORM_WIND_SPEED_MS),
                 "wind_gust_ms": data.get(KEY_NORM_WIND_GUST_MS),
@@ -6040,6 +6026,8 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             api_key = self.forecast_entity if is_ha_entity else self.forecast_api_key
             try:
                 result = await provider.async_fetch(session, lat, lon, api_key=api_key)
+                if not result.get("daily") and not result.get("hourly"):
+                    raise ValueError("Provider returned no forecast periods")
             except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as exc:
                 _LOGGER.warning(
                     "Forecast fetch failed (%s): %s",
@@ -6074,8 +6062,8 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch sea surface temperature from Open-Meteo Marine API."""
         rt = self.runtime
         try:
-            lat = self.sea_temp_lat or float(self.hass.config.latitude)
-            lon = self.sea_temp_lon or float(self.hass.config.longitude)
+            lat = self.sea_temp_lat if self.sea_temp_lat is not None else float(self.hass.config.latitude)
+            lon = self.sea_temp_lon if self.sea_temp_lon is not None else float(self.hass.config.longitude)
 
             url = (
                 "https://marine-api.open-meteo.com/v1/marine"

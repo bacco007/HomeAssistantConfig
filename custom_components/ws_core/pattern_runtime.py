@@ -58,7 +58,7 @@ from .const import (
     KEY_PATTERN_OUTPUTS,
     KEY_PATTERN_SKILL_ATTRS,
     KEY_PATTERN_STATUS_ATTRS,
-    KEY_PRESSURE_TREND_HPAH,
+    KEY_PRESSURE_TREND_3H,
     KEY_RAIN_PROBABILITY,
     KEY_SEA_LEVEL_PRESSURE_HPA,
     KEY_SENSOR_QUALITY_FLAGS,
@@ -498,7 +498,7 @@ class PatternRuntime:
         press_ok = "press" not in flagged
         inst = Instant(
             mslp=val(KEY_SEA_LEVEL_PRESSURE_HPA) if press_ok else None,
-            dp_3h=val(KEY_PRESSURE_TREND_HPAH) if press_ok else None,
+            dp_3h=val(KEY_PRESSURE_TREND_3H) if press_ok else None,
             temp=temp,
             dpd=dpd,
             t_max_24h=val(KEY_TEMP_HIGH_24H, "temp"),

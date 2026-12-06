@@ -49,6 +49,8 @@ _LOCATION_KEYS = frozenset(
         "cwop_callsign",
         "wu_station_id",
         "wc_station_id",
+        "windy_station_id",
+        "owm_stations_station_id",
         "wow_site_id",
         "pws_station_id",
         "awekas_username",
@@ -79,7 +81,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     data = coord.data if coord else None
 
     # Count sensor availability
-    sources = dict(entry.data.get(CONF_SOURCES, {}))
+    sources = dict(entry.options.get(CONF_SOURCES) or entry.data.get(CONF_SOURCES, {}))
     sensor_stats = {"total": len(sources), "available": 0, "stale": 0, "missing": 0}
     for _key, eid in sources.items():
         if not eid:

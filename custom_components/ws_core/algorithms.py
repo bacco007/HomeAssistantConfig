@@ -96,8 +96,10 @@ def calculate_wet_bulb(temp_c: float, humidity: float) -> float:
     2267-2269.
 
     Valid range: RH 5%-99%, T -20 C to +50 C.
-    Max error: +/- 0.3 C within valid range.
+    Mean absolute error < 0.3 C at standard sea-level pressure in Stull's valid range.
     """
+    if humidity >= 100.0:
+        return round(temp_c, 2)
     rh = max(5.0, min(99.0, humidity))
     tw = (
         temp_c * math.atan(0.151977 * (rh + 8.313659) ** 0.5)
@@ -106,7 +108,7 @@ def calculate_wet_bulb(temp_c: float, humidity: float) -> float:
         + 0.00391838 * rh**1.5 * math.atan(0.023101 * rh)
         - 4.686035
     )
-    return round(tw, 2)
+    return round(min(temp_c, tw), 2)
 
 
 # ---------------------------------------------------------------------------
@@ -505,7 +507,7 @@ def least_squares_pressure_trend(pressure_readings: list, interval_minutes: int 
 
 
 def pressure_trend_display(trend_3h: float) -> str:
-    """Classify 3-hour pressure tendency (WMO No. 306, Table 4680)."""
+    """Classify the fitted three-hour pressure change using station display thresholds."""
     if trend_3h >= 1.6:
         return "rising_rapidly"
     if trend_3h >= 0.8:
@@ -975,7 +977,7 @@ def determine_current_condition(
         return "icy-conditions"
 
     # Visibility
-    if humidity > 95 and (temp_c - (dew_point_c or temp_c)) < 1 and wind_speed_ms < 1.5:
+    if humidity > 95 and dew_point_c is not None and temp_c - dew_point_c < 1 and wind_speed_ms < 1.5:
         now_h = current_hour if current_hour is not None else datetime.now().hour
         return "misty-morning" if (is_sunrise or 5 <= now_h < 9) else "fog"
 
@@ -1570,11 +1572,14 @@ def et0_hourly_estimate(et0_daily_mm: float, solar_hour: float) -> float:
     if et0_daily_mm <= 0:
         return 0.0
     h = float(solar_hour) % 24.0
-    if not 6.0 <= h < 18.0:
+    start = max(h, 6.0)
+    end = min(h + 1.0, 18.0)
+    if end <= start:
         return 0.0
-    # Integral of sin(pi*(h-6)/12) over 6..18 is 24/pi.
-    weight = math.sin(math.pi * (h + 0.5 - 6.0) / 12.0)
-    return round(max(0.0, et0_daily_mm * weight * math.pi / 24.0), 3)
+    # Integrate the normalized daylight curve over the actual hour.
+    phase = math.pi / 12.0
+    weight = (math.cos(phase * (start - 6.0)) - math.cos(phase * (end - 6.0))) / 2.0
+    return round(et0_daily_mm * weight, 3)
 
 
 # =============================================================================
@@ -2107,10 +2112,10 @@ def thunderstorm_risk_index(
     # 3. Rapid pressure fall (synoptic forcing / cold front approach)
     if pressure_trend_3h < -1.6:
         score += 25.0
-        factors.append("Rapid pressure fall (>1.6 hPa/h)")
+        factors.append("Rapid pressure fall (>1.6 hPa in 3 hours)")
     elif pressure_trend_3h < -0.8:
         score += 12.0
-        factors.append("Pressure falling (>0.8 hPa/h)")
+        factors.append("Pressure falling (>0.8 hPa in 3 hours)")
 
     # 4. Wind speed increase (surface convergence)
     if wind_ms_1h_ago is not None and wind_ms > wind_ms_1h_ago + 3.0:
@@ -2493,7 +2498,7 @@ def calculate_gdd_contribution(tmax_c: float, tmin_c: float, base_c: float = 10.
     """Growing Degree Day (GDD) contribution for one day.
 
     Uses the modified mean method:
-      mean = (min(tmax, cap) + max(tmin, base)) / 2
+      mean = (clamp(tmax, base, cap) + clamp(tmin, base, cap)) / 2
       GDD = max(0, mean - base)
 
     Parameters
@@ -2509,10 +2514,10 @@ def calculate_gdd_contribution(tmax_c: float, tmin_c: float, base_c: float = 10.
         (default 30°C, common for many crops).
     Reference: McMaster & Wilhelm (1997), Agric Forest Meteorol 87:291-300.
     """
-    effective_max = min(tmax_c, cap_c)
-    effective_min = max(tmin_c, base_c)
-    if effective_min > effective_max:
+    if tmin_c > tmax_c or cap_c <= base_c:
         return 0.0
+    effective_max = max(base_c, min(tmax_c, cap_c))
+    effective_min = max(base_c, min(tmin_c, cap_c))
     mean = (effective_max + effective_min) / 2.0
     return max(0.0, mean - base_c)
 
@@ -2548,18 +2553,7 @@ def calculate_max_solar_radiation(lat_deg: float, day_of_year: int, elevation_m:
 
     Reference: Allen et al. (1998), FAO Irrigation and Drainage Paper 56, §3.
     """
-    lat_rad = math.radians(lat_deg)
-    dr = 1.0 + 0.033 * math.cos(2.0 * math.pi * day_of_year / 365.0)
-    decl = 0.409 * math.sin(2.0 * math.pi * day_of_year / 365.0 - 1.39)
-    ws = math.acos(max(-1.0, min(1.0, -math.tan(lat_rad) * math.tan(decl))))
-    # Extra-terrestrial radiation (MJ m⁻² day⁻¹)
-    Gsc = 0.0820  # solar constant (MJ m⁻² min⁻¹)
-    Ra = (
-        (24.0 * 60.0 / math.pi)
-        * Gsc
-        * dr
-        * (ws * math.sin(lat_rad) * math.sin(decl) + math.cos(lat_rad) * math.cos(decl) * math.sin(ws))
-    )
+    Ra = extraterrestrial_radiation_mj(lat_deg, day_of_year)
     # Clear-sky surface radiation (FAO-56 Eq. 37)
     Rso = (0.75 + 2e-5 * max(0.0, elevation_m)) * Ra
     # Convert MJ m⁻² day⁻¹ → W m⁻² (divide by 86400 s/day × 10⁻⁶ MJ/J)
@@ -2629,8 +2623,9 @@ def calculate_dominant_wind_direction(directions: list[float]) -> float | None:
     rads = [math.radians(d) for d in directions]
     sin_mean = sum(math.sin(r) for r in rads) / len(rads)
     cos_mean = sum(math.cos(r) for r in rads) / len(rads)
-    mean_dir = math.degrees(math.atan2(sin_mean, cos_mean)) % 360.0
-    return round(mean_dir, 1)
+    if math.hypot(sin_mean, cos_mean) < 1e-12:
+        return None
+    return round(math.degrees(math.atan2(sin_mean, cos_mean)), 1) % 360.0
 
 
 def calculate_wind_direction_variability(directions: list[float]) -> float | None:
@@ -2648,8 +2643,11 @@ def calculate_wind_direction_variability(directions: list[float]) -> float | Non
     sin_mean = sum(math.sin(r) for r in rads) / len(rads)
     cos_mean = sum(math.cos(r) for r in rads) / len(rads)
     r_bar = math.sqrt(sin_mean**2 + cos_mean**2)
-    r_bar = min(r_bar, 1.0 - 1e-9)
-    csd = math.degrees(math.sqrt(-2.0 * math.log(r_bar)))
+    if r_bar < 1e-12:
+        return None  # The circular standard deviation is unbounded.
+    r_bar = min(r_bar, 1.0)
+    # max() keeps a perfectly steady direction at 0.0 rather than -0.0.
+    csd = math.degrees(math.sqrt(max(0.0, -2.0 * math.log(r_bar))))
     return round(csd, 1)
 
 
@@ -2666,8 +2664,8 @@ def calculate_ffdi(
 ) -> float:
     """McArthur Forest Fire Danger Index (FFDI).
 
-    The FFDI is the Australian standard fire danger rating used by the Bureau
-    of Meteorology and fire agencies across Australia and New Zealand.
+    The McArthur index estimates fire danger for forest fuels under the
+    specified drought factor and weather conditions.
 
     Formula: FFDI = 2 × exp(−0.45 + 0.987×ln(DF) − 0.0345×RH + 0.0338×T + 0.0234×V)
     Where:
@@ -3124,4 +3122,4 @@ def estimate_snowfall_cm(liquid_mm: float, temp_c: float) -> float:
     """
     if liquid_mm <= 0:
         return 0.0
-    return round(liquid_mm * snow_liquid_ratio(temp_c) / 10.0, 2)
+    return liquid_mm * snow_liquid_ratio(temp_c) / 10.0

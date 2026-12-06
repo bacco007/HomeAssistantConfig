@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import math
 from datetime import UTC, timedelta
 from typing import Any
 
@@ -37,7 +38,7 @@ _CONDITION_TO_WMO: dict[str, int] = {
     "hail": 96,
     "lightning": 95,
     "lightning-rainy": 95,
-    "pouring": 80,
+    "pouring": 82,
     "rainy": 61,
     "snowy": 71,
     "snowy-rainy": 68,
@@ -63,20 +64,22 @@ def _first(entry: dict, *keys: str) -> Any:
 
 
 def _convert(value: Any, converter: Any, from_unit: str | None, to_unit: str) -> float | None:
-    """Convert value into to_unit; pass it through when the source unit is unknown."""
+    """Convert a finite reading to the metric contract. Missing unit metadata implies metric."""
     if value is None:
         return None
     try:
         num = float(value)
     except (TypeError, ValueError):
         return None
+    if not math.isfinite(num):
+        return None
     if not from_unit or from_unit == to_unit:
         return num
     try:
         return round(converter.convert(num, from_unit, to_unit), 2)
     except HomeAssistantError:
-        _LOGGER.debug("Unsupported forecast unit %r, passing the value through", from_unit)
-        return num
+        _LOGGER.debug("Unsupported forecast unit %r for %s", from_unit, to_unit)
+        return None
 
 
 class HaWeatherEntityProvider(ForecastProvider):
@@ -119,9 +122,14 @@ class HaWeatherEntityProvider(ForecastProvider):
             if state is None:
                 raise ValueError(f"Weather entity '{entity_id}' not found in Home Assistant")
             raw = state.attributes.get("forecast") or []
-            # Determine if daily or hourly by checking datetime spacing
-            daily_forecast = raw
-            hourly_forecast = []
+            # Legacy entities exposed one forecast list. Recognize subdaily
+            # cadence without padding a single day with duplicate daily rows.
+            rows = [entry for entry in raw if isinstance(entry, dict)]
+            starts = [start for entry in rows if (start := self._row_start_utc(entry)) is not None]
+            if len(starts) >= 2 and timedelta(0) < starts[1] - starts[0] <= timedelta(hours=6):
+                hourly_forecast = rows
+            else:
+                daily_forecast = rows
 
         self._units = dict(state.attributes) if state is not None else {}
         daily_out = self._normalise_daily(daily_forecast)
@@ -191,10 +199,14 @@ class HaWeatherEntityProvider(ForecastProvider):
     def _normalise_daily(self, raw: list[dict]) -> list[dict]:
         out: list[dict] = []
         for entry in raw:
+            if not isinstance(entry, dict):
+                continue
             dt_str = entry.get("datetime") or entry.get("date") or ""
             # A daily entry is often local midnight sent as UTC (23:00Z the day
             # before in Central Europe), so the date comes from local time.
             date = (local_date_str(dt_str) or str(dt_str)[:10]) if dt_str else ""
+            if not date:
+                continue
             cond = self._clean_condition(entry)
             out.append(
                 {
@@ -213,27 +225,6 @@ class HaWeatherEntityProvider(ForecastProvider):
                     "visibility_km": self._visibility_km(entry, "visibility", "native_visibility"),
                     "uv_index": _first(entry, "uv_index"),
                     "wind_bearing": _first(entry, "wind_bearing"),
-                }
-            )
-        # Pad to 7 days with None entries if fewer returned
-        while len(out) < 7:
-            out.append(
-                {
-                    "date": "",
-                    "tmax_c": None,
-                    "tmin_c": None,
-                    "precip_mm": None,
-                    "wind_kmh": None,
-                    "gust_kmh": None,
-                    "weathercode": None,
-                    "condition": None,
-                    "precip_prob": None,
-                    "cloud_cover": None,
-                    "humidity": None,
-                    "pressure_hpa": None,
-                    "visibility_km": None,
-                    "uv_index": None,
-                    "wind_bearing": None,
                 }
             )
         return out

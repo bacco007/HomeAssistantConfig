@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from bisect import bisect_left, bisect_right
 
 
 def direction_vectors(
@@ -14,12 +15,16 @@ def direction_vectors(
     cancel naturally. Unknown/offline intervals and stale held values do not
     count as coverage; at least 80% of a period must be valid.
     """
-    samples = sorted((ts, value) for ts, value in samples if math.isfinite(ts) and ts < end)
+    samples = sorted(((ts, value) for ts, value in samples if math.isfinite(ts) and ts < end), key=lambda row: row[0])
+    times = [ts for ts, _ in samples]
     result = {}
     first = math.ceil(start / 300.0) * 300.0
     for period in range(int(first), int(end) - 299, 300):
         sin_sum = cos_sum = coverage = 0.0
-        for i, (ts, value) in enumerate(samples):
+        # Include the last reading before the bin, which may still be held.
+        first_sample = max(0, bisect_right(times, period) - 1)
+        for i in range(first_sample, bisect_left(times, period + 300)):
+            ts, value = samples[i]
             try:
                 angle = float(value)
             except (TypeError, ValueError):

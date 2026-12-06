@@ -181,6 +181,7 @@ from .const import (
     KEY_POLLEN_TREE,
     KEY_POLLEN_WEED,
     KEY_PRESSURE_CHANGE_WINDOW_HPA,
+    KEY_PRESSURE_TREND_3H,
     KEY_PRESSURE_TREND_DISPLAY,
     KEY_PRESSURE_TREND_HPAH,
     KEY_PWS_STATUS,
@@ -287,6 +288,25 @@ from .const import (
 from .const import (
     WIND_FACTORS as _WIND_FACTORS,
 )
+
+
+def _utci_category(value: float | None) -> str | None:
+    if value is None:
+        return None
+    for threshold, category in (
+        (46, "extreme_heat_stress"),
+        (38, "very_strong_heat_stress"),
+        (32, "strong_heat_stress"),
+        (26, "moderate_heat_stress"),
+        (9, "no_thermal_stress"),
+        (0, "slight_cold_stress"),
+        (-13, "moderate_cold_stress"),
+        (-27, "strong_cold_stress"),
+        (-40, "very_strong_cold_stress"),
+    ):
+        if value >= threshold:
+            return category
+    return "extreme_cold_stress"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -830,29 +850,7 @@ SENSORS: list[WSSensorDescription] = [
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit=UNIT_TEMP_C,
         state_class=SensorStateClass.MEASUREMENT,
-        attrs_fn=lambda d: {
-            "stress_category": (
-                "extreme_heat_stress"
-                if (d.get(KEY_UTCI) or -99) >= 46
-                else "very_strong_heat_stress"
-                if (d.get(KEY_UTCI) or -99) >= 38
-                else "strong_heat_stress"
-                if (d.get(KEY_UTCI) or -99) >= 32
-                else "moderate_heat_stress"
-                if (d.get(KEY_UTCI) or -99) >= 26
-                else "no_thermal_stress"
-                if (d.get(KEY_UTCI) or -99) >= 9
-                else "slight_cold_stress"
-                if (d.get(KEY_UTCI) or -99) >= 0
-                else "moderate_cold_stress"
-                if (d.get(KEY_UTCI) or -99) >= -13
-                else "strong_cold_stress"
-                if (d.get(KEY_UTCI) or -99) >= -27
-                else "very_strong_cold_stress"
-                if (d.get(KEY_UTCI) or -99) >= -40
-                else "extreme_cold_stress"
-            ),
-        },
+        attrs_fn=lambda d: {"stress_category": _utci_category(d.get(KEY_UTCI))},
     ),
     # =========================================================================
     # v1.5.0 AGROMETEOROLOGICAL / ACCUMULATION SENSORS
@@ -1149,7 +1147,7 @@ SENSORS: list[WSSensorDescription] = [
         attrs_fn=lambda d: {
             "z_number": d.get(KEY_ZAMBRETTI_NUMBER),
             "mslp_hpa": d.get(KEY_SEA_LEVEL_PRESSURE_HPA),
-            "trend_3h_hpa": d.get(KEY_PRESSURE_TREND_HPAH),
+            "trend_3h_hpa": d.get(KEY_PRESSURE_TREND_3H),
             "wind_quadrant": d.get(KEY_WIND_QUADRANT),
             "pressure_trend_display": d.get(KEY_PRESSURE_TREND_DISPLAY),
         },
@@ -1243,7 +1241,7 @@ SENSORS: list[WSSensorDescription] = [
         state_class=SensorStateClass.MEASUREMENT,
         attrs_fn=lambda d: {
             "mslp_hpa": d.get(KEY_SEA_LEVEL_PRESSURE_HPA),
-            "pressure_trend_3h": d.get(KEY_PRESSURE_TREND_HPAH),
+            "pressure_trend_3h": d.get(KEY_PRESSURE_TREND_3H),
             "humidity_pct": d.get(KEY_NORM_HUMIDITY),
             "wind_quadrant": d.get(KEY_WIND_QUADRANT),
         },
@@ -1430,26 +1428,26 @@ SENSORS: list[WSSensorDescription] = [
         name="WS Pressure Trend",
         icon="mdi:trending-up",
         attrs_fn=lambda d: {
-            "change_3h_hpa": d.get(KEY_PRESSURE_CHANGE_WINDOW_HPA),
-            "change_3h": d.get(KEY_PRESSURE_CHANGE_WINDOW_HPA),  # alias for dashboard compatibility
+            "change_3h_hpa": d.get(KEY_PRESSURE_TREND_3H),
+            "change_3h": d.get(KEY_PRESSURE_TREND_3H),  # alias for dashboard compatibility
             "trend_rate_hpah": d.get(KEY_PRESSURE_TREND_HPAH),
             "mslp_hpa": d.get(KEY_SEA_LEVEL_PRESSURE_HPA),
             "arrow": (
                 "\u2191\u2191"
-                if (d.get(KEY_PRESSURE_TREND_HPAH) or 0) >= 1.6
+                if (d.get(KEY_PRESSURE_TREND_3H) or 0) >= 1.6
                 else "\u2191"
-                if (d.get(KEY_PRESSURE_TREND_HPAH) or 0) >= 0.8
+                if (d.get(KEY_PRESSURE_TREND_3H) or 0) >= 0.8
                 else "\u2192"
-                if (d.get(KEY_PRESSURE_TREND_HPAH) or 0) > -0.8
+                if (d.get(KEY_PRESSURE_TREND_3H) or 0) > -0.8
                 else "\u2193"
-                if (d.get(KEY_PRESSURE_TREND_HPAH) or 0) > -1.6
+                if (d.get(KEY_PRESSURE_TREND_3H) or 0) > -1.6
                 else "\u2193\u2193"
             ),
             "color": (
                 "rgba(74,222,128,0.9)"
-                if (d.get(KEY_PRESSURE_TREND_HPAH) or 0) >= 0.8
+                if (d.get(KEY_PRESSURE_TREND_3H) or 0) >= 0.8
                 else "rgba(251,191,36,0.9)"
-                if (d.get(KEY_PRESSURE_TREND_HPAH) or 0) <= -0.8
+                if (d.get(KEY_PRESSURE_TREND_3H) or 0) <= -0.8
                 else "rgba(255,255,255,0.65)"
             ),
         },

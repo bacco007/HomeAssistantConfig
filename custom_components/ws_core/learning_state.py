@@ -18,6 +18,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
+from .weather_windows import parse_forecast_slot_utc
+
 _LOGGER = logging.getLogger(__name__)
 
 LEARNING_SCHEMA_VERSION = 2  # v0.3.0: removed METAR bias fields, GDD season tracking
@@ -159,34 +163,40 @@ API_BASIS_DAILY = "daily"  # today's daily chance (fallback; all windows before 
 
 
 def api_rain_prob_for_window(
-    forecast: dict | None, now_local_hour: str, hours: int = SKILL_WINDOW_HOURS
+    forecast: dict | None, now_local_hour: datetime | str, hours: int = SKILL_WINDOW_HOURS
 ) -> tuple[float | None, str | None]:
     """Provider rain chance for the next ``hours``, and the basis it came from.
 
     Takes the highest hourly precipitation probability from the current local
-    hour (``YYYY-MM-DDTHH``) onwards. Consecutive hours are strongly correlated,
-    so combining them as independent events (1 - prod(1 - p)) would overstate
-    the chance; providers build their daily probability the same way, as the
-    maximum of the hourly ones. Falls back to today's daily probability when
+    hour (``YYYY-MM-DDTHH``) onwards as a proxy for rain during the window.
+    The exact window probability depends on correlations across hours.
+    Falls back to today's daily probability when
     fewer than half of the hours have a value.
     """
     forecast = forecast or {}
-    probs: list[float] = []
-    slots = 0
+    local = dt_util.as_local(
+        datetime.fromisoformat(now_local_hour) if isinstance(now_local_hour, str) else now_local_hour
+    )
+    start = local.replace(minute=0, second=0, microsecond=0).astimezone(UTC)
+    end = start + timedelta(hours=hours)
+    probs: dict[int, float] = {}
     for item in forecast.get("hourly") or []:
-        if str((item or {}).get("datetime") or "")[:13] < now_local_hour:
+        if not isinstance(item, dict):
             continue
-        slots += 1
+        slot = parse_forecast_slot_utc(item, local.tzinfo)
         pp = item.get("precip_prob")
-        if pp is not None:
-            probs.append(float(pp))
-        if slots >= hours:
-            break
+        if slot is not None and start <= slot < end and isinstance(pp, (int, float)) and 0 <= pp <= 100:
+            hour = int((slot - start).total_seconds() // 3600)
+            probs[hour] = max(probs.get(hour, 0.0), float(pp))
     if probs and len(probs) * 2 >= hours:
-        return max(probs), API_BASIS_HOURLY
-    daily = forecast.get("daily") or []
-    pp = (daily[0] or {}).get("precip_prob") if daily else None
-    if pp is not None:
+        return max(probs.values()), API_BASIS_HOURLY
+    today = local.date().isoformat()
+    daily = [row for row in forecast.get("daily") or [] if isinstance(row, dict)]
+    day = next((row for row in daily if row.get("date") == today), {})
+    if not day and daily and not any(row.get("date") for row in daily):
+        day = daily[0]  # Legacy undated provider payload.
+    pp = day.get("precip_prob")
+    if isinstance(pp, (int, float)) and 0 <= pp <= 100:
         return float(pp), API_BASIS_DAILY
     return None, None
 

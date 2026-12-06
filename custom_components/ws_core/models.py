@@ -107,6 +107,7 @@ class WsData(dict):
     fire_risk_score: float | None
     running_score: float | None
     pressure_trend_hpah: float | None
+    pressure_trend_3h_hpa: float | None
 
     # ------------------------------------------------------------------
     # Sea surface temperature

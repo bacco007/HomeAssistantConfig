@@ -135,14 +135,16 @@ def _weathercode_to_condition(code: int | None) -> str | None:
         return "fog"
     if c in (51, 53, 55, 56, 57):
         return "rainy"
-    if c in (61, 63, 65, 66, 67):
+    if c in (61, 63, 66, 67, 80, 81):
         return "rainy"
-    if c in (71, 73, 75, 77):
+    if c in (71, 73, 75, 77, 85, 86):
         return "snowy"
-    if c in (80, 81, 82):
+    if c in (65, 82):
         return "pouring"
-    if c in (68, 69, 85, 86):
+    if c in (68, 69, 83, 84):
         return "snowy-rainy"
+    if c in (89, 90):
+        return "hail"
     if c in (95, 96, 99):
         return "lightning-rainy"
     return None

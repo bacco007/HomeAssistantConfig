@@ -8,10 +8,11 @@ Requires a User-Agent header identifying the application.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiohttp
+from homeassistant.util import dt as dt_util
 
 from ..const import _INTEGRATION_VERSION
 from .base import ForecastProvider, local_date_str, local_datetime_str, utc_datetime_str
@@ -57,7 +58,7 @@ def _symbol_to_wmo(symbol: str | None) -> int | None:
         return None
     # Strip time-of-day suffix (_day, _night, _polartwilight)
     base = symbol.split("_")[0]
-    return _SYMBOL_TO_WMO.get(base)
+    return _SYMBOL_TO_WMO.get(base, 95 if "thunder" in base else None)
 
 
 class MetNoProvider(ForecastProvider):
@@ -90,7 +91,9 @@ class MetNoProvider(ForecastProvider):
         hourly_out: list[dict[str, Any]] = []
         daily_by_date: dict[str, list[dict[str, Any]]] = {}
 
-        for entry in timeseries:
+        # Period totals may span a local midnight or overlap the next forecast.
+        rain_by_date: dict[str, float] = {}
+        for index, entry in enumerate(timeseries):
             time_str = entry.get("time", "")
             try:
                 dt = datetime.fromisoformat(time_str.replace("Z", "+00:00"))
@@ -119,6 +122,24 @@ class MetNoProvider(ForecastProvider):
                 p6 = next6.get("details", {}).get("precipitation_amount")
                 precip_mm = round(p6 / 6, 2) if p6 is not None else None
                 symbol = next6.get("summary", {}).get("symbol_code")
+
+            period_hours = 1 if next1 else 6
+            amount = (next1 or next6).get("details", {}).get("precipitation_amount")
+            if amount is not None:
+                end = dt + timedelta(hours=period_hours)
+                if index + 1 < len(timeseries):
+                    next_dt = dt_util.parse_datetime(timeseries[index + 1].get("time", ""))
+                    if next_dt is not None:
+                        end = min(end, next_dt)
+                start = dt
+                while start < end:
+                    local = dt_util.as_local(start)
+                    midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+                    stop = min(end, midnight.astimezone(UTC))
+                    day = local.date().isoformat()
+                    fraction = (stop - start).total_seconds() / (3600 * period_hours)
+                    rain_by_date[day] = rain_by_date.get(day, 0.0) + amount * fraction
+                    start = stop
 
             wmo = _symbol_to_wmo(symbol)
             date_str = local_date_str(dt)
@@ -150,7 +171,6 @@ class MetNoProvider(ForecastProvider):
                 daily_by_date[date_str].append(
                     {
                         "temp_c": temp_c,
-                        "precip_mm": precip_mm,
                         "wind_kmh": wind_kmh,
                         "wmo": wmo,
                     }
@@ -160,7 +180,6 @@ class MetNoProvider(ForecastProvider):
         daily_out: list[dict[str, Any]] = []
         for date_str, slots in list(daily_by_date.items())[:7]:
             temps = [s["temp_c"] for s in slots if s["temp_c"] is not None]
-            precips = [s["precip_mm"] for s in slots if s["precip_mm"] is not None]
             winds = [s["wind_kmh"] for s in slots if s["wind_kmh"] is not None]
             wmos = [s["wmo"] for s in slots if s["wmo"] is not None]
             daily_out.append(
@@ -168,7 +187,7 @@ class MetNoProvider(ForecastProvider):
                     "date": date_str,
                     "tmax_c": max(temps) if temps else None,
                     "tmin_c": min(temps) if temps else None,
-                    "precip_mm": round(sum(precips), 1) if precips else None,
+                    "precip_mm": round(rain_by_date[date_str], 1) if date_str in rain_by_date else None,
                     "wind_kmh": round(max(winds), 1) if winds else None,
                     "gust_kmh": None,
                     "weathercode": max(wmos) if wmos else None,  # most severe

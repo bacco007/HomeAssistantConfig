@@ -3,7 +3,7 @@
 from typing import Any
 
 DOMAIN = "ws_core"
-_INTEGRATION_VERSION = "3.0.2"
+_INTEGRATION_VERSION = "3.1.0"
 
 PLATFORMS = ["sensor", "binary_sensor", "weather", "select", "switch", "number", "event"]
 
@@ -260,6 +260,7 @@ KEY_STARGAZE_SCORE = "stargazing_quality"
 KEY_FIRE_RISK_SCORE = "fire_risk_score"
 KEY_RUNNING_SCORE = "running_score"
 KEY_PRESSURE_TREND_HPAH = "pressure_trend_hpah"
+KEY_PRESSURE_TREND_3H = "pressure_trend_3h_hpa"
 
 # Sea surface temperature (Open-Meteo Marine API)
 KEY_SEA_SURFACE_TEMP = "sea_surface_temperature"

@@ -139,7 +139,7 @@ async def async_upload_wunderground(coord: Any, session: aiohttp.ClientSession |
                 _LOGGER.debug("WUnderground upload OK")
             else:
                 coord._wu_status = "error_http"
-                _LOGGER.warning("WUnderground upload failed HTTP %d: %s", resp.status, body[:120])
+                _LOGGER.warning("WUnderground upload failed HTTP %d", resp.status)
     except (aiohttp.ClientError, TimeoutError) as exc:
         coord._wu_status = "error_network"
         _LOGGER.warning("WUnderground upload error: %s", _redact_secrets(exc, coord.wu_api_key))
@@ -287,13 +287,12 @@ async def async_upload_weathercloud(coord: Any, session: aiohttp.ClientSession |
     try:
         sess = session or async_get_clientsession(coord.hass)
         async with sess.get(url, params=params, timeout=aiohttp.ClientTimeout(total=15)) as resp:
-            body = await resp.text()
             if resp.status == 200:
                 coord._wc_last_upload = now_utc
                 coord._wc_status = "ok"
             else:
                 coord._wc_status = "error_http"
-                _LOGGER.warning("Weathercloud upload HTTP %d: %s", resp.status, body[:120])
+                _LOGGER.warning("Weathercloud upload HTTP %d", resp.status)
     except (aiohttp.ClientError, TimeoutError) as exc:
         coord._wc_status = "error_network"
         _LOGGER.warning("Weathercloud upload error: %s", _redact_secrets(exc, coord.wc_api_key))
@@ -358,7 +357,7 @@ async def async_upload_pwsweather(coord: Any, session: aiohttp.ClientSession | N
                 coord._pws_status = "ok"
             else:
                 coord._pws_status = "error_http"
-                _LOGGER.warning("PWSWeather upload HTTP %d: %s", resp.status, body[:120])
+                _LOGGER.warning("PWSWeather upload HTTP %d", resp.status)
     except (aiohttp.ClientError, TimeoutError) as exc:
         coord._pws_status = "error_network"
         _LOGGER.warning("PWSWeather upload error: %s", _redact_secrets(exc, coord.pws_api_key))

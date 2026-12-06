@@ -34,43 +34,50 @@ _MF_TO_WMO: dict[int, int] = {
     20: 71,  # Neige faible -> slight snow
     21: 73,  # Neige modérée -> moderate snow
     22: 75,  # Neige forte -> heavy snow
-    30: 77,  # Pluie et neige faibles -> snow grains / mixed
-    31: 77,  # Pluie et neige modérées
-    32: 77,  # Pluie et neige fortes
-    40: 80,  # Averses pluie locales peu fréquentes -> slight rain showers
-    41: 80,
-    42: 81,  # Averses locales fréquentes -> moderate rain showers
+    30: 68,  # Mixed rain and snow
+    31: 69,
+    32: 69,
+    40: 80,  # Rain showers, grouped by intensity
+    41: 81,
+    42: 82,
     43: 80,
     44: 81,
-    45: 82,  # Averses fréquentes -> violent rain showers
+    45: 82,
     46: 80,
-    47: 80,
-    48: 81,
-    60: 85,  # Averses neige locales -> slight snow showers
-    61: 85,
+    47: 81,
+    48: 82,
+    60: 85,  # Snow showers
+    61: 86,
     62: 86,
     63: 85,
-    64: 85,
+    64: 86,
     65: 86,
     66: 85,
-    67: 85,
+    67: 86,
     68: 86,
-    70: 77,  # Averses pluie/neige mêlées
-    71: 77,
-    72: 77,
-    73: 77,
-    74: 77,
-    75: 77,
-    100: 95,  # Orages faibles -> slight thunderstorm
-    101: 95,
-    102: 96,  # Orages forts -> thunderstorm with hail
-    103: 95,
-    104: 95,
-    105: 96,
-    106: 96,  # Orages + risque grêle
-    107: 96,
-    200: 45,  # Brouillard (duplicate code)
-    201: 48,  # Brouillard givrant (duplicate code)
+    70: 83,  # Mixed rain and snow showers
+    71: 84,
+    72: 84,
+    73: 83,
+    74: 84,
+    75: 84,
+    76: 83,
+    77: 84,
+    78: 84,
+    **dict.fromkeys(range(100, 109), 95),  # Thunderstorms
+    **dict.fromkeys(range(120, 129), 95),
+    **dict.fromkeys(range(130, 139), 95),
+    **dict.fromkeys(range(140, 143), 95),
+    210: 61,  # Intermittent rain
+    211: 63,
+    212: 65,
+    220: 71,  # Intermittent snow
+    221: 73,
+    222: 75,
+    230: 68,  # Intermittent mixed rain and snow
+    231: 69,
+    232: 69,
+    235: 89,  # Hail showers
 }
 
 
