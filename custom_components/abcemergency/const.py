@@ -279,11 +279,17 @@ Geometry = (
 
 
 class AlertLevelInfo(TypedDict):
-    """Alert level information using Australian Warning System."""
+    """ABC prepared alert fields; level/style are not AWS tier proof.
 
-    text: AlertTextLiteral
-    level: AlertLevelLiteral
-    style: AlertStyleLiteral
+    These are open strings because ABC may introduce severity/style values before
+    the integration knows how to interpret them.
+    """
+
+    text: str
+    level: str
+    style: str
+    abcAlertLevel: NotRequired[str]
+    abcEventType: NotRequired[str]
 
 
 class EmergencyTimestamp(TypedDict):
@@ -366,7 +372,8 @@ class FeatureProperties(TypedDict, total=False):
     alertType: FeatureAlertTypeLiteral
     alertLevel: str | None
     alertLevelRaw: str | None
-    abcAlertLevel: str
+    alertLevelInfoPrepared: NotRequired[AlertLevelInfo | None]
+    abcAlertLevel: NotRequired[str]
     displaySequence: int
 
     # Incident details

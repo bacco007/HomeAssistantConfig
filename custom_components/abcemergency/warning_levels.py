@@ -1,0 +1,137 @@
+"""Keep source hazard severity distinct from official AWS warning tiers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from .const import AlertLevelInfo, FeatureAlertTypeLiteral
+
+
+@dataclass(frozen=True)
+class WarningLevels:
+    """Independent source severity and recognized official-warning projection."""
+
+    hazard_severity: str
+    alert_level: str
+    alert_text: str
+    official_warning_tier: str | None
+
+
+_OFFICIAL_TIER_TO_LEVEL: dict[str, tuple[str, str]] = {
+    "emergency": ("extreme", "Emergency Warning"),
+    "emergency warning": ("extreme", "Emergency Warning"),
+    "watch and act": ("severe", "Watch and Act"),
+    "advice": ("moderate", "Advice"),
+}
+_HAZARD_SEVERITY_PRIORITY: dict[str, int] = {
+    "extreme": 4,
+    "severe": 3,
+    "moderate": 2,
+    "minor": 1,
+}
+
+
+def highest_hazard_severity(severities: list[str]) -> str:
+    """Return highest recognized raw severity without interpreting it as an AWS tier."""
+    recognized = [level for level in severities if level in _HAZARD_SEVERITY_PRIORITY]
+    if recognized:
+        return max(recognized, key=lambda level: _HAZARD_SEVERITY_PRIORITY[level])
+    return "unclassified" if severities else ""
+
+
+def resolve_warning_levels(
+    hazard_severity: str,
+    prepared_text: str,
+    feature_alert_level: str | None = None,
+    alert_type: FeatureAlertTypeLiteral | None = None,
+    feature_alert_info: AlertLevelInfo | None = None,
+) -> WarningLevels:
+    """Resolve source tier only from explicit AWS text, never hazard severity/style.
+
+    ``alertLevelInfoPrepared.level`` and ``style`` are hazard/feed styling fields,
+    and may diverge from an explicitly issued warning. The prepared human text is
+    the ABC-provided AWS tier; the matched GeoJSON ``alertLevel`` is its fallback.
+    Unknown text remains unclassified and is not guessed into an AWS level.
+    """
+    # Some current feed records keep the AWS tier on the matched feature, nested
+    # under alertLevelInfoPrepared. Its text is explicit tier evidence; `level`
+    # and `style` remain hazard severity/styling and are never used as a tier.
+    nested_text = feature_alert_info["text"] if feature_alert_info else ""
+    if prepared_text:
+        raw_tier = prepared_text.strip().casefold()
+    elif feature_alert_level:
+        raw_tier = feature_alert_level.strip().casefold()
+    elif nested_text:
+        raw_tier = nested_text.strip().casefold()
+    else:
+        raw_tier = ""
+    if alert_type and alert_type.casefold() not in {"warning", "watch", "advice"}:
+        raw_tier = ""
+
+    resolved = _OFFICIAL_TIER_TO_LEVEL.get(raw_tier)
+    if resolved is None:
+        return WarningLevels(
+            hazard_severity=hazard_severity,
+            # Keep the known non-warning information bucket for compatibility;
+            # it does not assert an AWS tier or activate warning sensors.
+            alert_level="minor" if hazard_severity == "minor" else "",
+            alert_text="",
+            official_warning_tier=None,
+        )
+
+    alert_level, official_tier = resolved
+    return WarningLevels(
+        hazard_severity=hazard_severity,
+        alert_level=alert_level,
+        alert_text=official_tier,
+        official_warning_tier=official_tier,
+    )
+
+
+def warning_freshness(updated: datetime, now: datetime | None = None) -> tuple[str, int]:
+    """Return current/stale label and age for a source-updated warning.
+
+    Three hours follows the product's stale-warning review threshold and avoids
+    presenting old source content as current when the source timestamp ages out.
+    """
+    current = now or datetime.now(UTC)
+    age_seconds = max(0, int((current.astimezone(UTC) - updated.astimezone(UTC)).total_seconds()))
+    return ("stale" if age_seconds > 3 * 60 * 60 else "current", age_seconds)
+
+
+_OFFICIAL_HOST = "https://www.abc.net.au"
+
+
+def format_warning_age(age_seconds: int) -> str:
+    """Return a readable source-age phrase such as ``2 hours 15 minutes ago``."""
+    minutes = max(0, age_seconds) // 60
+    if age_seconds < 60:
+        return "just now" if age_seconds <= 0 else "less than a minute ago"
+    days, rem_minutes = divmod(minutes, 24 * 60)
+    hours, minutes_part = divmod(rem_minutes, 60)
+    parts: list[str] = []
+    for value, unit in ((days, "day"), (hours, "hour"), (minutes_part, "minute")):
+        if value:
+            parts.append(f"{value} {unit}{'' if value == 1 else 's'}")
+    return f"{' '.join(parts)} ago"
+
+
+def warning_status_label(freshness: str) -> str:
+    """Label a tier; old source content is last-known, never an all-clear."""
+    if freshness == "stale":
+        return "last known; current validity unknown"
+    if freshness == "current":
+        return "current"
+    return "unknown"
+
+
+def official_warning_url(path: str | None) -> str | None:
+    """Return an absolute ABC warning link, or None for empty or unsafe values."""
+    if not path:
+        return None
+    if path.startswith("/emergency/"):
+        return f"{_OFFICIAL_HOST}{path}"
+    if path.startswith(f"{_OFFICIAL_HOST}/"):
+        return path
+    return None

@@ -27,6 +27,7 @@ from .const import DOMAIN, INSTANCE_TYPE_PERSON, INSTANCE_TYPE_STATE, INSTANCE_T
 from .coordinator import ABCEmergencyCoordinator
 from .entity import ABCEmergencyEntity
 from .models import CoordinatorData
+from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -181,13 +182,22 @@ def _get_inside_polygon_attributes(data: CoordinatorData) -> dict[str, Any]:
     return {
         "containing_count": len(data.containing_incidents),
         "highest_alert_level": data.highest_containing_alert_level,
+        "highest_official_warning_tier": data.highest_containing_official_warning_tier,
         "incidents": [
             {
                 "id": inc.id,
                 "headline": inc.headline,
                 "alert_level": inc.alert_level,
                 "alert_text": inc.alert_text,
+                "hazard_severity": inc.hazard_severity,
+                "official_warning_tier": inc.official_warning_tier,
                 "event_type": inc.event_type,
+                "source": inc.source,
+                "warning_freshness": inc.warning_freshness,
+                "warning_age_text": format_warning_age(inc.warning_age_seconds)
+                if inc.warning_age_seconds is not None
+                else None,
+                "warning_status": warning_status_label(inc.warning_freshness),
                 "instructions": inc.instructions,
                 "warning_url": inc.warning_url,
             }

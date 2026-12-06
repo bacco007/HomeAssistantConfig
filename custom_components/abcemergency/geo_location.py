@@ -98,6 +98,10 @@ class ABCEmergencyGeolocationEvent(
         attrs: dict[str, Any] = {
             "alert_level": self._incident.alert_level,
             "alert_text": self._incident.alert_text,
+            "official_warning_tier": self._incident.official_warning_tier,
+            "hazard_severity": self._incident.hazard_severity,
+            "warning_freshness": self._incident.warning_freshness,
+            "warning_age_seconds": self._incident.warning_age_seconds,
             "event_type": self._incident.event_type,
             "event_icon": self._incident.event_icon,
             "status": self._incident.status,

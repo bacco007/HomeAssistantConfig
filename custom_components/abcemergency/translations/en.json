@@ -105,6 +105,12 @@
       "highest_alert_level": {
         "name": "Highest Alert Level"
       },
+      "highest_official_warning_tier": {
+        "name": "Highest Official Warning Tier"
+      },
+      "highest_hazard_severity": {
+        "name": "Highest Hazard Severity"
+      },
       "bushfires": {
         "name": "Bushfires"
       },

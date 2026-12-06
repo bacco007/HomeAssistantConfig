@@ -34,6 +34,7 @@ from .const import (
 from .coordinator import ABCEmergencyCoordinator
 from .entity import ABCEmergencyEntity
 from .models import CoordinatorData, EmergencyIncident
+from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -55,11 +56,20 @@ def _get_nearest_incident_attrs(data: CoordinatorData) -> dict[str, Any]:
     return {
         "headline": data.nearest_incident.headline,
         "alert_level": data.nearest_incident.alert_level,
+        "official_warning_tier": data.nearest_incident.official_warning_tier,
+        "hazard_severity": data.nearest_incident.hazard_severity,
+        "warning_freshness": data.nearest_incident.warning_freshness,
+        "warning_age_seconds": data.nearest_incident.warning_age_seconds,
         "event_type": data.nearest_incident.event_type,
         "direction": data.nearest_incident.direction,
         "contains_point": data.nearest_incident.contains_point,
         "has_polygon": data.nearest_incident.has_polygon,
     }
+
+
+def _warning_age_text(age_seconds: int | None) -> str | None:
+    """Return a readable source age, or None when no age is known."""
+    return None if age_seconds is None else format_warning_age(age_seconds)
 
 
 def _incident_to_dict(incident: EmergencyIncident) -> dict[str, Any]:
@@ -76,6 +86,14 @@ def _incident_to_dict(incident: EmergencyIncident) -> dict[str, Any]:
         "id": incident.id,
         "headline": incident.headline,
         "alert_level": incident.alert_level,
+        "official_warning_tier": incident.official_warning_tier,
+        "hazard_severity": incident.hazard_severity,
+        "warning_freshness": incident.warning_freshness,
+        "warning_age_seconds": incident.warning_age_seconds,
+        "warning_age_text": _warning_age_text(incident.warning_age_seconds),
+        "warning_status": warning_status_label(incident.warning_freshness),
+        "source": incident.source,
+        "warning_url": incident.warning_url,
         "event_type": incident.event_type,
         "distance_km": incident.distance_km,
         "direction": incident.direction,
@@ -103,11 +121,17 @@ def _get_incidents_list_attrs(data: CoordinatorData) -> dict[str, Any]:
         result["containing_count"] = len(data.containing_incidents)
         result["inside_polygon"] = data.inside_polygon
         result["highest_containing_level"] = data.highest_containing_alert_level or None
+        result["highest_containing_official_warning_tier"] = (
+            data.highest_containing_official_warning_tier or None
+        )
+        result["highest_hazard_severity"] = data.highest_hazard_severity or None
     else:
         # State mode has no containment info
         result["containing_count"] = None
         result["inside_polygon"] = None
         result["highest_containing_level"] = None
+        result["highest_containing_official_warning_tier"] = None
+        result["highest_hazard_severity"] = None
 
     return result
 
@@ -179,6 +203,16 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
         key="highest_alert_level",
         translation_key="highest_alert_level",
         value_fn=lambda data: data.highest_alert_level or "none",
+    ),
+    ABCEmergencySensorEntityDescription(
+        key="highest_official_warning_tier",
+        translation_key="highest_official_warning_tier",
+        value_fn=lambda data: data.highest_official_warning_tier or "unknown",
+    ),
+    ABCEmergencySensorEntityDescription(
+        key="highest_hazard_severity",
+        translation_key="highest_hazard_severity",
+        value_fn=lambda data: data.highest_hazard_severity or "unknown",
     ),
     ABCEmergencySensorEntityDescription(
         key="bushfires",

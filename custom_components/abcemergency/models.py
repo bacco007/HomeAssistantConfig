@@ -39,8 +39,10 @@ class EmergencyIncident:
     Attributes:
         id: Unique identifier for the incident (e.g., "AUREMER-...").
         headline: Brief headline describing the incident location.
-        alert_level: Australian Warning System level (extreme, severe, moderate, minor).
-        alert_text: Human-readable alert text (Emergency, Watch and Act, Advice, "").
+        alert_level: Compatibility AWS level; empty when source does not explicitly provide a known tier.
+        alert_text: Human-readable official tier label; empty when no known AWS tier is provided.
+        hazard_severity: Raw ABC prepared hazard severity, independent from the AWS tier.
+        official_warning_tier: Explicit recognized AWS tier (Emergency Warning, Watch and Act, Advice) or None.
         event_type: Type of incident (e.g., Bushfire, Flood, Storm).
         event_icon: Icon category (fire, weather, heat, other).
         status: Current status of the incident (e.g., "Being controlled").
@@ -67,6 +69,10 @@ class EmergencyIncident:
     source: str
     location: Coordinate
     updated: datetime
+    hazard_severity: str = ""
+    official_warning_tier: str | None = None
+    warning_freshness: str = "current"
+    warning_age_seconds: int | None = None
     instructions: str | None = None
     warning_url: str | None = None
     distance_km: float | None = None
@@ -92,7 +98,9 @@ class CoordinatorData:
         nearby_count: Number of incidents within the configured radius.
         nearest_distance_km: Distance to the nearest incident in kilometers.
         nearest_incident: Reference to the nearest incident, if any.
-        highest_alert_level: Highest alert level among nearby incidents.
+        highest_alert_level: Compatibility level bucket for explicit AWS tiers.
+        highest_official_warning_tier: Highest explicit AWS tier or empty when none is issued.
+        highest_hazard_severity: Highest source severity, separate from an official tier.
         incidents_by_type: Count of incidents grouped by event type.
         instance_type: Type of instance (state, zone, person).
         location_available: Whether location is available (for person mode).
@@ -103,7 +111,8 @@ class CoordinatorData:
         inside_emergency_warning: True if inside polygon with extreme alert level.
         inside_watch_and_act: True if inside polygon with severe or higher alert level.
         inside_advice: True if inside polygon with moderate or higher alert level.
-        highest_containing_alert_level: Highest alert level among containing incidents.
+        highest_containing_alert_level: Compatibility level bucket among containing incidents.
+        highest_containing_official_warning_tier: Highest explicitly issued AWS tier in containment.
     """
 
     incidents: list[EmergencyIncident] = field(default_factory=list)
@@ -112,6 +121,8 @@ class CoordinatorData:
     nearest_distance_km: float | None = None
     nearest_incident: EmergencyIncident | None = None
     highest_alert_level: str = ""
+    highest_official_warning_tier: str = ""
+    highest_hazard_severity: str = ""
     incidents_by_type: dict[str, int] = field(default_factory=dict)
     instance_type: str = "state"
     location_available: bool = True
@@ -123,3 +134,4 @@ class CoordinatorData:
     inside_watch_and_act: bool = False
     inside_advice: bool = False
     highest_containing_alert_level: str = ""
+    highest_containing_official_warning_tier: str = ""
