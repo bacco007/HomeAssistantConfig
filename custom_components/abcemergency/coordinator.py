@@ -1125,6 +1125,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 "event_icon": incident.event_icon,
                 "alert_level": incident.alert_level,
                 "alert_text": incident.alert_text,
+                "hazard_severity": incident.hazard_severity,
                 "distance_km": incident.distance_km,
                 "direction": incident.direction,
                 "bearing": incident.bearing,
