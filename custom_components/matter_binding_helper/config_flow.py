@@ -11,14 +11,15 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
-    OptionsFlowWithConfigEntry,
 )
 
 from .const import (
     CONF_DEMO_MODE,
+    CONF_GROUP_ENTITIES,
     CONF_MATTER_SERVER_URL,
     CONF_TELEMETRY_ENABLED,
     DEFAULT_DEMO_MODE,
+    DEFAULT_GROUP_ENTITIES,
     DEFAULT_MATTER_SERVER_URL,
     DEFAULT_TELEMETRY_ENABLED,
     DOMAIN,
@@ -33,7 +34,7 @@ class MatterBindingHelperConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Get the options flow for this handler."""
-        return MatterBindingHelperOptionsFlow(config_entry)
+        return MatterBindingHelperOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -85,15 +86,17 @@ class MatterBindingHelperConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class MatterBindingHelperOptionsFlow(OptionsFlowWithConfigEntry):
+class MatterBindingHelperOptionsFlow(OptionsFlow):
     """Handle options flow for Matter Binding Helper."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage the options."""
+        options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            # Merge so options not shown in this form are kept.
+            return self.async_create_entry(title="", data={**options, **user_input})
 
         return self.async_show_form(
             step_id="init",
@@ -101,20 +104,27 @@ class MatterBindingHelperOptionsFlow(OptionsFlowWithConfigEntry):
                 {
                     vol.Optional(
                         CONF_TELEMETRY_ENABLED,
-                        default=self.options.get(
+                        default=options.get(
                             CONF_TELEMETRY_ENABLED, DEFAULT_TELEMETRY_ENABLED
+                        ),
+                    ): bool,
+                    # Expose each Matter group as a light/switch entity (#397).
+                    vol.Optional(
+                        CONF_GROUP_ENTITIES,
+                        default=options.get(
+                            CONF_GROUP_ENTITIES, DEFAULT_GROUP_ENTITIES
                         ),
                     ): bool,
                     vol.Optional(
                         CONF_DEMO_MODE,
-                        default=self.options.get(CONF_DEMO_MODE, DEFAULT_DEMO_MODE),
+                        default=options.get(CONF_DEMO_MODE, DEFAULT_DEMO_MODE),
                     ): bool,
                     # Optional: connect directly to this Matter server WS URL
                     # (e.g. ws://localhost:5580/ws). Empty = use HA's Matter
                     # integration. Must point at the same server/fabric (#61).
                     vol.Optional(
                         CONF_MATTER_SERVER_URL,
-                        default=self.options.get(
+                        default=options.get(
                             CONF_MATTER_SERVER_URL, DEFAULT_MATTER_SERVER_URL
                         ),
                     ): str,

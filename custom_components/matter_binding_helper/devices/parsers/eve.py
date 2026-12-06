@@ -171,36 +171,37 @@ def _parse_schedule_blob(data: bytes) -> EveSchedule:
             for i in range(len(section) - 10):
                 if section[i] == 0x47:
                     length = section[i + 1] if i + 1 < len(section) else 0
-                    if length >= 5 and i + 2 + length <= len(section):
-                        # Format: 47 [length] 05 [count] [profile time] [profile time] ...
-                        if section[i + 2] == 0x05:  # Type indicator
-                            payload = section[i + 3 : i + 2 + length]
-                            # First byte is count or similar
-                            # Then pairs of [profile_id, time_byte]
-                            for j in range(1, min(len(payload) - 1, 9), 2):
-                                profile_byte = payload[j]
-                                time_byte = payload[j + 1]
+                    # Format: 47 [length] 05 [count] [profile time] [profile time] ...
+                    if (
+                        length >= 5
+                        and i + 2 + length <= len(section)
+                        and section[i + 2] == 0x05  # Type indicator
+                    ):
+                        payload = section[i + 3 : i + 2 + length]
+                        # First byte is count or similar
+                        # Then pairs of [profile_id, time_byte]
+                        for j in range(1, min(len(payload) - 1, 9), 2):
+                            profile_byte = payload[j]
+                            time_byte = payload[j + 1]
 
-                                if time_byte == 0:
-                                    continue
+                            if time_byte == 0:
+                                continue
 
-                                profile = (
-                                    chr(profile_byte)
-                                    if 32 <= profile_byte < 127
-                                    else f"0x{profile_byte:02x}"
-                                )
-                                time_str, minutes = _time_from_byte(time_byte)
-                                schedule.time_slots.append(
-                                    EveTimeSlot(
-                                        time=time_str,
-                                        minutes=minutes,
-                                        profile_id=profile,
-                                    )
-                                )
-
-                            _LOGGER.debug(
-                                "Found %d time slots", len(schedule.time_slots)
+                            profile = (
+                                chr(profile_byte)
+                                if 32 <= profile_byte < 127
+                                else f"0x{profile_byte:02x}"
                             )
+                            time_str, minutes = _time_from_byte(time_byte)
+                            schedule.time_slots.append(
+                                EveTimeSlot(
+                                    time=time_str,
+                                    minutes=minutes,
+                                    profile_id=profile,
+                                )
+                            )
+
+                        _LOGGER.debug("Found %d time slots", len(schedule.time_slots))
                     break
 
         # Section 5 (or last section): Schedule name
@@ -249,7 +250,7 @@ def parse_eve_schedule(raw_value: str | bytes) -> EveSchedule | None:
 
         return schedule
 
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - untrusted vendor blob; unparseable -> None
         _LOGGER.error("Failed to parse Eve schedule: %s", e)
         return None
 

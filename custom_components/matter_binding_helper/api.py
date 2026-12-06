@@ -18,6 +18,7 @@ from .automation_generator import (
 )
 from .const import (
     WS_TYPE_ADD_TO_GROUP,
+    WS_TYPE_CLEANUP_GROUP_KEYS,
     WS_TYPE_CLEAR_SCHEDULE,
     WS_TYPE_CREATE_AUTOMATION,
     WS_TYPE_CREATE_BINDING,
@@ -47,6 +48,13 @@ from .telemetry import collect_survey_data
 
 _LOGGER = logging.getLogger(__name__)
 
+# Matter identifier ranges (Matter Core spec). Validated at the API boundary so
+# out-of-range values never reach attribute paths such as "<node>/<ep>/<cluster>".
+NODE_ID = vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFFFF_FFFF_FFFF_FFFF))
+ENDPOINT_ID = vol.All(vol.Coerce(int), vol.Range(min=0, max=0xFFFE))
+CLUSTER_ID = vol.All(vol.Coerce(int), vol.Range(min=0, max=0xFFFF_FFFF))
+GROUP_ID = vol.All(vol.Coerce(int), vol.Range(min=1, max=0xFEFF))
+
 
 async def async_setup(hass: HomeAssistant) -> None:
     """Set up the WebSocket API."""
@@ -68,6 +76,7 @@ async def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_remove_acl)
     websocket_api.async_register_command(hass, ws_provision_acl_for_bindings)
     websocket_api.async_register_command(hass, ws_repair_group_bindings)
+    websocket_api.async_register_command(hass, ws_cleanup_group_keys)
     websocket_api.async_register_command(hass, ws_list_groups)
     websocket_api.async_register_command(hass, ws_create_group)
     websocket_api.async_register_command(hass, ws_delete_group)
@@ -89,6 +98,7 @@ async def async_setup(hass: HomeAssistant) -> None:
         vol.Required("type"): WS_TYPE_LIST_NODES,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_list_nodes(
     hass: HomeAssistant,
@@ -103,9 +113,10 @@ async def ws_list_nodes(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/debug_node",
-        vol.Required("node_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_node(
     hass: HomeAssistant,
@@ -167,7 +178,7 @@ async def ws_debug_node(
                                 a for a in dir(first_ep) if not a.startswith("_")
                             ],
                         }
-                except Exception as ep_err:
+                except Exception as ep_err:  # noqa: BLE001 - debug endpoint: report any introspection failure
                     first_endpoint_info = {"error": str(ep_err)}
 
             # Get node_data info
@@ -199,6 +210,7 @@ async def ws_debug_node(
         vol.Required("type"): "matter_binding_helper/debug_devices",
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_devices(
     hass: HomeAssistant,
@@ -210,7 +222,7 @@ async def ws_debug_devices(
     area_registry = ar.async_get(hass)
 
     matter_devices = []
-    for device in device_registry.devices.values():
+    for device in device_registry.devices:
         # Check if any identifier starts with "matter"
         matter_identifiers = [
             list(ident)
@@ -244,10 +256,11 @@ async def ws_debug_devices(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/debug_bindings",
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_bindings(
     hass: HomeAssistant,
@@ -345,7 +358,7 @@ async def ws_debug_bindings(
                         "type": type(attr_value).__name__,
                         "value": repr(attr_value)[:1000],
                     }
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - debug endpoint: report any introspection failure
                 result["get_attribute_value_error"] = str(e)
 
         connection.send_result(msg["id"], result)
@@ -358,9 +371,10 @@ async def ws_debug_bindings(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/debug_match",
-        vol.Required("node_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_match(
     hass: HomeAssistant,
@@ -379,7 +393,7 @@ async def ws_debug_match(
     matches = []
     checked = []
 
-    for device in device_registry.devices.values():
+    for device in device_registry.devices:
         for identifier in device.identifiers:
             if len(identifier) >= 2 and identifier[0] == "matter":
                 id_value = str(identifier[1])
@@ -428,10 +442,11 @@ async def ws_debug_match(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_LIST_BINDINGS,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_list_bindings(
     hass: HomeAssistant,
@@ -453,6 +468,7 @@ async def ws_list_bindings(
         vol.Required("type"): "matter_binding_helper/debug_client",
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_client(
     hass: HomeAssistant,
@@ -490,11 +506,12 @@ async def ws_debug_client(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/debug_cluster_commands",
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
-        vol.Optional("cluster_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
+        vol.Optional("cluster_id"): CLUSTER_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_cluster_commands(
     hass: HomeAssistant,
@@ -581,7 +598,7 @@ async def ws_debug_cluster_commands(
                             if hasattr(generated, "__iter__")
                             else [generated]
                         )
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - debug endpoint: report any introspection failure
                 cluster_info["error"] = str(e)
 
             # Try to get command names from cluster class
@@ -595,7 +612,7 @@ async def ws_debug_cluster_commands(
                             if cmd_obj and hasattr(cmd_obj, "command_id"):
                                 command_names[cmd_obj.command_id] = name
                     cluster_info["command_names"] = command_names
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - debug endpoint: command names are optional
                 pass
 
             result["clusters"].append(cluster_info)
@@ -610,11 +627,12 @@ async def ws_debug_cluster_commands(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/debug_cluster_attributes",
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
-        vol.Required("cluster_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
+        vol.Required("cluster_id"): CLUSTER_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_cluster_attributes(
     hass: HomeAssistant,
@@ -739,7 +757,7 @@ async def ws_debug_cluster_attributes(
                     continue
 
                 cluster_attrs[attr_name] = _serialize_value(attr_value)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - debug endpoint: report any introspection failure
                 cluster_attrs[attr_name] = {"error": str(e)}
 
         result["attributes"] = cluster_attrs
@@ -767,10 +785,11 @@ async def ws_debug_cluster_attributes(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/get_eve_schedule",
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_get_eve_schedule(
     hass: HomeAssistant,
@@ -804,10 +823,12 @@ async def ws_get_eve_schedule(
             basic_info = getattr(node_data, "attributes", {})
             # Try to get vendor ID from basic info cluster
             for key, value in basic_info.items():
-                if hasattr(key, "ClusterId") and key.ClusterId == 40:  # Basic Info
-                    if hasattr(key, "AttributeId") and key.AttributeId == 1:  # VendorID
-                        vendor_id = value
-                        break
+                if (
+                    getattr(key, "ClusterId", None) == 40  # Basic Info
+                    and getattr(key, "AttributeId", None) == 1  # VendorID
+                ):
+                    vendor_id = value
+                    break
 
         # Get endpoint and check for Eve cluster
         endpoints = getattr(node, "endpoints", None)
@@ -828,24 +849,27 @@ async def ws_get_eve_schedule(
         # Also check raw node_data for clusters
         if node_data:
             node_attrs = getattr(node_data, "attributes", {})
-            for key in node_attrs.keys():
-                if hasattr(key, "EndpointId") and key.EndpointId == target_endpoint_id:
-                    if hasattr(key, "ClusterId") and key.ClusterId not in cluster_ids:
-                        cluster_ids.append(key.ClusterId)
+            for key in node_attrs:
+                if (
+                    hasattr(key, "EndpointId")
+                    and key.EndpointId == target_endpoint_id
+                    and hasattr(key, "ClusterId")
+                    and key.ClusterId not in cluster_ids
+                ):
+                    cluster_ids.append(key.ClusterId)
 
         result["cluster_ids"] = cluster_ids
         result["vendor_id"] = vendor_id
 
-        # Check if this is an Eve thermostat
+        # Check if this is an Eve thermostat, by vendor ID or (even without a
+        # vendor ID) by the presence of the Eve cluster
         if (
             not is_eve_thermostat(vendor_id, cluster_ids)
             and EVE_CLUSTER_ID not in cluster_ids
         ):
-            # Try to detect by cluster presence even without vendor ID
-            if EVE_CLUSTER_ID not in cluster_ids:
-                result["error"] = "Not an Eve thermostat (Eve cluster not found)"
-                connection.send_result(msg["id"], result)
-                return
+            result["error"] = "Not an Eve thermostat (Eve cluster not found)"
+            connection.send_result(msg["id"], result)
+            return
 
         result["has_eve_cluster"] = True
 
@@ -856,17 +880,19 @@ async def ws_get_eve_schedule(
             for key, value in node_attrs.items():
                 # Try AttributePath object format
                 if (
-                    hasattr(key, "EndpointId")
-                    and hasattr(key, "ClusterId")
-                    and hasattr(key, "AttributeId")
-                ):
-                    if (
+                    (
+                        hasattr(key, "EndpointId")
+                        and hasattr(key, "ClusterId")
+                        and hasattr(key, "AttributeId")
+                    )
+                    and (
                         key.EndpointId == target_endpoint_id
                         and key.ClusterId == EVE_CLUSTER_ID
-                    ):
-                        if key.AttributeId == EVE_SCHEDULE_ATTR:
-                            schedule_data = value
-                            break
+                    )
+                    and key.AttributeId == EVE_SCHEDULE_ATTR
+                ):
+                    schedule_data = value
+                    break
                 # Try string format "endpoint/cluster/attribute"
                 key_str = str(key)
                 if (
@@ -942,17 +968,20 @@ def _serialize_value(value: Any) -> dict[str, Any]:
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_CREATE_BINDING,
-        vol.Required("source_node_id"): vol.Coerce(int),
-        vol.Required("source_endpoint_id"): vol.Coerce(int),
-        vol.Required("cluster_id"): vol.Coerce(int),
-        vol.Optional("target_node_id"): vol.Coerce(int),
-        vol.Optional("target_endpoint_id"): vol.Coerce(int),
-        vol.Optional("target_group_id"): vol.Coerce(int),
+        vol.Required("source_node_id"): NODE_ID,
+        vol.Required("source_endpoint_id"): ENDPOINT_ID,
+        # Optional per the Binding TargetStruct (Matter core spec 9.6): omitted
+        # or null creates a wildcard binding covering every cluster (#335).
+        vol.Optional("cluster_id"): vol.Any(None, CLUSTER_ID),
+        vol.Optional("target_node_id"): NODE_ID,
+        vol.Optional("target_endpoint_id"): ENDPOINT_ID,
+        vol.Optional("target_group_id"): GROUP_ID,
         vol.Optional("verify", default=True): bool,
         vol.Optional("provision_acl", default=True): bool,
         vol.Optional("provision_group", default=True): bool,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_create_binding(
     hass: HomeAssistant,
@@ -972,7 +1001,7 @@ async def ws_create_binding(
         hass,
         source_node_id=msg["source_node_id"],
         source_endpoint_id=msg["source_endpoint_id"],
-        cluster_id=msg["cluster_id"],
+        cluster_id=msg.get("cluster_id"),
         target_node_id=msg.get("target_node_id"),
         target_endpoint_id=msg.get("target_endpoint_id"),
         target_group_id=msg.get("target_group_id"),
@@ -991,10 +1020,11 @@ async def ws_create_binding(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_VERIFY_BINDINGS,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_verify_bindings(
     hass: HomeAssistant,
@@ -1028,9 +1058,10 @@ async def ws_verify_bindings(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_LIST_ACL,
-        vol.Required("node_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_list_acl(
     hass: HomeAssistant,
@@ -1055,19 +1086,21 @@ async def ws_list_acl(
         _LOGGER.debug("ws_list_acl: Found %d ACL entries", len(entries))
         connection.send_result(msg["id"], result)
     except Exception as err:
-        _LOGGER.error("ws_list_acl error: %s", err, exc_info=True)
+        _LOGGER.exception("ws_list_acl error")
         connection.send_error(msg["id"], "acl_read_failed", str(err))
 
 
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_PROVISION_ACL,
-        vol.Required("target_node_id"): vol.Coerce(int),
-        vol.Required("target_endpoint_id"): vol.Coerce(int),
-        vol.Required("source_node_id"): vol.Coerce(int),
-        vol.Required("cluster_id"): vol.Coerce(int),
+        vol.Required("target_node_id"): NODE_ID,
+        vol.Required("target_endpoint_id"): ENDPOINT_ID,
+        vol.Required("source_node_id"): NODE_ID,
+        # Omitted/null for a wildcard binding: grants any cluster on the endpoint
+        vol.Optional("cluster_id"): vol.Any(None, CLUSTER_ID),
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_provision_acl(
     hass: HomeAssistant,
@@ -1090,7 +1123,7 @@ async def ws_provision_acl(
         source_node_id=msg["source_node_id"],
         target_node_id=msg["target_node_id"],
         target_endpoint_id=msg["target_endpoint_id"],
-        cluster_id=msg["cluster_id"],
+        cluster_id=msg.get("cluster_id"),
     )
 
     if result.success:
@@ -1102,12 +1135,13 @@ async def ws_provision_acl(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_REMOVE_ACL,
-        vol.Required("target_node_id"): vol.Coerce(int),
-        vol.Required("source_node_id"): vol.Coerce(int),
-        vol.Optional("target_endpoint_id"): vol.Coerce(int),
-        vol.Optional("cluster_id"): vol.Coerce(int),
+        vol.Required("target_node_id"): NODE_ID,
+        vol.Required("source_node_id"): NODE_ID,
+        vol.Optional("target_endpoint_id"): ENDPOINT_ID,
+        vol.Optional("cluster_id"): CLUSTER_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_remove_acl(
     hass: HomeAssistant,
@@ -1141,10 +1175,11 @@ async def ws_remove_acl(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_PROVISION_ACL_FOR_BINDINGS,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_provision_acl_for_bindings(
     hass: HomeAssistant,
@@ -1185,10 +1220,11 @@ async def ws_provision_acl_for_bindings(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_REPAIR_GROUP_BINDINGS,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_repair_group_bindings(
     hass: HomeAssistant,
@@ -1223,18 +1259,54 @@ async def ws_repair_group_bindings(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): WS_TYPE_CLEANUP_GROUP_KEYS,
+        vol.Optional("node_id"): NODE_ID,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_cleanup_group_keys(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Remove stale group key material from one node (or all nodes).
+
+    Repairs devices that hit "Resource exhausted (code 137)" when joining a group
+    because earlier group removals leaked key sets (issue #323): drops GroupKeyMap
+    entries for groups that no longer exist and removes unreferenced key sets
+    (never the IPK, key set 0).
+    """
+    _LOGGER.info("ws_cleanup_group_keys called with: %s", msg)
+
+    results = await matter_client.cleanup_group_keys(hass, node_id=msg.get("node_id"))
+
+    connection.send_result(
+        msg["id"],
+        {
+            "success": all(r["success"] for r in results) if results else True,
+            "results": results,
+            "total": len(results),
+            "removed_key_sets": sum(len(r["removed_key_sets"]) for r in results),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): WS_TYPE_DELETE_BINDING,
-        vol.Required("source_node_id"): vol.Coerce(int),
-        vol.Required("source_endpoint_id"): vol.Coerce(int),
-        vol.Optional("target_node_id"): vol.Coerce(int),
-        vol.Optional("target_endpoint_id"): vol.Coerce(int),
-        vol.Optional("target_group_id"): vol.Coerce(int),
-        vol.Optional("cluster_id"): vol.Coerce(int),
+        vol.Required("source_node_id"): NODE_ID,
+        vol.Required("source_endpoint_id"): ENDPOINT_ID,
+        vol.Optional("target_node_id"): NODE_ID,
+        vol.Optional("target_endpoint_id"): ENDPOINT_ID,
+        vol.Optional("target_group_id"): GROUP_ID,
+        vol.Optional("cluster_id"): vol.Any(None, CLUSTER_ID),
         vol.Optional("verify", default=True): bool,
         vol.Optional("remove_acl", default=True): bool,
         vol.Optional("remove_group", default=True): bool,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_delete_binding(
     hass: HomeAssistant,
@@ -1261,6 +1333,9 @@ async def ws_delete_binding(
         verify=msg.get("verify", True),
         remove_acl=msg.get("remove_acl", True),
         remove_group=msg.get("remove_group", True),
+        # An explicit cluster_id (even null = the wildcard binding) deletes only
+        # that binding; omitting it keeps the legacy "any cluster" match.
+        exact_cluster="cluster_id" in msg,
     )
     _LOGGER.info("ws_delete_binding result: %s", result)
     if result.success:
@@ -1275,6 +1350,7 @@ async def ws_delete_binding(
         vol.Required("type"): WS_TYPE_LIST_GROUPS,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_list_groups(
     hass: HomeAssistant,
@@ -1292,11 +1368,12 @@ async def ws_list_groups(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_CREATE_GROUP,
-        vol.Optional("group_id"): vol.Coerce(int),
+        vol.Optional("group_id"): GROUP_ID,
         vol.Required("name"): str,
-        vol.Optional("clusters"): [vol.Coerce(int)],
+        vol.Optional("clusters"): [CLUSTER_ID],
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_create_group(
     hass: HomeAssistant,
@@ -1323,9 +1400,10 @@ async def ws_create_group(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_DELETE_GROUP,
-        vol.Required("group_id"): vol.Coerce(int),
+        vol.Required("group_id"): GROUP_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_delete_group(
     hass: HomeAssistant,
@@ -1345,11 +1423,12 @@ async def ws_delete_group(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_ADD_TO_GROUP,
-        vol.Required("group_id"): vol.Coerce(int),
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("group_id"): GROUP_ID,
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_add_to_group(
     hass: HomeAssistant,
@@ -1371,11 +1450,12 @@ async def ws_add_to_group(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_REMOVE_FROM_GROUP,
-        vol.Required("group_id"): vol.Coerce(int),
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("group_id"): GROUP_ID,
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_remove_from_group(
     hass: HomeAssistant,
@@ -1402,8 +1482,8 @@ async def ws_remove_from_group(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_GET_SCHEDULE,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
         vol.Optional("days"): vol.All(
             [
                 vol.In(
@@ -1424,6 +1504,7 @@ async def ws_remove_from_group(
         vol.Optional("cool", default=False): bool,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_get_schedule(
     hass: HomeAssistant,
@@ -1479,8 +1560,8 @@ async def ws_get_schedule(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_SET_SCHEDULE,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
         vol.Required("days"): vol.All(
             [
                 vol.In(
@@ -1505,8 +1586,9 @@ async def ws_get_schedule(
                         vol.Required("transition_time"): vol.All(
                             vol.Coerce(int), vol.Range(min=0, max=1439)
                         ),
-                        vol.Optional("heat_setpoint"): vol.Coerce(float),
-                        vol.Optional("cool_setpoint"): vol.Coerce(float),
+                        # The editor sends null for an unused setpoint.
+                        vol.Optional("heat_setpoint"): vol.Any(None, vol.Coerce(float)),
+                        vol.Optional("cool_setpoint"): vol.Any(None, vol.Coerce(float)),
                     }
                 )
             ],
@@ -1516,6 +1598,7 @@ async def ws_get_schedule(
         vol.Optional("cool", default=False): bool,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_set_schedule(
     hass: HomeAssistant,
@@ -1538,6 +1621,12 @@ async def ws_set_schedule(
     Response:
         success: true if schedule was set
     """
+    if error := matter_client.validate_schedule_setpoints(
+        hass, msg["node_id"], msg["endpoint_id"], msg["transitions"]
+    ):
+        connection.send_error(msg["id"], "invalid_setpoint", error)
+        return
+
     success = await matter_client.set_thermostat_schedule(
         hass,
         node_id=msg["node_id"],
@@ -1559,10 +1648,11 @@ async def ws_set_schedule(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): WS_TYPE_CLEAR_SCHEDULE,
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_clear_schedule(
     hass: HomeAssistant,
@@ -1597,6 +1687,7 @@ async def ws_clear_schedule(
         vol.Required("type"): "matter_binding_helper/debug_telemetry",
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_telemetry(
     hass: HomeAssistant,
@@ -1614,10 +1705,11 @@ async def ws_debug_telemetry(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "matter_binding_helper/debug_v3_extraction",
-        vol.Required("node_id"): vol.Coerce(int),
-        vol.Required("endpoint_id"): vol.Coerce(int),
+        vol.Required("node_id"): NODE_ID,
+        vol.Required("endpoint_id"): ENDPOINT_ID,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_debug_v3_extraction(
     hass: HomeAssistant,
@@ -1753,10 +1845,10 @@ async def ws_debug_v3_extraction(
     {
         vol.Required("type"): WS_TYPE_CREATE_AUTOMATION,
         vol.Required("template_id"): str,
-        vol.Required("source_node_id"): vol.Coerce(int),
-        vol.Required("source_endpoint_id"): vol.Coerce(int),
-        vol.Required("target_node_id"): vol.Coerce(int),
-        vol.Required("target_endpoint_id"): vol.Coerce(int),
+        vol.Required("source_node_id"): NODE_ID,
+        vol.Required("source_endpoint_id"): ENDPOINT_ID,
+        vol.Required("target_node_id"): NODE_ID,
+        vol.Required("target_endpoint_id"): ENDPOINT_ID,
         vol.Optional("source_device_types"): [vol.Coerce(int)],
         vol.Optional("target_device_types"): [vol.Coerce(int)],
         vol.Optional("trigger_entity_id"): str,
@@ -1765,6 +1857,7 @@ async def ws_debug_v3_extraction(
         vol.Optional("preview_only", default=False): bool,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_create_automation(
     hass: HomeAssistant,

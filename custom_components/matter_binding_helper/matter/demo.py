@@ -218,6 +218,7 @@ def remove_demo_binding(
     target_endpoint_id: int | None,
     target_group_id: int | None,
     cluster_id: int | None,
+    exact_cluster: bool = False,
 ) -> bool:
     """Remove all matching bindings from demo storage.
 
@@ -237,7 +238,12 @@ def remove_demo_binding(
         b
         for b in _demo_bindings[key]
         if not _binding_matches_for_delete(
-            b, target_node_id, target_endpoint_id, target_group_id, cluster_id
+            b,
+            target_node_id,
+            target_endpoint_id,
+            target_group_id,
+            cluster_id,
+            exact_cluster,
         )
     ]
 
@@ -250,6 +256,7 @@ def _binding_matches_for_delete(
     target_endpoint_id: int | None,
     target_group_id: int | None,
     cluster_id: int | None,
+    exact_cluster: bool = False,
 ) -> bool:
     """Check if a binding matches the delete criteria.
 
@@ -257,7 +264,8 @@ def _binding_matches_for_delete(
     - If target_node_id is provided, it must match
     - If target_endpoint_id is provided, it must match
     - target_group_id is always compared (None == None is a match)
-    - If cluster_id is provided, it must match
+    - If cluster_id is provided, it must match; with exact_cluster a None
+      cluster_id matches only a wildcard binding
     """
     # Match target_node_id if provided
     if target_node_id is not None and binding.target_node_id != target_node_id:
@@ -275,10 +283,9 @@ def _binding_matches_for_delete(
         return False
 
     # Match cluster_id if provided
-    if cluster_id is not None and binding.cluster_id != cluster_id:
-        return False
-
-    return True
+    if exact_cluster:
+        return binding.cluster_id == cluster_id
+    return cluster_id is None or binding.cluster_id == cluster_id
 
 
 def get_demo_acl(node_id: int) -> list[ACLEntry]:
@@ -316,11 +323,12 @@ def remove_demo_acl_entry(node_id: int, source_node_id: int | None = None) -> bo
 
     original_count = len(_demo_acl_entries[node_id])
 
-    # Filter out entries that have source_node_id in their subjects
+    # Filter out CASE entries that have source_node_id in their subjects.
+    # Group-auth entries list group IDs as subjects, not node IDs.
     _demo_acl_entries[node_id] = [
         entry
         for entry in _demo_acl_entries[node_id]
-        if source_node_id not in entry.subjects
+        if entry.auth_mode != ACL_AUTH_MODE_CASE or source_node_id not in entry.subjects
     ]
 
     return len(_demo_acl_entries[node_id]) < original_count

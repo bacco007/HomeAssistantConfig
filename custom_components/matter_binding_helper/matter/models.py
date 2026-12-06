@@ -237,6 +237,9 @@ class BindingVerificationResult:
     message: str
     bindings_found: int = 0
     error_type: OperationErrorType = field(default=OperationErrorType.SUCCESS)
+    # Set when the binding operation succeeded but a follow-up step (ACL or
+    # group provisioning) failed, so the caller can surface it.
+    warning: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary."""
@@ -246,6 +249,7 @@ class BindingVerificationResult:
             "message": self.message,
             "bindings_found": self.bindings_found,
             "error_type": self.error_type.value,
+            "warning": self.warning,
         }
 
 

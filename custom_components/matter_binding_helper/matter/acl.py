@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
@@ -21,6 +23,7 @@ from ..const import (
 )
 from .client import get_client
 from .demo import get_demo_acl, is_demo_mode, set_demo_acl
+from .locks import serialized
 from .models import (
     ACLEntry,
     ACLProvisioningResult,
@@ -29,15 +32,27 @@ from .models import (
 )
 from .utils import (
     check_node_available,
+    format_cluster,
     get_cluster_privilege,
     get_user_friendly_error,
     parse_error_type,
+)
+from .wire import (
+    accessing_fabric_index,
+    is_other_fabric,
+    struct_field,
+    unwrap_attr,
+    unwrap_attr_list,
+    write_fabric_scoped_list,
 )
 
 if TYPE_CHECKING:
     from matter_server.client import MatterClient
 
 _LOGGER = logging.getLogger(__name__)
+
+# Every ACL read-modify-write on a node is serialized (see locks.py).
+ACL_PATH = f"0/{CLUSTER_ACCESS_CONTROL}/{ATTR_ACL}"
 
 
 def _get_acl_from_node_cache(client: MatterClient, node_id: int) -> list | None:
@@ -146,7 +161,7 @@ def _get_acl_from_node_cache(client: MatterClient, node_id: int) -> list | None:
 
             return None
 
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - best-effort cache read; caller falls back
         _LOGGER.debug("_get_acl_from_node_cache: Error: %s", err)
         return None
 
@@ -195,9 +210,12 @@ async def get_acl(hass: HomeAssistant, node_id: int) -> list[ACLEntry]:
                 attribute_path,
             )
 
-            result = await client.read_attribute(
-                node_id=node_id,
-                attribute_path=attribute_path,
+            result = unwrap_attr(
+                await client.read_attribute(
+                    node_id=node_id,
+                    attribute_path=attribute_path,
+                ),
+                attribute_path,
             )
 
             _LOGGER.debug(
@@ -207,17 +225,20 @@ async def get_acl(hass: HomeAssistant, node_id: int) -> list[ACLEntry]:
             )
 
         if result and isinstance(result, list):
+            # Reads aren't fabric-filtered: drop other fabrics' entries so they
+            # are never rewritten into ours or mistaken for our admin entry.
+            fabric_index = await accessing_fabric_index(client, node_id)
             for entry in result:
+                if is_other_fabric(entry, fabric_index):
+                    continue
                 acl_entry = _parse_acl_entry(entry)
                 if acl_entry:
                     acl_entries.append(acl_entry)
 
-    except Exception as err:
-        _LOGGER.error(
-            "Error reading ACL for node %s: %s",
+    except Exception:
+        _LOGGER.exception(
+            "Error reading ACL for node %s",
             node_id,
-            err,
-            exc_info=True,
         )
 
     _LOGGER.debug(
@@ -304,7 +325,7 @@ def _parse_acl_entry(entry: Any) -> ACLEntry | None:
             fabric_index=int(fabric_index) if fabric_index is not None else 0,
         )
 
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - malformed device data; skip entry
         _LOGGER.debug("Error parsing ACL entry: %s", err)
         return None
 
@@ -349,7 +370,7 @@ def _acl_entry_dict(
 def build_acl_entry_for_binding(
     source_node_id: int,
     target_endpoint_id: int,
-    cluster_id: int,
+    cluster_id: int | None,
 ) -> dict[str, Any]:
     """Build an ACL entry dict for a binding.
 
@@ -434,7 +455,7 @@ def acl_entry_exists(
 
 def build_group_acl_entry(
     group_id: int,
-    cluster_id: int,
+    cluster_id: int | None,
     target_endpoint_id: int | None = None,
 ) -> dict[str, Any]:
     """Build a group-auth ACL entry for a groupcast binding.
@@ -513,6 +534,124 @@ def acl_entry_to_dict(entry: ACLEntry) -> dict[str, Any]:
         entry.subjects if entry.subjects else None,
         targets,
     )
+
+
+# AccessControlEntryStruct / AccessControlTargetStruct TLV tags, for the generic
+# write_attribute fallback below (fabricIndex, tag 254, is added by wire.py).
+ACL_ENTRY_TAGS = {"privilege": 1, "authMode": 2, "subjects": 3, "targets": 4}
+ACL_TARGET_TAGS = {"cluster": 0, "endpoint": 1, "deviceType": 2}
+# Mandatory but nullable fields of both structs: they must be sent as null when
+# empty, or rs-matter cannot decode the entry and answers INVALID_ACTION (0x80).
+ACL_NULLABLE_FIELDS = frozenset(
+    {"subjects", "targets", "cluster", "endpoint", "deviceType"}
+)
+
+
+def _entry_auth_mode(entry: dict[str, Any]) -> Any:
+    return entry.get("authMode", entry.get("auth_mode"))
+
+
+def _group_entries_naming_node(
+    node_id: int, entries: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Group-auth entries whose subject (a group id) equals ``node_id``.
+
+    matterjs-server >= 1.6 strips every ``set_acl_entry`` subject equal to the
+    target node's id as a "self-ACL", without looking at the auth mode. For a
+    Group entry the subjects are group ids, so writing group N's entry to node N
+    is silently dropped while the write still reports success.
+    """
+    return [
+        entry
+        for entry in entries
+        if _entry_auth_mode(entry) == ACL_AUTH_MODE_GROUP
+        and node_id in {int(s) for s in entry.get("subjects") or []}
+    ]
+
+
+def _acl_contains_group_entries(
+    readback: list[Any],
+    wanted: list[dict[str, Any]],
+    fabric_index: int | None = None,
+) -> bool:
+    """True if every wanted Group entry's subjects are in one of our fabric's
+    Group readback entries (reads are not fabric-filtered)."""
+    present: list[set[int]] = []
+    for entry in readback:
+        if is_other_fabric(entry, fabric_index):
+            continue
+        auth_mode = struct_field(entry, "authMode", ACL_ENTRY_TAGS["authMode"])
+        if auth_mode is None or int(auth_mode) != ACL_AUTH_MODE_GROUP:
+            continue
+        subjects = struct_field(entry, "subjects", ACL_ENTRY_TAGS["subjects"]) or []
+        present.append({int(s) for s in subjects})
+    return all(
+        any({int(s) for s in w.get("subjects") or []} <= p for p in present)
+        for w in wanted
+    )
+
+
+def _acl_write_fields(entry: dict[str, Any]) -> dict[str, Any]:
+    """Logical name→value fields of an ACL entry for write_fabric_scoped_list."""
+    targets = entry.get("targets")
+    return {
+        "privilege": entry.get("privilege"),
+        "authMode": _entry_auth_mode(entry),
+        "subjects": entry.get("subjects"),
+        "targets": [
+            {
+                "cluster": t.get("cluster"),
+                "endpoint": t.get("endpoint"),
+                "deviceType": t.get("deviceType", t.get("device_type")),
+            }
+            for t in targets
+        ]
+        if targets
+        else None,
+    }
+
+
+async def _ensure_group_entries_written(
+    client: MatterClient,
+    node_id: int,
+    acl_entries: list[dict[str, Any]],
+) -> bool:
+    """Make sure Group entries hit by the matter.js self-ACL filter landed.
+
+    Only acts when a Group entry names ``node_id`` as a subject. If the readback
+    after ``set_acl_entry`` lacks it, rewrite the whole list with a generic
+    ``write_attribute`` (which has no such filter) via the verified
+    fabric-scoped write path. Returns False if the entry still isn't present.
+    """
+    wanted = _group_entries_naming_node(node_id, acl_entries)
+    if not wanted:
+        return True
+
+    fabric_index = await accessing_fabric_index(client, node_id)
+    readback = unwrap_attr_list(
+        await client.read_attribute(node_id=node_id, attribute_path=ACL_PATH),
+        ACL_PATH,
+    )
+    if _acl_contains_group_entries(readback, wanted, fabric_index):
+        return True
+
+    _LOGGER.warning(
+        "write_acl: set_acl_entry dropped the group-auth entry whose group id "
+        "equals node %s (matterjs-server self-ACL filter); rewriting the ACL "
+        "with write_attribute",
+        node_id,
+    )
+    ok, _ = await write_fabric_scoped_list(
+        client,
+        node_id,
+        ACL_PATH,
+        [_acl_write_fields(e) for e in acl_entries],
+        ACL_ENTRY_TAGS,
+        lambda entries: _acl_contains_group_entries(entries, wanted, fabric_index),
+        nested_tag_maps={"targets": ACL_TARGET_TAGS},
+        nullable_fields=ACL_NULLABLE_FIELDS,
+    )
+    return ok
 
 
 async def write_acl(
@@ -672,6 +811,16 @@ async def write_acl(
                     error_type=OperationErrorType.DEVICE_REJECTED,
                 )
 
+        if not await _ensure_group_entries_written(client, node_id, acl_entries):
+            return ACLProvisioningResult(
+                success=False,
+                message=(
+                    "ACL write did not persist the group-auth entry for a group "
+                    f"whose id equals node {node_id}"
+                ),
+                error_type=OperationErrorType.DEVICE_REJECTED,
+            )
+
         return ACLProvisioningResult(
             success=True,
             message=f"Successfully wrote {len(acl_entries)} ACL entries",
@@ -679,7 +828,7 @@ async def write_acl(
         )
 
     except Exception as err:
-        _LOGGER.error("Error writing ACL to node %s: %s", node_id, err, exc_info=True)
+        _LOGGER.exception("Error writing ACL to node %s", node_id)
         error_type = parse_error_type(err)
         return ACLProvisioningResult(
             success=False,
@@ -688,12 +837,53 @@ async def write_acl(
         )
 
 
+async def _verify_acl_write(
+    hass: HomeAssistant,
+    node_id: int,
+    is_applied: Callable[[list[ACLEntry]], bool],
+    operation: str,
+) -> ACLProvisioningResult:
+    """Poll the ACL until ``is_applied`` holds (read-after-write check).
+
+    set_acl_entry can report success while the device silently keeps its old
+    ACL, so a write is only reported as successful once the read-back shows it.
+    """
+    max_attempts = max(1, ACL_VERIFY_TIMEOUT // ACL_VERIFY_INTERVAL)
+    entries: list[ACLEntry] = []
+    for attempt in range(max_attempts):
+        entries = await get_acl(hass, node_id)
+        if is_applied(entries):
+            return ACLProvisioningResult(
+                success=True,
+                message=f"{operation} verified on device ({len(entries)} entries)",
+                acl_entries_count=len(entries),
+            )
+        if attempt < max_attempts - 1:
+            await asyncio.sleep(ACL_VERIFY_INTERVAL)
+
+    _LOGGER.error(
+        "%s: VERIFICATION FAILED on node %s - change not found after %d seconds",
+        operation,
+        node_id,
+        ACL_VERIFY_TIMEOUT,
+    )
+    return ACLProvisioningResult(
+        success=False,
+        message=f"{operation}: ACL write appeared to succeed but the change was "
+        f"not found on device after {ACL_VERIFY_TIMEOUT}s. "
+        "The device may have rejected it.",
+        acl_entries_count=len(entries),
+        error_type=OperationErrorType.DEVICE_REJECTED,
+    )
+
+
+@serialized(ACL_PATH)
 async def add_acl_entry(
     hass: HomeAssistant,
     node_id: int,
     source_node_id: int,
     target_endpoint_id: int,
-    cluster_id: int,
+    cluster_id: int | None,
 ) -> ACLProvisioningResult:
     """Add an ACL entry to allow a source node to access a target endpoint/cluster.
 
@@ -720,11 +910,11 @@ async def add_acl_entry(
         ):
             _LOGGER.info(
                 "add_acl_entry: ACL entry already exists for node %s -> "
-                "node %s ep %s cluster 0x%04X",
+                "node %s ep %s cluster %s",
                 source_node_id,
                 node_id,
                 target_endpoint_id,
-                cluster_id,
+                format_cluster(cluster_id),
             )
             return ACLProvisioningResult(
                 success=True,
@@ -760,11 +950,11 @@ async def add_acl_entry(
         acl_list.append(new_entry)
 
         _LOGGER.info(
-            "add_acl_entry: Adding ACL entry for node %s -> node %s ep %s cluster 0x%04X",
+            "add_acl_entry: Adding ACL entry for node %s -> node %s ep %s cluster %s",
             source_node_id,
             node_id,
             target_endpoint_id,
-            cluster_id,
+            format_cluster(cluster_id),
         )
 
         # Write the updated ACL
@@ -857,13 +1047,13 @@ async def add_acl_entry(
         # Exhausted all attempts
         _LOGGER.error(
             "add_acl_entry: VERIFICATION FAILED - ACL entry not found after %d seconds! "
-            "source_node=%s, target_node=%s, endpoint=%s, cluster=0x%04X. "
+            "source_node=%s, target_node=%s, endpoint=%s, cluster=%s. "
             "Device may have rejected the entry silently.",
             ACL_VERIFY_TIMEOUT,
             source_node_id,
             node_id,
             target_endpoint_id,
-            cluster_id,
+            format_cluster(cluster_id),
         )
         # Fire failure event
         hass.bus.async_fire(
@@ -886,7 +1076,7 @@ async def add_acl_entry(
         )
 
     except Exception as err:
-        _LOGGER.error("Error adding ACL entry: %s", err, exc_info=True)
+        _LOGGER.exception("Error adding ACL entry")
         error_type = parse_error_type(err)
         return ACLProvisioningResult(
             success=False,
@@ -895,12 +1085,100 @@ async def add_acl_entry(
         )
 
 
+def acl_entry_grants_node(entry: ACLEntry, node_id: int) -> bool:
+    """Return True if ``entry`` explicitly names ``node_id`` as a CASE subject.
+
+    Subjects are only node IDs for CASE entries. For Group entries they are
+    group IDs, so group 5 must never be mistaken for node 5.
+    """
+    return (
+        entry.auth_mode == ACL_AUTH_MODE_CASE
+        and bool(entry.subjects)
+        and node_id in entry.subjects
+    )
+
+
+def acl_entry_matches_removal(
+    entry: ACLEntry,
+    source_node_id: int,
+    target_endpoint_id: int | None = None,
+    cluster_id: int | None = None,
+    wildcard_cluster_only: bool = False,
+) -> bool:
+    """Return True if ``remove_acl_entry`` should narrow ``entry``.
+
+    Only CASE entries granting ``source_node_id`` are candidates; Group-auth
+    entries whose subject happens to equal the node ID are left alone. With
+    ``wildcard_cluster_only`` only any-cluster targets match (the grant a
+    wildcard binding provisioned).
+    """
+    if not acl_entry_grants_node(entry, source_node_id):
+        return False
+
+    if not entry.targets:
+        # Wildcard entry - only remove if subjects is exactly [source_node_id]
+        return entry.subjects == [source_node_id]
+
+    for target in entry.targets:
+        endpoint_match = (
+            target_endpoint_id is None or target.endpoint == target_endpoint_id
+        )
+        if wildcard_cluster_only:
+            cluster_match = target.cluster is None
+        else:
+            cluster_match = cluster_id is None or target.cluster == cluster_id
+        if endpoint_match and cluster_match:
+            return True
+    return False
+
+
+def narrow_acl_entry(
+    entry: ACLEntry,
+    source_node_id: int,
+    target_endpoint_id: int | None = None,
+    cluster_id: int | None = None,
+    wildcard_cluster_only: bool = False,
+) -> list[ACLEntry]:
+    """Revoke only ``source_node_id``'s matching access from ``entry``.
+
+    Returns the entries that replace ``entry``: unchanged when it doesn't match;
+    otherwise the other subjects keep every target and ``source_node_id`` keeps
+    the targets that didn't match. An entry left without subjects or targets is
+    dropped, so a sole-subject, sole-target entry disappears as before.
+    """
+    if not acl_entry_matches_removal(
+        entry, source_node_id, target_endpoint_id, cluster_id, wildcard_cluster_only
+    ):
+        return [entry]
+    if not entry.targets:
+        return []  # whole-node grant held by source_node_id alone
+
+    def _matches(target: ACLTarget) -> bool:
+        if target_endpoint_id is not None and target.endpoint != target_endpoint_id:
+            return False
+        if wildcard_cluster_only:
+            return target.cluster is None
+        return cluster_id is None or target.cluster == cluster_id
+
+    others = [s for s in entry.subjects if s != source_node_id]
+    unmatched = [t for t in entry.targets if not _matches(t)]
+    narrowed: list[ACLEntry] = []
+    if others:
+        narrowed.append(replace(entry, subjects=others))
+    if unmatched:
+        narrowed.append(replace(entry, subjects=[source_node_id], targets=unmatched))
+    return narrowed
+
+
+@serialized(ACL_PATH)
 async def remove_acl_entry(
     hass: HomeAssistant,
     node_id: int,
     source_node_id: int,
     target_endpoint_id: int | None = None,
     cluster_id: int | None = None,
+    wildcard_cluster_only: bool = False,
+    still_required: list[tuple[int | None, int | None]] | None = None,
 ) -> ACLProvisioningResult:
     """Remove an ACL entry from a device.
 
@@ -913,6 +1191,12 @@ async def remove_acl_entry(
         source_node_id: Source node ID to remove access for
         target_endpoint_id: Specific endpoint (None = match any)
         cluster_id: Specific cluster (None = match any)
+        wildcard_cluster_only: Only remove targets that grant *any* cluster
+            (``cluster`` unset), i.e. the entry a wildcard binding provisioned,
+            leaving cluster-specific grants for other bindings in place.
+        still_required: ``(endpoint, cluster)`` pairs ``source_node_id`` must
+            keep access to (its other bindings to this node). If the removal
+            would revoke any of them, the ACL is left unchanged.
 
     Returns:
         ACLProvisioningResult indicating success/failure
@@ -932,37 +1216,17 @@ async def remove_acl_entry(
                 admin_entries.append(entry)
                 continue
 
-            should_remove = False
-
-            # Check if this entry grants access to source_node_id
-            subject_match = (
-                source_node_id in entry.subjects if entry.subjects else False
+            narrowed = narrow_acl_entry(
+                entry,
+                source_node_id,
+                target_endpoint_id,
+                cluster_id,
+                wildcard_cluster_only=wildcard_cluster_only,
             )
 
-            if subject_match:
-                # Check targets for match
-                if not entry.targets:
-                    # Wildcard entry - only remove if subjects is exactly [source_node_id]
-                    if entry.subjects == [source_node_id]:
-                        should_remove = True
-                else:
-                    for target in entry.targets:
-                        endpoint_match = (
-                            target_endpoint_id is None
-                            or target.endpoint == target_endpoint_id
-                        )
-                        cluster_match = (
-                            cluster_id is None or target.cluster == cluster_id
-                        )
-
-                        if endpoint_match and cluster_match:
-                            should_remove = True
-                            break
-
-            if should_remove:
+            if narrowed != [entry]:
                 removed_count += 1
-            else:
-                kept_entries.append(entry)
+            kept_entries.extend(narrowed)
 
         if removed_count == 0:
             return ACLProvisioningResult(
@@ -970,6 +1234,25 @@ async def remove_acl_entry(
                 message="No matching ACL entry found to remove",
                 acl_entries_count=len(current_entries),
             )
+
+        # Never revoke access another binding of the source still relies on.
+        for endpoint, cluster in still_required or []:
+            if acl_entry_exists(
+                current_entries, source_node_id, endpoint, cluster
+            ) and not acl_entry_exists(kept_entries, source_node_id, endpoint, cluster):
+                _LOGGER.info(
+                    "remove_acl_entry: keeping ACL on node %s for source %s; "
+                    "still required for ep %s %s",
+                    node_id,
+                    source_node_id,
+                    endpoint,
+                    format_cluster(cluster),
+                )
+                return ACLProvisioningResult(
+                    success=True,
+                    message="ACL entry still required by another binding",
+                    acl_entries_count=len(current_entries),
+                )
 
         # Build ACL list with admin first, then kept entries
         acl_list: list[dict[str, Any]] = []
@@ -981,17 +1264,38 @@ async def remove_acl_entry(
             acl_list.append(acl_entry_to_dict(entry))
 
         _LOGGER.info(
-            "remove_acl_entry: Removing %d ACL entries from node %s for source %s",
+            "remove_acl_entry: Narrowing %d ACL entries on node %s for source %s",
             removed_count,
             node_id,
             source_node_id,
         )
 
-        # Write the filtered ACL
-        return await write_acl(hass, node_id, acl_list)
+        # Write the filtered ACL, then confirm the entries are really gone
+        write_result = await write_acl(hass, node_id, acl_list)
+        if not write_result.success:
+            return write_result
+
+        return await _verify_acl_write(
+            hass,
+            node_id,
+            # Applied once no non-admin entry would still be narrowed.
+            lambda entries: all(
+                entry.privilege == ACL_PRIVILEGE_ADMINISTER
+                or narrow_acl_entry(
+                    entry,
+                    source_node_id,
+                    target_endpoint_id,
+                    cluster_id,
+                    wildcard_cluster_only=wildcard_cluster_only,
+                )
+                == [entry]
+                for entry in entries
+            ),
+            "remove_acl_entry",
+        )
 
     except Exception as err:
-        _LOGGER.error("Error removing ACL entry: %s", err, exc_info=True)
+        _LOGGER.exception("Error removing ACL entry")
         error_type = parse_error_type(err)
         return ACLProvisioningResult(
             success=False,
@@ -1005,7 +1309,7 @@ async def provision_acl_for_binding(
     source_node_id: int,
     target_node_id: int,
     target_endpoint_id: int,
-    cluster_id: int,
+    cluster_id: int | None,
 ) -> ACLProvisioningResult:
     """Provision an ACL entry on the target device for a binding.
 
@@ -1024,11 +1328,11 @@ async def provision_acl_for_binding(
         ACLProvisioningResult
     """
     _LOGGER.info(
-        "provision_acl_for_binding: node %s -> node %s ep %s cluster 0x%04X",
+        "provision_acl_for_binding: node %s -> node %s ep %s cluster %s",
         source_node_id,
         target_node_id,
         target_endpoint_id,
-        cluster_id,
+        format_cluster(cluster_id),
     )
 
     return await add_acl_entry(
@@ -1040,11 +1344,12 @@ async def provision_acl_for_binding(
     )
 
 
+@serialized(ACL_PATH)
 async def provision_group_acl(
     hass: HomeAssistant,
     node_id: int,
     group_id: int,
-    cluster_id: int,
+    cluster_id: int | None,
     target_endpoint_id: int | None = None,
 ) -> ACLProvisioningResult:
     """Provision a group-auth ACL entry on a groupcast target device.
@@ -1062,10 +1367,10 @@ async def provision_group_acl(
         ):
             _LOGGER.info(
                 "provision_group_acl: group ACL already exists on node %s "
-                "for group %s cluster 0x%04X",
+                "for group %s cluster %s",
                 node_id,
                 group_id,
-                cluster_id,
+                format_cluster(cluster_id),
             )
             return ACLProvisioningResult(
                 success=True,
@@ -1085,17 +1390,27 @@ async def provision_group_acl(
         acl_list.append(build_group_acl_entry(group_id, cluster_id, target_endpoint_id))
 
         _LOGGER.info(
-            "provision_group_acl: adding group ACL on node %s for group %s "
-            "cluster 0x%04X",
+            "provision_group_acl: adding group ACL on node %s for group %s cluster %s",
             node_id,
             group_id,
-            cluster_id,
+            format_cluster(cluster_id),
         )
 
-        return await write_acl(hass, node_id, acl_list)
+        write_result = await write_acl(hass, node_id, acl_list)
+        if not write_result.success:
+            return write_result
+
+        return await _verify_acl_write(
+            hass,
+            node_id,
+            lambda entries: group_acl_entry_exists(
+                entries, group_id, cluster_id, target_endpoint_id
+            ),
+            "provision_group_acl",
+        )
 
     except Exception as err:
-        _LOGGER.error("Error provisioning group ACL: %s", err, exc_info=True)
+        _LOGGER.exception("Error provisioning group ACL")
         error_type = parse_error_type(err)
         return ACLProvisioningResult(
             success=False,
@@ -1104,15 +1419,19 @@ async def provision_group_acl(
         )
 
 
+@serialized(ACL_PATH)
 async def remove_group_acl(
     hass: HomeAssistant,
     node_id: int,
     group_id: int,
     cluster_id: int | None = None,
+    wildcard_cluster_only: bool = False,
 ) -> ACLProvisioningResult:
     """Remove group-auth ACL entries for a group from a device.
 
-    Admin entries are preserved first to prevent lockout.
+    With ``wildcard_cluster_only`` only entries granting *any* cluster (the
+    grant a wildcard groupcast binding provisioned) are removed. Admin entries
+    are preserved first to prevent lockout.
     """
     try:
         current_entries = await get_acl(hass, node_id)
@@ -1130,7 +1449,11 @@ async def remove_group_acl(
                 and entry.subjects
                 and group_id in entry.subjects
             )
-            if is_group_match and cluster_id is not None:
+            if is_group_match and wildcard_cluster_only:
+                is_group_match = not entry.targets or any(
+                    t.cluster is None for t in entry.targets
+                )
+            elif is_group_match and cluster_id is not None:
                 is_group_match = not entry.targets or any(
                     t.cluster is None or t.cluster == cluster_id for t in entry.targets
                 )
@@ -1152,7 +1475,7 @@ async def remove_group_acl(
         return await write_acl(hass, node_id, acl_list)
 
     except Exception as err:
-        _LOGGER.error("Error removing group ACL: %s", err, exc_info=True)
+        _LOGGER.exception("Error removing group ACL")
         error_type = parse_error_type(err)
         return ACLProvisioningResult(
             success=False,
@@ -1162,7 +1485,6 @@ async def remove_group_acl(
 
 
 # Backwards compatibility aliases
-_get_acl_from_node_cache = _get_acl_from_node_cache
 _build_acl_entry_for_binding = build_acl_entry_for_binding
 _acl_entry_exists = acl_entry_exists
 _acl_entry_to_dict = acl_entry_to_dict

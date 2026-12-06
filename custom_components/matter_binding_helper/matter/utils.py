@@ -87,7 +87,7 @@ def check_node_available(client: MatterClient, node_id: int) -> tuple[bool, str 
         if not node.available:
             return False, f"Node {node_id} is currently unavailable"
         return True, None
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - never block operations on this check
         _LOGGER.warning("Error checking node availability: %s", err)
         # Don't block operation if we can't check availability
         return True, None
@@ -99,8 +99,14 @@ def binding_matches(
     target_endpoint_id: int | None,
     target_group_id: int | None,
     cluster_id: int | None = None,
+    exact_cluster: bool = False,
 ) -> bool:
-    """Check if a binding matches the given target parameters."""
+    """Check if a binding matches the given target parameters.
+
+    By default a None cluster_id matches any cluster. With exact_cluster the
+    binding's cluster must equal cluster_id, so None selects only a wildcard
+    binding (cluster omitted) and never a cluster-specific sibling.
+    """
     if target_node_id is not None and binding.target_node_id != target_node_id:
         return False
     if (
@@ -110,21 +116,29 @@ def binding_matches(
         return False
     if target_group_id is not None and binding.target_group_id != target_group_id:
         return False
-    if cluster_id is not None and binding.cluster_id != cluster_id:
-        return False
-    return True
+    if exact_cluster:
+        return binding.cluster_id == cluster_id
+    return cluster_id is None or binding.cluster_id == cluster_id
 
 
-def get_cluster_privilege(cluster_id: int) -> int:
+def format_cluster(cluster_id: int | None) -> str:
+    """Render a cluster id for logs/messages; None is a wildcard binding."""
+    return "any cluster" if cluster_id is None else f"0x{cluster_id:04X}"
+
+
+def get_cluster_privilege(cluster_id: int | None) -> int:
     """Get the required ACL privilege level for a cluster.
 
     Maps standard Matter cluster IDs to their typical required privilege levels.
     Most control clusters require OPERATE privilege (3).
 
     Args:
-        cluster_id: The Matter cluster ID
+        cluster_id: The Matter cluster ID (None = any cluster, which needs
+            Operate like the typical bound clusters)
 
     Returns:
         The ACL privilege level (1=View, 3=Operate, 4=Manage, 5=Administer)
     """
+    if cluster_id is None:
+        return DEFAULT_CLUSTER_PRIVILEGE
     return CLUSTER_PRIVILEGE_MAP.get(cluster_id, DEFAULT_CLUSTER_PRIVILEGE)

@@ -19,6 +19,7 @@ group.
 
 from __future__ import annotations
 
+import logging
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -27,6 +28,8 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from ..const import DOMAIN, GROUP_ID_BASE, GROUP_KEY_SET_BASE
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def get_group_store(hass: HomeAssistant) -> GroupStore:
@@ -49,6 +52,13 @@ EPOCH_KEY_BYTES = 16  # Matter group epoch keys are 128-bit
 
 # Key under hass.data[DOMAIN] for the cached GroupStore singleton.
 _GROUP_STORE_KEY = "_group_store"
+
+# Change events passed to GroupStore listeners as ``(event, group_id)``.
+GROUP_EVENT_CREATED = "created"
+GROUP_EVENT_UPDATED = "updated"  # membership changed
+GROUP_EVENT_DELETED = "deleted"
+
+GroupListener = Callable[[str, int], None]
 
 
 def _default_epoch_key() -> str:
@@ -127,6 +137,33 @@ class GroupStore:
         self._store = store
         self._key_factory = key_factory or _default_epoch_key
         self._data: dict[str, Any] | None = None
+        self._listeners: list[GroupListener] = []
+
+    # -- change notification ----------------------------------------------
+
+    def async_add_listener(self, listener: GroupListener) -> Callable[[], None]:
+        """Register ``listener(event, group_id)`` for group changes.
+
+        Called after every persisted create / membership change / delete, so
+        consumers (the group entity platforms) can follow the registry live
+        without polling or a restart. Returns an unsubscribe callable. A plain
+        listener list rather than HA's dispatcher keeps the store HA-agnostic
+        and unit-testable.
+        """
+        self._listeners.append(listener)
+
+        def _remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return _remove
+
+    def _notify(self, event: str, group_id: int) -> None:
+        for listener in list(self._listeners):
+            try:
+                listener(event, group_id)
+            except Exception:  # a bad listener must not break CRUD
+                _LOGGER.exception("Group store listener failed for %s", event)
 
     # -- loading / saving -------------------------------------------------
 
@@ -214,6 +251,7 @@ class GroupStore:
         )
         data["groups"][key] = record.to_dict()
         await self._save()
+        self._notify(GROUP_EVENT_CREATED, group_id)
         return record
 
     async def async_delete_group(self, group_id: int) -> bool:
@@ -222,6 +260,7 @@ class GroupStore:
         existed = data["groups"].pop(str(group_id), None) is not None
         if existed:
             await self._save()
+            self._notify(GROUP_EVENT_DELETED, group_id)
         return existed
 
     async def async_add_member(
@@ -236,6 +275,7 @@ class GroupStore:
             record.members.append({"node_id": node_id, "endpoint_id": endpoint_id})
             data["groups"][str(group_id)] = record.to_dict()
             await self._save()
+            self._notify(GROUP_EVENT_UPDATED, group_id)
         return record
 
     async def async_remove_member(
@@ -255,4 +295,5 @@ class GroupStore:
         if len(record.members) != before:
             data["groups"][str(group_id)] = record.to_dict()
             await self._save()
+            self._notify(GROUP_EVENT_UPDATED, group_id)
         return record

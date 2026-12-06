@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import timedelta
 
 from homeassistant.components import frontend, panel_custom
@@ -15,11 +16,11 @@ from homeassistant.core import (
     ServiceResponse,
     SupportsResponse,
 )
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
     CONF_TELEMETRY_ENABLED,
-    DEFAULT_TELEMETRY_ENABLED,
     DOMAIN,
     PANEL_ICON,
     PANEL_NAME,
@@ -29,7 +30,9 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+# Light/switch host the per-group entities (#397); they are always forwarded and
+# create nothing (and clean up leftovers) when the group-entities option is off.
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.LIGHT, Platform.SWITCH]
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -72,7 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         from .matter.connection import DirectMatterConnection
 
-        connection = DirectMatterConnection(hass, server_url)
+        connection = DirectMatterConnection(hass, server_url, entry.entry_id)
         try:
             await connection.async_connect()
         except Exception as err:
@@ -89,8 +92,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await api.async_setup(hass)
 
-    # Set up telemetry if enabled
-    if entry.options.get(CONF_TELEMETRY_ENABLED, DEFAULT_TELEMETRY_ENABLED):
+    # Set up telemetry if explicitly enabled. Entries without a recorded choice
+    # are treated (and recorded) as disabled; this runs before the update
+    # listener below is registered, so it doesn't trigger a reload.
+    from . import telemetry
+
+    telemetry.async_ensure_telemetry_choice(hass, entry)
+    if entry.options.get(CONF_TELEMETRY_ENABLED, False):
         await _async_setup_telemetry(hass, entry)
 
     # Register services
@@ -99,7 +107,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Listen for options updates
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
-    # Set up platforms (sensors)
+    # Set up platforms (sensors, group lights/switches)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     return True
@@ -135,8 +143,46 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 
+PANEL_MODULE_FILE = "matter-binding-panel.js"
+ISSUE_MISSING_FRONTEND = "missing_frontend_bundle"
+
+
+async def _async_check_frontend_bundle(hass: HomeAssistant, frontend_dir: str) -> None:
+    """Raise a repair issue if the built panel bundle is missing (#370).
+
+    The frontend is built in CI and shipped only in the release zip
+    (``matter_binding_helper.zip``). Installing from GitHub's "Source code"
+    archive or a git checkout leaves it out, and the panel then fails with
+    "Unable to load custom panel" and a 404.
+    """
+    bundle = os.path.join(frontend_dir, PANEL_MODULE_FILE)
+    if await hass.async_add_executor_job(os.path.isfile, bundle):
+        ir.async_delete_issue(hass, DOMAIN, ISSUE_MISSING_FRONTEND)
+        return
+
+    _LOGGER.error(
+        "Frontend bundle %s is missing, so the Matter Bindings panel cannot load. "
+        "Install the integration from the matter_binding_helper.zip release asset "
+        "(or via HACS), not from the 'Source code' archive",
+        bundle,
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        ISSUE_MISSING_FRONTEND,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=ISSUE_MISSING_FRONTEND,
+        translation_placeholders={"path": bundle},
+        learn_more_url="https://github.com/cedricziel/ha-matter-binding-helper#manual-installation",
+    )
+
+
 async def _async_register_panel(hass: HomeAssistant) -> None:
     """Register the frontend panel."""
+    frontend_dir = hass.config.path(f"custom_components/{DOMAIN}/frontend")
+    await _async_check_frontend_bundle(hass, frontend_dir)
+
     # Register the panel serving the frontend
     from homeassistant.components.http import StaticPathConfig
 
@@ -145,7 +191,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
             [
                 StaticPathConfig(
                     url_path="/matter_binding_helper/frontend",
-                    path=hass.config.path(f"custom_components/{DOMAIN}/frontend"),
+                    path=frontend_dir,
                     cache_headers=False,
                 )
             ]
@@ -159,7 +205,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
         frontend_url_path=PANEL_NAME,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url="/matter_binding_helper/frontend/matter-binding-panel.js",
+        module_url=f"/matter_binding_helper/frontend/{PANEL_MODULE_FILE}",
         embed_iframe=False,
         require_admin=True,
     )
@@ -183,7 +229,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             device_count,
         )
 
-        success = await telemetry.send_telemetry(hass)
+        success = await telemetry.send_telemetry(hass, data)
 
         return {
             "success": success,
@@ -218,5 +264,13 @@ async def _async_setup_telemetry(hass: HomeAssistant, entry: ConfigEntry) -> Non
     )
     entry.async_on_unload(cancel_interval)
 
-    # Schedule initial telemetry after a delay (runs in background)
-    hass.async_create_task(telemetry.schedule_initial_telemetry(hass))
+    # Schedule initial telemetry after a delay. This must be a *background*
+    # task: tasks from ``hass.async_create_task`` are awaited by
+    # ``async_block_till_done`` during bootstrap, so the multi-minute sleep
+    # would hold "Wrapping up startup" open (#119). Entry-scoped background
+    # tasks are also cancelled automatically when the entry unloads.
+    entry.async_create_background_task(
+        hass,
+        telemetry.schedule_initial_telemetry(hass),
+        f"{DOMAIN}_initial_telemetry",
+    )

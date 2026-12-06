@@ -7,11 +7,16 @@ of sensors for vendor-specific Matter attributes.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, ClassVar, Self
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,10 +102,15 @@ class ProprietaryRegistry:
 
     _instance: ProprietaryRegistry | None = None
     _loaded: bool = False
-    _clusters: dict[int, ClusterMeta] = {}
-    _devices: list[DeviceMeta] = []
+    # Serializes load() across threads (sync get() and executor jobs).
+    _load_lock: ClassVar[threading.Lock] = threading.Lock()
+    # In-flight executor load shared by concurrent async_get() callers.
+    _load_future: ClassVar[asyncio.Future[None] | None] = None
+    # Shared class-level state backing the singleton.
+    _clusters: ClassVar[dict[int, ClusterMeta]] = {}
+    _devices: ClassVar[list[DeviceMeta]] = []
 
-    def __new__(cls) -> ProprietaryRegistry:
+    def __new__(cls) -> Self:
         """Singleton pattern."""
         if cls._instance is None:
             cls._instance = super().__new__(cls)
@@ -108,15 +118,43 @@ class ProprietaryRegistry:
 
     @classmethod
     def get(cls) -> ProprietaryRegistry:
-        """Get the registry instance, loading if necessary."""
+        """Get the registry instance, loading if necessary.
+
+        Loading reads a file, so this blocks; use async_get from the event loop.
+        """
         instance = cls()
         if not cls._loaded:
             instance.load()
         return instance
 
+    @classmethod
+    async def async_get(cls, hass: HomeAssistant) -> ProprietaryRegistry:
+        """Get the registry instance, loading it in the executor if necessary."""
+        instance = cls()
+        if cls._loaded:
+            return instance
+        if cls._load_future is None:
+            future = asyncio.ensure_future(hass.async_add_executor_job(instance.load))
+            cls._load_future = future
+
+            def _clear(done: asyncio.Future[None]) -> None:
+                # Allow a retry if the load failed (e.g. missing/corrupt file).
+                if cls._load_future is done:
+                    cls._load_future = None
+
+            future.add_done_callback(_clear)
+        # Shield so a cancelled waiter doesn't cancel the load for the others.
+        await asyncio.shield(cls._load_future)
+        return instance
+
     def load(self) -> None:
-        """Load registry from bundled JSON file."""
-        if self._loaded:
+        """Load registry from bundled JSON file (blocking I/O)."""
+        with self._load_lock:
+            self._load_locked()
+
+    def _load_locked(self) -> None:
+        """Load the registry; caller must hold _load_lock."""
+        if type(self)._loaded:
             return
 
         registry_path = Path(__file__).parent / "device-registry.json"
@@ -128,7 +166,7 @@ class ProprietaryRegistry:
             self._load_clusters(data.get("clusters", []))
             self._load_devices(data.get("devices", []))
 
-            self._loaded = True
+            type(self)._loaded = True
             _LOGGER.debug(
                 "Loaded proprietary registry: %d clusters, %d devices",
                 len(self._clusters),
@@ -236,14 +274,20 @@ class ProprietaryRegistry:
                 continue
 
             # Check required clusters
-            if device.required_clusters and cluster_ids:
-                if not all(c in cluster_ids for c in device.required_clusters):
-                    continue
+            if (
+                device.required_clusters
+                and cluster_ids
+                and not all(c in cluster_ids for c in device.required_clusters)
+            ):
+                continue
 
             # Check required device types
-            if device.required_device_types and device_types:
-                if not all(t in device_types for t in device.required_device_types):
-                    continue
+            if (
+                device.required_device_types
+                and device_types
+                and not all(t in device_types for t in device.required_device_types)
+            ):
+                continue
 
             return device
 

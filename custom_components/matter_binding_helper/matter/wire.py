@@ -75,21 +75,111 @@ async def current_fabric_index(client: Any, node_id: int) -> int:
     return 1
 
 
+def cached_fabric_index(client: Any, node_id: int) -> int | None:
+    """The node's CurrentFabricIndex from the matter-server node cache, if any."""
+    try:
+        nodes = list(client.get_nodes())
+    except Exception:  # noqa: BLE001 - cache is best effort
+        return None
+    for node in nodes:
+        if getattr(node, "node_id", None) != node_id:
+            continue
+        node_data = getattr(node, "node_data", None)
+        for attrs in (
+            getattr(node, "attributes", None),
+            getattr(node_data, "attributes", None),
+        ):
+            if isinstance(attrs, dict) and CURRENT_FABRIC_INDEX_PATH in attrs:
+                try:
+                    index = int(attrs[CURRENT_FABRIC_INDEX_PATH])
+                except (TypeError, ValueError):
+                    return None
+                return index if index >= 1 else None
+    return None
+
+
+async def accessing_fabric_index(client: Any, node_id: int) -> int | None:
+    """The accessing fabric index (node cache first, then a device read).
+
+    Unlike :func:`current_fabric_index` this never guesses: ``None`` means
+    unknown, so callers can skip fabric filtering rather than filter on 1.
+    """
+    index = cached_fabric_index(client, node_id)
+    if index is not None:
+        return index
+    try:
+        value = unwrap_attr(
+            await client.read_attribute(
+                node_id=node_id, attribute_path=CURRENT_FABRIC_INDEX_PATH
+            ),
+            CURRENT_FABRIC_INDEX_PATH,
+        )
+        index = int(value)
+    except Exception:  # noqa: BLE001 - unknown fabric -> don't filter
+        return None
+    return index if index >= 1 else None
+
+
+def is_other_fabric(entry: Any, fabric_index: int | None) -> bool:
+    """True if a fabric-scoped struct belongs to a fabric other than ours.
+
+    matter-server reads are not fabric-filtered, so fabric-scoped lists (ACL,
+    Binding, ...) include other fabrics' entries. Entries without a usable
+    fabric index, or an unknown accessing fabric, are never treated as foreign.
+    """
+    if fabric_index is None:
+        return False
+    value = struct_field(entry, FABRIC_INDEX_NAME, FABRIC_INDEX_TAG)
+    if value is None and isinstance(entry, dict):
+        value = entry.get("FabricIndex")
+    try:
+        index = int(value) if value is not None else 0
+    except (TypeError, ValueError):
+        return False
+    return index != 0 and index != fabric_index
+
+
+def _encode_fields(
+    fields: dict[str, Any],
+    tag_map: dict[str, int],
+    tag_keys: bool,
+    nullable_fields: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    return {
+        str(tag_map[name]) if tag_keys else name: value
+        for name, value in fields.items()
+        if value is not None or name in nullable_fields
+    }
+
+
 def encode_struct(
     fields: dict[str, Any],
     tag_map: dict[str, int],
     fabric_index: int,
     tag_keys: bool,
+    nested_tag_maps: dict[str, dict[str, int]] | None = None,
+    nullable_fields: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Encode one struct as either camelCase or numeric TLV tag keys.
 
-    ``fields`` is name→value (None values are dropped); ``tag_map`` is name→tag.
-    The fabric index is always included (tag 254 / ``fabricIndex``).
+    ``fields`` is name→value; ``tag_map`` is name→tag. None values are dropped
+    (optional fields), except for names in ``nullable_fields``: mandatory
+    nullable fields (e.g. the ACL entry's ``targets``) must be sent as null, or
+    the device cannot decode the struct and answers INVALID_ACTION.
+    ``nested_tag_maps`` maps a field holding a list of structs (e.g. the ACL's
+    ``targets``) to that struct's name→tag map, so its items use the same key
+    style. The fabric index is always included (tag 254 / ``fabricIndex``).
     """
+    nested_tag_maps = nested_tag_maps or {}
     result: dict[str, Any] = {}
     for name, value in fields.items():
-        if value is None:
+        if value is None and name not in nullable_fields:
             continue
+        if name in nested_tag_maps and isinstance(value, list):
+            value = [
+                _encode_fields(item, nested_tag_maps[name], tag_keys, nullable_fields)
+                for item in value
+            ]
         result[str(tag_map[name]) if tag_keys else name] = value
     fabric_key = str(FABRIC_INDEX_TAG) if tag_keys else FABRIC_INDEX_NAME
     result[fabric_key] = fabric_index
@@ -110,6 +200,20 @@ def struct_field(entry: Any, name: str, tag: int) -> Any:
     return None
 
 
+def write_failure_statuses(result: Any) -> list[int]:
+    """Non-zero statuses in a write_attribute answer (``Status``/``status``)."""
+    statuses = []
+    for item in result if isinstance(result, list) else []:
+        status = None
+        if isinstance(item, dict):
+            status = item.get("Status", item.get("status"))
+        else:
+            status = getattr(item, "Status", getattr(item, "status", None))
+        if isinstance(status, int) and status != 0:
+            statuses.append(status)
+    return statuses
+
+
 async def write_fabric_scoped_list(
     client: Any,
     node_id: int,
@@ -119,6 +223,8 @@ async def write_fabric_scoped_list(
     verify: Callable[[list[Any]], bool],
     *,
     read_entries: Callable[[], Any] | None = None,
+    nested_tag_maps: dict[str, dict[str, int]] | None = None,
+    nullable_fields: frozenset[str] = frozenset(),
     attempts: int = 5,
     delay: float = 1.5,
 ) -> tuple[bool, list[Any]]:
@@ -143,10 +249,24 @@ async def write_fabric_scoped_list(
     fabric_index = await current_fabric_index(client, node_id)
     last_readback: list[Any] = []
     for tag_keys in (False, True):
-        payload = [encode_struct(e, tag_map, fabric_index, tag_keys) for e in entries]
-        await client.write_attribute(
+        payload = [
+            encode_struct(
+                e, tag_map, fabric_index, tag_keys, nested_tag_maps, nullable_fields
+            )
+            for e in entries
+        ]
+        write_result = await client.write_attribute(
             node_id=node_id, attribute_path=attribute_path, value=payload
         )
+        failed = write_failure_statuses(write_result)
+        if failed:
+            _LOGGER.warning(
+                "write_fabric_scoped_list: %s on node %s answered status %s (%s keys)",
+                attribute_path,
+                node_id,
+                failed,
+                "tag" if tag_keys else "name",
+            )
         for _ in range(attempts):
             last_readback = await read()
             if verify(last_readback):

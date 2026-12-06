@@ -68,8 +68,8 @@ async def get_nodes(hass: HomeAssistant) -> list[dict[str, Any]]:
                 node_info["area_name"],
             )
             nodes.append(node_info)
-    except Exception as err:
-        _LOGGER.error("Error getting Matter nodes: %s", err, exc_info=True)
+    except Exception:
+        _LOGGER.exception("Error getting Matter nodes")
 
     return nodes
 
@@ -106,7 +106,7 @@ def get_node_name(node: MatterNodeData) -> str:
             product_name = attributes.get("0/40/3")
             if product_name and str(product_name).strip():
                 return str(product_name).strip()
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - best-effort name lookup; fall back to default
         pass
     return f"Node {node.node_id}"
 
@@ -259,26 +259,29 @@ def get_device_info(node: MatterNodeData) -> dict[str, Any]:
                         )
                     # Check for endpoint 0, cluster 40 (Basic Information)
                     if (
-                        hasattr(attr_key, "endpoint_id")
-                        and hasattr(attr_key, "cluster_id")
-                        and hasattr(attr_key, "attribute_id")
+                        (
+                            hasattr(attr_key, "endpoint_id")
+                            and hasattr(attr_key, "cluster_id")
+                            and hasattr(attr_key, "attribute_id")
+                        )
+                        and attr_key.endpoint_id == 0
+                        and attr_key.cluster_id == 40
                     ):
-                        if attr_key.endpoint_id == 0 and attr_key.cluster_id == 40:
-                            attr_id = attr_key.attribute_id
-                            if attr_id == 1:
-                                device_info["vendor_name"] = attr_value
-                            elif attr_id == 2:
-                                device_info["vendor_id"] = attr_value
-                            elif attr_id == 3:
-                                device_info["product_name"] = attr_value
-                            elif attr_id == 4:
-                                device_info["product_id"] = attr_value
-                            elif attr_id == 5:
-                                device_info["node_label"] = attr_value
-                            elif attr_id == 8:
-                                device_info["hardware_version"] = attr_value
-                            elif attr_id == 10:
-                                device_info["software_version"] = attr_value
+                        attr_id = attr_key.attribute_id
+                        if attr_id == 1:
+                            device_info["vendor_name"] = attr_value
+                        elif attr_id == 2:
+                            device_info["vendor_id"] = attr_value
+                        elif attr_id == 3:
+                            device_info["product_name"] = attr_value
+                        elif attr_id == 4:
+                            device_info["product_id"] = attr_value
+                        elif attr_id == 5:
+                            device_info["node_label"] = attr_value
+                        elif attr_id == 8:
+                            device_info["hardware_version"] = attr_value
+                        elif attr_id == 10:
+                            device_info["software_version"] = attr_value
 
             _LOGGER.debug(
                 "Node %s: extracted device_info from attributes: %s",
@@ -288,7 +291,7 @@ def get_device_info(node: MatterNodeData) -> dict[str, Any]:
         else:
             _LOGGER.debug("Node %s: no attributes dict found", node.node_id)
 
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - best-effort read of device data
         _LOGGER.debug("Error getting device info for node %s: %s", node.node_id, err)
 
     _LOGGER.debug("Node %s: final device_info: %s", node.node_id, device_info)
@@ -462,7 +465,7 @@ def _extract_from_endpoints_property(
                                         "accepted": cmd_list,
                                         "names": cmd_names,
                                     }
-                            except Exception:
+                            except Exception:  # noqa: BLE001, S110 - command list is optional
                                 pass  # Skip if can't get commands
 
                 # Try to get device types
@@ -500,11 +503,11 @@ def _extract_from_endpoints_property(
                     ep_info["has_binding_cluster"],
                 )
 
-            except Exception as ep_err:
+            except Exception as ep_err:  # noqa: BLE001 - skip endpoints with unexpected data
                 _LOGGER.debug("Error processing endpoint %s: %s", endpoint_id, ep_err)
                 continue
 
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - best-effort read of device data
         _LOGGER.debug("Error extracting from endpoints property: %s", err)
 
     return endpoints
@@ -532,7 +535,7 @@ def _get_cluster_attribute(cluster: Any, attribute_id: int) -> Any:
             if hasattr(cluster, name):
                 return getattr(cluster, name)
 
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - best-effort read of device data
         pass
     return None
 
@@ -663,7 +666,7 @@ def _extract_from_attributes_dict(
                                 cmd_names[cmd_obj.command_id] = cmd_name
                     if cmd_names:
                         cluster_command_names[cluster_id] = cmd_names
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - optional SDK introspection
             _LOGGER.debug("Could not load chip clusters for command names: %s", e)
 
         # Convert to list and convert cluster sets to lists
@@ -682,7 +685,7 @@ def _extract_from_attributes_dict(
 
         return endpoints
 
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - best-effort read of device data
         _LOGGER.debug("Error extracting from attributes dict: %s", err)
         return []
 

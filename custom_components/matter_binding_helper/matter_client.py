@@ -12,7 +12,12 @@ Module structure:
 - matter/bindings.py: Binding CRUD operations
 - matter/acl.py: Access Control List operations
 - matter/thermostat.py: Thermostat schedule operations
-- matter/groups.py: Group operations (not yet supported; honesty gate)
+- matter/groups.py: Group operations (demo store or real fabric provisioning)
+- matter/group_keys.py: Group Key Management provisioning
+- matter/group_store.py: Persistent group/group-key registry
+- matter/group_entities.py: Logic behind the Matter group entities
+- matter/wire.py: Wire-format helpers for fabric-scoped list writes
+- matter/connection.py: Optional direct Matter server connection
 - matter/proprietary.py: Proprietary attribute operations
 - matter/ha_registry.py: Home Assistant registry integration
 - matter/utils.py: Error handling and utilities
@@ -58,9 +63,10 @@ from .matter.demo import (
     is_demo_mode,
 )
 
-# Groups - group operations (not yet supported; honesty gate)
+# Groups - group operations
 from .matter.groups import (
     add_to_group,
+    cleanup_group_keys,
     create_group,
     delete_group,
     get_groups,
@@ -109,6 +115,7 @@ from .matter.thermostat import (
     has_thermostat_schedule_feature,
     set_thermostat_schedule,
     supports_thermostat_schedule,
+    validate_schedule_setpoints,
 )
 
 # Utils - error handling and utilities
@@ -131,69 +138,60 @@ _get_entities_for_device = get_entities_for_device
 _get_ha_device_info = get_ha_device_info
 
 __all__ = [
-    # Models
     "ACLEntry",
     "ACLProvisioningResult",
     "ACLTarget",
     "BindingEntry",
     "BindingVerificationResult",
     "GroupEntry",
+    "MatterClientProtocol",
     "OperationErrorType",
+    "RealMatterClient",
     "ScheduleTransition",
     "WeeklySchedule",
-    # Client
-    "MatterClientProtocol",
-    "RealMatterClient",
+    "acl_entry_exists",
+    "add_acl_entry",
+    "add_to_group",
+    "binding_matches",
+    "build_acl_entry_for_binding",
+    "check_node_available",
+    "cleanup_group_keys",
+    "clear_thermostat_schedule",
+    "create_binding",
+    "create_group",
+    "delete_binding",
+    "delete_group",
+    "get_acl",
+    "get_bindings",
     "get_client",
-    "get_matter_client",
-    "get_raw_matter_client",
-    # Demo
-    "is_demo_mode",
-    "get_demo_nodes",
-    "get_demo_bindings",
+    "get_cluster_accepted_commands",
+    "get_cluster_privilege",
     "get_demo_acl",
-    # Nodes
-    "get_nodes",
-    "get_node_name",
+    "get_demo_bindings",
+    "get_demo_nodes",
     "get_device_info",
     "get_endpoints_info",
-    # HA Registry
     "get_entities_for_device",
-    "get_ha_device_info",
-    # Utils
-    "parse_error_type",
-    "get_user_friendly_error",
-    "check_node_available",
-    "binding_matches",
-    "get_cluster_privilege",
-    # Bindings
-    "get_bindings",
-    "create_binding",
-    "delete_binding",
-    "verify_bindings",
-    "provision_acls_for_existing_bindings",
-    "repair_group_bindings",
-    # ACL
-    "get_acl",
-    "write_acl",
-    "add_acl_entry",
-    "remove_acl_entry",
-    "provision_acl_for_binding",
-    "acl_entry_exists",
-    "build_acl_entry_for_binding",
-    # Thermostat
-    "get_thermostat_schedule",
-    "set_thermostat_schedule",
-    "clear_thermostat_schedule",
-    "has_thermostat_schedule_feature",
-    "supports_thermostat_schedule",
-    "get_cluster_accepted_commands",
-    # Groups
     "get_groups",
-    "create_group",
-    "delete_group",
-    "add_to_group",
-    "remove_from_group",
-    # Proprietary
+    "get_ha_device_info",
+    "get_matter_client",
+    "get_node_name",
+    "get_nodes",
     "get_proprietary_attributes",
+    "get_raw_matter_client",
+    "get_thermostat_schedule",
+    "get_user_friendly_error",
+    "has_thermostat_schedule_feature",
+    "is_demo_mode",
+    "parse_error_type",
+    "provision_acl_for_binding",
+    "provision_acls_for_existing_bindings",
+    "remove_acl_entry",
+    "remove_from_group",
+    "repair_group_bindings",
+    "set_thermostat_schedule",
+    "supports_thermostat_schedule",
+    "validate_schedule_setpoints",
+    "verify_bindings",
+    "write_acl",
 ]

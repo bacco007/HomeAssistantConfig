@@ -8,7 +8,9 @@ import uuid
 from typing import Any
 
 import aiohttp
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     ATTR_ACCEPTED_COMMAND_LIST,
@@ -16,7 +18,6 @@ from .const import (
     ATTR_FEATURE_MAP,
     ATTR_GENERATED_COMMAND_LIST,
     CONF_TELEMETRY_ENABLED,
-    DEFAULT_TELEMETRY_ENABLED,
     DOMAIN,
     TELEMETRY_INITIAL_DELAY_MINUTES,
     TELEMETRY_URL,
@@ -25,8 +26,10 @@ from .matter_client import get_matter_client, get_nodes
 
 _LOGGER = logging.getLogger(__name__)
 
-# Config entry option key for installation UUID
+# Key for the installation UUID (in the telemetry store; formerly entry options)
 CONF_INSTALLATION_ID = "installation_id"
+INSTALLATION_ID_STORAGE_KEY = f"{DOMAIN}.telemetry"
+INSTALLATION_ID_STORAGE_VERSION = 1
 
 # Schema version for v3 telemetry
 TELEMETRY_SCHEMA_VERSION = 3
@@ -137,7 +140,7 @@ def _get_cluster_details_v3(
             elif isinstance(attr_value, (list, tuple)):
                 result[cl_id][field_name] = list(attr_value)
 
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - telemetry must never break the integration
         _LOGGER.debug("Error getting cluster details for node %s: %s", node_id, err)
 
     return result
@@ -228,42 +231,50 @@ def _anonymize_node(hass: HomeAssistant, node: dict[str, Any]) -> dict[str, Any]
     }
 
 
-def _get_or_create_installation_id(hass: HomeAssistant) -> str:
+async def async_get_or_create_installation_id(
+    hass: HomeAssistant, store: Any | None = None
+) -> str:
     """Get or create a random installation UUID for deduplication.
 
     This UUID is used only for deduplication on the server side to avoid
     counting the same installation multiple times. It is not linked to
     any personally identifiable information and cannot be used to track users.
 
-    Uses config entry options for storage, which is more reliable than
-    the Store helper class in various HA contexts.
+    The ID lives in its own ``.storage`` file rather than the config entry:
+    any entry update fires the options update listener, which reloads the
+    whole integration, and the options flow replaces the options it shows.
+    An ID stored in entry options by earlier versions is migrated.
     """
-    entries = hass.config_entries.async_entries(DOMAIN)
-    _LOGGER.debug("Looking for installation_id in %d config entries", len(entries))
+    if store is None:
+        # Imported lazily so the module loads under the unit-test HA mocks,
+        # which don't register homeassistant.helpers.storage.
+        from homeassistant.helpers.storage import Store
 
-    for entry in entries:
-        # Check if we already have an installation ID
-        if CONF_INSTALLATION_ID in entry.options:
-            existing_id = entry.options[CONF_INSTALLATION_ID]
-            _LOGGER.debug("Found existing installation_id: %s", existing_id)
-            return existing_id
+        store = Store(
+            hass, INSTALLATION_ID_STORAGE_VERSION, INSTALLATION_ID_STORAGE_KEY
+        )
 
-        # Generate new random UUID and persist it in config entry options
+    stored = await store.async_load()
+    if stored and stored.get(CONF_INSTALLATION_ID):
+        return stored[CONF_INSTALLATION_ID]
+
+    # Migrate the ID earlier versions kept in config entry options.
+    installation_id = next(
+        (
+            entry.options[CONF_INSTALLATION_ID]
+            for entry in hass.config_entries.async_entries(DOMAIN)
+            if entry.options.get(CONF_INSTALLATION_ID)
+        ),
+        None,
+    )
+    if installation_id:
+        _LOGGER.debug("Migrating installation_id from config entry options")
+    else:
         installation_id = str(uuid.uuid4())
-        new_options = {**entry.options, CONF_INSTALLATION_ID: installation_id}
-        hass.config_entries.async_update_entry(entry, options=new_options)
         _LOGGER.info("Generated new installation_id: %s", installation_id)
-        return installation_id
 
-    # Fallback if no config entry exists (shouldn't happen in normal operation)
-    _LOGGER.warning(
-        "No config entry found for %s, generating ephemeral installation_id", DOMAIN
-    )
-    ephemeral_id = str(uuid.uuid4())
-    _LOGGER.warning(
-        "Using ephemeral installation_id: %s (data won't be deduplicated)", ephemeral_id
-    )
-    return ephemeral_id
+    await store.async_save({CONF_INSTALLATION_ID: installation_id})
+    return installation_id
 
 
 async def collect_survey_data(hass: HomeAssistant) -> dict[str, Any]:
@@ -275,7 +286,7 @@ async def collect_survey_data(hass: HomeAssistant) -> dict[str, Any]:
     """
     _LOGGER.debug("Collecting survey data...")
 
-    installation_id = _get_or_create_installation_id(hass)
+    installation_id = await async_get_or_create_installation_id(hass)
 
     _LOGGER.debug("Fetching Matter nodes...")
     nodes = await get_nodes(hass)
@@ -307,8 +318,13 @@ async def collect_survey_data(hass: HomeAssistant) -> dict[str, Any]:
     }
 
 
-async def send_telemetry(hass: HomeAssistant) -> bool:
+async def send_telemetry(
+    hass: HomeAssistant, data: dict[str, Any] | None = None
+) -> bool:
     """Send anonymized telemetry data to the Matter Survey service.
+
+    ``data`` is survey data already gathered by ``collect_survey_data``; it is
+    collected here when not given.
 
     Returns True if successful, False otherwise.
     """
@@ -320,8 +336,8 @@ async def send_telemetry(hass: HomeAssistant) -> bool:
         return False
 
     try:
-        _LOGGER.debug("Collecting survey data...")
-        data = await collect_survey_data(hass)
+        if data is None:
+            data = await collect_survey_data(hass)
 
         _LOGGER.debug(
             "Collected data: installation_id=%s, device_count=%d",
@@ -339,8 +355,8 @@ async def send_telemetry(hass: HomeAssistant) -> bool:
             TELEMETRY_URL,
         )
 
+        session = async_get_clientsession(hass)
         async with (
-            aiohttp.ClientSession() as session,
             session.post(
                 TELEMETRY_URL,
                 json=data,
@@ -369,27 +385,40 @@ async def send_telemetry(hass: HomeAssistant) -> bool:
                 )
                 return False
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
         _LOGGER.warning("Telemetry submission timed out after 30 seconds")
         return False
     except aiohttp.ClientError as err:
         _LOGGER.warning("Telemetry submission failed (network error): %s", err)
         return False
-    except Exception as err:
-        _LOGGER.error(
-            "Unexpected error sending telemetry (%s): %s",
-            type(err).__name__,
-            err,
-            exc_info=True,
-        )
+    except Exception:
+        _LOGGER.exception("Unexpected error sending telemetry")
         return False
 
 
 def is_telemetry_enabled(hass: HomeAssistant) -> bool:
-    """Check if telemetry is enabled in the config entry options."""
+    """Check if telemetry is enabled in the config entry options.
+
+    Only an explicit opt-in counts: an entry without a recorded choice (e.g.
+    created before the telemetry step existed) never reports.
+    """
     for entry in hass.config_entries.async_entries(DOMAIN):
-        return entry.options.get(CONF_TELEMETRY_ENABLED, DEFAULT_TELEMETRY_ENABLED)
-    return DEFAULT_TELEMETRY_ENABLED
+        return entry.options.get(CONF_TELEMETRY_ENABLED, False)
+    return False
+
+
+def async_ensure_telemetry_choice(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Record "disabled" for entries that never made a telemetry choice.
+
+    Without this the options form would show the setup form's default (on)
+    for such entries, and saving any option would silently opt them in.
+    Must run before the options update listener is registered, so the write
+    doesn't trigger a reload.
+    """
+    if CONF_TELEMETRY_ENABLED not in entry.options:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_TELEMETRY_ENABLED: False}
+        )
 
 
 async def schedule_initial_telemetry(hass: HomeAssistant) -> None:

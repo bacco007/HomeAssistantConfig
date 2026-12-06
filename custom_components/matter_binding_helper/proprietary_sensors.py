@@ -71,7 +71,7 @@ async def async_setup_proprietary_sensors(
     Only creates sensors for devices that match the full fingerprint
     (vendor ID, required clusters, and device types).
     """
-    registry = ProprietaryRegistry.get()
+    registry = await ProprietaryRegistry.async_get(hass)
     entities: list[ProprietaryAttributeSensor] = []
 
     for node_data in coordinator.data.get("nodes", []):

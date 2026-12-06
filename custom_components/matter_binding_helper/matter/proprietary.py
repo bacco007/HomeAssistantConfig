@@ -64,14 +64,13 @@ async def get_proprietary_attributes(
                         hasattr(key, "EndpointId")
                         and hasattr(key, "ClusterId")
                         and hasattr(key, "AttributeId")
+                    ) and (
+                        key.EndpointId == endpoint_id
+                        and key.ClusterId == cluster_id
+                        and key.AttributeId == attr_id
                     ):
-                        if (
-                            key.EndpointId == endpoint_id
-                            and key.ClusterId == cluster_id
-                            and key.AttributeId == attr_id
-                        ):
-                            results[attr_id] = value
-                            break
+                        results[attr_id] = value
+                        break
                     # Try string format "endpoint/cluster/attribute"
                     key_str = str(key)
                     if f"{endpoint_id}/{cluster_id}/{attr_id}" in key_str:
@@ -102,7 +101,7 @@ async def get_proprietary_attributes(
                     result,
                     type(result).__name__,
                 )
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - best-effort read of vendor attributes
                 _LOGGER.debug(
                     "Failed to read proprietary attribute %d/%d/%d: %s",
                     endpoint_id,

@@ -1,6 +1,9 @@
 {
   "domain": "matter_binding_helper",
   "name": "Matter Binding Helper",
+  "after_dependencies": [
+    "automation"
+  ],
   "codeowners": [
     "@cedricziel"
   ],
@@ -8,11 +11,13 @@
   "dependencies": [
     "matter",
     "http",
-    "websocket_api"
+    "websocket_api",
+    "frontend",
+    "panel_custom"
   ],
   "documentation": "https://github.com/cedricziel/ha-matter-binding-helper",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/cedricziel/ha-matter-binding-helper/issues",
   "requirements": [],
-  "version": "0.35.12"
+  "version": "0.36.1"
 }

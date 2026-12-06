@@ -6,11 +6,16 @@ DOMAIN = "matter_binding_helper"
 CONF_DEMO_MODE = "demo_mode"
 DEFAULT_DEMO_MODE = False
 CONF_TELEMETRY_ENABLED = "telemetry_enabled"
-DEFAULT_TELEMETRY_ENABLED = True  # Opt-out model: enabled by default
+# Pre-selected value of the setup form's opt-in checkbox only. Entries without
+# an explicit choice are treated as disabled (see telemetry.is_telemetry_enabled).
+DEFAULT_TELEMETRY_ENABLED = True
 # Optional override: connect directly to this Matter server WebSocket URL instead
 # of using Home Assistant's Matter integration client (issue #61). Empty = use HA.
 CONF_MATTER_SERVER_URL = "matter_server_url"
 DEFAULT_MATTER_SERVER_URL = ""
+# Expose each managed Matter group as a light/switch entity (issue #397).
+CONF_GROUP_ENTITIES = "group_entities"
+DEFAULT_GROUP_ENTITIES = True
 
 # Telemetry settings
 TELEMETRY_URL = "https://matter-survey.org/api/submit"
@@ -76,6 +81,7 @@ WS_TYPE_PROVISION_ACL = f"{DOMAIN}/provision_acl"
 WS_TYPE_REMOVE_ACL = f"{DOMAIN}/remove_acl"
 WS_TYPE_PROVISION_ACL_FOR_BINDINGS = f"{DOMAIN}/provision_acl_for_bindings"
 WS_TYPE_REPAIR_GROUP_BINDINGS = f"{DOMAIN}/repair_group_bindings"
+WS_TYPE_CLEANUP_GROUP_KEYS = f"{DOMAIN}/cleanup_group_keys"
 WS_TYPE_CREATE_AUTOMATION = f"{DOMAIN}/create_automation"
 ATTR_ACL = 0  # ACL attribute ID
 
@@ -100,12 +106,23 @@ ACL_VERIFY_INTERVAL = 2  # seconds
 # Group key set 0 is the reserved Identity Protection Key (IPK); application
 # group key sets are allocated from this base upward.
 GROUP_KEY_SET_BASE = 0x0100
+# Key set ids in this block are reserved for (allocated sequentially by) this
+# integration. Cleanup only ever touches key material in this block, so groups
+# and keys created by other tools on the same fabric are left alone. It's a
+# fixed block rather than "ids allocated so far" so that key sets leaked before
+# a reinstall (which resets the allocator) can still be reclaimed.
+GROUP_KEY_SET_OWNED_RANGE = range(GROUP_KEY_SET_BASE, 0x1000)
 GROUP_KEY_SECURITY_POLICY_TRUST_FIRST = 0  # GroupKeySecurityPolicyEnum.kTrustFirst
 # Group ids are auto-allocated from this base. Matter reserves group id 0 ("all
-# groups"); the application range is 0x0001-0xFFF7.
+# groups"); the application range is 0x0001-0xFEFF
+# (0xFF00-0xFFFF are reserved universal groups).
 GROUP_ID_BASE = 1
 # GroupKeyManagement attribute IDs
 ATTR_GROUP_KEY_MAP = 0  # GroupKeyMap (list of GroupId -> GroupKeySetID)
+ATTR_GROUP_TABLE = 1  # GroupTable (read-only: groupId, endpoints, groupName)
+# Interaction Model status codes relevant to group key management.
+IM_STATUS_RESOURCE_EXHAUSTED = 0x89  # 137: no free key-set / group slots
+IM_STATUS_NOT_FOUND = 0x8B  # 139: e.g. KeySetRemove on an unknown key set
 # OperationalCredentials.CurrentFabricIndex — the index of the accessing fabric on
 # the device. Fabric-scoped writes (GroupKeyMap, ACL, Binding) must carry this
 # index; python-matter-server/chip coerces a 0 to it, but matter.js does not, so

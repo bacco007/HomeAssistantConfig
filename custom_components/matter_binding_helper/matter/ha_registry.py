@@ -53,7 +53,7 @@ def get_entities_for_device(
             device_id,
             [e["entity_id"] for e in entities],
         )
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - best-effort registry lookup
         _LOGGER.debug("Error getting entities for device %s: %s", device_id, err)
 
     return entities
@@ -82,22 +82,24 @@ def get_ha_device_info(hass: HomeAssistant, node_id: int) -> dict[str, Any]:
 
     # Convert node_id to 16-digit uppercase hex for matching
     node_id_hex = f"{node_id:016X}"
+    node_device_suffix = f"-{node_id_hex}-MatterNodeDevice"
 
     try:
         device_registry = dr.async_get(hass)
         area_registry = ar.async_get(hass)
 
         # Find devices with Matter identifiers containing our node_id
-        for device in device_registry.devices.values():
+        for device in device_registry.devices:
             for identifier in device.identifiers:
                 # Check if this is a Matter device
                 if len(identifier) >= 2 and identifier[0] == "matter":
                     id_value = str(identifier[1])
 
-                    # Match deviceid_ format: deviceid_{fabric}-{node_id_hex}-MatterNodeDevice
-                    if (
-                        id_value.startswith("deviceid_")
-                        and f"-{node_id_hex}-" in id_value
+                    # Match only the node device: deviceid_{fabric}-{node_id_hex}-MatterNodeDevice.
+                    # Bridged endpoints/child devices share the node_id_hex but end in
+                    # an endpoint suffix instead, so a substring match picks them up.
+                    if id_value.startswith("deviceid_") and id_value.endswith(
+                        node_device_suffix
                     ):
                         ha_info["ha_device_id"] = device.id
                         ha_info["ha_device_name"] = device.name_by_user or device.name
@@ -121,7 +123,7 @@ def get_ha_device_info(hass: HomeAssistant, node_id: int) -> dict[str, Any]:
                         return ha_info
 
         _LOGGER.debug("No HA device found for Matter node %s", node_id)
-    except Exception as err:
+    except Exception as err:  # noqa: BLE001 - best-effort registry lookup
         _LOGGER.debug("Error getting HA device info for node %s: %s", node_id, err)
 
     return ha_info

@@ -98,8 +98,11 @@ async def async_setup_entry(
         _LOGGER.info("Setting up %d Matter Binding sensors", len(entities))
         async_add_entities(entities)
 
-    # Run entity setup in background task
-    hass.async_create_task(_async_setup_entities())
+    # Run entity setup in a background task so reading every node's bindings
+    # does not delay Home Assistant's startup wrap-up (#119).
+    config_entry.async_create_background_task(
+        hass, _async_setup_entities(), f"{DOMAIN}_setup_binding_sensors"
+    )
 
     # NOTE: Proprietary sensors DISABLED - was causing Matter integration to crash
     # The issue is that reading proprietary attributes via Matter client triggers

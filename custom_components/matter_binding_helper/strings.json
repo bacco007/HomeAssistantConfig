@@ -8,7 +8,7 @@
       },
       "telemetry": {
         "title": "Help Improve Matter Compatibility",
-        "description": "Share anonymized device information to help build a database of Matter device capabilities. This data helps suggest compatible binding targets and improves the integration for everyone.\n\n**What we collect:**\n- Vendor and product information (manufacturer names, model IDs)\n- Device capabilities (supported clusters, device types)\n- Hardware/software versions\n\n**What we never collect:**\n- Device names or labels you've assigned\n- Room/area information\n- Any personally identifiable information",
+        "description": "Share anonymized device information to help build a database of Matter device capabilities. This data helps suggest compatible binding targets and improves the integration for everyone.\n\nIf enabled, a report is sent to matter-survey.org a few minutes after each Home Assistant start and then weekly. You can turn this off at any time in the integration options.\n\n**What we collect:**\n- Vendor and product information (manufacturer names, model IDs)\n- Device capabilities (supported clusters, features, attributes and commands, device types)\n- Hardware/software versions\n- A random installation ID, used only to avoid counting the same installation twice\n\n**What we never collect:**\n- Device names or labels you've assigned\n- Room/area information\n- Any personally identifiable information",
         "data": {
           "telemetry_enabled": "Share anonymized device data"
         },
@@ -31,15 +31,23 @@
         "description": "Configure the Matter Binding Helper integration.",
         "data": {
           "telemetry_enabled": "Share anonymized device data",
+          "group_entities": "Create entities for Matter groups",
           "demo_mode": "Demo Mode",
           "matter_server_url": "Matter server URL (optional)"
         },
         "data_description": {
           "telemetry_enabled": "Share anonymous device capability data with matter-survey.org to help improve binding suggestions",
+          "group_entities": "Expose each Matter group as a light (or switch for plug groups) so it can be used in scenes and automations. Commands are forwarded to the group members.",
           "demo_mode": "Enable demo mode to show mock Matter devices for UI development. Disable when using real Matter devices.",
           "matter_server_url": "Connect directly to this Matter server (e.g. ws://localhost:5580/ws) instead of Home Assistant's Matter integration. Leave empty to use Home Assistant. Must point at the same server/fabric."
         }
       }
+    }
+  },
+  "issues": {
+    "missing_frontend_bundle": {
+      "title": "Matter Binding Helper panel files are missing",
+      "description": "The built panel file `{path}` was not found, so the Matter Bindings panel cannot load (\"Unable to load custom panel\").\n\nThis happens when the integration is installed from GitHub's \"Source code\" archive or a git checkout. Install it via HACS, or download the `matter_binding_helper.zip` asset from the latest release, extract it into `custom_components/matter_binding_helper/`, and restart Home Assistant."
     }
   }
 }

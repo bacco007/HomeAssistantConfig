@@ -18,14 +18,21 @@ from .demo import (
     remove_demo_binding,
 )
 from .groups import provision_group_for_binding, teardown_group_for_binding
+from .locks import serialized
 from .models import BindingEntry, BindingVerificationResult, OperationErrorType
 from .utils import (
     binding_matches,
     check_node_available,
+    format_cluster,
     get_user_friendly_error,
     parse_error_type,
 )
-from .wire import write_fabric_scoped_list
+from .wire import (
+    accessing_fabric_index,
+    cached_fabric_index,
+    is_other_fabric,
+    write_fabric_scoped_list,
+)
 
 # Binding TargetStruct field name -> TLV tag.
 BINDING_TAGS = {"node": 1, "group": 2, "endpoint": 3, "cluster": 4}
@@ -36,75 +43,114 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-async def get_bindings(
-    hass: HomeAssistant, node_id: int, endpoint_id: int
-) -> list[BindingEntry]:
-    """Get bindings for a specific node endpoint."""
-    # Check for demo mode first
-    if is_demo_mode(hass):
+def _binding_path(args: Any) -> str:
+    """Binding attribute path of a create/delete call's source endpoint."""
+    return f"{args['source_endpoint_id']}/{CLUSTER_BINDING}/0"
+
+
+# Endpoints whose last binding read failed. The coordinator polls every ~30s,
+# so a device that advertises the Binding cluster but can't serve the attribute
+# (sleepy Thread devices, partial implementations) would otherwise log a full
+# traceback on every poll (#396). Log once per failure streak, then at debug.
+_failed_binding_reads: set[tuple[int, int]] = set()
+
+
+def _log_binding_read_failure(node_id: int, endpoint_id: int, err: Exception) -> None:
+    """Log a binding read failure once per streak, then at debug level."""
+    key = (node_id, endpoint_id)
+    if key in _failed_binding_reads:
         _LOGGER.debug(
-            "Demo mode enabled, returning demo bindings for node %s endpoint %s",
+            "Still unable to read bindings for node %s endpoint %s: %s",
             node_id,
             endpoint_id,
+            err,
         )
+        return
+    _failed_binding_reads.add(key)
+    _LOGGER.warning(
+        "Unable to read bindings for node %s endpoint %s: %s. "
+        "Further failures for this endpoint are logged at debug level",
+        node_id,
+        endpoint_id,
+        err,
+    )
+
+
+class BindingReadError(Exception):
+    """Raised when a node endpoint's Binding list cannot be read."""
+
+
+async def read_bindings_strict(
+    hass: HomeAssistant, node_id: int, endpoint_id: int
+) -> list[BindingEntry]:
+    """Read bindings for a node endpoint, raising BindingReadError on failure.
+
+    Unlike get_bindings (lenient, for display), a failed read is never reported
+    as "no bindings". Use this before a read-modify-write of the Binding list,
+    where mistaking a failed read for an empty list would erase every binding.
+    """
+    if is_demo_mode(hass):
         return get_demo_bindings(node_id, endpoint_id)
 
     client = get_client(hass)
     if not client:
-        _LOGGER.warning("get_bindings: Matter client not available")
-        return []
+        raise BindingReadError("Matter client not available")
 
-    bindings = []
-    try:
-        # First, try to get bindings from node's cached endpoint data
-        bindings_from_cache = _get_bindings_from_node_cache(
-            client, node_id, endpoint_id
-        )
-        if bindings_from_cache is not None:
-            _LOGGER.debug(
-                "get_bindings: Found %d bindings from node cache for node %s ep %s",
-                len(bindings_from_cache),
-                node_id,
-                endpoint_id,
-            )
-            return bindings_from_cache
+    # Reads aren't fabric-filtered: keep only the accessing fabric's entries.
+    fabric_index = await accessing_fabric_index(client, node_id)
 
-        # Fall back to reading via read_attribute API
+    # First, try to get bindings from node's cached endpoint data
+    bindings_from_cache = _get_bindings_from_node_cache(
+        client, node_id, endpoint_id, fabric_index
+    )
+    if bindings_from_cache is not None:
         _LOGGER.debug(
-            "get_bindings: No cached bindings, trying read_attribute for node %s ep %s",
+            "read_bindings: Found %d bindings from node cache for node %s ep %s",
+            len(bindings_from_cache),
             node_id,
             endpoint_id,
         )
-        attribute_path = f"{endpoint_id}/{CLUSTER_BINDING}/0"
-        _LOGGER.debug(
-            "get_bindings: Calling read_attribute with path: %s", attribute_path
-        )
+        return bindings_from_cache
 
+    # Fall back to reading via read_attribute API
+    attribute_path = f"{endpoint_id}/{CLUSTER_BINDING}/0"
+    _LOGGER.debug("read_bindings: Calling read_attribute with path: %s", attribute_path)
+    try:
         result = await client.read_attribute(
             node_id=node_id,
             attribute_path=attribute_path,
         )
+    except Exception as err:  # any SDK error is a failed read
+        raise BindingReadError(str(err)) from err
 
-        _LOGGER.debug(
-            "get_bindings: read_attribute returned type=%s, value=%s",
-            type(result).__name__,
-            result,
-        )
+    _LOGGER.debug(
+        "read_bindings: read_attribute returned type=%s, value=%s",
+        type(result).__name__,
+        result,
+    )
 
-        # read_attribute may wrap the value as {"<ep>/<cluster>/0": value}; unwrap
-        # and parse through _parse_binding_value so camelCase and matter.js's
-        # numeric TLV tag keys are both handled.
-        if isinstance(result, dict) and attribute_path in result:
-            result = result[attribute_path]
-        bindings = _parse_binding_value(node_id, endpoint_id, result)
-    except Exception as err:
-        _LOGGER.error(
-            "Error reading bindings for node %s endpoint %s: %s",
-            node_id,
-            endpoint_id,
-            err,
-            exc_info=True,
+    # read_attribute may wrap the value as {"<ep>/<cluster>/0": value}; unwrap
+    # and parse through _parse_binding_value so camelCase and matter.js's
+    # numeric TLV tag keys are both handled.
+    if isinstance(result, dict) and attribute_path in result:
+        result = result[attribute_path]
+    if result is not None and not isinstance(result, list):
+        raise BindingReadError(
+            f"Unexpected Binding attribute value: {type(result).__name__}"
         )
+    return _parse_binding_value(node_id, endpoint_id, result, fabric_index)
+
+
+async def get_bindings(
+    hass: HomeAssistant, node_id: int, endpoint_id: int
+) -> list[BindingEntry]:
+    """Get bindings for a specific node endpoint (best effort, [] on failure)."""
+    try:
+        bindings = await read_bindings_strict(hass, node_id, endpoint_id)
+    except Exception as err:  # noqa: BLE001 - best-effort read, any SDK error
+        _log_binding_read_failure(node_id, endpoint_id, err)
+        return []
+    _failed_binding_reads.discard((node_id, endpoint_id))
 
     _LOGGER.debug(
         "get_bindings: Returning %d bindings for node %s ep %s",
@@ -116,7 +162,10 @@ async def get_bindings(
 
 
 def _get_bindings_from_node_cache(
-    client: MatterClient, node_id: int, endpoint_id: int
+    client: MatterClient,
+    node_id: int,
+    endpoint_id: int,
+    fabric_index: int | None = None,
 ) -> list[BindingEntry] | None:
     """Try to get bindings from the node's cached endpoint data.
 
@@ -125,8 +174,12 @@ def _get_bindings_from_node_cache(
 
     Returns None if bindings are not found in the cache.
     Returns empty list if the binding attribute exists but is empty.
+    Entries of fabrics other than ``fabric_index`` (default: the cached
+    CurrentFabricIndex) are dropped.
     """
     try:
+        if fabric_index is None:
+            fabric_index = cached_fabric_index(client, node_id)
         for node in client.get_nodes():
             if node.node_id != node_id:
                 continue
@@ -207,7 +260,7 @@ def _get_bindings_from_node_cache(
                         CLUSTER_BINDING,
                         binding_value,
                     )
-                except Exception as attr_err:
+                except Exception as attr_err:  # noqa: BLE001 - best-effort read of device data
                     _LOGGER.debug(
                         "_get_bindings_from_node_cache: get_attribute_value failed: %s",
                         attr_err,
@@ -246,7 +299,9 @@ def _get_bindings_from_node_cache(
                 return None
 
             # Parse the binding value into BindingEntry objects
-            return _parse_binding_value(node_id, endpoint_id, binding_value)
+            return _parse_binding_value(
+                node_id, endpoint_id, binding_value, fabric_index
+            )
 
         _LOGGER.debug("_get_bindings_from_node_cache: Node %s not found", node_id)
         return None
@@ -257,9 +312,16 @@ def _get_bindings_from_node_cache(
 
 
 def _parse_binding_value(
-    node_id: int, endpoint_id: int, binding_value: Any
+    node_id: int,
+    endpoint_id: int,
+    binding_value: Any,
+    fabric_index: int | None = None,
 ) -> list[BindingEntry]:
-    """Parse a binding attribute value into BindingEntry objects."""
+    """Parse a binding attribute value into BindingEntry objects.
+
+    With ``fabric_index``, entries carrying another fabric's index are skipped
+    (matter-server reads aren't fabric-filtered).
+    """
     bindings = []
 
     if not binding_value:
@@ -278,6 +340,8 @@ def _parse_binding_value(
     )
 
     for binding in binding_value:
+        if is_other_fabric(binding, fabric_index):
+            continue
         _LOGGER.debug(
             "_parse_binding_value: Processing entry: %s (type=%s)",
             binding,
@@ -425,7 +489,7 @@ async def verify_bindings(
         )
 
     except Exception as err:
-        _LOGGER.error("verify_bindings: Error reading bindings: %s", err, exc_info=True)
+        _LOGGER.exception("verify_bindings: Error reading bindings")
         error_type = parse_error_type(err)
         return BindingVerificationResult(
             success=False,
@@ -435,11 +499,12 @@ async def verify_bindings(
         )
 
 
+@serialized(_binding_path, node_arg="source_node_id")
 async def create_binding(
     hass: HomeAssistant,
     source_node_id: int,
     source_endpoint_id: int,
-    cluster_id: int,
+    cluster_id: int | None,
     target_node_id: int | None = None,
     target_endpoint_id: int | None = None,
     target_group_id: int | None = None,
@@ -453,7 +518,8 @@ async def create_binding(
         hass: Home Assistant instance
         source_node_id: Source Matter node ID
         source_endpoint_id: Source endpoint ID
-        cluster_id: Cluster ID for the binding
+        cluster_id: Cluster ID for the binding, or None for a wildcard binding
+            (the spec's optional Cluster field: "any cluster" on the target)
         target_node_id: Target node ID (for unicast binding)
         target_endpoint_id: Target endpoint ID (for unicast binding)
         target_group_id: Target group ID (for group binding)
@@ -513,18 +579,48 @@ async def create_binding(
 
     try:
         _LOGGER.info(
-            "create_binding: Creating binding from node %s ep %s to node %s ep %s (cluster %s)",
+            "create_binding: Creating binding from node %s ep %s to node %s ep %s (%s)",
             source_node_id,
             source_endpoint_id,
             target_node_id,
             target_endpoint_id,
-            cluster_id,
+            format_cluster(cluster_id),
         )
 
-        # Get current bindings
-        current_bindings = await get_bindings(hass, source_node_id, source_endpoint_id)
+        # Get current bindings. The write below replaces the whole list, so a
+        # failed read must abort rather than be mistaken for "no bindings".
+        try:
+            current_bindings = await read_bindings_strict(
+                hass, source_node_id, source_endpoint_id
+            )
+        except BindingReadError as err:
+            _LOGGER.warning(
+                "create_binding: could not read existing bindings on node %s "
+                "ep %s; not writing to avoid erasing them: %s",
+                source_node_id,
+                source_endpoint_id,
+                err,
+            )
+            error_type = parse_error_type(err)
+            return BindingVerificationResult(
+                success=False,
+                verified=False,
+                message=(
+                    "Could not read the device's existing bindings, so the new "
+                    "binding was not written (writing would replace them). "
+                    f"{get_user_friendly_error(error_type, err)}"
+                ),
+                error_type=error_type,
+            )
         _LOGGER.debug(
             "create_binding: Current bindings count: %d", len(current_bindings)
+        )
+        already_exists = any(
+            b.cluster_id == cluster_id
+            and b.target_node_id == target_node_id
+            and b.target_endpoint_id == target_endpoint_id
+            and b.target_group_id == target_group_id
+            for b in current_bindings
         )
 
         # Targets to write: existing bindings plus the new one. Kept as plain
@@ -538,14 +634,15 @@ async def create_binding(
             }
             for b in current_bindings
         ]
-        targets.append(
-            {
-                "cluster": cluster_id,
-                "node": target_node_id,
-                "endpoint": target_endpoint_id,
-                "group": target_group_id,
-            }
-        )
+        if not already_exists:
+            targets.append(
+                {
+                    "cluster": cluster_id,
+                    "node": target_node_id,
+                    "endpoint": target_endpoint_id,
+                    "group": target_group_id,
+                }
+            )
 
         # Write the binding attribute. Binding is a fabric-scoped list-of-struct;
         # wire owns the camelCase/tag-key + fabricIndex + cache-lag handling.
@@ -569,21 +666,45 @@ async def create_binding(
                 for b in read_back
             )
 
-        persisted, _ = await write_fabric_scoped_list(
-            client,
-            source_node_id,
-            attribute_path,
-            targets,
-            BINDING_TAGS,
-            _has_new_binding,
-            read_entries=_read_bindings,
-        )
-        if not persisted:
-            _LOGGER.warning(
-                "create_binding: binding did not persist on node %s after "
-                "camelCase and tag-key writes",
+        if already_exists:
+            # Idempotent: an identical entry would only waste a binding slot.
+            _LOGGER.info(
+                "create_binding: identical binding already exists on node %s ep %s; "
+                "not writing a duplicate",
                 source_node_id,
+                source_endpoint_id,
             )
+        else:
+            persisted, _ = await write_fabric_scoped_list(
+                client,
+                source_node_id,
+                attribute_path,
+                targets,
+                BINDING_TAGS,
+                _has_new_binding,
+                read_entries=_read_bindings,
+            )
+            if not persisted:
+                _LOGGER.warning(
+                    "create_binding: binding did not persist on node %s after "
+                    "camelCase and tag-key writes",
+                    source_node_id,
+                )
+                return BindingVerificationResult(
+                    success=False,
+                    verified=False,
+                    message=get_user_friendly_error(
+                        OperationErrorType.DEVICE_REJECTED,
+                        Exception("binding not persisted"),
+                    ),
+                    bindings_found=len(current_bindings),
+                    error_type=OperationErrorType.DEVICE_REJECTED,
+                )
+
+        # Provisioning failures don't fail the create: the binding is already
+        # on the device, and reporting failure would invite retries against a
+        # binding that exists. They are returned as an explicit warning instead.
+        warning: str | None = None
 
         # Provision ACL on target device if requested (for unicast bindings)
         acl_result = None
@@ -611,6 +732,10 @@ async def create_binding(
                     "(binding was still created)",
                     acl_result.message,
                 )
+                warning = (
+                    "Binding created, but ACL provisioning on the target failed: "
+                    f"{acl_result.message} Use Repair ACL to retry."
+                )
             else:
                 _LOGGER.info("create_binding: ACL provisioned successfully")
 
@@ -633,6 +758,10 @@ async def create_binding(
                     "(binding was still created)",
                     group_result.message,
                 )
+                warning = (
+                    "Binding created, but group provisioning failed: "
+                    f"{group_result.message}"
+                )
             else:
                 _LOGGER.info("create_binding: group binding provisioned successfully")
 
@@ -654,6 +783,7 @@ async def create_binding(
                     verified=False,
                     message=f"Binding written but verification failed: {verification.message}",
                     bindings_found=verification.bindings_found,
+                    warning=warning,
                 )
 
             # Check if our new binding is present
@@ -672,6 +802,7 @@ async def create_binding(
                     verified=True,
                     message="Binding created and verified on device",
                     bindings_found=len(read_bindings),
+                    warning=warning,
                 )
             else:
                 _LOGGER.warning(
@@ -686,17 +817,23 @@ async def create_binding(
                     ),
                     bindings_found=len(read_bindings),
                     error_type=OperationErrorType.DEVICE_REJECTED,
+                    warning=warning,
                 )
 
         return BindingVerificationResult(
             success=True,
             verified=False,  # Not verified because verify=False
-            message="Binding written (verification skipped)",
+            message=(
+                "Binding already exists"
+                if already_exists
+                else "Binding written (verification skipped)"
+            ),
             bindings_found=len(targets),
+            warning=warning,
         )
 
     except Exception as err:
-        _LOGGER.error("Error creating binding: %s", err, exc_info=True)
+        _LOGGER.exception("Error creating binding")
         error_type = parse_error_type(err)
         return BindingVerificationResult(
             success=False,
@@ -706,6 +843,58 @@ async def create_binding(
         )
 
 
+def _clusters_to_clean(
+    cluster_id: int | None, deleted_bindings: list[BindingEntry]
+) -> list[int | None]:
+    """Clusters whose access grants a delete should remove.
+
+    An explicit cluster wins; otherwise every distinct cluster among the
+    deleted bindings (None = a wildcard binding's any-cluster grant).
+    """
+    if cluster_id is not None:
+        return [cluster_id]
+    seen: list[int | None] = []
+    for binding in deleted_bindings:
+        if binding.cluster_id not in seen:
+            seen.append(binding.cluster_id)
+    return seen
+
+
+def _still_bound_targets(
+    client: Any,
+    source_node_id: int,
+    source_endpoint_id: int,
+    remaining: list[BindingEntry],
+    target_node_id: int,
+) -> list[tuple[int | None, int | None]]:
+    """``(endpoint, cluster)`` pairs on ``target_node_id`` the source still binds.
+
+    ``remaining`` are the source endpoint's bindings after the delete; the
+    source node's other endpoints come from the node cache (no device reads).
+    """
+    others: list[BindingEntry] = list(remaining)
+    try:
+        nodes = list(client.get_nodes())
+    except Exception:  # noqa: BLE001 - cache is best effort
+        nodes = []
+    for node in nodes:
+        endpoints = getattr(node, "endpoints", None)
+        if node.node_id != source_node_id or not isinstance(endpoints, dict):
+            continue
+        for endpoint_id in endpoints:
+            if endpoint_id != source_endpoint_id:
+                others.extend(
+                    _get_bindings_from_node_cache(client, source_node_id, endpoint_id)
+                    or []
+                )
+    return [
+        (b.target_endpoint_id, b.cluster_id)
+        for b in others
+        if b.target_node_id == target_node_id
+    ]
+
+
+@serialized(_binding_path, node_arg="source_node_id")
 async def delete_binding(
     hass: HomeAssistant,
     source_node_id: int,
@@ -717,6 +906,7 @@ async def delete_binding(
     verify: bool = True,
     remove_acl: bool = True,
     remove_group: bool = True,
+    exact_cluster: bool = False,
 ) -> BindingVerificationResult:
     """Delete a binding with optional verification and ACL cleanup.
 
@@ -727,9 +917,12 @@ async def delete_binding(
         target_node_id: Target node ID to delete (for unicast binding)
         target_endpoint_id: Target endpoint ID to delete (for unicast binding)
         target_group_id: Target group ID to delete (for group binding)
-        cluster_id: Cluster ID of binding to delete (optional, for ACL cleanup)
+        cluster_id: Cluster ID of binding to delete. Without exact_cluster,
+            None matches bindings of any cluster (legacy behaviour).
         verify: If True, verify the binding was deleted by reading back
         remove_acl: If True, remove ACL entry from target device (unicast only)
+        exact_cluster: If True, cluster_id must equal the binding's cluster, so
+            None deletes only a wildcard binding and never its siblings
 
     Returns:
         BindingVerificationResult with success/verification status
@@ -748,6 +941,7 @@ async def delete_binding(
             target_endpoint_id,
             target_group_id,
             cluster_id,
+            exact_cluster,
         )
         cached = get_demo_bindings(source_node_id, source_endpoint_id)
         if removed:
@@ -803,7 +997,12 @@ async def delete_binding(
             b
             for b in current_bindings
             if binding_matches(
-                b, target_node_id, target_endpoint_id, target_group_id, cluster_id
+                b,
+                target_node_id,
+                target_endpoint_id,
+                target_group_id,
+                cluster_id,
+                exact_cluster,
             )
         ]
 
@@ -812,7 +1011,12 @@ async def delete_binding(
             b
             for b in current_bindings
             if not binding_matches(
-                b, target_node_id, target_endpoint_id, target_group_id, cluster_id
+                b,
+                target_node_id,
+                target_endpoint_id,
+                target_group_id,
+                cluster_id,
+                exact_cluster,
             )
         ]
 
@@ -843,7 +1047,7 @@ async def delete_binding(
         async def _read_bindings() -> list[BindingEntry]:
             return await get_bindings(hass, source_node_id, source_endpoint_id)
 
-        await write_fabric_scoped_list(
+        persisted, _ = await write_fabric_scoped_list(
             client,
             source_node_id,
             attribute_path,
@@ -852,6 +1056,22 @@ async def delete_binding(
             lambda read_back: len(read_back) == len(filtered_bindings),
             read_entries=_read_bindings,
         )
+        if not persisted:
+            # Don't touch ACLs/groups: the binding may still be active.
+            _LOGGER.warning(
+                "delete_binding: binding removal did not persist on node %s",
+                source_node_id,
+            )
+            return BindingVerificationResult(
+                success=False,
+                verified=False,
+                message=get_user_friendly_error(
+                    OperationErrorType.DEVICE_REJECTED,
+                    Exception("binding still present"),
+                ),
+                bindings_found=len(current_bindings),
+                error_type=OperationErrorType.DEVICE_REJECTED,
+            )
 
         # Remove ACL entry from target device if requested (for unicast bindings)
         if (
@@ -860,14 +1080,22 @@ async def delete_binding(
             and target_endpoint_id is not None
             and deleted_bindings
         ):
-            # Use cluster_id from the deleted binding if not provided
-            acl_cluster_id = cluster_id or (
-                deleted_bindings[0].cluster_id if deleted_bindings else None
+            # Clean up the grant of every deleted binding's cluster. A wildcard
+            # binding (cluster None) provisioned an any-cluster grant; remove
+            # only that one, never other bindings' cluster-specific grants.
+            # Grants the source's remaining bindings still rely on are kept.
+            still_required = _still_bound_targets(
+                client,
+                source_node_id,
+                source_endpoint_id,
+                filtered_bindings,
+                target_node_id,
             )
-
-            if acl_cluster_id is not None:
+            for acl_cluster_id in _clusters_to_clean(cluster_id, deleted_bindings):
                 _LOGGER.info(
-                    "delete_binding: Removing ACL from target node %s for source node %s",
+                    "delete_binding: Removing ACL (%s) from target node %s "
+                    "for source node %s",
+                    format_cluster(acl_cluster_id),
                     target_node_id,
                     source_node_id,
                 )
@@ -877,26 +1105,23 @@ async def delete_binding(
                     source_node_id=source_node_id,
                     target_endpoint_id=target_endpoint_id,
                     cluster_id=acl_cluster_id,
+                    wildcard_cluster_only=acl_cluster_id is None,
+                    still_required=still_required,
                 )
-
                 if not acl_result.success:
                     _LOGGER.warning(
                         "delete_binding: ACL removal failed: %s "
                         "(binding was still deleted)",
                         acl_result.message,
                     )
-                else:
-                    _LOGGER.info("delete_binding: ACL removed successfully")
 
         # Tear down group-auth ACL for a deleted groupcast binding
         elif remove_group and target_group_id is not None and deleted_bindings:
-            group_cluster_id = cluster_id or (
-                deleted_bindings[0].cluster_id if deleted_bindings else None
-            )
-            if group_cluster_id is not None:
+            for group_cluster_id in _clusters_to_clean(cluster_id, deleted_bindings):
                 _LOGGER.info(
-                    "delete_binding: Tearing down groupcast binding to group %s",
+                    "delete_binding: Tearing down groupcast binding to group %s (%s)",
                     target_group_id,
+                    format_cluster(group_cluster_id),
                 )
                 group_result = await teardown_group_for_binding(
                     hass=hass,
@@ -934,7 +1159,12 @@ async def delete_binding(
             read_bindings = await get_bindings(hass, source_node_id, source_endpoint_id)
             binding_still_exists = any(
                 binding_matches(
-                    b, target_node_id, target_endpoint_id, target_group_id, cluster_id
+                    b,
+                    target_node_id,
+                    target_endpoint_id,
+                    target_group_id,
+                    cluster_id,
+                    exact_cluster,
                 )
                 for b in read_bindings
             )
@@ -972,7 +1202,7 @@ async def delete_binding(
         )
 
     except Exception as err:
-        _LOGGER.error("Error deleting binding: %s", err, exc_info=True)
+        _LOGGER.exception("Error deleting binding")
         error_type = parse_error_type(err)
         return BindingVerificationResult(
             success=False,
@@ -1020,22 +1250,9 @@ async def provision_acls_for_existing_bindings(
             )
             continue
 
-        if binding.cluster_id is None:
-            # Wildcard bindings (cluster_id=None means "any cluster" per Matter spec)
-            # are intentionally skipped because the ACL provisioning functions
-            # (add_acl_entry, provision_acl_for_binding) don't support wildcard clusters.
-            # TODO: Consider adding wildcard cluster ACL support in the future.
-            _LOGGER.debug(
-                "provision_acls_for_existing_bindings: Skipping wildcard binding "
-                "(cluster_id=None means 'any cluster')"
-            )
-            continue
-
-        cluster_label = (
-            f"0x{binding.cluster_id:04X}"
-            if binding.cluster_id is not None
-            else "Any Cluster"
-        )
+        # Wildcard bindings (cluster_id=None, "any cluster" per the spec) get
+        # an any-cluster grant on the target endpoint.
+        cluster_label = format_cluster(binding.cluster_id)
         _LOGGER.info(
             "provision_acls_for_existing_bindings: Processing binding -> "
             "node %s ep %s cluster %s",
