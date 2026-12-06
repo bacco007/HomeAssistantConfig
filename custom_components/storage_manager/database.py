@@ -236,7 +236,8 @@ LOCAL_HOSTS = frozenset({"", "localhost", "127.0.0.1", "::1"})
 def _db_host(hass: HomeAssistant) -> str:
     try:
         return str(make_url(str(get_instance(hass).db_url or "")).host or "")
-    except Exception:  # noqa: BLE001 - an odd URL: treat it as local
+    except Exception as err:  # noqa: BLE001 - an odd URL: treat it as local
+        _LOGGER.debug("Database URL not understood, treated as local: %s", type(err).__name__)
         return ""
 
 

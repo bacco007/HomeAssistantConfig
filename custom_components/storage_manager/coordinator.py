@@ -246,6 +246,18 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         repack_plan = await repack.async_plan(hass, database.sqlite_path(hass), usage["free"])
         if repack_plan is not None:
             freelist = int(repack_plan["free_pages_bytes"])
+        # parts of the reclaimable space not known yet: they count as 0 in the
+        # total, and the panel, the sensor and the repair issue say so
+        unknown = [
+            part
+            for part, known in (
+                ("backups", backup_list is not None),
+                ("files", files_scan is not None),
+                ("orphans", analysis is not None),
+                ("repack", repack_plan is not None or analysis is not None),
+            )
+            if not known
+        ]
 
         # read from the database: only after the start (see database_ready)
         potential = unused = dead = None
@@ -276,9 +288,10 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "analysis_running": self.analysis_running,
                 "analysis_progress": self.analysis_progress,
                 "freelist_bytes": freelist,
-                "orphan_entities": len(orphans["entities"]),
-                "orphan_entity_bytes": orphans["entity_bytes"],
-                "orphan_statistics": len(orphans["statistics"]),
+                # without an analysis nobody knows: None, not 0
+                "orphan_entities": len(orphans["entities"]) if analysis else None,
+                "orphan_entity_bytes": orphans["entity_bytes"] if analysis else None,
+                "orphan_statistics": len(orphans["statistics"]) if analysis else None,
                 "obsolete": (analysis or {}).get("obsolete"),
                 "repack": repack_plan,
                 "integrity": self.store.data.integrity,
@@ -302,6 +315,7 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "orphans": orphans["entity_bytes"],
                 "repack": freelist,
                 "total": backup_deletable + file_safe + orphans["entity_bytes"] + freelist,
+                "unknown": unknown,
             },
             "recorder": self.recorder_status(),
             # the disk is nearly full: the panel offers the emergency path

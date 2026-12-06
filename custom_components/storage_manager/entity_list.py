@@ -50,7 +50,8 @@ def _integration_names(hass: HomeAssistant, domains: set[str]) -> dict[str, str]
     for domain in domains:
         try:
             names[domain] = async_get_loaded_integration(hass, domain).name
-        except Exception:  # noqa: BLE001 - not loaded: the panel falls back to the key
+        except Exception as err:  # noqa: BLE001 - not loaded: the panel falls back to the key
+            _LOGGER.debug("No name for integration %s: %s", domain, err)
             continue
     return names
 

@@ -110,7 +110,16 @@ SENSORS: tuple[StorageSensorDescription, ...] = (
         key="reclaimable",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: d["reclaimable"]["total"],
-        attrs_fn=lambda d: {k: v for k, v in d["reclaimable"].items() if k != "total"},
+        # a part not known yet is None, not 0; "complete" says whether the
+        # state holds every part
+        attrs_fn=lambda d: {
+            **{
+                k: None if k in d["reclaimable"]["unknown"] else v
+                for k, v in d["reclaimable"].items()
+                if k not in ("total", "unknown")
+            },
+            "complete": not d["reclaimable"]["unknown"],
+        },
         **_bytes(),
     ),
     StorageSensorDescription(

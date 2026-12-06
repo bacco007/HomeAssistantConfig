@@ -31,7 +31,8 @@ def backup_manager(hass: HomeAssistant) -> Any | None:
         )
 
         return async_get_manager(hass)
-    except Exception:  # noqa: BLE001 - backup integration not loaded
+    except Exception as err:  # noqa: BLE001 - backup integration not loaded
+        _LOGGER.debug("Backup manager not available: %s", err)
         return None
 
 

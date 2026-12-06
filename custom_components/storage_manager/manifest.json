@@ -27,5 +27,5 @@
   "issue_tracker": "https://github.com/johnnyh1975/ha_storage-manager/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.8.0"
+  "version": "1.8.1"
 }
