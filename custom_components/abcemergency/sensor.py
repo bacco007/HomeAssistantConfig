@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import (
@@ -44,7 +45,7 @@ if TYPE_CHECKING:
 class ABCEmergencySensorEntityDescription(SensorEntityDescription):
     """Entity description for ABC Emergency sensors."""
 
-    value_fn: Callable[[CoordinatorData], int | float | str | None]
+    value_fn: Callable[[CoordinatorData], int | float | str | datetime | None]
     attr_fn: Callable[[CoordinatorData], dict[str, Any]] | None = None
     location_only: bool = False  # Only for zone/person instances
 
@@ -279,6 +280,12 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
         ),
     ),
     ABCEmergencySensorEntityDescription(
+        key="last_successful_feed_check",
+        translation_key="last_successful_feed_check",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda data: data.last_successful_feed_check,
+    ),
+    ABCEmergencySensorEntityDescription(
         key="advices",
         translation_key="advices",
         state_class=SensorStateClass.MEASUREMENT,
@@ -354,7 +361,7 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         return f"geo_location.{slugify(unique_id)}"
 
     @property
-    def native_value(self) -> int | float | str | None:
+    def native_value(self) -> int | float | str | datetime | None:
         """Return the sensor value."""
         return self.entity_description.value_fn(self.data)
 

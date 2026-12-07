@@ -143,6 +143,8 @@ class CoordinatorData:
         highest_containing_alert_level: Compatibility level bucket among containing incidents.
         highest_containing_official_warning_tier: Highest explicitly issued AWS tier in containment.
         notification_incident: Single incident selected for notifications (zone/person only).
+        last_successful_feed_check: UTC time of the last ABC response processed successfully,
+            or None before the first success. Separate from incident update times.
     """
 
     incidents: list[EmergencyIncident] = field(default_factory=list)
@@ -166,3 +168,4 @@ class CoordinatorData:
     highest_containing_alert_level: str = ""
     highest_containing_official_warning_tier: str = ""
     notification_incident: NotificationIncident | None = None
+    last_successful_feed_check: datetime | None = None

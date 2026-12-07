@@ -97,6 +97,9 @@
       "incidents_total": {
         "name": "Total Incidents"
       },
+      "last_successful_feed_check": {
+        "name": "Last Successful Feed Check"
+      },
       "incidents_nearby": {
         "name": "Nearby Incidents"
       },
