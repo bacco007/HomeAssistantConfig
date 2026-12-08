@@ -12,6 +12,7 @@ from homeassistant.helpers import debounce
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers import config_validation as cv
 
 from .const import (
     COLLECTOR,
@@ -34,6 +35,8 @@ from .PyBoM.collector import Collector
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = ["sensor", "weather"]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 DEFAULT_SCAN_INTERVAL = datetime.timedelta(minutes=5)
 DEBOUNCE_TIME = 60  # in seconds
@@ -206,6 +209,4 @@ class BomDataUpdateCoordinator(DataUpdateCoordinator):
 
             if not entities:
                 _LOGGER.debug("Removing orphaned device: %s", device_entry.name)
-                device_registry.async_update_device(
-                    device_entry.id, remove_config_entry_id=self.config_entry.entry_id
-                )
+                device_registry.async_remove_device(device_entry.id)
