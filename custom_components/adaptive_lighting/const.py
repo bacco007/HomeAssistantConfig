@@ -40,7 +40,13 @@ CONF_DETECT_NON_HA_CHANGES, DEFAULT_DETECT_NON_HA_CHANGES = (
     False,
 )
 DOCS[CONF_DETECT_NON_HA_CHANGES] = (
-    "Detects and halts adaptations for non-`light.turn_on` state changes. "
+    "Adapts lights that go from `off` to `on` without a matching Home Assistant "
+    "turn-on (`light.turn_on` or `light.toggle` from `off`), unless "
+    "`manual_control_on_external_turn_on` is enabled. This can happen with a "
+    "physical switch, vendor app, Siri, or Google Assistant. "
+    "Reconnecting from `unavailable` is handled separately. "
+    "Pauses adaptation and marks manual control when it detects external changes "
+    "to an already-on light. "
     "Needs `take_over_control` enabled. 🕵️ "
     "Caution: ⚠️ Some lights might falsely indicate an 'on' state, which could result "
     "in lights turning on unexpectedly. "
@@ -80,6 +86,8 @@ DOCS[CONF_SLEEP_TRANSITION] = (
 )
 
 CONF_INTERVAL, DEFAULT_INTERVAL = "interval", 90
+MIN_INTERVAL = 1
+INTERVAL_MIN_ERROR = f"interval must be at least {MIN_INTERVAL} second"
 DOCS[CONF_INTERVAL] = "Frequency to adapt the lights, in seconds. 🔄"
 
 CONF_MAX_BRIGHTNESS, DEFAULT_MAX_BRIGHTNESS = "max_brightness", 100
@@ -267,8 +275,10 @@ CONF_ADAPT_UNTIL_SLEEP, DEFAULT_ADAPT_UNTIL_SLEEP = (
     False,
 )
 DOCS[CONF_ADAPT_UNTIL_SLEEP] = (
-    "When enabled, Adaptive Lighting will treat sleep settings as the minimum, "
-    "transitioning to these values after sunset. 🌙"
+    "Blend nighttime color toward the configured sleep color at solar midnight. "
+    "Custom color ramps only blend if the dark ramp leaves room on both sides of "
+    "solar midnight. Does not change the unscaled brightness curve. "
+    "Forces the `sleep` intensity floor. 🌙"
 )
 
 CONF_INTENSITY_FLOOR, DEFAULT_INTENSITY_FLOOR = "intensity_floor", "sleep"
@@ -409,7 +419,11 @@ def int_between(min_int: int, max_int: int) -> vol.All:
 
 VALIDATION_TUPLES: list[tuple[str, Any, Any]] = [
     (CONF_LIGHTS, DEFAULT_LIGHTS, cv.entity_ids),  # type: ignore[arg-type]
-    (CONF_INTERVAL, DEFAULT_INTERVAL, cv.positive_int),
+    (
+        CONF_INTERVAL,
+        DEFAULT_INTERVAL,
+        vol.All(vol.Coerce(int), vol.Range(min=MIN_INTERVAL)),
+    ),
     (CONF_TRANSITION, DEFAULT_TRANSITION, VALID_TRANSITION),
     (CONF_INITIAL_TRANSITION, DEFAULT_INITIAL_TRANSITION, VALID_TRANSITION),
     (CONF_MIN_BRIGHTNESS, DEFAULT_MIN_BRIGHTNESS, int_between(1, 100)),
@@ -539,10 +553,20 @@ def timedelta_as_int(value: timedelta) -> float:
     return value.total_seconds()
 
 
+def validate_interval(value: Any, *, fallback_to_default: bool = False) -> timedelta:
+    """Require at least one second, with a safe fallback for saved entries."""
+    interval = cv.time_period(value)
+    if interval >= timedelta(seconds=MIN_INTERVAL):
+        return interval
+    if fallback_to_default:
+        return timedelta(seconds=DEFAULT_INTERVAL)
+    raise vol.Invalid(INTERVAL_MIN_ERROR)
+
+
 # conf_option: (validator, coerce) tuples
 # these validators cannot be serialized but can be serialized when coerced by coerce.
 EXTRA_VALIDATION: dict[str, tuple[Any, Any]] = {
-    CONF_INTERVAL: (cv.time_period, timedelta_as_int),
+    CONF_INTERVAL: (validate_interval, timedelta_as_int),
     CONF_SUNRISE_OFFSET: (cv.time_period, timedelta_as_int),
     CONF_SUNRISE_TIME: (cv.time, str),
     CONF_MIN_SUNRISE_TIME: (cv.time, str),
@@ -574,7 +598,12 @@ def replace_none_str(value: Any, replace_with: Any | None = None) -> Any:
 _yaml_validation_tuples = [
     (key, default, maybe_coerce(key, validation))
     for key, default, validation in VALIDATION_TUPLES
-] + [(CONF_NAME, DEFAULT_NAME, cv.string)]
+    if key != CONF_INTERVAL
+] + [
+    (CONF_NAME, DEFAULT_NAME, cv.string),
+    # The YAML validator checks the minimum separately, once the name is known.
+    (CONF_INTERVAL, DEFAULT_INTERVAL, vol.All(cv.time_period, timedelta_as_int)),
+]
 
 _DOMAIN_SCHEMA = vol.Schema(
     {

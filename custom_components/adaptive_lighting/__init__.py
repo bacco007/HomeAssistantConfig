@@ -4,15 +4,13 @@ import logging
 from functools import partial
 from typing import Any
 
-import homeassistant.helpers.config_validation as cv
-import voluptuous as vol
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_SOURCE, MAJOR_VERSION, MINOR_VERSION, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import service
 
+from .config import CONFIG_SCHEMA as CONFIG_SCHEMA
 from .const import (
-    _DOMAIN_SCHEMA,  # pyright: ignore[reportPrivateUsage]
     ATTR_ADAPTIVE_LIGHTING_MANAGER,
     CONF_NAME,
     DOMAIN,
@@ -25,6 +23,7 @@ from .const import (
     change_switch_settings_schema,
 )
 from .switch import (
+    AdaptiveLightingManager,
     handle_apply_service,
     handle_change_switch_settings,
     handle_set_manual_control_service,
@@ -44,20 +43,6 @@ def _entry_result(*, ok: bool) -> bool | None:
     if ok and _ENTRY_METHODS_RETURN_NONE:
         return None
     return ok
-
-
-def _all_unique_names(value: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Validate that all entities have a unique profile name."""
-    hosts = [device[CONF_NAME] for device in value]
-    schema = vol.Schema(vol.Unique())
-    schema(hosts)
-    return value
-
-
-CONFIG_SCHEMA = vol.Schema(
-    {DOMAIN: vol.All(cv.ensure_list, [_DOMAIN_SCHEMA], _all_unique_names)},
-    extra=vol.ALLOW_EXTRA,
-)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -132,6 +117,8 @@ async def async_setup_entry(
     for platform in PLATFORMS:
         await hass.config_entries.async_forward_entry_setups(config_entry, [platform])
 
+    if (manager := data.get(ATTR_ADAPTIVE_LIGHTING_MANAGER)) is not None:
+        manager.finish_unloading_switch(config_entry.entry_id)
     return _entry_result(ok=True)
 
 
@@ -161,16 +148,50 @@ async def async_unload_entry(
     entry = data.pop(config_entry.entry_id)
     entry[UNDO_UPDATE_LISTENER]()
     if (switch := entry.get(Platform.SWITCH)) is not None:
-        switch.manager.remove_unowned_lights(switch.lights)
+        manager: AdaptiveLightingManager = switch.manager
+        manual_lights = {
+            light
+            for light in switch.lights
+            if manager.get_manual_control_attributes(light)
+        }
+        manager.remove_unowned_lights(set(switch.lights) - manual_lights)
+        if manual_lights:
+            # HA holds the same lock across unload and setup on reload. Let the
+            # replacement claim retained lights before retiring the old profile.
+            manager.departing_switches[config_entry.entry_id] = switch
+            hass.async_create_task(
+                _async_finish_unload(hass, config_entry, manager),
+                eager_start=True,
+            )
+            return _entry_result(ok=True)
 
-    # Keys that are not config entries; "__yaml__" must outlive the entries so
-    # a later reload can tell imported YAML switches from deleted ones.
+    _disable_unused_manager(hass)
+    return _entry_result(ok=True)
+
+
+async def _async_finish_unload(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    manager: AdaptiveLightingManager,
+) -> None:
+    async with config_entry.setup_lock:
+        if config_entry.entry_id in manager.departing_switches:
+            manager.finish_unloading_switch(config_entry.entry_id)
+            _disable_unused_manager(hass)
+
+
+def _disable_unused_manager(hass: HomeAssistant) -> None:
+    data = hass.data[DOMAIN]
+    # "__yaml__" must outlive the entries so a later reload can tell imported
+    # YAML switches from deleted ones.
     non_entry_keys = {ATTR_ADAPTIVE_LIGHTING_MANAGER, "__yaml__"}
-    if ATTR_ADAPTIVE_LIGHTING_MANAGER in data and data.keys() <= non_entry_keys:
-        manager = data.pop(ATTR_ADAPTIVE_LIGHTING_MANAGER)
+    if (
+        (manager := data.get(ATTR_ADAPTIVE_LIGHTING_MANAGER)) is not None
+        and data.keys() <= non_entry_keys
+        and not manager.departing_switches
+    ):
+        del data[ATTR_ADAPTIVE_LIGHTING_MANAGER]
         manager.disable()
 
     if not data:
         hass.data.pop(DOMAIN)
-
-    return _entry_result(ok=True)
