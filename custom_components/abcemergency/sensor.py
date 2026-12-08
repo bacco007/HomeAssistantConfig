@@ -11,7 +11,7 @@ Sensors created depend on instance type:
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -33,6 +33,11 @@ from .const import (
     AlertLevel,
 )
 from .coordinator import ABCEmergencyCoordinator
+from .dashboard_state import (
+    dashboard_state_attributes,
+    dashboard_state_unknown_attributes,
+    dashboard_state_value,
+)
 from .entity import ABCEmergencyEntity
 from .models import CoordinatorData, EmergencyIncident
 from .warning_levels import format_warning_age, warning_status_label
@@ -48,6 +53,11 @@ class ABCEmergencySensorEntityDescription(SensorEntityDescription):
     value_fn: Callable[[CoordinatorData], int | float | str | datetime | None]
     attr_fn: Callable[[CoordinatorData], dict[str, Any]] | None = None
     location_only: bool = False  # Only for zone/person instances
+    # True when value_fn already reports its own "unknown" state for a lost
+    # GPS/feed, so the entity itself must stay available instead of becoming
+    # unavailable (which would hide that explicit unknown behind a blank
+    # dashboard tile). See issue #148, review finding 1.
+    reports_own_unknown: bool = False
 
 
 def _notification_incident_attr(data: CoordinatorData) -> dict[str, Any] | None:
@@ -319,6 +329,14 @@ LOCATION_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = 
         attr_fn=_get_nearest_incident_attrs,
         location_only=True,
     ),
+    ABCEmergencySensorEntityDescription(
+        key="warning_state",
+        translation_key="warning_state",
+        value_fn=dashboard_state_value,
+        attr_fn=dashboard_state_attributes,
+        location_only=True,
+        reports_own_unknown=True,
+    ),
 )
 
 
@@ -361,9 +379,46 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         return f"geo_location.{slugify(unique_id)}"
 
     @property
+    def available(self) -> bool:
+        """Return whether this entity is available.
+
+        A sensor whose value function already reports its own explicit
+        ``unknown`` state for a lost GPS or feed (``reports_own_unknown``)
+        must stay available so that explicit state reaches the dashboard,
+        instead of the base per-location ``available`` hiding it behind a
+        blank "unavailable" tile (issue #148, review finding 1). It still
+        goes unavailable while the coordinator has never completed its
+        first refresh, since there is no data at all to derive a value from.
+        """
+        if self.entity_description.reports_own_unknown:
+            return self.coordinator.data is not None
+        return super().available
+
+    @property
     def native_value(self) -> int | float | str | datetime | None:
-        """Return the sensor value."""
-        return self.entity_description.value_fn(self.data)
+        """Return the sensor value.
+
+        When the entity description reports its own unknown state and the
+        coordinator's most recent poll failed (lost GPS, lost feed, or any
+        other ``UpdateFailed``), the value function receives a reset dataset
+        rather than the coordinator's own stale success-time snapshot.
+        """
+        return self.entity_description.value_fn(self._effective_data())
+
+    def _effective_data(self) -> CoordinatorData:
+        """Return the data value_fn/attr_fn should read for this sensor.
+
+        For most sensors this is simply the latest coordinator snapshot. A
+        sensor that reports its own unknown state instead receives a reset
+        "unavailable" snapshot whenever the coordinator's last poll failed,
+        so a failed feed poll reads as unknown rather than silently serving
+        stale data because self.available no longer gates the entity.
+        """
+        data = self.data
+        reports_own_unknown = self.entity_description.reports_own_unknown
+        if reports_own_unknown and not self.coordinator.last_update_success:
+            return replace(data, location_available=False, nearby_count=None)
+        return data
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -373,6 +428,11 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         to dynamically discover geo_location entities.
         """
         if self.entity_description.attr_fn:
+            if (
+                self.entity_description.reports_own_unknown
+                and not self.coordinator.last_update_success
+            ):
+                return dashboard_state_unknown_attributes()
             attrs = self.entity_description.attr_fn(self.data)
             # Add entity_ids for any sensor that has an incidents list
             if "incidents" in attrs:
