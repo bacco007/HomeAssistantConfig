@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Freigebbar"
       },
+      "open_recommendations": {
+        "name": "Offene Empfehlungen"
+      },
       "freed_total": {
         "name": "Insgesamt freigegeben"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager kennt dieses Recorder-Schema nicht",
       "description": "Der Recorder-Datenbank (Schema {version}) fehlt, was die eigenen Abfragen von Storage Manager brauchen: {missing}.\n\nAnalyse, Aufräumen in der Datenbank und die Grenze für die Langzeitstatistik sind abgeschaltet, bis Storage Manager aktualisiert ist; geändert wurde nichts. Backups, Dateien, Aufbewahrung nach Stufen, die Recorder-Einstellungen und „Rückgängig“ laufen weiter."
+    },
+    "post_disable": {
+      "title": "Nach dem Deaktivieren ist etwas ausgefallen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Wieder aktivieren",
+            "description": "Nachdem Storage Manager {disabled} ({integration}) deaktiviert hat, sind diese Entitäten derselben Integration ausgefallen und liefern seit Stunden keinen Wert: {failed}\n\nDas ist ein Hinweis, kein Beweis: Sie hängen vielleicht am selben Gerät oder an derselben Verbindung. Aktiviere die deaktivierten Entitäten wieder, wenn sie zusammengehören; sonst ignoriere den Hinweis. Er endet 14 Tage nach der Aktion.\n\nMit der Bestätigung werden sie wieder aktiviert. Der Verlauf, der mit ihnen gelöscht wurde, kommt dadurch nicht zurück; dafür gibt es „Rückgängig“ im Storage-Manager-Panel."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager ist nicht geladen.",
+          "watch_gone": "Der Hinweis ist überholt: Die Entitäten laufen wieder oder sind schon aktiviert."
+        }
+      }
     }
   },
   "exceptions": {

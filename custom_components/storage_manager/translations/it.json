@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Recuperabile"
       },
+      "open_recommendations": {
+        "name": "Raccomandazioni aperte"
+      },
       "freed_total": {
         "name": "Liberato in totale"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problema"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager non conosce questo schema del recorder",
       "description": "Al database del recorder (schema {version}) manca ciò che serve alle query di Storage Manager: {missing}.\n\nL'analisi, le pulizie nel database e il limite delle statistiche a lungo termine sono disattivati finché Storage Manager non viene aggiornato; nulla è stato modificato. Backup, file, conservazione per livelli, impostazioni del recorder e annullamento continuano a funzionare."
+    },
+    "post_disable": {
+      "title": "Qualcosa ha smesso di funzionare dopo aver disattivato delle entità",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Riattiva",
+            "description": "Dopo che Storage Manager ha disattivato {disabled} ({integration}), queste entità della stessa integrazione sono diventate non disponibili e da ore non hanno un valore: {failed}\n\nÈ un indizio, non una prova: forse condividono il dispositivo o la connessione. Riattiva le entità disattivate se vanno insieme; altrimenti ignora questo avviso. Termina 14 giorni dopo l'azione.\n\nConfermando vengono riattivate. La cronologia eliminata con loro non torna così; per quella c'è «Annulla» nel pannello di Storage Manager."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager non è caricato.",
+          "watch_gone": "L'avviso non è più attuale: le entità funzionano di nuovo o sono già state riattivate."
+        }
+      }
     }
   },
   "exceptions": {

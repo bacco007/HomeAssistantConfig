@@ -259,6 +259,18 @@ async def _enable_dead(hass: HomeAssistant, c: StorageCoordinator, msg: Msg) -> 
     return await c.async_enable_dead(msg["entity_ids"])
 
 
+async def _switched_off(hass: HomeAssistant, c: StorageCoordinator, msg: Msg) -> Msg:
+    return await c.async_switched_off()
+
+
+async def _watch_enable(hass: HomeAssistant, c: StorageCoordinator, msg: Msg) -> Msg:
+    return await c.async_watch_enable(msg["watch_id"])
+
+
+async def _watch_dismiss(hass: HomeAssistant, c: StorageCoordinator, msg: Msg) -> Msg:
+    return {"dismissed": await c.async_watch_dismiss(msg["watch_id"])}
+
+
 async def _attribute_template(hass: HomeAssistant, c: StorageCoordinator, msg: Msg) -> Msg:
     return await c.async_attribute_template(
         msg["entity_id"], msg.get("attributes") or [], msg.get("language")
@@ -444,6 +456,16 @@ def async_setup(hass: HomeAssistant) -> None:
         _preview,
     )
     _register(hass, {"type": f"{DOMAIN}/dead_entities"}, _dead_entities)
+    _register(hass, {"type": f"{DOMAIN}/switched_off"}, _switched_off)
+    watch_id = vol.All(str, vol.Length(min=1, max=128))
+    _register(
+        hass, {"type": f"{DOMAIN}/watch_enable", vol.Required("watch_id"): watch_id}, _watch_enable
+    )
+    _register(
+        hass,
+        {"type": f"{DOMAIN}/watch_dismiss", vol.Required("watch_id"): watch_id},
+        _watch_dismiss,
+    )
     _register(
         hass,
         {

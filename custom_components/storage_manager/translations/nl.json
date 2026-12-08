@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Terug te winnen"
       },
+      "open_recommendations": {
+        "name": "Openstaande aanbevelingen"
+      },
       "freed_total": {
         "name": "In totaal vrijgemaakt"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Probleem"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager kent dit recorder-schema niet",
       "description": "De recorder-database (schema {version}) mist wat de eigen query's van Storage Manager nodig hebben: {missing}.\n\nDe analyse, de opruimingen in de database en de limiet voor langetermijnstatistieken zijn uitgeschakeld tot Storage Manager is bijgewerkt; er is niets gewijzigd. Back-ups, bestanden, bewaren per niveau, de recorder-instellingen en ongedaan maken blijven werken."
+    },
+    "post_disable": {
+      "title": "Er werkt iets niet meer na het uitschakelen van entiteiten",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Weer inschakelen",
+            "description": "Nadat Storage Manager {disabled} ({integration}) heeft uitgeschakeld, zijn deze entiteiten van dezelfde integratie onbeschikbaar geworden en hebben ze al uren geen waarde: {failed}\n\nDit is een aanwijzing, geen bewijs: misschien delen ze het apparaat of de verbinding. Schakel de uitgeschakelde entiteiten weer in als ze bij elkaar horen; negeer deze melding anders. Ze vervalt 14 dagen na de actie.\n\nNa bevestigen worden ze weer ingeschakeld. De geschiedenis die met ze is verwijderd, komt zo niet terug; daarvoor is er ‘Ongedaan maken’ in het Storage Manager-paneel."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "watch_gone": "De melding is achterhaald: de entiteiten werken weer of zijn al ingeschakeld."
+        }
+      }
     }
   },
   "exceptions": {

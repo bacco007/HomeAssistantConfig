@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Recuperable"
       },
+      "open_recommendations": {
+        "name": "Recomendaciones pendientes"
+      },
       "freed_total": {
         "name": "Liberado en total"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problema"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager no conoce este esquema del recorder",
       "description": "A la base de datos del recorder (esquema {version}) le falta lo que necesitan las consultas propias de Storage Manager: {missing}.\n\nEl análisis, las limpiezas en la base de datos y el límite de las estadísticas a largo plazo están desactivados hasta que Storage Manager se actualice; no se ha cambiado nada. Las copias de seguridad, los archivos, la retención por niveles, los ajustes del recorder y deshacer siguen funcionando."
+    },
+    "post_disable": {
+      "title": "Algo dejó de funcionar tras desactivar entidades",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Volver a activar",
+            "description": "Después de que Storage Manager desactivara {disabled} ({integration}), estas entidades de la misma integración dejaron de estar disponibles y llevan horas sin valor: {failed}\n\nEs un indicio, no una prueba: puede que compartan el dispositivo o la conexión. Vuelve a activar las entidades desactivadas si van juntas; si no, ignora este aviso. Termina 14 días después de la acción.\n\nAl confirmar se vuelven a activar. El historial que se borró con ellas no vuelve así; para eso está «Deshacer» en el panel de Storage Manager."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager no está cargado.",
+          "watch_gone": "El aviso está desfasado: las entidades vuelven a funcionar o ya están activadas."
+        }
+      }
     }
   },
   "exceptions": {

@@ -30,6 +30,7 @@ from . import (
     database,
     disk,
     files,
+    health,
     logs,
     recorder_config,
     repack,
@@ -45,6 +46,7 @@ from .const import (
     BACKUPS_MAX_AGE,
     BREAKDOWN_MAX_AGE,
     CONF_BACKUP_ROTATION,
+    CONF_LOW_SPACE_PERCENT,
     CONF_UPDATE_INTERVAL,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -64,8 +66,10 @@ from .retention import Retention
 from .safety_service import Safety
 from .statistics_age import StatisticsAge
 from .store import ManagerStore
+from .switched_off import SwitchedOff
 from .undo_service import UndoService
 from .unused_statistics import UnusedStatistics
+from .watch import PostDisableWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,6 +96,8 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.unused = UnusedStatistics(self)
         self.advice = Advice(self)
         self.cleanup = CleanupService(self)
+        self.watch = PostDisableWatch(self)
+        self.switched_off = SwitchedOff(self)
         super().__init__(
             hass,
             _LOGGER,
@@ -260,16 +266,23 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
 
         # read from the database: only after the start (see database_ready)
-        potential = unused = dead = None
+        potential = unused = dead = switched_off = None
         if self.database_ready:
             potential = await self.advice.async_retention_potential()
             unused = await self.unused.async_summary()
             dead = await self.dead.async_summary()
+            switched_off = await self.switched_off.async_summary()
+        # neighbours of entities disabled lately: did one fail since?
+        self.watch.check(now)
+        backup_info = await self.cached(
+            "backup_info", BACKUPS_MAX_AGE, lambda: health.async_backup_info(hass)
+        )
 
         fc = disk.forecast(self.store.data.samples, now)
         percent_used = round(usage["used"] / usage["total"] * 100, 1) if usage["total"] else 0
+        problems = self.problems(percent_used, usage["free"], backup_info)
 
-        return {
+        result = {
             "updated_at": dt_util.utcnow().isoformat(),
             "is_hassio": is_hassio(hass),
             "disk": {**usage, "percent_used": percent_used},
@@ -330,10 +343,43 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "heavy_writers": self.store.data.heavy_writers,
             "unused_statistics": unused,
             "dead_entities": dead,
+            "switched_off": switched_off,
+            "post_disable": self.watch.summary(),
+            # for the problem sensor: what needs a look now (see problems())
+            "problems": problems,
             "system_log": self.system_log_events(),
             "freed_total": self.store.data.freed_total,
             "busy": self.busy,
         }
+        # what the overview suggests, counted for automations
+        result["open_recommendations"] = [r["id"] for r in self.advice.recommendations(result)]
+        return result
+
+    def problems(
+        self, percent_used: float, free: int, backup_info: dict[str, Any] | None
+    ) -> list[str]:
+        """What needs a look now, for automations (the problem sensor).
+
+        - low_space: free space below the warning threshold of the options
+        - backups: the backup protection is red (no backup with the
+          database, or the last one failed)
+        - database_damaged: the last integrity check found damage
+        """
+        found = []
+        if 100 - percent_used < float(self.options[CONF_LOW_SPACE_PERCENT]):
+            found.append("low_space")
+        if backup_info is not None:
+            checks = health.backup_checks(
+                backup_info,
+                disk_free=free,
+                attestations=self.store.data.attestations,
+                now=dt_util.utcnow(),
+            )
+            if health.summary(checks) == health.ERROR:
+                found.append("backups")
+        if (self.store.data.integrity or {}).get("result") == "corrupt":
+            found.append("database_damaged")
+        return found
 
     # ------------------------------------------------------------------
     # analysis
@@ -625,6 +671,33 @@ class StorageCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_enable_dead(self, entity_ids: list[str]) -> dict[str, Any]:
         """Enable entities again that Storage Manager disabled."""
         return await self.dead.async_enable(entity_ids)
+
+    # ---- after disabling: the neighbours (watch.py) -----------------------
+
+    def watch_start(self, entity_ids: list[str]) -> list[str]:
+        """Before disabling: watch the working neighbours of these entities."""
+        return self.watch.start(entity_ids)
+
+    def watch_forget(self, entity_ids: list[str]) -> None:
+        """Entities enabled again leave their watch."""
+        self.watch.forget(entity_ids)
+
+    async def async_watch_enable(self, watch_id: str) -> dict[str, Any]:
+        """A neighbour failed: enable the watch's entities again."""
+        return await self.watch.async_enable(watch_id)
+
+    async def async_watch_dismiss(self, watch_id: str) -> bool:
+        """The user says it is fine: end the watch."""
+        done = self.watch.dismiss(watch_id)
+        if done:
+            await self.async_refresh()
+        return done
+
+    # ---- switched-off left-overs (switched_off.py) ------------------------
+
+    async def async_switched_off(self) -> dict[str, Any]:
+        """Switched-off helpers, automations, scripts and scenes nothing uses."""
+        return await self.switched_off.async_list()
 
     # ---- long-term statistics by age (statistics_age.py) ------------------
 

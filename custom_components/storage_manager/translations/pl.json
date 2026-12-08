@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Do odzyskania"
       },
+      "open_recommendations": {
+        "name": "Otwarte zalecenia"
+      },
       "freed_total": {
         "name": "Zwolniono łącznie"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager nie zna tego schematu recordera",
       "description": "W bazie danych recordera (schemat {version}) brakuje tego, czego potrzebują własne zapytania Storage Manager: {missing}.\n\nAnaliza, czyszczenie w bazie danych i limit statystyk długoterminowych są wyłączone do czasu aktualizacji Storage Manager; nic nie zostało zmienione. Kopie zapasowe, pliki, przechowywanie według poziomów, ustawienia recordera i Cofnij działają dalej."
+    },
+    "post_disable": {
+      "title": "Po wyłączeniu encji coś przestało działać",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Włącz ponownie",
+            "description": "Po tym, jak Storage Manager wyłączył {disabled} ({integration}), te encje tej samej integracji stały się niedostępne i od godzin nie mają wartości: {failed}\n\nTo wskazówka, nie dowód: mogą korzystać z tego samego urządzenia lub połączenia. Włącz ponownie wyłączone encje, jeśli należą do siebie; w przeciwnym razie zignoruj tę wskazówkę. Wygasa 14 dni po akcji.\n\nPo potwierdzeniu zostaną ponownie włączone. Historia usunięta razem z nimi w ten sposób nie wróci; do tego służy „Cofnij” w panelu Storage Manager."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "watch_gone": "Wskazówka jest nieaktualna: encje znów działają lub zostały już włączone."
+        }
+      }
     }
   },
   "exceptions": {

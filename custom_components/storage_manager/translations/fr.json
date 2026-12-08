@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Récupérable"
       },
+      "open_recommendations": {
+        "name": "Recommandations en attente"
+      },
       "freed_total": {
         "name": "Libéré au total"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problème"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager ne connaît pas ce schéma du recorder",
       "description": "Il manque à la base de données du recorder (schéma {version}) ce dont les requêtes de Storage Manager ont besoin : {missing}.\n\nL'analyse, les nettoyages dans la base de données et la limite des statistiques à long terme sont désactivés jusqu'à une mise à jour de Storage Manager ; rien n'a été modifié. Les sauvegardes, les fichiers, la conservation par niveaux, les réglages du recorder et l'annulation continuent de fonctionner."
+    },
+    "post_disable": {
+      "title": "Quelque chose ne fonctionne plus après la désactivation d'entités",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Réactiver",
+            "description": "Après que Storage Manager a désactivé {disabled} ({integration}), ces entités de la même intégration sont devenues indisponibles et n'ont plus de valeur depuis des heures : {failed}\n\nC'est un indice, pas une preuve : elles partagent peut-être l'appareil ou la connexion. Réactivez les entités désactivées si elles vont ensemble ; sinon, ignorez cet avis. Il prend fin 14 jours après l'action.\n\nEn confirmant, elles sont réactivées. L'historique supprimé avec elles ne revient pas ainsi ; pour cela, utilisez « Annuler » dans le panneau de Storage Manager."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager n'est pas chargé.",
+          "watch_gone": "L'avis n'est plus d'actualité : les entités fonctionnent de nouveau ou sont déjà réactivées."
+        }
+      }
     }
   },
   "exceptions": {

@@ -11,7 +11,7 @@ from typing import Any, Final
 
 DOMAIN: Final = "storage_manager"
 NAME: Final = "Storage Manager"
-VERSION: Final = "1.8.1"
+VERSION: Final = "1.9.0"
 
 STORAGE_KEY: Final = f"{DOMAIN}.data"
 STORAGE_VERSION: Final = 1
@@ -96,6 +96,8 @@ ISSUE_PACKAGES: Final = "packages_missing"
 ISSUE_HEAVY_WRITERS: Final = "heavy_writers"
 ISSUE_DATABASE_DAMAGED: Final = "database_damaged"
 ISSUE_SCHEMA: Final = "schema_unknown"
+# one issue per watch: f"{ISSUE_POST_DISABLE}_{watch id}"
+ISSUE_POST_DISABLE: Final = "post_disable"
 
 PACKAGE_NAME: Final = "storage_manager"
 PACKAGE_FILE: Final = "storage_manager.yaml"

@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Reclaimable"
       },
+      "open_recommendations": {
+        "name": "Open recommendations"
+      },
       "freed_total": {
         "name": "Freed in total"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "Storage Manager does not know this recorder schema",
       "description": "The recorder database (schema {version}) lacks what Storage Manager's own queries need: {missing}.\n\nThe analysis, the cleanups in the database and the limit for long-term statistics are switched off until Storage Manager is updated; nothing has been changed. Backups, files, retention by tier, the recorder settings and undo keep working."
+    },
+    "post_disable": {
+      "title": "Something stopped working after disabling entities",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Enable again",
+            "description": "After Storage Manager disabled {disabled} ({integration}), these entities of the same integration went down and have shown no value for hours: {failed}\n\nThis is a hint, not proof: they may share the device or the connection. Enable the disabled entities again if they belong together; otherwise ignore this hint. It ends 14 days after the action.\n\nConfirm to enable them again. The history deleted with them does not come back this way; use Undo in the Storage Manager panel for that."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "watch_gone": "The hint is out of date: the entities work again or are enabled already."
+        }
+      }
     }
   },
   "exceptions": {

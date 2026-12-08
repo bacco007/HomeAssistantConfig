@@ -8,7 +8,11 @@
       "database_size": { "default": "mdi:database" },
       "local_backups_size": { "default": "mdi:backup-restore" },
       "reclaimable": { "default": "mdi:broom" },
+      "open_recommendations": { "default": "mdi:lightbulb-on-outline" },
       "freed_total": { "default": "mdi:delete-sweep" }
+    },
+    "binary_sensor": {
+      "problem": { "default": "mdi:harddisk", "state": { "on": "mdi:harddisk-remove" } }
     },
     "button": {
       "safe_cleanup": { "default": "mdi:broom" },

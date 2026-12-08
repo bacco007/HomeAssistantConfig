@@ -72,8 +72,16 @@
       "reclaimable": {
         "name": "Recuperável"
       },
+      "open_recommendations": {
+        "name": "Recomendações pendentes"
+      },
       "freed_total": {
         "name": "Libertado no total"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problema"
       }
     },
     "button": {
@@ -155,6 +163,21 @@
     "schema_unknown": {
       "title": "O Storage Manager não conhece este esquema do recorder",
       "description": "Falta à base de dados do recorder (esquema {version}) o que as consultas próprias do Storage Manager precisam: {missing}.\n\nA análise, as limpezas na base de dados e o limite das estatísticas de longo prazo estão desligados até o Storage Manager ser atualizado; nada foi alterado. As cópias de segurança, os ficheiros, a retenção por níveis, as definições do recorder e o anular continuam a funcionar."
+    },
+    "post_disable": {
+      "title": "Algo deixou de funcionar depois de desativar entidades",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Voltar a ativar",
+            "description": "Depois de o Storage Manager ter desativado {disabled} ({integration}), estas entidades da mesma integração ficaram indisponíveis e há horas que não têm valor: {failed}\n\nÉ um indício, não uma prova: talvez partilhem o dispositivo ou a ligação. Volte a ativar as entidades desativadas se pertencem ao mesmo conjunto; caso contrário, ignore este aviso. Termina 14 dias após a ação.\n\nAo confirmar, voltam a ser ativadas. O histórico apagado com elas não volta assim; para isso existe «Anular» no painel do Storage Manager."
+          }
+        },
+        "abort": {
+          "not_loaded": "O Storage Manager não está carregado.",
+          "watch_gone": "O aviso está desatualizado: as entidades voltaram a funcionar ou já foram ativadas."
+        }
+      }
     }
   },
   "exceptions": {

@@ -21,6 +21,7 @@ from .const import (
     ISSUE_HEAVY_WRITERS,
     ISSUE_LOW_SPACE,
     ISSUE_PACKAGES,
+    ISSUE_POST_DISABLE,
     ISSUE_RESTART,
     ISSUE_SCHEMA,
     PANEL_URL_PATH,
@@ -172,6 +173,43 @@ def async_update_issues(hass: HomeAssistant, coordinator: StorageCoordinator) ->
     else:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_HEAVY_WRITERS)
 
+    _post_disable_issues(hass, coordinator)
+
+
+def _post_disable_ids(hass: HomeAssistant) -> set[str]:
+    """Issue ids of the post-disable hints that exist now."""
+    prefix = f"{ISSUE_POST_DISABLE}_"
+    return {
+        issue_id
+        for (domain, issue_id) in ir.async_get(hass).issues
+        if domain == DOMAIN and issue_id.startswith(prefix)
+    }
+
+
+@callback
+def _post_disable_issues(hass: HomeAssistant, coordinator: StorageCoordinator) -> None:
+    """One hint per watch with a failed neighbour; gone when it works again."""
+    wanted = set()
+    for watch in coordinator.data.get("post_disable") or []:
+        issue_id = f"{ISSUE_POST_DISABLE}_{watch['id']}"
+        wanted.add(issue_id)
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_POST_DISABLE,
+            translation_placeholders={
+                "integration": str(watch["title"]),
+                "disabled": coordinator.watch.names(watch["disabled"]),
+                "failed": coordinator.watch.names(watch["failed"]),
+            },
+            data={"watch": watch["id"]},
+        )
+    for issue_id in _post_disable_ids(hass) - wanted:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+
 
 @callback
 def async_clear_issues(hass: HomeAssistant) -> None:
@@ -184,6 +222,7 @@ def async_clear_issues(hass: HomeAssistant) -> None:
         ISSUE_DATABASE_DAMAGED,
         ISSUE_HEAVY_WRITERS,
         ISSUE_SCHEMA,
+        *_post_disable_ids(hass),
     ):
         ir.async_delete_issue(hass, DOMAIN, issue_id)
 
@@ -276,6 +315,34 @@ class PackagesRepairFlow(RepairsFlow):
         )
 
 
+class PostDisableRepairFlow(RepairsFlow):
+    """A neighbour failed after disabling: enable the entities again."""
+
+    def __init__(self, watch_id: str) -> None:
+        """Remember which watch the hint belongs to."""
+        self._watch_id = watch_id
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        """Show what is disabled and what failed; on confirm enable it again."""
+        coordinator = _coordinator(self.hass)
+        if coordinator is None:
+            return self.async_abort(reason="not_loaded")
+        watch = next((w for w in coordinator.watch.summary() if w["id"] == self._watch_id), None)
+        if watch is None:
+            return self.async_abort(reason="watch_gone")
+        if user_input is not None:
+            await coordinator.async_watch_enable(self._watch_id)
+            return self.async_create_entry(data={})
+        return self.async_show_form(
+            step_id="init",
+            description_placeholders={
+                "integration": str(watch["title"]),
+                "disabled": coordinator.watch.names(watch["disabled"]),
+                "failed": coordinator.watch.names(watch["failed"]),
+            },
+        )
+
+
 async def async_create_fix_flow(
     hass: HomeAssistant, issue_id: str, data: dict[str, Any] | None
 ) -> RepairsFlow:
@@ -284,4 +351,6 @@ async def async_create_fix_flow(
         return RestartRepairFlow()
     if issue_id == ISSUE_PACKAGES:
         return PackagesRepairFlow()
+    if issue_id.startswith(f"{ISSUE_POST_DISABLE}_"):
+        return PostDisableRepairFlow(str((data or {}).get("watch") or ""))
     return CleanupRepairFlow()

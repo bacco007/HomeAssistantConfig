@@ -123,6 +123,12 @@ SENSORS: tuple[StorageSensorDescription, ...] = (
         **_bytes(),
     ),
     StorageSensorDescription(
+        key="open_recommendations",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: len(d["open_recommendations"]),
+        attrs_fn=lambda d: {"recommendations": d["open_recommendations"]},
+    ),
+    StorageSensorDescription(
         key="freed_total",
         state_class=SensorStateClass.TOTAL_INCREASING,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -160,6 +166,7 @@ class StorageSensor(StorageEntity, SensorEntity):
             "files",
             "orphans",
             "repack",
+            "recommendations",
         }
     )
 

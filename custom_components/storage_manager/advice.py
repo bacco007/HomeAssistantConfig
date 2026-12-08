@@ -151,6 +151,10 @@ class Advice:
                 group_saving=groups.get(advisor.group_key(facts, rule[1]), 0) if rule else 0,
                 policy=policy,
             )
+            # the kind of sensor whose rule made the recommendation (for the
+            # Settings tab's link to its recommendations)
+            reason = advice[entity_id].get("reason")
+            advice[entity_id]["kind"] = advisor.REASON_KIND.get(reason) if reason else None
             advice[entity_id]["facts"] = {
                 "state_class": facts.state_class,
                 "device_class": facts.device_class,
@@ -177,14 +181,18 @@ class Advice:
         self._last_advice = advice
         return advice
 
-    def recommendations(self) -> list[dict[str, Any]]:
-        """Ranked list of cleanup suggestions with a single action each."""
-        if not self._c.data:
+    def recommendations(self, data: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Ranked list of cleanup suggestions with a single action each.
+
+        From the coordinator's data, or the given data while it is built.
+        """
+        data = data if data is not None else self._c.data
+        if not data:
             return []
         recs: list[dict[str, Any]] = []
-        rec = self._c.data["reclaimable"]
-        db = self._c.data["database"]
-        bk = self._c.data["backups"]
+        rec = data["reclaimable"]
+        db = data["database"]
+        bk = data["backups"]
         if rec["backups"] > 0:
             recs.append(
                 {
@@ -253,7 +261,7 @@ class Advice:
                     "targets": ["repack"],
                 }
             )
-        potential = self._c.data.get("retention_potential")
+        potential = data.get("retention_potential")
         top = None if potential and potential["bytes"] else self._top_entities()
         if potential and potential["bytes"] >= 1024 * 1024:
             recs.append(
@@ -276,7 +284,7 @@ class Advice:
                     "view": "database",
                 }
             )
-        unused = self._c.data.get("unused_statistics")
+        unused = data.get("unused_statistics")
         if unused and unused["bytes"] >= 1024 * 1024:
             recs.append(
                 {
@@ -287,7 +295,7 @@ class Advice:
                     "view": "database",
                 }
             )
-        dead = self._c.data.get("dead_entities")
+        dead = data.get("dead_entities")
         if dead and dead["count"]:
             recs.append(
                 {
@@ -298,7 +306,18 @@ class Advice:
                     "view": "database",
                 }
             )
-        system_log = self._c.data.get("system_log")
+        switched_off = data.get("switched_off")
+        if switched_off and switched_off["count"]:
+            recs.append(
+                {
+                    "id": "switched_off",
+                    "bytes": switched_off["bytes"],
+                    "count": switched_off["count"],
+                    "action": "navigate",
+                    "view": "database",
+                }
+            )
+        system_log = data.get("system_log")
         if system_log:
             recs.append(
                 {
@@ -309,8 +328,8 @@ class Advice:
                     "view": "database",
                 }
             )
-        debug = (self._c.data.get("logging") or {}).get("debug") or []
-        log_bytes = int((self._c.data.get("logging") or {}).get("log_bytes") or 0)
+        debug = (data.get("logging") or {}).get("debug") or []
+        log_bytes = int((data.get("logging") or {}).get("log_bytes") or 0)
         if debug:
             recs.append(
                 {

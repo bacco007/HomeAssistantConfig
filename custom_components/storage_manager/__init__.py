@@ -10,9 +10,10 @@ from datetime import datetime
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import EVENT_STATE_CHANGED, Platform
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
@@ -24,7 +25,7 @@ from .store import ManagerStore
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BUTTON]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type StorageConfigEntry = ConfigEntry[StorageCoordinator]
@@ -64,6 +65,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: StorageConfigEntry) -> b
     entry.async_on_unload(coordinator.async_add_listener(_update_issues))
     # every update reaches the panels that subscribed (websocket_api._subscribe)
     entry.async_on_unload(coordinator.async_add_listener(coordinator.notify))
+
+    @callback
+    def _is_backup(event_data: EventStateChangedData) -> bool:
+        found = er.async_get(hass).async_get(event_data["entity_id"])
+        return found is not None and found.platform == "backup"
+
+    @callback
+    def _backup_changed(_event: Event[EventStateChangedData]) -> None:
+        # a backup finished or failed: the backup list, its checks and the
+        # problem sensor are read again instead of waiting for the cache
+        coordinator.invalidate("backups", "backup_info", "health")
+        hass.async_create_task(coordinator.async_request_refresh())
+
+    entry.async_on_unload(
+        hass.bus.async_listen(EVENT_STATE_CHANGED, _backup_changed, event_filter=_is_backup)
+    )
 
     async def _hourly(_now: datetime) -> None:
         await coordinator.async_run_retention(include_drop=True, include_daily=False)
