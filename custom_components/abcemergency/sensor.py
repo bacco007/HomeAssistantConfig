@@ -323,9 +323,14 @@ LOCATION_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = 
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.KILOMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: (
-            round(data.nearest_distance_km, 1) if data.nearest_distance_km is not None else None
-        ),
+        # Keep the native value at full precision so small distances (for
+        # example 40 metres / 0.04 km) are not rounded away to 0.0 before
+        # Home Assistant performs unit conversion or a numeric automation
+        # compares it to a threshold. Display rounding is delegated to
+        # suggested_display_precision, which HA applies only for display
+        # (issue #153).
+        suggested_display_precision=1,
+        value_fn=lambda data: data.nearest_distance_km,
         attr_fn=_get_nearest_incident_attrs,
         location_only=True,
     ),
