@@ -21,13 +21,24 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import slugify
 
 from .api import ABCEmergencyClient
 from .const import (
+    CONF_ENTITY_SOURCE,
     CONF_INSTANCE_TYPE,
     CONF_PERSON_ENTITY_ID,
+    CONF_RADIUS_BUSHFIRE,
+    CONF_RADIUS_EARTHQUAKE,
+    CONF_RADIUS_FIRE,
+    CONF_RADIUS_FLOOD,
+    CONF_RADIUS_HEAT,
+    CONF_RADIUS_OTHER,
+    CONF_RADIUS_STORM,
     CONF_STATE,
+    CONF_ZONE_NAME,
     DOMAIN,
     INSTANCE_TYPE_PERSON,
     INSTANCE_TYPE_STATE,
@@ -39,6 +50,21 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+# Per-incident-type radius keys carried over verbatim from a v2 entry to the
+# migrated v3 instance (issue #134 finding 1). These keys and their meaning
+# have been stable since the per-type radius feature (#19); copying them
+# unconditionally preserves whatever coverage the user configured instead of
+# silently falling back to the library defaults.
+_V2_RADIUS_KEYS: tuple[str, ...] = (
+    CONF_RADIUS_BUSHFIRE,
+    CONF_RADIUS_EARTHQUAKE,
+    CONF_RADIUS_STORM,
+    CONF_RADIUS_FLOOD,
+    CONF_RADIUS_FIRE,
+    CONF_RADIUS_HEAT,
+    CONF_RADIUS_OTHER,
+)
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
@@ -58,6 +84,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         True if setup was successful.
     """
     hass.data.setdefault(DOMAIN, {})
+
+    # Freeze the entity-identity source for an entry created before #143
+    # added CONF_ENTITY_SOURCE, using its current title. This runs once per
+    # entry (the field is then always present) and happens before any
+    # Reconfigure can change the title, so existing entity unique_ids and
+    # entity_ids (and automations that reference them) never shift under a
+    # pre-existing entry that is later reconfigured.
+    if CONF_ENTITY_SOURCE not in entry.data:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_ENTITY_SOURCE: entry.title or "ABC Emergency"},
+        )
 
     session = async_get_clientsession(hass)
     client = ABCEmergencyClient(session)
@@ -95,6 +133,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.error("Unknown instance type: %s", instance_type)
         return False
 
+    # Restore incident history before the first refresh so that incidents
+    # already announced before a restart are not announced again.
+    await coordinator.async_load_seen_incidents()
     await coordinator.async_config_entry_first_refresh()
 
     hass.data[DOMAIN][entry.entry_id] = coordinator
@@ -121,6 +162,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id)
 
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Clear the entry's incident history when the entry is permanently removed.
+
+    Args:
+        hass: Home Assistant instance.
+        entry: Config entry being removed.
+    """
+    await ABCEmergencyCoordinator.async_remove_entry_storage(hass, entry.entry_id)
 
 
 async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -158,23 +209,94 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.info("Migration from v1 to v3 successful")
 
     if entry.version == 2:
-        # V2 had multi-state support with zone, needs split into separate instances
-        # For migration, we convert to a state instance for the first state
+        # V2 had multi-state support with an optional zone. Keep the first state
+        # when states exist, otherwise keep an enabled zone. Anything dropped is
+        # recorded as a repair issue so the user can restore it (issue #134).
         old_data = dict(entry.data)
-        v2_data: dict[str, object] = {
-            CONF_INSTANCE_TYPE: INSTANCE_TYPE_STATE,
-        }
+        states = cast(list[str], old_data.get("states", []))
+        zone_enabled = (
+            CONF_LATITUDE in old_data
+            and CONF_LONGITUDE in old_data
+            and bool(
+                old_data.get("enable_zone_sensors", True) or old_data.get("enable_zone_geo", True)
+            )
+        )
+        v2_data: dict[str, object] = {}
+        dropped_states: list[str] = []
+        restore_zone = False
 
-        # Get the first state from the states list
-        states = old_data.get("states", [])
         if states:
-            v2_data[CONF_STATE] = cast(list[str], states)[0]
+            v2_data[CONF_INSTANCE_TYPE] = INSTANCE_TYPE_STATE
+            v2_data[CONF_STATE] = states[0]
+            dropped_states = states[1:]
+            restore_zone = zone_enabled
+            unique_id = f"abc_emergency_state_{states[0]}"
+        elif zone_enabled:
+            zone_name = str(old_data.get(CONF_ZONE_NAME, "Zone"))
+            v2_data[CONF_INSTANCE_TYPE] = INSTANCE_TYPE_ZONE
+            v2_data[CONF_ZONE_NAME] = zone_name
+            v2_data[CONF_LATITUDE] = old_data[CONF_LATITUDE]
+            v2_data[CONF_LONGITUDE] = old_data[CONF_LONGITUDE]
+            v2_data["enable_zone_sensors"] = old_data.get("enable_zone_sensors", True)
+            v2_data["enable_zone_geo"] = old_data.get("enable_zone_geo", True)
+            unique_id = f"abc_emergency_zone_{slugify(zone_name)}"
         else:
-            # No states configured, can't migrate
-            _LOGGER.error("Cannot migrate v2 entry: no states configured")
+            _LOGGER.error("Cannot migrate v2 entry: no states or enabled zone configured")
             return False
 
-        hass.config_entries.async_update_entry(entry, data=v2_data, version=3)
-        _LOGGER.info("Migration from v2 to v3 successful (first state only)")
+        # Carry over every per-type radius the user configured (issue #134
+        # finding 1). Only copy keys actually present on the v2 entry so an
+        # entry that never set a given radius keeps falling back to the
+        # library default instead of having one baked in.
+        for radius_key in _V2_RADIUS_KEYS:
+            if radius_key in old_data:
+                v2_data[radius_key] = old_data[radius_key]
+
+        # V2 allowed overlapping entries (different full state lists sharing
+        # the same first state, or two zones that slugify to the same name)
+        # to coexist. Recomputing the v3 unique id purely from the kept
+        # state/zone can therefore collide with another entry already
+        # migrated to the same target id. Detect that and make this entry's
+        # id distinct instead of silently reindexing onto the other entry's
+        # id, which would merge the two entries' identity without creating a
+        # duplicate and without any record of the collision (issue #134
+        # finding 2).
+        # The suffix uses the full entry id, and the candidate is checked until
+        # it is unused, so entries whose ids share a prefix cannot collide.
+        base_unique_id = unique_id
+        colliding_entry = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id)
+        if colliding_entry is not None and colliding_entry.entry_id != entry.entry_id:
+            unique_id = f"{base_unique_id}_{entry.entry_id.lower()}"
+            while (
+                other := hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id)
+            ) is not None and other.entry_id != entry.entry_id:  # pragma: no cover
+                unique_id = f"{unique_id}_x"
+            _LOGGER.warning(
+                "Migrated v2 entry unique id collided with %s; using %s instead",
+                colliding_entry.entry_id,
+                unique_id,
+            )
+
+        hass.config_entries.async_update_entry(entry, data=v2_data, unique_id=unique_id, version=3)
+
+        restore_parts: list[str] = []
+        if dropped_states:
+            restore_parts.append("states: " + ", ".join(dropped_states))
+        if restore_zone:
+            restore_parts.append(f"zone: {old_data.get(CONF_ZONE_NAME, 'Zone')}")
+        if restore_parts:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                f"legacy_v2_restore_{entry.entry_id}",
+                is_fixable=False,
+                is_persistent=True,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="legacy_v2_restore",
+                translation_placeholders={"restore": "; ".join(restore_parts)},
+            )
+            _LOGGER.warning("Migrated v2 entry; restore required: %s", "; ".join(restore_parts))
+
+        _LOGGER.info("Migration from v2 to v3 successful")
 
     return True

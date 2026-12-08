@@ -18,7 +18,9 @@ from homeassistant.util import slugify
 
 from .const import DOMAIN, GeoJSONMultiPolygon, GeoJSONPolygon
 from .coordinator import ABCEmergencyCoordinator
+from .entity import entity_source_for_entry
 from .models import CoordinatorData, EmergencyIncident
+from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -29,16 +31,18 @@ _LOGGER = logging.getLogger(__name__)
 def _get_instance_source(entry: ConfigEntry) -> str:
     """Generate an instance-based source identifier for geo-location filtering.
 
-    Uses the config entry title directly (e.g., "ABC Emergency (Your Zone)")
-    as the source for map card filtering.
+    Uses the entry's frozen entity-identity source (e.g., "ABC Emergency (Your Zone)")
+    as the source for map card filtering. This stays fixed even after
+    Reconfigure (#143) replaces the entry's live title, so existing markers
+    and automations that reference them are unaffected.
 
     Args:
         entry: The config entry for this integration instance.
 
     Returns:
-        The entry title as the source string, or a default if no title.
+        The frozen entity-identity source string, or a default if none.
     """
-    return entry.title or "ABC Emergency"
+    return entity_source_for_entry(entry)
 
 
 def _marker_incidents(data: CoordinatorData) -> list[EmergencyIncident]:
@@ -178,6 +182,12 @@ class ABCEmergencyGeolocationEvent(
             "hazard_severity": self._incident.hazard_severity,
             "warning_freshness": self._incident.warning_freshness,
             "warning_age_seconds": self._incident.warning_age_seconds,
+            "warning_age_text": (
+                format_warning_age(self._incident.warning_age_seconds)
+                if self._incident.warning_age_seconds is not None
+                else None
+            ),
+            "warning_status": warning_status_label(self._incident.warning_freshness),
             "event_type": self._incident.event_type,
             "event_icon": self._incident.event_icon,
             "status": self._incident.status,
@@ -188,6 +198,25 @@ class ABCEmergencyGeolocationEvent(
         }
         if self._incident.size:
             attrs["size"] = self._incident.size
+
+        # Affected area, plain-text summary, and attributed source (issue #141).
+        # Missing fields are omitted rather than shown as empty/placeholder text.
+        if self._incident.area_description:
+            attrs["area_description"] = self._incident.area_description
+        if self._incident.summary:
+            attrs["summary"] = self._incident.summary
+        if self._incident.source_name:
+            attrs["source_name"] = self._incident.source_name
+        if self._incident.source_url:
+            attrs["source_url"] = self._incident.source_url
+
+        # Affected ABC local radio station: plain brand name plus a verified,
+        # user-initiated link only (issue #147). Omitted, not blank, when the
+        # source carries no regional metadata.
+        if self._incident.abc_radio_station:
+            attrs["abc_radio_station"] = self._incident.abc_radio_station
+        if self._incident.abc_radio_url:
+            attrs["abc_radio_url"] = self._incident.abc_radio_url
 
         # Expose geometry information
         attrs["has_polygon"] = self._incident.has_polygon

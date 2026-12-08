@@ -38,7 +38,7 @@ from .dashboard_state import (
     dashboard_state_unknown_attributes,
     dashboard_state_value,
 )
-from .entity import ABCEmergencyEntity
+from .entity import ABCEmergencyEntity, entity_source_for_entry
 from .models import CoordinatorData, EmergencyIncident
 from .warning_levels import format_warning_age, warning_status_label
 
@@ -85,19 +85,40 @@ def _get_nearest_incident_attrs(data: CoordinatorData) -> dict[str, Any]:
     if not data.nearest_incident:
         record = _notification_incident_attr(data)
         return {} if record is None else {"notification_incident": record}
-    return {
-        "headline": data.nearest_incident.headline,
-        "alert_level": data.nearest_incident.alert_level,
-        "official_warning_tier": data.nearest_incident.official_warning_tier,
-        "hazard_severity": data.nearest_incident.hazard_severity,
-        "warning_freshness": data.nearest_incident.warning_freshness,
-        "warning_age_seconds": data.nearest_incident.warning_age_seconds,
-        "event_type": data.nearest_incident.event_type,
-        "direction": data.nearest_incident.direction,
-        "contains_point": data.nearest_incident.contains_point,
-        "has_polygon": data.nearest_incident.has_polygon,
+    nearest = data.nearest_incident
+    attrs: dict[str, Any] = {
+        "headline": nearest.headline,
+        "alert_level": nearest.alert_level,
+        "official_warning_tier": nearest.official_warning_tier,
+        "hazard_severity": nearest.hazard_severity,
+        "warning_freshness": nearest.warning_freshness,
+        "warning_age_seconds": nearest.warning_age_seconds,
+        "event_type": nearest.event_type,
+        "direction": nearest.direction,
+        "contains_point": nearest.contains_point,
+        "has_polygon": nearest.has_polygon,
         "notification_incident": _notification_incident_attr(data),
     }
+    # Affected area, plain-text summary, and attributed source for this one
+    # incident's detail view. Missing fields are omitted, not shown blank
+    # (issue #141). This sensor describes a single incident, so the detail
+    # text is not repeated across every aggregate incidents-list sensor.
+    if nearest.area_description:
+        attrs["area_description"] = nearest.area_description
+    if nearest.summary:
+        attrs["summary"] = nearest.summary
+    if nearest.source_name:
+        attrs["source_name"] = nearest.source_name
+    if nearest.source_url:
+        attrs["source_url"] = nearest.source_url
+    # Affected ABC local radio station: plain brand name plus a verified,
+    # user-initiated link only (issue #147). Omitted, not blank, when the
+    # source carries no regional metadata.
+    if nearest.abc_radio_station:
+        attrs["abc_radio_station"] = nearest.abc_radio_station
+    if nearest.abc_radio_url:
+        attrs["abc_radio_url"] = nearest.abc_radio_url
+    return attrs
 
 
 def _warning_age_text(age_seconds: int | None) -> str | None:
@@ -115,7 +136,7 @@ def _incident_to_dict(incident: EmergencyIncident) -> dict[str, Any]:
         Dictionary containing id, headline, alert_level, event_type, distance_km,
         direction, contains_point, and has_polygon.
     """
-    return {
+    result: dict[str, Any] = {
         "id": incident.id,
         "headline": incident.headline,
         "alert_level": incident.alert_level,
@@ -133,6 +154,14 @@ def _incident_to_dict(incident: EmergencyIncident) -> dict[str, Any]:
         "contains_point": incident.contains_point,
         "has_polygon": incident.has_polygon,
     }
+    # Affected ABC local radio station: plain brand name plus a verified,
+    # user-initiated link only (issue #147). Omitted, not blank, when the
+    # source carries no regional metadata.
+    if incident.abc_radio_station:
+        result["abc_radio_station"] = incident.abc_radio_station
+    if incident.abc_radio_url:
+        result["abc_radio_url"] = incident.abc_radio_url
+    return result
 
 
 def _get_incidents_list_attrs(data: CoordinatorData) -> dict[str, Any]:
@@ -366,7 +395,7 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         super().__init__(coordinator, config_entry)
         self.entity_description = description
         self._attr_unique_id = f"{config_entry.entry_id}_{description.key}"
-        self._instance_source = config_entry.title or "ABC Emergency"
+        self._instance_source = entity_source_for_entry(config_entry)
 
     def _get_geo_location_entity_id(self, incident_id: str) -> str:
         """Generate geo_location entity ID for a given incident.

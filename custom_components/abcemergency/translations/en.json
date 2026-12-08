@@ -55,6 +55,28 @@
           "radius_heat": "Extreme heat radius",
           "radius_other": "Other incidents radius"
         }
+      },
+      "reconfigure_state": {
+        "title": "Change Monitored State/Territory",
+        "description": "Replace the state or territory this entry monitors. Existing automations that reference its entities keep working.",
+        "data": {
+          "state": "State/Territory"
+        }
+      },
+      "reconfigure_zone": {
+        "title": "Change Monitored Location",
+        "description": "Replace the property or location this entry monitors. Existing automations that reference its entities keep working.",
+        "data": {
+          "zone_name": "Zone name",
+          "location": "Location"
+        }
+      },
+      "reconfigure_person": {
+        "title": "Change Monitored Person",
+        "description": "Replace the person entity this entry monitors. Existing automations that reference its entities keep working.",
+        "data": {
+          "person_entity_id": "Person"
+        }
       }
     },
     "error": {
@@ -66,7 +88,9 @@
       "person_required": "Please select a person entity"
     },
     "abort": {
-      "already_configured": "This configuration is already set up"
+      "already_configured": "This configuration is already set up",
+      "reconfigure_successful": "The monitored target was updated successfully.",
+      "reconfigure_unsupported": "This entry type does not support reconfiguration."
     }
   },
   "options": {
@@ -162,6 +186,12 @@
       "inside_advice": {
         "name": "Inside Advice Zone"
       }
+    }
+  },
+  "issues": {
+    "legacy_v2_restore": {
+      "title": "ABC Emergency setup needs restoring",
+      "description": "A migrated ABC Emergency entry could not keep every monitored area. Re-add these before relying on it: {restore}."
     }
   },
   "triggers": {

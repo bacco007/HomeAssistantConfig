@@ -22,6 +22,7 @@ from homeassistant.const import (
     CONF_LONGITUDE,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -44,6 +45,7 @@ from homeassistant.util import slugify
 
 from .api import ABCEmergencyClient
 from .const import (
+    CONF_ENTITY_SOURCE,
     CONF_INSTANCE_TYPE,
     CONF_PERSON_ENTITY_ID,
     CONF_PERSON_NAME,
@@ -161,8 +163,10 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
             if not errors:
                 self._data[CONF_STATE] = state
                 state_name = STATE_NAMES.get(state, state.upper())
+                title = f"ABC Emergency ({state_name})"
+                self._data[CONF_ENTITY_SOURCE] = title
                 return self.async_create_entry(
-                    title=f"ABC Emergency ({state_name})",
+                    title=title,
                     data=self._data,
                 )
 
@@ -273,8 +277,10 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
             self._data[CONF_RADIUS_OTHER] = user_input.get(CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER)
 
             zone_name = self._data.get(CONF_ZONE_NAME, "Zone")
+            title = f"ABC Emergency ({zone_name})"
+            self._data[CONF_ENTITY_SOURCE] = title
             return self.async_create_entry(
-                title=f"ABC Emergency ({zone_name})",
+                title=title,
                 data=self._data,
             )
 
@@ -383,8 +389,10 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
             self._data[CONF_RADIUS_OTHER] = user_input.get(CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER)
 
             person_name = self._data.get(CONF_PERSON_NAME, "Person")
+            title = f"ABC Emergency ({person_name})"
+            self._data[CONF_ENTITY_SOURCE] = title
             return self.async_create_entry(
-                title=f"ABC Emergency ({person_name})",
+                title=title,
                 data=self._data,
             )
 
@@ -424,6 +432,230 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
         )
+
+    async def async_step_reconfigure(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Dispatch to the per-instance-type reconfigure step.
+
+        Shows the user the existing target (state, zone location or person)
+        and lets them replace it without deleting and recreating the entry,
+        so the entry_id and every entity built on it keep their identity
+        (see #143).
+        """
+        reconfigure_entry = self._get_reconfigure_entry()
+        instance_type = reconfigure_entry.data.get(CONF_INSTANCE_TYPE, INSTANCE_TYPE_STATE)
+
+        if instance_type == INSTANCE_TYPE_STATE:
+            return await self.async_step_reconfigure_state()
+        if instance_type == INSTANCE_TYPE_ZONE:
+            return await self.async_step_reconfigure_zone()
+        if instance_type == INSTANCE_TYPE_PERSON:
+            return await self.async_step_reconfigure_person()
+
+        # Unknown/legacy instance type: nothing sensible to reconfigure.
+        return self.async_abort(reason="reconfigure_unsupported")  # pragma: no cover
+
+    async def async_step_reconfigure_state(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Replace the monitored state/territory on an existing entry."""
+        errors: dict[str, str] = {}
+        reconfigure_entry = self._get_reconfigure_entry()
+        current_state = reconfigure_entry.data.get(CONF_STATE)
+
+        if user_input is not None:
+            state = user_input[CONF_STATE]
+
+            try:
+                session = async_get_clientsession(self.hass)
+                client = ABCEmergencyClient(session)
+                await client.async_get_emergencies_by_state(state)
+            except ABCEmergencyConnectionError:
+                errors["base"] = "cannot_connect"
+            except ABCEmergencyAPIError:
+                errors["base"] = "api_error"
+            except Exception:
+                _LOGGER.exception("Unexpected error during API test")
+                errors["base"] = "unknown"
+
+            if not errors:
+                unique_id = f"abc_emergency_state_{state}"
+                self._abort_if_unique_id_mismatch_allows_self(unique_id, reconfigure_entry)
+
+                state_name = STATE_NAMES.get(state, state.upper())
+                return self.async_update_reload_and_abort(
+                    reconfigure_entry,
+                    title=f"ABC Emergency ({state_name})",
+                    unique_id=unique_id,
+                    data_updates={CONF_STATE: state},
+                )
+
+            current_state = state
+
+        state_options = [
+            SelectOptionDict(value=code, label=STATE_NAMES.get(code, code.upper()))
+            for code in STATES
+        ]
+
+        return self.async_show_form(
+            step_id="reconfigure_state",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_STATE): SelectSelector(
+                            SelectSelectorConfig(
+                                options=state_options,
+                                mode=SelectSelectorMode.DROPDOWN,
+                            )
+                        ),
+                    }
+                ),
+                {CONF_STATE: current_state},
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_zone(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Replace the monitored location of an existing zone entry."""
+        errors: dict[str, str] = {}
+        reconfigure_entry = self._get_reconfigure_entry()
+        current_zone_name = reconfigure_entry.data.get(CONF_ZONE_NAME, "Zone")
+        current_location = {
+            "latitude": reconfigure_entry.data.get(CONF_LATITUDE, self.hass.config.latitude),
+            "longitude": reconfigure_entry.data.get(CONF_LONGITUDE, self.hass.config.longitude),
+        }
+
+        if user_input is not None:
+            zone_name = user_input.get(CONF_ZONE_NAME, "").strip()
+            location = user_input.get("location") or {}
+            latitude = location.get("latitude")
+            longitude = location.get("longitude")
+
+            if not zone_name:
+                errors["base"] = "name_required"
+            elif (
+                latitude is None
+                or longitude is None
+                or get_state_from_coordinates(float(latitude), float(longitude)) is None
+            ):
+                errors["base"] = "unsupported_location"
+            else:
+                # A zone's unique_id is derived from its name (see
+                # async_step_zone_name), so renaming it to another entry's
+                # zone name must abort instead of silently taking over that
+                # entry's identity (review finding, BLOCKING 1).
+                unique_id = f"abc_emergency_zone_{slugify(zone_name)}"
+                self._abort_if_unique_id_mismatch_allows_self(unique_id, reconfigure_entry)
+
+                return self.async_update_reload_and_abort(
+                    reconfigure_entry,
+                    title=f"ABC Emergency ({zone_name})",
+                    unique_id=unique_id,
+                    data_updates={
+                        CONF_ZONE_NAME: zone_name,
+                        CONF_LATITUDE: latitude,
+                        CONF_LONGITUDE: longitude,
+                    },
+                )
+
+            current_zone_name = zone_name or current_zone_name
+            current_location = {"latitude": latitude, "longitude": longitude}
+
+        return self.async_show_form(
+            step_id="reconfigure_zone",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_ZONE_NAME): TextSelector(
+                            TextSelectorConfig(type=TextSelectorType.TEXT)
+                        ),
+                        vol.Required("location", default=current_location): LocationSelector(
+                            LocationSelectorConfig(radius=False, icon="mdi:map-marker")
+                        ),
+                    }
+                ),
+                {CONF_ZONE_NAME: current_zone_name},
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_person(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Replace the monitored person entity of an existing entry."""
+        errors: dict[str, str] = {}
+        reconfigure_entry = self._get_reconfigure_entry()
+        current_person_entity_id = reconfigure_entry.data.get(CONF_PERSON_ENTITY_ID)
+
+        if user_input is not None:
+            person_entity_id = user_input.get(CONF_PERSON_ENTITY_ID)
+            current_person_entity_id = person_entity_id
+
+            if not person_entity_id:  # pragma: no cover - defensive fallback
+                errors["base"] = "person_required"
+            else:
+                entity_slug = slugify(person_entity_id.replace(".", "_"))
+                unique_id = f"abc_emergency_person_{entity_slug}"
+                self._abort_if_unique_id_mismatch_allows_self(unique_id, reconfigure_entry)
+
+                ent_reg = er.async_get(self.hass)
+                entity_entry = ent_reg.async_get(person_entity_id)
+                if entity_entry and entity_entry.name:
+                    person_name = entity_entry.name
+                else:
+                    state = self.hass.states.get(person_entity_id)
+                    if state and state.attributes.get("friendly_name"):
+                        person_name = state.attributes["friendly_name"]
+                    else:
+                        person_name = person_entity_id.split(".")[-1].replace("_", " ").title()
+
+                return self.async_update_reload_and_abort(
+                    reconfigure_entry,
+                    title=f"ABC Emergency ({person_name})",
+                    unique_id=unique_id,
+                    data_updates={
+                        CONF_PERSON_ENTITY_ID: person_entity_id,
+                        CONF_PERSON_NAME: person_name,
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure_person",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_PERSON_ENTITY_ID): EntitySelector(
+                            EntitySelectorConfig(domain="person")
+                        ),
+                    }
+                ),
+                {CONF_PERSON_ENTITY_ID: current_person_entity_id},
+            ),
+            errors=errors,
+        )
+
+    def _abort_if_unique_id_mismatch_allows_self(
+        self, unique_id: str, reconfigure_entry: ConfigEntry
+    ) -> None:
+        """Abort the reconfigure flow if another entry already owns this target.
+
+        Replacing a target with itself (a no-op) or with a target that
+        belongs to no other entry is allowed; a target already claimed by a
+        *different* entry aborts with ``already_configured`` and leaves the
+        entry being reconfigured untouched.
+        """
+        existing = self.hass.config_entries.async_entry_for_domain_unique_id(
+            self.handler, unique_id
+        )
+        if existing is not None and existing.entry_id != reconfigure_entry.entry_id:
+            raise AbortFlow("already_configured")
 
     @staticmethod
     @callback

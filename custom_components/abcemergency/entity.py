@@ -13,6 +13,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
+    CONF_ENTITY_SOURCE,
     CONF_INSTANCE_TYPE,
     CONF_PERSON_NAME,
     CONF_STATE,
@@ -28,6 +29,29 @@ from .models import CoordinatorData
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
+
+
+def entity_source_for_entry(config_entry: ConfigEntry) -> str:
+    """Return the stable source prefix used for this entry's entity identity.
+
+    The geo_location, sensor and binary_sensor platforms build their
+    unique_id and entity_id from this value. It must stay fixed even when
+    Reconfigure (#143) later replaces the entry's title, or existing
+    entities (and automations that reference them) would be renamed.
+
+    ``CONF_ENTITY_SOURCE`` is frozen once, either when the entry is first
+    created or, for an entry that predates this field, the first time it is
+    set up after upgrade (see ``async_setup_entry`` in ``__init__.py``). The
+    live title is used only as a last-resort fallback so behaviour is
+    unchanged for any entry that somehow still lacks the frozen value.
+
+    Args:
+        config_entry: The config entry for this integration instance.
+
+    Returns:
+        The frozen entity-identity source string (e.g. "ABC Emergency (Your Zone)").
+    """
+    return config_entry.data.get(CONF_ENTITY_SOURCE) or config_entry.title or "ABC Emergency"
 
 
 class ABCEmergencyEntity(CoordinatorEntity[ABCEmergencyCoordinator]):

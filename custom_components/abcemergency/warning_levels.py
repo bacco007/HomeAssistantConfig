@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -135,3 +136,27 @@ def official_warning_url(path: str | None) -> str | None:
     if path.startswith(f"{_OFFICIAL_HOST}/"):
         return path
     return None
+
+
+# Letters/digits only: the feed's ``region`` slug (e.g. "sydney", "northandwest")
+# matches this exactly. Rejecting anything else stops a malformed or hostile
+# slug from ever reaching an outbound URL (issue #147).
+_RADIO_REGION_RE = re.compile(r"^[a-z0-9]+$")
+
+
+def abc_local_radio_url(region: str | None) -> str | None:
+    """Return the public ABC local radio live-audio link for a region slug.
+
+    ``region`` is the feed's ``affectedAbcRegion.region`` value (for example
+    ``"sydney"``). This is a user-initiated link to the existing public ABC
+    listen page at ``https://www.abc.net.au/{region}/live``; it is never
+    fetched, polled, or streamed by the integration itself (issue #147).
+    Returns None for an empty, missing, or unsafe-looking slug so a bad or
+    unrecognized region never becomes a link users could open.
+    """
+    if not region:
+        return None
+    candidate = region.strip().lower()
+    if not _RADIO_REGION_RE.fullmatch(candidate):
+        return None
+    return f"{_OFFICIAL_HOST}/{candidate}/live"

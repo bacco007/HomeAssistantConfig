@@ -31,6 +31,15 @@ CONF_INSTANCE_TYPE: Final = "instance_type"
 CONF_PERSON_ENTITY_ID: Final = "person_entity_id"
 CONF_PERSON_NAME: Final = "person_name"
 
+# Frozen entity-identity source (#143): the geo_location/sensor/binary_sensor
+# platforms derive their unique_id/entity_id prefix from this value instead
+# of the live config entry title, so Reconfigure (which replaces the title)
+# never changes existing entity identity. Set once when the entry is
+# created and, for an entry that predates this field, frozen from its
+# current title the first time it is reconfigured. Entries that are never
+# reconfigured keep falling back to the live title (no behaviour change).
+CONF_ENTITY_SOURCE: Final = "entity_source"
+
 # Instance type literal
 InstanceTypeLiteral = Literal["state", "zone", "person"]
 
