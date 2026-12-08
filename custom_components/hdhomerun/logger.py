@@ -9,9 +9,9 @@ import inspect
 class Logger:
     """Provide functions for managing log messages."""
 
-    def __init__(self, unique_id: str = "", prefix: str = ""):
+    def __init__(self, unique_id: str | None = None, prefix: str = ""):
         """Initialise."""
-        self._unique_id: str = unique_id
+        self._unique_id: str | None = unique_id
         self._prefix: str = prefix
 
     def format(self, message: str, include_lineno: bool = False) -> str:

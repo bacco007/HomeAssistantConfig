@@ -33,6 +33,7 @@ from .const import (
     SIGNAL_HDHOMERUN_CHANNEL_SCANNING_STARTED,
     UPDATE_DOMAIN,
 )
+from .pyhdhr.discover import HDHomeRunDevice
 
 # endregion
 
@@ -58,12 +59,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create the sensor."""
-    coordinator: DataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id][
-        CONF_DATA_COORDINATOR_GENERAL
-    ]
+    coordinator: DataUpdateCoordinator[HDHomeRunDevice | None] = hass.data[DOMAIN][
+        config_entry.entry_id
+    ][CONF_DATA_COORDINATOR_GENERAL]
     sensors: list[HDHomerunBinarySensor | HDHomeRunRecurringBinarySensor] = []
 
-    if coordinator.data.channel_sources:
+    if coordinator.data is not None and coordinator.data.channel_sources:
         sensors.append(
             HDHomeRunRecurringBinarySensor(
                 additional_description=AdditionalBinarySensorDescription(
@@ -72,9 +73,7 @@ async def async_setup_entry(
                     },
                 ),
                 config_entry=config_entry,
-                coordinator=hass.data[DOMAIN][config_entry.entry_id][
-                    CONF_DATA_COORDINATOR_GENERAL
-                ],
+                coordinator=coordinator,
                 description=BinarySensorEntityDescription(
                     device_class=BinarySensorDeviceClass.RUNNING,
                     key="channel_scanning",
@@ -96,9 +95,7 @@ async def async_setup_entry(
                     state_value=lambda d: bool(d.latest_firmware),
                 ),
                 config_entry=config_entry,
-                coordinator=hass.data[DOMAIN][config_entry.entry_id][
-                    CONF_DATA_COORDINATOR_GENERAL
-                ],
+                coordinator=coordinator,
                 description=BinarySensorEntityDescription(
                     key="",
                     name="Update available",
@@ -117,9 +114,7 @@ async def async_setup_entry(
         sensors_to_remove.append(
             HDHomerunBinarySensor(
                 config_entry=config_entry,
-                coordinator=hass.data[DOMAIN][config_entry.entry_id][
-                    CONF_DATA_COORDINATOR_GENERAL
-                ],
+                coordinator=coordinator,
                 description=BinarySensorEntityDescription(
                     key="",
                     name="Update available",
@@ -138,7 +133,7 @@ class HDHomerunBinarySensor(HDHomerunEntity, BinarySensorEntity):
     def __init__(
         self,
         config_entry: ConfigEntry,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         description: BinarySensorEntityDescription,
         additional_description: AdditionalBinarySensorDescription | None = None,
     ) -> None:
@@ -171,7 +166,7 @@ class HDHomeRunRecurringBinarySensor(HDHomerunEntity, BinarySensorEntity):
 
     def __init__(
         self,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         config_entry: ConfigEntry,
         description: BinarySensorEntityDescription,
         recurrence_interval: int,

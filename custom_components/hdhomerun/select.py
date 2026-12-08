@@ -21,6 +21,7 @@ from .const import (
     DOMAIN,
     SIGNAL_HDHOMERUN_CHANNEL_SOURCE_CHANGE,
 )
+from .pyhdhr.discover import HDHomeRunDevice
 
 # endregion
 
@@ -44,13 +45,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create the entities."""
-    coordinator = hass.data[DOMAIN][config_entry.entry_id][
-        CONF_DATA_COORDINATOR_GENERAL
-    ]
+    coordinator: DataUpdateCoordinator[HDHomeRunDevice | None] = hass.data[DOMAIN][
+        config_entry.entry_id
+    ][CONF_DATA_COORDINATOR_GENERAL]
 
     selects: list[HDHomeRunSelect] = []
 
-    if coordinator.data.channel_sources:
+    if coordinator.data is not None and coordinator.data.channel_sources:
         selects.append(
             HDHomeRunSelect(
                 config_entry=config_entry,
@@ -72,7 +73,7 @@ class HDHomeRunSelect(HDHomerunEntity, SelectEntity):
 
     def __init__(
         self,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         config_entry: ConfigEntry,
         description: SelectEntityDescription,
         additional_description: AdditionalSelectDescription | None = None,

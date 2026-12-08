@@ -126,12 +126,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create the sensor."""
-    coordinator_general: DataUpdateCoordinator = hass.data[DOMAIN][
-        config_entry.entry_id
-    ][CONF_DATA_COORDINATOR_GENERAL]
-    coordinator_tuner: DataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id][
-        CONF_DATA_COORDINATOR_TUNER_STATUS
-    ]
+    coordinator_general: DataUpdateCoordinator[HDHomeRunDevice | None] = hass.data[
+        DOMAIN
+    ][config_entry.entry_id][CONF_DATA_COORDINATOR_GENERAL]
+    coordinator_tuner: DataUpdateCoordinator[HDHomeRunDevice | None] = hass.data[
+        DOMAIN
+    ][config_entry.entry_id][CONF_DATA_COORDINATOR_TUNER_STATUS]
 
     sensors: list[HDHomerunSensor] = []
     sensors_to_remove: list[HDHomerunSensor] = []
@@ -385,7 +385,7 @@ class HDHomerunSensor(HDHomerunEntity, SensorEntity):
     def __init__(
         self,
         config_entry: ConfigEntry,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         description: SensorEntityDescription,
         additional_description: AdditionalSensorDescription | None = None,
     ) -> None:
@@ -428,7 +428,7 @@ class HDHomerunTunerSensor(HDHomerunTunerEntity, SensorEntity):
     def __init__(
         self,
         config_entry: ConfigEntry,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         description: SensorEntityDescription,
         device_name: str,
         additional_description: AdditionalSensorDescription | None = None,

@@ -57,9 +57,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create the button."""
-    coordinator: DataUpdateCoordinator = hass.data[DOMAIN][config_entry.entry_id][
-        CONF_DATA_COORDINATOR_GENERAL
-    ]
+    coordinator: DataUpdateCoordinator[HDHomeRunDevice | None] = hass.data[DOMAIN][
+        config_entry.entry_id
+    ][CONF_DATA_COORDINATOR_GENERAL]
 
     buttons: list[HDHomeRunButton] = [
         HDHomeRunButton(
@@ -77,7 +77,7 @@ async def async_setup_entry(
         )
     ]
 
-    if coordinator.data.channel_sources:
+    if coordinator.data is not None and coordinator.data.channel_sources:
         buttons.append(
             HDHomeRunButton(
                 additional_description=AdditionalButtonDescription(
@@ -132,7 +132,7 @@ class HDHomeRunButton(HDHomerunEntity, ButtonEntity, ABC):
 
     def __init__(
         self,
-        coordinator: DataUpdateCoordinator,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
         config_entry: ConfigEntry,
         description: ButtonEntityDescription,
         additional_description: AdditionalButtonDescription | None = None,
@@ -171,10 +171,14 @@ class HDHomeRunButton(HDHomerunEntity, ButtonEntity, ABC):
 
     async def async_press(self) -> None:
         """Handle the button being pressed."""
+        device = self.coordinator.data
+        if device is None:
+            raise RuntimeError("HDHomeRun coordinator has no device data")
+
         await _async_button_pressed(
             action=self._additional_description.press_action,
             action_arguments=self._additional_description.press_action_arguments.copy(),
-            device=self.coordinator.data,
+            device=device,
             hass=self.hass,
             self=self,
         )

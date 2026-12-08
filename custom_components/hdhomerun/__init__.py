@@ -4,9 +4,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from datetime import timedelta
-from typing import Any, Callable
+from typing import Any
 
 import homeassistant.helpers.device_registry as dr
 import homeassistant.helpers.entity_registry as er
@@ -15,6 +14,7 @@ from homeassistant.const import CONF_SCAN_INTERVAL, MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
@@ -36,7 +36,7 @@ from .const import (
 )
 from .logger import Logger
 from .pyhdhr.const import DiscoverMode
-from .pyhdhr.discover import Discover, HDHomeRunDevice
+from .pyhdhr.discover import DEF_BROADCAST_ADDRESS, Discover, HDHomeRunDevice
 
 # endregion
 
@@ -44,7 +44,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # `DeviceInfo["via_device"]` is deprecated from HA Core 2026.8 (removed in 2027.8) in
 # favour of `via_device_id`; older versions reject the new key, so pick per version.
-_VIA_DEVICE_ID_SUPPORTED: bool = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 8)
+_VIA_DEVICE_ID_SUPPORTED: bool = MAJOR_VERSION > 2026 or (
+    MAJOR_VERSION == 2026 and MINOR_VERSION >= 8
+)
 
 
 async def _async_reload(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
@@ -52,9 +54,18 @@ async def _async_reload(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
     await hass.config_entries.async_reload(config_entry.entry_id)
 
 
+def _require_config_entry_unique_id(config_entry: ConfigEntry) -> str:
+    """Return the config entry's unique ID or raise if it is missing."""
+    unique_id = config_entry.unique_id
+    if unique_id is None:
+        raise ValueError(f"Config entry {config_entry.entry_id} is missing a unique ID")
+    return unique_id
+
+
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
     """Create a config entry."""
-    log_formatter = Logger(unique_id=config_entry.unique_id)
+    unique_id = _require_config_entry_unique_id(config_entry)
+    log_formatter = Logger(unique_id=unique_id)
     _LOGGER.debug(log_formatter.format("entered"))
 
     hass.data.setdefault(DOMAIN, {})
@@ -64,16 +75,15 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     config_entry.async_on_unload(config_entry.add_update_listener(_async_reload))
 
     # region #-- set up the coordinators --#
-    async def _async_data_coordinator_update() -> bool:
+    async def _async_data_coordinator_update() -> HDHomeRunDevice | None:
         """Update routine for the general details DataUpdateCoordinator."""
-        device: list[HDHomeRunDevice] | HDHomeRunDevice | None = None
         try:
-            if (
-                device := hass.data[DOMAIN][config_entry.entry_id][
-                    CONF_DATA_COORDINATOR_GENERAL
-                ].data
-            ) is None:
-                device = await Discover(
+            device: HDHomeRunDevice | None = hass.data[DOMAIN][config_entry.entry_id][
+                CONF_DATA_COORDINATOR_GENERAL
+            ].data
+
+            if device is None:
+                devices: list[HDHomeRunDevice] = await Discover(
                     broadcast_address=config_entry.data.get(CONF_HOST, ""),
                     mode=DiscoverMode(
                         config_entry.options.get(
@@ -82,8 +92,12 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
                     ),
                     session=async_get_clientsession(hass=hass),
                 ).async_discover()
-                if device:
-                    device = device[0]
+                if devices:
+                    device = devices[0]
+
+            if device is None:
+                return
+
             await device.async_gather_details()
             device_registry: dr.DeviceRegistry = dr.async_get(hass)
             device_entry: list[dr.DeviceEntry] = [
@@ -91,39 +105,38 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
                 for device_details in dr.async_entries_for_config_entry(
                     device_registry, config_entry.entry_id
                 )
-                if (DOMAIN, config_entry.unique_id) in device_details.identifiers
+                if (DOMAIN, unique_id) in device_details.identifiers
             ]
-            if device_entry:
-                if device.installed_version != device_entry[0].sw_version:
-                    _LOGGER.debug(
-                        log_formatter.format(
-                            "Firmware version changed from %s to %s, updating device"
-                        ),
-                        device_entry[0].sw_version,
-                        device.installed_version,
-                    )
+            if device_entry and device.installed_version != device_entry[0].sw_version:
+                _LOGGER.debug(
+                    log_formatter.format(
+                        "Firmware version changed from %s to %s, updating device"
+                    ),
+                    device_entry[0].sw_version,
+                    device.installed_version,
+                )
 
-                    device_registry.async_update_device(
-                        device_id=device_entry[0].id,
-                        sw_version=device.installed_version,
-                    )
+                device_registry.async_update_device(
+                    device_id=device_entry[0].id,
+                    sw_version=device.installed_version,
+                )
         except Exception as exc:
             _LOGGER.warning(log_formatter.format("%s"), exc)
             raise UpdateFailed(str(exc)) from exc
 
         return device
 
-    async def _async_data_coordinator_tuner_status_update() -> bool:
+    async def _async_data_coordinator_tuner_status_update() -> HDHomeRunDevice | None:
         """Update routine for the tuner status DataUpdateCoordinator."""
-        device: list[HDHomeRunDevice] | HDHomeRunDevice | None = None
+        device: HDHomeRunDevice | None = hass.data[DOMAIN][config_entry.entry_id][
+            CONF_DATA_COORDINATOR_TUNER_STATUS
+        ].data
         try:
-            if (
-                device := hass.data[DOMAIN][config_entry.entry_id][
-                    CONF_DATA_COORDINATOR_TUNER_STATUS
-                ].data
-            ) is None:
-                device = await Discover(
-                    broadcast_address=config_entry.data.get(CONF_HOST),
+            if device is None:
+                devices: list[HDHomeRunDevice] = await Discover(
+                    broadcast_address=config_entry.data.get(
+                        CONF_HOST, DEF_BROADCAST_ADDRESS
+                    ),
                     mode=DiscoverMode(
                         config_entry.options.get(
                             CONF_DISCOVERY_MODE, DEF_DISCOVERY_MODE.value
@@ -131,9 +144,13 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
                     ),
                     session=async_get_clientsession(hass=hass),
                 ).async_discover()
-                if device:
-                    device = device[0]
-                await device.async_gather_details()
+                if devices:
+                    device = devices[0]
+
+            if device is None:
+                return
+
+            await device.async_gather_details()
             await device.async_refresh_tuner_status()
         except Exception as exc:
             _LOGGER.warning(log_formatter.format("%s"), exc)
@@ -141,14 +158,18 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
 
         return device
 
-    coordinator_general: DataUpdateCoordinator = DataUpdateCoordinator(
-        hass,
-        _LOGGER,
-        name=f"{DOMAIN}_{config_entry.unique_id}",
-        update_method=_async_data_coordinator_update,
-        update_interval=timedelta(
-            seconds=config_entry.options.get(CONF_SCAN_INTERVAL, DEF_SCAN_INTERVAL_SECS)
-        ),
+    coordinator_general: DataUpdateCoordinator[HDHomeRunDevice | None] = (
+        DataUpdateCoordinator(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_{unique_id}",
+            update_method=_async_data_coordinator_update,
+            update_interval=timedelta(
+                seconds=config_entry.options.get(
+                    CONF_SCAN_INTERVAL, DEF_SCAN_INTERVAL_SECS
+                )
+            ),
+        )
     )
     hass.data[DOMAIN][config_entry.entry_id][
         CONF_DATA_COORDINATOR_GENERAL
@@ -161,19 +182,21 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         # devices can always find it to link to (see HDHomerunTunerEntity.device_info).
         dr.async_get(hass).async_get_or_create(
             config_entry_id=config_entry.entry_id,
-            **_main_device_info(config_entry, coordinator_general.data),
+            **_main_device_info_kwargs(config_entry, coordinator_general.data),
         )
 
-    coordinator_tuner_status: DataUpdateCoordinator = DataUpdateCoordinator(
-        hass,
-        _LOGGER,
-        name=f"{DOMAIN}_tuner_status_{config_entry.unique_id}",
-        update_method=_async_data_coordinator_tuner_status_update,
-        update_interval=timedelta(
-            seconds=config_entry.options.get(
-                CONF_SCAN_INTERVAL_TUNER_STATUS, DEF_SCAN_INTERVAL_TUNER_STATUS_SECS
-            )
-        ),
+    coordinator_tuner_status: DataUpdateCoordinator[HDHomeRunDevice | None] = (
+        DataUpdateCoordinator(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_tuner_status_{unique_id}",
+            update_method=_async_data_coordinator_tuner_status_update,
+            update_interval=timedelta(
+                seconds=config_entry.options.get(
+                    CONF_SCAN_INTERVAL_TUNER_STATUS, DEF_SCAN_INTERVAL_TUNER_STATUS_SECS
+                )
+            ),
+        )
     )
     hass.data[DOMAIN][config_entry.entry_id][
         CONF_DATA_COORDINATOR_TUNER_STATUS
@@ -208,28 +231,34 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     return ret
 
 
-def _main_device_info(config_entry: ConfigEntry, device: HDHomeRunDevice) -> DeviceInfo:
-    """Return the device information for the main HDHomeRun device."""
-    return DeviceInfo(
-        configuration_url=device.base_url,
-        entry_type=DeviceEntryType.SERVICE,
-        identifiers={(DOMAIN, config_entry.unique_id)},
-        manufacturer=f"SiliconDust ({device.discovery_method.name})",
-        model=device.model,
-        name=config_entry.title,
-        sw_version=device.installed_version,
-    )
+def _main_device_info_kwargs(
+    config_entry: ConfigEntry, device: HDHomeRunDevice | None
+) -> dict[str, Any]:
+    """Return keyword arguments for the main HDHomeRun device information."""
+
+    if device is None:
+        return {}
+
+    return {
+        "configuration_url": device.base_url,
+        "entry_type": DeviceEntryType.SERVICE,
+        "identifiers": {(DOMAIN, _require_config_entry_unique_id(config_entry))},
+        "manufacturer": f"SiliconDust ({device.discovery_method.name})",
+        "model": device.model,
+        "name": config_entry.title,
+        "sw_version": device.installed_version,
+    }
 
 
 # region #-- base entity --#
-class HDHomerunEntity(CoordinatorEntity):
+class HDHomerunEntity(CoordinatorEntity[DataUpdateCoordinator[HDHomeRunDevice | None]]):
     """Representation of an HDHomerun entity."""
 
     def __init__(
         self,
         config_entry: ConfigEntry,
-        coordinator: DataUpdateCoordinator,
-        description,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
+        description: EntityDescription,
     ) -> None:
         """Initialize the entity."""
         super().__init__(coordinator)
@@ -237,13 +266,14 @@ class HDHomerunEntity(CoordinatorEntity):
         self._config: ConfigEntry = config_entry
 
         self.entity_description = description
+        unique_id = _require_config_entry_unique_id(config_entry)
 
         if not getattr(self, "entity_domain", None):
             self.entity_domain: str = ""
 
         self._attr_has_entity_name = True
         self._attr_unique_id = (
-            f"{config_entry.unique_id}::"
+            f"{unique_id}::"
             f"{self.entity_domain.lower()}::"
             f"{slugify(self.entity_description.name)}"
         )
@@ -251,27 +281,23 @@ class HDHomerunEntity(CoordinatorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return the device information of the entity."""
-        return _main_device_info(self._config, self.coordinator.data)
-
-    @property
-    def extra_state_attributes(self) -> Mapping[str, Any] | None:
-        """Additional attributes for the entity."""
-        if hasattr(self.entity_description, "extra_attributes") and isinstance(
-            self.entity_description.extra_attributes, Callable
-        ):
-            return self.entity_description.extra_attributes(self.coordinator.data)
-
-        return None
+        return DeviceInfo(
+            **_main_device_info_kwargs(self._config, self.coordinator.data)
+        )
 
 
-class HDHomerunTunerEntity(CoordinatorEntity):
+class HDHomerunTunerEntity(
+    CoordinatorEntity[DataUpdateCoordinator[HDHomeRunDevice | None]]
+):
     """Representation of an HDHomerun Tuner entity."""
+
+    _device_name: str
 
     def __init__(
         self,
         config_entry: ConfigEntry,
-        coordinator: DataUpdateCoordinator,
-        description,
+        coordinator: DataUpdateCoordinator[HDHomeRunDevice | None],
+        description: EntityDescription,
     ) -> None:
         """Initialize the entity."""
         super().__init__(coordinator)
@@ -279,13 +305,14 @@ class HDHomerunTunerEntity(CoordinatorEntity):
         self._config: ConfigEntry = config_entry
 
         self.entity_description = description
+        unique_id = _require_config_entry_unique_id(config_entry)
 
         if not getattr(self, "entity_domain", None):
             self.entity_domain: str = ""
 
         self._attr_has_entity_name = False
         self._attr_unique_id = (
-            f"{config_entry.unique_id}::"
+            f"{unique_id}::"
             f"{self.entity_domain.lower()}::"
             f"{slugify(self.entity_description.name)}"
         )
@@ -293,41 +320,37 @@ class HDHomerunTunerEntity(CoordinatorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Return the device information of the entity."""
-        device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{self._config.unique_id}_{self._device_name}")},
-            manufacturer=f"SiliconDust ({self.coordinator.data.discovery_method.name})",
-            model=self.coordinator.data.model if self.coordinator.data else "",
-            name=self._device_name,
-        )
+        unique_id = _require_config_entry_unique_id(self._config)
+        device = self.coordinator.data
+        device_info_kwargs: dict[str, Any] = {
+            "identifiers": {(DOMAIN, f"{unique_id}_{self._device_name}")},
+            "manufacturer": (
+                f"SiliconDust ({device.discovery_method.name})"
+                if device is not None
+                else "SiliconDust (discovery method unavailable)"
+            ),
+            "model": device.model if device is not None else "",
+            "name": self._device_name,
+        }
 
         # Link the tuner to the main HDHomeRun device.
-        parent_identifier: tuple[str, str] = (DOMAIN, self._config.unique_id)
+        parent_identifier: tuple[str, str] = (DOMAIN, unique_id)
         if not _VIA_DEVICE_ID_SUPPORTED:
-            device_info["via_device"] = parent_identifier
+            device_info_kwargs["via_device"] = parent_identifier
         elif (
             parent_device := dr.async_get(self.hass).async_get_device_by_identifier(
                 parent_identifier, self._config.entry_id
             )
         ) is not None:
-            device_info["via_device_id"] = parent_device.id
+            device_info_kwargs["via_device_id"] = parent_device.id
         else:
             _LOGGER.debug(
                 "Main device %s not registered yet; not linking tuner %s to it",
-                self._config.unique_id,
+                unique_id,
                 self._device_name,
             )
 
-        return device_info
-
-    @property
-    def extra_state_attributes(self) -> Mapping[str, Any] | None:
-        """Additional attributes for the entity."""
-        if hasattr(self.entity_description, "extra_attributes") and isinstance(
-            self.entity_description.extra_attributes, Callable
-        ):
-            return self.entity_description.extra_attributes(self.coordinator.data)
-
-        return None
+        return DeviceInfo(**device_info_kwargs)
 
 
 # endregion
@@ -336,15 +359,20 @@ class HDHomerunTunerEntity(CoordinatorEntity):
 # region #-- cleanup entities --#
 def entity_cleanup(
     config_entry: ConfigEntry, entities: list[HDHomerunEntity], hass: HomeAssistant
-):
+) -> None:
     """Remove entities from the registry if they are no longer needed."""
+
+    if len(entities) == 0:
+        return
+
+    unique_id = _require_config_entry_unique_id(config_entry)
     log_formatter = Logger(
-        unique_id=config_entry.unique_id,
+        unique_id=unique_id,
         prefix=f"{entities[0].__class__.__name__} --> ",
     )
     _LOGGER.debug(log_formatter.format("entered"))
 
-    entity_registry: er.EntityRegistry = er.async_get(hass=hass)
+    entity_registry: er.EntityRegistry = er.async_get(hass)
     er_entries: list[er.RegistryEntry] = er.async_entries_for_config_entry(
         registry=entity_registry, config_entry_id=config_entry.entry_id
     )
