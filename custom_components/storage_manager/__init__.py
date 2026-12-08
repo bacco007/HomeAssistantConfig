@@ -8,17 +8,28 @@ from __future__ import annotations
 
 from datetime import datetime
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_STATE_CHANGED, Platform
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from . import folder_explorer, panel, recorder_config, repairs, services, websocket_api
+from . import (
+    backups as backup_mod,
+)
+from . import (
+    folder_explorer,
+    panel,
+    recorder_config,
+    repairs,
+    services,
+    websocket_api,
+)
 from .const import CONF_ANALYSIS_HOUR, CONF_NIGHTLY_RUN, DOMAIN
 from .coordinator import StorageCoordinator
 from .store import ManagerStore
@@ -72,12 +83,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: StorageConfigEntry) -> b
         return found is not None and found.platform == "backup"
 
     @callback
-    def _backup_changed(_event: Event[EventStateChangedData]) -> None:
-        # a backup finished or failed: the backup list, its checks and the
-        # problem sensor are read again instead of waiting for the cache
+    def _backup_changed(_event: Any) -> None:
+        # a backup started, finished or failed: the backup list, its checks
+        # and the problem sensor are read again instead of waiting for the cache
         coordinator.invalidate("backups", "backup_info", "health")
-        hass.async_create_task(coordinator.async_request_refresh())
+        entry.async_create_background_task(
+            hass, coordinator.async_request_refresh(), "storage_manager_backup_changed"
+        )
 
+    # the backup manager's own events, and its entities as a fallback (the
+    # manager may load after Storage Manager)
+    manager = backup_mod.backup_manager(hass)
+    if manager is not None and hasattr(manager, "async_subscribe_events"):
+        entry.async_on_unload(manager.async_subscribe_events(_backup_changed))
     entry.async_on_unload(
         hass.bus.async_listen(EVENT_STATE_CHANGED, _backup_changed, event_filter=_is_backup)
     )

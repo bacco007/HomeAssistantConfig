@@ -37,8 +37,13 @@ NAMES_MAX = 8
 # (a hub: MQTT, Zigbee) has no neighbours worth watching: a battery that dies
 # somewhere would be reported as caused by the action
 ENTRY_MAX = 50
-# no value: down; at the start only entities with a value are watched
-DOWN = (STATE_UNAVAILABLE, STATE_UNKNOWN)
+# at the start only entities with a value are watched; afterwards only
+# unavailable counts as down: many working entities go to unknown on purpose
+# (a washing machine's remaining time after a cycle, a forecast at night)
+NO_VALUE = (STATE_UNAVAILABLE, STATE_UNKNOWN)
+# an open hint nobody answers ends after this long (HA's "Ignore" keeps it
+# out of sight, but the watch would stay in the store for good)
+FLAGGED_MAX_DAYS = 60
 
 
 def evaluate(
@@ -58,7 +63,7 @@ def evaluate(
         if current is None:
             continue  # removed since: nothing to report about it
         state, changed = current
-        if state in DOWN:
+        if state == STATE_UNAVAILABLE:
             watched[entity_id] = float(since) if since is not None else max(float(changed), at)
         else:
             watched[entity_id] = None
@@ -76,7 +81,10 @@ def expired(watch: dict[str, Any], now: float) -> bool:
     A hint that is still open stays until it is answered or the neighbour
     works again: it would otherwise vanish with the entities still disabled.
     """
-    return now - float(watch["at"]) > WATCH_DAYS * 86400 and not watch.get("flagged")
+    age = now - float(watch["at"])
+    if watch.get("flagged"):
+        return age > FLAGGED_MAX_DAYS * 86400
+    return age > WATCH_DAYS * 86400
 
 
 class PostDisableWatch:
@@ -100,13 +108,21 @@ class PostDisableWatch:
         if entry.device_id:
             dev_reg = dr.async_get(hass)
             device = dev_reg.async_get(entry.device_id)
-            # a mapping by id in older Home Assistant versions, a collection since
+            # typed as a collection of devices, a mapping by id at run time
             items: Any = dev_reg.devices
             known = items.values() if isinstance(items, Mapping) else items
-            devices = {entry.device_id} | {
+            children = {
                 d.id for d in list(known) if getattr(d, "via_device_id", None) == entry.device_id
             }
-            found = [e for d in devices for e in er.async_entries_for_device(ent_reg, d)]
+            own = er.async_entries_for_device(ent_reg, entry.device_id)
+            found = own + [e for d in children for e in er.async_entries_for_device(ent_reg, d)]
+            # a hub device (a Zigbee bridge, a gateway) has whole networks
+            # behind it: then only its own entities, and none if even those
+            # are too many
+            if len(found) > ENTRY_MAX:
+                found = own
+            if len(found) > ENTRY_MAX:
+                return None
             title = (device.name_by_user or device.name) if device else None
             return f"device:{entry.device_id}", str(title or entry.device_id), found
         if not entry.config_entry_id:
@@ -150,7 +166,7 @@ class PostDisableWatch:
                 if neighbour.platform == DOMAIN:
                     continue
                 state = hass.states.get(neighbour.entity_id)
-                if state is None or state.state in DOWN:
+                if state is None or state.state in NO_VALUE:
                     continue  # not working now: its failure is not ours
                 watched[neighbour.entity_id] = None
             if not watched:
