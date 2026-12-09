@@ -1,4 +1,4 @@
-const VERSION = "2026.12.1";
+const VERSION = "2026.12.2";
 const INTERVAL_PICKER_OPTIONS = Object.freeze([
   { hours: 0.25, label: "15m" },
   { hours: 0.5,  label: "30m" },
@@ -225,6 +225,7 @@ const CARD_DEFAULTS = Object.freeze({
 
   auto_hide_entities: false,
   auto_hide_threshold: null,
+  auto_hide_from_legend: false,
 
   y_axis_format: "",
   y2_axis_format: "",
@@ -1102,6 +1103,32 @@ function bandTailEnd(ent, tEnd, segStart) {
   if (now >= tEnd || now <= segStart) return tEnd;
   return now;
 }
+function fmtStateDuration(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  if (h < 24) return rm ? `${h}h ${rm}m` : `${h}h`;
+  const d = Math.floor(h / 24);
+  const rh = h % 24;
+  return rh ? `${d}d ${rh}h` : `${d}d`;
+}
+function stateBands(pts, ent, tEnd) {
+  const out = [];
+  if (!pts?.length) return out;
+  let a = pts[0].t, v = pts[0].v, p = pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].v === v) continue;
+    if (v !== null && v !== undefined) out.push({ a, b: pts[i].t, v, p });
+    a = pts[i].t;
+    v = pts[i].v;
+    p = pts[i];
+  }
+  if (v !== null && v !== undefined) out.push({ a, b: bandTailEnd(ent, tEnd, a), v, p });
+  return out;
+}
 function autoStateMap(entityConf, hass, chartMode) {
   if (!entityConf) return null;
   if (entityConf.state_map) return entityConf.state_map;
@@ -1514,6 +1541,30 @@ function applyDatetimePattern(date, pattern, locale, tz) {
   tokens.forEach(([tok], i) => { out = out.split(tok).join(placeholders[i]); });
   tokens.forEach(([, val], i) => { out = out.split(placeholders[i]).join(val); });
   return out;
+}
+function datePartOfPattern(pattern) {
+  const parts = pattern.split(/(dddd|ddd|YYYY|YY|MMMM|MMM|MM|DD|HH|hh|mm|ss|A|a)/);
+  const isTime = (i) => /^(HH|hh|mm|ss|A|a)$/.test(parts[i]);
+  const tokens = parts.map((_, i) => i).filter((i) => i % 2 === 1);
+  const times = tokens.filter(isTime);
+  const dates = tokens.filter((i) => !isTime(i));
+  const first = times[0];
+  const last = times[times.length - 1];
+  if (!times.length || !dates.length || dates.some((i) => i > first && i < last)) return pattern;
+  if (parts[first - 1] === ":" || parts[last + 1] === ":") return pattern;
+  const head = dates[0] < first
+    ? parts.slice(0, first - 1).join("") + parts[first - 1].replace(/\s[^]*$/, "").replace(/(T|[^\p{L}\p{N}.)\]}]+)$/u, "")
+    : "";
+  const tail = dates[dates.length - 1] > last
+    ? parts[last + 1].replace(/^[^]*\s/, "").replace(/^[^\p{L}\p{N}([{]+/u, "") + parts.slice(last + 2).join("")
+    : "";
+  const date = head && tail ? `${head} ${tail}` : head + tail;
+  return date.split(/[([{]/).length === date.split(/[)\]}]/).length ? date : pattern;
+}
+function axisPatternText(date, pattern, locale, tz) {
+  const t = date.getTime();
+  const isMidnight = tzStartOfDayMs(t, tz) === t;
+  return applyDatetimePattern(date, isMidnight ? datePartOfPattern(pattern) : pattern, locale, tz);
 }
 function formatDateTime(date, cardConfig, hass, opts) {
 
@@ -2614,6 +2665,7 @@ class DataProcessor {
         if (needOhlc) entry.o = entry.h = entry.l = entry.c = null;
         out[i] = entry;
       }
+      if (!anchorStart) out[i].cell = bStart;
     }
     let firstKnownIdx = -1;
     for (let i = 0; i < out.length; i++) {
@@ -3211,6 +3263,7 @@ class DataProcessor {
         continue;
       }
       const entry = { t: p.t, v };
+      if (isNum(p.cell)) entry.cell = p.cell;
       if (origV !== v) entry.rawV = origV;
       if (isNum(p.rw)) entry.rw = p.rw;
       const txOne = (val) => {
@@ -4102,6 +4155,7 @@ const slotRange = (count, startOf, from, to) => (a, b) => {
   }
   return [Math.max(from, startOf(i)), Math.min(to, startOf(j) - 1)];
 };
+const STEP_END_MS = 1;
 class TimelineRenderer {
   constructor(card) { this.card = card; }
   render(root, series, config, hass) {
@@ -4115,9 +4169,15 @@ class TimelineRenderer {
       if (shiftMs > this._seqMaxMs) this._seqMaxMs = shiftMs;
       const till = (s.entity.graph_type || s.entity.type) === "bar" ? this.card?._window?.start?.getTime?.() : null;
       const cell = isNum(till) ? this.card._yearCell(till, this.card._window.end.getTime(), s.entity) : null;
+      let points = (s.points || []).filter((p) => !isNum(till) || p.t - shiftMs < till).map((p) => ({ ...p, t: p.t - shiftMs === cell ? till : p.t - shiftMs, ...(isNum(p.cell) ? { cell: p.cell - shiftMs } : {}) }));
+      const stop = isStripEntity(s.entity) ? (this.card?._window?.end?.getTime?.() ?? NaN) - shiftMs : NaN;
+      if (isNum(stop)) {
+        points = points.filter((p) => p.t < stop);
+        if (points.length && points[points.length - 1].v !== null) points.push({ t: stop, v: null });
+      }
       return {
         ...s,
-        points: (s.points || []).filter((p) => !isNum(till) || p.t - shiftMs < till).map((p) => ({ ...p, t: p.t - shiftMs === cell ? till : p.t - shiftMs })),
+        points,
         raw: (s.raw || []).map((p) => ({ ...p, t: p.t - shiftMs })),
         tailToMs: isNum(s.tailToMs) ? s.tailToMs - shiftMs : null,
         entity: { ...s.entity, offset: 0, _compareCfg: { ...scfg, show_delta: false } },
@@ -4277,6 +4337,7 @@ class TimelineRenderer {
         return { ...s, points: [...pts, { ...head, _seam: true }] };
       });
     }
+    series = this._stepsOnBars(series, config, hass);
     const containerWidth = root.clientWidth || 400;
 
     const rawH = config.height;
@@ -4647,6 +4708,9 @@ class TimelineRenderer {
       mapX = (t) => padL + ((t - xStart) / xRange) * plotW;
       xIsLinear = true;
     }
+    for (const s of visible) {
+      if (s._barCell) s._stepShift = (mapX(s._barCell[1]) - mapX(s._barCell[0])) / 2;
+    }
     const isLog = !!config.logarithmic;
     const mapY = (v, bounds) => {
       if (!bounds) return padT + plotH / 2;
@@ -4778,7 +4842,7 @@ class TimelineRenderer {
       if (!s.entity?.show_range_band) continue;
       const bounds = boundsFor(s);
       if (!bounds) continue;
-      this._drawRangeBand(seriesLayer, s, bounds, mapX, mapY);
+      this._drawRangeBand(seriesLayer, s._stepShift ? { ...s, points: s.points.filter((p) => !p._tail) } : s, bounds, mapX, mapY);
     }
     const barVisible = visible.filter(s => { const gt = (s.entity?.graph_type || s.entity?.type); return (gt === "bar" || gt === "candlestick") && s.entity?.show_graph !== false; });
     const barSlotInfo = new Map();
@@ -4910,7 +4974,8 @@ class TimelineRenderer {
             const bw = Math.max(1, slotPx - Math.min(spacing, slotPx * 0.3));
             nx = Math.max(padL, cx - bw / 2 + ((nowMs - bucketStart) / bucketLen) * bw);
           } else {
-            nx = mapX(nowMs);
+            const ahead = visible.find((s) => s._stepShift && s.points.some((p) => isNum(p.v) && !p._tail && p.t > nowMs));
+            nx = Math.max(padL, mapX(nowMs) - (ahead ? ahead._stepShift : 0));
           }
         }
         const nowColor = config.now_line_color || "var(--primary-text-color)";
@@ -5088,7 +5153,7 @@ class TimelineRenderer {
     }
     if (config.tooltip_match_axis && !config.show_x_axis && !config.show_grid) this._xAxisTicks(plotW, xStart, xEnd, config, hass, xRoom);
     if (config.show_tooltip || config.period_highlight) {
-      this._attachTooltip(svg, strips.length ? visible.concat(strips) : visible, { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear }, config, hass, root, stackState);
+      this._attachTooltip(svg, strips.length ? visible.concat(strips) : visible, { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear, stripBox: stripsDrawn && xIsLinear && stripBlockH > 0 ? { top: padT + plotH + padB + stripGap, step: stripRowH + 2 + stripTitleH, rowH: stripRowH, titleH: stripTitleH } : null }, config, hass, root, stackState);
     }
     const plotWrap = root.parentElement;
     const brushCarry = this._brushLive && !this.card._pinchActive && !this.card._brushArmed ? this._brushLive() : null;
@@ -5096,6 +5161,95 @@ class TimelineRenderer {
     if (config.brush_zoom !== false) {
       this._attachZoomHandlers(plotWrap, root, { padL, padT, plotW, plotH, tStart, tEnd, isScroll, width, svgViewWidth: width, series: visible, carry: brushCarry, dragBars });
     }
+  }
+  _stepsOnBars(series, config, hass) {
+    const win = this.card?._window;
+    const typeOf = (s) => s.entity?.graph_type || s.entity?.type;
+    const shown = series.filter((s) => s.entity?.show_graph !== false && s.points?.length && !isStripEntity(s.entity));
+    if (!win || !["bar", "step"].every((type) => shown.some((s) => typeOf(s) === type))) return series;
+    const zoom = this.card._viewWindow;
+    const winMs = win.end.getTime() - win.start.getTime();
+    const viewMs = zoom ? zoom.end.getTime() - zoom.start.getTime() : winMs + this._seqMaxMs;
+    const tz = resolveDisplayTimeZone(hass, config);
+    const fw = resolveFirstWeekday(hass);
+    const groupOf = (s) => resolveGroupBy(config, winMs / 3600000, s.entity);
+    const startOf = (p) => p.cell ?? p.t;
+    const spacing = (pts) => {
+      let min = Infinity;
+      for (let i = 1; i < pts.length; i++) {
+        const gap = startOf(pts[i]) - startOf(pts[i - 1]);
+        if (gap > 0 && gap < min) min = gap;
+      }
+      return min;
+    };
+    const viewGroup = resolveGroupBy(config, viewMs / 3600000);
+    const isWide = (s) => {
+      const own = resolveGroupBy(config, viewMs / 3600000, s.entity);
+      return own !== viewGroup && ["date", "week", "month", "year"].includes(own);
+    };
+    const bars = shown
+      .filter((s) => typeOf(s) === "bar" && !isWide(s) && s.points.some((p) => isNum(p.v)))
+      .map((s) => ({ points: s.points, group: groupOf(s), gap: spacing(s.points) }));
+    const gridOf = (group, gap) => {
+      const calendar = ["hour", "date", "week", "month", "year"].includes(group);
+      const all = group === "raw" ? [] : bars.filter((b) => b.group === group);
+      const alike = calendar ? [] : all.filter((b) => Math.abs(b.gap - gap) < 1);
+      const used = alike.length ? alike : all;
+      const ms = calendar ? groupBucketMs(group) : Math.min(...used.map((b) => b.gap));
+      const filled = new Set(used.flatMap((b) => b.points.filter((p) => isNum(p.v)).map((p) => p.t)));
+      if (!filled.size || !isFinite(ms) || (filled.size < 2 && winMs + this._seqMaxMs < 2 * ms)) return null;
+      const [bar] = filled;
+      const starts = new Set(used.flatMap((b) => b.points.map((p) => Math.round(p.t))));
+      const fits = calendar ? (t) => calendarCellStartMs(t, group, tz, fw) === t : (t) => {
+        const k = (t - bar) / ms;
+        return Math.abs(k - Math.round(k)) * ms < 1;
+      };
+      return {
+        on: (t) => starts.has(Math.round(t)) || fits(t),
+        end: calendar ? (t) => calendarCellEndMs(t, group, tz, fw) : (t) => t + (isFinite(gap) ? gap : ms),
+        cell: calendar ? [calendarCellStartMs(bar, group, tz, fw), calendarCellEndMs(bar, group, tz, fw)] : [bar, bar + ms],
+      };
+    };
+    const inHours = this.card._shownHours?.();
+    const grids = new Map();
+    const moved = new Map();
+    for (const s of shown) {
+      if (typeOf(s) !== "step" || s.entity.fixed_value) continue;
+      const pts = s.points.filter((p) => !p._tail).map((p) => (inHours && isNum(p.cell) ? { ...p, v: inHours(p.cell) ? p.hiddenV ?? p.v : null } : p));
+      const group = groupOf(s);
+      const gap = spacing(pts);
+      const key = `${group}|${Math.round(gap)}`;
+      if (!grids.has(key)) grids.set(key, gridOf(group, gap));
+      const grid = grids.get(key);
+      const sameCells = group !== "interval" && !isSyntheticSource(s.entity) && !s.entity.statistic_id;
+      if (grid && (sameCells || pts.every((p) => grid.on(startOf(p))))) moved.set(s, { grid, pts });
+    }
+    if (!moved.size) return series;
+    const stacks = this._buildStackState(shown, config)?.stackMembersByIdx;
+    for (const [s, { grid }] of [...moved]) {
+      if (stacks?.get(s.idx)?.some((m) => moved.get(m)?.grid !== grid)) moved.delete(s);
+    }
+    const ends = new Map();
+    const endsOf = (stack) => {
+      if (!ends.has(stack)) {
+        ends.set(stack, new Set(stack.flatMap((m) => {
+          const { pts } = moved.get(m);
+          return pts.filter((p, i) => isNum(p.v) && !isNum(pts[i + 1]?.v)).map((p) => Math.round(startOf(p)));
+        })));
+      }
+      return ends.get(stack);
+    };
+    return series.map((s) => {
+      if (!moved.has(s)) return s;
+      const { grid, pts } = moved.get(s);
+      const last = endsOf(stacks?.get(s.idx) || [s]);
+      const points = pts.flatMap((p) => {
+        const t = startOf(p);
+        const at = { ...p, t };
+        return isNum(p.v) && !p._seam && last.has(Math.round(t)) ? [at, { ...at, t: grid.end(t) - STEP_END_MS, _tail: true }] : [at];
+      });
+      return { ...s, points, _barCell: grid.cell };
+    });
   }
   _attachZoomHandlers(plotWrap, plotRoot, box) {
     if (!plotWrap || !plotRoot) return;
@@ -5113,8 +5267,9 @@ class TimelineRenderer {
     if (!brushEl) return;
     brushEl.style.display = "none";
     let dragStartLocalX = null;
-    this._brushLive = () => dragStartLocalX;
-    if (box.carry != null) { dragStartLocalX = box.carry; card._isZooming = true; brushEl.style.display = ""; }
+    let pendingMoveX = null;
+    this._brushLive = () => dragStartLocalX === null ? null : [dragStartLocalX, pendingMoveX];
+    if (box.carry) { [dragStartLocalX, pendingMoveX] = box.carry; card._isZooming = true; brushEl.style.display = ""; }
     const relAt = (localX) => {
       const wrapRect = plotWrap.getBoundingClientRect();
       const visibleWidth = wrapRect.width || 1;
@@ -5197,12 +5352,12 @@ class TimelineRenderer {
       const localX = clientX - wrapRect.left;
       if (localX < 0 || localX > wrapRect.width) return;
       dragStartLocalX = localX;
+      pendingMoveX = null;
       card._isZooming = true;
       brushEl.style.display = "";
       brushEl.style.left = `${localX}px`;
       brushEl.style.width = "0px";
     };
-    let pendingMoveX = null;
     let moveRAF = 0;
     const onMove = (clientX) => {
       if (card._pinchActive) { onCancel(); return; }
@@ -5216,10 +5371,10 @@ class TimelineRenderer {
         updateBrush(dragStartLocalX, pendingMoveX);
       });
     };
-    const onUp = (clientX) => {
-      if (card._pinchActive) { onCancel(); return; }
-      if (dragStartLocalX === null) return;
+    const onUp = (clientX, clientY) => {
       const wrapRect = plotWrap.getBoundingClientRect();
+      if (card._pinchActive || !wrapRect.width) { onCancel(); return; }
+      if (dragStartLocalX === null) return;
       const endLocal = Math.max(0, Math.min(wrapRect.width, clientX - wrapRect.left));
       const startLocal = dragStartLocalX;
       dragStartLocalX = null;
@@ -5228,7 +5383,8 @@ class TimelineRenderer {
       if (moveRAF) { cancelAnimationFrame(moveRAF); moveRAF = 0; }
       const width = Math.abs(endLocal - startLocal);
       if (width < 15) {
-        if (card._config?.drill_down && !(card._config?.crosshair === true && card._config?.show_tooltip !== false)) {
+        const outside = clientX < wrapRect.left || clientX > wrapRect.right || clientY < wrapRect.top || clientY > wrapRect.bottom;
+        if (!outside && card._config?.drill_down && !(card._config?.crosshair === true && card._config?.show_tooltip !== false)) {
           const bBar = barBucketAt(endLocal);
           const tClick = bBar ? bBar.start : containerToTime(endLocal);
           clearTimeout(card._drillTimer);
@@ -5264,14 +5420,13 @@ class TimelineRenderer {
     }, { signal });
     window.addEventListener("mousemove", (e) => {
       if (dragStartLocalX === null) return;
-      onMove(e.clientX);
+      if (e.buttons & 1) onMove(e.clientX);
+      else if (pendingMoveX === null) onCancel();
+      else onUp(plotWrap.getBoundingClientRect().left + pendingMoveX, -Infinity);
     }, { signal });
     window.addEventListener("mouseup", (e) => {
       if (dragStartLocalX === null) return;
-      onUp(e.clientX);
-    }, { signal });
-    plotWrap.addEventListener("mouseleave", () => {
-      if (dragStartLocalX !== null) onCancel();
+      onUp(e.clientX, e.clientY);
     }, { signal });
     plotWrap.addEventListener("dblclick", () => {
       clearTimeout(card._drillTimer);
@@ -6434,18 +6589,18 @@ class TimelineRenderer {
     const fmtTimeF = getCachedDateTimeFormatter(lang, _localeTimeOpts(hass,
       tz ? { hour: "2-digit", minute: "2-digit", timeZone: tz } : { hour: "2-digit", minute: "2-digit" }));
     const fmtDate = (d) => {
-      if (xPat) return applyDatetimePattern(d, xPat, lang, tz);
+      if (xPat) return axisPatternText(d, xPat, lang, tz);
       return fmtDateF ? fmtDateF.format(d) : d.toLocaleDateString();
     };
     const fmtTime = (d) => {
-      if (xPat) return applyDatetimePattern(d, xPat, lang, tz);
+      if (xPat) return axisPatternText(d, xPat, lang, tz);
       return fmtTimeF ? fmtTimeF.format(d) : d.toLocaleTimeString();
     };
     const fam = (this.card ? getComputedStyle(this.card).getPropertyValue("--primary-font-family").trim() : "") || "Roboto, sans-serif";
     const dateFont = `600 ${xFontSize + 1}px ${fam}`;
     const plainFont = `${xFontSize}px ${fam}`;
     const labelW = (label, isDate) => measureTextWidth(label, isDate ? dateFont : plainFont);
-    const gap = xPat ? 2 : 0;
+    const gap = xPat ? Math.max(2, Math.round(xFontSize * 0.6)) : 0;
     const edge = Array.isArray(room) ? room : null;
     const edgeM = xPat ? 2 : 1;
     const fit = (x, w, gw) => {
@@ -6465,12 +6620,12 @@ class TimelineRenderer {
     const fmtMonthYrF = getCachedDateTimeFormatter(lang,
       tz ? { month: "short", year: "2-digit", timeZone: tz } : { month: "short", year: "2-digit" });
     const fmtMonth = (d, withYear) => {
-      if (xPat) return applyDatetimePattern(d, xPat, lang, tz);
+      if (xPat) return axisPatternText(d, xPat, lang, tz);
       const f = withYear ? fmtMonthYrF : fmtMonthF;
       return f ? f.format(d) : d.toLocaleDateString();
     };
     const fmtYear = (yv, ms) => xPat
-      ? applyDatetimePattern(new Date(ms), xPat, lang, tz)
+      ? axisPatternText(new Date(ms), xPat, lang, tz)
       : String(yv);
     const ticks = [];
     const widths = [];
@@ -6518,6 +6673,21 @@ class TimelineRenderer {
         }
       }
       pushTick(x, c, label, isDate, w);
+    };
+    const labelText = (k) => k.isDate ? fmtDate(new Date(k.t)) : fmtTime(new Date(k.t));
+    const labelWidth = (k) => (k.w ||= labelW(labelText(k), k.isDate));
+    const labelsFit = (list) => list.length > 1 && list.every((k, i) => {
+      if (i === 0) return true;
+      const prev = list[i - 1];
+      const space = ((k.t - tStart) / (tEnd - tStart)) * graphWidth - ((prev.t - tStart) / (tEnd - tStart)) * graphWidth;
+      return space >= minSpacing && space >= (labelWidth(k) + labelWidth(prev)) / 2 + gap;
+    });
+    const thinEvenly = (list) => {
+      for (let n = 1; n < list.length; n++) {
+        const every = list.filter((_, i) => i % n === 0);
+        if (labelsFit(every)) return every;
+      }
+      return list;
     };
     const xai = effXAxisInterval(config);
     let mode = null;
@@ -6671,12 +6841,13 @@ class TimelineRenderer {
         return String(q.d);
       };
       const baseP = tzParts(firstDayMs, tz);
-      let dayIdx = 0;
-      while (dayIdx < totalDays - 1) {
-
-        const tMs = zonedWallToMs(baseP.y, baseP.mo, baseP.d + dayIdx, 0, 0, 0, tz);
-        addTick(tMs, fmtDayTick(tMs), true);
-        dayIdx += step;
+      let days = [];
+      for (let dayIdx = 0; dayIdx < totalDays; dayIdx += step) {
+        days.push({ t: zonedWallToMs(baseP.y, baseP.mo, baseP.d + dayIdx, 0, 0, 0, tz), isDate: true });
+      }
+      if (xPat) days = thinEvenly(days);
+      for (const k of days) {
+        if (k.t < lastDayMs) addTick(k.t, fmtDayTick(k.t), true);
       }
       addTick(lastDayMs, fmtDayTick(lastDayMs), true,  true);
     } else if (mode === "hour") {
@@ -6692,12 +6863,20 @@ class TimelineRenderer {
           first.setTime(zonedWallToMs(fp.y, fp.mo, fp.d, fp.h + (hourStepN - r), 0, 0, tz));
         }
       }
-      for (const t of wallHourTicks(first.getTime(), hourStepN, unpaddedEnd, tz, tStart)) {
-        const d = new Date(t);
+      let hours = wallHourTicks(first.getTime(), hourStepN, unpaddedEnd, tz, tStart).map((t) => {
         const q = tzParts(t, tz);
-        const isMidnight = q.h === 0 && q.mi === 0;
-        addTick(t, isMidnight ? fmtDate(d) : fmtTime(d), isMidnight);
+        const isDate = xPat ? tzStartOfDayMs(t, tz) === t : q.h === 0 && q.mi === 0;
+        return { t, h: isDate ? 0 : q.h, isDate };
+      });
+      if (xPat && 24 % hourStepN === 0) {
+        const even = [1, 2, 3, 4, 6, 8, 12]
+          .filter((n) => n % hourStepN === 0)
+          .map((n) => hours.filter((k) => k.h % n === 0))
+          .find((list) => labelsFit(list));
+        const midnights = hours.filter((k) => k.isDate);
+        hours = even || (midnights.length > 1 ? thinEvenly(midnights) : hours);
       }
+      for (const k of hours) addTick(k.t, labelText(k), k.isDate);
     }
 
     if (mode === "year" && !this._yearEqualSpace && ticks.length < 2) return null;
@@ -7236,27 +7415,12 @@ class TimelineRenderer {
           tg.appendChild(tt);
         }
       }
-      const segments = [];
-      let segStart = pts[0].t;
-      let segVal = pts[0].v;
-      for (let i = 1; i < pts.length; i++) {
-        if (pts[i].v !== segVal) {
-          if (segVal !== null && segVal !== undefined) {
-            segments.push({ start: segStart, end: pts[i].t, val: segVal });
-          }
-          segStart = pts[i].t;
-          segVal = pts[i].v;
-        }
-      }
-      if (segVal !== null && segVal !== undefined) {
-        segments.push({ start: segStart, end: bandTailEnd(ent, tEnd, segStart), val: segVal });
-      }
-      for (const seg of segments) {
-        const x1 = Math.max(mapX(seg.start), padL);
-        const x2 = Math.min(mapX(seg.end), padL + plotW);
+      for (const seg of stateBands(pts, ent, tEnd)) {
+        const x1 = Math.max(mapX(seg.a), padL);
+        const x2 = Math.min(mapX(seg.b), padL + plotW);
         const sw = x2 - x1;
         if (sw < 0.5) continue;
-        const vi = Math.round(seg.val);
+        const vi = Math.round(seg.v);
         const ci = sMap.length
           ? ((vi % sMap.length) + sMap.length) % sMap.length
           : 0;
@@ -7593,6 +7757,8 @@ class TimelineRenderer {
       svg.appendChild(g);
       return;
     }
+    const pointX = mapX;
+    if (s._stepShift) mapX = (t) => pointX(t + STEP_END_MS) - s._stepShift;
     const wantFill = type === "area" || ent.show_fill;
     const fillTop = String(fillOpa);
     const fillBot = String(fillOpa / 8);
@@ -7881,7 +8047,7 @@ class TimelineRenderer {
           if (p._seam || p._tail) continue;
           const i = idxOf.get(p) ?? 0;
           g.appendChild(svgEl("circle", {
-            cx: mapX(p.t),
+            cx: pointX(p.t),
             cy: yOf(p),
             r: ptR,
             fill: colorForPoint(p, i),
@@ -8157,7 +8323,7 @@ class TimelineRenderer {
     const lang = resolveCardLanguage(hass, this.card?._config);
     const tz = resolveDisplayTimeZone(hass, config);
     const d = new Date(t);
-    if (this._xAxisPat) return applyDatetimePattern(d, this._xAxisPat, lang, tz);
+    if (this._xAxisPat) return axisPatternText(d, this._xAxisPat, lang, tz);
     let gran = null;
     const xai = effXAxisInterval(config);
     if (xai) {
@@ -8207,7 +8373,7 @@ class TimelineRenderer {
     return fmt({ month: "short", day: "numeric" });
   }
   _attachTooltip(svg, series, geom, config, hass, root, stackState) {
-    const { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear } = geom;
+    const { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear, stripBox } = geom;
     const card = this.card;
     const showTipBox = config.show_tooltip !== false;
     const pinsOn = config.crosshair === true && showTipBox;
@@ -8298,8 +8464,45 @@ class TimelineRenderer {
         }) };
       }));
     })();
+    const cellOf = (pt) => pt.cell ?? pt.t;
+    const stripSeries = stripBox ? series.filter((s) => isStripEntity(s.entity)) : [];
+    const stripRuns = new Map(stripSeries.map((s) => [s, stateBands(s.points, s.entity, tEnd)]));
+    const stripUnder = (ev) => {
+      if (!ev || !stripSeries.length) return null;
+      const rc = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
+      if (root.classList.contains("sgc-plot-scroll") && ev.clientX - root.getBoundingClientRect().left < padL * rc.width / vb.width) return null;
+      const y = (ev.clientY - rc.top) * (vb.height / rc.height);
+      const k = Math.floor((y - stripBox.top) / stripBox.step);
+      const y0 = stripBox.top + k * stripBox.step + stripBox.titleH;
+      return k >= 0 && k < stripSeries.length && y >= y0 - 1 && y <= y0 + stripBox.rowH + 1 ? stripSeries[k] : null;
+    };
+    const bandAt = (s, xLocal) => {
+      let hit = null;
+      for (const r of stripRuns.get(s) || []) {
+        const x1 = Math.max(mapX(r.a), padL), x2 = Math.min(mapX(r.b), padL + plotW);
+        if (x2 - x1 < 0.5) continue;
+        if (x1 > xLocal) break;
+        hit = xLocal <= x2 ? r : null;
+      }
+      return hit;
+    };
+    let barGap = Infinity;
+    for (const s of hoverBars) {
+      if (s._spanBars) continue;
+      for (let i = 1; i < s.points.length; i++) {
+        const gap = s.points[i].t - s.points[i - 1].t;
+        if (gap > 0 && gap < barGap) barGap = gap;
+      }
+    }
+    const pointOfBar = (pts, bar, xLocal) => {
+      if (bar === null || !isFinite(barGap) || Math.abs(mapX(bar) - xLocal) > Math.max(0.5, (mapX(bar + barGap) - mapX(bar)) / 2)) return null;
+      const i = pts.findIndex((pt) => Math.abs(cellOf(pt) - bar) < 1);
+      if (i < 0) return null;
+      const own = i + 1 < pts.length ? cellOf(pts[i + 1]) - bar : i > 0 ? bar - cellOf(pts[i - 1]) : Infinity;
+      return own > barGap - 1 ? pts[i] : null;
+    };
     const coarseOnly = !series.some((s) => s.entity?._compareOf == null && !isStripEntity(s.entity) && !s._spanBars && !hiddenOnTooltip(s.entity));
-    const collectRows = (xLocal, t) => {
+    const collectRows = (xLocal, t, pick = null) => {
       const rows = [];
       const shown = [];
       let snapDx = Infinity;
@@ -8351,14 +8554,27 @@ class TimelineRenderer {
             if (pt.t > t) break;
             if (pt.v !== null && pt.v !== undefined) p = pt;
           }
+          if (pick && pick.s === s && p?.v !== pick.band.v) p = pick.band.p;
         } else if (isBar && s._spanBars) {
           p = s.points.find((pt) => pt.v !== null && pt.t <= t && t < calendarCellEndMs(pt.t, s._spanGby, spanTz, spanFw)) || null;
         } else if (isBar) {
           if (tHover === null) continue;
           p = s.points.find(pt => pt.t === tHover && pt.v !== null) || null;
+        } else if (s._stepShift) {
+          const pts = s.points.filter((pt) => !pt._tail && !pt._seam);
+          p = pointOfBar(pts, tHover, xLocal);
+          if (!p) {
+            for (const pt of s.points) {
+              if (mapX(pt.t + STEP_END_MS) - s._stepShift > xLocal) break;
+              p = pt._tail || pt._seam ? null : pt;
+            }
+          }
+          if (!isNum(p?.v) && tHover !== null && Math.abs(mapX(tHover) - xLocal) <= 2 * s._stepShift + 1) {
+            p = pts.find((pt) => Math.abs(pt.t - tHover) < 1);
+          }
         } else {
           const hoverPts = s.points.some((pt) => pt._tail) ? s.points.filter((pt) => !pt._tail) : s.points;
-          p = xIsLinear ? findClosestPoint(hoverPts, t)
+          p = xIsLinear ? pointOfBar(hoverPts, tHover, xLocal) || findClosestPoint(hoverPts, t)
             : hoverPts.reduce((m, q) => (m && Math.abs(mapX(m.t) - xLocal) <= Math.abs(mapX(q.t) - xLocal) ? m : q), null);
           if (p && p._seam) p = null;
           if (p && s.points.length > 1) {
@@ -8398,7 +8614,7 @@ class TimelineRenderer {
           if (ent.show_graph === false || isStripEntity(ent)) { dotIdx++; continue; }
           const bounds = boundsFor ? boundsFor(s) : (ent.y_axis === "secondary" ? y2Bounds : yBounds);
           if (!bounds) { dotIdx++; continue; }
-          const cx = barPosOf(p.t);
+          const cx = s._stepShift ? clamp(mapX(p.t), padL, padL + plotW) : barPosOf(p.t);
           const stackBaseline = stackState?.baselineByIdx?.get(s.idx) || null;
           const yVal = stackBaseline
             ? (stackBaseline.get(p.t) ?? 0) + p.v
@@ -8428,7 +8644,8 @@ class TimelineRenderer {
         const dx = Math.abs(r.p.t - t);
         if (dx < headDx) { headDx = dx; headRow = r; }
       }
-      const headT = headRow ? headRow.p.t : t;
+      const headCell = headRow?.p.cell;
+      const headT = !headRow ? t : rows.some((r) => isBarSeries(r.s) && r.p.t === headCell) ? headCell : headRow.p.t;
       const dateStr = config.tooltip_match_axis
         ? this._axisDateLabel(headT, config, hass, tStart, tEnd)
         : formatDateTime(new Date(headT), config, hass,
@@ -8567,7 +8784,9 @@ class TimelineRenderer {
     };
     const renderAt = (xLocal, t, anchorEv) => {
       if (xLocal < padL || xLocal > padL + plotW) return hideOnly();
-      const { rows, shown, total, snapX } = collectRows(xLocal, t);
+      const hs = stripUnder(anchorEv);
+      const band = hs ? bandAt(hs, xLocal) : null;
+      const { rows, shown, total, snapX } = collectRows(xLocal, t, band && { s: hs, band });
       lastRows = rows;
       if (!rows.length) return hideOnly();
       if (!showTipBox || !shown.length) {
@@ -8589,6 +8808,7 @@ class TimelineRenderer {
       for (const { s, p } of orderedRows) {
         const { ent, nameHtml, swatch, unit, color, hideDot } = rowMeta(s);
         let deltaHtml = "";
+        const asText = () => isStripEntity(ent) || fmtValX(s, p, unit).mapped;
         if (ent._compareOf != null) {
           const offH = toNum(ent.offset);
           if (isNum(offH) && offH !== 0) {
@@ -8604,7 +8824,7 @@ class TimelineRenderer {
             }
           }
           const sibs = rows.filter((r) => r.s.entity?._compareOf === ent._compareOf).length;
-          if (sibs > 1 && ent._compareCfg?.show_delta) {
+          if (sibs > 1 && ent._compareCfg?.show_delta && !asText()) {
             const mRow = rows.find((r) => r.s.entity?._compareOf == null && r.s.idx === ent._compareOf);
             if (mRow && isNum(mRow.p?.v) && isNum(p.v) && p.v !== 0) {
               const d = ((mRow.p.v - p.v) / Math.abs(p.v)) * 100;
@@ -8618,7 +8838,7 @@ class TimelineRenderer {
           if (gRows.length === 1) {
             const gRow = gRows[0];
             const gCfg = gRow.s.entity?._compareCfg;
-            if (gCfg?.show_delta && isNum(gRow.p?.v) && gRow.p.v !== 0 && isNum(p.v)) {
+            if (gCfg?.show_delta && !asText() && isNum(gRow.p?.v) && gRow.p.v !== 0 && isNum(p.v)) {
               const d = ((p.v - gRow.p.v) / Math.abs(gRow.p.v)) * 100;
               const col = d > 0 ? "var(--success-color, #26a69a)" : (d < 0 ? "var(--error-color, #ef5350)" : "var(--secondary-text-color)");
               deltaHtml = ` <span style="opacity:0.8;font-size:0.9em;color:${col}">${d > 0 ? "+" : ""}${d.toFixed(1)}%</span>`;
@@ -8630,6 +8850,15 @@ class TimelineRenderer {
           ${nameHtml}
           <span class="sgc-tt-val">${escapeHtml(fmtVal(s, p, unit))}${deltaHtml}</span>
         </div>`;
+        if (band && s === hs) {
+          const off = ent._compareOf != null ? (toNum(ent.offset) || 0) * 3600000 : 0;
+          band.html ??= `<div class="sgc-tt-row" style="font-size:0.85em">
+            <span class="sgc-tt-swatch" style="visibility:hidden"></span>
+            <span class="sgc-tt-name" style="opacity:0.55">${escapeHtml(formatDateTime(new Date(band.a - off), config, hass))} → ${escapeHtml(formatDateTime(new Date(band.b - off), config, hass))}</span>
+            <span class="sgc-tt-val">${escapeHtml(fmtStateDuration(band.b - band.a))}</span>
+          </div>`;
+          html += band.html;
+        }
         if (ent.graph_type === "candlestick" && isNum(p.o)) {
           html += `<div class="sgc-tt-row" style="opacity:0.7;font-size:0.9em">
             <span class="sgc-tt-swatch" style="visibility:hidden"></span>
@@ -12684,18 +12913,6 @@ class StateTimelineRenderer {
           allSegs.push({ ri, name, start: segStart, end: bandTailEnd(ent, tEnd, segStart), val: segVal, sMap, ent });
         }
       });
-      const fmtDuration = (ms) => {
-        const s = Math.round(ms / 1000);
-        if (s < 60) return `${s}s`;
-        const m = Math.floor(s / 60);
-        if (m < 60) return `${m}m`;
-        const h = Math.floor(m / 60);
-        const rm = m % 60;
-        if (h < 24) return rm ? `${h}h ${rm}m` : `${h}h`;
-        const d = Math.floor(h / 24);
-        const rh = h % 24;
-        return rh ? `${d}d ${rh}h` : `${d}d`;
-      };
       svg.addEventListener("mousemove", (e) => {
         const rect = svg.getBoundingClientRect();
         const vbW = W, vbH = H;
@@ -12772,7 +12989,7 @@ class StateTimelineRenderer {
           <div class="sgc-tt-row">
             ${stlSwatch}
             <span class="sgc-tt-name">${escapeHtml(stateLabel)}</span>
-            <span class="sgc-tt-val">${escapeHtml(fmtDuration(dur))}</span>
+            <span class="sgc-tt-val">${escapeHtml(fmtStateDuration(dur))}</span>
           </div>
           <div class="sgc-tt-row" style="opacity:0.55;font-size:0.85em">
             <span class="sgc-tt-name">${escapeHtml(t1)} → ${escapeHtml(t2)}</span>
@@ -16722,6 +16939,8 @@ class StatisticsGraphChartCard extends HTMLElement {
   _shouldAlignToClock(ent) {
     const gt = ent?.graph_type || ent?.type;
     if (gt === "candlestick" || gt === "bar") return true;
+    const drawn = (this._entities || []).filter((e) => e && e.show_graph !== false).map((e) => e.graph_type || e.type);
+    if (drawn.includes("bar") && drawn.includes("step")) return true;
     return this._isLiveTrackingNeeded();
   }
   _scheduleUpdate() {
@@ -18857,7 +19076,7 @@ class StatisticsGraphChartCard extends HTMLElement {
             const _restampTip = (arr) => {
               const _tip = arr[arr.length - 1];
               return (_tip && _tip.v != null && _tip.t <= _cap && _tip.t >= _cellStart)
-                ? arr.slice(0, -1).concat({ ..._tip, t: _cap })
+                ? arr.slice(0, -1).concat({ ..._tip, t: _cap, cell: _tip.t })
                 : arr;
             };
             bucketed = _restampTip(bucketed);
@@ -18948,7 +19167,7 @@ class StatisticsGraphChartCard extends HTMLElement {
           if (_tip.v != null && isNum(_cellStart)
               && isNum(_lastRawT) && _lastRawT >= _cellStart - _grace
               && _tip.t <= _cap && _tip.t >= _cellStart) {
-            points = points.slice(0, -1).concat({ ..._tip, t: _cap });
+            points = points.slice(0, -1).concat({ ..._tip, t: _cap, cell: _tip.t });
           }
         }
       }
@@ -19154,6 +19373,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       this._pinReadout = null;
     }
 
+    this._legendQuiet = this._config.auto_hide_from_legend === true ? new Set() : null;
     if (this._graphData?.series?.length) {
       const cardWide = !!this._config.auto_hide_entities
         && (this._config.chart_mode === "state_timeline" || !hideRule(this._config.auto_hide_threshold));
@@ -19175,8 +19395,13 @@ class StatisticsGraphChartCard extends HTMLElement {
           }
           this._autoHideApplied.set(s.id, eff);
         }
-        if (!rule || this._legendPicks.has(s.id)) continue;
-        if (this._autoHideMatch(s, rule)) this._hiddenEntities.add(s.id);
+        if (!rule) continue;
+        const picked = this._legendPicks.has(s.id);
+        if (picked && !(this._legendQuiet && this._hiddenEntities.has(s.id))) continue;
+        const quiet = this._autoHideMatch(s, rule);
+        if (quiet) this._legendQuiet?.add(s.id);
+        if (picked) continue;
+        if (quiet) this._hiddenEntities.add(s.id);
         else this._hiddenEntities.delete(s.id);
       }
     }
@@ -19233,7 +19458,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       }
       const inHours = this._shownHours();
       if (inHours) {
-        visible = visible.map((s) => ({ ...s, points: s.points.map((p) => (p.v === null || inHours(p.t) ? p : { ...p, v: null })) }));
+        visible = visible.map((s) => ({ ...s, points: s.points.map((p) => (p.v === null || inHours(p.t) ? p : { ...p, v: null, hiddenV: p.v })) }));
       }
       renderer.render(plotRoot, visible, this._plotConfig(mode, plotRoot, visible.length), this._hass);
     } catch (err) {
@@ -20845,7 +21070,7 @@ class StatisticsGraphChartCard extends HTMLElement {
   _exportCsv() {
     const text = this._buildCsvText();
     if (!text) return;
-    this._downloadBlob(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }),
+    this._downloadBlob(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }),
       this._exportName("csv"));
   }
   async _exportPngCard() {
@@ -21048,7 +21273,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       wrap.innerHTML = "";
     } else {
       const items = this._graphData.series.filter((s) =>
-        s.entity?.show_in_compact_legend !== false && !(s.entity?._compareOf != null && s.entity._compareCfg?.show_in_legend === false) && resolveEntityEnabled(s.entity, this._hass) && this._onActivePage(s.entity)
+        s.entity?.show_in_compact_legend !== false && !(s.entity?._compareOf != null && s.entity._compareCfg?.show_in_legend === false) && resolveEntityEnabled(s.entity, this._hass) && this._onActivePage(s.entity) && !(this._legendQuiet?.has(s.id) && this._hiddenEntities.has(s.id))
       ).map((s) => {
         const ent = s.entity;
         const name = pickName(ent.name, s.meta?.resolved_name, s.meta) ?? s.id;
@@ -21061,7 +21286,7 @@ class StatisticsGraphChartCard extends HTMLElement {
           <span>${escapeHtml(name)}</span><span class="sgc-legend-pin" data-pin-for="${escapeHtml(s.id)}"></span>
         </div>`;
       }).join("");
-      wrap.innerHTML = `<div class="sgc-legend position-${escapeHtml(cfg.legend_position || "center")}">${items}</div>`;
+      wrap.innerHTML = items || !this._legendQuiet ? `<div class="sgc-legend position-${escapeHtml(cfg.legend_position || "center")}">${items}</div>` : "";
       wrap.querySelectorAll(".sgc-legend-item").forEach((el) => {
         this._bindLegend(el, el.dataset.id);
       });
@@ -21152,6 +21377,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       if (!ent?.show_in_legend || !resolveEntityEnabled(ent, this._hass) || !this._onActivePage(ent)) return "";
       const sid = `${ent.entity || ent.statistic_id || "solar_forecast"}__${idx}`;
       const s = series.find((x) => x.id === sid || x.entity === ent);
+      if (this._legendQuiet?.has(s?.id) && this._hiddenEntities.has(s.id)) return "";
       const zs = this._legendViewStats(s);
       const stats = zs || s?.stats || {};
       const ls = isStripEntity(ent) ? [] : legendStatsOf(ent);
@@ -22038,14 +22264,14 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
           ${isTL ? `<div class="r3 mt8"><div class="f"><label>${this._eT("Extended Window")} ${tip("Renders N times the selected period and opens scrolled to the newest part: the screen shows exactly the period you picked - same scale and buckets as without scrolling - and you can scroll back through the extra history. Follows the date picker: on a Week view with 2, one extra week is scrollable behind the current one. 1 or empty = off. Overrides Visible Window while active.")}</label><div class="iu"><input id="extended_window_multiplier" type="number" min="1" max="10" step="1" placeholder="${this._eT("Off")}" value="${escapeHtml(card.extended_window_multiplier ?? "")}"><span class="u">×</span></div></div><div class="f"></div><div class="f"></div></div>` : ""}\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Visual Options")}</div>\n            <div class="sg">\n              ${hasAxes && !isSpark ? `<label class="si"><div class="st"><input id="show_grid" type="checkbox" ${card.show_grid !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Grid")} ${tip("Draws faint horizontal and vertical guide lines across the graph area.")}</span></div></label>` : ""}\n              ${isGridChart ? `<label class="si"><div class="st"><input id="show_cell_values" type="checkbox" ${card.show_cell_values !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Cell Values")} ${tip("Print each cell's value inside the heatmap or calendar boxes. Turn off for a cleaner color-only grid - exact values stay available in the hover tooltip.")}</span></div></label>` : ""}\n              \n              \n              \n              \n              \n              ${!isGridChart && !isSpark ? `<label class="si"><div class="st"><input id="show_legend" type="checkbox" ${card.show_legend ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Compact Legend")} ${tip("Shows a compact color-coded entity name key below the graph.")}</span></div></label>` : ""}\n              <label class="si"><div class="st"><input id="include_area_names" type="checkbox" ${card.include_area_names && !card.use_only_area_name ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Area names")} ${tip("Append each entity's Home Assistant area to its name - in the state row, legend, tooltips, stats, exports and this list. The area comes from the entity itself, or from its device. Entities you gave a Custom Name keep it untouched, and a name that already contains its area is not doubled. Off by default.")}</span></div></label>\n              <label class="si"><div class="st"><input id="use_only_area_name" type="checkbox" ${card.use_only_area_name ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Area names only")} ${tip("Show ONLY each entity's Home Assistant area as its name - 'Master Bedroom' instead of 'Multisensor Temperature' - in the state row, legend, tooltips, stats, exports and this list. The area comes from the entity itself, or from its device; entities without an area, and entities you gave a Custom Name, keep their normal label. Attribute names do not apply to an area-only label. This and Area names are alternatives - switching one on turns the other off.")}</span></div></label>\n              <label class="si"><div class="st"><input id="include_attribute_name" type="checkbox" ${card.include_attribute_name && !card.use_only_attribute_name ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Attribute names")} ${tip("Append the plotted attribute to each entity's name - in the state row, legend, tooltips, stats, exports and this list. Without it, two attributes of the same entity produce two identical labels. Rows that plot the entity state itself are untouched, as are entities you gave a Custom Name.")}</span></div></label>\n              <label class="si"><div class="st"><input id="use_only_attribute_name" type="checkbox" ${card.use_only_attribute_name ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Attribute names only")} ${tip("Show ONLY the attribute name instead of the entity name plus the attribute. Combined with Area names this gives labels like 'Target temperature · Lounge'. This and Attribute names are alternatives - switching one on turns the other off.")}</span></div></label>\n              ${(isTL || isPieLike) && !isSpark ? `<label class="si"><div class="st"><input id="animate_graph" type="checkbox" ${card.animate_graph ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Animate")} ${tip("Plays a draw-in animation when the card loads. Timeline = line/area sweep draw-in. Pie / Radial Bar / Polar Area = slice grow-in on every data refresh.")}</span></div></label>` : ""}\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="stacked" type="checkbox" ${card.stacked ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Stacked")} ${tip("Stacks entities on top of each other instead of overlapping.")}</span></div></label>` : ""}\n              ${isTL ? `<label class="si"><div class="st"><input id="sparkline" type="checkbox" ${card.sparkline ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Sparkline")} ${tip("Compact mode — removes all chrome, shows entity name + value + tiny graph.")}</span></div></label>` : ""}\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="auto_scale_points" type="checkbox" ${card.auto_scale_points ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Auto Scale")} ${tip("When enabled, automatically picks the best Group By and Points/Hour for the visible window — aiming for ~100 points. Falls back to a safer mode (Points/Hour only) for kart configurations using offset, forecast_horizon, or attribute-based data sources, where Group By override could break per-entity time alignment.")}</span></div></label>` : ""}
               <label class="si"><div class="st"><input id="show_export" type="checkbox" ${card.show_export === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Export Button")} ${tip("Adds a small download icon to the top-right corner of the plot with PNG and CSV export of the currently visible series.")}</span></div></label>
               <label class="si"><div class="st"><input id="fullscreen_button" type="checkbox" ${card.fullscreen_button === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Fullscreen Button")} ${tip("Adds a button to the top-right corner that shows the card in the full browser window. The same button or the Esc key closes it.")}</span></div></label>
-              ${!isGridChart && !isSpark ? `<label class="si"${card.auto_hide_entities ? ' style="grid-column:1"' : ""}><div class="st"><input id="auto_hide_entities" type="checkbox" ${card.auto_hide_entities ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Auto Hide Entities")} ${tip("Start every entity hidden when the card loads — the plot begins empty and you reveal just the series you need by clicking them in the legend or detail legend. Reveals stick for the session; entities added later also start hidden. Best paired with Compact Legend so there is something to click.")}</span></div></label>${card.auto_hide_entities ? hideField('id="auto_hide_threshold"', card.auto_hide_threshold) : ""}` : ""}\n              \n            </div>\n            ${isTL && !isSpark && card.auto_scale_points ? (() => {
+              ${!isGridChart && !isSpark ? `<label class="si"${card.auto_hide_entities ? ' style="grid-column:1"' : ""}><div class="st"><input id="auto_hide_entities" type="checkbox" ${card.auto_hide_entities ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Auto Hide Entities")} ${tip("Start every entity hidden when the card loads — the plot begins empty and you reveal just the series you need by clicking them in the legend or detail legend. Reveals stick for the session; entities added later also start hidden. Best paired with Compact Legend so there is something to click.")}</span></div></label>${card.auto_hide_entities ? hideField('id="auto_hide_threshold"', card.auto_hide_threshold) : ""}${cm !== "state_timeline" && (card.auto_hide_entities || (this._entities || []).some((x) => x?.auto_hide === true || [].concat(x?.compare ?? []).some((c) => c?.hide_on_load === true))) ? `<label class="si"><div class="st"><input id="auto_hide_from_legend" type="checkbox" ${card.auto_hide_from_legend === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Remove from Legend")} ${tip("Leaves an entity out of the legend, instead of dimming it there, while it is hidden and all its values in view match its Threshold, so the legend lists only entities with something to show. It comes back as soon as a value no longer matches. Entities without a threshold stay in the legend.")}</span></div></label>` : ""}` : ""}\n              \n            </div>\n            ${isTL && !isSpark && card.auto_scale_points ? (() => {
               const rules = Array.isArray(card.auto_scale_rules) ? card.auto_scale_rules : [];
               const GBS = ["interval", "hour", "2h", "3h", "4h", "6h", "12h", "date", "week", "month", "year"];
               const GBL = { interval: "Interval", hour: "Hour", "2h": "2 Hours", "3h": "3 Hours", "4h": "4 Hours", "6h": "6 Hours", "12h": "12 Hours", date: "Date", week: "Week", month: "Month", year: "Year" };
               const showRaw = ((this._entities || []).some(en => (en?.graph_type || en?.type) === "step")) || rules.some(r => r?.group_by === "raw");
               const rows = rules.map((r, i) => `<div class="asr-row" data-row="${i}"><div class="f"><label>${this._eT("Up to (hours)")}</label><input class="asr-up" type="number" min="0.1" step="any" value="${r?.up_to_hours != null ? escapeHtml(String(r.up_to_hours)) : ""}"></div><div class="f"><label>${this._eT("Group By")}</label><div class="sw"><select class="asr-gb">${showRaw ? `<option value="raw" ${r?.group_by === "raw" ? "selected" : ""}>${this._eT("Raw (no grouping)")}</option>` : ""}${GBS.map(v => `<option value="${v}" ${(r?.group_by || "hour") === v ? "selected" : ""}>${this._eT(GBL[v])}</option>`).join("")}</select></div></div><div class="f"${(r?.group_by || "hour") === "interval" ? "" : ' style="opacity:.35;pointer-events:none"'}><label>${this._eT("Points/Hour")}</label><div class="sw"><select class="asr-pph"><option value="" ${r?.points_per_hour == null ? "selected" : ""}>${this._eT("Auto")}</option>${pphOpts(r?.points_per_hour ?? "", false)}</select></div></div><button class="asr-del" title="${this._eT("Delete")}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>`).join("");
               return `<div class="cs mt8"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M6 12h12M10 18h4"/></svg>${this._eT("Custom Scale Rules")} ${tip("Overrides the built-in auto scale with your own thresholds. Each rule reads: when the visible period is up to N hours, use this Group By (and optionally this Points/Hour). The smallest matching threshold wins; a period beyond every threshold falls back to the built-in auto scale. Date-picker aware: a full month or year selection matches by its nominal length even while the period is still running.")}</div></div><div class="asr-list">${rows || `<div class="es">${this._eT("No rules yet - the built-in auto scale decides")}</div>`}</div><button class="asr-add"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> ${this._eT("Add Rule")}</button></div>`;
-            })() : ""}\n            ${card.show_export ? `<div class="r2 mt8"><div class="f"><label>${this._eT("CSV Separator")} ${tip("Character between the columns of the CSV file. Choose Semicolon if Excel puts everything into one column.")}</label><div class="sw"><select id="csv_delimiter">${[ [ ",", `${this._eT("Comma")} ( , )` ], [ ";", `${this._eT("Semicolon")} ( ; )` ], [ "tab", this._eT("Tab") ] ].map(([ v, lbl ]) => mkOpt(v, csvDelimiter(card.csv_delimiter).replace("\t", "tab"), lbl)).join("")}</select></div></div><div class="f"><label>${this._eT("CSV Number Format")} ${tip("How the CSV file writes decimals: 21.5 or 21,5. Choose the way your spreadsheet writes them.")}</label><div class="sw"><select id="csv_decimal">${[ [ ".", "1234.5" ], [ ",", "1234,5" ] ].map(([ v, lbl ]) => mkOpt(v, csvDecimal(card.csv_decimal), lbl)).join("")}</select></div></div></div>` : ""}\n            ${card.show_legend || Number(card.legend_click_mode) === 2 || (this._entities || []).some((x) => x?.show_in_legend) ? `<div class="r2 mt8">${card.show_legend ? `<div class="f" style="max-width:160px"><label>${this._eT("Compact Legend")} ${tip("Horizontal alignment of the compact legend.")}</label><div class="sw"><select id="legend_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.legend_position ?? "center", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div>` : ""}<div class="f"><label>${this._eT("Legend Click Mode")} ${tip("What a click in the legend or the state row does. 1 = hides or shows that entity. 2 = shows only that entity, and clicking it again brings the others back. With 2, a double-click hides just that entity, and Ctrl/Cmd+click or press and hold adds or removes one.")}</label><div class="sw"><select id="legend_click_mode">${[ "Hide or show one", "Show only one" ].map((t, i) => mkOpt(i + 1, Number(card.legend_click_mode) === 2 ? 2 : 1, `${i + 1} - ${this._eT(t)}`)).join("")}</select></div></div></div>` : ""}\n            ${cm === "pie" ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Pie Style")} ${tip("Visual preset. Classic = full pie. Thick = wide donut ring. Donut = standard (default). Thin = narrow ring. Center Total enforces minimum inner hole.", "Bar = one full-width horizontal bar, one segment per entity sized by its share of the total; the chart area is 28 px tall unless Height is set.")}</label><div class="sw"><select id="pie_style">${[ {v:"classic",l: this._eT("Classic")}, {v:"thick",l: this._eT("Thick")}, {v:"donut",l: this._eT("Donut")}, {v:"thin",l: this._eT("Thin")}, {v:"bar",l: this._eT("Bar")} ].map(o => mkOpt(o.v, card.pie_style ?? "donut", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Slice Spacing")} ${tip("Gap between slices in degrees. 0 = touching. 1-5 = subtle. 6-15 = clearly separated. Spaced slices automatically get rounded ends. Only applies to donut styles (not Classic).", "In the Bar style the gap is in pixels.")}</label><div class="iu"><input id="pie_spacing" type="number" min="0" max="15" step="0.5" placeholder="0" value="${escapeHtml(card.pie_spacing ?? "")}"><span class="u">${card.pie_style === "bar" ? "px" : "°"}</span></div></div></div>\n            <label class="si mt8"><div class="st"><input id="pie_3d" type="checkbox" ${card.pie_3d ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("3D Effect")} ${tip("Adds depth to the pie by squashing it vertically and rendering side walls below. Works with any style preset.", "Not used by the Bar style.")}</span></div></label>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Slice Label Size")} ${tip("Font size of the value labels inside each pie slice. Leave empty for auto-size based on chart radius.")}</label><div class="iu"><input id="pie_label_font_size" type="number" min="6" max="40" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_label_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Slice Label Color")} ${tip("Color for slice value labels. Accepts any CSS color (hex, rgba, name) or CSS variable. Leave empty for white (auto-contrast against slice color).")}</label><div class="ci"><input id="pie_label_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_label_color ?? "")}"><input id="pie_label_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.pie_label_color || "#ffffff"))}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Slice Label Format")} ${tip("What to show inside each slice. Value = number with unit (e.g. 42.0 kWh). Percentage = share of the total (e.g. 23%). Both = value followed by percentage.")}</label><div class="sw"><select id="pie_label_format">${[ {v:"value",l: this._eT("Value")}, {v:"percentage",l: this._eT("Percentage")}, {v:"both",l: this._eT("Both")} ].map(o => mkOpt(o.v, card.pie_label_format ?? "value", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Outside Label Color")} ${tip("Color for the value labels drawn outside the ring, at the end of a leader line, when a slice is too small to hold its number (under 5% of the total). Slice Label Color does not apply to them. Accepts any CSS color (hex, rgba, name) or CSS variable. Leave empty for the theme text color.", "Not used by the Bar style.")}</label><div class="ci"><input id="pie_label_outside_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_label_outside_color ?? "")}"><input id="pie_label_outside_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.pie_label_outside_color || "#ffffff"))}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Center Label Size")} ${tip("Font size of the Center Total value shown in the donut hole. Requires Center Total to be enabled. Leave empty for auto-size.", "Not used by the Bar style.")}</label><div class="iu"><input id="pie_center_font_size" type="number" min="6" max="60" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_center_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Center Label Color")} ${tip("Color for the Center Total value and its sub-label. Accepts any CSS color or variable. Leave empty for theme default.", "Not used by the Bar style.")}</label><div class="ci"><input id="pie_center_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_center_color ?? "")}"><input id="pie_center_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.pie_center_color || "#ffffff"))}"></div></div></div>` : ""}\n            ${isGauge ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Gauge Columns")} ${tip("How many gauges per row. Auto fits as many as the card width allows; every entity becomes its own gauge in a responsive grid.")}</label><div class="iu"><input id="gauge_columns" type="number" min="1" max="12" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.gauge_columns ?? "")}"></div></div><div class="f"><label>${this._eT("Gauge Span")} ${tip("Sweep of the dial in degrees. 270 = classic 3/4 dial (default), 180 = semicircle, 360 = full ring. The opening is centred at the bottom.")}</label><div class="iu"><input id="gauge_span" type="number" min="90" max="360" step="10" placeholder="270" value="${escapeHtml(card.gauge_span ?? "")}"><span class="u">°</span></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Value Position")} ${tip("Where the value is drawn relative to the gauge — below (default) or above the dial, clear of the arc and needle.")}</label><div class="sw"><select id="gauge_value_position">${[ {v:"below",l: this._eT("Below")}, {v:"above",l: this._eT("Above")} ].map(o => mkOpt(o.v, card.gauge_value_position ?? "below", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Value Size")} ${tip("Font size of the gauge value in pixels. Leave empty to auto-size from the gauge; the name scales with it.")}</label><div class="iu"><input id="gauge_value_size" type="number" min="8" max="80" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.gauge_value_size ?? "")}"><span class="u">px</span></div></div></div><label class="si mt8"><div class="st"><input id="gauge_show_minmax" type="checkbox" ${card.gauge_show_minmax ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Bounds")} ${tip("Draw the dial scale ends — the lower and upper bound — as small labels at the two ends of the gauge. Set the range per entity under Gauge Range (Min / Max). The observed period peak and low always appear in the tooltip.")}</span></div></label>` : ""}\n            ${cm === "state_timeline" ? `<div class="r3 mt8"><div class="f"><label>${this._eT("Corner Radius")} ${tip("Roundness of each state segment corners in pixels. 0 = perfectly sharp. 3 = default. Larger values round into a pill shape (capped at half the row height). Advanced users can also target the sgc-stl-cell class from card_mod for per-state styling.")}</label><div class="iu"><input id="state_timeline_corner_radius" type="number" min="0" max="20" step="1" placeholder="3" value="${escapeHtml(card.state_timeline_corner_radius ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Row Height")} ${tip("Height of each state row in pixels. Leave empty for the automatic height (32 px, growing only when the entity name wraps), where the colour band is capped at 24 px. Set it to make the band taller — it fills the row minus a small margin. Range 24–160.")}</label><div class="iu"><input id="state_timeline_row_height" type="number" min="24" max="160" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.state_timeline_row_height ?? "")}"><span class="u">px</span></div></div><div class="f"><label class="si"><div class="st"><input id="state_timeline_show_labels" type="checkbox" ${card.state_timeline_show_labels !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show State Labels")} ${tip("Draw the state name (e.g. Clear, On, Home) inside segments wide enough to fit it. Turn off for a clean color-band look.")}</span></div></label></div><div class="f"><label>${this._eT("Font Size")} ${tip("Size in pixels of the state name drawn inside each segment AND of the entity name in the label column on the left. Empty = 10 inside segments, 11 for entity names. Segments narrower than the text still truncate it with an ellipsis, and entity names wrap onto up to three lines - both follow this size, so a larger font shows fewer characters rather than overflowing, and rows grow to fit.")}</label><div class="iu"><input id="state_timeline_label_font_size" type="number" min="6" max="40" step="1" placeholder="10 / 11" value="${escapeHtml(card.state_timeline_label_font_size ?? "")}"><span class="u">px</span></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Slices")} ${tip("Split every row into equal time slices — each slice takes the colour of the state seen most in it, or, when the entity has Color Thresholds, the threshold colour for the Share State's share of the slice. Slices without data are grey. Off = the continuous timeline.")}</label><div class="sw"><select id="state_timeline_bucket">${(() => { const vals = [ "", "15m", "30m", "1h", "2h", "3h", "6h", "12h", "1d", "1w", "1mo" ]; const lbls = [ "Off", "15 Minutes", "30 Minutes", "Hour", "2 Hours", "3 Hours", "6 Hours", "12 Hours", "Day", "Week", "Month" ]; return withCustom(vals, card.state_timeline_bucket).map(v => mkOpt(v, card.state_timeline_bucket ?? "", vals.indexOf(v) >= 0 ? this._eT(lbls[vals.indexOf(v)]) : v)).join(""); })()}</select></div></div><div class="f"><label class="si"><div class="st"><input id="state_timeline_show_share" type="checkbox" ${card.state_timeline_show_share === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Share")} ${tip("Write the share of time each row spent in its main state at the end of the row — the entity's Share State when set, otherwise 'on' for on/off sensors or else the state seen most. Time without data is left out.")}</span></div></label></div></div>` : ""}\n            ${hasAxes && hasStripEntity ? `<div class="r2 mt8"><div class="f"><label class="si"><div class="st"><input id="state_strip_titles" type="checkbox" ${card.state_strip_titles === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Strip Titles")} ${tip("Write each strip's name on a small line above its band — the same name the legend and tooltip use — so stacked strips can be told apart without the legend. Each title costs its own height; titles are dropped automatically when the card is too short for them. Set an entity's name to an empty string to leave only that strip untitled.")}</span></div></label></div><div class="f"><label class="si"><div class="st"><input id="state_strip_labels" type="checkbox" ${card.state_strip_labels !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show State Labels")} ${tip("Draw the state name inside each band where it is wide enough (more than 40 px). Turn off for clean colour bands — the tooltip still names the state.")}</span></div></label></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Title Size")} ${tip("Font size in pixels of the strip titles. Empty = 10. Range 6–40. Longer names are shortened with an ellipsis to the plot width.")}</label><div class="iu"><input id="state_strip_title_font_size" type="number" min="6" max="40" step="1" placeholder="10" value="${escapeHtml(card.state_strip_title_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Title Position")} ${tip("Where the strip name goes. Above (default) writes it on its own line over the band. Left puts it in the Y-axis column beside the band — no extra height, but the name is cut to the column width with an ellipsis, so keep left names short; with the Y axis hidden there is no column and left titles are not drawn.")}</label><div class="sw"><select id="state_strip_title_position">${["above", "left"].map((v) => mkOpt(v, card.state_strip_title_position ?? "above", this._eT(v === "above" ? "Above" : "Left"))).join("")}</select></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Strip Height")} ${tip("Height in pixels of each state-strip band under the X axis. Empty = 16. Range 6–60; rows shrink automatically when the card is too short.")}</label><div class="iu"><input id="state_strip_height" type="number" min="6" max="60" step="1" placeholder="16" value="${escapeHtml(card.state_strip_height ?? "")}"><span class="u">px</span></div></div><div class="f"></div></div>` : ""}\n          </div>\n          \n          </div>\n          ${(hasAxes || isGridChart) && !isSpark ? `<div class="tc mtc ${mt === "yaxis" ? "active" : ""}" data-mtc="yaxis">\n          ${isSpark ? `<div class="fg"><div class="es">${this._eT("Y-axis settings are hidden in sparkline mode")}</div></div>` : isGridChart ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Size")} ${tip("Font size of Y-axis labels (dates for heatmap, weeks for calendar) in pixels. Default is 9.", natNote)}</label><div class="iu"><input id="y_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "9"}" value="${escapeHtml(card.y_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Y Label Opacity")} ${tip("Opacity of Y-axis labels. 0 = invisible, 1 = fully opaque. Default is 1.", natNote)}</label><div class="iu"><input id="y_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="1" value="${escapeHtml(card.y_axis_font_opacity ?? "")}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Color")} ${tip("Custom color for Y-axis labels. Accepts any CSS color (hex, rgba, color name) or a CSS variable. Leave empty to use theme --primary-text-color.", natNoteC)}</label><div class="ci"><input id="y_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_axis_color ?? "")}"><input id="y_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.y_axis_color || "#888888"))}"></div></div><div class="f"></div></div>\n          </div>` : `<div class="fg"><div class="fgl">${this._eT("Visibility")}</div>\n            <div class="sg">\n              <label class="si"><div class="st"><input id="show_y_axis" type="checkbox" ${card.show_y_axis !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Y-Axis")} ${tip("Shows numeric value labels on the left (primary) edge of the graph.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_y2_axis" type="checkbox" ${card.show_y2_axis ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Y2-Axis")} ${tip("Shows numeric value labels on the right (secondary) edge of the graph. Only visible when at least one entity uses Y Axis = Secondary. Disable to show only the primary axis labels while keeping secondary entities plotted.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_y_ticks" type="checkbox" ${card.show_y_ticks ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Y Ticks")} ${tip("Draws small tick marks at each numeric label position on the Y axes. Helps visually anchor labels to the graph edge.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_y_axis_label" type="checkbox" ${card.show_y_axis_label ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Axis Labels")} ${tip("Shows a vertical unit label on the left and/or right edge of the graph. Defaults to the unit of measurement of the first entity on each axis. Custom text can be set in the Labels section below.")}</span></div></label>\n              ${isTL ? `<label class="si"><div class="st"><input id="logarithmic" type="checkbox" ${card.logarithmic ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Logarithmic")} ${tip("Switches the Y axis to a logarithmic scale. Ideal for data spanning several orders of magnitude (e.g. 1 to 10000). Not suitable for zero or negative values.")}</span></div></label>` : ""}\n            </div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            ${card.show_y_axis_label ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Y Axis Label")} ${tip("Vertical label shown on the left edge of the graph. Defaults to the unit of the first primary entity. Set custom text to override, or leave empty for auto.")}</label><input id="y_axis_label" type="text" placeholder="${this._eT("Auto (unit)")}" value="${escapeHtml(card.y_axis_label ?? "")}"></div><div class="f"><label>${this._eT("Y2 Axis Label")} ${tip("Vertical label shown on the right edge of the graph. Defaults to the unit of the first secondary entity. Set custom text to override, or leave empty for auto.")}</label><input id="y2_axis_label" type="text" placeholder="${this._eT("Auto (unit)")}" value="${escapeHtml(card.y2_axis_label ?? "")}"></div></div>` : ""}\n            <label class="si mt8" style="padding:6px 0"><div class="st"><input id="y_axis_round_ticks" type="checkbox" ${card.y_axis_round_ticks !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Round Ticks")} ${tip("Snap Y-axis tick values to clean multiples of 1, 2, or 5 (× 10^n) — for example 0.1 / 0.2 / 0.3 instead of 0.11 / 0.22 / 0.33. Stays within bounds, does not change the plot scale. Disable for strict equal-spacing.")}</span></div></label>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Y Axis Ticks")} ${tip("Number of tick marks (grid lines and labels) on the Y axis. Default is 4. Example: ticks=6 with bounds 40-100 shows 40, 50, 60, 70, 80, 90, 100.")}</label><div class="iu"><input id="y_axis_ticks" type="number" min="2" max="20" step="1" placeholder="4" value="${escapeHtml(card.y_axis_ticks ?? "")}"></div></div><div class="f"><label>${this._eT("Y Axis Decimals")} ${tip("Number of decimal places for Y-axis labels. Overrides the per-entity decimals setting for axis labels only. State row values are not affected. Leave empty for auto-detection.")}</label><div class="iu"><input id="y_axis_decimals" type="number" min="0" max="6" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_axis_decimals ?? "")}"></div></div><div class="f"><label>${this._eT("Y Axis Format")} ${tip("How numbers on the Y axis are formatted. System = follow HA locale setting. Comma = European style (1.234,56). Dot = American style (1,234.56). Independent from per-entity Number Format, which still drives state row, tooltip and data labels.")}</label><div class="sw"><select id="y_axis_number_format">${[ ["system", this._eT("System")], ["comma", "1.234,56"], ["dot", "1,234.56"] ].map(([v, lbl]) => mkOpt(v, card.y_axis_number_format ?? "system", lbl)).join("")}</select></div></div></div><div class="r3 mt8"><div class="f"><label>${this._eT("Y Tick Format")} ${tip("Custom label format for the PRIMARY axis. Overrides Decimals and Y Axis Format above, and also drives data labels, tooltip values, the state row, extrema and the average-line label for entities on this axis. Duration shorthands (raw value converted from Duration Unit): h:mm, h:mm:ss, mm:ss, d h:mm — e.g. 5400 s with h:mm shows 1:30. Or a safe {expression} template: numbers, value, + - * / %, parentheses, floor, ceil, round, abs, min, max, sqrt, plus pad2(x), pad(x,width), fixed(x,decimals). Example: {floor(value/3600)}:{pad2(floor(value%3600/60))} turns 5430 into 1:30; {fixed(value/1000,1)} kW turns 2350 into 2.4 kW. No JavaScript is executed; invalid formats are ignored. Leave empty for plain numbers.")}</label><input id="y_axis_format" type="text" placeholder="h:mm or {expr}" value="${escapeHtml(card.y_axis_format ?? "")}"></div><div class="f"><label>${this._eT("Y2 Tick Format")} ${tip("Same as Y Tick Format but for the SECONDARY (right) axis and every value surface of the entities plotted on it.")}</label><input id="y2_axis_format" type="text" placeholder="h:mm or {expr}" value="${escapeHtml(card.y2_axis_format ?? "")}"></div><div class="f"><label>${this._eT("Duration Unit")} ${tip("Unit of the RAW sensor value when a duration shorthand is used. Seconds is the default — a value of 5400 with h:mm shows 1:30. Pick Minutes or Hours if your sensor reports those. Ignored by {expression} templates.")}</label><div class="sw"><select id="duration_unit">${withCustom([ "s", "ms", "min", "h" ], card.duration_unit).map(v => mkOpt(v, card.duration_unit ?? "s", { s: this._eT("Seconds"), ms: this._eT("Milliseconds"), min: this._eT("Minutes"), h: this._eT("Hours") }[v])).join("")}</select></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Size")} ${tip("Font size of Y-axis numeric labels in pixels. Default is 10.", natNote)}</label><div class="iu"><input id="y_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "10"}" value="${escapeHtml(card.y_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Y Label Opacity")} ${tip("Opacity of Y-axis numeric labels. 0 = invisible, 1 = fully opaque. Default is 0.65.", natNote)}</label><div class="iu"><input id="y_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.65"}" value="${escapeHtml(card.y_axis_font_opacity ?? "")}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Color")} ${tip("Custom color for Y-axis labels and tick marks. Accepts any CSS color (hex, rgba, color name) or a CSS variable like var(--my-color). Leave empty for theme default (--secondary-text-color).", natNoteC)}</label><div class="ci"><input id="y_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_axis_color ?? "")}"><input id="y_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.y_axis_color || "#888888"))}"></div></div><div class="f"></div></div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Grid")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Grid Style")} ${tip("Line pattern for horizontal (Y-axis) grid lines. Solid, Dashed, Dotted, or Long Dash. Or a custom SVG stroke-dasharray like 6 2 2 2.")}</label><div class="sw"><select id="y_grid_style">${withCustom([ "dashed", "solid", "dotted", "long-dash" ], card.y_grid_style).map(v => mkOpt(v, card.y_grid_style ?? "dashed", this._eT(v.charAt(0).toUpperCase() + v.slice(1).replace("-", " ")))).join("")}</select></div></div><div class="f"><label>${this._eT("Y Grid Width")} ${tip("Thickness of horizontal grid lines in pixels. Default is 1. Accepts decimals like 0.5.")}</label><div class="iu"><input id="y_grid_width" type="number" min="0" max="5" step="0.05" placeholder="1" value="${escapeHtml(card.y_grid_width ?? "")}"><span class="u">px</span></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Grid Color")} ${tip("Color of horizontal grid lines. Accepts any CSS color or variable. Leave empty for theme default.", natNoteC)}</label><div class="ci"><input id="y_grid_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_grid_color ?? "")}"><input id="y_grid_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.y_grid_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Y Grid Opacity")} ${tip("Opacity of horizontal grid lines. 0 = invisible, 1 = fully opaque. Default is 0.15 — subtle, just enough to anchor the eye without competing with the data.", natNote)}</label><div class="iu"><input id="y_grid_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.15"}" value="${escapeHtml(card.y_grid_opacity ?? "")}"></div></div></div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Bounds")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Min Y Range")} ${tip("Minimum span of the primary Y axis. If the actual data range is smaller than this, the axis expands symmetrically around the center. Example: set to 10 and data ranges 20-22 → axis shows 16-26. Prevents overly zoomed graphs for nearly-flat data.")}</label><input id="min_bound_range" type="text" placeholder="${this._eT("None")}" value="${escapeHtml(card.min_bound_range ?? "")}"></div><div class="f"><label>${this._eT("Min Y2 Range")} ${tip("Same as Min Y Range but for the secondary (right) Y axis.")}</label><input id="min_bound_range_secondary" type="text" placeholder="${this._eT("None")}" value="${escapeHtml(card.min_bound_range_secondary ?? "")}"></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Lower Bound Y")} ${tip("Minimum of the Y axis. 0 = hard: always 0. ~0 = soft: 0, or lower if the data goes lower. !0 = limit: follows the data, but never goes below 0. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="lower_bound" type="text" placeholder="0, ~0, !0 or sensor.x" value="${escapeHtml(card.lower_bound ?? "")}"></div><div class="f"><label>${this._eT("Upper Bound Y")} ${tip("Maximum of the Y axis. 100 = hard: always 100. ~100 = soft: 100, or higher if the data goes higher. !100 = limit: follows the data, but never goes above 100. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="upper_bound" type="text" placeholder="100, ~100, !100 or sensor.x" value="${escapeHtml(card.upper_bound ?? "")}"></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Lower Bound Y2")} ${tip("Minimum of the Y axis. 0 = hard: always 0. ~0 = soft: 0, or lower if the data goes lower. !0 = limit: follows the data, but never goes below 0. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="lower_bound_secondary" type="text" placeholder="0, ~0, !0 or sensor.x" value="${escapeHtml(card.lower_bound_secondary ?? "")}"></div><div class="f"><label>${this._eT("Upper Bound Y2")} ${tip("Maximum of the Y axis. 100 = hard: always 100. ~100 = soft: 100, or higher if the data goes higher. !100 = limit: follows the data, but never goes above 100. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="upper_bound_secondary" type="text" placeholder="100, ~100, !100 or sensor.x" value="${escapeHtml(card.upper_bound_secondary ?? "")}"></div></div>\n          </div>`}\n          </div>` : ""}\n          ${(hasAxes || isGridChart || cm === "state_timeline") && !isSpark ? `<div class="tc mtc ${mt === "xaxis" ? "active" : ""}" data-mtc="xaxis">\n          ${isSpark ? `<div class="fg"><div class="es">${this._eT("X-axis settings are hidden in sparkline mode")}</div></div>` : isGridChart ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Label Size")} ${tip("Font size of X-axis labels (hours for heatmap, day names for calendar) in pixels. Default is 9 for heatmap, 10 for calendar.", natNote)}</label><div class="iu"><input id="x_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : cm === "heatmap" ? "9" : "10"}" value="${escapeHtml(card.x_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("X Label Opacity")} ${tip("Opacity of X-axis labels. 0 = invisible, 1 = fully opaque. Default is 1.", natNote)}</label><div class="iu"><input id="x_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="1" value="${escapeHtml(card.x_axis_font_opacity ?? "")}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Label Color")} ${tip("Custom color for X-axis labels. Accepts any CSS color or CSS variable. Leave empty to use theme --primary-text-color.", natNoteC)}</label><div class="ci"><input id="x_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_color ?? "")}"><input id="x_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_color || "#888888"))}"></div></div><div class="f"></div></div>\n          </div>` : cm === "state_timeline" ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div><div class="r2 mt8"><div class="f"><label>${this._eT("X Label Size")} ${tip("Font size of the X-axis time/date labels in pixels. Default is 10.", natNote)}</label><div class="iu"><input id="x_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "10"}" value="${escapeHtml(card.x_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("X Label Opacity")} ${tip("Opacity of the X-axis labels. 0 = invisible, 1 = fully opaque. Default is 0.5.", natNote)}</label><div class="iu"><input id="x_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.5"}" value="${escapeHtml(card.x_axis_font_opacity ?? "")}"></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("X Label Color")} ${tip("Custom color for the X-axis labels. Accepts any CSS color (hex, rgba, color name) or a CSS variable. Leave empty for theme default (--secondary-text-color).", natNoteC)}</label><div class="ci"><input id="x_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_color ?? "")}"><input id="x_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Date Label Color")} ${tip("Color for the X-axis labels when the visible range spans more than a day and the labels switch to dates. Leave empty to match the X Label Color.", natNoteC)}</label><div class="ci"><input id="x_axis_date_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_date_color ?? "")}"><input id="x_axis_date_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_date_color || "#4A90D9"))}"></div></div></div></div>` : `${hasAxes ? `<div class="fg"><div class="fgl">${this._eT("Visibility")}</div>\n            <div class="sg">\n              <label class="si"><div class="st"><input id="show_x_axis" type="checkbox" ${card.show_x_axis !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("X-Axis")} ${tip("Shows time labels along the bottom in Timeline mode, or value labels in Scatter mode. Disable to gain extra vertical space.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_x_ticks" type="checkbox" ${card.show_x_ticks ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("X Ticks")} ${tip("Draws small tick marks at each time label position on the X axis. Helps visually anchor labels to the graph edge.")}</span></div></label>\n            </div>\n          </div>` : ""}\n          ${hasAxes ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Date Format")} ${tip("The picked pattern is printed on every X-axis label and in the timestamps of the tooltip, extrema and record labels. Default = the card's own format, following your HA Profile date and time settings (12h/24h preference is honored). When the pattern cannot tell neighboring axis labels apart (HH:mm on a 7-day view would print 00:00 on every label), the axis keeps the card's own labels. Long patterns get fewer axis labels, so labels never overlap. Custom patterns also work in YAML from these tokens: YYYY/YY (year), MMMM/MMM (month name) / MM (month no.), DD (day), dddd/ddd (weekday name), HH/hh:mm:ss, A/a (AM/PM) — e.g. 'ddd DD MMM' or 'YYYY-MM-DD HH:mm'. In YAML, x_axis_datetime_format sets a different pattern for the axis only, and x_axis_datetime_format: system keeps the card's own axis labels.")}</label><div class="sw"><select id="datetime_format">${["system", ...withCustom([ "DD/MM", "MM/DD", "DD/MM HH:mm", "MM/DD HH:mm", "HH", "HH:mm", "DD/MM hh:mm A", "MM/DD hh:mm A", "hh:mm A", "YYYY-MM-DD", "YYYY-MM-DD HH:mm", "YYYY-MM", "MMM YY", "DD MMM YYYY", "DD-MM-YYYY", "MM-YYYY", "ddd", "dddd", "ddd DD MMM", "ddd DD/MM" ], card.datetime_format, ["system"]).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)].map(f => mkOpt(f, card.datetime_format ?? "system", f === "system" ? this._eT("Default") : f)).join("")}</select></div></div>${hasAxes && hasBarEntity ? `<div class="f"><label>${this._eT("Bar Spacing")} ${tip("Gap between bar columns in pixels. Applies only to bar-type entities. Increase for a more spaced-out look, decrease for denser bars.")}</label><div class="iu"><input id="bar_spacing" type="number" min="0" step="1" value="${escapeHtml(numOr(card.bar_spacing, 4))}"><span class="u">px</span></div></div>` : `<div class="f"></div>`}</div>\n            ${hasAxes && hasBarEntity ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Corner Radius")} ${tip("Corner radius of bars in pixels. Leave empty for automatic (up to 5 px, never more than the bar allows). 0 = square corners. In stacked charts only the outer end of each stack is rounded.")}</label><div class="iu"><input id="bar_corner_radius" type="number" min="0" max="40" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.bar_corner_radius ?? "")}"><span class="u">px</span></div></div><div class="f"></div></div>` : ""}${hasAxes ? `<div class="r2 mt8"><div class="f"><label>${this._eT("X Label Size")} ${tip("Font size of X-axis time labels in pixels. Default is 10.", natNote)}</label><div class="iu"><input id="x_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "10"}" value="${escapeHtml(card.x_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("X Label Opacity")} ${tip("Opacity of X-axis time labels. 0 = invisible, 1 = fully opaque. Default is 0.5.", natNote)}</label><div class="iu"><input id="x_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.5"}" value="${escapeHtml(card.x_axis_font_opacity ?? "")}"></div></div></div>` : ""}\n            ${hasAxes ? `<div class="r2 mt8"><div class="f"><label>${this._eT("X Label Color")} ${tip("Custom color for X-axis time labels and tick marks. Accepts any CSS color (hex, rgba, color name) or a CSS variable. Leave empty for theme default (--secondary-text-color).", natNoteC)}</label><div class="ci"><input id="x_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_color ?? "")}"><input id="x_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Date Label Color")} ${tip("Custom color for date labels (e.g. midnight markers shown in 12+ hour views). Defaults to --primary-color so dates stand out. Set to match X Label Color for a uniform axis.", natNoteC)}</label><div class="ci"><input id="x_axis_date_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_date_color ?? "")}"><input id="x_axis_date_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_date_color || "#4A90D9"))}"></div></div></div>` : ""}\n            ${hasAxes ? `<div class="r2 mt8"><div class="f"><label>${this._eT("X Axis Interval")} ${tip("Controls the spacing between X-axis tick marks. Auto = calculated based on graph width. Or choose a fixed interval: hourly, daily, weekly, or monthly. Ticks always align to clean boundaries (hour starts, midnight, Monday, 1st of month).")}</label><div class="sw"><select id="x_axis_interval">${withCustom([ "", "1h", "2h", "3h", "4h", "6h", "8h", "12h", "1d", "2d", "7d", "1w", "2w", "1M", "3M" ], card.x_axis_interval).map(v => mkOpt(v, card.x_axis_interval ?? "", v === "" ? this._eT("Auto") : v.toUpperCase())).join("")}</select></div></div><div class="f"></div></div>` : ""}\n          </div>` : ""}\n          ${hasAxes ? `<div class="fg"><div class="fgl">${this._eT("Grid")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Grid Style")} ${tip("Line pattern for vertical (X-axis) grid lines. Solid, Dashed, Dotted, or Long Dash. Or a custom SVG stroke-dasharray like 6 2 2 2.")}</label><div class="sw"><select id="x_grid_style">${withCustom([ "dashed", "solid", "dotted", "long-dash" ], card.x_grid_style).map(v => mkOpt(v, card.x_grid_style ?? "dashed", this._eT(v.charAt(0).toUpperCase() + v.slice(1).replace("-", " ")))).join("")}</select></div></div><div class="f"><label>${this._eT("X Grid Width")} ${tip("Thickness of vertical grid lines in pixels. Default is 1. Accepts decimals like 0.5.")}</label><div class="iu"><input id="x_grid_width" type="number" min="0" max="5" step="0.05" placeholder="1" value="${escapeHtml(card.x_grid_width ?? "")}"><span class="u">px</span></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Grid Color")} ${tip("Color of vertical grid lines. Accepts any CSS color or variable. Leave empty for theme default.", natNoteC)}</label><div class="ci"><input id="x_grid_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_grid_color ?? "")}"><input id="x_grid_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_grid_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("X Grid Opacity")} ${tip("Opacity of vertical grid lines. 0 = invisible, 1 = fully opaque. Default is 0.15 — subtle, just enough to anchor the eye without competing with the data.", natNote)}</label><div class="iu"><input id="x_grid_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.15"}" value="${escapeHtml(card.x_grid_opacity ?? "")}"></div></div></div>\n          </div>` : ""}\n          `}\n          </div>` : ""}\n          <div class="tc mtc ${mt === "calendar" ? "active" : ""}" data-mtc="calendar">\n          <div class="fg"><div class="fgl">${this._eT("Picker Sync")}</div><div class="r2 mt8"><div class="f"><label>${this._eT("Sync Group")} ${tip("One group name for every synced picker on this card. It fills the Date Picker, Interval, Resolution and Group By groups that are left empty, so a Controller card and the chart cards it drives only need this one name.")}</label><input id="sync_group" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.sync_group ?? "")}"></div><div class="f"><label class="si"><div class="st"><input id="date_picker_reset" type="checkbox" ${(cm === "controller" ? card.date_picker_reset !== false : !!card.date_picker_reset) ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Reset Button")} ${tip("Adds a button to the date picker bar that returns to the default period (Default Mode, or the first visible mode) and clears any custom range. A Controller card shows it by default.")}</span></div></label></div></div></div><div class="fg"><div class="fgl">${this._eT("Date Navigation")}</div>\n            <div class="sg">\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="energy_date_sync" type="checkbox" ${card.energy_date_sync ? "checked" : ""} ${card.show_date_picker ? "disabled" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Energy Date Sync")} ${tip("Sync with HA Energy date picker. Cannot be used with Date Picker.")}</span></div></label>\n                <input id="energy_collection_key" class="overlay-group-input wide" type="text" placeholder="${this._eT("Key")}" value="${escapeHtml(card.energy_collection_key ?? "")}">\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_date_picker" type="checkbox" ${card.show_date_picker ? "checked" : ""} ${card.energy_date_sync ? "disabled" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Date Picker")} ${tip("Built-in date navigation with D/W/M/Y buttons, calendar and presets.")}</span></div></label>\n                ${cm === "controller" ? `<span class="sn">${this._eT("Date Picker")}</span>` : ""}<div class="overlay-opt${(card.show_date_picker || cm === "controller") ? "" : " off"}"><div class="sw"><select id="date_picker_position">${[ "top", "bottom" ].map(v => mkOpt(v, card.date_picker_position ?? "top", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="date_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.date_picker_group ?? "")}">\n              </div>\n              ${(card.show_date_picker || cm === "controller") ? `<div style="margin-top:8px;grid-column:1 / -1;width:100%"><label>${this._eT("Visible Modes")} ${tip("Select which mode buttons to show in the picker bar. D/W/M/Y are calendar periods (they snap to day/week/month/year boundaries). Last 24H … Last 12M are rolling windows that always end at now. If only one is selected, the buttons are hidden and that mode is locked. Leave the four calendar modes on (rolling off) for the default.")}</label>${(() => { const chip = (m) => { const modes = card.date_picker_modes; const isRel = m.k in DATE_PICKER_RELATIVE_MODES; const on = modes?.length ? modes.includes(m.k) : (cm === "controller" ? CONTROLLER_DATE_PICKER_MODES.includes(m.k) : !isRel); return '<label class="si" style="min-width:auto"><div class="st"><input type="checkbox" data-dpmode="' + m.k + '" ' + (on ? "checked" : "") + '><span class="ss"></span></div><div class="sl"><span class="sn" style="font-size:11px">' + this._eT(m.l) + "</span></div></label>"; }; const grp = (title, tipText, arr) => '<div style="margin-top:6px"><div style="display:flex;align-items:center;gap:4px;margin-bottom:3px"><span style="font-size:10px;text-transform:uppercase;letter-spacing:.04em;opacity:.55">' + escapeHtml(this._eT(title)) + '</span>' + tip(tipText) + '</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + arr.map(chip).join("") + "</div></div>"; return grp("Calendar periods", "Buttons that snap to a whole calendar unit: D = the current day (midnight to midnight in your timezone), W = the current week, M = the current month, Y = the current year. The prev/next arrows step one full period at a time — the previous or next day, week, month or year.", [ {k:"day",l:"D"}, {k:"week",l:"W"}, {k:"month",l:"M"}, {k:"year",l:"Y"} ]) + grp("Rolling windows (ending now)", "Buttons that always end at the present moment and look a fixed span back: 24H = the last 24 hours, 7D = the last 7 days, 12M = the last 12 months, and so on. They do NOT snap to calendar boundaries — 3D means the last 72 hours up to now, not a 3-day calendar block. The prev/next arrows jump a full span back or forward.", Object.entries(DATE_PICKER_RELATIVE_MODES).map(([rk,rv])=>({k:rk,l:rv.btn}))); })()}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Window Step")} ${tip("Number of units per window. 1 = single unit (e.g. one day, one month — legacy behavior). >1 turns the picker into a rolling N-unit window: prev/next buttons jump a full N units. Example: step=4 with Week mode shows the last 4 weeks and navigates back/forward 4 weeks at a time.")}</label><div class="iu"><input id="date_picker_step" type="number" min="1" max="365" step="1" value="${escapeHtml(card.date_picker_step ?? 1)}"><span class="u">×</span></div></div><div class="f"><label>${this._eT("Default")} ${tip("Starting mode on every card load. Auto = remember the last mode the user picked manually (persisted across reloads). Day/Week/Month/Year = always force this calendar mode on load. Last 24H … Last 12M = force a rolling window that ends at now (e.g. Last 7D = the last 7 days); the prev/next arrows jump a full period back/forward.")}</label><div class="sw"><select id="date_picker_default_mode">${[ {v:"",l: this._eT("Auto")}, {v:"day",l: this._eT("Day")}, {v:"week",l: this._eT("Week")}, {v:"month",l: this._eT("Month")}, {v:"year",l: this._eT("Year")}, {v:"last_15m",l: this._eT("Last 15m")}, {v:"last_30m",l: this._eT("Last 30m")}, {v:"last_1h",l: this._eT("Last 1H")}, {v:"last_6h",l: this._eT("Last 6H")}, {v:"last_12h",l: this._eT("Last 12H")}, {v:"last_24h",l: this._eT("Last 24H")}, {v:"last_3d",l: this._eT("Last 3D")}, {v:"last_7d",l: this._eT("Last 7D")}, {v:"last_15d",l: this._eT("Last 15D")}, {v:"last_30d",l: this._eT("Last 30D")}, {v:"last_90d",l: this._eT("Last 90D")}, {v:"last_180d",l: this._eT("Last 180D")}, {v:"last_12m",l: this._eT("Last 12M")}, {v:"last_2y",l: this._eT("Last 2Y")}, {v:"last_3y",l: this._eT("Last 3Y")}, {v:"last_5y",l: this._eT("Last 5Y")} ].map(o => mkOpt(o.v, card.date_picker_default_mode ?? "", o.l)).join("")}</select></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Date Nav")} ${tip("Horizontal position of the ‹ period › navigator inside the picker bar — left, center, or right. If it shares a position with the shortcuts, the navigator is placed first, to their left.")}</label><div class="sw"><select id="date_picker_nav_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.date_picker_nav_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><div class="f"><label>${this._eT("Shortcuts")} ${tip("Horizontal position of the mode shortcuts — the D/W/M/Y buttons and the calendar icon — left, center, or right. Sharing a position with the date navigator places the navigator first.")}</label><div class="sw"><select id="date_picker_shortcuts_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.date_picker_shortcuts_position ?? "right", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div></div>` : ""}\n            </div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Time Window")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Start Hour")} ${tip('Daily start hour filter. Plain number = absolute clock hour (6 = 06:00, 6.5 = 06:30). Prefix with + or - for relative to NOW (+1 = one hour from now, -0.5 = 30 min ago) — in hand-written YAML these must be quoted. Alternatively use now, now+1, now-0.5 which are YAML-safe. Also accepts entity ID (sensor.sunrise_hour) for dynamic values.')}</label><input id="graph_start_hour" type="text" placeholder="${escapeHtml(card.graph_start ? this._eT("Disabled") : "6 or sensor.x")}" value="${escapeHtml(card.graph_start ? "" : (card.graph_start_hour ?? ""))}" ${card.graph_start ? "disabled" : ""}></div><div class="f"><label>${this._eT("End Hour")} ${tip('Daily end hour filter. Plain number = absolute clock hour (22 = 22:00). Prefix with + or - for relative to NOW (+1 = one hour from now, -0.5 = 30 min ago) — in hand-written YAML these must be quoted. Alternatively use now, now+1, now-1 which are YAML-safe. Also accepts entity ID (sensor.sunset_hour).')}</label><input id="graph_end_hour" type="text" placeholder="22 or sensor.x" value="${escapeHtml(card.graph_end_hour ?? "")}"></div><div class="f"><label>${this._eT("Graph Start")} ${tip("Snaps the start of the graph window to a calendar boundary. Today = start from today 00:00 (ideal for showing a full 24h of today, e.g. Nord Pool hourly prices with today_hourly attribute — use with Show Full Period). Tomorrow = start from tomorrow 00:00 (for forecast data). Week = Monday 00:00. Month = 1st of the month. Year = January 1st, or the day in Year Starts On. Overrides hours_to_show. When the interval picker is active, this setting is ignored.")}</label><div class="sw"><select id="graph_start">${withCustom([ "", "day", "tomorrow", "week", "month", "year" ], card.graph_start).map(v => mkOpt(v, card.graph_start ?? "", {
+            })() : ""}\n            ${card.show_export ? `<div class="r2 mt8"><div class="f"><label>${this._eT("CSV Separator")} ${tip("Character between the columns of the CSV file. Choose Semicolon if Excel puts everything into one column.")}</label><div class="sw"><select id="csv_delimiter">${[ [ ",", `${this._eT("Comma")} ( , )` ], [ ";", `${this._eT("Semicolon")} ( ; )` ], [ "tab", this._eT("Tab") ] ].map(([ v, lbl ]) => mkOpt(v, csvDelimiter(card.csv_delimiter).replace("\t", "tab"), lbl)).join("")}</select></div></div><div class="f"><label>${this._eT("CSV Number Format")} ${tip("How the CSV file writes decimals: 21.5 or 21,5. Choose the way your spreadsheet writes them.")}</label><div class="sw"><select id="csv_decimal">${[ [ ".", "1234.5" ], [ ",", "1234,5" ] ].map(([ v, lbl ]) => mkOpt(v, csvDecimal(card.csv_decimal), lbl)).join("")}</select></div></div></div>` : ""}\n            ${card.show_legend || Number(card.legend_click_mode) === 2 || (this._entities || []).some((x) => x?.show_in_legend) ? `<div class="r2 mt8">${card.show_legend ? `<div class="f" style="max-width:160px"><label>${this._eT("Compact Legend")} ${tip("Horizontal alignment of the compact legend.")}</label><div class="sw"><select id="legend_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.legend_position ?? "center", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div>` : ""}<div class="f"><label>${this._eT("Legend Click Mode")} ${tip("What a click in the legend or the state row does. 1 = hides or shows that entity. 2 = shows only that entity, and clicking it again brings the others back. With 2, a double-click hides just that entity, and Ctrl/Cmd+click or press and hold adds or removes one.")}</label><div class="sw"><select id="legend_click_mode">${[ "Hide or show one", "Show only one" ].map((t, i) => mkOpt(i + 1, Number(card.legend_click_mode) === 2 ? 2 : 1, `${i + 1} - ${this._eT(t)}`)).join("")}</select></div></div></div>` : ""}\n            ${cm === "pie" ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Pie Style")} ${tip("Visual preset. Classic = full pie. Thick = wide donut ring. Donut = standard (default). Thin = narrow ring. Center Total enforces minimum inner hole.", "Bar = one full-width horizontal bar, one segment per entity sized by its share of the total; the chart area is 28 px tall unless Height is set.")}</label><div class="sw"><select id="pie_style">${[ {v:"classic",l: this._eT("Classic")}, {v:"thick",l: this._eT("Thick")}, {v:"donut",l: this._eT("Donut")}, {v:"thin",l: this._eT("Thin")}, {v:"bar",l: this._eT("Bar")} ].map(o => mkOpt(o.v, card.pie_style ?? "donut", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Slice Spacing")} ${tip("Gap between slices in degrees. 0 = touching. 1-5 = subtle. 6-15 = clearly separated. Spaced slices automatically get rounded ends. Only applies to donut styles (not Classic).", "In the Bar style the gap is in pixels.")}</label><div class="iu"><input id="pie_spacing" type="number" min="0" max="15" step="0.5" placeholder="0" value="${escapeHtml(card.pie_spacing ?? "")}"><span class="u">${card.pie_style === "bar" ? "px" : "°"}</span></div></div></div>\n            <label class="si mt8"><div class="st"><input id="pie_3d" type="checkbox" ${card.pie_3d ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("3D Effect")} ${tip("Adds depth to the pie by squashing it vertically and rendering side walls below. Works with any style preset.", "Not used by the Bar style.")}</span></div></label>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Slice Label Size")} ${tip("Font size of the value labels inside each pie slice. Leave empty for auto-size based on chart radius.")}</label><div class="iu"><input id="pie_label_font_size" type="number" min="6" max="40" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_label_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Slice Label Color")} ${tip("Color for slice value labels. Accepts any CSS color (hex, rgba, name) or CSS variable. Leave empty for white (auto-contrast against slice color).")}</label><div class="ci"><input id="pie_label_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_label_color ?? "")}"><input id="pie_label_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.pie_label_color || "#ffffff"))}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Slice Label Format")} ${tip("What to show inside each slice. Value = number with unit (e.g. 42.0 kWh). Percentage = share of the total (e.g. 23%). Both = value followed by percentage.")}</label><div class="sw"><select id="pie_label_format">${[ {v:"value",l: this._eT("Value")}, {v:"percentage",l: this._eT("Percentage")}, {v:"both",l: this._eT("Both")} ].map(o => mkOpt(o.v, card.pie_label_format ?? "value", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Outside Label Color")} ${tip("Color for the value labels drawn outside the ring, at the end of a leader line, when a slice is too small to hold its number (under 5% of the total). Slice Label Color does not apply to them. Accepts any CSS color (hex, rgba, name) or CSS variable. Leave empty for the theme text color.", "Not used by the Bar style.")}</label><div class="ci"><input id="pie_label_outside_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_label_outside_color ?? "")}"><input id="pie_label_outside_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.pie_label_outside_color || "#ffffff"))}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Center Label Size")} ${tip("Font size of the Center Total value shown in the donut hole. Requires Center Total to be enabled. Leave empty for auto-size.", "Not used by the Bar style.")}</label><div class="iu"><input id="pie_center_font_size" type="number" min="6" max="60" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_center_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Center Label Color")} ${tip("Color for the Center Total value and its sub-label. Accepts any CSS color or variable. Leave empty for theme default.", "Not used by the Bar style.")}</label><div class="ci"><input id="pie_center_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.pie_center_color ?? "")}"><input id="pie_center_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.pie_center_color || "#ffffff"))}"></div></div></div>` : ""}\n            ${isGauge ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Gauge Columns")} ${tip("How many gauges per row. Auto fits as many as the card width allows; every entity becomes its own gauge in a responsive grid.")}</label><div class="iu"><input id="gauge_columns" type="number" min="1" max="12" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.gauge_columns ?? "")}"></div></div><div class="f"><label>${this._eT("Gauge Span")} ${tip("Sweep of the dial in degrees. 270 = classic 3/4 dial (default), 180 = semicircle, 360 = full ring. The opening is centred at the bottom.")}</label><div class="iu"><input id="gauge_span" type="number" min="90" max="360" step="10" placeholder="270" value="${escapeHtml(card.gauge_span ?? "")}"><span class="u">°</span></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Value Position")} ${tip("Where the value is drawn relative to the gauge — below (default) or above the dial, clear of the arc and needle.")}</label><div class="sw"><select id="gauge_value_position">${[ {v:"below",l: this._eT("Below")}, {v:"above",l: this._eT("Above")} ].map(o => mkOpt(o.v, card.gauge_value_position ?? "below", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Value Size")} ${tip("Font size of the gauge value in pixels. Leave empty to auto-size from the gauge; the name scales with it.")}</label><div class="iu"><input id="gauge_value_size" type="number" min="8" max="80" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.gauge_value_size ?? "")}"><span class="u">px</span></div></div></div><label class="si mt8"><div class="st"><input id="gauge_show_minmax" type="checkbox" ${card.gauge_show_minmax ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Bounds")} ${tip("Draw the dial scale ends — the lower and upper bound — as small labels at the two ends of the gauge. Set the range per entity under Gauge Range (Min / Max). The observed period peak and low always appear in the tooltip.")}</span></div></label>` : ""}\n            ${cm === "state_timeline" ? `<div class="r3 mt8"><div class="f"><label>${this._eT("Corner Radius")} ${tip("Roundness of each state segment corners in pixels. 0 = perfectly sharp. 3 = default. Larger values round into a pill shape (capped at half the row height). Advanced users can also target the sgc-stl-cell class from card_mod for per-state styling.")}</label><div class="iu"><input id="state_timeline_corner_radius" type="number" min="0" max="20" step="1" placeholder="3" value="${escapeHtml(card.state_timeline_corner_radius ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Row Height")} ${tip("Height of each state row in pixels. Leave empty for the automatic height (32 px, growing only when the entity name wraps), where the colour band is capped at 24 px. Set it to make the band taller — it fills the row minus a small margin. Range 24–160.")}</label><div class="iu"><input id="state_timeline_row_height" type="number" min="24" max="160" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.state_timeline_row_height ?? "")}"><span class="u">px</span></div></div><div class="f"><label class="si"><div class="st"><input id="state_timeline_show_labels" type="checkbox" ${card.state_timeline_show_labels !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show State Labels")} ${tip("Draw the state name (e.g. Clear, On, Home) inside segments wide enough to fit it. Turn off for a clean color-band look.")}</span></div></label></div><div class="f"><label>${this._eT("Font Size")} ${tip("Size in pixels of the state name drawn inside each segment AND of the entity name in the label column on the left. Empty = 10 inside segments, 11 for entity names. Segments narrower than the text still truncate it with an ellipsis, and entity names wrap onto up to three lines - both follow this size, so a larger font shows fewer characters rather than overflowing, and rows grow to fit.")}</label><div class="iu"><input id="state_timeline_label_font_size" type="number" min="6" max="40" step="1" placeholder="10 / 11" value="${escapeHtml(card.state_timeline_label_font_size ?? "")}"><span class="u">px</span></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Slices")} ${tip("Split every row into equal time slices — each slice takes the colour of the state seen most in it, or, when the entity has Color Thresholds, the threshold colour for the Share State's share of the slice. Slices without data are grey. Off = the continuous timeline.")}</label><div class="sw"><select id="state_timeline_bucket">${(() => { const vals = [ "", "15m", "30m", "1h", "2h", "3h", "6h", "12h", "1d", "1w", "1mo" ]; const lbls = [ "Off", "15 Minutes", "30 Minutes", "Hour", "2 Hours", "3 Hours", "6 Hours", "12 Hours", "Day", "Week", "Month" ]; return withCustom(vals, card.state_timeline_bucket).map(v => mkOpt(v, card.state_timeline_bucket ?? "", vals.indexOf(v) >= 0 ? this._eT(lbls[vals.indexOf(v)]) : v)).join(""); })()}</select></div></div><div class="f"><label class="si"><div class="st"><input id="state_timeline_show_share" type="checkbox" ${card.state_timeline_show_share === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Share")} ${tip("Write the share of time each row spent in its main state at the end of the row — the entity's Share State when set, otherwise 'on' for on/off sensors or else the state seen most. Time without data is left out.")}</span></div></label></div></div>` : ""}\n            ${hasAxes && hasStripEntity ? `<div class="r2 mt8"><div class="f"><label class="si"><div class="st"><input id="state_strip_titles" type="checkbox" ${card.state_strip_titles === true ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Strip Titles")} ${tip("Write each strip's name on a small line above its band — the same name the legend and tooltip use — so stacked strips can be told apart without the legend. Each title costs its own height; titles are dropped automatically when the card is too short for them. Set an entity's name to an empty string to leave only that strip untitled.")}</span></div></label></div><div class="f"><label class="si"><div class="st"><input id="state_strip_labels" type="checkbox" ${card.state_strip_labels !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show State Labels")} ${tip("Draw the state name inside each band where it is wide enough (more than 40 px). Turn off for clean colour bands — the tooltip still names the state.")}</span></div></label></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Title Size")} ${tip("Font size in pixels of the strip titles. Empty = 10. Range 6–40. Longer names are shortened with an ellipsis to the plot width.")}</label><div class="iu"><input id="state_strip_title_font_size" type="number" min="6" max="40" step="1" placeholder="10" value="${escapeHtml(card.state_strip_title_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Title Position")} ${tip("Where the strip name goes. Above (default) writes it on its own line over the band. Left puts it in the Y-axis column beside the band — no extra height, but the name is cut to the column width with an ellipsis, so keep left names short; with the Y axis hidden there is no column and left titles are not drawn.")}</label><div class="sw"><select id="state_strip_title_position">${["above", "left"].map((v) => mkOpt(v, card.state_strip_title_position ?? "above", this._eT(v === "above" ? "Above" : "Left"))).join("")}</select></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Strip Height")} ${tip("Height in pixels of each state-strip band under the X axis. Empty = 16. Range 6–60; rows shrink automatically when the card is too short.")}</label><div class="iu"><input id="state_strip_height" type="number" min="6" max="60" step="1" placeholder="16" value="${escapeHtml(card.state_strip_height ?? "")}"><span class="u">px</span></div></div><div class="f"></div></div>` : ""}\n          </div>\n          \n          </div>\n          ${(hasAxes || isGridChart) && !isSpark ? `<div class="tc mtc ${mt === "yaxis" ? "active" : ""}" data-mtc="yaxis">\n          ${isSpark ? `<div class="fg"><div class="es">${this._eT("Y-axis settings are hidden in sparkline mode")}</div></div>` : isGridChart ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Size")} ${tip("Font size of Y-axis labels (dates for heatmap, weeks for calendar) in pixels. Default is 9.", natNote)}</label><div class="iu"><input id="y_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "9"}" value="${escapeHtml(card.y_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Y Label Opacity")} ${tip("Opacity of Y-axis labels. 0 = invisible, 1 = fully opaque. Default is 1.", natNote)}</label><div class="iu"><input id="y_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="1" value="${escapeHtml(card.y_axis_font_opacity ?? "")}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Color")} ${tip("Custom color for Y-axis labels. Accepts any CSS color (hex, rgba, color name) or a CSS variable. Leave empty to use theme --primary-text-color.", natNoteC)}</label><div class="ci"><input id="y_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_axis_color ?? "")}"><input id="y_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.y_axis_color || "#888888"))}"></div></div><div class="f"></div></div>\n          </div>` : `<div class="fg"><div class="fgl">${this._eT("Visibility")}</div>\n            <div class="sg">\n              <label class="si"><div class="st"><input id="show_y_axis" type="checkbox" ${card.show_y_axis !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Y-Axis")} ${tip("Shows numeric value labels on the left (primary) edge of the graph.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_y2_axis" type="checkbox" ${card.show_y2_axis ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Y2-Axis")} ${tip("Shows numeric value labels on the right (secondary) edge of the graph. Only visible when at least one entity uses Y Axis = Secondary. Disable to show only the primary axis labels while keeping secondary entities plotted.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_y_ticks" type="checkbox" ${card.show_y_ticks ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Y Ticks")} ${tip("Draws small tick marks at each numeric label position on the Y axes. Helps visually anchor labels to the graph edge.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_y_axis_label" type="checkbox" ${card.show_y_axis_label ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Axis Labels")} ${tip("Shows a vertical unit label on the left and/or right edge of the graph. Defaults to the unit of measurement of the first entity on each axis. Custom text can be set in the Labels section below.")}</span></div></label>\n              ${isTL ? `<label class="si"><div class="st"><input id="logarithmic" type="checkbox" ${card.logarithmic ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Logarithmic")} ${tip("Switches the Y axis to a logarithmic scale. Ideal for data spanning several orders of magnitude (e.g. 1 to 10000). Not suitable for zero or negative values.")}</span></div></label>` : ""}\n            </div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            ${card.show_y_axis_label ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Y Axis Label")} ${tip("Vertical label shown on the left edge of the graph. Defaults to the unit of the first primary entity. Set custom text to override, or leave empty for auto.")}</label><input id="y_axis_label" type="text" placeholder="${this._eT("Auto (unit)")}" value="${escapeHtml(card.y_axis_label ?? "")}"></div><div class="f"><label>${this._eT("Y2 Axis Label")} ${tip("Vertical label shown on the right edge of the graph. Defaults to the unit of the first secondary entity. Set custom text to override, or leave empty for auto.")}</label><input id="y2_axis_label" type="text" placeholder="${this._eT("Auto (unit)")}" value="${escapeHtml(card.y2_axis_label ?? "")}"></div></div>` : ""}\n            <label class="si mt8" style="padding:6px 0"><div class="st"><input id="y_axis_round_ticks" type="checkbox" ${card.y_axis_round_ticks !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Round Ticks")} ${tip("Snap Y-axis tick values to clean multiples of 1, 2, or 5 (× 10^n) — for example 0.1 / 0.2 / 0.3 instead of 0.11 / 0.22 / 0.33. Stays within bounds, does not change the plot scale. Disable for strict equal-spacing.")}</span></div></label>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Y Axis Ticks")} ${tip("Number of tick marks (grid lines and labels) on the Y axis. Default is 4. Example: ticks=6 with bounds 40-100 shows 40, 50, 60, 70, 80, 90, 100.")}</label><div class="iu"><input id="y_axis_ticks" type="number" min="2" max="20" step="1" placeholder="4" value="${escapeHtml(card.y_axis_ticks ?? "")}"></div></div><div class="f"><label>${this._eT("Y Axis Decimals")} ${tip("Number of decimal places for Y-axis labels. Overrides the per-entity decimals setting for axis labels only. State row values are not affected. Leave empty for auto-detection.")}</label><div class="iu"><input id="y_axis_decimals" type="number" min="0" max="6" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_axis_decimals ?? "")}"></div></div><div class="f"><label>${this._eT("Y Axis Format")} ${tip("How numbers on the Y axis are formatted. System = follow HA locale setting. Comma = European style (1.234,56). Dot = American style (1,234.56). Independent from per-entity Number Format, which still drives state row, tooltip and data labels.")}</label><div class="sw"><select id="y_axis_number_format">${[ ["system", this._eT("System")], ["comma", "1.234,56"], ["dot", "1,234.56"] ].map(([v, lbl]) => mkOpt(v, card.y_axis_number_format ?? "system", lbl)).join("")}</select></div></div></div><div class="r3 mt8"><div class="f"><label>${this._eT("Y Tick Format")} ${tip("Custom label format for the PRIMARY axis. Overrides Decimals and Y Axis Format above, and also drives data labels, tooltip values, the state row, extrema and the average-line label for entities on this axis. Duration shorthands (raw value converted from Duration Unit): h:mm, h:mm:ss, mm:ss, d h:mm — e.g. 5400 s with h:mm shows 1:30. Or a safe {expression} template: numbers, value, + - * / %, parentheses, floor, ceil, round, abs, min, max, sqrt, plus pad2(x), pad(x,width), fixed(x,decimals). Example: {floor(value/3600)}:{pad2(floor(value%3600/60))} turns 5430 into 1:30; {fixed(value/1000,1)} kW turns 2350 into 2.4 kW. No JavaScript is executed; invalid formats are ignored. Leave empty for plain numbers.")}</label><input id="y_axis_format" type="text" placeholder="h:mm or {expr}" value="${escapeHtml(card.y_axis_format ?? "")}"></div><div class="f"><label>${this._eT("Y2 Tick Format")} ${tip("Same as Y Tick Format but for the SECONDARY (right) axis and every value surface of the entities plotted on it.")}</label><input id="y2_axis_format" type="text" placeholder="h:mm or {expr}" value="${escapeHtml(card.y2_axis_format ?? "")}"></div><div class="f"><label>${this._eT("Duration Unit")} ${tip("Unit of the RAW sensor value when a duration shorthand is used. Seconds is the default — a value of 5400 with h:mm shows 1:30. Pick Minutes or Hours if your sensor reports those. Ignored by {expression} templates.")}</label><div class="sw"><select id="duration_unit">${withCustom([ "s", "ms", "min", "h" ], card.duration_unit).map(v => mkOpt(v, card.duration_unit ?? "s", { s: this._eT("Seconds"), ms: this._eT("Milliseconds"), min: this._eT("Minutes"), h: this._eT("Hours") }[v])).join("")}</select></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Size")} ${tip("Font size of Y-axis numeric labels in pixels. Default is 10.", natNote)}</label><div class="iu"><input id="y_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "10"}" value="${escapeHtml(card.y_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Y Label Opacity")} ${tip("Opacity of Y-axis numeric labels. 0 = invisible, 1 = fully opaque. Default is 0.65.", natNote)}</label><div class="iu"><input id="y_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.65"}" value="${escapeHtml(card.y_axis_font_opacity ?? "")}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Label Color")} ${tip("Custom color for Y-axis labels and tick marks. Accepts any CSS color (hex, rgba, color name) or a CSS variable like var(--my-color). Leave empty for theme default (--secondary-text-color).", natNoteC)}</label><div class="ci"><input id="y_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_axis_color ?? "")}"><input id="y_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.y_axis_color || "#888888"))}"></div></div><div class="f"></div></div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Grid")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Grid Style")} ${tip("Line pattern for horizontal (Y-axis) grid lines. Solid, Dashed, Dotted, or Long Dash. Or a custom SVG stroke-dasharray like 6 2 2 2.")}</label><div class="sw"><select id="y_grid_style">${withCustom([ "dashed", "solid", "dotted", "long-dash" ], card.y_grid_style).map(v => mkOpt(v, card.y_grid_style ?? "dashed", this._eT(v.charAt(0).toUpperCase() + v.slice(1).replace("-", " ")))).join("")}</select></div></div><div class="f"><label>${this._eT("Y Grid Width")} ${tip("Thickness of horizontal grid lines in pixels. Default is 1. Accepts decimals like 0.5.")}</label><div class="iu"><input id="y_grid_width" type="number" min="0" max="5" step="0.05" placeholder="1" value="${escapeHtml(card.y_grid_width ?? "")}"><span class="u">px</span></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Y Grid Color")} ${tip("Color of horizontal grid lines. Accepts any CSS color or variable. Leave empty for theme default.", natNoteC)}</label><div class="ci"><input id="y_grid_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.y_grid_color ?? "")}"><input id="y_grid_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.y_grid_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Y Grid Opacity")} ${tip("Opacity of horizontal grid lines. 0 = invisible, 1 = fully opaque. Default is 0.15 — subtle, just enough to anchor the eye without competing with the data.", natNote)}</label><div class="iu"><input id="y_grid_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.15"}" value="${escapeHtml(card.y_grid_opacity ?? "")}"></div></div></div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Bounds")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Min Y Range")} ${tip("Minimum span of the primary Y axis. If the actual data range is smaller than this, the axis expands symmetrically around the center. Example: set to 10 and data ranges 20-22 → axis shows 16-26. Prevents overly zoomed graphs for nearly-flat data.")}</label><input id="min_bound_range" type="text" placeholder="${this._eT("None")}" value="${escapeHtml(card.min_bound_range ?? "")}"></div><div class="f"><label>${this._eT("Min Y2 Range")} ${tip("Same as Min Y Range but for the secondary (right) Y axis.")}</label><input id="min_bound_range_secondary" type="text" placeholder="${this._eT("None")}" value="${escapeHtml(card.min_bound_range_secondary ?? "")}"></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Lower Bound Y")} ${tip("Minimum of the Y axis. 0 = hard: always 0. ~0 = soft: 0, or lower if the data goes lower. !0 = limit: follows the data, but never goes below 0. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="lower_bound" type="text" placeholder="0, ~0, !0 or sensor.x" value="${escapeHtml(card.lower_bound ?? "")}"></div><div class="f"><label>${this._eT("Upper Bound Y")} ${tip("Maximum of the Y axis. 100 = hard: always 100. ~100 = soft: 100, or higher if the data goes higher. !100 = limit: follows the data, but never goes above 100. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="upper_bound" type="text" placeholder="100, ~100, !100 or sensor.x" value="${escapeHtml(card.upper_bound ?? "")}"></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Lower Bound Y2")} ${tip("Minimum of the Y axis. 0 = hard: always 0. ~0 = soft: 0, or lower if the data goes lower. !0 = limit: follows the data, but never goes below 0. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="lower_bound_secondary" type="text" placeholder="0, ~0, !0 or sensor.x" value="${escapeHtml(card.lower_bound_secondary ?? "")}"></div><div class="f"><label>${this._eT("Upper Bound Y2")} ${tip("Maximum of the Y axis. 100 = hard: always 100. ~100 = soft: 100, or higher if the data goes higher. !100 = limit: follows the data, but never goes above 100. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input id="upper_bound_secondary" type="text" placeholder="100, ~100, !100 or sensor.x" value="${escapeHtml(card.upper_bound_secondary ?? "")}"></div></div>\n          </div>`}\n          </div>` : ""}\n          ${(hasAxes || isGridChart || cm === "state_timeline") && !isSpark ? `<div class="tc mtc ${mt === "xaxis" ? "active" : ""}" data-mtc="xaxis">\n          ${isSpark ? `<div class="fg"><div class="es">${this._eT("X-axis settings are hidden in sparkline mode")}</div></div>` : isGridChart ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Label Size")} ${tip("Font size of X-axis labels (hours for heatmap, day names for calendar) in pixels. Default is 9 for heatmap, 10 for calendar.", natNote)}</label><div class="iu"><input id="x_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : cm === "heatmap" ? "9" : "10"}" value="${escapeHtml(card.x_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("X Label Opacity")} ${tip("Opacity of X-axis labels. 0 = invisible, 1 = fully opaque. Default is 1.", natNote)}</label><div class="iu"><input id="x_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="1" value="${escapeHtml(card.x_axis_font_opacity ?? "")}"></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Label Color")} ${tip("Custom color for X-axis labels. Accepts any CSS color or CSS variable. Leave empty to use theme --primary-text-color.", natNoteC)}</label><div class="ci"><input id="x_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_color ?? "")}"><input id="x_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_color || "#888888"))}"></div></div><div class="f"></div></div>\n          </div>` : cm === "state_timeline" ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div><div class="r2 mt8"><div class="f"><label>${this._eT("X Label Size")} ${tip("Font size of the X-axis time/date labels in pixels. Default is 10.", natNote)}</label><div class="iu"><input id="x_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "10"}" value="${escapeHtml(card.x_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("X Label Opacity")} ${tip("Opacity of the X-axis labels. 0 = invisible, 1 = fully opaque. Default is 0.5.", natNote)}</label><div class="iu"><input id="x_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.5"}" value="${escapeHtml(card.x_axis_font_opacity ?? "")}"></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("X Label Color")} ${tip("Custom color for the X-axis labels. Accepts any CSS color (hex, rgba, color name) or a CSS variable. Leave empty for theme default (--secondary-text-color).", natNoteC)}</label><div class="ci"><input id="x_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_color ?? "")}"><input id="x_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Date Label Color")} ${tip("Color for the X-axis labels when the visible range spans more than a day and the labels switch to dates. Leave empty to match the X Label Color.", natNoteC)}</label><div class="ci"><input id="x_axis_date_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_date_color ?? "")}"><input id="x_axis_date_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_date_color || "#4A90D9"))}"></div></div></div></div>` : `${hasAxes ? `<div class="fg"><div class="fgl">${this._eT("Visibility")}</div>\n            <div class="sg">\n              <label class="si"><div class="st"><input id="show_x_axis" type="checkbox" ${card.show_x_axis !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("X-Axis")} ${tip("Shows time labels along the bottom in Timeline mode, or value labels in Scatter mode. Disable to gain extra vertical space.")}</span></div></label>\n              <label class="si"><div class="st"><input id="show_x_ticks" type="checkbox" ${card.show_x_ticks ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("X Ticks")} ${tip("Draws small tick marks at each time label position on the X axis. Helps visually anchor labels to the graph edge.")}</span></div></label>\n            </div>\n          </div>` : ""}\n          ${hasAxes ? `<div class="fg"><div class="fgl">${this._eT("Labels")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Date Format")} ${tip("The picked pattern is printed on every X-axis label and in the timestamps of the tooltip, extrema and record labels. An axis label at midnight shows only the date: 24/01 instead of 24/01 00:00. Default = the card's own format, following your HA Profile date and time settings (12h/24h preference is honored). When the pattern cannot tell neighboring axis labels apart (HH:mm on a 7-day view would print 00:00 on every label), the axis keeps the card's own labels. Long patterns get fewer axis labels, so labels never overlap. Custom patterns also work in YAML from these tokens: YYYY/YY (year), MMMM/MMM (month name) / MM (month no.), DD (day), dddd/ddd (weekday name), HH/hh:mm:ss, A/a (AM/PM) — e.g. 'ddd DD MMM' or 'YYYY-MM-DD HH:mm'. In YAML, x_axis_datetime_format sets a different pattern for the axis only, and x_axis_datetime_format: system keeps the card's own axis labels.")}</label><div class="sw"><select id="datetime_format">${["system", ...withCustom([ "DD/MM", "MM/DD", "DD/MM HH:mm", "MM/DD HH:mm", "HH", "HH:mm", "DD/MM hh:mm A", "MM/DD hh:mm A", "hh:mm A", "YYYY-MM-DD", "YYYY-MM-DD HH:mm", "YYYY-MM", "MMM YY", "DD MMM YYYY", "DD-MM-YYYY", "MM-YYYY", "ddd", "dddd", "ddd DD MMM", "ddd DD/MM" ], card.datetime_format, ["system"]).sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)].map(f => mkOpt(f, card.datetime_format ?? "system", f === "system" ? this._eT("Default") : f)).join("")}</select></div></div>${hasAxes && hasBarEntity ? `<div class="f"><label>${this._eT("Bar Spacing")} ${tip("Gap between bar columns in pixels. Applies only to bar-type entities. Increase for a more spaced-out look, decrease for denser bars.")}</label><div class="iu"><input id="bar_spacing" type="number" min="0" step="1" value="${escapeHtml(numOr(card.bar_spacing, 4))}"><span class="u">px</span></div></div>` : `<div class="f"></div>`}</div>\n            ${hasAxes && hasBarEntity ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Corner Radius")} ${tip("Corner radius of bars in pixels. Leave empty for automatic (up to 5 px, never more than the bar allows). 0 = square corners. In stacked charts only the outer end of each stack is rounded.")}</label><div class="iu"><input id="bar_corner_radius" type="number" min="0" max="40" step="1" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.bar_corner_radius ?? "")}"><span class="u">px</span></div></div><div class="f"></div></div>` : ""}${hasAxes ? `<div class="r2 mt8"><div class="f"><label>${this._eT("X Label Size")} ${tip("Font size of X-axis time labels in pixels. Default is 10.", natNote)}</label><div class="iu"><input id="x_axis_font_size" type="number" min="6" max="20" step="1" placeholder="${nat ? "12" : "10"}" value="${escapeHtml(card.x_axis_font_size ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("X Label Opacity")} ${tip("Opacity of X-axis time labels. 0 = invisible, 1 = fully opaque. Default is 0.5.", natNote)}</label><div class="iu"><input id="x_axis_font_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.5"}" value="${escapeHtml(card.x_axis_font_opacity ?? "")}"></div></div></div>` : ""}\n            ${hasAxes ? `<div class="r2 mt8"><div class="f"><label>${this._eT("X Label Color")} ${tip("Custom color for X-axis time labels and tick marks. Accepts any CSS color (hex, rgba, color name) or a CSS variable. Leave empty for theme default (--secondary-text-color).", natNoteC)}</label><div class="ci"><input id="x_axis_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_color ?? "")}"><input id="x_axis_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Date Label Color")} ${tip("Custom color for date labels (e.g. midnight markers shown in 12+ hour views). Defaults to --primary-color so dates stand out. Set to match X Label Color for a uniform axis.", natNoteC)}</label><div class="ci"><input id="x_axis_date_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_axis_date_color ?? "")}"><input id="x_axis_date_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_axis_date_color || "#4A90D9"))}"></div></div></div>` : ""}\n            ${hasAxes ? `<div class="r2 mt8"><div class="f"><label>${this._eT("X Axis Interval")} ${tip("Controls the spacing between X-axis tick marks. Auto = calculated based on graph width. Or choose a fixed interval: hourly, daily, weekly, or monthly. Ticks always align to clean boundaries (hour starts, midnight, Monday, 1st of month).")}</label><div class="sw"><select id="x_axis_interval">${withCustom([ "", "1h", "2h", "3h", "4h", "6h", "8h", "12h", "1d", "2d", "7d", "1w", "2w", "1M", "3M" ], card.x_axis_interval).map(v => mkOpt(v, card.x_axis_interval ?? "", v === "" ? this._eT("Auto") : v.toUpperCase())).join("")}</select></div></div><div class="f"></div></div>` : ""}\n          </div>` : ""}\n          ${hasAxes ? `<div class="fg"><div class="fgl">${this._eT("Grid")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Grid Style")} ${tip("Line pattern for vertical (X-axis) grid lines. Solid, Dashed, Dotted, or Long Dash. Or a custom SVG stroke-dasharray like 6 2 2 2.")}</label><div class="sw"><select id="x_grid_style">${withCustom([ "dashed", "solid", "dotted", "long-dash" ], card.x_grid_style).map(v => mkOpt(v, card.x_grid_style ?? "dashed", this._eT(v.charAt(0).toUpperCase() + v.slice(1).replace("-", " ")))).join("")}</select></div></div><div class="f"><label>${this._eT("X Grid Width")} ${tip("Thickness of vertical grid lines in pixels. Default is 1. Accepts decimals like 0.5.")}</label><div class="iu"><input id="x_grid_width" type="number" min="0" max="5" step="0.05" placeholder="1" value="${escapeHtml(card.x_grid_width ?? "")}"><span class="u">px</span></div></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("X Grid Color")} ${tip("Color of vertical grid lines. Accepts any CSS color or variable. Leave empty for theme default.", natNoteC)}</label><div class="ci"><input id="x_grid_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.x_grid_color ?? "")}"><input id="x_grid_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.x_grid_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("X Grid Opacity")} ${tip("Opacity of vertical grid lines. 0 = invisible, 1 = fully opaque. Default is 0.15 — subtle, just enough to anchor the eye without competing with the data.", natNote)}</label><div class="iu"><input id="x_grid_opacity" type="number" min="0" max="1" step="0.05" placeholder="${nat ? "1" : "0.15"}" value="${escapeHtml(card.x_grid_opacity ?? "")}"></div></div></div>\n          </div>` : ""}\n          `}\n          </div>` : ""}\n          <div class="tc mtc ${mt === "calendar" ? "active" : ""}" data-mtc="calendar">\n          <div class="fg"><div class="fgl">${this._eT("Picker Sync")}</div><div class="r2 mt8"><div class="f"><label>${this._eT("Sync Group")} ${tip("One group name for every synced picker on this card. It fills the Date Picker, Interval, Resolution and Group By groups that are left empty, so a Controller card and the chart cards it drives only need this one name.")}</label><input id="sync_group" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.sync_group ?? "")}"></div><div class="f"><label class="si"><div class="st"><input id="date_picker_reset" type="checkbox" ${(cm === "controller" ? card.date_picker_reset !== false : !!card.date_picker_reset) ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Reset Button")} ${tip("Adds a button to the date picker bar that returns to the default period (Default Mode, or the first visible mode) and clears any custom range. A Controller card shows it by default.")}</span></div></label></div></div></div><div class="fg"><div class="fgl">${this._eT("Date Navigation")}</div>\n            <div class="sg">\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="energy_date_sync" type="checkbox" ${card.energy_date_sync ? "checked" : ""} ${card.show_date_picker ? "disabled" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Energy Date Sync")} ${tip("Sync with HA Energy date picker. Cannot be used with Date Picker.")}</span></div></label>\n                <input id="energy_collection_key" class="overlay-group-input wide" type="text" placeholder="${this._eT("Key")}" value="${escapeHtml(card.energy_collection_key ?? "")}">\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_date_picker" type="checkbox" ${card.show_date_picker ? "checked" : ""} ${card.energy_date_sync ? "disabled" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Date Picker")} ${tip("Built-in date navigation with D/W/M/Y buttons, calendar and presets.")}</span></div></label>\n                ${cm === "controller" ? `<span class="sn">${this._eT("Date Picker")}</span>` : ""}<div class="overlay-opt${(card.show_date_picker || cm === "controller") ? "" : " off"}"><div class="sw"><select id="date_picker_position">${[ "top", "bottom" ].map(v => mkOpt(v, card.date_picker_position ?? "top", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="date_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.date_picker_group ?? "")}">\n              </div>\n              ${(card.show_date_picker || cm === "controller") ? `<div style="margin-top:8px;grid-column:1 / -1;width:100%"><label>${this._eT("Visible Modes")} ${tip("Select which mode buttons to show in the picker bar. D/W/M/Y are calendar periods (they snap to day/week/month/year boundaries). Last 24H … Last 12M are rolling windows that always end at now. If only one is selected, the buttons are hidden and that mode is locked. Leave the four calendar modes on (rolling off) for the default.")}</label>${(() => { const chip = (m) => { const modes = card.date_picker_modes; const isRel = m.k in DATE_PICKER_RELATIVE_MODES; const on = modes?.length ? modes.includes(m.k) : (cm === "controller" ? CONTROLLER_DATE_PICKER_MODES.includes(m.k) : !isRel); return '<label class="si" style="min-width:auto"><div class="st"><input type="checkbox" data-dpmode="' + m.k + '" ' + (on ? "checked" : "") + '><span class="ss"></span></div><div class="sl"><span class="sn" style="font-size:11px">' + this._eT(m.l) + "</span></div></label>"; }; const grp = (title, tipText, arr) => '<div style="margin-top:6px"><div style="display:flex;align-items:center;gap:4px;margin-bottom:3px"><span style="font-size:10px;text-transform:uppercase;letter-spacing:.04em;opacity:.55">' + escapeHtml(this._eT(title)) + '</span>' + tip(tipText) + '</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + arr.map(chip).join("") + "</div></div>"; return grp("Calendar periods", "Buttons that snap to a whole calendar unit: D = the current day (midnight to midnight in your timezone), W = the current week, M = the current month, Y = the current year. The prev/next arrows step one full period at a time — the previous or next day, week, month or year.", [ {k:"day",l:"D"}, {k:"week",l:"W"}, {k:"month",l:"M"}, {k:"year",l:"Y"} ]) + grp("Rolling windows (ending now)", "Buttons that always end at the present moment and look a fixed span back: 24H = the last 24 hours, 7D = the last 7 days, 12M = the last 12 months, and so on. They do NOT snap to calendar boundaries — 3D means the last 72 hours up to now, not a 3-day calendar block. The prev/next arrows jump a full span back or forward.", Object.entries(DATE_PICKER_RELATIVE_MODES).map(([rk,rv])=>({k:rk,l:rv.btn}))); })()}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Window Step")} ${tip("Number of units per window. 1 = single unit (e.g. one day, one month — legacy behavior). >1 turns the picker into a rolling N-unit window: prev/next buttons jump a full N units. Example: step=4 with Week mode shows the last 4 weeks and navigates back/forward 4 weeks at a time.")}</label><div class="iu"><input id="date_picker_step" type="number" min="1" max="365" step="1" value="${escapeHtml(card.date_picker_step ?? 1)}"><span class="u">×</span></div></div><div class="f"><label>${this._eT("Default")} ${tip("Starting mode on every card load. Auto = remember the last mode the user picked manually (persisted across reloads). Day/Week/Month/Year = always force this calendar mode on load. Last 24H … Last 12M = force a rolling window that ends at now (e.g. Last 7D = the last 7 days); the prev/next arrows jump a full period back/forward.")}</label><div class="sw"><select id="date_picker_default_mode">${[ {v:"",l: this._eT("Auto")}, {v:"day",l: this._eT("Day")}, {v:"week",l: this._eT("Week")}, {v:"month",l: this._eT("Month")}, {v:"year",l: this._eT("Year")}, {v:"last_15m",l: this._eT("Last 15m")}, {v:"last_30m",l: this._eT("Last 30m")}, {v:"last_1h",l: this._eT("Last 1H")}, {v:"last_6h",l: this._eT("Last 6H")}, {v:"last_12h",l: this._eT("Last 12H")}, {v:"last_24h",l: this._eT("Last 24H")}, {v:"last_3d",l: this._eT("Last 3D")}, {v:"last_7d",l: this._eT("Last 7D")}, {v:"last_15d",l: this._eT("Last 15D")}, {v:"last_30d",l: this._eT("Last 30D")}, {v:"last_90d",l: this._eT("Last 90D")}, {v:"last_180d",l: this._eT("Last 180D")}, {v:"last_12m",l: this._eT("Last 12M")}, {v:"last_2y",l: this._eT("Last 2Y")}, {v:"last_3y",l: this._eT("Last 3Y")}, {v:"last_5y",l: this._eT("Last 5Y")} ].map(o => mkOpt(o.v, card.date_picker_default_mode ?? "", o.l)).join("")}</select></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Date Nav")} ${tip("Horizontal position of the ‹ period › navigator inside the picker bar — left, center, or right. If it shares a position with the shortcuts, the navigator is placed first, to their left.")}</label><div class="sw"><select id="date_picker_nav_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.date_picker_nav_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><div class="f"><label>${this._eT("Shortcuts")} ${tip("Horizontal position of the mode shortcuts — the D/W/M/Y buttons and the calendar icon — left, center, or right. Sharing a position with the date navigator places the navigator first.")}</label><div class="sw"><select id="date_picker_shortcuts_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.date_picker_shortcuts_position ?? "right", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div></div>` : ""}\n            </div>\n          </div>\n          <div class="fg"><div class="fgl">${this._eT("Time Window")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Start Hour")} ${tip('Daily start hour filter. Plain number = absolute clock hour (6 = 06:00, 6.5 = 06:30). Prefix with + or - for relative to NOW (+1 = one hour from now, -0.5 = 30 min ago) — in hand-written YAML these must be quoted. Alternatively use now, now+1, now-0.5 which are YAML-safe. Also accepts entity ID (sensor.sunrise_hour) for dynamic values.')}</label><input id="graph_start_hour" type="text" placeholder="${escapeHtml(card.graph_start ? this._eT("Disabled") : "6 or sensor.x")}" value="${escapeHtml(card.graph_start ? "" : (card.graph_start_hour ?? ""))}" ${card.graph_start ? "disabled" : ""}></div><div class="f"><label>${this._eT("End Hour")} ${tip('Daily end hour filter. Plain number = absolute clock hour (22 = 22:00). Prefix with + or - for relative to NOW (+1 = one hour from now, -0.5 = 30 min ago) — in hand-written YAML these must be quoted. Alternatively use now, now+1, now-1 which are YAML-safe. Also accepts entity ID (sensor.sunset_hour).')}</label><input id="graph_end_hour" type="text" placeholder="22 or sensor.x" value="${escapeHtml(card.graph_end_hour ?? "")}"></div><div class="f"><label>${this._eT("Graph Start")} ${tip("Snaps the start of the graph window to a calendar boundary. Today = start from today 00:00 (ideal for showing a full 24h of today, e.g. Nord Pool hourly prices with today_hourly attribute — use with Show Full Period). Tomorrow = start from tomorrow 00:00 (for forecast data). Week = Monday 00:00. Month = 1st of the month. Year = January 1st, or the day in Year Starts On. Overrides hours_to_show. When the interval picker is active, this setting is ignored.")}</label><div class="sw"><select id="graph_start">${withCustom([ "", "day", "tomorrow", "week", "month", "year" ], card.graph_start).map(v => mkOpt(v, card.graph_start ?? "", {
       "": this._eT("Off"),
       day: this._eT("Today"),
       tomorrow: this._eT("Tomorrow"),
@@ -22384,7 +22610,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       }
     });
     [ "default_interval", "align_header", "state_layout", "group_by", "time_zone", "language", "chart_mode", "card_icon_position", "interval_picker_position", "attribute_list_position", "pph_picker_position", "group_by_picker_position", "scroll_mode", "datetime_format", "legend_position", "graph_start", "x_axis_interval", "date_picker_position", "date_picker_default_mode", "date_picker_nav_position", "date_picker_shortcuts_position", "pie_style", "pie_label_format", "gauge_value_position", "chart_align", "y_grid_style", "x_grid_style", "axis_style", "now_line_style", "y_axis_number_format", "duration_unit", "tooltip_order", "crosshair_pins", "state_timeline_bucket", "ranking_order", "csv_delimiter", "csv_decimal", "legend_click_mode" ].forEach(id => this._on(id, "change", instant));
-    [ "state_strip_titles", "state_strip_labels", "show_zoom_buttons", "show_grid", "show_cell_values", "show_tooltip", "show_tooltip_total", "tooltip_stacked_total", "show_legend", "show_y_axis", "show_y2_axis", "show_x_axis", "show_x_ticks", "show_y_ticks", "show_y_axis_label", "logarithmic", "animate_graph", "stacked", "sparkline", "show_interval_picker", "show_attribute_list", "show_pph_picker", "show_group_by_picker", "auto_scale_points", "auto_hide_entities", "tooltip_match_axis", "brush_zoom", "drill_down", "tooltip_sync", "crosshair", "crosshair_delta", "crosshair_legend", "zoom_sync", "scroll_sync", "energy_date_sync", "show_full_period", "show_date_picker", "pie_3d", "card_shadow", "card_border", "show_now_line", "y_axis_round_ticks", "period_highlight", "gauge_show_minmax", "state_timeline_show_labels", "state_timeline_show_share", "show_export", "fullscreen_button", "include_area_names", "use_only_area_name", "include_attribute_name", "use_only_attribute_name", "date_picker_reset" ].forEach(id => this._on(id, "change", instant));
+    [ "state_strip_titles", "state_strip_labels", "show_zoom_buttons", "show_grid", "show_cell_values", "show_tooltip", "show_tooltip_total", "tooltip_stacked_total", "show_legend", "show_y_axis", "show_y2_axis", "show_x_axis", "show_x_ticks", "show_y_ticks", "show_y_axis_label", "logarithmic", "animate_graph", "stacked", "sparkline", "show_interval_picker", "show_attribute_list", "show_pph_picker", "show_group_by_picker", "auto_scale_points", "auto_hide_entities", "auto_hide_from_legend", "tooltip_match_axis", "brush_zoom", "drill_down", "tooltip_sync", "crosshair", "crosshair_delta", "crosshair_legend", "zoom_sync", "scroll_sync", "energy_date_sync", "show_full_period", "show_date_picker", "pie_3d", "card_shadow", "card_border", "show_now_line", "y_axis_round_ticks", "period_highlight", "gauge_show_minmax", "state_timeline_show_labels", "state_timeline_show_share", "show_export", "fullscreen_button", "include_area_names", "use_only_area_name", "include_attribute_name", "use_only_attribute_name", "date_picker_reset" ].forEach(id => this._on(id, "change", instant));
     [ "show_tooltip", "show_interval_picker", "show_attribute_list", "show_pph_picker", "show_group_by_picker", "tooltip_sync", "crosshair", "zoom_sync", "scroll_sync", "show_y_axis_label", "show_legend", "show_date_picker", "period_highlight", "include_area_names", "use_only_area_name", "include_attribute_name", "use_only_attribute_name", "state_timeline_show_labels", "show_export", "auto_hide_entities" ].forEach(id => this._on(id, "change", () => {
       this._render();
     }));
@@ -23558,6 +23784,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       animate_graph: g("animate_graph")?.checked ?? false,
       auto_hide_entities: g("auto_hide_entities")?.checked ?? false,
       auto_hide_threshold: (gv("auto_hide_threshold") || "").trim() || void 0,
+      auto_hide_from_legend: g("auto_hide_from_legend")?.checked ? true : undefined,
       brush_zoom: g("brush_zoom")?.checked ?? true,
       show_zoom_buttons: g("show_zoom_buttons")?.checked ?? false,
       drill_down: g("drill_down")?.checked ? true : undefined,
