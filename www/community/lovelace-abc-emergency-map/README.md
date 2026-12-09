@@ -4,19 +4,21 @@
 
 ### Interactive Emergency Incident Map for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
 [![GitHub Release](https://img.shields.io/github/release/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](https://github.com/troykelly/lovelace-abc-emergency-map/releases)
 [![GitHub Activity](https://img.shields.io/github/commit-activity/y/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](https://github.com/troykelly/lovelace-abc-emergency-map/commits/main)
 [![License](https://img.shields.io/github/license/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](LICENSE)
 
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.1+-blue.svg?style=for-the-badge&logo=home-assistant)](https://www.home-assistant.io/)
 [![Leaflet](https://img.shields.io/badge/Leaflet-1.9.4-199900.svg?style=for-the-badge&logo=leaflet)](https://leafletjs.com/)
 
 **A custom Lovelace card that displays Australian emergency incidents on an interactive map with polygon boundaries, animations, and the Australian Warning System color scheme.**
 
+<!-- ha-marketplace:exclude-start -->
 ### Quick Install
 
-[![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=troykelly&repository=lovelace-abc-emergency-map&category=plugin)
+[![Open ABC Emergency Map Card in Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=troykelly&repository=lovelace-abc-emergency-map&category=plugin)
+
+[Legacy HACS](docs/getting-started.md#hacs-legacy) · [Manual installation](docs/getting-started.md#manual-installation)
+<!-- ha-marketplace:exclude-end -->
 
 [Getting Started](docs/getting-started.md) | [Configuration](docs/configuration.md) | [Features](docs/features.md) | [Troubleshooting](docs/troubleshooting.md)
 
@@ -51,6 +53,17 @@ This card uses [Leaflet.js](https://leafletjs.com/) to render those polygons whi
 
 ## Features
 
+Incident point and polygon popups show the same source details: warning level, agency,
+event type, optional status, and source `updated` time in UTC (labelled `UTC`). Missing
+or unrecognized severity and missing, invalid, or timezone-free source time show
+**Unknown**. Home Assistant state update time is not report freshness. Distance
+appears only with a finite value and supplied units. Person and device popups stay unchanged.
+Unknown severity is drawn in neutral grey (#616161) on the popup, marker and polygon,
+never in the Information blue. Incident point markers use the same severity colour as
+polygons, including your `alert_colors` and `alert_color_preset` settings.
+On a narrow map (480px or less), opening a polygon popup pans the map (it never zooms) so the
+lower and side edges of the boundary stay visible. Large polygons that do not fit are left in place.
+
 ### Emergency Incident Display
 - **Polygon Rendering** - Incident boundaries displayed as actual polygons, not just points
 - **Australian Warning System Colors** - Severity-based coloring (Emergency Warning, Watch and Act, Advice, Information)
@@ -78,27 +91,17 @@ This card uses [Leaflet.js](https://leafletjs.com/) to render those polygons whi
 
 ## Quick Start
 
-### Prerequisites
+Install and configure the separate [ABC Emergency integration](https://github.com/troykelly/homeassistant-abcemergency#readme) for incident data.
 
-1. **Home Assistant 2024.1+**
-2. **ABC Emergency Integration** - Required for incident data
+<!-- ha-marketplace:exclude-start -->
+### Install the card
 
-   [![Add ABC Emergency to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=troykelly&repository=homeassistant-abcemergency&category=integration)
-   [![Add ABC Emergency Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=abcemergency)
+Choose one method in the step-by-step [installation guide](docs/getting-started.md#installation):
 
-### Installation via HACS (Recommended)
-
-Click the button below to add this card to HACS:
-
-[![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=troykelly&repository=lovelace-abc-emergency-map&category=plugin)
-
-**Or manually:**
-
-1. Open HACS in Home Assistant
-2. Go to **Frontend** > **Custom repositories**
-3. Add `https://github.com/troykelly/lovelace-abc-emergency-map` as type **Lovelace**
-4. Install **ABC Emergency Map Card**
-5. Refresh your browser (Ctrl+F5)
+- **[Home Assistant Marketplace](docs/getting-started.md#home-assistant-marketplace-recommended)** (recommended): On Home Assistant 2026.11 or later, use **Settings** > **Marketplace** > **Add from link**. This card is not in the catalog. Home Assistant 2026.12 or later can install the ZIP; 2026.11 uses the standalone JavaScript file.
+- **[HACS](docs/getting-started.md#hacs-legacy)**: Use the legacy single-file build on older Home Assistant installations with HACS. If you upgrade Home Assistant, [let Marketplace migrate your HACS install](docs/getting-started.md#move-an-existing-hacs-install-to-marketplace).
+- **[Manual installation](docs/getting-started.md#manual-installation)**: Download and register the standalone JavaScript file if you do not want to use a store.
+<!-- ha-marketplace:exclude-end -->
 
 ### Basic Configuration
 
@@ -112,23 +115,6 @@ geo_location_sources:
 Replace `YOUR_INSTANCE` with your ABC Emergency integration instance name (e.g., `auremer`, `treehouse`).
 
 > **Important:** You must configure `geo_location_sources` to specify which ABC Emergency sensor provides the incident data. Without this, no incidents will be displayed.
-
-### Manual Installation
-
-<details>
-<summary>Click to expand manual installation steps</summary>
-
-1. Download `abc-emergency-map-card.js` from the [latest release](https://github.com/troykelly/lovelace-abc-emergency-map/releases)
-2. Copy to `config/www/community/abc-emergency-map-card/`
-3. Add the resource to your Lovelace configuration:
-
-```yaml
-resources:
-  - url: /local/community/abc-emergency-map-card/abc-emergency-map-card.js
-    type: module
-```
-
-</details>
 
 ---
 
