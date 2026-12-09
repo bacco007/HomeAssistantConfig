@@ -13,17 +13,24 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import debounce
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import (
     COLLECTOR,
+    CONF_AACS,
     CONF_ENTITY_PREFIX,
     CONF_FORECASTS_CREATE,
     CONF_FORECASTS_DAYS,
     CONF_FORECASTS_MONITORED,
+    CONF_GRID_X,
+    CONF_GRID_Y,
     CONF_OBSERVATIONS_CREATE,
     CONF_OBSERVATIONS_MONITORED,
+    CONF_PLACE_ID,
+    CONF_STATION,
+    CONF_TIMEZONE,
     CONF_WARNINGS_CREATE,
     CONF_WARNINGS_MONITORED,
     CONF_WEATHER_NAME,
@@ -40,7 +47,8 @@ from .const import (
     forecast_unique_id,
     warning_unique_id,
 )
-from .PyBoM.collector import Collector
+from .PyBoM.collector import Collector, resolve_place, search_locations
+from .PyBoM.const import grid_cell
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,17 +80,126 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
 
         hass.config_entries.async_update_entry(config_entry, data=new, version=2)
 
+    if config_entry.version == 2:
+        # Migrate from v2 (old geohash API) to v3 (bom.gov.au website API).
+        # The old entry has only a coordinate; derive the forecast grid cell so
+        # forecasts and warnings work immediately. The observation station and
+        # area codes need a place id the website API cannot derive from a
+        # coordinate (NEW_API.md §3.3); async_setup_entry resolves those from the
+        # saved location name on first run, or raises a Repair if it can't.
+        new = {**config_entry.data}
+        latitude = new.get(CONF_LATITUDE)
+        longitude = new.get(CONF_LONGITUDE)
+        if latitude is not None and longitude is not None and CONF_GRID_X not in new:
+            grid_x, grid_y = grid_cell(latitude, longitude)
+            new[CONF_GRID_X] = grid_x
+            new[CONF_GRID_Y] = grid_y
+        hass.config_entries.async_update_entry(config_entry, data=new, version=3)
+
     _LOGGER.info("Migration to version %s successful", config_entry.version)
     return True
 
 
+def _collector_kwargs(entry: ConfigEntry) -> dict[str, Any]:
+    """Build the Collector keyword arguments from a config entry's stored data."""
+    data = entry.data
+    return {
+        "latitude": data.get(CONF_LATITUDE),
+        "longitude": data.get(CONF_LONGITUDE),
+        "name": data.get(CONF_WEATHER_NAME),
+        "timezone": data.get(CONF_TIMEZONE),
+        "place_id": data.get(CONF_PLACE_ID),
+        "grid_x": data.get(CONF_GRID_X),
+        "grid_y": data.get(CONF_GRID_Y),
+        "station": data.get(CONF_STATION),
+        "aacs": data.get(CONF_AACS) or [],
+    }
+
+
+_REPAIR_ISSUE = "reconfigure_required"
+
+
+async def _ensure_resolved(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Resolve a migrated entry's place identifiers from its saved location name.
+
+    A v2 entry carries only a coordinate. The website API needs a place id to
+    reach observations and fire danger, which it will not give for a coordinate,
+    so the saved location name is searched and the closest match resolved. On
+    success the identifiers are persisted and any reconfigure Repair is cleared;
+    on failure a Repair asks the user to reconfigure (observations and fire
+    danger stay unavailable until they do, but forecasts and warnings work).
+    """
+    data = entry.data
+    if data.get(CONF_PLACE_ID):
+        ir.async_delete_issue(hass, DOMAIN, f"{_REPAIR_ISSUE}_{entry.entry_id}")
+        return
+
+    name = data.get(CONF_WEATHER_NAME)
+    latitude = data.get(CONF_LATITUDE)
+    longitude = data.get(CONF_LONGITUDE)
+    identifiers = None
+    if name:
+        session = async_get_clientsession(hass)
+        try:
+            candidates = await search_locations(session, name)
+            best = _closest_candidate(candidates, latitude, longitude)
+            if best:
+                identifiers = await resolve_place(session, best["id"])
+        except Exception as err:  # noqa: BLE001 - never block setup on resolution
+            _LOGGER.warning("Could not auto-resolve %s to a BOM place: %s", name, err)
+
+    if identifiers and identifiers.get("place_id"):
+        new = {
+            **data,
+            CONF_PLACE_ID: identifiers.get("place_id"),
+            CONF_GRID_X: identifiers.get("grid_x"),
+            CONF_GRID_Y: identifiers.get("grid_y"),
+            CONF_STATION: identifiers.get("station"),
+            CONF_AACS: identifiers.get("aacs") or [],
+            CONF_TIMEZONE: identifiers.get("timezone"),
+        }
+        hass.config_entries.async_update_entry(entry, data=new)
+        ir.async_delete_issue(hass, DOMAIN, f"{_REPAIR_ISSUE}_{entry.entry_id}")
+        _LOGGER.info("Auto-resolved %s to BOM place %s", name, identifiers.get("place_id"))
+    else:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"{_REPAIR_ISSUE}_{entry.entry_id}",
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=_REPAIR_ISSUE,
+            translation_placeholders={"name": entry.title or name or "BOM"},
+        )
+
+
+def _closest_candidate(
+    candidates: list[dict[str, Any]], latitude: float | None, longitude: float | None
+) -> dict[str, Any] | None:
+    """Return the search candidate nearest a coordinate, or the first one."""
+    if not candidates:
+        return None
+    if latitude is None or longitude is None:
+        return candidates[0]
+
+    def distance_sq(candidate: dict[str, Any]) -> float:
+        coordinate = candidate.get("coordinate") or {}
+        clat = coordinate.get("latitude")
+        clon = coordinate.get("longitude")
+        if clat is None or clon is None:
+            return float("inf")
+        return (clat - latitude) ** 2 + (clon - longitude) ** 2
+
+    return min(candidates, key=distance_sq)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up BOM from a config entry."""
-    collector = Collector(
-        entry.data[CONF_LATITUDE],
-        entry.data[CONF_LONGITUDE],
-        async_get_clientsession(hass),
-    )
+    # Migrated (v2) entries have no place id; resolve it from the saved name so
+    # observations and fire danger come back without the user reconfiguring.
+    await _ensure_resolved(hass, entry)
+
+    collector = Collector(async_get_clientsession(hass), **_collector_kwargs(entry))
 
     coordinator = BomDataUpdateCoordinator(hass=hass, collector=collector, config_entry=entry)
     await coordinator.async_load_temps()
@@ -197,7 +314,7 @@ class BomDataUpdateCoordinator(DataUpdateCoordinator):
     def __init__(self, hass: HomeAssistant, collector: Collector, config_entry: ConfigEntry) -> None:
         """Initialise the data update coordinator."""
         self.collector = collector
-        self._store = Store(hass, version=1, key=f"{DOMAIN}.{collector.geohash}.temps")
+        self._store = Store(hass, version=1, key=f"{DOMAIN}.{collector.location_key}.temps")
         self._last_valid_temps: dict[str, float | None] = {}
 
         super().__init__(

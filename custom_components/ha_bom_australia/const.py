@@ -11,6 +11,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     DEGREE,
+    UnitOfPressure,
     UnitOfTemperature,
     UnitOfLength,
     UnitOfSpeed,
@@ -19,12 +20,27 @@ from homeassistant.const import (
 
 ATTRIBUTION: Final = "Data provided by the Australian Bureau of Meteorology"
 SHORT_ATTRIBUTION: Final = "Australian Bureau of Meteorology"
-MODEL_NAME: Final = "Weather Sensor"
+# Base model, shown under each device's name. An entry has four devices, so each
+# one appends what it holds ("Weather API - Forecast Sensors" and so on) rather
+# than all four reading the same line.
+MODEL_NAME: Final = "Weather API"
 COLLECTOR: Final = "collector"
 UPDATE_LISTENER: Final = "update_listener"
 
 CONF_WEATHER_NAME: Final = "weather_name"
 CONF_ENTITY_PREFIX: Final = "entity_prefix"
+
+# Identifiers resolved from the bom.gov.au website API and cached on the config
+# entry (entry version 3). The old API used a single geohash; the new one needs
+# four: a place id, a forecast grid cell, an observation station number and a
+# set of area codes for the worded forecast and fire danger. Timezone is cached
+# too so the forecast endpoints (which require it) work before the first fetch.
+CONF_PLACE_ID: Final = "place_id"
+CONF_GRID_X: Final = "grid_x"
+CONF_GRID_Y: Final = "grid_y"
+CONF_STATION: Final = "station"
+CONF_AACS: Final = "aacs"
+CONF_TIMEZONE: Final = "timezone"
 CONF_FORECASTS_CREATE: Final = "forecasts_create"
 CONF_FORECASTS_DAYS: Final = "forecasts_days"
 CONF_FORECASTS_MONITORED: Final = "forecasts_monitored"
@@ -36,8 +52,9 @@ CONF_WARNINGS_MONITORED: Final = "warnings_monitored"
 DEFAULT_FORECAST_DAYS: Final = [0, 1, 2, 3, 4]  # Default to 5 days (0-4)
 
 # Chance of rain, in percent, at or above which a 3-hourly forecast block counts
-# as wet for the Hours Until Rain and Next Rain Amount sensors. Dry blocks read
-# 0-10%, so anything lower would leave them reading "rain soon" almost
+# as wet for the Hours Until Rain and Next Rain Amount sensors, provided BOM also
+# forecasts some rain amount for it (see PyBoM.helpers.rain_event). Dry blocks
+# read 0-10%, so anything lower would leave them reading "rain soon" almost
 # permanently. A constant rather than an option for now; promote it if it earns
 # the config UI.
 RAIN_EXPECTED_THRESHOLD_PERCENT: Final = 20
@@ -101,6 +118,10 @@ ATTR_API_MAX_TEMP: Final = "max_temp"
 ATTR_API_MIN_TEMP: Final = "min_temp"
 ATTR_API_RAIN_SINCE_9AM: Final = "rain_since_9am"
 ATTR_API_HUMIDITY: Final = "humidity"
+ATTR_API_PRESSURE: Final = "pressure"
+ATTR_API_PRESSURE_QNH: Final = "pressure_qnh"
+ATTR_API_CLOUD_BASE: Final = "cloud_base"
+ATTR_API_VISIBILITY: Final = "visibility"
 ATTR_API_WIND_SPEED_KILOMETRE: Final = "wind_speed_kilometre"
 ATTR_API_WIND_SPEED_KNOT: Final = "wind_speed_knot"
 ATTR_API_WIND_DIRECTION: Final = "wind_direction"
@@ -129,24 +150,18 @@ ATTR_API_RAIN_AMOUNT_MAX: Final = "rain_amount_max"
 ATTR_API_RAIN_AMOUNT_RANGE: Final = "rain_amount_range"
 ATTR_API_RAIN_CHANCE: Final = "rain_chance"
 ATTR_API_FIRE_DANGER: Final = "fire_danger"
-ATTR_API_NOW_LABEL: Final = "now_label"
-ATTR_API_TEMP_NOW: Final = "temp_now"
-ATTR_API_LATER_LABEL: Final = "later_label"
-ATTR_API_TEMP_LATER: Final = "temp_later"
 ATTR_API_ASTRONOMICAL_SUNRISE_TIME: Final = "astronomical_sunrise_time"
 ATTR_API_ASTRONOMICAL_SUNSET_TIME: Final = "astronomical_sunset_time"
 ATTR_API_WARNINGS: Final = "warnings"
 
 # Forecast sensors that describe the whole forecast rather than one day of it.
-# They are created once, at day 0, and neither their unique id nor their entity
-# id carries a day number. sensor.py builds them, and async_unload_entry reads
-# the same list when it works out which registry entries survive a reload.
-DAY_INDEPENDENT_FORECAST_SENSORS: Final = (
-    ATTR_API_NOW_LABEL,
-    ATTR_API_TEMP_NOW,
-    ATTR_API_LATER_LABEL,
-    ATTR_API_TEMP_LATER,
-)
+# They would be created once, at day 0, with no day number in their ids.
+#
+# Empty since the move to the bom.gov.au website API: it dropped the daily
+# "now"/"later" block (NEW_API.md §9), which was the only member. The name is
+# kept because async_unload_entry and sensor.py still consult it, and because
+# leaving it empty is what prunes the orphaned Now/Later entities on reload.
+DAY_INDEPENDENT_FORECAST_SENSORS: Final = ()
 
 # Sensors every entry gets, whatever was selected in the options.
 LAST_UPDATED_SENSOR: Final = "last_updated"
@@ -216,6 +231,36 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         device_class=SensorDeviceClass.HUMIDITY,
         state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_PRESSURE,
+        name="Pressure",
+        native_unit_of_measurement=UnitOfPressure.HPA,
+        device_class=SensorDeviceClass.ATMOSPHERIC_PRESSURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_PRESSURE_QNH,
+        name="Pressure QNH",
+        native_unit_of_measurement=UnitOfPressure.HPA,
+        device_class=SensorDeviceClass.ATMOSPHERIC_PRESSURE,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_CLOUD_BASE,
+        name="Cloud Base",
+        native_unit_of_measurement=UnitOfLength.METERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:weather-cloudy",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_VISIBILITY,
+        name="Visibility",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:eye",
     ),
     SensorEntityDescription(
         key=ATTR_API_MAX_TEMP,
@@ -374,28 +419,6 @@ FORECAST_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         key=ATTR_API_FIRE_DANGER,
         name="Fire Danger",
         icon="mdi:fire",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_NOW_LABEL,
-        name="Now Label",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_TEMP_NOW,
-        name="Now Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        icon="mdi:thermometer",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_LATER_LABEL,
-        name="Later Label",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_TEMP_LATER,
-        name="Later Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        icon="mdi:thermometer",
     ),
     SensorEntityDescription(
         key=ATTR_API_ASTRONOMICAL_SUNRISE_TIME,

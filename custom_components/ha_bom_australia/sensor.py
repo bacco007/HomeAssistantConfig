@@ -22,6 +22,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
+from homeassistant.util import slugify
 from zoneinfo import ZoneInfo
 
 from . import BomDataUpdateCoordinator
@@ -46,7 +47,6 @@ from .const import (
     ATTR_API_FIRE_DANGER,
     ATTR_API_HOURS_UNTIL_RAIN,
     ATTR_API_NEXT_RAIN_AMOUNT,
-    DAY_INDEPENDENT_FORECAST_SENSORS,
     LAST_UPDATED_SENSOR,
     RAIN_EXPECTED_THRESHOLD_PERCENT,
     WARNINGS_SENSOR,
@@ -150,35 +150,19 @@ async def async_setup_entry(
                 if description is None:
                     # Still in the stored selection, but no longer a sensor type.
                     continue
-                if forecast in DAY_INDEPENDENT_FORECAST_SENSORS:
-                    # Describe the whole forecast rather than one day of it, so
-                    # they are created once, and their entity id carries no day
-                    # number. async_unload_entry reads the same list when it
-                    # prunes the registry, so the two agree on the id.
-                    if day == 0:
-                        new_entities.append(
-                            NowLaterSensor(
-                                hass_data,
-                                location_name,
-                                entity_prefix,
-                                forecast,
-                                description,
-                            )
-                        )
-                else:
-                    # Limit extended_text and fire_danger to 4 days (0-3) as API data is not available beyond that
-                    if forecast in [ATTR_API_EXTENDED_TEXT, ATTR_API_FIRE_DANGER] and day >= 4:
-                        continue
-                    new_entities.append(
-                        ForecastSensor(
-                            hass_data,
-                            location_name,
-                            entity_prefix,
-                            day,
-                            forecast,
-                            description,
-                        )
+                # Limit extended_text and fire_danger to 4 days (0-3) as API data is not available beyond that
+                if forecast in [ATTR_API_EXTENDED_TEXT, ATTR_API_FIRE_DANGER] and day >= 4:
+                    continue
+                new_entities.append(
+                    ForecastSensor(
+                        hass_data,
+                        location_name,
+                        entity_prefix,
+                        day,
+                        forecast,
+                        description,
                     )
+                )
 
     # Always create the data-freshness sensor: it reports on whatever was
     # fetched, so it is useful regardless of which sensors were selected.
@@ -227,9 +211,16 @@ class SensorBase(CoordinatorEntity[BomDataUpdateCoordinator], SensorEntity):
             entry_type=DeviceEntryType.SERVICE,
             identifiers={(DOMAIN, f"{self.entity_prefix}_{device_suffix}")},
             manufacturer=SHORT_ATTRIBUTION,
-            model=MODEL_NAME,
+            model=f"{MODEL_NAME} - {device_type}",
             name=f"BOM {self.location_name} {device_type}",
         )
+
+        # Home Assistant would otherwise build a new entity's id from the device
+        # name followed by the entity name. Ask for the id these have always
+        # had, which keeps the bom_ prefix the weather cards rely on even though
+        # the friendly name no longer shows it. It applies only when an entity
+        # is first created: anything already in the registry keeps its own id.
+        self.entity_id = f"sensor.{slugify(f'BOM {self.name}')}"
 
     def _timezone(self) -> ZoneInfo | None:
         """Return the BOM location's timezone, or None when it is unavailable."""
@@ -330,7 +321,7 @@ class ObservationSensor(SensorBase):
     @property
     def name(self) -> str:
         """Return the name of the sensor."""
-        return f"BOM {self.location_name} {self.sensor_name.replace('_', ' ').title()}"
+        return f"{self.location_name} {self.sensor_name.replace('_', ' ').title()}"
 
 
 class ForecastSensor(SensorBase):
@@ -458,40 +449,7 @@ class ForecastSensor(SensorBase):
     @property
     def name(self) -> str:
         """Return the name of the sensor."""
-        return f"BOM {self.location_name} {self.sensor_name.replace('_', ' ').title()} {self.day}"
-
-
-class NowLaterSensor(SensorBase):
-    """Representation of a BOM Forecast Sensor."""
-
-    def __init__(self, hass_data, location_name, entity_prefix, sensor_name, description: SensorEntityDescription,):
-        """Initialize the sensor."""
-        super().__init__(hass_data, location_name, entity_prefix, sensor_name, description, device_type="Forecast Sensors")
-
-    @property
-    def unique_id(self) -> str:
-        """Return Unique ID string."""
-        return entity_unique_id(self.entity_prefix, self.sensor_name)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the state attributes of the sensor."""
-        if not self.collector.daily_forecasts_data or "metadata" not in self.collector.daily_forecasts_data:
-            return {}
-        return dict(self.collector.daily_forecasts_data["metadata"])
-
-    @property
-    def native_value(self) -> Any:
-        """Return the value reported by the sensor."""
-        data = (self.collector.daily_forecasts_data or {}).get("data")
-        if not data:
-            return None
-        return data[0].get(self.sensor_name) if isinstance(data[0], dict) else None
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return f"BOM {self.location_name} {self.sensor_name.replace('_', ' ').title()}"
+        return f"{self.location_name} {self.sensor_name.replace('_', ' ').title()} {self.day}"
 
 
 class RainSensorBase(SensorBase):
@@ -499,8 +457,9 @@ class RainSensorBase(SensorBase):
 
     This is not a radar nowcast. BOM's hourly forecast repeats one rain chance
     and amount across each 3-hour block, so the block is the finest resolution
-    there is. A block counts as wet at RAIN_EXPECTED_THRESHOLD_PERCENT or more,
-    and the event is the first run of consecutive wet blocks, which may include
+    there is. A block counts as wet at RAIN_EXPECTED_THRESHOLD_PERCENT or more
+    with some rain amount forecast, so Next Rain Amount never reads 0 while rain
+    is expected. The event is the first run of consecutive wet blocks, which may include
     the one under way. Both sensors read it through the same helpers, so they
     always describe the same event, and both move on to the next wet block as
     each one ends.
@@ -554,7 +513,7 @@ class RainSensorBase(SensorBase):
     @property
     def name(self) -> str:
         """Return the name of the sensor."""
-        return f"BOM {self.location_name} {self.sensor_name.replace('_', ' ').title()}"
+        return f"{self.location_name} {self.sensor_name.replace('_', ' ').title()}"
 
 
 class HoursUntilRainSensor(RainSensorBase):
@@ -731,7 +690,7 @@ class LastUpdatedSensor(SensorBase):
     @property
     def name(self) -> str:
         """Return the name of the sensor."""
-        return f"BOM {self.location_name} Last Updated"
+        return f"{self.location_name} Last Updated"
 
 
 class WarningsSensor(SensorBase):
@@ -787,4 +746,4 @@ class WarningsSensor(SensorBase):
     @property
     def name(self) -> str:
         """Return the name of the sensor."""
-        return f"BOM {self.location_name} Warnings"
+        return f"{self.location_name} Warnings"

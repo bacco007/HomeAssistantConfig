@@ -3,24 +3,21 @@
     "step": {
       "user": {
         "title": "Set Up BOM Australia",
-        "description": "Enter your location to find the nearest Bureau of Meteorology weather station.\n\nBy default, your Home Assistant location is used. Alternatively, you can check the box below to search by Australian postcode instead.",
+        "description": "Search for your location by town, suburb or Australian postcode. The Bureau of Meteorology is searched and you then pick your place from the results.",
         "data": {
-          "latitude": "Latitude",
-          "longitude": "Longitude",
-          "use_postcode": "Use Australian postcode instead?",
-          "postcode": "Australian Postcode (e.g., 3000 for Melbourne)"
+          "search": "Town, suburb or postcode"
         }
       },
       "select_location": {
         "title": "Select Your Location",
-        "description": "Multiple locations found for postcode {postcode}. Please select your specific town or locality.\n\nNote: Each location has its own weather data and warning zone. Selecting the correct location ensures accurate warnings for your area.",
+        "description": "Pick your specific town or locality.\n\nNote: Each location has its own weather data and warning zone. Selecting the correct location ensures accurate observations, forecasts and warnings for your area.",
         "data": {
           "location_id": "Location"
         }
       },
       "weather_name": {
         "title": "Configure Entity Prefix",
-        "description": "Nearest BOM location: {location_name}\nObservation station: {station_name} (ID: {station_id})\n\nChoose a prefix for all your BOM entities (weather, sensors, and warnings).\nExample with prefix {default_prefix}:\n  • weather.{default_prefix}\n  • sensor.{default_prefix}_temp\n  • binary_sensor.{default_prefix}_warning_flood",
+        "description": "BOM location: {location_name}\nObservation station: {station_name} (ID: {station_id})\n\nChoose a prefix for all your BOM entities (weather, sensors, and warnings).\nExample with prefix {default_prefix}:\n  • weather.{default_prefix}\n  • sensor.{default_prefix}_temp\n  • binary_sensor.{default_prefix}_warning_flood",
         "data": {
           "entity_prefix": "Entity Prefix (used for all BOM entities)"
         }
@@ -38,30 +35,23 @@
         "title": "Observational Sensors",
         "description": "Choose which observational sensors you would like to create.",
         "data": {
-          "cloud": "Cloud Cover",
-          "cloud_base_m": "Cloud Base (Meters)",
-          "cloud_oktas": "Cloud (Oktas)",
-          "cloud_type": "Cloud Type",
-          "cloud_type_id": "Cloud Type ID",
           "condition": "Condition",
           "delta_t": "Delta T",
           "dew_point": "Dew Point",
           "gust_speed_kilometre": "Gust Speed",
           "gust_speed_knot": "Gust Speed (Knots)",
           "humidity": "Humidity",
+          "pressure": "Pressure",
+          "pressure_qnh": "Pressure (QNH)",
+          "cloud_base": "Cloud Base",
+          "visibility": "Visibility",
           "max_temp": "Maximum Temperature",
           "min_temp": "Minimum Temperature",
-          "pressure": "Pressure",
-          "pressure_msl": "Pressure MSL",
-          "pressure_qnh": "Pressure QNH",
-          "pressure_tend": "Pressure Tendency",
           "rain_since_9am": "Rain Since 9am",
           "hours_until_rain": "Hours Until Rain",
           "next_rain_amount": "Next Rain Amount (Up To)",
           "temp": "Temperature",
           "temp_feels_like": "Feels Like Temperature",
-          "visibility_km": "Visibility (km)",
-          "weather": "Weather Description",
           "wind_direction": "Wind Direction",
           "wind_speed_kilometre": "Wind Speed",
           "wind_speed_knot": "Wind Speed (Knots)"
@@ -106,39 +96,38 @@
           "rain_amount_range": "Rain Amount Range",
           "rain_chance": "Chance of Rain",
           "fire_danger": "Fire Danger",
-          "now_label": "Now Label",
-          "temp_now": "Now Temperature",
-          "later_label": "Later Label",
-          "temp_later": "Later Temperature",
           "astronomical_sunrise_time": "Sunrise Time",
           "astronomical_sunset_time": "Sunset Time",
           "forecasts_days": "Number of Forecast Days (0-7)"
         }
       }
+    },
+    "error": {
+      "search_required": "Enter a town, suburb or postcode to search for.",
+      "no_results": "No locations found. Try a different town, suburb or postcode.",
+      "cannot_connect": "Could not reach the Bureau of Meteorology. Please try again.",
+      "bad_location": "That location could not be set up. Please choose another."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Reconfigure Location",
-        "description": "Update your location coordinates to find a different Bureau of Meteorology weather station.\n\nBy default, enter coordinates directly. Alternatively, you can check the box below to search by Australian postcode instead.",
+        "description": "Leave the search box empty to keep your current location and only change sensors. To move to a different location, search for a town, suburb or Australian postcode.",
         "data": {
-          "latitude": "Latitude",
-          "longitude": "Longitude",
-          "use_postcode": "Use Australian postcode instead?",
-          "postcode": "Australian Postcode (e.g., 3000 for Melbourne)"
+          "search": "Town, suburb or postcode (optional)"
         }
       },
       "select_location": {
         "title": "Select Your Location",
-        "description": "Multiple locations found for postcode {postcode}. Please select your specific town or locality.\n\nNote: Each location has its own weather data and warning zone. Selecting the correct location ensures accurate warnings for your area.",
+        "description": "Pick your specific town or locality.\n\nNote: Each location has its own weather data and warning zone. Selecting the correct location ensures accurate observations, forecasts and warnings for your area.",
         "data": {
           "location_id": "Location"
         }
       },
       "weather_name": {
         "title": "Configure Entity Prefix",
-        "description": "Nearest BOM location: {location_name}\n\nChoose a prefix for all your BOM entities (weather, sensors, and warnings).\nExample with prefix {default_prefix}:\n  • weather.{default_prefix}\n  • sensor.{default_prefix}_temp\n  • binary_sensor.{default_prefix}_warning_flood",
+        "description": "BOM location: {location_name}\nObservation station: {station_name} (ID: {station_id})\n\nChoose a prefix for all your BOM entities (weather, sensors, and warnings).\nExample with prefix {default_prefix}:\n  • weather.{default_prefix}\n  • sensor.{default_prefix}_temp\n  • binary_sensor.{default_prefix}_warning_flood",
         "data": {
           "entity_prefix": "Entity Prefix (used for all BOM entities)"
         }
@@ -156,30 +145,23 @@
         "title": "Observational Sensors",
         "description": "Choose which observational sensors you would like to create.",
         "data": {
-          "cloud": "Cloud Cover",
-          "cloud_base_m": "Cloud Base (Meters)",
-          "cloud_oktas": "Cloud (Oktas)",
-          "cloud_type": "Cloud Type",
-          "cloud_type_id": "Cloud Type ID",
           "condition": "Condition",
           "delta_t": "Delta T",
           "dew_point": "Dew Point",
           "gust_speed_kilometre": "Gust Speed",
           "gust_speed_knot": "Gust Speed (Knots)",
           "humidity": "Humidity",
+          "pressure": "Pressure",
+          "pressure_qnh": "Pressure (QNH)",
+          "cloud_base": "Cloud Base",
+          "visibility": "Visibility",
           "max_temp": "Maximum Temperature",
           "min_temp": "Minimum Temperature",
-          "pressure": "Pressure",
-          "pressure_msl": "Pressure MSL",
-          "pressure_qnh": "Pressure QNH",
-          "pressure_tend": "Pressure Tendency",
           "rain_since_9am": "Rain Since 9am",
           "hours_until_rain": "Hours Until Rain",
           "next_rain_amount": "Next Rain Amount (Up To)",
           "temp": "Temperature",
           "temp_feels_like": "Feels Like Temperature",
-          "visibility_km": "Visibility (km)",
-          "weather": "Weather Description",
           "wind_direction": "Wind Direction",
           "wind_speed_kilometre": "Wind Speed",
           "wind_speed_knot": "Wind Speed (Knots)"
@@ -224,15 +206,22 @@
           "rain_amount_range": "Rain Amount Range",
           "rain_chance": "Chance of Rain",
           "fire_danger": "Fire Danger",
-          "now_label": "Now Label",
-          "temp_now": "Now Temperature",
-          "later_label": "Later Label",
-          "temp_later": "Later Temperature",
           "astronomical_sunrise_time": "Sunrise Time",
           "astronomical_sunset_time": "Sunset Time",
           "forecasts_days": "Number of Forecast Days (0-7)"
         }
       }
+    },
+    "error": {
+      "no_results": "No locations found. Try a different town, suburb or postcode.",
+      "cannot_connect": "Could not reach the Bureau of Meteorology. Please try again.",
+      "bad_location": "That location could not be set up. Please choose another."
+    }
+  },
+  "issues": {
+    "reconfigure_required": {
+      "title": "BOM {name}: reconfigure to restore observations",
+      "description": "The Bureau of Meteorology has retired the old weather API, and this location was set up on it. Forecasts and warnings have switched to the new API automatically, but observations and fire danger need the location to be re-selected. Open the integration's options and choose your town again to restore them."
     }
   }
 }
