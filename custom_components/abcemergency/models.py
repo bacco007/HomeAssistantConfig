@@ -124,6 +124,9 @@ class NotificationIncident:
         distance_km: Distance to the incident's reported location, or None.
         event_type: Incident type (e.g. Bushfire, Flood).
         hazard_severity: Raw source hazard severity, independent from the tier.
+        warning_url: Validated absolute ABC warning link copied from the
+            selected incident, or None when the source path was empty or
+            unsafe (issue #140). Never a synthesized or guessed link.
     """
 
     id: str
@@ -133,6 +136,7 @@ class NotificationIncident:
     distance_km: float | None
     event_type: str
     hazard_severity: str
+    warning_url: str | None = None
 
 
 @dataclass

@@ -127,15 +127,25 @@ def warning_status_label(freshness: str) -> str:
     return "unknown"
 
 
+_WARNING_PATH_PREFIX = "/emergency/warning/"
+_WARNING_ID_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+_UNSAFE_WARNING_CHARS_RE = re.compile(r"[\x00-\x20\x7f\\%?#]")
+
+
 def official_warning_url(path: str | None) -> str | None:
-    """Return an absolute ABC warning link, or None for empty or unsafe values."""
-    if not path:
+    """Return an absolute ABC warning link only for one canonical warning path."""
+    if not isinstance(path, str) or not path:
         return None
-    if path.startswith("/emergency/"):
-        return f"{_OFFICIAL_HOST}{path}"
-    if path.startswith(f"{_OFFICIAL_HOST}/"):
-        return path
-    return None
+    if path.startswith(_OFFICIAL_HOST):
+        path = path[len(_OFFICIAL_HOST) :]
+    if _UNSAFE_WARNING_CHARS_RE.search(path) or not path.startswith(_WARNING_PATH_PREFIX):
+        return None
+    warning_id = path[len(_WARNING_PATH_PREFIX) :]
+    if not warning_id or warning_id in {".", ".."} or warning_id.casefold() == "undefined":
+        return None
+    if _WARNING_ID_RE.fullmatch(warning_id) is None:
+        return None
+    return f"{_OFFICIAL_HOST}{_WARNING_PATH_PREFIX}{warning_id}"
 
 
 # Letters/digits only: the feed's ``region`` slug (e.g. "sydney", "northandwest")

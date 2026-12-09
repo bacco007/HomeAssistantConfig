@@ -73,6 +73,7 @@ def _notification_incident_attr(data: CoordinatorData) -> dict[str, Any] | None:
         "distance_km": round(record.distance_km, 1) if record.distance_km is not None else None,
         "event_type": record.event_type,
         "hazard_severity": record.hazard_severity,
+        "warning_url": record.warning_url,
     }
 
 

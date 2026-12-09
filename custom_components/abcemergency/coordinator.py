@@ -1522,6 +1522,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "status": incident.status,
             "source": incident.source,
             "updated": incident.updated.isoformat() if incident.updated else None,
+            "warning_url": incident.warning_url,
         }
 
     def _fire_entered_polygon_event(
