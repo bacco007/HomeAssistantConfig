@@ -165,6 +165,8 @@ class CoordinatorData:
         notification_incident: Single incident selected for notifications (zone/person only).
         last_successful_feed_check: UTC time of the last ABC response processed successfully,
             or None before the first success. Separate from incident update times.
+        feed_complete: Whether all source records could be parsed.
+        feed_incomplete: Whether source data may omit warnings or records.
     """
 
     incidents: list[EmergencyIncident] = field(default_factory=list)
@@ -189,3 +191,10 @@ class CoordinatorData:
     highest_containing_official_warning_tier: str = ""
     notification_incident: NotificationIncident | None = None
     last_successful_feed_check: datetime | None = None
+    alert_unclassified: bool = False
+    feed_incomplete: bool = False
+
+    @property
+    def feed_complete(self) -> bool:
+        """Whether this snapshot can prove that no warning is active."""
+        return not self.feed_incomplete

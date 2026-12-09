@@ -45,6 +45,8 @@ def dashboard_state_value(data: CoordinatorData) -> str:
         return DASHBOARD_STATE_UNKNOWN
     if data.containing_incidents:
         return DASHBOARD_STATE_INSIDE
+    if not data.feed_complete:
+        return DASHBOARD_STATE_UNKNOWN
     if data.nearby_count > 0:
         return DASHBOARD_STATE_NEARBY
     return DASHBOARD_STATE_NONE
@@ -59,6 +61,7 @@ def dashboard_state_attributes(data: CoordinatorData) -> dict[str, str | int | b
         nearby_count = data.nearby_count
     return {
         "location_available": data.location_available,
+        "feed_complete": data.feed_complete,
         "inside_count": len(data.containing_incidents),
         "inside_official_warning_tier": inside_tier,
         "nearby_count": nearby_count,
@@ -77,6 +80,7 @@ def dashboard_state_unknown_attributes() -> dict[str, str | int | bool | None]:
     """
     return {
         "location_available": False,
+        "feed_complete": False,
         "inside_count": 0,
         "inside_official_warning_tier": None,
         "nearby_count": None,

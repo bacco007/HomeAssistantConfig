@@ -131,7 +131,15 @@
         "name": "Nearest Incident"
       },
       "highest_alert_level": {
-        "name": "Highest Alert Level"
+        "name": "Highest Alert Level",
+        "state": {
+          "none": "No alert",
+          "minor": "Information",
+          "moderate": "Advice",
+          "severe": "Watch and Act",
+          "extreme": "Emergency Warning",
+          "unknown": "Unknown"
+        }
       },
       "highest_official_warning_tier": {
         "name": "Highest Official Warning Tier"

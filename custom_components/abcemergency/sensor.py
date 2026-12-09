@@ -252,6 +252,68 @@ def _get_incidents_list_by_alert_level_attrs(
 
 
 # Sensors for all instance types
+_KNOWN_ALERT_STATES: frozenset[str] = frozenset(
+    {
+        AlertLevel.INFORMATION,
+        AlertLevel.ADVICE,
+        AlertLevel.WATCH_AND_ACT,
+        AlertLevel.EMERGENCY,
+    }
+)
+
+
+def _highest_alert_level_state(level: str) -> str:
+    """Map the coordinator alert level to a declared enum state.
+
+    Empty means no incidents (none). A known level passes through. Any other
+    upstream value is unknown, so it never reads as No alert.
+    """
+    if not level:
+        return "none"
+    if level in _KNOWN_ALERT_STATES:
+        return level
+    return "unknown"
+
+
+def _highest_alert_level_value(data: CoordinatorData) -> str:
+    """Return the highest known level while preserving uncertainty signals.
+
+    Known levels are a lower bound when other incidents are unclassified or the
+    feed is incomplete. When the best known level is only Information (minor) or
+    Advice, another unclassified incident could carry a higher warning, so the
+    result is unknown. A containing incident with no known level must not be
+    mistaken for no alert.
+    """
+    priorities = {
+        AlertLevel.INFORMATION: 0,
+        AlertLevel.ADVICE: 1,
+        AlertLevel.WATCH_AND_ACT: 2,
+        AlertLevel.EMERGENCY: 3,
+    }
+    # A person without a location cannot prove any cached tier is still current.
+    if not data.location_available:
+        return "unknown"
+    known_levels = [
+        level
+        for level in (data.highest_alert_level, data.highest_containing_alert_level)
+        if level in _KNOWN_ALERT_STATES
+    ]
+    if known_levels:
+        highest = max(known_levels, key=priorities.__getitem__)
+        if data.alert_unclassified and highest in (AlertLevel.INFORMATION, AlertLevel.ADVICE):
+            return "unknown"
+        if data.feed_incomplete and highest in (AlertLevel.INFORMATION, AlertLevel.ADVICE):
+            return "unknown"
+        return _highest_alert_level_state(highest)
+    if data.alert_unclassified or (
+        data.inside_polygon and data.highest_containing_alert_level not in _KNOWN_ALERT_STATES
+    ):
+        return "unknown"
+    if data.feed_incomplete or not data.location_available:
+        return "unknown"
+    return _highest_alert_level_state(data.highest_alert_level)
+
+
 COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
     ABCEmergencySensorEntityDescription(
         key="incidents_total",
@@ -264,7 +326,16 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
     ABCEmergencySensorEntityDescription(
         key="highest_alert_level",
         translation_key="highest_alert_level",
-        value_fn=lambda data: data.highest_alert_level or "none",
+        device_class=SensorDeviceClass.ENUM,
+        options=[
+            "none",
+            AlertLevel.INFORMATION,
+            AlertLevel.ADVICE,
+            AlertLevel.WATCH_AND_ACT,
+            AlertLevel.EMERGENCY,
+            "unknown",
+        ],
+        value_fn=lambda data: _highest_alert_level_value(data),
     ),
     ABCEmergencySensorEntityDescription(
         key="highest_official_warning_tier",

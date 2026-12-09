@@ -6,8 +6,9 @@ ideal for automations and notifications.
 Binary sensors are created for all instance types (state, zone, person).
 For state instances, the sensors indicate if any alert is active in the state.
 For zone instances, active_alert is on when the monitored point is inside an
-incident polygon or an incident centroid is within the configured radius.
-For person instances, they indicate alerts within the configured radii.
+incident polygon or an incident centroid is within configured radii. For person
+instances, active_alert follows the configured radii only; warning-level sensors
+also account for polygon containment.
 """
 
 from __future__ import annotations
@@ -42,6 +43,36 @@ class ABCEmergencyBinarySensorEntityDescription(BinarySensorEntityDescription):
     is_on_fn: Callable[[CoordinatorData], bool]
     attr_fn: Callable[[CoordinatorData], dict[str, Any]] | None = None
     location_only: bool = False  # Only for zone/person instances
+
+
+def _get_location_emergency_attrs(
+    data: CoordinatorData, levels: str | tuple[str, ...]
+) -> dict[str, Any]:
+    """Get warning attributes from nearby and containing incidents."""
+    if isinstance(levels, str):
+        levels = (levels,)
+    matching_by_id = {
+        incident.id: incident
+        for incident in [*data.incidents, *data.containing_incidents]
+        if incident.alert_level in levels
+    }
+    matching = list(matching_by_id.values())
+    if not matching:
+        return {}
+    nearest = min(
+        matching,
+        key=lambda incident: (
+            incident.distance_km if incident.distance_km is not None else float("inf")
+        ),
+    )
+    return {
+        "count": len(matching),
+        "nearest_headline": nearest.headline,
+        "nearest_distance_km": (
+            round(nearest.distance_km, 1) if nearest.distance_km is not None else None
+        ),
+        "nearest_direction": nearest.direction,
+    }
 
 
 def _get_emergency_attrs(
@@ -95,6 +126,22 @@ def _get_emergency_attrs(
         }
 
 
+def _highest_location_alert_level(data: CoordinatorData) -> str:
+    """Return the most severe known level among nearby and containing incidents."""
+    priorities = {
+        AlertLevel.INFORMATION: 0,
+        AlertLevel.ADVICE: 1,
+        AlertLevel.WATCH_AND_ACT: 2,
+        AlertLevel.EMERGENCY: 3,
+    }
+    known = [
+        level
+        for level in (data.highest_alert_level, data.highest_containing_alert_level)
+        if level in priorities
+    ]
+    return max(known, key=priorities.__getitem__) if known else ""
+
+
 def _is_active_alert(data: CoordinatorData) -> bool:
     """Check if there's an active alert in the monitored area.
 
@@ -102,7 +149,8 @@ def _is_active_alert(data: CoordinatorData) -> bool:
     Zone mode (issue #177): the monitored point is inside any incident polygon
     (containing_count > 0) or any incident centroid is within its radius
     (nearby_count > 0).
-    Person mode: incidents within the radius only (unchanged).
+    Person mode: active_alert follows the configured radius only; warning-level
+    binaries include an incident whose polygon contains the monitored point.
     """
     if data.instance_type == INSTANCE_TYPE_STATE:
         return data.total_count > 0
@@ -124,22 +172,30 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[ABCEmergencyBinarySensorEntityDescription, ...
         key="emergency_warning",
         translation_key="emergency_warning",
         device_class=BinarySensorDeviceClass.SAFETY,
-        is_on_fn=lambda data: data.highest_alert_level == AlertLevel.EMERGENCY,
-        attr_fn=lambda data: _get_emergency_attrs(data, AlertLevel.EMERGENCY),
+        is_on_fn=lambda data: _highest_location_alert_level(data) == AlertLevel.EMERGENCY,
+        attr_fn=lambda data: (
+            _get_emergency_attrs(data, AlertLevel.EMERGENCY)
+            if data.instance_type == INSTANCE_TYPE_STATE
+            else _get_location_emergency_attrs(data, AlertLevel.EMERGENCY)
+        ),
     ),
     ABCEmergencyBinarySensorEntityDescription(
         key="watch_and_act",
         translation_key="watch_and_act",
         device_class=BinarySensorDeviceClass.SAFETY,
         is_on_fn=lambda data: (
-            data.highest_alert_level
+            _highest_location_alert_level(data)
             in (
                 AlertLevel.EMERGENCY,
                 AlertLevel.WATCH_AND_ACT,
             )
         ),
-        attr_fn=lambda data: _get_emergency_attrs(
-            data, (AlertLevel.EMERGENCY, AlertLevel.WATCH_AND_ACT)
+        attr_fn=lambda data: (
+            _get_emergency_attrs(data, (AlertLevel.EMERGENCY, AlertLevel.WATCH_AND_ACT))
+            if data.instance_type == INSTANCE_TYPE_STATE
+            else _get_location_emergency_attrs(
+                data, (AlertLevel.EMERGENCY, AlertLevel.WATCH_AND_ACT)
+            )
         ),
     ),
     ABCEmergencyBinarySensorEntityDescription(
@@ -147,11 +203,20 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[ABCEmergencyBinarySensorEntityDescription, ...
         translation_key="advice",
         device_class=BinarySensorDeviceClass.SAFETY,
         is_on_fn=lambda data: (
-            data.highest_alert_level
+            _highest_location_alert_level(data)
             in (
                 AlertLevel.EMERGENCY,
                 AlertLevel.WATCH_AND_ACT,
                 AlertLevel.ADVICE,
+            )
+        ),
+        attr_fn=lambda data: (
+            _get_emergency_attrs(
+                data, (AlertLevel.EMERGENCY, AlertLevel.WATCH_AND_ACT, AlertLevel.ADVICE)
+            )
+            if data.instance_type == INSTANCE_TYPE_STATE
+            else _get_location_emergency_attrs(
+                data, (AlertLevel.EMERGENCY, AlertLevel.WATCH_AND_ACT, AlertLevel.ADVICE)
             )
         ),
     ),
