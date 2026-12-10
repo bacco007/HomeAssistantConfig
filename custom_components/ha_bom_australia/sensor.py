@@ -43,11 +43,11 @@ from .const import (
     OBSERVATION_SENSOR_TYPES,
     FORECAST_SENSOR_TYPES,
     ATTR_API_CONDITION,
-    ATTR_API_EXTENDED_TEXT,
-    ATTR_API_FIRE_DANGER,
     ATTR_API_HOURS_UNTIL_RAIN,
     ATTR_API_NEXT_RAIN_AMOUNT,
     LAST_UPDATED_SENSOR,
+    MAX_NEAR_DAYS,
+    NEAR_DAYS_ONLY_FORECASTS,
     RAIN_EXPECTED_THRESHOLD_PERCENT,
     WARNINGS_SENSOR,
     entity_unique_id,
@@ -87,7 +87,6 @@ async def async_setup_entry(
         CONF_FORECASTS_CREATE, config_entry.data.get(CONF_FORECASTS_CREATE)
     )
 
-    # Get location name and entity prefix (shared across all sensors)
     location_name = config_entry.options.get(
         CONF_WEATHER_NAME, config_entry.data.get(CONF_WEATHER_NAME, "Home")
     )
@@ -136,9 +135,8 @@ async def async_setup_entry(
             CONF_FORECASTS_MONITORED, config_entry.data.get(CONF_FORECASTS_MONITORED)
         )
 
-        # Ensure forecast_days is a list
         if isinstance(forecast_days, int):
-            # Legacy support: convert old integer format to list
+            # Legacy: an older config stored the day count as a plain int.
             forecast_days = list(range(0, forecast_days + 1))
         elif not isinstance(forecast_days, list):
             forecast_days = []
@@ -150,8 +148,9 @@ async def async_setup_entry(
                 if description is None:
                     # Still in the stored selection, but no longer a sensor type.
                     continue
-                # Limit extended_text and fire_danger to 4 days (0-3) as API data is not available beyond that
-                if forecast in [ATTR_API_EXTENDED_TEXT, ATTR_API_FIRE_DANGER] and day >= 4:
+                # Some elements (worded text, fire danger, UV) are only issued
+                # for days 0-3; skip them beyond that so no empty sensor is made.
+                if forecast in NEAR_DAYS_ONLY_FORECASTS and day >= MAX_NEAR_DAYS:
                     continue
                 new_entities.append(
                     ForecastSensor(
@@ -174,7 +173,8 @@ async def async_setup_entry(
         )
     )
 
-    # Always create catch-all warnings sensor (shows all warnings, even unknown types)
+    # Catch-all warnings sensor: shows every warning, including unknown types.
+    # (Per-type warning binary sensors live in binary_sensor.py.)
     new_entities.append(
         WarningsSensor(
             hass_data,
@@ -182,9 +182,6 @@ async def async_setup_entry(
             entity_prefix,
         )
     )
-
-    # Note: Individual warning binary sensors are handled by binary_sensor platform
-    # See binary_sensor.py for warning binary sensor implementation
 
     if new_entities:
         async_add_entities(new_entities, update_before_add=False)
@@ -204,7 +201,6 @@ class SensorBase(CoordinatorEntity[BomDataUpdateCoordinator], SensorEntity):
         self.sensor_name: str = sensor_name
         self.entity_description = description
 
-        # Determine device identifier suffix based on device type
         device_suffix = device_type.lower().replace(" ", "_")
 
         self._attr_device_info = DeviceInfo(
@@ -275,13 +271,11 @@ class ObservationSensor(SensorBase):
 
         attr.update(self._observations().get("station") or {})
 
-        # Add extended forecast text for condition sensor
         if self.sensor_name == ATTR_API_CONDITION:
             extended_text = self._today_forecast().get("extended_text")
             if extended_text:
                 attr["forecast_text"] = extended_text
 
-        # Only proceed for max_temp or min_temp
         if self.sensor_name not in ("max_temp", "min_temp"):
             return attr
 
@@ -294,7 +288,6 @@ class ObservationSensor(SensorBase):
         if not time_str:
             return attr
 
-        # We have all required data, now add the time_observed attribute
         attr["time_observed"] = parse_iso_datetime(time_str).astimezone(tzinfo).isoformat()
         return attr
 
@@ -307,7 +300,6 @@ class ObservationSensor(SensorBase):
             short_text = self._today_forecast().get("short_text")
             if not short_text:
                 return None
-            # Remove trailing punctuation for cleaner display
             return short_text.rstrip(".!,;:")
 
         value = self._observations().get(self.sensor_name)
@@ -349,7 +341,6 @@ class ForecastSensor(SensorBase):
         """Return the state attributes of the sensor."""
         attr: dict[str, Any] = {}
 
-        # If there is no data for this day, do not add attributes for this day.
         day_data = self._day_forecast()
         if day_data is None:
             return attr
@@ -414,7 +405,6 @@ class ForecastSensor(SensorBase):
     @property
     def native_value(self) -> Any:
         """Return the value reported by the sensor."""
-        # If there is no data for this day, report no value for this day.
         day_data = self._day_forecast()
         if day_data is None:
             return None
@@ -438,7 +428,6 @@ class ForecastSensor(SensorBase):
 
         if self.sensor_name == "uv_category" and value is not None:
             value = value.replace("veryhigh", "very high").title()
-        # Strip trailing period from short_text for cleaner display
         elif self.sensor_name == "short_text" and isinstance(value, str):
             value = value.rstrip(".")
 
@@ -698,7 +687,6 @@ class WarningsSensor(SensorBase):
 
     def __init__(self, hass_data, location_name, entity_prefix):
         """Initialize the sensor."""
-        # Create a basic description for the warnings sensor
         description = SensorEntityDescription(
             key=WARNINGS_SENSOR,
             name="Warnings",
@@ -716,15 +704,12 @@ class WarningsSensor(SensorBase):
         """Return the state attributes of the sensor."""
         attr = {}
 
-        # Add all warnings data to attributes
         if (
             self.collector.warnings_data
             and "data" in self.collector.warnings_data
         ):
-            # Include the warnings array
             attr["warnings"] = self.collector.warnings_data["data"]
 
-            # Include metadata
             if "metadata" in self.collector.warnings_data:
                 attr["response_timestamp"] = self.collector.warnings_data["metadata"].get("response_timestamp")
 

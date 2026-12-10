@@ -52,7 +52,6 @@ async def async_setup_entry(
         CONF_WEATHER_NAME, config_entry.data.get(CONF_WEATHER_NAME, "Home")
     )
 
-    # Get entity prefix from config, fallback to default based on location name
     entity_prefix = config_entry.options.get(
         CONF_ENTITY_PREFIX,
         config_entry.data.get(
@@ -61,7 +60,6 @@ async def async_setup_entry(
         )
     )
 
-    # Create a single comprehensive weather entity that supports both daily and hourly forecasts
     new_entities.append(BomWeather(hass_data, location_name, entity_prefix))
 
     if new_entities:
@@ -114,6 +112,8 @@ class WeatherBase(WeatherEntity):
                 templow=data.get("temp_min"),
                 native_precipitation=data.get("rain_amount_max"),
                 precipitation_probability=data.get("rain_chance"),
+                # BOM only issues the UV max for days 0-3; null thereafter.
+                uv_index=data.get("uv_max_index"),
             )
             for data in self.collector.daily_forecasts_data["data"]
             # BOM returns a trailing partial day beyond its 7-day horizon for which it
@@ -136,6 +136,8 @@ class WeatherBase(WeatherEntity):
             Forecast(
                 datetime=parse_iso_datetime(data["time"]).astimezone(tzinfo).replace(tzinfo=None).isoformat(),
                 native_temperature=data.get("temp"),
+                native_apparent_temperature=data.get("temp_feels_like"),
+                native_dew_point=data.get("dew_point"),
                 condition=MAP_CONDITION.get(data.get("icon_descriptor")),
                 native_precipitation=data.get("rain_amount_max"),
                 precipitation_probability=data.get("rain_chance"),
@@ -143,7 +145,11 @@ class WeatherBase(WeatherEntity):
                 native_wind_speed=data.get("wind_speed_kilometre"),
                 wind_gust_speed=data.get("wind_gust_speed_kilometre"),
                 humidity=data.get("relative_humidity"),
+                cloud_coverage=data.get("cloud_cover"),
                 uv_index=data.get("uv"),
+                # Derived per hour from the astro sun times in build_hourly; lets
+                # the card pick the day/night condition icon on its own.
+                is_daytime=(not data["is_night"]) if data.get("is_night") is not None else None,
             )
             for data in self.collector.hourly_forecasts_data["data"]
         ]
@@ -321,7 +327,6 @@ class BomWeather(WeatherBase):
         try:
             attrs = {}
 
-            # Add station data
             if self.collector.observations_data and "data" in self.collector.observations_data:
                 obs_data = self.collector.observations_data["data"]
                 station = obs_data.get("station")
@@ -329,7 +334,7 @@ class BomWeather(WeatherBase):
                     attrs["station_name"] = station.get("name")
                     attrs["station_id"] = station.get("bom_id")
 
-            # Add today's forecast data (supplementary information not in standard weather properties)
+            # Supplementary forecast fields not covered by the standard weather properties.
             if self.collector.daily_forecasts_data and "data" in self.collector.daily_forecasts_data:
                 if len(self.collector.daily_forecasts_data["data"]) > 0:
                     today = self.collector.daily_forecasts_data["data"][0]
@@ -341,13 +346,10 @@ class BomWeather(WeatherBase):
                     attrs["sunset"] = today.get("astronomical_sunset_time")
                     attrs["extended_text"] = today.get("extended_text")
 
-                    # Add short text forecast with punctuation removed
                     short_text = today.get("short_text")
                     if short_text:
-                        # Remove trailing punctuation (periods, etc.)
                         attrs["short_text"] = short_text.rstrip(".!,;:")
 
-            # Add warning count
             if self.collector.warnings_data and "data" in self.collector.warnings_data:
                 attrs["warning_count"] = len(self.collector.warnings_data["data"])
 

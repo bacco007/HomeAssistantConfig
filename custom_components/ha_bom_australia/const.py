@@ -163,6 +163,25 @@ ATTR_API_WARNINGS: Final = "warnings"
 # leaving it empty is what prunes the orphaned Now/Later entities on reload.
 DAY_INDEPENDENT_FORECAST_SENSORS: Final = ()
 
+# Forecast elements BOM only issues for the near days (0-3); it leaves them null
+# from day 4 on, so a sensor created for a later day is permanently empty. The
+# worded text and fire danger were already limited; UV (index, category, the
+# protection times and the derived summary) behaves the same way. Both the
+# sensor platform (what it creates) and async_unload_entry (what it keeps on a
+# reload) consult this, so an existing later-day UV sensor is pruned on upgrade.
+MAX_NEAR_DAYS: Final = 4  # exclusive: days 0, 1, 2, 3
+NEAR_DAYS_ONLY_FORECASTS: Final = frozenset(
+    {
+        ATTR_API_EXTENDED_TEXT,
+        ATTR_API_FIRE_DANGER,
+        ATTR_API_UV_CATEGORY,
+        ATTR_API_UV_MAX_INDEX,
+        ATTR_API_UV_START_TIME,
+        ATTR_API_UV_END_TIME,
+        ATTR_API_UV_FORECAST,
+    }
+)
+
 # Sensors every entry gets, whatever was selected in the options.
 LAST_UPDATED_SENSOR: Final = "last_updated"
 WARNINGS_SENSOR: Final = ATTR_API_WARNINGS

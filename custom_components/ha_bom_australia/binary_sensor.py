@@ -41,14 +41,12 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Add binary sensors for warnings if enabled."""
-    # Check if warnings are enabled
     if not config_entry.options.get(CONF_WARNINGS_CREATE, config_entry.data.get(CONF_WARNINGS_CREATE, False)):
         _LOGGER.debug("Warning binary sensors not enabled in config")
         return
 
     hass_data = hass.data[DOMAIN][config_entry.entry_id]
 
-    # Get location name and entity prefix (shared across all sensors)
     location_name = config_entry.options.get(
         CONF_WEATHER_NAME, config_entry.data.get(CONF_WEATHER_NAME, "Home")
     )
@@ -60,13 +58,11 @@ async def async_setup_entry(
         )
     )
 
-    # Get which warning types to create
     warnings_monitored = config_entry.options.get(
         CONF_WARNINGS_MONITORED,
         config_entry.data.get(CONF_WARNINGS_MONITORED, list(WARNING_TYPES.keys()))
     )
 
-    # Create binary sensors for each enabled warning type
     new_entities = []
     for warning_type in warnings_monitored:
         if warning_type in WARNING_TYPES:
@@ -144,18 +140,15 @@ class BomWarningSensor(BinarySensorEntity):
                 and "data" in self.collector.warnings_data
             ):
                 warnings = self.collector.warnings_data["data"]
-                # Check if any warning matches this type and is active
                 for warning in warnings:
                     warning_id = warning.get("id", "")
                     warning_title = warning.get("title", "").lower()
                     warning_type_api = warning.get("type", "").lower()
                     phase = warning.get("phase", "").lower()
 
-                    # Skip warnings with inactive phases
                     if self._is_inactive_phase(phase):
                         continue
 
-                    # Match based on type or title containing keywords
                     if self._matches_warning_type(warning_id, warning_title, warning_type_api):
                         return True
             return False
@@ -178,19 +171,13 @@ class BomWarningSensor(BinarySensorEntity):
         - flood_watch, flood_warning, sheep_graziers_warning, severe_thunderstorm_warning,
           severe_weather_warning, marine_wind_warning, hazardous_surf_warning, heatwave_warning
         """
-        # Convert everything to lowercase for comparison
         warning_type_api = warning_type_api.lower()
         sensor_type = self.warning_type.lower()
 
-        # Direct type match (primary method)
         if warning_type_api == sensor_type:
             return True
-
-        # Fallback: check if sensor type is in warning type
-        if sensor_type in warning_type_api:
-            return True
-
-        return False
+        # Fall back to a substring match for compound API type strings.
+        return sensor_type in warning_type_api
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -203,26 +190,23 @@ class BomWarningSensor(BinarySensorEntity):
                 and "data" in self.collector.warnings_data
             ):
                 warnings = self.collector.warnings_data["data"]
-                # Find the first active warning of this type
+                # Report the first active warning of this type.
                 for warning in warnings:
                     warning_id = warning.get("id", "")
                     warning_title = warning.get("title", "").lower()
                     warning_type_api = warning.get("type", "").lower()
                     phase = warning.get("phase", "")
 
-                    # Skip warnings with inactive phases
                     if self._is_inactive_phase(phase.lower()):
                         continue
 
                     if self._matches_warning_type(warning_id, warning_title, warning_type_api):
-                        # Add attributes for this active warning
                         attrs["ID"] = warning.get("id")
                         attrs["title"] = warning.get("title")
                         attrs["warning_group_type"] = warning.get("warning_group_type")
                         attrs["phase"] = phase
                         attrs["issue_time"] = warning.get("issue_time")
                         attrs["expiry_time"] = warning.get("expiry_time")
-                        # Stop after finding the first active warning
                         break
 
             return attrs

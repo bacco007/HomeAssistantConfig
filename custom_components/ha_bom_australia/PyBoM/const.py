@@ -24,6 +24,7 @@ USER_AGENT = "ha_bom_australia/2.0 (Home Assistant)"
 # Endpoint path templates. ``{}`` placeholders are filled by the collector.
 URL_AUTOCOMPLETE = "/locations/places/autocomplete"
 URL_PLACE_DETAILS = "/locations/places/details/place/{place_id}"
+URL_PLACE_SEARCH = "/locations/places/search"
 URL_DAILY = "/forecasts/daily/{x}/{y}"
 URL_HOURLY = "/forecasts/1hourly/{x}/{y}"
 URL_THREE_HOURLY = "/forecasts/3hourly/{x}/{y}"
@@ -31,21 +32,6 @@ URL_ASTRO = "/forecasts/astro/{longitude}/{latitude}"
 URL_TEXTS = "/forecasts/texts"
 URL_OBSERVATIONS = "/observations/latest/{station}/atm/surf_air"
 URL_WARNINGS = "/warnings/list"
-
-
-def grid_cell(latitude: float, longitude: float) -> tuple[int, int]:
-    """Return the ``(x, y)`` forecast grid cell for a coordinate.
-
-    BOM's reverse-geocode endpoint does not work (NEW_API.md §3.3), but the
-    forecast grid cell is a plain affine function of the coordinate. These
-    constants were fitted against the ten capitals and large towns and reproduce
-    BOM's own ``gridcells.forecast`` exactly for all of them. Being one cell out
-    is roughly a 6 km error, so this is a fallback for coordinate-only setups;
-    the config flow stores BOM's own grid cell whenever a place is resolved.
-    """
-    x = round((longitude - 111.9967) / 0.0595964)
-    y = round((latitude - (-44.9902)) / 0.0499699)
-    return x, y
 
 
 def apply_day_night(descriptor: str | None, is_night: bool | None) -> str | None:

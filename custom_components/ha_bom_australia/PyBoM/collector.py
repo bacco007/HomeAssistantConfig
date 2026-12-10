@@ -26,11 +26,11 @@ from .const import (
     URL_HOURLY,
     URL_OBSERVATIONS,
     URL_PLACE_DETAILS,
+    URL_PLACE_SEARCH,
     URL_TEXTS,
     URL_THREE_HOURLY,
     URL_WARNINGS,
     USER_AGENT,
-    grid_cell,
 )
 from .helpers import (
     build_daily,
@@ -66,17 +66,14 @@ def _looks_like_block(status: int, body: str) -> bool:
     return head.startswith("<!doctype html") or head.startswith("<html") or "<head" in head
 
 
-def identifiers_from_details(details: dict[str, Any]) -> dict[str, Any]:
-    """Extract the identifiers the collector needs from a place-details response.
-
-    Returns the forecast grid cell, nearest observation station number, the area
-    codes used for worded text and fire danger, plus coordinate, timezone and
-    name. See NEW_API.md §3.2.
-    """
-    place = (details or {}).get("place") or {}
+def _place_identifiers(
+    place: dict[str, Any],
+    grid: dict[str, Any],
+    latitude: Any,
+    longitude: Any,
+) -> dict[str, Any]:
+    """Assemble the collector's identifiers from a ``place`` object and grid cell."""
     hierarchy = place.get("location_hierarchy") or {}
-    grid = (place.get("gridcells") or {}).get("forecast") or {}
-    coordinate = place.get("coordinate") or {}
 
     def aac(key: str) -> str | None:
         value = hierarchy.get(key)
@@ -102,8 +99,8 @@ def identifiers_from_details(details: dict[str, Any]) -> dict[str, Any]:
     return {
         "place_id": place.get("id"),
         "name": place.get("name"),
-        "latitude": coordinate.get("latitude"),
-        "longitude": coordinate.get("longitude"),
+        "latitude": latitude,
+        "longitude": longitude,
         "timezone": place.get("timezone"),
         "grid_x": grid.get("x"),
         "grid_y": grid.get("y"),
@@ -111,6 +108,40 @@ def identifiers_from_details(details: dict[str, Any]) -> dict[str, Any]:
         "station_name": nearest.get("name") if is_station else None,
         "aacs": aacs,
     }
+
+
+def identifiers_from_details(details: dict[str, Any]) -> dict[str, Any]:
+    """Extract the identifiers the collector needs from a place-details response.
+
+    Returns the forecast grid cell, nearest observation station number, the area
+    codes used for worded text and fire danger, plus coordinate, timezone and
+    name. See NEW_API.md §3.2.
+    """
+    place = (details or {}).get("place") or {}
+    grid = (place.get("gridcells") or {}).get("forecast") or {}
+    coordinate = place.get("coordinate") or {}
+    return _place_identifiers(
+        place, grid, coordinate.get("latitude"), coordinate.get("longitude")
+    )
+
+
+def identifiers_from_search(
+    search: dict[str, Any], latitude: float, longitude: float
+) -> dict[str, Any]:
+    """Extract identifiers from a ``places/search`` by-coordinate response.
+
+    The grid cell comes from ``coordinate_information`` (the exact point's cell,
+    not the matched place's) and the user's own coordinate is kept. NEW_API.md §3.3.
+    """
+    place = (search or {}).get("place") or {}
+    coord_info = (search or {}).get("coordinate_information") or {}
+    grid = (coord_info.get("gridcells") or {}).get("forecast") or (
+        place.get("gridcells") or {}
+    ).get("forecast") or {}
+    identifiers = _place_identifiers(place, grid, latitude, longitude)
+    if not identifiers.get("timezone"):
+        identifiers["timezone"] = coord_info.get("timezone")
+    return identifiers
 
 
 async def _get_json(session: aiohttp.ClientSession, url: str, params: Any = None) -> Any:
@@ -178,6 +209,28 @@ async def resolve_place(
     return identifiers_from_details(details)
 
 
+async def resolve_coordinate(
+    session: aiohttp.ClientSession, latitude: float, longitude: float
+) -> dict[str, Any] | None:
+    """Resolve a coordinate to the collector's identifiers in one call.
+
+    The ``coordinate`` value is ``longitude,latitude`` in literal double quotes,
+    sent at full precision. NEW_API.md §3.3.
+    """
+    url = URL_BASE + URL_PLACE_SEARCH
+    params = {
+        "coordinate": f'"{longitude},{latitude}"',
+        "filter": "nearby_type:bom_stn",
+        "radius": "100000",
+        "nearby_limit": "10",
+        "website-sort": "true",
+    }
+    search = await _get_json(session, url, params)
+    if not isinstance(search, dict) or "place" not in search:
+        return None
+    return identifiers_from_search(search, latitude, longitude)
+
+
 class Collector:
     """Fetches and reshapes the bom.gov.au website API for one location."""
 
@@ -204,8 +257,8 @@ class Collector:
             name/timezone: Display name and IANA timezone, from place resolution.
                 A missing timezone is backfilled from the forecast response.
             place_id: BOM place id, for reference.
-            grid_x/grid_y: BOM forecast grid cell. Derived from the coordinate
-                when absent (see const.grid_cell).
+            grid_x/grid_y: BOM forecast grid cell. Forecasts are skipped when
+                absent (an entry whose coordinate has not yet been resolved).
             station: BOM observation station number. Observations are skipped
                 when absent (forecast-only setups).
             aacs: Area codes for the worded forecast and fire-danger texts.
@@ -216,16 +269,14 @@ class Collector:
         self.name = name
         self.timezone = timezone
         self.place_id = place_id
-        if grid_x is None or grid_y is None:
-            grid_x, grid_y = grid_cell(latitude, longitude)
         self.grid_x = grid_x
         self.grid_y = grid_y
         self.station = station
         self.aacs = aacs or []
 
         # A stable key for the HA Store and the device, independent of the old
-        # geohash. Prefer the place id; fall back to the grid cell.
-        self.location_key = place_id or f"{grid_x}_{grid_y}"
+        # geohash. Prefer the place id; fall back to the coordinate.
+        self.location_key = place_id or f"{latitude}_{longitude}"
 
         self.locations_data: dict[str, Any] | None = None
         self.observations_data: dict[str, Any] | None = None
@@ -353,16 +404,21 @@ class Collector:
                     self.observations_data = build_observations(raw, response_timestamp)
 
             tz_param = self.timezone or "Australia/Sydney"
+            has_grid = self.grid_x is not None and self.grid_y is not None
 
-            # Daily forecast, merged with worded texts and sun times.
-            daily_raw = await self._fetch(
-                URL_BASE + URL_DAILY.format(x=self.grid_x, y=self.grid_y),
-                "daily",
-                {"timezone": tz_param},
-            )
-            if isinstance(daily_raw, dict):
-                self._set_timezone((daily_raw.get("meta") or {}).get("local_timezone"))
-                tz_param = self.timezone or tz_param
+            # Daily forecast, merged with worded texts and sun times. The grid
+            # cell is absent only for an entry whose coordinate has not yet been
+            # resolved; it resolves on the next reload.
+            daily_raw = None
+            if has_grid:
+                daily_raw = await self._fetch(
+                    URL_BASE + URL_DAILY.format(x=self.grid_x, y=self.grid_y),
+                    "daily",
+                    {"timezone": tz_param},
+                )
+                if isinstance(daily_raw, dict):
+                    self._set_timezone((daily_raw.get("meta") or {}).get("local_timezone"))
+                    tz_param = self.timezone or tz_param
 
             texts_raw = None
             if self.aacs:
@@ -383,16 +439,19 @@ class Collector:
                 )
 
             # Hourly forecast: 1-hourly joined with 3-hourly.
-            hourly_raw = await self._fetch(
-                URL_BASE + URL_HOURLY.format(x=self.grid_x, y=self.grid_y),
-                "hourly",
-                {"timezone": tz_param},
-            )
-            three_hourly_raw = await self._fetch(
-                URL_BASE + URL_THREE_HOURLY.format(x=self.grid_x, y=self.grid_y),
-                "three_hourly",
-                {"timezone": tz_param},
-            )
+            hourly_raw = None
+            three_hourly_raw = None
+            if has_grid:
+                hourly_raw = await self._fetch(
+                    URL_BASE + URL_HOURLY.format(x=self.grid_x, y=self.grid_y),
+                    "hourly",
+                    {"timezone": tz_param},
+                )
+                three_hourly_raw = await self._fetch(
+                    URL_BASE + URL_THREE_HOURLY.format(x=self.grid_x, y=self.grid_y),
+                    "three_hourly",
+                    {"timezone": tz_param},
+                )
             if hourly_raw is not None:
                 self.hourly_forecasts_data = build_hourly(
                     hourly_raw, three_hourly_raw, astro_raw, response_timestamp

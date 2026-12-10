@@ -3,9 +3,30 @@
     "step": {
       "user": {
         "title": "Set Up BOM Australia",
+        "description": "Choose how to set your location.",
+        "menu_options": {
+          "home": "Use my home location",
+          "search": "Enter a town, suburb or postcode",
+          "coordinates": "Enter latitude and longitude"
+        }
+      },
+      "home": {
+        "title": "Use My Home Location",
+        "description": "Your Home Assistant home location ({latitude}, {longitude}) could not be matched to a Bureau of Meteorology location. Check that your home is set within Australia, or go back and search for a town or postcode instead."
+      },
+      "search": {
+        "title": "Search for Your Location",
         "description": "Search for your location by town, suburb or Australian postcode. The Bureau of Meteorology is searched and you then pick your place from the results.",
         "data": {
           "search": "Town, suburb or postcode"
+        }
+      },
+      "coordinates": {
+        "title": "Enter Coordinates",
+        "description": "Enter the latitude and longitude of your location. The nearest Bureau of Meteorology town is used for observations and warnings.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude"
         }
       },
       "select_location": {
@@ -106,16 +127,39 @@
       "search_required": "Enter a town, suburb or postcode to search for.",
       "no_results": "No locations found. Try a different town, suburb or postcode.",
       "cannot_connect": "Could not reach the Bureau of Meteorology. Please try again.",
-      "bad_location": "That location could not be set up. Please choose another."
+      "bad_location": "That location could not be set up. Please choose another.",
+      "bad_coordinates": "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Reconfigure Location",
-        "description": "Leave the search box empty to keep your current location and only change sensors. To move to a different location, search for a town, suburb or Australian postcode.",
+        "description": "Keep your current location and only change sensors, or move to a different location.",
+        "menu_options": {
+          "keep": "Keep current location, change sensors only",
+          "home": "Use my home location",
+          "search": "Enter a town, suburb or postcode",
+          "coordinates": "Enter latitude and longitude"
+        }
+      },
+      "home": {
+        "title": "Use My Home Location",
+        "description": "Your Home Assistant home location ({latitude}, {longitude}) could not be matched to a Bureau of Meteorology location. Check that your home is set within Australia, or go back and search for a town or postcode instead."
+      },
+      "search": {
+        "title": "Search for Your Location",
+        "description": "Search for a town, suburb or Australian postcode, then pick your place from the results.",
         "data": {
-          "search": "Town, suburb or postcode (optional)"
+          "search": "Town, suburb or postcode"
+        }
+      },
+      "coordinates": {
+        "title": "Enter Coordinates",
+        "description": "Enter the latitude and longitude of your location. The nearest Bureau of Meteorology town is used for observations and warnings.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude"
         }
       },
       "select_location": {
@@ -215,7 +259,8 @@
     "error": {
       "no_results": "No locations found. Try a different town, suburb or postcode.",
       "cannot_connect": "Could not reach the Bureau of Meteorology. Please try again.",
-      "bad_location": "That location could not be set up. Please choose another."
+      "bad_location": "That location could not be set up. Please choose another.",
+      "bad_coordinates": "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)."
     }
   },
   "issues": {
