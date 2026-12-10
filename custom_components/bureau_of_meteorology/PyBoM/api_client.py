@@ -8,13 +8,13 @@ import time
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from decimal import ROUND_DOWN, Decimal
-from typing import ClassVar
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiohttp
 
-from .const import MAP_MDI_ICON
+from .const import ICON_CODE_MAP, MAP_MDI_ICON
+from .warning_mapper import map_warning_list
 
 API_BASE = "https://api.bom.gov.au/apikey/v1"
 PLACE_AUTOCOMPLETE_URL = f"{API_BASE}/locations/places/autocomplete"
@@ -259,24 +259,6 @@ class NewApiClient:
 class NewApiPayloadMapper:
     """Convert newer API payloads to the structures consumed by PyBoM."""
 
-    ICON_CODE_MAP: ClassVar[dict[int, str]] = {
-        1: "sunny",
-        2: "clear",
-        3: "partly_cloudy",
-        4: "cloudy",
-        6: "haze",
-        8: "light_showers",
-        9: "windy",
-        10: "fog",
-        11: "showers",
-        12: "rain",
-        13: "dust",
-        14: "frost",
-        15: "snow",
-        16: "storms",
-        17: "light_showers",
-    }
-
     COMPASS_DIRECTIONS = (
         "N",
         "NNE",
@@ -347,9 +329,15 @@ class NewApiPayloadMapper:
             low_value = 0 if high_value == 0 else None
         return (low_value, high_value)
 
-    @classmethod
-    def _icon_descriptor_from_code(cls, icon_code):
-        return cls.ICON_CODE_MAP.get(icon_code)
+    @staticmethod
+    def _icon_descriptor_from_code(icon_code, *, is_night=None):
+        descriptor = ICON_CODE_MAP.get(icon_code)
+        if descriptor == "partly_cloudy":
+            if is_night is True:
+                return "partly-cloudy-night"
+            if is_night is False:
+                return "partly-cloudy-day"
+        return descriptor
 
     @staticmethod
     def _pick_text_detail(daily_text):
@@ -442,10 +430,16 @@ class NewApiPayloadMapper:
         }
 
     @classmethod
-    def observations_to_legacy(cls, place_details, observation_payload):
+    def observations_to_legacy(
+        cls, place_details, observation_payload, *, selected_station=None
+    ):
         """Convert a station observation to the legacy observations structure."""
         place = place_details.get("place", {})
-        nearest = (place.get("location_hierarchy", {}) or {}).get("nearest") or {}
+        nearest = (
+            selected_station
+            if selected_station is not None
+            else (place.get("location_hierarchy", {}) or {}).get("nearest") or {}
+        )
         observation = observation_payload.get("obs", {})
         station = observation_payload.get("stn") or {}
         identity = station.get("identity") or {}
@@ -470,16 +464,8 @@ class NewApiPayloadMapper:
                 "observation_time": observation.get("datetime_utc"),
             },
             "data": {
-                "temp": (
-                    None
-                    if temp.get("dry_bulb_1min_cel") is None
-                    else round(temp.get("dry_bulb_1min_cel"))
-                ),
-                "temp_feels_like": (
-                    None
-                    if temp.get("apparent_1min_cel") is None
-                    else round(temp.get("apparent_1min_cel"), 1)
-                ),
+                "temp": temp.get("dry_bulb_1min_cel"),
+                "temp_feels_like": temp.get("apparent_1min_cel"),
                 "wind": {
                     "speed_kilometre": cls._speed_mps_to_kmh(speed),
                     "speed_knot": cls._speed_mps_to_knots(speed),
@@ -511,36 +497,7 @@ class NewApiPayloadMapper:
     @classmethod
     def warnings_to_legacy(cls, warnings_payload):
         """Convert coordinate warnings to the legacy warnings structure."""
-        warning_types = {
-            "WST": "severe_thunderstorm_warning",
-            "STW": "severe_thunderstorm_warning",
-            "WSW": "severe_weather_warning",
-            "SWW": "severe_weather_warning",
-        }
-        warnings = []
-        for item in warnings_payload["warnings"]:
-            warning = dict(item)
-            warning_type = warning.get("type")
-            if isinstance(warning_type, str):
-                warning["type"] = warning_types.get(warning_type, warning_type)
-            if "issue_datetime_utc" in warning:
-                warning["issue_time"] = warning["issue_datetime_utc"]
-            if "expires_datetime_utc" in warning:
-                warning["expiry_time"] = warning["expires_datetime_utc"]
-            issue_type = warning.get("issue_type")
-            severity = warning.get("severity_code")
-            if not isinstance(severity, (str, list)):
-                severity = []
-            if isinstance(issue_type, str) or "CAN" in severity:
-                phase = issue_type.casefold() if isinstance(issue_type, str) else ""
-                if phase.startswith("cancel") or "CAN" in severity:
-                    phase = "cancelled"
-                warning["phase"] = phase
-            warnings.append(warning)
-        return {
-            "metadata": {"response_timestamp": cls._timestamp()},
-            "data": warnings,
-        }
+        return map_warning_list(warnings_payload, timestamp=cls._timestamp)
 
     @classmethod
     def forecasts_to_legacy(
@@ -589,7 +546,8 @@ class NewApiPayloadMapper:
                 text_item = text_by_date.get(item.get("date_utc"), {})
                 precis_item = precis_by_date.get(item.get("date_utc"), {})
                 icon_descriptor = cls._icon_descriptor_from_code(
-                    (surf_air.get("weather") or {}).get("icon_code")
+                    (surf_air.get("weather") or {}).get("icon_code"),
+                    is_night=False,  # Daily forecasts use the daytime icon.
                 )
                 fire_danger, fire_danger_category = cls._fire_danger_category(text_item)
                 uv_max = radiation.get("uv_clear_sky_max_code")
@@ -604,8 +562,8 @@ class NewApiPayloadMapper:
                     )
                 converted = {
                     "date": forecast_date,
-                    "temp_max": None if temp_max is None else round(temp_max),
-                    "temp_min": None if temp_min is None else round(temp_min),
+                    "temp_max": temp_max,
+                    "temp_min": temp_min,
                     "icon_descriptor": icon_descriptor,
                     "mdi_icon": MAP_MDI_ICON.get(icon_descriptor)
                     if icon_descriptor is not None
@@ -711,7 +669,8 @@ class NewApiPayloadMapper:
                     bucket_precip = bucket_air.get("precip") or {}
                     rain_min, rain_max = cls._rain_range_from_precip(bucket_precip)
                     icon_descriptor = cls._icon_descriptor_from_code(
-                        (bucket_air.get("weather") or {}).get("icon_code")
+                        (bucket_air.get("weather") or {}).get("icon_code"),
+                        is_night=is_night,
                     )
                     wind = surf_air.get("wind") or {}
                     temp = surf_air.get("temp_cel")
@@ -721,7 +680,7 @@ class NewApiPayloadMapper:
                     converted_hourly.append(
                         {
                             "time": time_utc,
-                            "temp": None if temp is None else round(temp, 1),
+                            "temp": temp,
                             "icon_descriptor": icon_descriptor,
                             "mdi_icon": MAP_MDI_ICON.get(icon_descriptor)
                             if icon_descriptor is not None
