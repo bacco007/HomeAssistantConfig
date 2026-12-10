@@ -487,7 +487,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             data = await self._update_person_mode()
         else:
             raise UpdateFailed(f"Unknown instance type: {self._instance_type}")
-        data = replace(data, last_successful_feed_check=self._last_successful_feed_check)
+        data = replace(
+            data,
+            last_successful_feed_check=self._last_successful_feed_check,
+        )
 
         # Detect new incidents and fire events
         await self._handle_new_incident_detection(data)
@@ -654,6 +657,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     feed_incomplete=True,
                     # Never carry a stale winner for an unknown location.
                     notification_incident=None,
+                    # This refresh fetched nothing: it confirms no feed (#124).
                 )
             return CoordinatorData(
                 instance_type=INSTANCE_TYPE_PERSON,

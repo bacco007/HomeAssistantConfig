@@ -130,6 +130,7 @@ class ABCEmergencyGeolocationEvent(
         self._incident = incident
         self._index = index if index is not None else _MarkerIndex()
         self._instance_source = instance_source
+        self._present_in_snapshot = True
         self._attr_unique_id = f"{instance_source}_{incident.id}"
         self._attr_name = incident.headline
         # Force predictable entity_id from unique incident ID to match sensor entity_ids
@@ -143,12 +144,16 @@ class ABCEmergencyGeolocationEvent(
 
     @property
     def latitude(self) -> float | None:
-        """Return latitude of the event."""
+        """Return latitude of the event when the incident is in this snapshot."""
+        if not self._present_in_snapshot:
+            return None
         return self._incident.location.latitude
 
     @property
     def longitude(self) -> float | None:
-        """Return longitude of the event."""
+        """Return longitude of the event when the incident is in this snapshot."""
+        if not self._present_in_snapshot:
+            return None
         return self._incident.location.longitude
 
     @property
@@ -165,16 +170,21 @@ class ABCEmergencyGeolocationEvent(
         if not super().available:
             return False
         data = self.coordinator.data
-        return data is None or data.location_available
+        return self._present_in_snapshot and (data is None or data.location_available)
 
     @property
     def distance(self) -> float | None:
-        """Return distance from home in km."""
+        """Return distance from home when the incident is in this snapshot."""
+        if not self._present_in_snapshot:
+            return None
         return self._incident.distance_km
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
+        if not self._present_in_snapshot:
+            return {}
+
         attrs: dict[str, Any] = {
             "alert_level": self._incident.alert_level,
             "alert_text": self._incident.alert_text,
@@ -266,12 +276,11 @@ class ABCEmergencyGeolocationEvent(
         # Look up this incident in the shared per-refresh index (issue #135)
         # instead of scanning the feed for this marker's own ID.
         incident = self._index.lookup(self.coordinator.data).get(self._incident.id)
+        self._present_in_snapshot = incident is not None
         if incident is not None:
             self._incident = incident
             self._attr_name = incident.headline
-            self.async_write_ha_state()
-            return
-        # Incident no longer exists - it will be removed by the manager
+        self.async_write_ha_state()
 
 
 class ABCEmergencyGeoLocationManager:
@@ -329,12 +338,8 @@ class ABCEmergencyGeoLocationManager:
             for entity in new_entities:
                 self._entities[entity._incident.id] = entity
 
-        # Remove old incidents
-        removed_ids = existing_ids - current_ids
-        for incident_id in removed_ids:
-            if incident_id in self._entities:
-                entity = self._entities.pop(incident_id)
-                self._hass.async_create_task(entity.async_remove(force_remove=True))
+        # ABC does not guarantee a successful snapshot includes every live
+        # incident. Retain absent entities and their registry rows (#124).
 
 
 async def async_setup_entry(
