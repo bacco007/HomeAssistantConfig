@@ -1,0 +1,38 @@
+{
+    "title": "Natężenie oświetlenia słoneczne",
+    "config": {
+        "step": {
+            "options": {
+                "title": "Opcje natężenia światła",
+                "data": {
+                    "entity_id": "Źródło danych pogodowych",
+                    "scan_interval": "Okres aktualizacji w minutach",
+                    "fallback": "Dzielnik natężenia oświetlenia w przypadku braku danych pogodowych"
+                }
+            },
+            "name": {
+                "title": "Nazwa",
+                "data": {
+                    "name": "Nazwa"
+                }
+            }
+        }
+    },
+    "device": {
+        "service": {
+            "name": "Natężenie oświetlenia słoneczne"
+        }
+    },
+    "options": {
+        "step": {
+            "options": {
+                "title": "Opcje natężenia światła",
+                "data": {
+                    "entity_id": "Źródło danych pogodowych",
+                    "scan_interval": "Okres aktualizacji w minutach",
+                    "fallback": "Dzielnik natężenia oświetlenia w przypadku braku danych pogodowych"
+                }
+            }
+        }
+    }
+}

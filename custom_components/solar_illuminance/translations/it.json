@@ -1,0 +1,38 @@
+{
+    "title": "Illuminazione Solare",
+    "config": {
+        "step": {
+            "options": {
+                "title": "Opzioni Illuminance",
+                "data": {
+                    "entity_id": "Sorgente dati meteorologici",
+                    "scan_interval": "Periodo di aggiornamento in minuti",
+                    "fallback": "Divisore illuminazione in assenza di dati meteorologici"
+                }
+            },
+            "name": {
+                "title": "Nome",
+                "data": {
+                    "name": "Nome"
+                }
+            }
+        }
+    },
+    "device": {
+        "service": {
+            "name": "Illuminazione Solare"
+        }
+    },
+    "options": {
+        "step": {
+            "options": {
+                "title": "Opzioni Illuminance",
+                "data": {
+                    "entity_id": "Sorgente dati meteorologici",
+                    "scan_interval": "Periodo di aggiornamento in minuti",
+                    "fallback": "Divisore illuminazione in assenza di dati meteorologici"
+                }
+            }
+        }
+    }
+}

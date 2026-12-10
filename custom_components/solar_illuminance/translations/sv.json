@@ -1,0 +1,38 @@
+{
+    "title": "Solar Illuminance",
+    "config": {
+        "step": {
+            "options": {
+                "title": "Solar Illuminance Alternativ",
+                "data": {
+                    "entity_id": "Väderdata Källa",
+                    "scan_interval": "Uppdateringsperiod i minuter",
+                    "fallback": "Solar Illuminance delning när väderdata inte är tillgänglig"
+                }
+            },
+            "name": {
+                "title": "Namn",
+                "data": {
+                    "name": "Namn"
+                }
+            }
+        }
+    },
+    "device": {
+        "service": {
+            "name": "Solar Illuminance"
+        }
+    },
+    "options": {
+        "step": {
+            "options": {
+                "title": "Solar Illuminance Alternativ",
+                "data": {
+                    "entity_id": "Väderdata Källa",
+                    "scan_interval": "Uppdateringsperiod i minuter",
+                    "fallback": "Solar Illuminance delning när väderdata inte är tillgänglig"
+                }
+            }
+        }
+    }
+}

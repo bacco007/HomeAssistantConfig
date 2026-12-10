@@ -1,0 +1,38 @@
+{
+    "title": "Zonne-Verlichtingssterkte",
+    "config": {
+        "step": {
+            "options": {
+                "title": "Verlichtingssterkte opties",
+                "data": {
+                    "entity_id": "Bron weergegevens",
+                    "scan_interval": "Updateperiode in minuten",
+                    "fallback": "Verlichtingssterktedeler bij geen weergegevens"
+                }
+            },
+            "name": {
+                "title": "Naam",
+                "data": {
+                    "name": "Naam"
+                }
+            }
+        }
+    },
+    "device": {
+        "service": {
+            "name": "Zonne-Verlichtingssterkte"
+        }
+    },
+    "options": {
+        "step": {
+            "options": {
+                "title": "Verlichtingssterkte opties",
+                "data": {
+                    "entity_id": "Bron weergegevens",
+                    "scan_interval": "Updateperiode in minuten",
+                    "fallback": "Verlichtingssterktedeler bij geen weergegevens"
+                }
+            }
+        }
+    }
+}
