@@ -30,6 +30,15 @@ _LOGGER = logging.getLogger(LOGGER_PATH + ".jupyter_kernel")
 # Globals:
 
 DELIM = b"<IDS|MSG>"
+DEFAULT_BIND_ADDRESS = "0.0.0.0"
+
+# the biggest message (all its frames together) a peer may send; it is checked before reading,
+# so a peer without the key can't make us buffer more than this
+MAX_MSG_BYTES = 64 * 1024 * 1024
+
+
+class ZmqMessageTooLargeError(EOFError):
+    """A peer sent a message bigger than MAX_MSG_BYTES; it is dropped like a peer that disconnected."""
 
 
 def msg_id():
@@ -78,13 +87,8 @@ class ZmqSocket:
 
     async def read_bytes(self, num_bytes):
         """Read bytes from ZMQ socket."""
-        data = b""
-        while len(data) < num_bytes:
-            new_data = await self.reader.read(num_bytes - len(data))
-            if len(new_data) == 0:
-                raise EOFError
-            data += new_data
-        return data
+        # raises IncompleteReadError, an EOFError, if the peer disconnects first
+        return await self.reader.readexactly(num_bytes)
 
     async def write_bytes(self, raw_msg):
         """Write bytes to ZMQ socket."""
@@ -109,12 +113,18 @@ class ZmqSocket:
     async def recv(self, multipart=False):
         """Receive a message from ZMQ socket."""
         parts = []
+        parts_len = 0
         while 1:
             cmd = (await self.read_bytes(1))[0]
             if cmd & 0x2:
                 msg_len = unpack(">Q", await self.read_bytes(8))[0]
             else:
                 msg_len = (await self.read_bytes(1))[0]
+            if parts_len + msg_len > MAX_MSG_BYTES:
+                _LOGGER.warning(
+                    "dropping a connection that sent a message bigger than %d bytes", MAX_MSG_BYTES
+                )
+                raise ZmqMessageTooLargeError
             msg_body = await self.read_bytes(msg_len)
             if cmd & 0x4:
                 # _LOGGER.debug(f"recv: got cmd {msg_body}")
@@ -133,6 +143,7 @@ class ZmqSocket:
                 # _LOGGER.debug(f"recv: got cmd={cmd}, params={params}")
             else:
                 parts.append(msg_body)
+                parts_len += msg_len
                 if cmd in (0x0, 0x2):
                     # _LOGGER.debug(f"recv: got msg {parts}")
                     if not multipart:
@@ -190,9 +201,10 @@ class ZmqSocket:
 class Kernel:
     """Define a Jupyter Kernel class."""
 
-    def __init__(self, config, ast_ctx, global_ctx, global_ctx_name):
+    def __init__(self, config, ast_ctx, global_ctx, global_ctx_name, bind_address=None):
         """Initialize a Kernel object, one instance per session."""
         self.config = config.copy()
+        self.bind_address = bind_address or DEFAULT_BIND_ADDRESS
         self.global_ctx = global_ctx
         self.global_ctx_name = global_ctx_name
         self.ast_ctx = ast_ctx
@@ -265,6 +277,12 @@ class Kernel:
         m_signature = wire_msg[delim_idx + 1]
         msg_frames = wire_msg[delim_idx + 2 :]
 
+        # check the signature before decoding; don't log the expected signature or the message,
+        # which would let a log reader replay it
+        if not hmac.compare_digest(self.msg_sign(msg_frames), m_signature):
+            _LOGGER.error("signature mismatch on a received message")
+            raise ValueError("Signatures do not match")
+
         def decode(msg):
             return json.loads(msg.decode("utf-8"))
 
@@ -273,15 +291,6 @@ class Kernel:
         msg["parent_header"] = decode(msg_frames[1])
         msg["metadata"] = decode(msg_frames[2])
         msg["content"] = decode(msg_frames[3])
-        check_sig = self.msg_sign(msg_frames)
-        if check_sig != m_signature:
-            _LOGGER.error(
-                "signature mismatch: check_sig=%s, m_signature=%s, wire_msg=%s",
-                check_sig,
-                m_signature,
-                wire_msg,
-            )
-            raise ValueError("Signatures do not match")
 
         return identities, msg
 
@@ -768,16 +777,20 @@ class Kernel:
     async def start_one_server(self, callback):
         """Start a server by finding an available port."""
         first_port = self.avail_port
+        last_err = None
         for _ in range(2048):
             try:
-                server = await asyncio.start_server(callback, "0.0.0.0", self.avail_port)
+                server = await asyncio.start_server(callback, self.bind_address, self.avail_port)
                 return server, self.avail_port
-            except OSError:
+            except OSError as exc:
+                last_err = exc
                 self.avail_port += 1
         _LOGGER.error(
-            "unable to find an available port from %d to %d",
+            "unable to find an available port from %d to %d on %s: %s",
             first_port,
             self.avail_port - 1,
+            self.bind_address,
+            last_err,
         )
         return None, None
 

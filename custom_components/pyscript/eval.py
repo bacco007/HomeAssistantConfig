@@ -3,11 +3,13 @@
 import ast
 import asyncio
 import builtins
+import copy
 import functools
 import importlib
 import inspect
 import keyword
 import logging
+import operator
 import sys
 import time
 import traceback
@@ -427,6 +429,24 @@ def unwrap_stop_iteration(exc):
     return exc
 
 
+# the in-place operator function for each augmented assignment operator
+AUGASSIGN_OPS = {
+    ast.Add: operator.iadd,
+    ast.Sub: operator.isub,
+    ast.Mult: operator.imul,
+    ast.MatMult: operator.imatmul,
+    ast.Div: operator.itruediv,
+    ast.FloorDiv: operator.ifloordiv,
+    ast.Mod: operator.imod,
+    ast.Pow: operator.ipow,
+    ast.LShift: operator.ilshift,
+    ast.RShift: operator.irshift,
+    ast.BitOr: operator.ior,
+    ast.BitXor: operator.ixor,
+    ast.BitAnd: operator.iand,
+}
+
+
 # special methods that pyscript leaves as they are: it calls __init__ and __new__ itself, __del__
 # runs whenever the object is freed, Python calls __getattribute__, __setattr__ and __delattr__ for
 # every attribute access, which pyscript handles itself (eg, for @property), and the async ones
@@ -527,6 +547,36 @@ def make_special_method(func_var, qualname):
     if special_method.__name__ in SPECIAL_METHODS_CAN_WAIT:
         CAN_WAIT_METHODS[special_method] = func_var
     return special_method
+
+
+# the SyntaxError message for break or continue outside a loop, as in Python
+STOP_FLOW_OUTSIDE_LOOP = {
+    "break": "'break' outside loop",
+    "continue": "'continue' not properly in loop",
+}
+
+
+def unbound_local_msg(name):
+    """Return Python's message for reading or deleting a local variable that has no value."""
+    return f"cannot access local variable '{name}' where it is not associated with a value"
+
+
+def unbound_free_msg(name):
+    """Return Python's message for reading or deleting an enclosing function's variable that has no value."""
+    return f"cannot access free variable '{name}' where it is not associated with a value in enclosing scope"
+
+
+def plural(items):
+    """Return "s" unless items has exactly one element, for messages that count them."""
+    return "" if len(items) == 1 else "s"
+
+
+def quoted_names(names):
+    """Quote and join argument names as Python's errors do: 'a', 'a' and 'b', or 'a', 'b', and 'c'."""
+    quoted = [f"'{name}'" for name in names]
+    if len(quoted) <= 2:
+        return " and ".join(quoted)
+    return ", ".join(quoted[:-1]) + ", and " + quoted[-1]
 
 
 class EvalName:
@@ -720,6 +770,7 @@ class EvalFunc:
             args = []
         kwargs = kwargs.copy() if kwargs else {}
         bad_kwargs = []
+        missing = []
         has_var_kwargs = self.func_def.args.kwarg is not None
         for i, func_def_arg in enumerate(self.func_def.args.posonlyargs + self.func_def.args.args):
             var_name = func_def_arg.arg
@@ -738,31 +789,42 @@ class EvalFunc:
             elif self.num_posn_arg <= i < len(self.defaults) + self.num_posn_arg:
                 val = self.defaults[i - self.num_posn_arg]
             else:
-                raise TypeError(
-                    f"{self.name}() missing {self.num_posn_arg - i} required positional arguments"
-                )
+                missing.append(var_name)
+                continue
             sym_table[var_name] = val
         if len(bad_kwargs) > 0:
             raise TypeError(
                 f"{self.name}() got some positional-only arguments passed as keyword arguments: '{', '.join(bad_kwargs)}'"
             )
+        if missing:
+            raise TypeError(
+                f"{self.name}() missing {len(missing)} required positional argument{plural(missing)}: "
+                f"{quoted_names(missing)}"
+            )
 
+        num_kwonly_given = 0
         for i, kwonlyarg in enumerate(self.func_def.args.kwonlyargs):
             var_name = kwonlyarg.arg
             if var_name in kwargs:
                 val = kwargs[var_name]
                 del kwargs[var_name]
+                num_kwonly_given += 1
             elif i < len(self.kw_defaults) and self.kw_defaults[i]["ok"]:
                 val = self.kw_defaults[i]["val"]
             else:
-                raise TypeError(f"{self.name}() missing required keyword-only arguments")
+                missing.append(var_name)
+                continue
             sym_table[var_name] = val
+        if missing:
+            raise TypeError(
+                f"{self.name}() missing {len(missing)} required keyword-only argument{plural(missing)}: "
+                f"{quoted_names(missing)}"
+            )
         if self.func_def.args.kwarg:
             sym_table[self.func_def.args.kwarg.arg] = kwargs
         elif kwargs:
-            if unexpected := set(kwargs) - TRIGGER_KWARGS:
-                unexpected_str = ", ".join(sorted(unexpected))
-                raise TypeError(f"{self.name}() called with unexpected keyword arguments: {unexpected_str}")
+            if unexpected := [name for name in kwargs if name not in TRIGGER_KWARGS]:
+                raise TypeError(f"{self.name}() got an unexpected keyword argument '{unexpected[0]}'")
             # Unexpected keyword arguments named in TRIGGER_KWARGS are still ignored in any call;
             # decorator wrappers rely on it to pass trigger kwargs on via **kwargs.
             # Deprecated: this will become a TypeError, as in Python. See
@@ -785,7 +847,18 @@ class EvalFunc:
             else:
                 sym_table[self.func_def.args.vararg.arg] = ()
         elif len(args) > num_posn:
-            raise TypeError(f"{self.name}() called with too many positional arguments")
+            if self.defaults:
+                takes = f"from {num_posn - len(self.defaults)} to {num_posn} positional arguments"
+            else:
+                takes = f"{num_posn} positional argument{plural(range(num_posn))}"
+            given = f"{len(args)}"
+            if num_kwonly_given:
+                given += (
+                    f" positional argument{plural(args)} (and {num_kwonly_given}"
+                    f" keyword-only argument{plural(range(num_kwonly_given))})"
+                )
+            was = "was" if len(args) == 1 and not num_kwonly_given else "were"
+            raise TypeError(f"{self.name}() takes {takes} but {given} {was} given")
         for name, value in self.local_sym_table.items():
             if name in sym_table:
                 sym_table[name] = EvalLocalVar(name, sym_table[name])
@@ -990,9 +1063,9 @@ class AstEval:
         for arg1 in arg.body:
             val = await self.aeval(arg1)
             if isinstance(val, EvalReturn):
-                raise SyntaxError(f"{val.name()} statement outside function")
+                raise SyntaxError(f"'{val.name()}' outside function")
             if isinstance(val, EvalStopFlow):
-                raise SyntaxError(f"{val.name()} statement outside loop")
+                raise SyntaxError(STOP_FLOW_OUTSIDE_LOOP[val.name()])
         return val
 
     async def ast_import(self, arg):
@@ -1133,9 +1206,9 @@ class AstEval:
             for arg1 in arg.body:
                 val = await self.aeval(arg1)
                 if isinstance(val, EvalReturn):
-                    raise SyntaxError(f"{val.name()} statement outside function")
+                    raise SyntaxError(f"'{val.name()}' outside function")
                 if isinstance(val, EvalStopFlow):
-                    raise SyntaxError(f"{val.name()} statement outside loop")
+                    raise SyntaxError(STOP_FLOW_OUTSIDE_LOOP[val.name()])
         finally:
             # restore the enclosing scope even if the class body raises and the exception is caught
             self.class_sym_table = prev_class_sym_table
@@ -1216,6 +1289,8 @@ class AstEval:
                 if len(pyscript_compile.keywords) > 0:
                     raise TypeError(f"@{dec_name}() takes no keyword arguments")
             arg.decorator_list = other_dec
+            # in a function, the name is a local variable whose value is kept in a cell
+            # (EvalLocalVar); exec() below replaces the cell, so keep it to put back
             local_var = None
             if arg.name in self.sym_table and isinstance(self.sym_table[arg.name], EvalLocalVar):
                 local_var = self.sym_table[arg.name]
@@ -1234,12 +1309,16 @@ class AstEval:
 
                         return executor_wrap
 
-                    self.sym_table[arg.name] = executor_wrap_factory(func)
+                    func = executor_wrap_factory(func)
                 else:
                     raise TypeError("@pyscript_executor() needs a regular, not async, function")
-            if local_var:
+
+            if local_var is not None:
+                # closures may already hold the cell, so put it back and store func in it
                 self.sym_table[arg.name] = local_var
-                self.sym_table[arg.name].set(func)
+                local_var.set(func)
+            else:
+                self.sym_table[arg.name] = func
             return
 
         func = EvalFunc(arg, self.code_list, self.code_str, self.global_ctx, async_func)
@@ -1541,7 +1620,7 @@ class AstEval:
     async def ast_nonlocal(self, arg):
         """Execute nonlocal statement."""
         if not self.curr_func:
-            raise SyntaxError("nonlocal statement outside function")
+            raise SyntaxError("nonlocal declaration not allowed at module level")
         for var_name in arg.names:
             self.curr_func.nonlocal_names.add(var_name)
 
@@ -1549,9 +1628,10 @@ class AstEval:
         """Recursive assignment."""
         if isinstance(lhs, ast.Tuple):
             try:
-                vals = [*(iter(val))]
-            except Exception:
-                raise TypeError("cannot unpack non-iterable object")  # pylint: disable=raise-missing-from
+                vals_iter = iter(val)
+            except TypeError:
+                raise TypeError(f"cannot unpack non-iterable {type(val).__name__} object") from None
+            vals = [*vals_iter]
             got_star = 0
             for lhs_elt in lhs.elts:
                 if isinstance(lhs_elt, ast.Starred):
@@ -1562,9 +1642,11 @@ class AstEval:
                     err_msg = f"at least {len(lhs.elts) - got_star}"
                 else:
                     err_msg = f"{len(lhs.elts)}"
-                raise ValueError(f"too few values to unpack (expected {err_msg})")
+                raise ValueError(f"not enough values to unpack (expected {err_msg}, got {len(vals)})")
             if len(lhs.elts) < len(vals) and got_star == 0:
-                raise ValueError(f"too many values to unpack (expected {len(lhs.elts)})")
+                # as in Python, the count is given only for a list, tuple or dict
+                got = f", got {len(vals)}" if type(val) in (list, tuple, dict) else ""
+                raise ValueError(f"too many values to unpack (expected {len(lhs.elts)}{got})")
             val_idx = 0
             for lhs_elt in lhs.elts:
                 if isinstance(lhs_elt, ast.Starred):
@@ -1656,21 +1738,33 @@ class AstEval:
             await self.recurse_assign(target, rhs)
 
     async def ast_augassign(self, arg):
-        """Execute augmented assignment statement (lhs <BinOp>= value)."""
-        arg.target.ctx = ast.Load()
-        new_val = await self.aeval(ast.BinOp(left=arg.target, op=arg.op, right=arg.value))
-        arg.target.ctx = ast.Store()
-        await self.recurse_assign(arg.target, new_val)
+        """Execute augmented assignment statement (lhs <op>= value)."""
+        #
+        # as in Python, evaluate the target's object and index once, update the value in place
+        # if it supports that (eg, list +=), and store the result back
+        #
+        target = arg.target
+        if isinstance(target, ast.Subscript):
+            obj, index = await self.aeval(target.value), await self.aeval(target.slice)
+            target = ast.copy_location(
+                ast.Subscript(value=ast.Constant(obj), slice=ast.Constant(index)), target
+            )
+        elif isinstance(target, ast.Attribute) and await self.ast_attribute_collapse(target) is None:
+            obj = await self.aeval(target.value)
+            target = ast.copy_location(ast.Attribute(value=ast.Constant(obj), attr=target.attr), target)
+        else:
+            # a name, or a state variable or its attribute
+            target = copy.copy(target)
+        target.ctx = ast.Load()
+        new_val = AUGASSIGN_OPS[type(arg.op)](await self.aeval(target), await self.aeval(arg.value))
+        target.ctx = ast.Store()
+        await self.recurse_assign(target, new_val)
 
     async def ast_annassign(self, arg):
         """Execute type hint assignment statement and track __annotations__."""
-        if isinstance(arg.target, ast.Name):
+        # as in Python, the annotation of a function's local variable is never evaluated or stored
+        if isinstance(arg.target, ast.Name) and not self.in_local_scope():
             annotations = self.sym_table.setdefault("__annotations__", {})
-            if isinstance(annotations, EvalLocalVar):
-                # a function's own __annotations__ variable
-                if not annotations.is_defined():
-                    annotations.set({})
-                annotations = annotations.get()
             if arg.annotation:
                 try:
                     annotations[arg.target.id] = await self.aeval(arg.annotation)
@@ -1705,6 +1799,10 @@ class AstEval:
                     if isinstance(self.sym_table[arg1.id], EvalLocalVar):
                         if self.sym_table[arg1.id].is_defined():
                             self.sym_table[arg1.id].set_undefined()
+                        elif self.curr_func and arg1.id in self.curr_func.nonlocal_names:
+                            raise NameError(unbound_free_msg(arg1.id))
+                        elif self.curr_func and arg1.id in self.curr_func.local_names:
+                            raise UnboundLocalError(unbound_local_msg(arg1.id))
                         else:
                             raise NameError(f"name '{arg1.id}' is not defined")
                     else:
@@ -1797,7 +1895,7 @@ class AstEval:
                     return val.get() if isinstance(val, EvalLocalVar) else val
                 if arg.id in self.global_sym_table:
                     return self.global_sym_table[arg.id]
-                raise NameError(f"global name '{arg.id}' is not defined")
+                raise NameError(f"name '{arg.id}' is not defined")
             #
             # now check in our current symbol table, and then some other places
             #
@@ -1819,14 +1917,14 @@ class AstEval:
                             and arg.id in self.curr_func.local_names
                         )
                     if is_local:
-                        raise UnboundLocalError(f"local variable '{arg.id}' referenced before assignment")
-                    return val.get()
+                        raise UnboundLocalError(unbound_local_msg(arg.id))
+                    raise NameError(unbound_free_msg(arg.id))
                 return val
             if arg.id in self.local_sym_table:
                 return self.local_sym_table[arg.id]
             if arg.id in self.global_sym_table:
                 if self.curr_func and arg.id in self.curr_func.local_names:
-                    raise UnboundLocalError(f"local variable '{arg.id}' referenced before assignment")
+                    raise UnboundLocalError(unbound_local_msg(arg.id))
                 return self.global_sym_table[arg.id]
             if arg.id in BUILTIN_AST_FUNCS_FACTORY:
                 return BUILTIN_AST_FUNCS_FACTORY[arg.id](self)
