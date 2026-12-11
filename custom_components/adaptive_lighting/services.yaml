@@ -31,7 +31,7 @@ apply:
       selector:
         boolean: null
     prefer_rgb_color:
-      description: Whether to prefer RGB color adjustment over light color temperature when possible. 🌈
+      description: Whether to prefer RGB color over color temperature for this call only (defaults to `false`). Use `adaptive_lighting.change_switch_settings` to change it for subsequent automatic adaptations. 🌈
       example: false
       selector:
         boolean: null
@@ -168,6 +168,11 @@ change_switch_settings:
       description: Whether to prefer RGB color adjustment over light color temperature when possible. 🌈
       required: false
       example: false
+      selector:
+        boolean: null
+    use_xy_for_color_temp:
+      description: Send CIE `xy_color` on the Planckian locus instead of `rgb_color` for color temperature adaptation on lights that support `xy` but not `color_temp`. Ignored when `prefer_rgb_color` is enabled or when using the RGB sleep color.
+      required: false
       selector:
         boolean: null
     expand_light_groups:
