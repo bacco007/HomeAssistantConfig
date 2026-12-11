@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
     from .data import ArmadarrConfigEntry
 
+SERIES_APPS = ("Sonarr", "Whisparr")
+MEDIA_APPS = ("Sonarr", "Radarr", "Lidarr", "Readarr", "Whisparr")
+
 
 class StandardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Class to manage fetching standard data from the API (5 min)."""
@@ -61,18 +64,17 @@ class StandardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["system_status"] = await client.system.get_status()
 
             # Bazarr and Dispatcharr expose no update endpoint.
-            if app_type not in ["Bazarr", "Dispatcharr"]:
+            if app_type not in {"Bazarr", "Dispatcharr"}:
                 data["update"] = await client.update.get()
 
-            if app_type not in ["Bazarr", "Prowlarr", "Dispatcharr"]:
+            if app_type not in {"Bazarr", "Prowlarr", "Dispatcharr"}:
                 data["queue"] = await client.queue.get()
                 data["health"] = await client.system.get_health()
                 data["root_folder"] = await client.root_folder.get()
-                data["quality_profile"] = await client.quality_profile.get()
-                await self._process_history(client, app_type)
+                data["history"] = await self._process_history(client, app_type)
 
             # Calendar data
-            if app_type in ["Sonarr", "Radarr", "Lidarr", "Readarr", "Whisparr"]:
+            if app_type in MEDIA_APPS:
                 data["calendar"] = await self._fetch_calendar(
                     client, app_type, upcoming_days
                 )
@@ -104,13 +106,15 @@ class StandardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             return data
 
-    async def _process_history(self, client: Any, app_type: str) -> None:
-        """Fetch recent history and fire events for any new records."""
-        history = await client.history.get(page=1, page_size=10)
-        if not history or "records" not in history:
-            return
+    async def _process_history(
+        self, client: Any, app_type: str
+    ) -> list[dict[str, Any]]:
+        """Fetch recent history, fire events for new records, and return records."""
+        history = await client.history.get(page=1, page_size=20)
+        if not isinstance(history, dict) or "records" not in history:
+            return []
 
-        records = history["records"]
+        records: list[dict[str, Any]] = history["records"]
         if self.last_history_id is not None:
             for record in reversed(records):  # Process oldest to newest
                 if record.get("id", 0) > self.last_history_id:
@@ -128,15 +132,17 @@ class StandardCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if records:
             self.last_history_id = max(r.get("id", 0) for r in records)
 
+        return records
+
     @staticmethod
     async def _fetch_calendar(client: Any, app_type: str, upcoming_days: int) -> Any:
         """Fetch calendar entries for the next ``upcoming_days`` days."""
         start = datetime.now(tz=UTC)
         end = start + timedelta(days=upcoming_days)
-        kwargs = {}
-        if app_type == "Sonarr":
+        kwargs: dict[str, Any] = {}
+        if app_type in SERIES_APPS:
             kwargs["includeSeries"] = True
-        elif app_type in ["Radarr", "Whisparr"]:
+        elif app_type == "Radarr":
             kwargs["includeMovie"] = True
         elif app_type == "Lidarr":
             kwargs["includeArtist"] = True
@@ -202,12 +208,12 @@ class DailyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         data: dict[str, Any] = {}
 
         try:
-            if app_type == "Sonarr":
+            if app_type in SERIES_APPS:
                 data["series"] = await client.series.get()
                 data["unmonitored_count"] = sum(
                     1 for s in data["series"] if not s.get("monitored")
                 )
-            elif app_type in ["Radarr", "Whisparr"]:
+            elif app_type == "Radarr":
                 data["movies"] = await client.movie.get()
                 data["unmonitored_count"] = sum(
                     1 for m in data["movies"] if not m.get("monitored")
@@ -223,16 +229,11 @@ class DailyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     1 for a in data["authors"] if not a.get("monitored")
                 )
 
-            if app_type in ["Sonarr", "Whisparr", "Radarr", "Lidarr", "Readarr"]:
-                # Fetch missing count
-                missing_data = await client.wanted.get(page=1, page_size=1)
-                data["missing_count"] = int(missing_data.get("totalRecords", 0))
-
-                # Fetch wanted data
-                kwargs = {}
-                if app_type == "Sonarr":
+            if app_type in MEDIA_APPS:
+                kwargs: dict[str, Any] = {}
+                if app_type in SERIES_APPS:
                     kwargs["includeSeries"] = True
-                elif app_type in ["Radarr", "Whisparr"]:
+                elif app_type == "Radarr":
                     kwargs["includeMovie"] = True
                 elif app_type == "Lidarr":
                     kwargs["includeArtist"] = True
@@ -242,10 +243,11 @@ class DailyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 wanted_data = await client.wanted.get(
                     page=1,
                     page_size=wanted_count,
-                    sort_key="airDateUtc" if app_type == "Sonarr" else "releaseDate",
+                    sort_key="airDateUtc" if app_type in SERIES_APPS else "releaseDate",
                     sort_dir="descending",
                     **kwargs,
                 )
+                data["missing_count"] = int(wanted_data.get("totalRecords", 0))
                 data["wanted"] = wanted_data.get("records", [])
 
         except Exception as exception:

@@ -77,7 +77,7 @@ async def async_setup_entry(
                     name="Sync App Indexers",
                     icon="mdi:sync",
                     press_fn=lambda client: client.command.execute(
-                        name="AppIndexerSync"
+                        name="ApplicationIndexerSync"
                     ),
                 ),
             )

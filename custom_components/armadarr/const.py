@@ -12,9 +12,13 @@ CONF_API_KEY = "api_key"
 CONF_VERIFY_SSL = "verify_ssl"
 CONF_UPCOMING_DAYS = "upcoming_days"
 CONF_WANTED_COUNT = "wanted_count"
+CONF_AUTH_SCHEME = "auth_scheme"
 
 DEFAULT_UPCOMING_DAYS = 30
 DEFAULT_WANTED_COUNT = 50
+DEFAULT_DISPATCHARR_AUTH_SCHEME = "bearer"
+
+AUTH_SCHEMES = ["bearer", "apikey"]
 
 APP_TYPES = [
     "Sonarr",

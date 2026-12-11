@@ -46,7 +46,7 @@ from .schemas import (
 )
 
 if TYPE_CHECKING:
-    import voluptuous as vol
+    import probatio
     from homeassistant.core import HomeAssistant
 
 
@@ -56,7 +56,7 @@ async def async_setup_services(hass: HomeAssistant, app_type: str) -> None:
     def _register(
         name: str,
         handler: Any,
-        schema: vol.Schema,
+        schema: probatio.Schema,
         response: SupportsResponse = SupportsResponse.NONE,
     ) -> None:
         if not hass.services.has_service(DOMAIN, name):
@@ -102,11 +102,6 @@ async def async_setup_services(hass: HomeAssistant, app_type: str) -> None:
             ),
         ],
         "Dispatcharr": [
-            (
-                "sync_indexers",
-                partial(async_handle_sync_indexers, hass),
-                SCHEMA_BASE,
-            ),
             (
                 "refresh_m3u",
                 partial(async_handle_dispatcharr_refresh_m3u, hass),
@@ -181,8 +176,8 @@ async def async_setup_services(hass: HomeAssistant, app_type: str) -> None:
             ),
         ],
     }
-    # Whisparr exposes pyarr's `movie` component, so it gets Radarr's services.
-    app_services["Whisparr"] = app_services["Radarr"]
+    # Whisparr V2 exposes pyarr's `series` component (Sonarr v3 fork).
+    app_services["Whisparr"] = app_services["Sonarr"]
 
     for service_info in app_services.get(app_type, []):
         _register(*service_info)

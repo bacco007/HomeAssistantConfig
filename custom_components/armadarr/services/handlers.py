@@ -4,19 +4,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.exceptions import HomeAssistantError
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall
 
 
-class ArmadarrServiceError(Exception):
+class ArmadarrServiceError(HomeAssistantError):
     """Base class for Armadarr service exceptions."""
 
 
 # Which app types can service each kind of call. Services are registered once
 # per domain, so any of them can be called with any entry_id regardless of the
 # app type it was registered for.
-SERIES_APPS = ["Sonarr"]
-MOVIE_APPS = ["Radarr", "Whisparr"]
+SERIES_APPS = ["Sonarr", "Whisparr"]
+MOVIE_APPS = ["Radarr"]
 ARTIST_APPS = ["Lidarr"]
 AUTHOR_APPS = ["Readarr"]
 MEDIA_APPS = ["Sonarr", "Radarr", "Lidarr", "Readarr", "Whisparr"]
@@ -45,6 +47,17 @@ def _get_entry(hass: HomeAssistant, entry_id: str) -> Any:
         msg = f"Entry {entry_id} not found"
         raise ArmadarrServiceError(msg)
     return entry
+
+
+async def _async_refresh_coordinator(entry: Any, coordinator_attr: str) -> None:
+    """Request a coordinator refresh if the runtime data exposes one."""
+    runtime_data = getattr(entry, "runtime_data", None)
+    coordinator = getattr(runtime_data, coordinator_attr, None)
+    refresh = getattr(coordinator, "async_request_refresh", None)
+    if callable(refresh):
+        result = refresh()
+        if hasattr(result, "__await__"):
+            await result
 
 
 async def async_get_client(
@@ -83,13 +96,13 @@ async def async_handle_search_missing(hass: HomeAssistant, call: ServiceCall) ->
     app_type = _validate_app_type(entry, MEDIA_APPS)
     client = entry.runtime_data.client
 
-    command = "MissingSeriesSearch"
-    if app_type in ["Radarr", "Whisparr"]:
+    command = "MissingEpisodeSearch"
+    if app_type == "Radarr":
         command = "MissingMoviesSearch"
     elif app_type == "Lidarr":
-        command = "ArtistSearch"
+        command = "MissingAlbumSearch"
     elif app_type == "Readarr":
-        command = "AuthorSearch"
+        command = "MissingBookSearch"
 
     await client.command.execute(name=command)
 
@@ -97,7 +110,9 @@ async def async_handle_search_missing(hass: HomeAssistant, call: ServiceCall) ->
 async def async_handle_add_series(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle add series service call."""
     entry_id = call.data["entry_id"]
-    client = await async_get_client(hass, entry_id, SERIES_APPS)
+    entry = _get_entry(hass, entry_id)
+    _validate_app_type(entry, SERIES_APPS)
+    client = entry.runtime_data.client
 
     tvdb_id = call.data.get("tvdb_id")
     title = call.data.get("title")
@@ -124,18 +139,28 @@ async def async_handle_add_series(hass: HomeAssistant, call: ServiceCall) -> Non
         )
         raise ArmadarrServiceError(msg)
 
+    extra_kwargs: dict[str, Any] = {}
+    if "monitored" in call.data:
+        extra_kwargs["monitored"] = call.data["monitored"]
+    if "search_for_missing" in call.data:
+        extra_kwargs["search_for_missing_episodes"] = call.data["search_for_missing"]
+
     await client.series.add(
         series=series_lookup[0],
         root_dir=call.data["root_folder_path"],
         quality_profile_id=call.data["quality_profile_id"],
         language_profile_id=1,  # Default to 1
+        **extra_kwargs,
     )
+    await _async_refresh_coordinator(entry, "daily_coordinator")
 
 
 async def async_handle_add_movie(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle add movie service call."""
     entry_id = call.data["entry_id"]
-    client = await async_get_client(hass, entry_id, MOVIE_APPS)
+    entry = _get_entry(hass, entry_id)
+    _validate_app_type(entry, MOVIE_APPS)
+    client = entry.runtime_data.client
 
     tmdb_id = call.data.get("tmdb_id")
     title = call.data.get("title")
@@ -162,17 +187,27 @@ async def async_handle_add_movie(hass: HomeAssistant, call: ServiceCall) -> None
         )
         raise ArmadarrServiceError(msg)
 
+    extra_kwargs: dict[str, Any] = {}
+    if "monitored" in call.data:
+        extra_kwargs["monitored"] = call.data["monitored"]
+    if "search_for_missing" in call.data:
+        extra_kwargs["search_for_movie"] = call.data["search_for_missing"]
+
     await client.movie.add(
         movie=movie_lookup[0],
         root_dir=call.data["root_folder_path"],
         quality_profile_id=call.data["quality_profile_id"],
+        **extra_kwargs,
     )
+    await _async_refresh_coordinator(entry, "daily_coordinator")
 
 
 async def async_handle_add_artist(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle add artist service call."""
     entry_id = call.data["entry_id"]
-    client = await async_get_client(hass, entry_id, ARTIST_APPS)
+    entry = _get_entry(hass, entry_id)
+    _validate_app_type(entry, ARTIST_APPS)
+    client = entry.runtime_data.client
 
     mb_id = call.data.get("mb_id")
     name = call.data.get("name")
@@ -200,18 +235,28 @@ async def async_handle_add_artist(hass: HomeAssistant, call: ServiceCall) -> Non
         )
         raise ArmadarrServiceError(msg)
 
+    extra_kwargs: dict[str, Any] = {}
+    if "monitored" in call.data:
+        extra_kwargs["monitored"] = call.data["monitored"]
+    if "search_for_missing" in call.data:
+        extra_kwargs["search_for_missing_albums"] = call.data["search_for_missing"]
+
     await client.artist.add(
         artist=artist_lookup[0],
         root_dir=call.data["root_folder_path"],
         quality_profile_id=call.data["quality_profile_id"],
         metadata_profile_id=call.data["metadata_profile_id"],
+        **extra_kwargs,
     )
+    await _async_refresh_coordinator(entry, "daily_coordinator")
 
 
 async def async_handle_add_author(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle add author service call."""
     entry_id = call.data["entry_id"]
-    client = await async_get_client(hass, entry_id, AUTHOR_APPS)
+    entry = _get_entry(hass, entry_id)
+    _validate_app_type(entry, AUTHOR_APPS)
+    client = entry.runtime_data.client
 
     author_id = call.data.get("author_id")
     name = call.data.get("name")
@@ -240,12 +285,22 @@ async def async_handle_add_author(hass: HomeAssistant, call: ServiceCall) -> Non
         )
         raise ArmadarrServiceError(msg)
 
+    extra_kwargs: dict[str, Any] = {}
+    if "monitored" in call.data:
+        extra_kwargs["monitored"] = call.data["monitored"]
+    if "search_for_missing" in call.data:
+        extra_kwargs["author_search_for_missing_books"] = call.data[
+            "search_for_missing"
+        ]
+
     await client.author.add(
         author=author_lookup[0],
         root_dir=call.data["root_folder_path"],
         quality_profile_id=call.data["quality_profile_id"],
         metadata_profile_id=call.data["metadata_profile_id"],
+        **extra_kwargs,
     )
+    await _async_refresh_coordinator(entry, "daily_coordinator")
 
 
 async def async_handle_lookup_series(
@@ -307,11 +362,11 @@ async def async_handle_get_config_data(
     client = entry.runtime_data.client
 
     data: dict[str, Any] = {}
-    if app_type not in ["Bazarr", "Prowlarr", "Dispatcharr"]:
+    if app_type not in {"Bazarr", "Prowlarr", "Dispatcharr"}:
         data["root_folders"] = await client.root_folder.get()
         data["quality_profiles"] = await client.quality_profile.get()
 
-    if app_type == "Readarr":
+    if app_type in {"Lidarr", "Readarr"}:
         data["metadata_profiles"] = await client.metadata_profile.get()
 
     return {"data": data}
@@ -323,9 +378,17 @@ async def async_handle_delete_queue_item(
     """Handle delete queue item service call."""
     entry_id = call.data["entry_id"]
     item_id = call.data["item_id"]
-    client = await async_get_client(hass, entry_id, MEDIA_APPS)
+    entry = _get_entry(hass, entry_id)
+    _validate_app_type(entry, MEDIA_APPS)
+    client = entry.runtime_data.client
 
-    await client.queue.delete(item_id=item_id)
+    kwargs: dict[str, Any] = {}
+    for flag in ("remove_from_client", "blocklist", "skip_redownload"):
+        if flag in call.data:
+            kwargs[flag] = call.data[flag]
+
+    await client.queue.delete(item_id=item_id, **kwargs)
+    await _async_refresh_coordinator(entry, "standard_coordinator")
 
 
 async def async_handle_search_item(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -336,21 +399,21 @@ async def async_handle_search_item(hass: HomeAssistant, call: ServiceCall) -> No
     app_type = _validate_app_type(entry, MEDIA_APPS)
     client = entry.runtime_data.client
 
-    if app_type == "Sonarr":
+    if app_type in SERIES_APPS:
         await client.command.execute(name="EpisodeSearch", episodeIds=[item_id])
-    elif app_type in ["Radarr", "Whisparr"]:
-        await client.command.execute(name="MovieSearch", movieIds=[item_id])
+    elif app_type == "Radarr":
+        await client.command.execute(name="MoviesSearch", movieIds=[item_id])
     elif app_type == "Lidarr":
-        await client.command.execute(name="ArtistSearch", artistIds=[item_id])
+        await client.command.execute(name="AlbumSearch", albumIds=[item_id])
     elif app_type == "Readarr":
-        await client.command.execute(name="AuthorSearch", authorIds=[item_id])
+        await client.command.execute(name="BookSearch", bookIds=[item_id])
 
 
 async def async_handle_sync_indexers(hass: HomeAssistant, call: ServiceCall) -> None:
     """Handle sync indexers service call."""
     entry_id = call.data["entry_id"]
     client = await async_get_client(hass, entry_id, INDEXER_APPS)
-    await client.command.execute(name="AppIndexerSync")
+    await client.command.execute(name="ApplicationIndexerSync")
 
 
 async def async_handle_dispatcharr_refresh_m3u(

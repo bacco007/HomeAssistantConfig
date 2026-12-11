@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.sensor import SensorEntity
 
 from .entity import ArmadarrEntity
+from .image_proxy import rewrite_media_image_urls
 from .parsers import parse_event
 from .sensor_descriptions import (
     ArmadarrSensorEntityDescription,
@@ -85,6 +86,7 @@ class ArmadarrSensor(ArmadarrEntity, SensorEntity):
     """Armadarr Sensor class."""
 
     entity_description: ArmadarrSensorEntityDescription
+    _unrecorded_attributes = frozenset({"data"})
 
     def __init__(
         self,
@@ -111,7 +113,7 @@ class ArmadarrSensor(ArmadarrEntity, SensorEntity):
         if self.entity_description.attr_fn:
             attrs.update(self.entity_description.attr_fn(self.coordinator.data))
 
-        if self.entity_description.key in ["upcoming_media", "wanted_media"]:
+        if self.entity_description.key in {"upcoming_media", "wanted_media"}:
             attrs["type"] = self.entity_description.key
             data_key = (
                 "calendar"
@@ -120,18 +122,18 @@ class ArmadarrSensor(ArmadarrEntity, SensorEntity):
             )
             raw_data = self.coordinator.data.get(data_key, [])
             app_type = self.config_entry.data["app_type"]
-            base_url = self.config_entry.data["url"].rstrip("/")
-            api_key = self.config_entry.data["api_key"]
+            image_secret = self.config_entry.runtime_data.image_secret
+            is_series_app = app_type in {"Sonarr", "Whisparr"}
 
             items = []
             # Add template item at index 0 for compatibility with upcoming-media-card
             template = {
                 "title_default": "$title",
-                "line1_default": "$episode" if app_type == "Sonarr" else "$release",
-                "line2_default": "$number" if app_type == "Sonarr" else "$runtime",
-                "line3_default": "$airdate" if app_type == "Sonarr" else "$rating",
-                "line4_default": "$studio" if app_type == "Sonarr" else "$genres",
-                "icon": "mdi:television" if app_type == "Sonarr" else "mdi:movie",
+                "line1_default": "$episode" if is_series_app else "$release",
+                "line2_default": "$number" if is_series_app else "$runtime",
+                "line3_default": "$airdate" if is_series_app else "$rating",
+                "line4_default": "$studio" if is_series_app else "$genres",
+                "icon": "mdi:television" if is_series_app else "mdi:movie",
             }
             if app_type == "Lidarr":
                 template |= {
@@ -153,14 +155,11 @@ class ArmadarrSensor(ArmadarrEntity, SensorEntity):
                 if not item:
                     continue
 
-                # Ensure URLs are absolute if they are relative
-                if item.get("poster") and item["poster"].startswith("/"):
-                    sep = "&" if "?" in item["poster"] else "?"
-                    item["poster"] = f"{base_url}{item['poster']}{sep}apikey={api_key}"
-                if item.get("fanart") and item["fanart"].startswith("/"):
-                    sep = "&" if "?" in item["fanart"] else "?"
-                    item["fanart"] = f"{base_url}{item['fanart']}{sep}apikey={api_key}"
-
+                rewrite_media_image_urls(
+                    item,
+                    self.config_entry.entry_id,
+                    image_secret,
+                )
                 items.append(item)
 
             attrs["data"] = items

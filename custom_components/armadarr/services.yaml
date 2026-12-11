@@ -65,6 +65,18 @@ add_series:
       required: true
       selector:
         text:
+    monitored:
+      name: Monitored
+      description: Whether the added series should be monitored.
+      required: false
+      selector:
+        boolean:
+    search_for_missing:
+      name: Search For Missing
+      description: Trigger a search for missing episodes immediately after adding.
+      required: false
+      selector:
+        boolean:
 
 add_movie:
   name: Add Movie
@@ -103,6 +115,18 @@ add_movie:
       required: true
       selector:
         text:
+    monitored:
+      name: Monitored
+      description: Whether the added movie should be monitored.
+      required: false
+      selector:
+        boolean:
+    search_for_missing:
+      name: Search For Movie
+      description: Trigger a search for the movie immediately after adding.
+      required: false
+      selector:
+        boolean:
 
 lookup_series:
   name: Lookup Series
@@ -183,6 +207,18 @@ add_artist:
       required: true
       selector:
         text:
+    monitored:
+      name: Monitored
+      description: Whether the added artist should be monitored.
+      required: false
+      selector:
+        boolean:
+    search_for_missing:
+      name: Search For Missing
+      description: Trigger a search for missing albums immediately after adding.
+      required: false
+      selector:
+        boolean:
 
 lookup_artist:
   name: Lookup Artist
@@ -245,6 +281,18 @@ add_author:
       required: true
       selector:
         text:
+    monitored:
+      name: Monitored
+      description: Whether the added author should be monitored.
+      required: false
+      selector:
+        boolean:
+    search_for_missing:
+      name: Search For Missing
+      description: Trigger a search for missing books immediately after adding.
+      required: false
+      selector:
+        boolean:
 
 lookup_author:
   name: Lookup Author
@@ -294,10 +342,28 @@ delete_queue_item:
       selector:
         number:
           mode: box
+    remove_from_client:
+      name: Remove From Client
+      description: Also remove the download from the download client.
+      required: false
+      selector:
+        boolean:
+    blocklist:
+      name: Blocklist
+      description: Add the release to the blocklist so it is not grabbed again.
+      required: false
+      selector:
+        boolean:
+    skip_redownload:
+      name: Skip Redownload
+      description: Prevent searching for an alternative release automatically.
+      required: false
+      selector:
+        boolean:
 
 search_item:
   name: Search Item
-  description: Trigger a search for a specific item (episode, movie, artist, author).
+  description: Trigger a search for a specific item (episode, movie, album, book).
   fields:
     entry_id:
       name: Integration ID
@@ -316,7 +382,7 @@ search_item:
 
 sync_indexers:
   name: Sync Indexers
-  description: Trigger an indexer sync for Prowlarr or Dispatcharr.
+  description: Trigger an indexer sync for Prowlarr.
   fields:
     entry_id:
       name: Integration ID

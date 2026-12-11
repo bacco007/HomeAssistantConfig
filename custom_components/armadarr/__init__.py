@@ -5,29 +5,24 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import Platform
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.loader import async_get_loaded_integration
-from pyarr import (
-    AsyncBazarr,
-    AsyncDispatcharr,
-    AsyncLidarr,
-    AsyncProwlarr,
-    AsyncRadarr,
-    AsyncReadarr,
-    AsyncSonarr,
-    AsyncWhisparr,
-)
 
+from .config_flow import build_client
 from .const import (
     CONF_API_KEY,
     CONF_APP_TYPE,
+    CONF_AUTH_SCHEME,
     CONF_URL,
     CONF_VERIFY_SSL,
+    DEFAULT_DISPATCHARR_AUTH_SCHEME,
     LOGGER,
 )
 from .coordinator import DailyCoordinator, StandardCoordinator
 from .data import ArmadarrData
+from .image_proxy import async_register_image_proxy
 from .services import async_setup_services
+from .websocket_api import async_register_websocket_api
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -42,8 +37,10 @@ PLATFORMS: list[Platform] = [
 ]
 
 
-async def async_setup(_hass: HomeAssistant, _config: dict[str, Any]) -> bool:
+async def async_setup(hass: HomeAssistant, _config: dict[str, Any]) -> bool:
     """Set up the Armadarr integration."""
+    async_register_image_proxy(hass)
+    async_register_websocket_api(hass)
     return True
 
 
@@ -56,45 +53,27 @@ async def async_setup_entry(
     url = entry.data[CONF_URL]
     api_key = entry.data[CONF_API_KEY]
     verify_ssl = entry.data.get(CONF_VERIFY_SSL, True)
-    session: Any = async_get_clientsession(hass, verify_ssl=verify_ssl)
+    auth_scheme = entry.options.get(
+        CONF_AUTH_SCHEME,
+        entry.data.get(CONF_AUTH_SCHEME, DEFAULT_DISPATCHARR_AUTH_SCHEME),
+    )
+    session: Any = get_async_client(hass, verify_ssl=verify_ssl)
 
-    # Register services for this app type if not already registered
+    # Register HTTP image proxy, WebSocket API, and services for this app type
+    async_register_image_proxy(hass)
+    async_register_websocket_api(hass)
     await async_setup_services(hass, app_type)
 
-    client: Any
-    if app_type == "Sonarr":
-        client = AsyncSonarr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
+    try:
+        client = build_client(
+            app_type=app_type,
+            url=url,
+            api_key=api_key,
+            session=session,
+            verify_ssl=verify_ssl,
+            auth_scheme=auth_scheme,
         )
-    elif app_type == "Radarr":
-        client = AsyncRadarr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    elif app_type == "Lidarr":
-        client = AsyncLidarr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    elif app_type == "Readarr":
-        client = AsyncReadarr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    elif app_type == "Prowlarr":
-        client = AsyncProwlarr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    elif app_type == "Bazarr":
-        client = AsyncBazarr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    elif app_type == "Dispatcharr":
-        client = AsyncDispatcharr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    elif app_type == "Whisparr":
-        client = AsyncWhisparr(
-            host=url, api_key=api_key, session=session, verify_ssl=verify_ssl
-        )
-    else:
+    except ValueError:
         LOGGER.error("Unsupported app type: %s", app_type)
         return False
 

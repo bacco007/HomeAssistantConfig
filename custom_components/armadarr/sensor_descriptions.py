@@ -79,7 +79,7 @@ def get_disk_space_sensors(
                 return None
             return next(
                 (
-                    round(f.get("freeSpace", 0) / (1024**3), 2)
+                    round((f.get("freeSpace") or 0) / (1024**3), 2)
                     for f in data.get("root_folder", [])
                     if isinstance(f, dict) and f.get("path") == p
                 ),
@@ -428,8 +428,8 @@ def get_app_specific_sensors(app_type: str) -> list[ArmadarrSensorEntityDescript
             ),
         ],
     }
-    # Whisparr is movie-based, so it reports the same shape as Radarr.
-    app_sensors["Whisparr"] = app_sensors["Radarr"]
+    # Whisparr V2 forks Sonarr v3, so it reports series/episodes rather than movies.
+    app_sensors["Whisparr"] = app_sensors["Sonarr"]
 
     return app_sensors.get(app_type, [])
 

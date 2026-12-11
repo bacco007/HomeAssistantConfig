@@ -30,10 +30,11 @@
     "options": {
         "step": {
             "init": {
-                "description": "Configure media limits. High values may increase database size.",
+                "description": "Configure integration options. High media limits may increase database size.",
                 "data": {
                     "upcoming_days": "Upcoming Days",
-                    "wanted_count": "Wanted Count"
+                    "wanted_count": "Wanted Count",
+                    "auth_scheme": "Authentication Scheme"
                 }
             }
         }
