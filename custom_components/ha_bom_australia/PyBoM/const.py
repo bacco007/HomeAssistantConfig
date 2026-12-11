@@ -23,7 +23,7 @@ USER_AGENT = "ha_bom_australia/2.0 (Home Assistant)"
 
 # Endpoint path templates. ``{}`` placeholders are filled by the collector.
 URL_AUTOCOMPLETE = "/locations/places/autocomplete"
-URL_PLACE_DETAILS = "/locations/places/details/place/{place_id}"
+URL_PLACE_DETAILS = "/locations/places/details/{place_type}/{place_id}"
 URL_PLACE_SEARCH = "/locations/places/search"
 URL_DAILY = "/forecasts/daily/{x}/{y}"
 URL_HOURLY = "/forecasts/1hourly/{x}/{y}"
@@ -32,6 +32,11 @@ URL_ASTRO = "/forecasts/astro/{longitude}/{latitude}"
 URL_TEXTS = "/forecasts/texts"
 URL_OBSERVATIONS = "/observations/latest/{station}/atm/surf_air"
 URL_WARNINGS = "/warnings/list"
+
+# Nearby-station filters. The temperature filter restricts the nearest station to
+# ones with an air-temperature sensor; honoured only on /places/details.
+STATION_FILTER = "nearby_type:bom_stn"
+STATION_FILTER_TEMPERATURE = "nearby_type:bom_stn,capability:SENSOR_TEMPERATURE_DB"
 
 
 def apply_day_night(descriptor: str | None, is_night: bool | None) -> str | None:

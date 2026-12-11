@@ -54,7 +54,13 @@ from .const import (
     forecast_unique_id,
 )
 from .PyBoM.collector import Collector
-from .PyBoM.helpers import RainChunk, parse_iso_datetime, rain_chunks, rain_event
+from .PyBoM.helpers import (
+    RainChunk,
+    haversine_km,
+    parse_iso_datetime,
+    rain_chunks,
+    rain_event,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -669,11 +675,21 @@ class LastUpdatedSensor(SensorBase):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return every timestamp, plus the oldest response for staleness."""
+        """Return every timestamp, plus staleness and the observation station."""
         attrs: dict[str, Any] = dict(self._times())
         responses = [v for k, v in attrs.items() if k.endswith("_response_timestamp")]
         if responses:
             attrs["oldest_response"] = min(responses)
+
+        station = ((self.collector.observations_data or {}).get("data") or {}).get("station") or {}
+        if station.get("bom_id") is not None:
+            attrs["station_name"] = station.get("name")
+            attrs["station_id"] = station.get("bom_id")
+            lat, lon = station.get("latitude"), station.get("longitude")
+            if None not in (lat, lon, self.collector.latitude, self.collector.longitude):
+                attrs["station_distance_km"] = round(
+                    haversine_km(self.collector.latitude, self.collector.longitude, lat, lon), 1
+                )
         return attrs
 
     @property

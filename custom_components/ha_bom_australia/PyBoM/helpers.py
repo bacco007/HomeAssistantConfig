@@ -53,6 +53,21 @@ def _number(value: Any) -> int | float | None:
     return value
 
 
+def _station_id(value: Any) -> str | None:
+    """Return the station number as a string, or None."""
+    return None if value is None else str(value)
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance in kilometres between two coordinates."""
+    radius = 6371.0088
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * radius * math.asin(math.sqrt(a))
+
+
 def _chunk_end(hour: dict[str, Any]) -> datetime | None:
     """Return when the 3-hourly block an hourly entry belongs to ends.
 
@@ -201,6 +216,7 @@ def build_observations(
 
     stn = payload.get("stn") or {}
     identity = stn.get("identity") or {}
+    location = stn.get("location") or {}
     obs = payload.get("obs") or {}
     temp_block = obs.get("temp") or {}
     wind_block = obs.get("wind") or {}
@@ -256,7 +272,10 @@ def build_observations(
         },
         "station": {
             "name": identity.get("bom_stn_name"),
-            "bom_id": identity.get("bom_stn_num"),
+            # A string so the frontend does not group it as "66,037".
+            "bom_id": _station_id(identity.get("bom_stn_num")),
+            "latitude": _number(location.get("lat_dec_deg")),
+            "longitude": _number(location.get("long_dec_deg")),
         },
     }
 

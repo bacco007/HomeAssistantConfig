@@ -19,6 +19,8 @@ from typing import Any
 import aiohttp
 
 from .const import (
+    STATION_FILTER,
+    STATION_FILTER_TEMPERATURE,
     URL_ASTRO,
     URL_AUTOCOMPLETE,
     URL_BASE,
@@ -193,34 +195,62 @@ async def search_locations(
     ]
 
 
-async def resolve_place(
-    session: aiohttp.ClientSession, place_id: str
+async def _fetch_details(
+    session: aiohttp.ClientSession,
+    place_type: str,
+    place_id: str,
+    *,
+    temperature: bool,
 ) -> dict[str, Any] | None:
-    """Fetch a place's details and extract the collector's identifiers."""
-    url = URL_BASE + URL_PLACE_DETAILS.format(place_id=place_id)
+    """GET place details, optionally restricting the station to temperature-capable.
+
+    ``temperature`` adds the capability term so ``nearest`` is the closest station
+    with an air-temperature sensor. The filter is honoured only on this endpoint.
+    """
+    url = URL_BASE + URL_PLACE_DETAILS.format(place_type=place_type, place_id=place_id)
     params = {
-        "filter": "nearby_type:bom_stn",
+        "filter": STATION_FILTER_TEMPERATURE if temperature else STATION_FILTER,
         "radius": "100000",
         "nearby_limit": "10",
     }
     details = await _get_json(session, url, params)
-    if not isinstance(details, dict) or "place" not in details:
+    return details if isinstance(details, dict) and "place" in details else None
+
+
+async def resolve_place(
+    session: aiohttp.ClientSession, place_id: str
+) -> dict[str, Any] | None:
+    """Fetch a place's details and extract the collector's identifiers.
+
+    Prefers the nearest temperature-capable station, falling back to the nearest
+    of any kind when none is in range so wind, rain and humidity still populate.
+    """
+    details = await _fetch_details(session, "place", place_id, temperature=True)
+    if details is None:
         return None
-    return identifiers_from_details(details)
+    identifiers = identifiers_from_details(details)
+    if identifiers.get("station") is None:
+        fallback = await _fetch_details(session, "place", place_id, temperature=False)
+        if fallback is not None:
+            identifiers = identifiers_from_details(fallback)
+    return identifiers
 
 
 async def resolve_coordinate(
     session: aiohttp.ClientSession, latitude: float, longitude: float
 ) -> dict[str, Any] | None:
-    """Resolve a coordinate to the collector's identifiers in one call.
+    """Resolve a coordinate to the collector's identifiers.
 
     The ``coordinate`` value is ``longitude,latitude`` in literal double quotes,
-    sent at full precision. NEW_API.md §3.3.
+    sent at full precision. NEW_API.md §3.3. The search endpoint rejects the
+    capability filter, so the grid cell, area codes and place id come from the
+    search response and a details follow-up upgrades the station to the nearest
+    temperature-capable one.
     """
     url = URL_BASE + URL_PLACE_SEARCH
     params = {
         "coordinate": f'"{longitude},{latitude}"',
-        "filter": "nearby_type:bom_stn",
+        "filter": STATION_FILTER,
         "radius": "100000",
         "nearby_limit": "10",
         "website-sort": "true",
@@ -228,7 +258,22 @@ async def resolve_coordinate(
     search = await _get_json(session, url, params)
     if not isinstance(search, dict) or "place" not in search:
         return None
-    return identifiers_from_search(search, latitude, longitude)
+    identifiers = identifiers_from_search(search, latitude, longitude)
+
+    place = search.get("place") or {}
+    place_id = place.get("id")
+    place_type = place.get("type") or "place"
+    if place_id:
+        details = await _fetch_details(
+            session, place_type, place_id, temperature=True
+        )
+        if details is not None:
+            upgraded = identifiers_from_details(details)
+            # Keep the search station when no temperature-capable one is in range.
+            if upgraded.get("station") is not None:
+                identifiers["station"] = upgraded["station"]
+                identifiers["station_name"] = upgraded.get("station_name")
+    return identifiers
 
 
 class Collector:

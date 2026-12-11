@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any, Final
 
@@ -20,6 +21,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from .const import (
     COLLECTOR,
     CONF_AACS,
+    CONF_CAPABILITY_RESOLVED,
     CONF_ENTITY_PREFIX,
     CONF_FORECASTS_CREATE,
     CONF_FORECASTS_DAYS,
@@ -49,7 +51,7 @@ from .const import (
     forecast_unique_id,
     warning_unique_id,
 )
-from .PyBoM.collector import Collector, resolve_coordinate
+from .PyBoM.collector import Collector, resolve_coordinate, resolve_place
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,13 +91,32 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
             config_entry, data={**config_entry.data}, version=3
         )
 
+    if config_entry.version == 3:
+        # v3 -> v4: the station predates the temperature-capability filter. The
+        # entry carries no CONF_CAPABILITY_RESOLVED flag, so async_setup_entry
+        # re-resolves it once from the saved coordinate (retrying on reload).
+        hass.config_entries.async_update_entry(
+            config_entry, data={**config_entry.data}, version=4
+        )
+
     _LOGGER.info("Migration to version %s successful", config_entry.version)
     return True
 
 
+def _active_location(entry: ConfigEntry) -> Mapping[str, Any]:
+    """Return options when they carry a resolved place id, else setup data.
+
+    The identifiers are only valid as a set, so options replace data
+    all-or-nothing; a resolved place id marks a complete set.
+    """
+    if entry.options.get(CONF_PLACE_ID):
+        return {**entry.data, **entry.options}
+    return entry.data
+
+
 def _collector_kwargs(entry: ConfigEntry) -> dict[str, Any]:
-    """Build the Collector keyword arguments from a config entry's stored data."""
-    data = entry.data
+    """Build the Collector keyword arguments for the active location."""
+    data = _active_location(entry)
     return {
         "latitude": data.get(CONF_LATITUDE),
         "longitude": data.get(CONF_LONGITUDE),
@@ -122,7 +143,7 @@ async def _ensure_resolved(hass: HomeAssistant, entry: ConfigEntry) -> None:
     the user to reconfigure, and setup retries the lookup on the next reload.
     """
     data = entry.data
-    if data.get(CONF_PLACE_ID):
+    if _active_location(entry).get(CONF_PLACE_ID):
         ir.async_delete_issue(hass, DOMAIN, f"{_REPAIR_ISSUE}_{entry.entry_id}")
         return
 
@@ -150,6 +171,7 @@ async def _ensure_resolved(hass: HomeAssistant, entry: ConfigEntry) -> None:
             CONF_STATION: identifiers.get("station"),
             CONF_AACS: identifiers.get("aacs") or [],
             CONF_TIMEZONE: identifiers.get("timezone"),
+            CONF_CAPABILITY_RESOLVED: True,
         }
         hass.config_entries.async_update_entry(entry, data=new)
         ir.async_delete_issue(hass, DOMAIN, f"{_REPAIR_ISSUE}_{entry.entry_id}")
@@ -173,11 +195,54 @@ async def _ensure_resolved(hass: HomeAssistant, entry: ConfigEntry) -> None:
         )
 
 
+async def _ensure_temperature_station(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Re-resolve the station through the temperature filter, once per entry.
+
+    Entries resolved before the filter existed carry no CONF_CAPABILITY_RESOLVED
+    flag and may be pinned to a station that reports no air temperature. Re-resolve
+    the saved place id and adopt its temperature-capable station, keeping the rest
+    of the identifiers. Resolving by place id (not coordinate) reuses the stable
+    identifier the entry already holds, so the station stays consistent with the
+    grid cell and area codes. On failure the flag stays unset and setup retries on
+    reload.
+    """
+    active = _active_location(entry)
+    if active.get(CONF_CAPABILITY_RESOLVED):
+        return
+
+    place_id = active.get(CONF_PLACE_ID)
+    if not place_id:
+        return
+
+    session = async_get_clientsession(hass)
+    try:
+        identifiers = await resolve_place(session, place_id)
+    except Exception as err:  # noqa: BLE001 - never block setup on resolution
+        _LOGGER.warning(
+            "Could not re-resolve station for place %s: %s", place_id, err
+        )
+        return
+    if not identifiers:
+        return
+
+    in_options = bool(entry.options.get(CONF_PLACE_ID))
+    target = dict(entry.options) if in_options else dict(entry.data)
+    station = identifiers.get("station")
+    if station is not None:
+        target[CONF_STATION] = station
+    target[CONF_CAPABILITY_RESOLVED] = True
+    if in_options:
+        hass.config_entries.async_update_entry(entry, options=target)
+    else:
+        hass.config_entries.async_update_entry(entry, data=target)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up BOM from a config entry."""
     # Migrated (v2) entries have no place id; resolve it from the saved name so
     # observations and fire danger come back without the user reconfiguring.
     await _ensure_resolved(hass, entry)
+    await _ensure_temperature_station(hass, entry)
 
     collector = Collector(async_get_clientsession(hass), **_collector_kwargs(entry))
 

@@ -18,6 +18,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     CONF_AACS,
+    CONF_CAPABILITY_RESOLVED,
     CONF_ENTITY_PREFIX,
     CONF_FORECASTS_CREATE,
     CONF_FORECASTS_DAYS,
@@ -66,6 +67,9 @@ def _identifiers_to_data(identifiers: dict[str, Any]) -> dict[str, Any]:
         CONF_STATION: identifiers.get("station"),
         CONF_AACS: identifiers.get("aacs") or [],
         CONF_TIMEZONE: identifiers.get("timezone"),
+        # resolve_place/resolve_coordinate already apply the temperature filter,
+        # so a freshly resolved entry never needs the one-time re-resolve.
+        CONF_CAPABILITY_RESOLVED: True,
     }
 
 
@@ -267,7 +271,7 @@ class _LocationSearchMixin:
 class ConfigFlow(_LocationSearchMixin, config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for BOM."""
 
-    VERSION = 3
+    VERSION = 4
 
     @staticmethod
     @callback

@@ -41,6 +41,8 @@ CONF_GRID_Y: Final = "grid_y"
 CONF_STATION: Final = "station"
 CONF_AACS: Final = "aacs"
 CONF_TIMEZONE: Final = "timezone"
+# True once the station was chosen with the temperature-capability filter.
+CONF_CAPABILITY_RESOLVED: Final = "capability_resolved"
 CONF_FORECASTS_CREATE: Final = "forecasts_create"
 CONF_FORECASTS_DAYS: Final = "forecasts_days"
 CONF_FORECASTS_MONITORED: Final = "forecasts_monitored"
