@@ -1,4 +1,4 @@
-import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g as d,_ as g,n as p,r as h,t as u}from"./abc-emergency-map-card-NfSRgJB7.js";const v=[{value:"none",label:"No basemap (default)"},{value:"osm",label:"OpenStreetMap (explicit; usage policy applies)"},{value:"cartodb",label:"CartoDB"},{value:"mapbox",label:"Mapbox (requires API key)"},{value:"custom",label:"Custom URL"}],_=[{value:"auto",label:"Auto (from Home Assistant)"},{value:"light",label:"Always Light"},{value:"dark",label:"Always Dark"}],f=[{value:"australian",label:"Australian Warning System (Default)"},{value:"us_nws",label:"US National Weather Service"},{value:"eu_meteo",label:"European Meteorological"},{value:"high_contrast",label:"High Contrast (Accessibility)"},{value:"custom",label:"Custom Colors"}],m=[{level:"extreme",label:"Emergency Warning"},{level:"severe",label:"Watch and Act"},{level:"moderate",label:"Advice"},{level:"minor",label:"Information"}];let b=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t}static{this.styles=i`
+import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g as d,_ as p,n as g,r as h,t as u}from"./abc-emergency-map-card-W3_WqKCy.js";const v=[{value:"none",label:"No basemap (default)"},{value:"osm",label:"OpenStreetMap (explicit; usage policy applies)"},{value:"cartodb",label:"CartoDB"},{value:"mapbox",label:"Mapbox (requires API key)"},{value:"custom",label:"Custom URL"}],_=[{value:"auto",label:"Auto (from Home Assistant)"},{value:"light",label:"Always Light"},{value:"dark",label:"Always Dark"}],f=[{value:"australian",label:"Australian Warning System (Default)"},{value:"us_nws",label:"US National Weather Service"},{value:"eu_meteo",label:"European Meteorological"},{value:"high_contrast",label:"High Contrast (Accessibility)"},{value:"custom",label:"Custom Colors"}],m=[{level:"extreme",label:"Emergency Warning"},{level:"severe",label:"Watch and Act"},{level:"moderate",label:"Advice"},{level:"minor",label:"Information"}];let b=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t}static{this.styles=i`
     .editor-container {
       padding: 16px;
     }
@@ -32,6 +32,36 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
     ha-textfield,
     ha-select {
       width: 100%;
+    }
+
+    .native-control {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--outline-color, #777);
+      border-radius: 4px;
+      color: var(--primary-text-color);
+      background: var(--card-background-color, #fff);
+      font: inherit;
+    }
+
+    .native-control:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+
+    .native-control-label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--primary-text-color);
+      font-size: 14px;
+    }
+
+    .native-control-help {
+      margin-top: 4px;
+      color: var(--secondary-text-color);
+      font-size: 12px;
     }
 
     ha-entity-picker {
@@ -277,18 +307,12 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
           ${this._renderSlider("Default Zoom","default_zoom",this._config.default_zoom??10,1,20)}
 
           <div class="form-row">
-            <ha-select
-              label="Tile Provider"
-              .value=${this._config.tile_provider||"none"}
-              @selected=${this._tileProviderChanged}
-              @closed=${e=>e.stopPropagation()}
-            >
-              ${v.map(e=>o`
-                  <mwc-list-item .value=${e.value}>
-                    ${e.label}
-                  </mwc-list-item>
-                `)}
-            </ha-select>
+            <label class="native-control-label" for="tile-provider">Tile Provider</label>
+            <select id="tile-provider" class="native-control" aria-describedby="tile-provider-help"
+              @change=${this._tileProviderChanged}>
+              ${v.map(e=>o`<option value=${e.value} ?selected=${(this._config?.tile_provider||"none")===e.value}>${"osm"===e.value?"OpenStreetMap":e.label}</option>`)}
+            </select>
+            <div class="native-control-help" id="tile-provider-help">Select a basemap explicitly. OpenStreetMap use is subject to its usage policy.</div>
           </div>
 
           ${"mapbox"===this._config.tile_provider?o`
@@ -533,7 +557,7 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
           <span class="unit-label">${a}</span>
         </div>
       </div>
-    `}_numberInputChanged(e,t){const i=e.target.value.trim();if(""===i||"0"===i)this._updateConfig({[t]:void 0});else{const e=Number(i);!isNaN(e)&&e>0&&this._updateConfig({[t]:e})}}_valueChanged(e){const t=e.target,i=t.configKey,o=t.value;i&&this._updateConfig({[i]:o||void 0})}_entityChanged(e){this._updateConfig({entity:e.detail.value||void 0})}_tileProviderChanged(e){this._updateConfig({tile_provider:e.target.value})}_normalizeDarkMode(e){return void 0===e?"auto":"boolean"==typeof e?e?"dark":"light":e}_darkModeChanged(e){this._updateConfig({dark_mode:e.target.value})}_toggleChanged(e,t){const i=e.target;this._updateConfig({[t]:i.checked})}_sliderChanged(e,t){const i=e.target;this._updateConfig({[t]:Number(i.value)})}_ensureNativeSourceSubscription(){this.hass?.connection&&(this._nativeSourceIndex||(this._nativeSourceIndex=new l(this.hass.states)),this._nativeSourceSubscription.start(this.hass.connection,e=>{const t=e.data?.entity_id;t&&(this._nativeSourceIndex?.apply({entity_id:t,new_state:e.data?.new_state??null}),t.startsWith("geo_location.")&&this.requestUpdate())}))}_getMissingNativeSources(){const e=new Set(this._getNativeSourceOptions().map(({source:e})=>e));return(this._config?.native_geo_location_sources??[]).filter(t=>!e.has(t))}_getNativeSourceOptions(){if(!this.hass?.states)return[];this._ensureNativeSourceSubscription();const e=new Map;for(const t of this._nativeSourceIndex?.getSourceNames()??[])e.set(t,this._nativeSourceIndex?.getEntityIds([t]).length??0);return[...e.entries()].map(([e,t])=>({source:e,entityCount:t})).sort((e,t)=>e.source.localeCompare(t.source,this.hass?.locale?.language))}_nativeGeoLocationSourceChanged(e,t){const i=e.currentTarget.checked,o=new Set(this._config?.native_geo_location_sources??[]);i?o.add(t):o.delete(t),this._updateConfig({native_geo_location_sources:o.size?[...o]:void 0})}_geoLocationSourcesChanged(e){const t=e.target.value.trim();if(!t)return void this._updateConfig({geo_location_sources:void 0});const i=t.split(",").map(e=>e.trim()).filter(e=>e.length>0);this._updateConfig({geo_location_sources:i.length>0?i:void 0})}_getEffectivePreset(){return this._config?.alert_colors&&Object.keys(this._config.alert_colors).length>0?"custom":this._config?.alert_color_preset||"australian"}_getEffectiveColor(e){if(this._config?.alert_colors?.[e])return this._config.alert_colors[e];const t=this._config?.alert_color_preset||"australian";return c[t]?.[e]||d[e]}_getContrastColor(e){const t=e.replace("#","");return(.299*parseInt(t.substring(0,2),16)+.587*parseInt(t.substring(2,4),16)+.114*parseInt(t.substring(4,6),16))/255>.5?"#000000":"#ffffff"}_alertColorPresetChanged(e){const t=e.target.value;if("custom"===t){const e={};for(const{level:t}of m)e[t]=this._getEffectiveColor(t);this._updateConfig({alert_color_preset:void 0,alert_colors:e})}else this._updateConfig({alert_color_preset:t,alert_colors:void 0})}_renderCustomColors(){return o`
+    `}_numberInputChanged(e,t){const i=e.target.value.trim();if(""===i||"0"===i)this._updateConfig({[t]:void 0});else{const e=Number(i);!isNaN(e)&&e>0&&this._updateConfig({[t]:e})}}_valueChanged(e){const t=e.target,i=t.configKey,o=t.value;i&&this._updateConfig({[i]:o||void 0})}_entityChanged(e){this._updateConfig({entity:e.detail.value||void 0})}_tileProviderChanged(e){const t=e.currentTarget.value;v.some(e=>e.value===t)&&this._updateConfig({tile_provider:t})}_normalizeDarkMode(e){return void 0===e?"auto":"boolean"==typeof e?e?"dark":"light":e}_darkModeChanged(e){this._updateConfig({dark_mode:e.target.value})}_toggleChanged(e,t){const i=e.target;this._updateConfig({[t]:i.checked})}_sliderChanged(e,t){const i=e.target;this._updateConfig({[t]:Number(i.value)})}_ensureNativeSourceSubscription(){this.hass?.connection&&(this._nativeSourceIndex||(this._nativeSourceIndex=new l(this.hass.states)),this._nativeSourceSubscription.start(this.hass.connection,e=>{const t=e.data?.entity_id;t&&(this._nativeSourceIndex?.apply({entity_id:t,new_state:e.data?.new_state??null}),t.startsWith("geo_location.")&&this.requestUpdate())}))}_getMissingNativeSources(){const e=new Set(this._getNativeSourceOptions().map(({source:e})=>e));return(this._config?.native_geo_location_sources??[]).filter(t=>!e.has(t))}_getNativeSourceOptions(){if(!this.hass?.states)return[];this._ensureNativeSourceSubscription();const e=new Map;for(const t of this._nativeSourceIndex?.getSourceNames()??[])e.set(t,this._nativeSourceIndex?.getEntityIds([t]).length??0);return[...e.entries()].map(([e,t])=>({source:e,entityCount:t})).sort((e,t)=>e.source.localeCompare(t.source,this.hass?.locale?.language))}_nativeGeoLocationSourceChanged(e,t){const i=e.currentTarget.checked,o=new Set(this._config?.native_geo_location_sources??[]);i?o.add(t):o.delete(t),this._updateConfig({native_geo_location_sources:o.size?[...o]:void 0})}_geoLocationSourcesChanged(e){const t=e.target.value.trim();if(!t)return void this._updateConfig({geo_location_sources:void 0});const i=t.split(",").map(e=>e.trim()).filter(e=>e.length>0);this._updateConfig({geo_location_sources:i.length>0?i:void 0})}_getEffectivePreset(){return this._config?.alert_colors&&Object.keys(this._config.alert_colors).length>0?"custom":this._config?.alert_color_preset||"australian"}_getEffectiveColor(e){if(this._config?.alert_colors?.[e])return this._config.alert_colors[e];const t=this._config?.alert_color_preset||"australian";return c[t]?.[e]||d[e]}_getContrastColor(e){const t=e.replace("#","");return(.299*parseInt(t.substring(0,2),16)+.587*parseInt(t.substring(2,4),16)+.114*parseInt(t.substring(4,6),16))/255>.5?"#000000":"#ffffff"}_alertColorPresetChanged(e){const t=e.target.value;if("custom"===t){const e={};for(const{level:t}of m)e[t]=this._getEffectiveColor(t);this._updateConfig({alert_color_preset:void 0,alert_colors:e})}else this._updateConfig({alert_color_preset:t,alert_colors:void 0})}_renderCustomColors(){return o`
       <div class="form-row">
         ${m.map(({level:e,label:t})=>{const i=this._config?.alert_colors?.[e]||d[e];return o`
             <div class="color-row">
@@ -554,5 +578,5 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
             </div>
           `})}
       </div>
-    `}_customColorChanged(e,t){this._updateAlertColor(t,e.target.value)}_customColorTextChanged(e,t){const i=e.target.value.trim();/^#[0-9A-Fa-f]{6}$/.test(i)&&this._updateAlertColor(t,i)}_updateAlertColor(e,t){this._updateConfig({alert_colors:{...this._config?.alert_colors||{},[e]:t}})}_updateConfig(e){if(!this._config)return;const t={...this._config,...e};this._config=t;const i=new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0});this.dispatchEvent(i)}};g([p({attribute:!1})],b.prototype,"hass",void 0),g([h()],b.prototype,"_config",void 0),b=g([u("abc-emergency-map-card-editor")],b);export{b as ABCEmergencyMapCardEditor};
-//# sourceMappingURL=editor-MWKNw4eT.js.map
+    `}_customColorChanged(e,t){this._updateAlertColor(t,e.target.value)}_customColorTextChanged(e,t){const i=e.target.value.trim();/^#[0-9A-Fa-f]{6}$/.test(i)&&this._updateAlertColor(t,i)}_updateAlertColor(e,t){this._updateConfig({alert_colors:{...this._config?.alert_colors||{},[e]:t}})}_updateConfig(e){if(!this._config)return;const t={...this._config,...e};this._config=t;const i=new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0});this.dispatchEvent(i)}};p([g({attribute:!1})],b.prototype,"hass",void 0),p([h()],b.prototype,"_config",void 0),b=p([u("abc-emergency-map-card-editor")],b);export{b as ABCEmergencyMapCardEditor};
+//# sourceMappingURL=editor-B9eP6HKv.js.map
