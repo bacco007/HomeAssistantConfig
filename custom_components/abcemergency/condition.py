@@ -60,26 +60,26 @@ if HAS_CLASS_CONDITION_API:
             event_type = options.get(CONF_EVENT_TYPE)
             self._event_type: str | None = str(event_type) if event_type is not None else None
 
-        async def async_get_checker(self) -> ConditionChecker:
-            """Return a checker that reads the latest snapshot only."""
-
-            def _check(**kwargs: Unpack[ConditionCheckParams]) -> bool:
-                coordinator = self._coordinator()
-                data = coordinator.data
-                if data is None:
-                    raise ConditionErrorMessage("currently_covered", "no data snapshot available")
-                if not coordinator.last_update_success:
-                    raise ConditionErrorMessage(
-                        "currently_covered", "latest feed update failed; coverage unknown"
-                    )
-                if not data.location_available:
-                    raise ConditionErrorMessage("currently_covered", "location unavailable")
-                return any(
-                    self._event_type is None or incident.event_type == self._event_type
-                    for incident in data.containing_incidents
+        def _async_check(self, **kwargs: Unpack[ConditionCheckParams]) -> bool:
+            """Read the latest snapshot only; Core 2026.10 calls this on the condition itself."""
+            coordinator = self._coordinator()
+            data = coordinator.data
+            if data is None:
+                raise ConditionErrorMessage("currently_covered", "no data snapshot available")
+            if not coordinator.last_update_success:
+                raise ConditionErrorMessage(
+                    "currently_covered", "latest feed update failed; coverage unknown"
                 )
+            if not data.location_available:
+                raise ConditionErrorMessage("currently_covered", "location unavailable")
+            return any(
+                self._event_type is None or incident.event_type == self._event_type
+                for incident in data.containing_incidents
+            )
 
-            return _check
+        async def async_get_checker(self) -> ConditionChecker:
+            """Return the checker for Core before 2026.10, which has no native checker."""
+            return self._async_check  # type: ignore[return-value,unused-ignore]
 
         def _coordinator(self) -> ABCEmergencyCoordinator:
             """Return the entry's coordinator or raise when the entry is not loaded."""

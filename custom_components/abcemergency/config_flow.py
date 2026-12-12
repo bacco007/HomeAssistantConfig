@@ -8,9 +8,10 @@ and configure each accordingly.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from types import ModuleType
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+from homeassistant import data_entry_flow as _core_flow
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -76,6 +77,32 @@ from .exceptions import ABCEmergencyAPIError, ABCEmergencyConnectionError
 from .helpers import get_state_from_coordinates
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _core_schema_backend(core_flow: ModuleType) -> ModuleType:
+    """Return the schema library that this Core's data entry flow validates with.
+
+    Core 2026.9 can have probatio installed while its flow still uses voluptuous,
+    and Core 2026.10 uses probatio. Installed-package presence is not evidence of
+    the backend, so follow the module Core itself imported.
+    """
+    backend = getattr(core_flow, "probatio", None) or getattr(core_flow, "vol")  # noqa: B009
+    assert isinstance(backend, ModuleType)
+    return backend
+
+
+if TYPE_CHECKING:
+    # Static typing follows the installed Core: probatio on 2026.10+, else voluptuous.
+    try:
+        from homeassistant.data_entry_flow import (  # type: ignore[attr-defined,unused-ignore]
+            probatio as vol,
+        )
+    except ImportError:
+        from homeassistant.data_entry_flow import (  # type: ignore[attr-defined,no-redef,unused-ignore]
+            vol,
+        )
+else:  # Runtime: the exact backend Core's flow expects (voluptuous or probatio).
+    vol = _core_schema_backend(_core_flow)
 
 
 class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):

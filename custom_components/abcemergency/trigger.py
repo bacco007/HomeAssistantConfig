@@ -62,7 +62,9 @@ if HAS_CLASS_TRIGGER_API:
             event_type = options.get(CONF_EVENT_TYPE)
             self._event_type: str | None = str(event_type) if event_type is not None else None
 
-        async def async_attach_runner(self, run_action: TriggerActionRunner) -> CALLBACK_TYPE:
+        async def async_attach_runner(
+            self, run_action: TriggerActionRunner, did_not_trigger: object | None = None
+        ) -> CALLBACK_TYPE:
             """Listen on the bus and run the action for each matching event."""
 
             @callback
