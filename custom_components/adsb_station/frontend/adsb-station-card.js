@@ -14,198 +14,41 @@ const LOOK_UP_ROUTE = `${DOMAIN}/look_up_route`;
 const LOOK_UP_PHOTO = `${DOMAIN}/look_up_photo`;
 const SVG = "http://www.w3.org/2000/svg";
 
-const STRINGS = {
-  en: {
-    name: "ADS-B Station",
-    description:
-      "The sky around the station, the aircraft overhead with its photo, the others nearby, and how the station is doing.",
-    overhead: "Overhead now",
-    last_overhead: "Last overhead",
-    nothing: "Nothing overhead right now",
-    no_station: "No ADS-B station with a receiver was found.",
-    nearby: "Also nearby",
-    on_ground: "on the ground",
-    photo: "Photo",
-    received: "received",
-    station: "Station",
-    coverage: "furthest heard",
-    coverage_day: "furthest heard, last 24 h",
-    no_positions: "No aircraft with a position",
-    compass: ["N", "E", "S", "W"],
-    sky: "Aircraft around the station",
-    show_nearby: "Show the aircraft nearby",
-    show_airports: "Show the airports",
-    max_nearby: "How many nearby to show at most",
-    show_status: "Show how the station is doing",
-    table_name: "ADS-B Station table",
-    table_description: "Every aircraft the station has a position for, to sort and search.",
-    search: "Search flight, registration or type",
-    title_passages: "Passages today",
-    title_aircraft: "Aircraft received",
-    col_flight: "Flight",
-    col_speed: "Speed",
-    col_altitude: "Height",
-    col_distance: "Distance",
-    col_bearing: "Direction",
-    col_type: "Type",
-    col_rssi: "Signal (dBFS)",
-    col_at: "Time",
-    col_duration: "In view",
-    list: "Show",
-    list_now: "What is in the air now",
-    list_passages: "What came over today",
-    no_passages: "Nothing has come over yet today",
-    closest: "Closest",
-    strongest: "Strongest signal",
-    close: "Close",
-    more_info: "More info",
-    watched: "On your watchlist",
-    emergency: "Emergency",
-    hijack: "Hijack",
-    radio_failure: "Emergency: radio failure",
-    downed: "Emergency: downed",
-    title: "Title",
-    section_map: "Radar and map",
-    section_below: "Aircraft and station",
-    map: "Map",
-    map_radar: "Radar",
-    map_streets: "Map with streets",
-    map_none: "No map",
-    map_scale: "Radar scale",
-    scale_aircraft: "Automatic, to fit the aircraft",
-    scale_coverage: "Automatic, to fit the range records",
-    scale_fixed: "Fixed",
-    map_range: "Fixed range, in the station's units",
-    max_altitude: "Highest altitude shown, in the station's units",
-    palette: "Height colours",
-    palette_default: "Rainbow, as tar1090",
-    palette_colorblind: "Yellow to blue, for colour blindness",
-    kind_airline: "Airline",
-    kind_other: "Other",
-    kind_helicopter: "Helicopter",
-    kind_military: "Military",
-    no_position: "No position",
-    no_position_hint: "Received, but not on the radar: heard without a position, or with an impossible one",
-    class_A1: "Light aircraft",
-    class_A2: "Small aircraft",
-    class_A3: "Large aircraft",
-    class_A4: "Large aircraft",
-    class_A5: "Heavy aircraft",
-    class_A6: "High performance aircraft",
-    class_A7: "Helicopter",
-    class_B1: "Glider",
-    class_B2: "Balloon",
-    class_B3: "Parachutist",
-    class_B4: "Ultralight",
-    class_B6: "Drone",
-    class_B7: "Spacecraft",
-    class_C1: "Emergency vehicle",
-    class_C2: "Service vehicle",
-    wind: "wind",
-    roll: "roll",
-    route_pending: "Looking up the route…",
-    route_unknown: "No route known",
-    route_failed: "Could not look up the route",
-    passes: "Passes {distance} away in {time}",
-    watch: "Add to watchlist",
-    watch_failed: "Could not add it",
-  },
-  nl: {
-    name: "ADS-B Station",
-    description:
-      "De lucht rond het station, het vliegtuig overhead met foto, de andere dichtbij, en hoe het station ervoor staat.",
-    overhead: "Nu overhead",
-    last_overhead: "Laatst overhead",
-    nothing: "Er is nu niets overhead",
-    no_station: "Er is geen ADS-B-station met een ontvanger gevonden.",
-    nearby: "Ook dichtbij",
-    on_ground: "aan de grond",
-    photo: "Foto",
-    received: "ontvangen",
-    station: "Station",
-    coverage: "verst gehoord",
-    coverage_day: "verst gehoord, laatste 24 uur",
-    no_positions: "Geen toestellen met een positie",
-    compass: ["N", "O", "Z", "W"],
-    sky: "Toestellen rond het station",
-    show_nearby: "Toestellen dichtbij tonen",
-    show_airports: "Luchthavens tonen",
-    max_nearby: "Hoeveel toestellen dichtbij maximaal",
-    show_status: "Tonen hoe het station ervoor staat",
-    table_name: "ADS-B Station tabel",
-    table_description: "Elk toestel waarvan het station een positie heeft, om te sorteren en te doorzoeken.",
-    search: "Zoek vlucht, registratie of type",
-    title_passages: "Passages vandaag",
-    title_aircraft: "Ontvangen toestellen",
-    col_flight: "Vlucht",
-    col_speed: "Snelheid",
-    col_altitude: "Hoogte",
-    col_distance: "Afstand",
-    col_bearing: "Richting",
-    col_type: "Type",
-    col_rssi: "Signaal (dBFS)",
-    col_at: "Tijd",
-    col_duration: "In beeld",
-    list: "Tonen",
-    list_now: "Wat er nu in de lucht is",
-    list_passages: "Wat er vandaag overkwam",
-    no_passages: "Er is vandaag nog niets overgekomen",
-    closest: "Dichtstbij",
-    strongest: "Sterkste signaal",
-    close: "Sluiten",
-    more_info: "Meer info",
-    watched: "Op je watchlist",
-    emergency: "Noodgeval",
-    hijack: "Kaping",
-    radio_failure: "Noodgeval: radiostoring",
-    downed: "Noodgeval: neergestort",
-    title: "Titel",
-    section_map: "Radar en kaart",
-    section_below: "Toestellen en station",
-    map: "Kaart",
-    map_radar: "Radar",
-    map_streets: "Landkaart",
-    map_none: "Geen kaart",
-    map_scale: "Schaal van de radar",
-    scale_aircraft: "Automatisch, passend bij de toestellen",
-    scale_coverage: "Automatisch, passend bij de bereikrecords",
-    scale_fixed: "Vast",
-    map_range: "Vast bereik, in de eenheden van het station",
-    max_altitude: "Hoogste getoonde hoogte, in de eenheden van het station",
-    palette: "Kleuren voor de hoogte",
-    palette_default: "Regenboog, zoals tar1090",
-    palette_colorblind: "Geel naar blauw, voor kleurenblindheid",
-    kind_airline: "Lijnvlucht",
-    kind_other: "Overig",
-    kind_helicopter: "Helikopter",
-    kind_military: "Militair",
-    no_position: "Zonder positie",
-    no_position_hint: "Ontvangen, maar niet op de radar: gehoord zonder positie, of met een onmogelijke",
-    class_A1: "Licht vliegtuig",
-    class_A2: "Klein vliegtuig",
-    class_A3: "Groot vliegtuig",
-    class_A4: "Groot vliegtuig",
-    class_A5: "Zwaar vliegtuig",
-    class_A6: "Snel, wendbaar toestel",
-    class_A7: "Helikopter",
-    class_B1: "Zweefvliegtuig",
-    class_B2: "Ballon",
-    class_B3: "Parachutist",
-    class_B4: "Ultralicht",
-    class_B6: "Drone",
-    class_B7: "Ruimtevaartuig",
-    class_C1: "Hulpvoertuig",
-    class_C2: "Dienstvoertuig",
-    wind: "wind",
-    roll: "rolhoek",
-    route_pending: "Route opzoeken…",
-    route_unknown: "Geen route bekend",
-    route_failed: "Route opzoeken mislukt",
-    passes: "Komt op {distance} langs, over {time}",
-    watch: "Op watchlist zetten",
-    watch_failed: "Toevoegen mislukt",
-  },
+// The card picker lists cards before there is a Home Assistant to ask.
+const PICKER = {
+  name: "ADS-B Station",
+  description:
+    "The sky around the station, the aircraft overhead with its photo, the others nearby, and how the station is doing.",
+  table_name: "ADS-B Station table",
+  table_description: "Every aircraft the station has a position for, to sort and search.",
 };
+
+// The card's words, one file per language, translated on Weblate. English
+// fills in what a language has not done yet.
+const TRANSLATIONS = `/${DOMAIN}/translations`;
+const TEXTS = {};
+const LOADING = {};
+
+function language(hass) {
+  return (hass && hass.locale && hass.locale.language) || "en";
+}
+
+function words(code) {
+  return fetch(`${TRANSLATIONS}/${code}.json`).then((answer) => (answer.ok ? answer.json() : null));
+}
+
+// pt-BR from its own file, or else from pt's.
+function loadStrings(hass) {
+  const lang = language(hass);
+  const base = lang.split("-")[0];
+  LOADING[lang] ??= Promise.all([words("en"), lang !== "en" && words(lang), base !== lang && words(base)])
+    .then(([english, own, fallback]) => {
+      if (!english) throw new Error("no words");
+      TEXTS[lang] = { ...english, ...(own || fallback) };
+    })
+    .catch(() => delete LOADING[lang]);
+  return LOADING[lang];
+}
 
 // Climbing or descending faster than this, in feet per minute, gets an arrow.
 // The same line the map icons draw.
@@ -311,9 +154,9 @@ const SHAPES = {
     "L-3,12 L-0.8,11 L-1,6 C-2,5 -3.5,3 -3.5,0 C-3.5,-2 -3,-6 0,-6 Z",
 };
 
+// The words in the user's language, or those of another while they load.
 function strings(hass) {
-  const language = (hass && hass.locale && hass.locale.language) || "en";
-  return STRINGS[language.split("-")[0]] || STRINGS.en;
+  return TEXTS[language(hass)] || Object.values(TEXTS)[0];
 }
 
 function el(tag, attributes, ...children) {
@@ -752,7 +595,7 @@ class AdsbStationCard extends HTMLElement {
   }
 
   static getConfigForm() {
-    const text = strings(window.__adsbStationHass);
+    const text = strings(window.__adsbStationHass) || {};
     return {
       schema: [
         { name: "device_id", selector: { device: { integration: DOMAIN } } },
@@ -821,7 +664,7 @@ class AdsbStationCard extends HTMLElement {
         },
       ],
       computeLabel: (schema) => {
-        const text = strings(window.__adsbStationHass);
+        const text = strings(window.__adsbStationHass) || {};
         return { device_id: text.station, ...text }[schema.name];
       },
     };
@@ -962,6 +805,12 @@ class AdsbStationCard extends HTMLElement {
     this._signature = signature;
 
     const text = strings(this._hass);
+    const lang = language(this._hass);
+    if (!TEXTS[lang]) {
+      this._signature = undefined;
+      loadStrings(this._hass).then(() => TEXTS[lang] && this._render());
+      if (!text) return;
+    }
     if (!this.shadowRoot) {
       this.attachShadow({ mode: "open" });
       this._card = el("ha-card");
@@ -1288,7 +1137,7 @@ class AdsbStationCard extends HTMLElement {
       scope.append(svg("circle", { class: "near", cx: centre, cy: centre, r: sky.radius * perKm }));
     }
     if (!streets) {
-      const [north, east, south, west] = text.compass;
+      const [north, east, south, west] = [text.compass_n, text.compass_e, text.compass_s, text.compass_w];
       scope.append(
         svg("text", { class: "compass", x: centre, y: centre - reach - 4 }, north),
         svg("text", { class: "compass", x: centre + reach + 9, y: centre + 4 }, east),
@@ -1955,7 +1804,7 @@ class AdsbStationCard extends HTMLElement {
   _flightLine(plane, text) {
     const number = (value) => typeof value === "number";
     const parts = [
-      text[`class_${plane.category}`],
+      plane.category && text[`class_${plane.category.toLowerCase()}`],
       number(plane.mach)
         ? `Mach ${this._number(plane.mach, 2)}`
         : number(plane.ias)
@@ -3399,7 +3248,7 @@ class AdsbStationTableCard extends AdsbStationCard {
 
   static getConfigForm() {
     const form = super.getConfigForm();
-    const text = strings(window.__adsbStationHass);
+    const text = strings(window.__adsbStationHass) || {};
     const list = {
       name: "list",
       selector: {
@@ -3436,8 +3285,8 @@ if (!customElements.get(TABLE_CARD)) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: TABLE_CARD,
-    name: STRINGS.en.table_name,
-    description: STRINGS.en.table_description,
+    name: PICKER.table_name,
+    description: PICKER.table_description,
     preview: true,
     documentationURL: "https://github.com/mirkin-pixel/ha-adsb-station/blob/main/docs/en/dashboards.md",
   });
@@ -3448,8 +3297,8 @@ if (!customElements.get(CARD)) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: CARD,
-    name: STRINGS.en.name,
-    description: STRINGS.en.description,
+    name: PICKER.name,
+    description: PICKER.description,
     preview: true,
     documentationURL: "https://github.com/mirkin-pixel/ha-adsb-station/blob/main/docs/en/dashboards.md",
   });
