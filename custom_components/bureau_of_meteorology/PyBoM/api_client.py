@@ -24,6 +24,9 @@ PLACE_AUTOCOMPLETE_FILTER = (
     "nearby_type:bom_stn,elevation:300,capability:SENSOR_TEMPERATURE_DB,"
     "match_coastal_status:true"
 )
+# BoM's website filter also matches elevation and coastal status, which can drop
+# the closest stations. The manual station picker offers these as well.
+PICKER_STATION_FILTER = "nearby_type:bom_stn,capability:SENSOR_TEMPERATURE_DB"
 # observations/latest-list returns HTTP 422 for more station ids than this.
 LATEST_LIST_MAX_STATIONS = 10
 DEFAULT_HEADERS = {"User-Agent": "MakeThisAPIOpenSource/1.0.0"}
@@ -328,6 +331,22 @@ class NewApiPayloadMapper:
     def _speed_mps_to_knots(speed_mps):
         return None if speed_mps is None else round(speed_mps * 1.943844)
 
+    @staticmethod
+    def _round_forecast_temperature(temperature):
+        if temperature is None:
+            return None
+        # BoM rounds temperatures whose first decimal digit is 5 to an odd integer.
+        text = str(temperature)
+
+        text = format(Decimal(text), "f")
+        decimals = text.partition(".")[2]
+        if decimals.startswith("5"):
+            lower, upper = math.floor(temperature), math.ceil(temperature)
+            return lower if lower % 2 else upper
+        if temperature > 0:
+            return math.floor(temperature + 0.5)
+        return math.ceil(temperature - 0.5)
+
     @classmethod
     def _wind_direction_from_degrees(cls, direction):
         if direction is None:
@@ -604,8 +623,8 @@ class NewApiPayloadMapper:
                 fire_danger, fire_danger_category = cls._fire_danger_category(text_item)
                 uv_max = radiation.get("uv_clear_sky_max_code")
                 rain_min, rain_max = cls._rain_range_from_precip(precip)
-                temp_max = surf_air.get("temp_max_cel")
-                temp_min = surf_air.get("temp_min_cel")
+                temp_max = cls._round_forecast_temperature(surf_air.get("temp_max_cel"))
+                temp_min = cls._round_forecast_temperature(surf_air.get("temp_min_cel"))
                 rain_chance = precip.get("any_probability_percent")
                 forecast_date = item["date_utc"]
                 if _parse_utc_timestamp(forecast_date) is None:
@@ -770,7 +789,7 @@ class NewApiPayloadMapper:
                         is_night=is_night,
                     )
                     wind = surf_air.get("wind") or {}
-                    temp = surf_air.get("temp_cel")
+                    temp = cls._round_forecast_temperature(surf_air.get("temp_cel"))
                     rain_chance = bucket_precip.get("precip_any_probability_percent")
                     wind_speed = wind.get("speed_10m_avg_mps")
                     wind_gust = wind.get("gust_speed_10m_max_mps")
