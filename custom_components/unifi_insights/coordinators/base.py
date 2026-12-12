@@ -249,6 +249,8 @@ class UnifiInsightsBaseCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if isinstance(err, UniFiRateLimitError):
             return False
         if isinstance(err, UniFiResponseError):
+            if is_malformed_response(err):
+                return False
             if err.status_code < HTTPStatus.MULTIPLE_CHOICES:
                 return err.response_body is not None
             return (

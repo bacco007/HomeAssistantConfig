@@ -42,6 +42,8 @@ from .data_transforms import (
     get_site_gateway_id,
     network_client,
     network_device,
+    network_outlet,
+    outlet_index,
     owner_available,
     protect_collection,
     protect_device,
@@ -512,16 +514,8 @@ async def async_setup_entry(
                 if not isinstance(outlet_table, list):
                     continue
                 for outlet in outlet_table:
-                    if not isinstance(outlet, dict):
-                        continue
-                    idx = outlet.get("index")
-                    if idx is None:
-                        idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-                    if idx is None:
-                        continue
-                    try:
-                        outlet_idx = int(idx)
-                    except TypeError, ValueError:
+                    outlet_idx = outlet_index(outlet)
+                    if outlet_idx is None:
                         continue
 
                     for description in (OUTLET_RELAY_SWITCH, OUTLET_CYCLE_SWITCH):
@@ -982,25 +976,9 @@ class UnifiOutletSwitch(
 
     def _get_outlet_data(self) -> dict[str, Any] | None:
         """Get current outlet data from coordinator."""
-        device_data = self._get_device_data()
-        if not device_data:
-            return None
-        outlets = device_data.get("outlet_table", [])
-        if not isinstance(outlets, list):
-            return None
-        for outlet in outlets:
-            if not isinstance(outlet, dict):
-                continue
-            idx = outlet.get("index")
-            if idx is None:
-                idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-            if idx is not None:
-                try:
-                    if int(idx) == self._outlet_index:
-                        return outlet
-                except TypeError, ValueError:
-                    continue
-        return None
+        return network_outlet(
+            self.coordinator.data, self._site_id, self._device_id, self._outlet_index
+        )
 
     @property
     def available(self) -> bool:

@@ -606,6 +606,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             if (
                 other_app_available
                 and not self._network_confirmed
+                and not is_malformed_response(err)
                 and (
                     isinstance(err, (UniFiNotFoundError, UniFiAuthenticationError))
                     or err.status_code == HTTPStatus.OK

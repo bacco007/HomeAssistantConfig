@@ -117,16 +117,18 @@ from .data_transforms import (
     nested_dict,
     network_device,
     network_device_stats,
+    network_outlet,
     network_radio_details,
     network_radio_stats,
     normalize_nvr_storage,
+    outlet_index,
     owner_available,
     parse_timestamp,
     present_attributes,
     protect_collection,
-    radio_band_map,
     radio_channel,
     radio_channel_width,
+    radio_details_band_map,
     radio_tx_power_mode,
     radio_tx_retries,
     radio_wlan_standard,
@@ -1220,16 +1222,8 @@ def _discover_outlet_sensors(
         return
 
     for outlet in outlets:
-        if not isinstance(outlet, dict):
-            continue
-        idx = outlet.get("index")
-        if idx is None:
-            idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-        if idx is None:
-            continue
-        try:
-            outlet_idx = int(idx)
-        except (TypeError, ValueError):  # fmt: skip
+        outlet_idx = outlet_index(outlet)
+        if outlet_idx is None:
             continue
 
         if not _outlet_has_metering(outlet):
@@ -2128,27 +2122,9 @@ class UnifiOutletSensor(UnifiInsightsEntity, SensorEntity):
 
     def _find_outlet_data(self) -> dict[str, Any] | None:
         """Find outlet data for this sensor's outlet index."""
-        device_data = network_device(
-            self.coordinator.data, self._site_id, self._device_id
+        return network_outlet(
+            self.coordinator.data, self._site_id, self._device_id, self._outlet_index
         )
-        if device_data is None:
-            return None
-        outlets = device_data.get("outlet_table", [])
-        if not isinstance(outlets, list):
-            return None
-        for outlet in outlets:
-            if not isinstance(outlet, dict):
-                continue
-            idx = outlet.get("index")
-            if idx is None:
-                idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-            if idx is not None:
-                try:
-                    if int(idx) == self._outlet_index:
-                        return outlet
-                except (TypeError, ValueError):  # fmt: skip
-                    continue
-        return None
 
     @property
     def available(self) -> bool:
@@ -2984,7 +2960,7 @@ class UnifiRadioSensor(UnifiInsightsEntity, SensorEntity):
         )
         if details is None or details.get("available") is not True:
             return None
-        return radio_band_map(details.get("radios")).get(self._band)
+        return radio_details_band_map(details).get(self._band)
 
     @property
     def available(self) -> bool:
@@ -3016,9 +2992,7 @@ def _discover_radio_sensors(
     # that first appears later is added on the next coordinator update.
     stats_radios = network_radio_stats(coordinator.data, site_id, device_id) or {}
     details = network_radio_details(coordinator.data, site_id, device_id)
-    details_radios = (
-        radio_band_map(details.get("radios")) if details is not None else {}
-    )
+    details_radios = radio_details_band_map(details)
     for radios, descriptions in (
         (stats_radios, RADIO_STATS_SENSOR_TYPES),
         (details_radios, RADIO_DETAILS_SENSOR_TYPES),

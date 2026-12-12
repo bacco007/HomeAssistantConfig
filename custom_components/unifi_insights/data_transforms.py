@@ -31,7 +31,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from types import MappingProxyType
@@ -494,6 +494,36 @@ def device_ports(device: Mapping[str, Any]) -> tuple[NetworkPortFacts, ...]:
     return tuple(_port_facts(port) for port in _port_records(device))
 
 
+def outlet_index(outlet: Any) -> int | None:
+    """Return an outlet table row's integer index across known aliases, or None."""
+    if not isinstance(outlet, dict):
+        return None
+    raw = first_not_none(
+        outlet.get("index"),
+        outlet.get("outlet_idx"),
+        outlet.get("outletIdx"),
+    )
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        return int(raw)
+    except TypeError, ValueError, OverflowError:
+        return None
+
+
+def _outlet_positions(device: Mapping[str, Any]) -> Mapping[int, int]:
+    """Map each outlet index to its first list position in ``outlet_table``."""
+    outlets = device.get("outlet_table")
+    if not isinstance(outlets, list):
+        return MappingProxyType({})
+    positions: dict[int, int] = {}
+    for pos, outlet in enumerate(outlets):
+        idx = outlet_index(outlet)
+        if idx is not None and idx not in positions:
+            positions[idx] = pos
+    return MappingProxyType(positions)
+
+
 @dataclass(frozen=True, kw_only=True, slots=True)
 class NetworkDeviceFacts:
     """
@@ -535,6 +565,9 @@ class NetworkDeviceFacts:
     uptime_s: int | None
     tx_bps: float | None
     rx_bps: float | None
+    outlet_positions: Mapping[int, int] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
     def port_by_index(self, index: int) -> NetworkPortFacts | None:
         """Return the first port whose normalised index is ``index``."""
@@ -675,6 +708,7 @@ def _device_facts(
         uptime_s=int(uptime) if uptime is not None else None,
         tx_bps=uplink_rate_bps(stats, "tx"),
         rx_bps=uplink_rate_bps(stats, "rx"),
+        outlet_positions=_outlet_positions(device),
     )
 
 
@@ -812,6 +846,48 @@ def network_device_stats(
 ) -> Mapping[str, Any] | None:
     """Return one Network device's statistics, or None."""
     return _record(data, "stats", site_id, device_id)
+
+
+def network_outlet(
+    data: Mapping[str, Any],
+    site_id: str,
+    device_id: str,
+    outlet_index_value: int,
+) -> dict[str, Any] | None:
+    """
+    Return one Network device's outlet row from the current snapshot, or None.
+
+    Uses the published ``NetworkDeviceFacts.outlet_positions`` index to look up
+    the row in the current snapshot's ``outlet_table`` in O(1), so copy-on-write
+    pending-write and immediate overlays that replace rows by position remain
+    visible without rebuilding facts. Falls back to a linear scan only when
+    ``data`` carries no published ``network_facts`` projection.
+    """
+    device_data = network_device(data, site_id, device_id)
+    if not isinstance(device_data, Mapping):
+        return None
+    outlets = device_data.get("outlet_table")
+    if not isinstance(outlets, list):
+        return None
+    published = data.get(NETWORK_FACTS_KEY)
+    if isinstance(published, Mapping):
+        site_facts = published.get(site_id)
+        facts = (
+            site_facts.devices.get(device_id)
+            if isinstance(site_facts, SiteNetworkFacts)
+            else None
+        )
+        if facts is not None:
+            pos = facts.outlet_positions.get(outlet_index_value)
+            if pos is not None and 0 <= pos < len(outlets):
+                row = outlets[pos]
+                if isinstance(row, dict) and outlet_index(row) == outlet_index_value:
+                    return row
+            return None
+    for outlet in outlets:
+        if isinstance(outlet, dict) and outlet_index(outlet) == outlet_index_value:
+            return outlet
+    return None
 
 
 def network_client(
@@ -1341,11 +1417,29 @@ def network_radio_details(
     """
     Return one Network device's published radio settings record, or None.
 
-    The record is ``{"radios": [...], "available": bool}``. ``available`` is
-    False while the last details request failed, so the step-2 sensors keep
-    their radios but report unavailable instead of a frozen value.
+    The record is ``{"radios": [...], "radios_by_band": {...}, "available": bool}``.
+    ``available`` is False while the last details request failed, so the step-2
+    sensors keep their radios but report unavailable instead of a frozen value.
     """
     return _record(data, "radio_details", site_id, device_id)
+
+
+def radio_details_band_map(
+    details: Mapping[str, Any] | None,
+) -> Mapping[str, Mapping[str, Any]]:
+    """
+    Return a ``radio_details`` record's radios keyed by band slug.
+
+    Reads the pre-built ``radios_by_band`` mapping published by the device
+    coordinator when present, falling back to ``radio_band_map`` only for
+    synthetic snapshots that omit it.
+    """
+    if details is None:
+        return MappingProxyType({})
+    indexed = details.get("radios_by_band")
+    if isinstance(indexed, Mapping):
+        return indexed
+    return radio_band_map(details.get("radios"))
 
 
 __all__ = [
@@ -1410,12 +1504,14 @@ __all__ = [
     "network_client",
     "network_device",
     "network_device_stats",
+    "network_outlet",
     "network_radio_details",
     "network_radio_stats",
     "normalize_innerspace_snapshot",
     "normalize_legacy_storage",
     "normalize_legacy_wans",
     "normalize_mac",
+    "outlet_index",
     "owner_available",
     "parse_floor_plan_asset_path",
     "port_index",
@@ -1425,6 +1521,7 @@ __all__ = [
     "radio_band_slug",
     "radio_channel",
     "radio_channel_width",
+    "radio_details_band_map",
     "radio_tx_power_mode",
     "radio_tx_retries",
     "radio_wlan_standard",

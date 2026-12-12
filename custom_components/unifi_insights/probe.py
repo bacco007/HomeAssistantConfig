@@ -11,6 +11,7 @@ console has no Network/Protect", and a camera-free NVR probe into a crash.
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -100,17 +101,45 @@ _ERROR_TYPE_NAMES: Final = frozenset(
 )
 
 
+def _is_malformed_json_response(err: object) -> TypeGuard[UniFiResponseError]:
+    """
+    Return True for a 2xx response whose body is truncated or malformed JSON.
+
+    Recognizes an attached JSON-looking body (starting with ``{`` or ``[``
+    after optional UTF-8 BOM and whitespace) or a ``json.JSONDecodeError``
+    cause on a non-HTML body (including clients like Access that strip the
+    raw body from the exception while retaining ``__cause__.doc``).
+    """
+    if not isinstance(err, UniFiResponseError) or isinstance(err, UniFiNotFoundError):
+        return False
+    if not (HTTPStatus.OK <= err.status_code < HTTPStatus.MULTIPLE_CHOICES):
+        return False
+    body = err.response_body
+    if body is not None:
+        stripped = body.lstrip("\ufeff \t\r\n")
+        if stripped.startswith(("{", "[")):
+            return True
+        return isinstance(
+            err.__cause__, json.JSONDecodeError
+        ) and not stripped.startswith("<")
+    cause = err.__cause__
+    if isinstance(cause, json.JSONDecodeError):
+        return not cause.doc.lstrip("\ufeff \t\r\n").startswith("<")
+    return False
+
+
 def is_malformed_response(err: object) -> TypeGuard[UniFiResponseError]:
     """
-    Return True for a successful JSON answer whose record failed to parse.
+    Return True for a 2xx response whose JSON payload failed to parse or validate.
 
     ``unifi-official-api`` raises ``UniFiResponseError`` with status 200 and
     no response body for a record that fails validation (it raised pydantic's
     ``ValidationError`` before 3.0.0); its message names the failing fields
     only. ``UniFiNotFoundError`` with status 200 - no record at all - is not
-    malformed, and a 2xx non-JSON page (a web UI in place of the API) keeps
-    its body and stays an unsupported answer.
+    malformed, and a 2xx HTML/web-UI page stays an unsupported answer.
     """
+    if _is_malformed_json_response(err):
+        return True
     return (
         isinstance(err, UniFiResponseError)
         and not isinstance(err, UniFiNotFoundError)
@@ -131,6 +160,8 @@ def classify_error(err: Exception) -> ProbeStatus:
             or err.status_code == HTTPStatus.REQUEST_TIMEOUT
         ):
             return ProbeStatus.UNREACHABLE
+        if _is_malformed_json_response(err):
+            return ProbeStatus.ERROR
         return ProbeStatus.UNSUPPORTED
     return ProbeStatus.ERROR
 

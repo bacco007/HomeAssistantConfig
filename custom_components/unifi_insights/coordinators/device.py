@@ -57,7 +57,11 @@ from custom_components.unifi_insights.data_transforms import (
     normalize_legacy_storage,
     normalize_legacy_wans,
     normalize_official_ports,
+    radio_band_map,
     valid_network_led_brightness,
+)
+from custom_components.unifi_insights.data_transforms import (
+    outlet_index as parse_outlet_index,
 )
 from custom_components.unifi_insights.topology import (
     first_present,
@@ -314,15 +318,7 @@ def _override_index(entry: Mapping[str, Any]) -> int | None:
 
 def _is_table_outlet(outlet: Any, outlet_index: int) -> bool:
     """Return True if an ``outlet_table`` entry is the given outlet."""
-    if not isinstance(outlet, dict):
-        return False
-    idx = outlet.get("index")
-    if idx is None:
-        idx = outlet.get("outlet_idx") or outlet.get("outletIdx")
-    try:
-        return idx is not None and int(idx) == outlet_index
-    except TypeError, ValueError:
-        return False
+    return parse_outlet_index(outlet) == outlet_index
 
 
 def _build_outlet_overrides(
@@ -1727,9 +1723,13 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         if radio_due:
             details = self._model_to_dict(model) if model else {}
             interfaces = details.get("interfaces")
-            radios = interfaces.get("radios") if isinstance(interfaces, dict) else None
+            raw_radios = (
+                interfaces.get("radios") if isinstance(interfaces, dict) else None
+            )
+            radios = raw_radios if isinstance(raw_radios, list) else []
             radio = {
-                "radios": radios if isinstance(radios, list) else [],
+                "radios": radios,
+                "radios_by_band": radio_band_map(radios),
                 "available": True,
             }
         if ports_due:
@@ -1790,7 +1790,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         if isinstance(devices_result, BaseException):
             if (
                 isinstance(devices_result, UniFiResponseError)
-                and devices_result.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
+                and devices_result.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
                 and legacy_site_name is not None
             ):
                 _LOGGER.debug(
@@ -1846,8 +1846,8 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                     raise v1_devices_error from err
                 legacy_failed = True
 
-        # When v1 devices failed with 5xx, use legacy devices as the primary
-        # device list, mapped to v1-shaped dicts.
+        # When v1 devices failed with HTTP 500, use legacy devices as the
+        # primary device list, mapped to v1-shaped dicts.
         if v1_devices_error is not None:
             if not legacy_devices:
                 # The legacy endpoint served nothing useful. It cannot be
