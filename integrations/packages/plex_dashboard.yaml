@@ -94,7 +94,7 @@ template:
         icon: mdi:speedometer
         unit_of_measurement: "Mbps"
         state: >-
-          {%- set tautulli = states('sensor.tautulli_bandwidth_total') -%}
+          {%- set tautulli = states('sensor.tautulli_total_bandwidth') -%}
           {%- if tautulli not in ['unknown','unavailable','none', None] -%}
             {{ (tautulli | float(0) / 1000) | round(1) }}
           {%- else -%}

@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Personal vs community · recent records</div>
+  {% set rows = state_attr('sensor.untappd_recent_beers','data') or [] %}<div class="text-xs opacity-70 mb-2">Recent beer records only · personal / community</div>{% for b in rows[:10] %}<div class="flex justify-between gap-2 py-1 text-xs"><span>{{ b.beer_name | e }}</span><span class="whitespace-nowrap">{{ b.rating }} / {{ b.beer_rating | round(2) if b.beer_rating else '—' }}</span></div>{% endfor %}
+  </div>

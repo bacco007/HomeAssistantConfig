@@ -1,97 +1,155 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+actions:
+  - variables:
+      incidents: >
+        {{ states.geo_location
+          | selectattr('attributes.source', 'defined')
+          | selectattr(
+              'attributes.source',
+              'eq',
+              'nsw_rural_fire_service_feed'
+            )
+          | list }}
+
+      integration_count: >
+        {{ integration_entities('nsw_rural_fire_service_feed')
+          | select('has_value')
+          | list
+          | count }}
+
+  - variables:
+      latest_alert: >
+        {% set latest = namespace(entity=none, timestamp=0) %}
+        {% for incident in incidents %}
+          {% set timestamp = as_timestamp(
+              incident.attributes.get('publication_date'), 0
+            ) %}
+          {% if latest.entity is none or timestamp > latest.timestamp %}
+            {% set latest.entity = incident %}
+            {% set latest.timestamp = timestamp %}
+          {% endif %}
+        {% endfor %}
+        {{ latest.entity.entity_id if latest.entity is not none else none }}
+
+      counts: >
+        {% set ns = namespace(
+          emergency_warning=0,
+          watch_and_act=0,
+          advice=0,
+          notapplicable=0,
+          outofcontrol=0,
+          beingcontrolled=0,
+          undercontrol=0
+        ) %}
+
+        {% for incident in incidents %}
+          {% set category = incident.attributes.get('category', '') %}
+          {% set status = incident.attributes.get('status', '') | lower %}
+
+          {% if category == 'Emergency Warning' %}
+            {% set ns.emergency_warning = ns.emergency_warning + 1 %}
+          {% elif category == 'Watch and Act' %}
+            {% set ns.watch_and_act = ns.watch_and_act + 1 %}
+          {% elif category == 'Advice' %}
+            {% set ns.advice = ns.advice + 1 %}
+          {% elif category == 'Not Applicable' %}
+            {% set ns.notapplicable = ns.notapplicable + 1 %}
+          {% endif %}
+
+          {% if status == 'out of control' %}
+            {% set ns.outofcontrol = ns.outofcontrol + 1 %}
+          {% elif status == 'being controlled' %}
+            {% set ns.beingcontrolled = ns.beingcontrolled + 1 %}
+          {% elif status == 'under control' %}
+            {% set ns.undercontrol = ns.undercontrol + 1 %}
+          {% endif %}
+        {% endfor %}
+
+        {{ {
+          'emergency_warning': ns.emergency_warning,
+          'watch_and_act': ns.watch_and_act,
+          'advice': ns.advice,
+          'notapplicable': ns.notapplicable,
+          'outofcontrol': ns.outofcontrol,
+          'beingcontrolled': ns.beingcontrolled,
+          'undercontrol': ns.undercontrol
+        } }}
+
 binary_sensor:
   - name: "[NSW RFS] Alert Active"
     unique_id: nsw_rfs_alert_active
     icon: mdi:fire-alert
-    state: >
-      {{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 }}
+
+    state: "{{ incidents | count > 0 }}"
+
     attributes:
       category: nswrfs
+
       last_alert: >
-        {%- if states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-              |sort(reverse=true,attribute='attributes.publication_date')
-              |map(attribute='attributes.friendly_name')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
+        {{ state_attr(latest_alert, 'friendly_name')
+          | default('None Recorded', true)
+          if latest_alert else 'None Recorded' }}
+
       last_alert_desc: >
-        {%- if states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-              |sort(reverse=true,attribute='attributes.publication_date')
-              |map(attribute='attributes.location')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
+        {{ state_attr(latest_alert, 'location')
+          | default('None Recorded', true)
+          if latest_alert else 'None Recorded' }}
+
       last_alert_date: >
-        {%- if states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 %}
-          {%- set last_date = states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-              |sort(reverse=true,attribute='attributes.publication_date')
-              |map(attribute='attributes.publication_date')|first %}
-          {{ last_date }}
-        {%- else %} None Recorded
-        {%- endif %}
+        {{ state_attr(latest_alert, 'publication_date')
+          | default('None Recorded', true)
+          if latest_alert else 'None Recorded' }}
+
       last_alert_category: >
-        {%- if states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-              |sort(reverse=true, attribute='attributes.publication_date')
-              |map(attribute='attributes.category')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
+        {{ state_attr(latest_alert, 'category')
+          | default('None Recorded', true)
+          if latest_alert else 'None Recorded' }}
+
       last_alert_type: >
-        {%- if states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-              |sort(reverse=true, attribute='attributes.publication_date')
-              |map(attribute='attributes.type')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
+        {{ state_attr(latest_alert, 'type')
+          | default('None Recorded', true)
+          if latest_alert else 'None Recorded' }}
+
       last_alert_status: >
-        {%- if states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-              |sort(reverse=true, attribute='attributes.publication_date')
-              |map(attribute='attributes.status')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
-    # availability: "{{ states.geo_location|selectattr('attributes.source','eq','nsw_rural_fire_service_feed')|list|count|int(-1) > 0 }}"
+        {{ state_attr(latest_alert, 'status')
+          | default('None Recorded', true)
+          if latest_alert else 'None Recorded' }}
 
 sensor:
   - name: "[NSW RFS] Alerts Near Me"
     unique_id: nsw_rfs_alerts_near_me
     icon: mdi:fire-alert
-    state: "{{ integration_entities('nsw_rural_fire_service_feed')|select('has_value')|list|count}}"
     unit_of_measurement: "Incidents"
+
+    state: "{{ integration_count }}"
+
     attributes:
       category: nswrfs
+
       count_emergency_warning: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.category','eq','Emergency Warning')
-          |list|count}}
+        {{ counts.emergency_warning }}
+
       count_watch_and_act: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.category','eq','Watch and Act')
-          |list|count}}
+        {{ counts.watch_and_act }}
+
       count_advice: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.category','eq','Advice')
-          |list|count}}
+        {{ counts.advice }}
+
       count_notapplicable: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.category','eq','Not Applicable')
-          |list|count}}
+        {{ counts.notapplicable }}
+
       count_outofcontrol: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.status','eq','Out of Control')
-          |list|count}}
+        {{ counts.outofcontrol }}
+
       count_beingcontrolled: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.status','eq','Being controlled')
-          |list|count}}
+        {{ counts.beingcontrolled }}
+
       count_undercontrol: >
-        {{ states.geo_location
-          |selectattr('attributes.source','eq','nsw_rural_fire_service_feed')
-          |selectattr('attributes.status','eq','Under control')
-          |list|count}}
+        {{ counts.undercontrol }}

@@ -1,82 +1,558 @@
 ---
 type: vertical-stack
 cards:
+
+  # Sleep performance separator
+
   - type: custom:bubble-card
     card_type: separator
-    name: Sleep Performance
-    icon: mdi:bed
+    name: Health
+    icon: mdi:heart-flash
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
     sub_button:
       - icon: mdi:poll
         show_background: false
         tap_action:
           action: navigate
           navigation_path: "#sleepanalysis"
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.sleep_score
-    name: Sleep Score
-    show_state: true
-    icon: ""
-    card_layout: large-2-rows
-    sub_button:
-      - entity: sensor.sleep_duration
-        show_background: false
-        show_state: false
-        icon: mdi:sleep
-        name: REM
-        show_name: false
-        show_attribute: true
-        attribute: time_formatted
-      - entity: sensor.sleep_rem_sleep
-        show_background: false
-        show_state: false
-        icon: mdi:sleep
-        name: REM
-        show_name: true
-        show_attribute: true
-        attribute: time_formatted
-      - entity: sensor.sleep_light_sleep
-        show_background: false
-        show_state: false
-        icon: mdi:sleep
-        name: Light
-        show_name: true
-        show_attribute: true
-        attribute: time_formatted
-      - entity: sensor.sleep_deep_sleep
-        show_background: false
-        show_state: false
-        icon: mdi:sleep
-        name: Deep
-        show_name: true
-        show_attribute: true
-        attribute: time_formatted
-    show_icon: true
-    show_attribute: false
-  - type: custom:bubble-card
-    card_type: button
-    button_type: name
-    entity: sensor.whoop_thomas_day_strain
-    name: WHOOP
-    icon: m3o:fitness-tracker
-    sub_button:
-      - entity: sensor.whoop_thomas_sleep_performance
-        show_state: true
-        state_background: false
-        show_background: false
-      - entity: sensor.whoop_thomas_recovery_score
-        show_icon: true
-        state_background: true
-        show_background: false
-        show_state: true
-      - entity: sensor.whoop_thomas_day_strain
-        state_background: false
-        show_state: true
-        show_background: false
-    card_layout: normal
+
+  # Sleep and WHOOP performance
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    card_mod:
+      style: |
+        ha-card {
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+          box-shadow: none !important;
+          border: none !important;
+        }
+
+    content: |-
+      {% set neutral = 'var(--secondary-text-color)' %}
+
+      {# Sleep overview #}
+
+      {% set score =
+        states('sensor.sleep_score') | float(none) %}
+
+      {% set duration =
+        state_attr('sensor.sleep_duration', 'time_formatted') %}
+
+      {% set score_progress =
+        [[score | float(0), 0] | max, 100] | min %}
+
+      {% set score_colour =
+        '#a78bfa' if score is not none else neutral %}
+
+      {# Sleep stage definitions #}
+
+      {% set stages = [
+        {
+          'label': 'REM',
+          'entity': 'sensor.sleep_rem_sleep',
+          'colour': '#38bdf8'
+        },
+        {
+          'label': 'Light',
+          'entity': 'sensor.sleep_light_sleep',
+          'colour': '#818cf8'
+        },
+        {
+          'label': 'Deep',
+          'entity': 'sensor.sleep_deep_sleep',
+          'colour': '#a855f7'
+        }
+      ] %}
+
+      {% set ns = namespace(total=0, stages=[]) %}
+
+      {% for stage in stages %}
+
+        {% set formatted =
+          state_attr(stage.entity, 'time_formatted') %}
+
+        {% set value =
+          states(stage.entity) | float(none) %}
+
+        {% set unit =
+          state_attr(stage.entity, 'unit_of_measurement')
+          | default('', true) | lower %}
+
+        {% set minutes = none %}
+
+        {% if value is not none and value >= 0 %}
+
+          {% if unit in ['h', 'hr', 'hrs', 'hours', 'hour'] %}
+
+            {% set minutes = value * 60 %}
+
+          {% elif unit in ['min', 'mins', 'minutes', 'minute'] %}
+
+            {% set minutes = value %}
+
+          {% elif unit in ['s', 'sec', 'seconds', 'second'] %}
+
+            {% set minutes = value / 60 %}
+
+          {% elif unit in ['ms', 'milliseconds'] %}
+
+            {% set minutes = value / 60000 %}
+
+          {% endif %}
+
+        {% endif %}
+
+        {% if minutes is not none %}
+
+          {% set ns.total = ns.total + minutes %}
+
+        {% endif %}
+
+        {% if formatted and has_value(stage.entity) %}
+
+          {% set display = formatted %}
+
+        {% elif minutes is not none %}
+
+          {% set rounded_minutes = minutes | round(0) | int %}
+
+          {% set display =
+            (rounded_minutes // 60) ~ 'h ' ~
+            (rounded_minutes % 60) ~ 'm' %}
+
+        {% else %}
+
+          {% set display = '—' %}
+
+        {% endif %}
+
+        {% set ns.stages = ns.stages + [{
+          'label': stage.label,
+          'colour': stage.colour,
+          'minutes': minutes,
+          'formatted': display
+        }] %}
+
+      {% endfor %}
+
+      {# WHOOP performance #}
+
+      {% set whoop_sleep =
+        states('sensor.whoop_thomas_sleep_performance')
+        | float(none) %}
+
+      {% set recovery =
+        states('sensor.whoop_thomas_recovery_score')
+        | float(none) %}
+
+      {% set strain =
+        states('sensor.whoop_thomas_day_strain')
+        | float(none) %}
+
+      {# Validate WHOOP metric ranges #}
+
+      {% set whoop_sleep =
+        whoop_sleep
+        if whoop_sleep is not none
+           and 0 <= whoop_sleep <= 100
+        else none %}
+
+      {% set recovery =
+        recovery
+        if recovery is not none
+           and 0 <= recovery <= 100
+        else none %}
+
+      {% set strain =
+        strain
+        if strain is not none
+           and 0 <= strain <= 21
+        else none %}
+
+      {# WHOOP availability #}
+
+      {% set whoop_available =
+        whoop_sleep is not none
+        or recovery is not none
+        or strain is not none %}
+
+      {# Recovery colour thresholds #}
+
+      {% set recovery_colour =
+        neutral if recovery is none
+        else '#4ade80' if recovery >= 67
+        else '#fbbf24' if recovery >= 34
+        else '#f87171' %}
+
+      {% set whoop_metrics = [
+        {
+          'label': 'Sleep',
+          'value': whoop_sleep,
+          'suffix': '%',
+          'maximum': 100,
+          'decimals': 0,
+          'colour': '#60a5fa'
+            if whoop_sleep is not none else neutral
+        },
+        {
+          'label': 'Recovery',
+          'value': recovery,
+          'suffix': '%',
+          'maximum': 100,
+          'decimals': 0,
+          'colour': recovery_colour
+        },
+        {
+          'label': 'Strain',
+          'value': strain,
+          'suffix': '',
+          'maximum': 21,
+          'decimals': 2,
+          'colour': '#38bdf8'
+            if strain is not none else neutral
+        }
+      ] %}
+
+      {# Reusable WHOOP metric formatting #}
+
+      {% macro metric_display(metric) -%}
+
+        {%- if metric.value is not none -%}
+
+          {{ ('%.' ~ metric.decimals ~ 'f')
+             | format(metric.value) }}{{ metric.suffix }}
+
+        {%- else -%}
+
+          —
+
+        {%- endif -%}
+
+      {%- endmacro %}
+
+      <div class="p-2">
+
+        <!-- Sleep overview -->
+
+        <div class="flex items-center gap-3">
+
+          <!-- Sleep score ring -->
+
+          <div class="relative flex-shrink-0"
+               style="
+                 width:68px;
+                 height:68px;
+               ">
+
+            <svg
+              viewBox="0 0 72 72"
+              xmlns="http://www.w3.org/2000/svg"
+              style="
+                width:68px;
+                height:68px;
+                display:block;
+                font-family:inherit;
+              ">
+
+              <!-- Ring background -->
+
+              <circle
+                cx="36"
+                cy="36"
+                r="31"
+                fill="none"
+                stroke="var(--secondary-text-color)"
+                stroke-opacity="0.15"
+                stroke-width="6"
+              />
+
+              <!-- Ring progress -->
+
+              {% if score is not none and score_progress > 0 %}
+
+                <circle
+                  cx="36"
+                  cy="36"
+                  r="31"
+                  fill="none"
+                  stroke="{{ score_colour }}"
+                  stroke-width="6"
+                  stroke-linecap="round"
+                  stroke-dasharray="{{ 194.78 * score_progress / 100 }} 194.78"
+                  transform="rotate(-90 36 36)"
+                />
+
+              {% endif %}
+
+              <!-- Score -->
+
+              <text
+                x="36"
+                y="31"
+                dominant-baseline="central"
+                text-anchor="middle"
+                font-size="23"
+                font-weight="700"
+                fill="var(--primary-text-color)"
+                style="font-variant-numeric:tabular-nums">
+
+                {{ score | round(0) | int
+                   if score is not none else '—' }}
+
+              </text>
+
+              <text
+                x="36"
+                y="48"
+                text-anchor="middle"
+                font-size="9"
+                fill="var(--secondary-text-color)">
+
+                SCORE
+
+              </text>
+
+            </svg>
+
+          </div>
+
+          <!-- Total sleep and sleep stages -->
+
+          <div class="flex-1 min-w-0">
+
+            <div class="text-xs opacity-60 leading-tight">
+
+              Total sleep
+
+            </div>
+
+            <div class="text-xl font-bold leading-tight"
+                 style="font-variant-numeric:tabular-nums">
+
+              {{ duration | e
+                 if duration and has_value('sensor.sleep_duration')
+                 else '—' }}
+
+            </div>
+
+            <!-- Sleep stage distribution -->
+
+            <div class="flex gap-0.5 overflow-hidden rounded-full mt-1.5"
+                 style="
+                   height:5px;
+                   background:rgba(128,128,128,0.15);
+                 ">
+
+              {% if ns.total > 0 %}
+
+                {% for stage in ns.stages %}
+
+                  {% if stage.minutes is not none
+                        and stage.minutes > 0 %}
+
+                    <div style="
+                      flex:{{ stage.minutes }};
+                      background:{{ stage.colour }};
+                    ">
+                    </div>
+
+                  {% endif %}
+
+                {% endfor %}
+
+              {% endif %}
+
+            </div>
+
+            <!-- Individual sleep stages -->
+
+            <div class="grid grid-cols-3 gap-1.5 mt-1.5">
+
+              {% for stage in ns.stages %}
+
+                <div class="min-w-0">
+
+                  <div class="flex items-center gap-1">
+
+                    <div class="rounded-full"
+                         style="
+                           width:6px;
+                           height:6px;
+                           flex-shrink:0;
+                           background:{{ stage.colour }};
+                         ">
+                    </div>
+
+                    <div class="text-xs opacity-65 leading-tight">
+
+                      {{ stage.label }}
+
+                    </div>
+
+                  </div>
+
+                  <div class="text-xs font-semibold leading-tight mt-0.5"
+                       style="
+                         font-variant-numeric:tabular-nums;
+                       ">
+
+                    {{ stage.formatted | e }}
+
+                  </div>
+
+                </div>
+
+              {% endfor %}
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- WHOOP section: hidden when all metrics unavailable -->
+
+        {% if whoop_available %}
+
+          <details class="mt-2 pt-2"
+                   style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            <!-- Collapsible WHOOP heading -->
+
+            <summary class="flex items-center gap-1.5"
+                     style="
+                       cursor:pointer;
+                       list-style:none;
+                       user-select:none;
+                     ">
+
+              <ha-icon
+                icon="m3o:fitness-tracker"
+                style="
+                  --mdc-icon-size:17px;
+                  color:{{ neutral }};
+                  flex-shrink:0;
+                ">
+              </ha-icon>
+
+              <div class="text-sm font-semibold flex-1">
+
+                WHOOP
+
+              </div>
+
+              <!-- Compact metric summaries -->
+
+              <div class="flex items-center gap-1.5">
+
+                {% for metric in whoop_metrics %}
+
+                  {% if not loop.first %}
+
+                    <span class="text-xs opacity-30">·</span>
+
+                  {% endif %}
+
+                  <div class="text-xs font-medium"
+                       title="{{ metric.label }}"
+                       style="
+                         color:{{ metric.colour }};
+                         font-variant-numeric:tabular-nums;
+                         white-space:nowrap;
+                       ">
+
+                    {{ metric_display(metric) }}
+
+                  </div>
+
+                {% endfor %}
+
+              </div>
+
+              <ha-icon
+                icon="mdi:chevron-down"
+                style="
+                  color:{{ neutral }};
+                  --mdc-icon-size:18px;
+                  flex-shrink:0;
+                ">
+              </ha-icon>
+
+            </summary>
+
+            <!-- Expanded WHOOP metrics -->
+
+            <div class="grid grid-cols-3 gap-1.5 mt-2">
+
+              {% for metric in whoop_metrics %}
+
+                {% set progress =
+                  metric.value / metric.maximum * 100
+                  if metric.value is not none else 0 %}
+
+                {% set progress =
+                  [[progress, 0] | max, 100] | min %}
+
+                <div class="rounded-lg p-1.5 min-w-0"
+                     style="background:rgba(128,128,128,0.07)">
+
+                  <!-- Metric label -->
+
+                  <div class="text-xs opacity-65 leading-tight">
+
+                    {{ metric.label }}
+
+                  </div>
+
+                  <!-- Metric value -->
+
+                  <div class="text-lg font-bold leading-tight mt-0.5"
+                       style="
+                         color:{{ metric.colour }};
+                         font-variant-numeric:tabular-nums;
+                       ">
+
+                    {{ metric_display(metric) }}
+
+                  </div>
+
+                  <!-- Metric progress -->
+
+                  <div class="rounded-full overflow-hidden mt-1"
+                       style="
+                         height:4px;
+                         background:rgba(128,128,128,0.15);
+                       ">
+
+                    {% if metric.value is not none %}
+
+                      <div class="rounded-full"
+                           style="
+                             height:100%;
+                             width:{{ progress }}%;
+                             background:{{ metric.colour }};
+                           ">
+                      </div>
+
+                    {% endif %}
+
+                  </div>
+
+                </div>
+
+              {% endfor %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+      </div>

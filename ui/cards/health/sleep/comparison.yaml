@@ -1,0 +1,23 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  {% set groups = [('Withings', ['sensor.withings_rem_sleep','sensor.withings_light_sleep','sensor.withings_deep_sleep'], 1/60, '#a78bfa'), ('WHOOP', ['sensor.whoop_thomas_sleep_rem_sleep_time','sensor.whoop_thomas_sleep_light_sleep_time','sensor.whoop_thomas_sleep_sws_time'], 60, '#4ade80'), ('Apple Health', ['sensor.sleep_duration_thomas'], 60, '#94a3b8')] %}
+  {% set ns = namespace(rows=[], maximum=1) %}
+  {% for name, entities, factor, colour in groups %}
+    {% set a=namespace(total=0, valid=true) %}
+    {% for e in entities %}{% set v=states(e)|float(none) %}{% if v is none or v<0 %}{% set a.valid=false %}{% else %}{% set a.total=a.total+v*factor %}{% endif %}{% endfor %}
+    {% set ns.rows=ns.rows+[(name,a.total if a.valid else none,colour)] %}
+    {% if a.valid %}{% set ns.maximum=[ns.maximum,a.total]|max %}{% endif %}
+  {% endfor %}
+  {% set wend=as_timestamp(state_attr('sensor.whoop_thomas_sleep_overview','end'),none) %}
+  {% set aend=as_timestamp(states('sensor.wake_time_thomas'),none) %}
+  {% set wstart=as_timestamp(state_attr('sensor.whoop_thomas_sleep_overview','start'),none) %}
+  {% set astart=as_timestamp(states('sensor.asleep_time_thomas'),none) %}
+  {% set match=wend is not none and aend is not none and wstart is not none and astart is not none and (wend-aend)|abs<120 and (wstart-astart)|abs<120 and ns.rows[1][1] is not none and ns.rows[2][1] is not none and (ns.rows[1][1]-ns.rows[2][1])|abs<2 %}
+  <div class="p-3"><div class="text-sm font-semibold">Sleep duration comparison</div>
+  {% for name,mins,colour in ns.rows %}<div class="mt-3"><div class="flex justify-between text-sm"><span>{{ name }}</span><span class="font-semibold">{% if mins is none %}—{% else %}{% set m=mins|round(0)|int %}{{ m//60 }}h {{ '%02d'|format(m%60) }}m{% endif %}</span></div><div class="rounded-full mt-1" style="height:7px;background:rgba(128,128,128,.15)"><div class="rounded-full" style="height:7px;background:{{ colour }};width:{{ 100*mins/ns.maximum if mins is not none else 0 }}%"></div></div></div>{% endfor %}
+  {% if match %}<div class="text-xs mt-3" style="color:#60a5fa">Apple Health matches WHOOP timing and duration; likely a shared record, not independent confirmation.</div>{% else %}<div class="text-xs opacity-75 mt-3">Apple Health source not established for these readings.</div>{% endif %}
+  <div class="text-xs opacity-75 mt-1">Withings session alignment is unverified. Latest reported totals, not combined.</div></div>

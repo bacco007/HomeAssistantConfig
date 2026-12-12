@@ -1,0 +1,16 @@
+---
+type: custom:statistics-graph-chart-card
+title: Badges · 365 days
+entities:
+- entity: sensor.untappd_bacco007_untappd_total_badges_bacco007
+  name: Badges
+  color: '#ffcc00'
+  show_state: false
+hours_to_show: 8760
+group_by: week
+aggregate_func: max
+graph_height: 150
+line_width: 2
+show_legend: false
+card_shadow: false
+card_border: false

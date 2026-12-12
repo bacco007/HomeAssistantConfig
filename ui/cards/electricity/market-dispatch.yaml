@@ -1,0 +1,13 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Dispatch intervals
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    <div style="padding:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">{% for n in range(1,7) %}{% set p=states('sensor.aemo_nem_nsw1_period_'~n)|float(none) %}<div style="padding:8px;background:{{ classify(p).colour }}20;border-radius:8px"><small>Period {{ n }}</small><div style="font-size:20px;color:{{ classify(p).colour }}">{{ format_price(p) }}</div></div>{% endfor %}</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px"><div><div style="font-size:11px;opacity:.7">Estimated 30-min</div><div style="font-size:23px;font-weight:600">{{ format_price(states('sensor.aemo_nem_nsw1_current_30min_estimated')) }}</div></div><div><div style="font-size:11px;opacity:.7">Forecast 30-min</div><div style="font-size:23px;font-weight:600">{{ format_price(states('sensor.aemo_nem_nsw1_current_30min_forecast')) }}</div></div></div>

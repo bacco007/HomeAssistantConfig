@@ -1,0 +1,12 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Activity
+  icon: mdi:walk
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- !include '/config/ui/cards/health/activity/summary.yaml'
+- !include '/config/ui/cards/health/activity/energy.yaml'
+- !include '/config/ui/cards/health/activity/other.yaml'

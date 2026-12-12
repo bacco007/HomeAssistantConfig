@@ -1,0 +1,38 @@
+type: custom:statistics-graph-chart-card
+show_interval_picker: true
+interval_options:
+- 7D
+- 14D
+- 30D
+- 90D
+show_date_picker: true
+hours_to_show: 720
+points_per_hour: 1
+height: 350
+show_full_period: true
+chart_mode: heatmap
+entities:
+- entity: sensor.goodwe_battery_state_of_charge
+  name: Battery SOC
+  show_state: false
+  show_in_legend: true
+  color_thresholds:
+    enabled: true
+    direction: vertical
+    values:
+    - value: 0
+      color: '#f87171'
+    - value: 20
+      color: '#fbbf24'
+    - value: 50
+      color: '#60a5fa'
+    - value: 90
+      color: '#4ade80'
+  decimals: 1
+  legend_stats:
+  - min
+  - avg
+  - max
+  - last
+  aggregate_func: first
+  unit: '%'

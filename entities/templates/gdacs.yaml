@@ -1,39 +1,88 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  # ------------------------------------------------------------
+  # Process GDACS alerts in a single pass
+  # ------------------------------------------------------------
+
+  - variables:
+      gdacs: >
+        {% set ns = namespace(
+          count=0,
+          latest=none,
+          latest_timestamp=none
+        ) %}
+
+        {% for entity in states.geo_location
+          if entity.attributes.get('source') == 'gdacs' %}
+
+          {% set ns.count = ns.count + 1 %}
+
+          {% set timestamp = as_timestamp(
+            entity.attributes.get('from_date'),
+            none
+          ) %}
+
+          {% if ns.latest is none
+            or (
+              timestamp is not none
+              and (
+                ns.latest_timestamp is none
+                or timestamp > ns.latest_timestamp
+              )
+            )
+          %}
+
+            {% set ns.latest = {
+              'name': entity.name,
+              'description': entity.attributes.get(
+                'description', 'None Recorded'
+              ),
+              'severity': entity.attributes.get(
+                'alert_level', 'None Recorded'
+              ),
+              'date': timestamp
+                | timestamp_custom('%Y-%m-%d', true)
+                if timestamp is not none
+                else 'None Recorded'
+            } %}
+
+            {% set ns.latest_timestamp = timestamp %}
+
+          {% endif %}
+
+        {% endfor %}
+
+        {{ {
+          'count': ns.count,
+          'latest': ns.latest or {
+            'name': 'None Recorded',
+            'description': 'None Recorded',
+            'severity': 'None Recorded',
+            'date': 'None Recorded'
+          }
+        } }}
+
 binary_sensor:
   - name: "[GDACS] Alert Active"
     unique_id: gdacs_alerts_active
     icon: mdi:pulse
-    state: "{{ states.geo_location|selectattr('attributes.source','eq','gdacs')|list|count|int(-1) > 0 }}"
+
+    state: "{{ gdacs.count > 0 }}"
+
     attributes:
       category: gdacs
-      last_alert: >
-        {% if states.geo_location|selectattr('attributes.source','eq','gdacs')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','gdacs')
-              |sort(reverse=true,attribute='attributes.from_date')
-              |map(attribute='attributes.friendly_name')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
-      last_alert_desc: >
-        {% if states.geo_location|selectattr('attributes.source','eq','gdacs')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','gdacs')
-              |sort(reverse=true,attribute='attributes.from_date')
-              |map(attribute='attributes.description')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
-      last_alert_date: >
-        {% if states.geo_location|selectattr('attributes.source','eq','gdacs')|list|count|int(-1) > 0 %}
-          {%- set last_date = states.geo_location|selectattr('attributes.source','eq','gdacs')
-              |sort(reverse=true,attribute='attributes.from_date')
-              |map(attribute='attributes.from_date')|first %}
-          {{ last_date|as_timestamp(none)|timestamp_custom('%Y-%m-%d',true,none) }}
-        {%- else %} None Recorded
-        {%- endif %}
-      last_alert_severity: >
-        {% if states.geo_location|selectattr('attributes.source','eq','gdacs')|list|count|int(-1) > 0 %}
-          {{ states.geo_location|selectattr('attributes.source','eq','gdacs')
-              |sort(reverse=true, attribute='attributes.from_date')
-              |map(attribute='attributes.alert_level')|first }}
-        {%- else %} None Recorded
-        {%- endif %}
-    availability: >
-      {{ states.geo_location|selectattr('attributes.source','eq','gdacs')|list|count|int(-1) > 0 }}
+      count: "{{ gdacs.count }}"
+      last_alert: "{{ gdacs.latest.name }}"
+      last_alert_desc: "{{ gdacs.latest.description }}"
+      last_alert_date: "{{ gdacs.latest.date }}"
+      last_alert_severity: "{{ gdacs.latest.severity }}"

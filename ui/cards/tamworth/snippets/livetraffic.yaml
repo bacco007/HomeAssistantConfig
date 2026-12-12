@@ -1,6 +1,12 @@
+
 ---
 type: vertical-stack
 cards:
+
+  # ==================================================
+  # HEADER
+  # ==================================================
+
   - type: custom:bubble-card
     card_type: separator
     name: NSW Live Traffic
@@ -10,27 +16,459 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
     sub_button:
       - show_name: false
         show_icon: false
-        show_last_changed: false
         show_state: true
-      - tap_action:
-          action: navigation
-          navigation_path: http://www.livetraffic.com
-        icon: mdi:menu
         show_background: false
+      - icon: mdi:open-in-new
+        show_background: false
+        tap_action:
+          action: url
+          url_path: https://www.livetraffic.com/
+
+
+  # ==================================================
+  # SUMMARY
+  # ==================================================
+
+  - type: custom:tailwindcss-template-card
+    content: |
+      {% from 'livetrafficnsw.jinja' import get_summary %}
+      {% set s = (get_summary | as_function)() %}
+
+      <div class="p-3 space-y-3">
+
+        <div class="grid grid-cols-3 gap-2">
+
+          {% for metric in [
+            {
+              'label': 'Reported',
+              'value': s.total,
+              'colour': 'var(--primary-text-color)'
+            },
+            {
+              'label': 'Within ' ~ s.nearby_radius ~ ' km',
+              'value': s.nearby_count,
+              'colour': '#fbbf24' if s.nearby_count > 0 else '#4ade80'
+            },
+            {
+              'label': 'Unplanned',
+              'value': s.unplanned,
+              'colour': '#fb923c' if s.unplanned > 0 else '#4ade80'
+            }
+          ] %}
+
+            <div class="rounded-xl p-2 text-center"
+                 style="background:rgba(128,128,128,0.07);">
+
+              <div class="text-xs opacity-60">
+                {{ metric.label }}
+              </div>
+
+              <div class="text-2xl font-semibold mt-1"
+                   style="color:{{ metric.colour }};">
+                {{ metric.value }}
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+
+          <div class="flex items-center gap-1 text-xs">
+
+            <ha-icon
+              icon="{{ 'mdi:check-circle-outline'
+                if s.healthy else 'mdi:alert-circle-outline' }}"
+              style="--mdc-icon-size:15px;
+                     color:{{ '#4ade80'
+                       if s.healthy else '#fbbf24' }};">
+            </ha-icon>
+
+            <span class="opacity-70">
+              {{ s.available_feeds }} of {{ s.feed_count }}
+              feeds available
+            </span>
+
+          </div>
+
+          <div class="text-xs opacity-60">
+
+            {% if s.radii | count == 1 %}
+              {{ s.radii[0] | round(0) | int }} km radius
+            {% elif s.radii | count > 1 %}
+              Variable monitoring radius
+            {% endif %}
+
+          </div>
+
+        </div>
+
+        {% if not s.healthy %}
+
+          <div class="rounded-lg p-2 text-xs"
+               style="background:rgba(251,191,36,0.08);
+                      color:#fbbf24;">
+
+            Monitoring information may be incomplete.
+
+            {% if s.stale_feeds > 0 %}
+              {{ s.stale_feeds }} stale feeds.
+            {% endif %}
+
+          </div>
+
+        {% endif %}
+
+        {% if s.skipped > 0 %}
+
+          <div class="text-xs" style="color:#fbbf24;">
+            {{ s.skipped }} records skipped by integration
+          </div>
+
+        {% endif %}
+
+        <div class="flex justify-between text-xs opacity-50">
+
+          <span>
+            {{ s.planned }} planned · {{ s.unplanned }} unplanned
+          </span>
+
+          {% if s.latest is not none %}
+
+            <span>
+              Checked {{ s.latest | timestamp_custom('%H:%M', true) }}
+            </span>
+
+          {% endif %}
+
+        </div>
+
+      </div>
+
+
+  # ==================================================
+  # CATEGORY NAVIGATION
+  # ==================================================
+
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_incidentslga
+        name: Regional Incidents
+        icon: mdi:map-marker-alert-outline
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-incidentslga"
+        styles: &traffic_style |-
+          .bubble-button-card-container {
+            background-color: ${Number(state) > 0
+              ? 'rgba(255,120,50,0.15)'
+              : 'var(--ha-card-background)'} !important;
+          }
+          .bubble-icon {
+            color: ${Number(state) > 0
+              ? '#fb923c'
+              : 'var(--secondary-text-color)'} !important;
+            opacity: 1 !important;
+          }
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_incidents
+        name: Traffic Incidents
+        icon: mdi:car-multiple
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-incidents"
+        styles: *traffic_style
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_roadwork
+        name: Roadwork
+        icon: mdi:dump-truck
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-roadwork"
+        styles: |-
+          .bubble-button-card-container {
+            background-color: ${Number(state) > 0
+              ? 'rgba(251,191,36,0.15)'
+              : 'var(--ha-card-background)'} !important;
+          }
+          .bubble-icon {
+            color: ${Number(state) > 0
+              ? '#fbbf24'
+              : 'var(--secondary-text-color)'} !important;
+            opacity: 1 !important;
+          }
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_majorevents
+        name: Major Events
+        icon: mdi:party-popper
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-majorevents"
+        styles: *traffic_style
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_fire
+        name: Fire
+        icon: mdi:fire-alert
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-fire"
+        styles: *traffic_style
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_flood
+        name: Flood
+        icon: mdi:home-flood
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-flood"
+        styles: *traffic_style
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.getdata_livetrafficnsw_alpine
+        name: Alpine
+        icon: mdi:snowflake-alert
+        show_state: true
+        button_action:
+          tap_action:
+            action: navigate
+            navigation_path: "#livetraffic-alpine"
+        styles: *traffic_style
+
+  # ==================================================
+  # NEAREST INCIDENTS
+  # ==================================================
+
+  - type: custom:tailwindcss-template-card
+    content: |
+      {% from 'livetrafficnsw.jinja' import
+        get_summary, format_distance %}
+
+      {% set s = (get_summary | as_function)() %}
+
+      <div class="p-3 space-y-3">
+
+        <div class="flex items-center justify-between">
+
+          <div class="flex items-center gap-2">
+
+            <ha-icon icon="mdi:map-marker-radius-outline"
+                     style="color:#38bdf8;">
+            </ha-icon>
+
+            <span class="font-semibold text-sm">
+              Nearby Incidents
+            </span>
+
+          </div>
+
+          <span class="text-xs opacity-60">
+            Within {{ s.nearby_radius }} km
+          </span>
+
+        </div>
+
+        {% for item in s.nearby[:5] %}
+
+          <div class="flex items-center gap-3 py-2"
+               style="border-top:1px solid rgba(128,128,128,0.12);">
+
+            <div class="rounded-lg flex items-center justify-center shrink-0"
+                 style="width:34px;height:34px;
+                        background:{{ item.colour }}15;
+                        color:{{ item.colour }};">
+
+              <ha-icon icon="{{ item.icon }}"
+                       style="--mdc-icon-size:19px;">
+              </ha-icon>
+
+            </div>
+
+            <div class="flex-1 min-w-0">
+
+              <div class="text-sm font-medium">
+                {{ (item.road or item.title) | e }}
+              </div>
+
+              <div class="text-xs opacity-60">
+                {{ item.suburb | e }}
+                {% if item.suburb and item.title %} · {% endif %}
+                {{ item.title | e }}
+              </div>
+
+              {% if item.schedule == 'Future' %}
+
+                <div class="text-xs" style="color:#fbbf24;">
+                  Future scheduled event
+                </div>
+
+              {% endif %}
+
+            </div>
+
+            <div class="text-xs font-semibold shrink-0"
+                 style="color:{{ item.colour }};">
+              {{ format_distance(item.distance) }}
+            </div>
+
+          </div>
+
+        {% else %}
+
+          <div class="flex items-center gap-2 rounded-lg p-3"
+               style="background:rgba(128,128,128,0.06);">
+
+            <ha-icon
+              icon="{{ 'mdi:check-circle-outline'
+                if s.healthy else 'mdi:alert-circle-outline' }}"
+              style="color:{{ '#4ade80'
+                if s.healthy else '#fbbf24' }};">
+            </ha-icon>
+
+            <span class="text-sm">
+              {% if s.healthy %}
+                No reported incidents nearby
+              {% else %}
+                No nearby incidents in available data
+              {% endif %}
+            </span>
+
+          </div>
+
+        {% endfor %}
+
+        {% if s.nearby_count > 5 %}
+
+          <div class="text-xs opacity-60 text-center">
+            Showing 5 of {{ s.nearby_count }} nearby incidents.
+            Select a category for more details.
+          </div>
+
+        {% endif %}
+
+      </div>
+
+
+  # ==================================================
+  # DISTANCE DISTRIBUTION
+  # ==================================================
+
+  - type: custom:tailwindcss-template-card
+    content: |
+      {% from 'livetrafficnsw.jinja' import get_summary %}
+      {% set s = (get_summary | as_function)() %}
+
+      {% set maximum = [
+        s.distribution | map(attribute='count') | max,
+        1
+      ] | max %}
+
+      <div class="p-3 space-y-3">
+
+        <div class="flex items-center gap-2">
+
+          <ha-icon icon="mdi:chart-bar"
+                   style="color:#38bdf8;">
+          </ha-icon>
+
+          <span class="font-semibold text-sm">
+            Incidents by Distance
+          </span>
+
+        </div>
+
+        <div class="space-y-2">
+
+          {% for band in s.distribution %}
+
+            <div class="flex items-center gap-2">
+
+              <div class="text-xs opacity-70 shrink-0"
+                   style="width:76px;">
+                {{ band.label }}
+              </div>
+
+              <div class="flex-1 rounded-full overflow-hidden"
+                   style="height:9px;
+                          background:rgba(128,128,128,0.12);">
+
+                <div class="rounded-full"
+                     style="height:100%;
+                            width:{{ band.count / maximum * 100 }}%;
+                            background:{{ '#fbbf24'
+                              if loop.index <= 4 else '#38bdf8' }};">
+                </div>
+
+              </div>
+
+              <div class="text-xs text-right font-medium shrink-0"
+                   style="width:24px;">
+                {{ band.count }}
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        <div class="text-xs opacity-50">
+          {{ s.total }} unique reported incidents
+          {% if s.duplicates > 0 %}
+            · {{ s.duplicates }} duplicate records removed
+          {% endif %}
+        </div>
+
+      </div>
+
+
+  # ==================================================
+  # HISTORICAL STATISTICS
+  # ==================================================
+
   - type: custom:bubble-card
-    entity: binary_sensor.livetrafficnsw_nearby_active_incident
-    card_type: button
-    button_type: state
-    name: Incidents Near Me
-    show_state: false
-    sub_button:
-      - entity: binary_sensor.livetrafficnsw_nearby_active_incident
-        show_attribute: true
-        attribute: count
+    card_type: separator
+    name: Traffic Activity
+    icon: mdi:chart-timeline-variant
+
   - type: custom:statistics-graph-chart-card
     sparkline: true
     hours_to_show: 168
@@ -39,8 +477,23 @@ cards:
     group_by: hour
     entities:
       - entity: sensor.stats_livetraffic
-        attribute: alpine
-        name: Alpine
+        attribute: incidents_lga
+        name: Regional Incidents
+        aggregate_func: max
+        decimals: 0
+      - entity: sensor.stats_livetraffic
+        attribute: incidents
+        name: Traffic Incidents
+        aggregate_func: max
+        decimals: 0
+      - entity: sensor.stats_livetraffic
+        attribute: roadwork
+        name: Roadwork
+        aggregate_func: max
+        decimals: 0
+      - entity: sensor.stats_livetraffic
+        attribute: majorevents
+        name: Major Events
         aggregate_func: max
         decimals: 0
       - entity: sensor.stats_livetraffic
@@ -54,110 +507,8 @@ cards:
         aggregate_func: max
         decimals: 0
       - entity: sensor.stats_livetraffic
-        attribute: incidents
-        name: Incidents
-        aggregate_func: max
-        decimals: 0
-      - entity: sensor.stats_livetraffic
-        attribute: incidents_lga
-        name: Incidents (LGA)
-        aggregate_func: max
-        decimals: 0
-      - entity: sensor.stats_livetraffic
-        attribute: majorevents
-        name: Major Events
-        aggregate_func: max
-        decimals: 0
-      - entity: sensor.stats_livetraffic
-        attribute: roadwork
-        name: Roadwork
-        aggregate_func: max
-        decimals: 0
-  - square: false
-    type: grid
-    columns: 2
-    cards:
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:snowflake-alert
+        attribute: alpine
         name: Alpine
-        entity: sensor.getdata_livetrafficnsw_alpine
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-alpine"
-        styles: &style |-
-          .bubble-button-card-container {
-            background-color: rgba(${state > 0 ? "255,120,50" : "transparent" },0.35) !important;
-          }
-          .bubble-icon {
-            color: rgba(${state > 0 ? "255, 120, 50"  : "white" },1) !important;
-            opacity: 1 !important;
-          }
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:fire-alert
-        name: Fire
-        entity: sensor.getdata_livetrafficnsw_fire
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-fire"
-        styles: *style
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:home-flood
-        name: Flood
-        entity: sensor.getdata_livetrafficnsw_flood
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-flood"
-        styles: *style
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:road-variant
-        name: Incidents
-        entity: sensor.getdata_livetrafficnsw_incidents
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-incidents"
-        styles: *style
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:road-variant
-        name: Incidents LGA
-        entity: sensor.getdata_livetrafficnsw_incidentslga
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-incidentslga"
-        styles: *style
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:party-popper
-        name: Major Events
-        entity: sensor.getdata_livetrafficnsw_majorevents
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-majorevents"
-        styles: *style
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
-        icon: mdi:dump-truck
-        name: Roadwork
-        entity: sensor.getdata_livetrafficnsw_roadwork
-        button_action:
-          tap_action:
-            action: navigate
-            navigation_path: "#livetraffic-roadwork"
-        styles: *style
+        aggregate_func: max
+        decimals: 0
+

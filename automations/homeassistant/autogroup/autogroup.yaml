@@ -3,506 +3,567 @@ id: ha_autogroup_bulk
 alias: "[HA] Autogroup - Bulk"
 mode: single
 max_exceeded: silent
-trigger:
-  - platform: homeassistant
+
+triggers:
+  - trigger: homeassistant
     id: startup
     event: start
 
-  - platform: state
+  - trigger: state
     entity_id: input_boolean.ha_startup_pending
     to: "off"
 
-  - platform: event
+  - trigger: event
     event_type: call_service
     event_data:
       domain: group
       service: reload
 
-  - platform: time_pattern
+  - trigger: time_pattern
     minutes: "/15"
 
-action:
-  - if: "{{ trigger.id == 'startup' }}"
+actions:
+  - if: "{{ trigger.id | default('') == 'startup' }}"
     then:
       - delay: 240
 
-  - service: group.set
-    data_template:
-      object_id: battery_devices
-      name: "[Group] Battery Devices"
-      icon: mdi:battery
-      entities: >-
-        {%-
-          for state in states.sensor
-            if is_state_attr(state.entity_id, 'device_class', 'battery') and
-            (state.entity_id.endswith("_battery") or state.entity_id.endswith("_power"))
+  # ------------------------------------------------------------
+  # Collect entity lists
+  # ------------------------------------------------------------
+
+  - variables:
+      all_entities: >
+        {{ states | map(attribute='entity_id') | list }}
+
+      sensors: >
+        {{ states.sensor | map(attribute='entity_id') | list }}
+
+      switches: >
+        {{ states.switch | map(attribute='entity_id') | list }}
+
+      updates: >
+        {{ states.update | map(attribute='entity_id') | list }}
+
+      calendars: >
+        {{ states.calendar | map(attribute='entity_id') | list }}
+
+      automations: >
+        {{ states.automation | map(attribute='entity_id') | list }}
+
+      scripts: >
+        {{ states.script | map(attribute='entity_id') | list }}
+
+      docker_hosts:
+        - id: pi4srv
+          name: Pi4Srv
+        - id: tbsh1
+          name: tbsh1
+        - id: tbsh2
+          name: tbsh2
+        - id: tbsh3
+          name: tbsh3
+        - id: tbsh5
+          name: tbsh5
+
+      docker_exclusions:
+        - "_1cpu"
+        - "_containers_"
+        - "_cpu"
+        - "_images"
+        - "_memory"
+        - "_version"
+
+  # ------------------------------------------------------------
+  # Collect specialised entity lists
+  # ------------------------------------------------------------
+
+  - variables:
+      supervisor_updates: >
+        {{ expand(integration_entities('Supervisor'))
+          | selectattr('domain', 'eq', 'update')
+          | map(attribute='entity_id')
+          | list }}
+
+      hacs_updates: >
+        {{ expand(integration_entities('hacs'))
+          | selectattr('domain', 'eq', 'update')
+          | map(attribute='entity_id')
+          | list }}
+
+      unifi_updates: >
+        {{ expand(integration_entities('unifi'))
+          | selectattr('domain', 'eq', 'update')
+          | map(attribute='entity_id')
+          | list }}
+
+      docker_updates: >
+        {% set ns = namespace(items=[]) %}
+        {% for entity in updates if 'wud' in entity %}
+          {% set ns.items = ns.items + [entity] %}
+        {% endfor %}
+        {{ ns.items }}
+
+      zigbee_updates: >
+        {% set ns = namespace(items=[]) %}
+        {% for entity in updates if 'z2m' in entity %}
+          {% set ns.items = ns.items + [entity] %}
+        {% endfor %}
+        {{ ns.items }}
+
+      battery_entities: >
+        {% set ns = namespace(items=[]) %}
+        {% for entity in states.sensor
+          if entity.attributes.get('device_class') == 'battery'
+          and (
+            entity.entity_id.endswith('_battery')
+            or entity.entity_id.endswith('_power')
+          )
         %}
-        {{ state.entity_id }}{%- if not loop.last -%}, {%- endif -%}
-        {%- endfor %}
+          {% set ns.items = ns.items + [entity.entity_id] %}
+        {% endfor %}
+        {{ ns.items }}
 
-  - service: group.set
-    data_template:
-      object_id: media_players
-      name: "[Group] Media Players"
-      icon: mdi:media-network
-      entities: >-
-        {{ states.media_player|map(attribute='entity_id')|list|sort }}
+      upcoming_sport: >
+        {% set ns = namespace(items=[]) %}
+        {% for entity in sensors
+          if entity.startswith('sensor.upcoming_sport_')
+          and 'this_week' not in entity
+          and 'next_24_hours' not in entity
+        %}
+          {% set ns.items = ns.items + [entity] %}
+        {% endfor %}
+        {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: lights
-      name: "[Group] Lights"
-      icon: mdi:lamps
-      entities: >
-        {{ states.light|map(attribute='entity_id')|list|sort }}
+  # ------------------------------------------------------------
+  # Calculate upcoming sport groups
+  # ------------------------------------------------------------
 
-  - service: group.set
-    data_template:
-      object_id: automations
-      name: "[Group] Automations"
-      icon: mdi:home-automation
-      entities: >-
-        {{ states.automation|map(attribute='entity_id')|list|sort }}
+  - variables:
+      sport_groups: >
+        {% set ns = namespace(
+          with_events=[],
+          without_events=[],
+          this_week=[]
+        ) %}
 
-  - service: group.set
-    data_template:
-      object_id: remotes
-      name: "[Group] Remotes"
-      icon: mdi:remote
-      entities: >-
-        {{ states.remote|map(attribute='entity_id')|list|sort }}
+        {% for entity in upcoming_sport %}
+          {% set remaining = state_attr(entity, 'remaining_events') %}
+          {% set days = state_attr(entity, 'nextevent_timeto') %}
 
-  - service: group.set
-    data_template:
-      object_id: scripts
-      name: "[Group] Scripts"
-      icon: mdi:script
-      entities: >-
-        {{ states.script|map(attribute='entity_id')|list|sort }}
+          {% if remaining is not none %}
+            {% if remaining | int(0) > 0 %}
+              {% set ns.with_events = ns.with_events + [entity] %}
 
-  - service: group.set
-    data_template:
-      object_id: switches
-      name: "[Group] Switches"
-      icon: mdi:script
-      entities: >-
-        {{ states.switch|map(attribute='entity_id')|list|sort }}
+              {% if days is not none and days | float(999) <= 7 %}
+                {% set ns.this_week = ns.this_week + [entity] %}
+              {% endif %}
+            {% else %}
+              {% set ns.without_events = ns.without_events + [entity] %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
 
-  - service: group.set
-    data_template:
-      object_id: calendars
-      name: "[Group] Calendars"
-      icon: mdi:calendar
-      entities: >-
-        {{ states.calendar|map(attribute='entity_id')|list|sort }}
+        {{ {
+          'with_events': ns.with_events,
+          'without_events': ns.without_events,
+          'this_week': ns.this_week
+        } }}
 
-  - service: group.set
-    data_template:
-      object_id: calendars_sport
-      name: "[Group] Calendars (Sport)"
-      icon: mdi:calendar
-      entities: >-
-        {{ states.calendar
-          |selectattr('entity_id','search','calendar.ical_*')
-          |rejectattr('entity_id','search','home_assistant*')
-          |map(attribute='entity_id')|list|sort }}
+      other_updates: >
+        {{ updates | reject(
+          'in',
+          supervisor_updates
+          + hacs_updates
+          + unifi_updates
+          + docker_updates
+          + zigbee_updates
+        ) | list }}
 
-  - service: group.set
-    data_template:
-      object_id: geo_location
-      name: "[Group] Geo Locations"
-      icon: mdi:map-marker-alert
-      entities: >-
-        {{ states.geo_location|map(attribute='entity_id')|list|sort }}
+  # ------------------------------------------------------------
+  # General groups
+  # ------------------------------------------------------------
 
-  - service: group.set
-    data_template:
-      object_id: weather
-      name: "[Group] Weather"
-      icon: mdi:weather-cloudy-clock
-      entities: >-
-        {{ states.weather|map(attribute='entity_id')|list|sort }}
+  - variables:
+      general_groups:
+        - id: battery_devices
+          name: "[Group] Battery Devices"
+          icon: mdi:battery
+          entities: "{{ battery_entities }}"
 
-  - service: group.set
-    data_template:
-      object_id: people
-      name: "[Group] People"
-      icon: mdi:account-group
-      entities: >-
-        {{ states.person|map(attribute='entity_id')|list|sort }}
+        - id: media_players
+          name: "[Group] Media Players"
+          icon: mdi:play-network
+          entities: >
+            {{ states.media_player
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data_template:
-      object_id: cameras
-      name: "[Group] Cameras"
-      icon: mdi:cctv
-      entities: >-
-        {{ states.camera|map(attribute='entity_id')|list|sort }}
+        - id: lights
+          name: "[Group] Lights"
+          icon: mdi:lamps
+          entities: >
+            {{ states.light
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: alert_controls
-      name: "[Group] Alert Controls"
-      icon: mdi:alert-decagram
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','input_boolean.alerts_*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: automations
+          name: "[Group] Automations"
+          icon: mdi:home-automation
+          entities: "{{ automations }}"
 
-  - service: group.set
-    data:
-      object_id: alert_monitors
-      name: "[Group] Alert Monitors"
-      icon: mdi:alert-decagram
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','binary_sensor.alerts_*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: remotes
+          name: "[Group] Remotes"
+          icon: mdi:remote
+          entities: >
+            {{ states.remote
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: alerts
-      name: "[Group] Alerts"
-      icon: mdi:alert-decagram
-      entities: >
-        {{ states.alert
-            |map(attribute='entity_id')|list|sort }}
+        - id: scripts
+          name: "[Group] Scripts"
+          icon: mdi:script
+          entities: "{{ scripts }}"
 
-  - service: group.set
-    data:
-      object_id: connectivity_monitors
-      name: "[Group] Connectivity Monitors"
-      icon: mdi:connection
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','binary_sensor.ha_connected_integration_*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: switches
+          name: "[Group] Switches"
+          icon: mdi:script
+          entities: "{{ switches }}"
 
-  - service: group.set
-    data:
-      object_id: people
-      name: "[Group] People"
-      icon: mdi:account-multiple
-      entities: >
-        {{ states.person|map(attribute='entity_id')|list|sort }}
+        - id: calendars
+          name: "[Group] Calendars"
+          icon: mdi:calendar
+          entities: "{{ calendars }}"
 
-  - service: group.set
-    data:
-      object_id: waqi
-      name: "[Group] WAQI"
-      icon: mdi:smog
-      entities: >
-        {{ states
-          |selectattr('entity_id','search','waqi*')
-          |rejectattr('entity_id','search','alert*')
-          |rejectattr('entity_id','search','group*')
-          |map(attribute='entity_id')|list|sort }}
+        - id: calendars_sport
+          name: "[Group] Calendars (Sport)"
+          icon: mdi:calendar
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in calendars
+              if entity.startswith('calendar.ical_')
+              and 'home_assistant' not in entity
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: docker_pi4srv_containers
-      name: "[Group] Docker Pi4Srv Containers"
-      icon: mdi:docker
-      entities: >
-        {{states.sensor
-              |selectattr('entity_id','search','sensor.pi4srv_monitordocker_')
-              |rejectattr('entity_id','search','_1cpu')
-              |rejectattr('entity_id','search','_containers_')
-              |rejectattr('entity_id','search','_cpu')
-              |rejectattr('entity_id','search','_images')
-              |rejectattr('entity_id','search','_memory')
-              |rejectattr('entity_id','search','_version')
-              |map(attribute='entity_id')
-              |list|sort }}
-  - service: group.set
-    data:
-      object_id: docker_pi4srv_switches
-      name: "[Group] Docker Pi4Srv Switches"
-      icon: mdi:docker
-      entities: >
-        {{states.switch
-              |selectattr('entity_id','search','pi4srv_monitordocker_')
-              |map(attribute='entity_id')
-              |list|sort }}
+        - id: geo_location
+          name: "[Group] Geo Locations"
+          icon: mdi:map-marker-alert
+          entities: >
+            {{ states.geo_location
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: docker_tbsh1_containers
-      name: "[Group] Docker tbsh1 Containers"
-      icon: mdi:docker
-      entities: >
-        {{states.sensor
-              |selectattr('entity_id','search','sensor.tbsh1_monitordocker_')
-              |rejectattr('entity_id','search','_1cpu')
-              |rejectattr('entity_id','search','_containers_')
-              |rejectattr('entity_id','search','_cpu')
-              |rejectattr('entity_id','search','_images')
-              |rejectattr('entity_id','search','_memory')
-              |rejectattr('entity_id','search','_version')
-              |map(attribute='entity_id')
-              |list|sort }}
-  - service: group.set
-    data:
-      object_id: docker_tbsh1_switches
-      name: "[Group] Docker tbsh1 Switches"
-      icon: mdi:docker
-      entities: >
-        {{states.switch
-              |selectattr('entity_id','search','tbsh1_monitordocker_')
-              |map(attribute='entity_id')
-              |list|sort }}
+        - id: weather
+          name: "[Group] Weather"
+          icon: mdi:weather-cloudy-clock
+          entities: >
+            {{ states.weather
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: docker_tbsh2_containers
-      name: "[Group] Docker tbsh2 Containers"
-      icon: mdi:docker
-      entities: >
-        {{states.sensor
-              |selectattr('entity_id','search','sensor.tbsh2_monitordocker_')
-              |rejectattr('entity_id','search','_1cpu')
-              |rejectattr('entity_id','search','_containers_')
-              |rejectattr('entity_id','search','_cpu')
-              |rejectattr('entity_id','search','_images')
-              |rejectattr('entity_id','search','_memory')
-              |rejectattr('entity_id','search','_version')
-              |map(attribute='entity_id')
-              |list|sort }}
-  - service: group.set
-    data:
-      object_id: docker_tbsh2_switches
-      name: "[Group] Docker tbsh2 Switches"
-      icon: mdi:docker
-      entities: >
-        {{states.switch
-              |selectattr('entity_id','search','tbsh2_monitordocker_')
-              |map(attribute='entity_id')
-              |list|sort }}
+        - id: people
+          name: "[Group] People"
+          icon: mdi:account-multiple
+          entities: >
+            {{ states.person
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: docker_tbsh3_containers
-      name: "[Group] Docker tbsh3 Containers"
-      icon: mdi:docker
-      entities: >
-        {{states.sensor
-              |selectattr('entity_id','search','sensor.tbsh3_monitordocker_')
-              |rejectattr('entity_id','search','_1cpu')
-              |rejectattr('entity_id','search','_containers_')
-              |rejectattr('entity_id','search','_cpu')
-              |rejectattr('entity_id','search','_images')
-              |rejectattr('entity_id','search','_memory')
-              |rejectattr('entity_id','search','_version')
-              |map(attribute='entity_id')
-              |list|sort }}
-  - service: group.set
-    data:
-      object_id: docker_tbsh3_switches
-      name: "[Group] Docker tbsh3 Switches"
-      icon: mdi:docker
-      entities: >
-        {{states.switch
-              |selectattr('entity_id','search','tbsh3_monitordocker_')
-              |map(attribute='entity_id')
-              |list|sort }}
+        - id: cameras
+          name: "[Group] Cameras"
+          icon: mdi:cctv
+          entities: >
+            {{ states.camera
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: docker_tbsh5_containers
-      name: "[Group] Docker tbsh5 Containers"
-      icon: mdi:docker
-      entities: >
-        {{states.sensor
-              |selectattr('entity_id','search','sensor.tbsh5_monitordocker_')
-              |rejectattr('entity_id','search','_1cpu')
-              |rejectattr('entity_id','search','_containers_')
-              |rejectattr('entity_id','search','_cpu')
-              |rejectattr('entity_id','search','_images')
-              |rejectattr('entity_id','search','_memory')
-              |rejectattr('entity_id','search','_version')
-              |map(attribute='entity_id')
-              |list|sort }}
-  - service: group.set
-    data:
-      object_id: docker_tbsh5_switches
-      name: "[Group] Docker tbsh5 Switches"
-      icon: mdi:docker
-      entities: >
-        {{states.switch
-              |selectattr('entity_id','search','tbsh5_monitordocker_')
-              |map(attribute='entity_id')
-              |list|sort }}
+        - id: alert_controls
+          name: "[Group] Alert Controls"
+          icon: mdi:alert-decagram
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in states.input_boolean
+              if entity.entity_id.startswith('input_boolean.alerts_')
+            %}
+              {% set ns.items = ns.items + [entity.entity_id] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: updates_homeassistant
-      name: "[Updates] Home Assistant"
-      icon: mdi:home-assistant
-      entities: >
-        {{expand(integration_entities('Supervisor'))
-          |selectattr('domain', 'eq', 'update')
-          |map(attribute='entity_id')
-          |list|sort }}
-  - service: group.set
-    data:
-      object_id: updates_hacs
-      name: "[Updates] HA Community Store"
-      icon: mdi:home-assistant
-      entities: >
-        {{expand(integration_entities('hacs'))
-          |selectattr('domain', 'eq', 'update')
-          |map(attribute='entity_id')
-          |list|sort }}
-  - service: group.set
-    data:
-      object_id: updates_docker
-      name: "[Updates] Docker"
-      icon: mdi:docker
-      entities: >
-        {{states.update
-          |selectattr('entity_id', 'search', 'wud')
-          |map(attribute='entity_id')
-          |list|sort }}
-  - service: group.set
-    data:
-      object_id: updates_unifi
-      name: "[Updates] Unifi"
-      icon: si:ubiquiti
-      entities: >
-        {{expand(integration_entities('unifi'))
-          |selectattr('domain', 'eq', 'update')
-          |map(attribute='entity_id')
-          |list|sort }}
-  - service: group.set
-    data:
-      object_id: updates_zigbee2mqtt
-      name: "[Updates] Zigbee2MQTT"
-      icon: mdi:zigbee
-      entities: >
-        {{states.update
-          |selectattr('entity_id', 'search', 'z2m')
-          |map(attribute='entity_id')
-          |list|sort }}
-  - service: group.set
-    data:
-      object_id: updates_other
-      name: "[Updates] Other"
-      icon: mdi:update
-      entities: >
-        {{states.update
-          |rejectattr('entity_id', 'search', 'wud')
-          |rejectattr('entity_id', 'search', 'z2m')
-          |rejectattr('entity_id', 'in', expand(integration_entities('hacs'))|map(attribute='entity_id')|list)
-          |rejectattr('entity_id', 'in', expand(integration_entities('Supervisor'))|map(attribute='entity_id')|list)
-          |rejectattr('entity_id', 'in', expand(integration_entities('unifi'))|map(attribute='entity_id')|list)
-          |map(attribute='entity_id')
-          |list|sort }}
+        - id: alert_monitors
+          name: "[Group] Alert Monitors"
+          icon: mdi:alert-decagram
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in states.binary_sensor
+              if entity.entity_id.startswith('binary_sensor.alerts_')
+            %}
+              {% set ns.items = ns.items + [entity.entity_id] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: qbittorrent
-      name: "[Group] qbittorrent"
-      icon: mdi:download-box
-      entities: >
-        {{ states
-          |selectattr('entity_id','search','qbittorrent_')
-          |map(attribute='entity_id')
-          |list|sort }}
+        - id: alerts
+          name: "[Group] Alerts"
+          icon: mdi:alert-decagram
+          entities: >
+            {{ states.alert
+              | map(attribute='entity_id') | list }}
 
-  - service: group.set
-    data:
-      object_id: rssfeeds
-      name: "[Group] RSS Feeds"
-      icon: mdi:rss-box
-      entities: >
-        {{ states
-          |selectattr('entity_id','search','rssfeed_')
-          |map(attribute='entity_id')
-          |list|sort }}
+        - id: connectivity_monitors
+          name: "[Group] Connectivity Monitors"
+          icon: mdi:connection
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in states.binary_sensor
+              if entity.entity_id.startswith(
+                'binary_sensor.ha_connected_integration_'
+              )
+            %}
+              {% set ns.items = ns.items + [entity.entity_id] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: addon_switch
-      name: "[Group] Add-on Switches"
-      icon: mdi:toggle-switch
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','switch.addon_*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: waqi
+          name: "[Group] WAQI"
+          icon: mdi:smog
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in all_entities
+              if 'waqi' in entity
+              and 'alert' not in entity
+              and 'group' not in entity
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: upcomingsport_withevents
-      name: "[Group] Upcoming Sport, With Events"
-      icon: mdi:soccer
-      entities: >
-        {{ states|selectattr('entity_id','search','sensor.upcoming_sport_')
-                |rejectattr('entity_id','search','this_week')
-                |rejectattr('entity_id','search','next_24_hours')
-                |rejectattr('attributes.remaining_events','eq',0)
-                |map(attribute='entity_id')|list|sort }}
+        - id: qbittorrent
+          name: "[Group] qbittorrent"
+          icon: mdi:download-box
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in all_entities
+              if 'qbittorrent_' in entity
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: upcomingsport_withoutevents
-      name: "[Group] Upcoming Sport, Without Events"
-      icon: mdi:soccer
-      entities: >
-        {{ states|selectattr('entity_id','search','sensor.upcoming_sport_')
-                |rejectattr('entity_id','search','this_week')
-                |rejectattr('entity_id','search','next_24_hours')
-                |selectattr('attributes.remaining_events','eq',0)
-                |map(attribute='entity_id')|list|sort }}
+        - id: rssfeeds
+          name: "[Group] RSS Feeds"
+          icon: mdi:rss-box
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in all_entities
+              if 'rssfeed_' in entity
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: upcomingsport_thisweek
-      name: "[Group] Upcoming Sport, This Week"
-      icon: mdi:soccer
-      entities: >
-        {{ states|selectattr('entity_id','search','sensor.upcoming_sport_')
-                |rejectattr('entity_id','search','this_week')
-                |rejectattr('entity_id','search','next_24_hours')
-                |rejectattr('attributes.remaining_events','==',0)
-                |selectattr("attributes.nextevent_timeto", 'defined')
-                |selectattr('attributes.nextevent_timeto','<=',7)
-                |map(attribute='entity_id')|list|sort }}
+        - id: addon_switch
+          name: "[Group] Add-on Switches"
+          icon: mdi:toggle-switch
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in switches
+              if entity.startswith('switch.addon_')
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
 
-  - service: group.set
-    data:
-      object_id: livetrafficnsw
-      name: "[Group] Live Traffic NSW"
-      icon: mdi:dump-truck
-      entities: >
-        {{ states|selectattr('entity_id','search','sensor.getdata_livetrafficnsw_')
-                |map(attribute='entity_id')|list|sort }}
+        - id: upcomingsport_withevents
+          name: "[Group] Upcoming Sport, With Events"
+          icon: mdi:soccer
+          entities: "{{ sport_groups.with_events }}"
 
-  - service: group.set
-    data:
-      object_id: automations_sonos_favourites
-      name: "[Group] Automations, Sonos Favourites"
-      icon: si:sonos
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','automation.sonos_favourites*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: upcomingsport_withoutevents
+          name: "[Group] Upcoming Sport, Without Events"
+          icon: mdi:soccer
+          entities: "{{ sport_groups.without_events }}"
 
-  - service: group.set
-    data:
-      object_id: script_sonos_playlists
-      name: "[Group] Scripts, Sonos Playlists"
-      icon: si:sonos
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','script.sonos_favourites*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: upcomingsport_thisweek
+          name: "[Group] Upcoming Sport, This Week"
+          icon: mdi:soccer
+          entities: "{{ sport_groups.this_week }}"
 
-  - service: group.set
-    data:
-      object_id: hibp_breaches
-      name: "[Group] Have I Been Pwned (HIBP) Breach Data"
-      icon: mdi:virus-outline
-      entities: >
-        {{ states
-            |selectattr('entity_id','search','sensor.breaches_*')
-            |map(attribute='entity_id')|list|sort }}
+        - id: livetrafficnsw
+          name: "[Group] Live Traffic NSW"
+          icon: mdi:dump-truck
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in sensors
+              if entity.startswith('sensor.getdata_livetrafficnsw_')
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
+
+        - id: automations_sonos_favourites
+          name: "[Group] Automations, Sonos Favourites"
+          icon: si:sonos
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in automations
+              if entity.startswith('automation.sonos_favourites')
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
+
+        - id: script_sonos_playlists
+          name: "[Group] Scripts, Sonos Playlists"
+          icon: si:sonos
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in scripts
+              if entity.startswith('script.sonos_favourites')
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
+
+        - id: hibp_breaches
+          name: "[Group] Have I Been Pwned (HIBP) Breach Data"
+          icon: mdi:virus-outline
+          entities: >
+            {% set ns = namespace(items=[]) %}
+            {% for entity in sensors
+              if entity.startswith('sensor.breaches_')
+            %}
+              {% set ns.items = ns.items + [entity] %}
+            {% endfor %}
+            {{ ns.items }}
+
+  # ------------------------------------------------------------
+  # Update groups
+  # ------------------------------------------------------------
+
+  - variables:
+      update_groups:
+        - id: updates_homeassistant
+          name: "[Updates] Home Assistant"
+          icon: mdi:home-assistant
+          entities: "{{ supervisor_updates }}"
+
+        - id: updates_hacs
+          name: "[Updates] HA Community Store"
+          icon: mdi:home-assistant
+          entities: "{{ hacs_updates }}"
+
+        - id: updates_docker
+          name: "[Updates] Docker"
+          icon: mdi:docker
+          entities: "{{ docker_updates }}"
+
+        - id: updates_unifi
+          name: "[Updates] Unifi"
+          icon: si:ubiquiti
+          entities: "{{ unifi_updates }}"
+
+        - id: updates_zigbee2mqtt
+          name: "[Updates] Zigbee2MQTT"
+          icon: mdi:zigbee
+          entities: "{{ zigbee_updates }}"
+
+        - id: updates_other
+          name: "[Updates] Other"
+          icon: mdi:update
+          entities: "{{ other_updates }}"
+
+  # ------------------------------------------------------------
+  # Generate Docker groups dynamically
+  # ------------------------------------------------------------
+
+  - variables:
+      docker_groups: >
+        {% set ns = namespace(groups=[]) %}
+
+        {% for host in docker_hosts %}
+          {% set members = namespace(
+            containers=[],
+            switches=[]
+          ) %}
+
+          {% set prefix = host.id ~ '_monitordocker_' %}
+
+          {% for entity in sensors
+            if entity.startswith('sensor.' ~ prefix)
+          %}
+            {% set check = namespace(excluded=false) %}
+
+            {% for exclusion in docker_exclusions %}
+              {% if exclusion in entity %}
+                {% set check.excluded = true %}
+              {% endif %}
+            {% endfor %}
+
+            {% if not check.excluded %}
+              {% set members.containers =
+                members.containers + [entity] %}
+            {% endif %}
+          {% endfor %}
+
+          {% for entity in switches
+            if prefix in entity
+          %}
+            {% set members.switches =
+              members.switches + [entity] %}
+          {% endfor %}
+
+          {% set ns.groups = ns.groups + [
+            {
+              'id': 'docker_' ~ host.id ~ '_containers',
+              'name': '[Group] Docker ' ~ host.name ~ ' Containers',
+              'icon': 'mdi:docker',
+              'entities': members.containers
+            },
+            {
+              'id': 'docker_' ~ host.id ~ '_switches',
+              'name': '[Group] Docker ' ~ host.name ~ ' Switches',
+              'icon': 'mdi:docker',
+              'entities': members.switches
+            }
+          ] %}
+        {% endfor %}
+
+        {{ ns.groups }}
+
+  # ------------------------------------------------------------
+  # Apply groups only when required
+  # ------------------------------------------------------------
+
+  - variables:
+      groups: >
+        {{ general_groups + update_groups + docker_groups }}
+
+  - repeat:
+      for_each: "{{ groups }}"
+      sequence:
+        - variables:
+            group_entity: >
+              {{ 'group.' ~ repeat.item.id }}
+
+            desired_entities: >
+              {{ repeat.item.entities
+                | unique | list | sort }}
+
+            existing_entities: >
+              {{ state_attr(
+                'group.' ~ repeat.item.id,
+                'entity_id'
+              ) | default([], true) | list | sort }}
+
+        - if:
+            - condition: template
+              value_template: >
+                {{
+                  state_attr(group_entity, 'entity_id') is none
+                  or desired_entities != existing_entities
+                  or state_attr(group_entity, 'friendly_name')
+                    != repeat.item.name
+                  or state_attr(group_entity, 'icon')
+                    != repeat.item.icon
+                }}
+          then:
+            - action: group.set
+              data:
+                object_id: "{{ repeat.item.id }}"
+                name: "{{ repeat.item.name }}"
+                icon: "{{ repeat.item.icon }}"
+                entities: "{{ desired_entities }}"

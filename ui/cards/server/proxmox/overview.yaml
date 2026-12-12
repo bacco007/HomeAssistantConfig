@@ -1,0 +1,132 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Proxmox Overview
+    icon: si:proxmox
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% from 'proxmox.jinja' import
+        get_proxmox_devices,
+        get_proxmox_state,
+        get_proxmox_number %}
+
+      {% set discover = get_proxmox_devices | as_function %}
+      {% set state = get_proxmox_state | as_function %}
+      {% set number = get_proxmox_number | as_function %}
+
+      {% set devices = discover() %}
+      {% set nodes = devices | selectattr('category','eq','node') | list %}
+      {% set vms = devices | selectattr('category','eq','qemu') | list %}
+      {% set containers = devices | selectattr('category','eq','lxc') | list %}
+
+      {% set ns = namespace(
+        online=0, running_vms=0, running_lxc=0,
+        unknown_nodes=0, unknown_vms=0, unknown_lxc=0,
+        memory_used=0, memory_total=0,
+        updates=0, failed=0, updates_known=0, failed_known=0
+      ) %}
+
+      {% for node in nodes %}
+        {% set status = state(node,'binary_sensor','status') %}
+        {% if status == 'on' %}
+          {% set ns.online = ns.online + 1 %}
+        {% elif status != 'off' %}
+          {% set ns.unknown_nodes = ns.unknown_nodes + 1 %}
+        {% endif %}
+
+        {% set used = number(node,'memory_used') %}
+        {% set total = number(node,'memory_total') %}
+        {% set updates = number(node,'total_updates') %}
+        {% set failed = number(node,'failed_tasks') %}
+
+        {% if status == 'on' and used is not none and total is not none %}
+          {% set ns.memory_used = ns.memory_used + used %}
+          {% set ns.memory_total = ns.memory_total + total %}
+        {% endif %}
+
+        {% if updates is not none %}
+          {% set ns.updates = ns.updates + updates %}
+          {% set ns.updates_known = ns.updates_known + 1 %}
+        {% endif %}
+
+        {% if failed is not none %}
+          {% set ns.failed = ns.failed + failed %}
+          {% set ns.failed_known = ns.failed_known + 1 %}
+        {% endif %}
+      {% endfor %}
+
+      {% for vm in vms %}
+        {% set status = state(vm,'binary_sensor','status') %}
+        {% if status == 'on' %}
+          {% set ns.running_vms = ns.running_vms + 1 %}
+        {% elif status != 'off' %}
+          {% set ns.unknown_vms = ns.unknown_vms + 1 %}
+        {% endif %}
+      {% endfor %}
+
+      {% for container in containers %}
+        {% set status = state(container,'binary_sensor','status') %}
+        {% if status == 'on' %}
+          {% set ns.running_lxc = ns.running_lxc + 1 %}
+        {% elif status != 'off' %}
+          {% set ns.unknown_lxc = ns.unknown_lxc + 1 %}
+        {% endif %}
+      {% endfor %}
+
+      {% set memory = ns.memory_used / ns.memory_total * 100
+        if ns.memory_total > 0 else none %}
+
+      {% set metrics = [
+        ('Nodes online', ns.online ~ ' / ' ~ nodes|count,
+          'mdi:server', '#66bb6a' if ns.online == nodes|count
+          and nodes|count > 0 else '#fb923c',
+          ns.unknown_nodes),
+        ('VMs running', ns.running_vms ~ ' / ' ~ vms|count,
+          'mdi:monitor', '#66bb6a', ns.unknown_vms),
+        ('LXC running', ns.running_lxc ~ ' / ' ~ containers|count,
+          'mdi:cube-outline', 'var(--secondary-text-color)', ns.unknown_lxc),
+        ('Memory used', ('%.1f'|format(memory)) ~ '%'
+          if memory is not none else 'N/A',
+          'mdi:memory', '#fb923c' if memory is not none
+          and memory >= 75 else 'var(--primary-color)', 0),
+        ('Pending updates', ns.updates|int if ns.updates_known else 'N/A',
+          'mdi:package-up', '#fb923c' if ns.updates > 0 else '#66bb6a',
+          nodes|count - ns.updates_known),
+        ('Failed tasks', ns.failed|int if ns.failed_known else 'N/A',
+          'mdi:clipboard-alert-outline', '#ef5350' if ns.failed > 0
+          else '#66bb6a', nodes|count - ns.failed_known)
+      ] %}
+
+      <div style="display:grid;
+                  grid-template-columns:repeat(3,minmax(0,1fr));
+                  gap:8px;padding:12px;">
+        {% for label,value,icon,colour,unknown in metrics %}
+          <div style="background:rgba(128,128,128,.08);
+                      border-radius:12px;padding:12px 8px;">
+            <ha-icon icon="{{ icon }}"
+              style="color:{{ colour }};--mdc-icon-size:22px;">
+            </ha-icon>
+            <div style="font-size:22px;font-weight:600;
+                        margin:8px 0 4px;color:{{ colour }};">
+              {{ value }}
+            </div>
+            <div style="font-size:11px;opacity:.7;">
+              {{ label }}
+            </div>
+            {% if unknown %}
+              <div style="font-size:10px;color:#fb923c;">
+                {{ unknown }} unknown
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>

@@ -12,33 +12,6 @@ switch:
       service: hassio.addon_stop
       data:
         addon: 9074a9fa_cloudflared
-
-  - name: "[Addon] Home Assistant Google Drive Backup"
-    unique_id: addon_gdrivebackup
-    state: "{{ is_state('binary_sensor.home_assistant_google_drive_backup_running', 'on') }}"
-    availability: "{{ states('binary_sensor.home_assistant_google_drive_backup_running') not in ['unknown','unavailable'] }}"
-    turn_on:
-      service: hassio.addon_start
-      data:
-        addon: cebe7a76_hassio_google_drive_backup
-    turn_off:
-      service: hassio.addon_stop
-      data:
-        addon: cebe7a76_hassio_google_drive_backup
-
-  - name: "[Addon] Sungather"
-    unique_id: addon_sungather
-    state: "{{ is_state('binary_sensor.sungather_running', 'on') }}"
-    availability: "{{ states('binary_sensor.sungather_running') not in ['unknown','unavailable'] }}"
-    turn_on:
-      service: hassio.addon_start
-      data:
-        addon: 7b536ee6_sungather
-    turn_off:
-      service: hassio.addon_stop
-      data:
-        addon: 7b536ee6_sungather
-
   - name: "[Addon] Zigbee2MQTT"
     unique_id: addon_zigbee2mqtt
     state: "{{ is_state('binary_sensor.zigbee2mqtt_running', 'on') }}"

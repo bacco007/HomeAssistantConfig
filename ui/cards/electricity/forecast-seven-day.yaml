@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: 168-hour forecast
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    {% set d=(state_attr(f,'summaries') or {}).get('168',{}) %}<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px"><div><div style="font-size:11px;opacity:.7">Minimum</div><div style="font-size:23px;font-weight:600">{{ format_price(d.get('minimum')) }}</div></div><div><div style="font-size:11px;opacity:.7">Maximum</div><div style="font-size:23px;font-weight:600">{{ format_price(d.get('maximum')) }}</div></div><div><div style="font-size:11px;opacity:.7">Average</div><div style="font-size:23px;font-weight:600">{{ format_price(d.get('average')) }}</div></div><div><div style="font-size:11px;opacity:.7">Coverage</div><div style="font-size:23px;font-weight:600">{{ d.get('coverage_percent',0)|round(1) }}%</div></div><div><div style="font-size:11px;opacity:.7">Negative hours</div><div style="font-size:23px;font-weight:600">{{ (d.get('negative_minutes',0)/60)|round(1) }}</div></div><div><div style="font-size:11px;opacity:.7">Severe hours</div><div style="font-size:23px;font-weight:600">{{ (d.get('severe_minutes',0)/60)|round(1) }}</div></div></div><small style="padding:12px">Combined forecast · $/kWh</small>

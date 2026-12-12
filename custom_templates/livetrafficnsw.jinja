@@ -1,0 +1,691 @@
+
+{# Live Traffic NSW - Shared template library #}
+
+{% macro get_categories(returns) %}
+
+  {% do returns([
+    {
+      'id': 'incidentslga',
+      'name': 'Regional Incidents',
+      'icon': 'mdi:map-marker-alert-outline',
+      'colour': '#fb923c'
+    },
+    {
+      'id': 'incidents',
+      'name': 'Traffic Incidents',
+      'icon': 'mdi:car-multiple',
+      'colour': '#fb923c'
+    },
+    {
+      'id': 'roadwork',
+      'name': 'Roadwork',
+      'icon': 'mdi:road-work',
+      'colour': '#fbbf24'
+    },
+    {
+      'id': 'majorevents',
+      'name': 'Major Events',
+      'icon': 'mdi:calendar-star',
+      'colour': '#a78bfa'
+    },
+    {
+      'id': 'fire',
+      'name': 'Fire',
+      'icon': 'mdi:fire-alert',
+      'colour': '#f87171'
+    },
+    {
+      'id': 'flood',
+      'name': 'Flood',
+      'icon': 'mdi:home-flood',
+      'colour': '#38bdf8'
+    },
+    {
+      'id': 'alpine',
+      'name': 'Alpine',
+      'icon': 'mdi:snowflake-alert',
+      'colour': '#67e8f9'
+    }
+  ]) %}
+
+{% endmacro %}
+
+
+{% macro clean_text(value) -%}
+
+  {%- if value is none -%}
+
+  {%- elif value is string -%}
+    {{ value | trim }}
+
+  {%- elif value is iterable and value is not mapping -%}
+    {{ value | reject('none') | join(', ') }}
+
+  {%- else -%}
+    {{ value }}
+
+  {%- endif -%}
+
+{%- endmacro %}
+
+
+{% macro format_date(timestamp) -%}
+
+  {%- set ts = timestamp | float(0) -%}
+
+  {%- if ts > 0 -%}
+    {{ ts | timestamp_custom('%d %b %Y', true) }}
+  {%- else -%}
+    Not specified
+  {%- endif -%}
+
+{%- endmacro %}
+
+
+{% macro format_distance(distance) -%}
+
+  {%- if distance is none -%}
+    Unknown
+  {%- elif distance < 1 -%}
+    {{ (distance * 1000) | round(0) | int }} m
+  {%- else -%}
+    {{ '%.2f' | format(distance) }} km
+  {%- endif -%}
+
+{%- endmacro %}
+
+
+{% macro get_category(category, returns) %}
+
+  {% set categories = (get_categories | as_function)() %}
+
+  {% set definition = categories
+    | selectattr('id', 'eq', category)
+    | first | default({}) %}
+
+  {% set entities = integration_entities('livetrafficnsw')
+    | select('search', '_' ~ category ~ '$')
+    | list %}
+
+  {% set entity = entities | first | default(none) %}
+
+  {% set count = states(entity) | int(none)
+    if entity is not none else none %}
+
+  {% set raw = state_attr(entity, 'data')
+    if entity is not none else none %}
+
+  {% set available =
+    count is not none
+    and count >= 0
+    and raw is iterable
+    and raw is not string
+    and raw is not mapping %}
+
+  {% set checked = as_timestamp(
+    state_attr(entity, 'lastcheck'), none
+  ) if entity is not none else none %}
+
+  {% set published = state_attr(entity, 'last_published')
+    | float(none) if entity is not none else none %}
+
+  {% set age = (as_timestamp(now()) - checked) / 60
+    if checked is not none else none %}
+
+  {% set ns = namespace(items=[]) %}
+
+  {% if available %}
+
+    {% for record in raw if record is mapping %}
+
+      {% set numeric_id = record.get('id') | float(none) %}
+
+      {% set id = numeric_id | int | string
+        if numeric_id is not none
+        else record.get('id', '') | string %}
+
+      {% set distance = record.get('dist_km') | float(none) %}
+      {% set start = record.get('starttime') | float(0) %}
+      {% set end = record.get('endtime') | float(0) %}
+      {% set updated = record.get('lastupdatetime') | float(0) %}
+      {% set current = as_timestamp(now()) %}
+
+      {% set type = clean_text(record.get('incidenttype')) | trim %}
+
+      {% set planned = type | lower == 'planned' %}
+      {% set unplanned = type | lower == 'unplanned' %}
+
+      {% set schedule =
+        'Future' if start > current
+        else 'Past end date' if end > 0 and end < current
+        else 'Within date range' if planned
+        else 'Reported' %}
+
+      {% set colour =
+        '#fbbf24' if planned
+        else '#fb923c' if unplanned
+        else definition.get('colour', '#94a3b8') %}
+
+      {% set colour =
+        definition.get('colour', colour)
+        if category in ['fire', 'flood', 'alpine']
+        else colour %}
+
+      {% set periods = record.get('periods', []) %}
+
+      {% if periods is string %}
+        {% set periods = [periods] %}
+      {% elif periods is not iterable or periods is mapping %}
+        {% set periods = [] %}
+      {% endif %}
+
+      {% set coord = clean_text(record.get('coord')) | trim %}
+      {% set parts = coord.split(',') %}
+
+      {% set latitude = parts[0] | trim | float(none)
+        if parts | count == 2 else none %}
+
+      {% set longitude = parts[1] | trim | float(none)
+        if parts | count == 2 else none %}
+
+      {% set valid_coord =
+        latitude is not none
+        and longitude is not none
+        and latitude >= -90 and latitude <= 90
+        and longitude >= -180 and longitude <= 180 %}
+
+      {% set ns.items = ns.items + [{
+        'id': id,
+        'category': category,
+        'category_name': definition.get('name', category),
+        'icon': definition.get('icon', 'mdi:alert-outline'),
+        'colour': colour,
+        'title': clean_text(record.get('displayname')) | trim,
+        'type': type,
+        'planned': planned,
+        'unplanned': unplanned,
+        'schedule': schedule,
+        'road': clean_text(record.get('road')) | trim,
+        'suburb': clean_text(record.get('suburb')) | trim,
+        'distance': distance,
+        'sort_distance': distance if distance is not none else 999999,
+        'advice': clean_text(record.get('advice')) | trim,
+        'description': clean_text(record.get('otheradvice')) | trim,
+        'additional': clean_text(record.get('additionalinfo')) | trim,
+        'periods': periods,
+        'organisation': clean_text(record.get('reportingorg')) | trim,
+        'start': start,
+        'end': end,
+        'updated': updated,
+        'latitude': latitude,
+        'longitude': longitude,
+        'valid_coord': valid_coord
+      }] %}
+
+    {% endfor %}
+
+  {% endif %}
+
+  {% do returns({
+    'id': category,
+    'name': definition.get('name', category),
+    'icon': definition.get('icon', 'mdi:alert-outline'),
+    'colour': definition.get('colour', '#94a3b8'),
+    'entity': entity,
+    'count': count,
+    'available': available,
+    'checked': checked,
+    'published': published,
+    'age': age,
+    'radius': state_attr(entity, 'radius_km')
+      if entity is not none else none,
+    'skipped': state_attr(entity, 'skipped_records') | int(0)
+      if entity is not none else 0,
+    'records': ns.items | sort(attribute='sort_distance') | list
+  }) %}
+
+{% endmacro %}
+
+
+{% macro get_feeds(returns) %}
+
+  {% set categories = (get_categories | as_function)() %}
+  {% set get = get_category | as_function %}
+  {% set ns = namespace(items=[]) %}
+
+  {% for category in categories %}
+    {% set ns.items = ns.items + [get(category.id)] %}
+  {% endfor %}
+
+  {% do returns(ns.items) %}
+
+{% endmacro %}
+
+
+{% macro get_incidents(returns) %}
+
+  {% set feeds = (get_feeds | as_function)() %}
+  {% set ns = namespace(records=[], unique=[], ids=[]) %}
+
+  {% for feed in feeds if feed.available %}
+    {% set ns.records = ns.records + feed.records %}
+  {% endfor %}
+
+  {# Prefer the most recently updated version of duplicates #}
+
+  {% for item in ns.records | sort(attribute='updated', reverse=true) %}
+
+    {% if item.id in ['', 'None'] %}
+      {% set ns.unique = ns.unique + [item] %}
+
+    {% elif item.id not in ns.ids %}
+      {% set ns.ids = ns.ids + [item.id] %}
+      {% set ns.unique = ns.unique + [item] %}
+
+    {% endif %}
+
+  {% endfor %}
+
+  {% do returns(ns.unique | sort(attribute='sort_distance') | list) %}
+
+{% endmacro %}
+
+
+{% macro get_summary(returns) %}
+
+  {% set feeds = (get_feeds | as_function)() %}
+  {% set incidents = (get_incidents | as_function)() %}
+
+  {% set nearby_radius = 10 %}
+  {% set stale_minutes = 30 %}
+
+  {% set ns = namespace(
+    nearby=[],
+    planned=0,
+    unplanned=0,
+    available=0,
+    stale=0,
+    skipped=0,
+    raw_count=0,
+    raw_records=0,
+    latest=none,
+    oldest=none,
+    radii=[],
+    distribution=[]
+  ) %}
+
+  {% for feed in feeds %}
+
+    {% if feed.available %}
+      {% set ns.available = ns.available + 1 %}
+      {% set ns.raw_count = ns.raw_count + feed.count %}
+      {% set ns.raw_records = ns.raw_records + feed.records | count %}
+    {% endif %}
+
+    {% if feed.age is none or feed.age < 0 or feed.age > stale_minutes %}
+      {% set ns.stale = ns.stale + 1 %}
+    {% endif %}
+
+    {% set ns.skipped = ns.skipped + feed.skipped %}
+
+    {% if feed.radius is not none and feed.radius not in ns.radii %}
+      {% set ns.radii = ns.radii + [feed.radius] %}
+    {% endif %}
+
+    {% if feed.checked is not none %}
+
+      {% if ns.latest is none or feed.checked > ns.latest %}
+        {% set ns.latest = feed.checked %}
+      {% endif %}
+
+      {% if ns.oldest is none or feed.checked < ns.oldest %}
+        {% set ns.oldest = feed.checked %}
+      {% endif %}
+
+    {% endif %}
+
+  {% endfor %}
+
+  {% for item in incidents %}
+
+    {% if item.planned %}
+      {% set ns.planned = ns.planned + 1 %}
+    {% endif %}
+
+    {% if item.unplanned %}
+      {% set ns.unplanned = ns.unplanned + 1 %}
+    {% endif %}
+
+    {% if item.distance is not none and item.distance <= nearby_radius %}
+      {% set ns.nearby = ns.nearby + [item] %}
+    {% endif %}
+
+  {% endfor %}
+
+  {% for band in [
+    [0, 1], [1, 2], [2, 5], [5, 10],
+    [10, 20], [20, 50], [50, 100]
+  ] %}
+
+    {% set b = namespace(count=0) %}
+
+    {% for item in incidents if item.distance is not none %}
+
+      {% if item.distance >= band[0]
+          and (item.distance < band[1]
+            or (band[1] == 100 and item.distance == 100)) %}
+
+        {% set b.count = b.count + 1 %}
+
+      {% endif %}
+
+    {% endfor %}
+
+    {% set ns.distribution = ns.distribution + [{
+      'label': band[0] ~ '–' ~ band[1] ~ ' km',
+      'count': b.count
+    }] %}
+
+  {% endfor %}
+
+  {% do returns({
+    'feeds': feeds,
+    'feed_count': feeds | count,
+    'available_feeds': ns.available,
+    'stale_feeds': ns.stale,
+    'healthy': ns.available == feeds | count and ns.stale == 0,
+    'total': incidents | count,
+    'raw_count': ns.raw_count,
+    'duplicates': ns.raw_records - incidents | count,
+    'planned': ns.planned,
+    'unplanned': ns.unplanned,
+    'nearby_radius': nearby_radius,
+    'nearby_count': ns.nearby | count,
+    'nearby': ns.nearby,
+    'incidents': incidents,
+    'distribution': ns.distribution,
+    'skipped': ns.skipped,
+    'latest': ns.latest,
+    'oldest': ns.oldest,
+    'radii': ns.radii
+  }) %}
+
+{% endmacro %}
+
+
+{# Reusable incident display #}
+
+{% macro render_incident(item) %}
+
+<div class="rounded-xl p-3 space-y-3"
+     style="background:rgba(128,128,128,0.07);
+            border-left:3px solid {{ item.colour }};">
+
+  <div class="flex items-center gap-3">
+
+    <div class="flex items-center justify-center rounded-lg shrink-0"
+         style="width:38px;height:38px;
+                background:{{ item.colour }}18;
+                color:{{ item.colour }};">
+
+      <ha-icon icon="{{ item.icon }}"></ha-icon>
+
+    </div>
+
+    <div class="flex-1 min-w-0">
+
+      <div class="font-semibold text-sm">
+        {{ (item.title or 'Traffic incident') | e }}
+      </div>
+
+      <div class="text-xs opacity-60">
+        {{ item.suburb | e }}
+        {% if item.suburb and item.type %} · {% endif %}
+        {{ item.type | e }}
+      </div>
+
+    </div>
+
+    <div class="text-right shrink-0">
+
+      <div class="font-semibold text-lg"
+           style="color:{{ item.colour }};">
+        {{ format_distance(item.distance) }}
+      </div>
+
+    </div>
+
+  </div>
+
+  {% if item.road %}
+
+    <div class="font-medium text-sm">
+      {{ item.road | e }}
+    </div>
+
+  {% endif %}
+
+  {% if item.advice %}
+
+    <div class="rounded-lg p-2 space-y-1"
+         style="background:{{ item.colour }}0d;">
+
+      <div class="text-xs font-medium"
+           style="color:{{ item.colour }};">
+        Travel advice
+      </div>
+
+      <div class="text-sm">
+        {{ item.advice | e }}
+      </div>
+
+    </div>
+
+  {% endif %}
+
+  {% if item.description %}
+
+    <div class="text-sm leading-relaxed"
+         style="white-space:pre-line;">
+      {{ item.description | e }}
+    </div>
+
+  {% endif %}
+
+  {% if item.additional %}
+
+    <div class="text-xs opacity-80">
+      {{ item.additional | e }}
+    </div>
+
+  {% endif %}
+
+  {% if item.periods | count > 0 %}
+
+    <div class="pt-2 space-y-1"
+         style="border-top:1px solid rgba(128,128,128,0.15);">
+
+      <div class="text-xs font-medium opacity-70">
+        Operating periods
+      </div>
+
+      {% for period in item.periods %}
+
+        <div class="flex items-start gap-2 text-xs">
+
+          <ha-icon icon="mdi:clock-outline"
+                   style="--mdc-icon-size:14px;opacity:0.65;">
+          </ha-icon>
+
+          <span>{{ period | e }}</span>
+
+        </div>
+
+      {% endfor %}
+
+    </div>
+
+  {% endif %}
+
+  {% if item.start > 0 or item.end > 0 %}
+
+    <div class="grid grid-cols-2 gap-2 text-xs">
+
+      <div>
+
+        <div class="opacity-60">Start date</div>
+        <div>{{ format_date(item.start) }}</div>
+
+      </div>
+
+      <div>
+
+        <div class="opacity-60">End date</div>
+        <div>{{ format_date(item.end) }}</div>
+
+      </div>
+
+    </div>
+
+  {% endif %}
+
+  {% if item.schedule in ['Future', 'Past end date'] %}
+
+    <div class="text-xs font-medium"
+         style="color:#fbbf24;">
+      {{ item.schedule }}
+    </div>
+
+  {% endif %}
+
+  <div class="flex items-center justify-between gap-2 pt-2"
+       style="border-top:1px solid rgba(128,128,128,0.15);">
+
+    <div class="min-w-0">
+
+      {% if item.organisation %}
+
+        <div class="text-xs opacity-70">
+          {{ item.organisation | e }}
+        </div>
+
+      {% endif %}
+
+      {% if item.updated > 0 %}
+
+        <div class="text-xs opacity-50">
+          Updated {{ format_date(item.updated) }}
+        </div>
+
+      {% endif %}
+
+    </div>
+
+    {% if item.valid_coord %}
+
+      <a href="https://www.google.com/maps/search/?api=1&amp;query={{ item.latitude }},{{ item.longitude }}"
+         target="_blank"
+         rel="noopener noreferrer"
+         class="rounded-lg px-3 py-2 text-xs shrink-0"
+         style="background:rgba(128,128,128,0.12);
+                color:var(--primary-text-color);
+                text-decoration:none;">
+
+        <ha-icon icon="mdi:map-marker-outline"
+                 style="--mdc-icon-size:14px;">
+        </ha-icon>
+
+        Map
+
+      </a>
+
+    {% endif %}
+
+  </div>
+
+</div>
+
+{% endmacro %}
+
+
+{% macro render_category(category) %}
+
+  {% set feed = (get_category | as_function)(category) %}
+
+  <div class="p-2 space-y-3">
+
+    <div class="flex items-center justify-between text-xs opacity-60">
+
+      <span>
+        {% if feed.available %}
+          {{ feed.records | count }} reported incidents
+        {% else %}
+          Data unavailable
+        {% endif %}
+      </span>
+
+      <span>Nearest first</span>
+
+    </div>
+
+    {% if not feed.available %}
+
+      <div class="rounded-xl p-5 text-center"
+           style="background:rgba(251,191,36,0.08);">
+
+        <ha-icon icon="mdi:alert-circle-outline"
+                 style="color:#fbbf24;--mdc-icon-size:32px;">
+        </ha-icon>
+
+        <div class="mt-2 font-medium">
+          Traffic feed unavailable
+        </div>
+
+      </div>
+
+    {% else %}
+
+      {% if feed.age is none or feed.age < 0 or feed.age > 30 %}
+
+        <div class="rounded-lg p-2 text-xs"
+             style="background:rgba(251,191,36,0.1);
+                    color:#fbbf24;">
+          Traffic feed may be out of date
+        </div>
+
+      {% endif %}
+
+      {% for item in feed.records %}
+
+        {{ render_incident(item) }}
+
+      {% else %}
+
+        <div class="rounded-xl p-5 text-center"
+             style="background:rgba(74,222,128,0.06);">
+
+          <ha-icon icon="mdi:check-circle-outline"
+                   style="color:#4ade80;--mdc-icon-size:32px;">
+          </ha-icon>
+
+          <div class="mt-2 font-medium">
+            No reported incidents
+          </div>
+
+          <div class="text-xs opacity-60 mt-1">
+            Within the configured monitoring area
+          </div>
+
+        </div>
+
+      {% endfor %}
+
+    {% endif %}
+
+    <div class="text-xs opacity-50 text-center">
+      Source: Live Traffic NSW
+    </div>
+
+  </div>
+
+{% endmacro %}

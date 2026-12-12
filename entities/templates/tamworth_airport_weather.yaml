@@ -1,0 +1,111 @@
+---
+sensor:
+  - name: YSTW Temperature
+    unique_id: ystw_temperature
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and is_number(state_attr('sensor.ystw_metar_feed', 'temp')) }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'temp') }}"
+    unit_of_measurement: "°C"
+  - name: YSTW Dew Point
+    unique_id: ystw_dew_point
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and is_number(state_attr('sensor.ystw_metar_feed', 'dewp')) }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'dewp') }}"
+    unit_of_measurement: "°C"
+  - name: YSTW QNH
+    unique_id: ystw_qnh
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and is_number(state_attr('sensor.ystw_metar_feed', 'altim')) }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'altim') }}"
+    unit_of_measurement: "hPa"
+  - name: YSTW Wind Speed
+    unique_id: ystw_wind_speed
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and is_number(state_attr('sensor.ystw_metar_feed', 'wspd')) }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'wspd') }}"
+    unit_of_measurement: "kn"
+  - name: YSTW Wind Gust
+    unique_id: ystw_wind_gust
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and is_number(state_attr('sensor.ystw_metar_feed', 'wgst')) }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'wgst') }}"
+    unit_of_measurement: "kn"
+  - name: YSTW Wind Direction
+    unique_id: ystw_wind_direction
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and state_attr('sensor.ystw_metar_feed', 'wdir') not in [none, ''] }}"
+    state: "{{ (state_attr('sensor.ystw_metar_feed', 'wdir') ~ '°') if is_number(state_attr('sensor.ystw_metar_feed', 'wdir')) else state_attr('sensor.ystw_metar_feed', 'wdir') }}"
+  - name: YSTW Visibility
+    unique_id: ystw_visibility
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and state_attr('sensor.ystw_metar_feed', 'visib') not in [none, ''] }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'visib') ~ ' SM' }}"
+  - name: YSTW Flight Category
+    unique_id: ystw_flight_category
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and state_attr('sensor.ystw_metar_feed', 'fltCat') not in [none, ''] }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'fltCat') }}"
+  - name: YSTW Observed Weather
+    unique_id: ystw_observed_weather
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and state_attr('sensor.ystw_metar_feed', 'wxString') not in [none, ''] }}"
+    state: "{{ state_attr('sensor.ystw_metar_feed', 'wxString') }}"
+  - name: YSTW Observation Age
+    unique_id: ystw_observation_age
+    availability: "{{ is_state('sensor.ystw_metar_feed', 'ready') and (state_attr('sensor.ystw_metar_feed', 'obsTime')|float(none)) is not none and (state_attr('sensor.ystw_metar_feed', 'obsTime')|float(none)) <= now().timestamp() }}"
+    state: "{{ ((now().timestamp() - (state_attr('sensor.ystw_metar_feed', 'obsTime')|float(none))) / 60)|int }}"
+    unit_of_measurement: "min"
+  - name: YSTW Observation Freshness
+    unique_id: ystw_observation_freshness
+    availability: "{{ has_value('sensor.ystw_observation_age') }}"
+    state: "{{ 'stale' if states('sensor.ystw_observation_age')|int >= 90 else 'fresh' }}"
+  - name: YSTW Forecast Age
+    unique_id: ystw_forecast_age
+    availability: "{{ is_state('sensor.ystw_taf_feed', 'ready') and (as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), none)) is not none and (as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), none)) <= now().timestamp() }}"
+    state: "{{ ((now().timestamp() - (as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), none))) / 60)|int }}"
+    unit_of_measurement: "min"
+  - name: YSTW Forecast Freshness
+    unique_id: ystw_forecast_freshness
+    availability: "{{ has_value('sensor.ystw_forecast_age') }}"
+    state: "{{ 'stale' if states('sensor.ystw_forecast_age')|int >= 720 else 'fresh' }}"
+  - name: YSTW Forecast Window
+    unique_id: ystw_forecast_window
+    availability: "{{ is_state('sensor.ystw_taf_feed', 'ready') and is_number(state_attr('sensor.ystw_taf_feed', 'validTimeFrom')) and is_number(state_attr('sensor.ystw_taf_feed', 'validTimeTo')) and state_attr('sensor.ystw_taf_feed', 'validTimeFrom')|float < state_attr('sensor.ystw_taf_feed', 'validTimeTo')|float }}"
+    state: "{% set start = state_attr('sensor.ystw_taf_feed', 'validTimeFrom')|float(none) %} {% set end = state_attr('sensor.ystw_taf_feed', 'validTimeTo')|float(none) %} {% set n = now().timestamp() %} {% set groups = state_attr('sensor.ystw_taf_feed', 'fcsts') %} {% if n < as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), n+1) %}future issue{% elif n < start %}upcoming{% elif n >= end %}expired{% elif not (is_state('sensor.ystw_taf_feed', 'ready') and start is not none and end is not none and start <= n < end and as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), n+1) <= n and groups is sequence and groups is not string and groups is not mapping and groups|length > 0) %}missing groups{% else %}{% set ns = namespace(base=[], overlay=[], other=[], bad=false) %}{% for g in groups if groups is iterable %}{% if g is not mapping or not is_number(g.get('timeFrom')) or not is_number(g.get('timeTo')) or g.timeFrom|float >= g.timeTo|float %}{% set ns.bad=true %}{% elif g.timeFrom|float <= n < g.timeTo|float %}{% set c=g.get('fcstChange') or '' %}{% if c in ['', 'FM'] and g.get('probability') is none %}{% set ns.base=ns.base+[g] %}{% elif c in ['TEMPO','INTER'] or c.startswith('PROB') or g.get('probability') is not none %}{% set ns.overlay=ns.overlay+[g] %}{% else %}{% set ns.other=ns.other+[g] %}{% endif %}{% endif %}{% endfor %}{{ 'invalid group' if ns.bad else 'transition' if ns.other else 'current' if ns.base|length == 1 else 'no unique prevailing group' }}{% endif %}"
+    attributes:
+      prevailing: >-
+        {% set start = state_attr('sensor.ystw_taf_feed', 'validTimeFrom')|float(none) %} {% set end = state_attr('sensor.ystw_taf_feed', 'validTimeTo')|float(none) %} {% set n = now().timestamp() %} {% set groups = state_attr('sensor.ystw_taf_feed', 'fcsts') %}
+        {% if is_state('sensor.ystw_taf_feed', 'ready') and start is not none and end is not none and start <= n < end and as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), n+1) <= n and groups is sequence and groups is not string and groups is not mapping and groups|length > 0 %}{% set ns = namespace(base=[], overlay=[], other=[], bad=false) %}{% for g in groups if groups is iterable %}{% if g is not mapping or not is_number(g.get('timeFrom')) or not is_number(g.get('timeTo')) or g.timeFrom|float >= g.timeTo|float %}{% set ns.bad=true %}{% elif g.timeFrom|float <= n < g.timeTo|float %}{% set c=g.get('fcstChange') or '' %}{% if c in ['', 'FM'] and g.get('probability') is none %}{% set ns.base=ns.base+[g] %}{% elif c in ['TEMPO','INTER'] or c.startswith('PROB') or g.get('probability') is not none %}{% set ns.overlay=ns.overlay+[g] %}{% else %}{% set ns.other=ns.other+[g] %}{% endif %}{% endif %}{% endfor %}{{ ns.base[0] if ns.base|length == 1 and not ns.other and not ns.bad else none }}{% else %}{{ none }}{% endif %}
+      overlays: >-
+        {% set start = state_attr('sensor.ystw_taf_feed', 'validTimeFrom')|float(none) %} {% set end = state_attr('sensor.ystw_taf_feed', 'validTimeTo')|float(none) %} {% set n = now().timestamp() %} {% set groups = state_attr('sensor.ystw_taf_feed', 'fcsts') %}
+        {% if is_state('sensor.ystw_taf_feed', 'ready') and start is not none and end is not none and start <= n < end and as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), n+1) <= n and groups is sequence and groups is not string and groups is not mapping and groups|length > 0 %}{% set ns = namespace(base=[], overlay=[], other=[], bad=false) %}{% for g in groups if groups is iterable %}{% if g is not mapping or not is_number(g.get('timeFrom')) or not is_number(g.get('timeTo')) or g.timeFrom|float >= g.timeTo|float %}{% set ns.bad=true %}{% elif g.timeFrom|float <= n < g.timeTo|float %}{% set c=g.get('fcstChange') or '' %}{% if c in ['', 'FM'] and g.get('probability') is none %}{% set ns.base=ns.base+[g] %}{% elif c in ['TEMPO','INTER'] or c.startswith('PROB') or g.get('probability') is not none %}{% set ns.overlay=ns.overlay+[g] %}{% else %}{% set ns.other=ns.other+[g] %}{% endif %}{% endif %}{% endfor %}{{ ns.overlay if not ns.bad else none }}{% else %}{{ none }}{% endif %}
+      transitions: >-
+        {% set start = state_attr('sensor.ystw_taf_feed', 'validTimeFrom')|float(none) %} {% set end = state_attr('sensor.ystw_taf_feed', 'validTimeTo')|float(none) %} {% set n = now().timestamp() %} {% set groups = state_attr('sensor.ystw_taf_feed', 'fcsts') %}
+        {% if is_state('sensor.ystw_taf_feed', 'ready') and start is not none and end is not none and start <= n < end and as_timestamp(state_attr('sensor.ystw_taf_feed', 'issueTime'), n+1) <= n and groups is sequence and groups is not string and groups is not mapping and groups|length > 0 %}{% set ns = namespace(base=[], overlay=[], other=[], bad=false) %}{% for g in groups if groups is iterable %}{% if g is not mapping or not is_number(g.get('timeFrom')) or not is_number(g.get('timeTo')) or g.timeFrom|float >= g.timeTo|float %}{% set ns.bad=true %}{% elif g.timeFrom|float <= n < g.timeTo|float %}{% set c=g.get('fcstChange') or '' %}{% if c in ['', 'FM'] and g.get('probability') is none %}{% set ns.base=ns.base+[g] %}{% elif c in ['TEMPO','INTER'] or c.startswith('PROB') or g.get('probability') is not none %}{% set ns.overlay=ns.overlay+[g] %}{% else %}{% set ns.other=ns.other+[g] %}{% endif %}{% endif %}{% endfor %}{{ ns.other if not ns.bad else none }}{% else %}{{ none }}{% endif %}
+  - name: YSTW Forecast Wind
+    unique_id: ystw_forecast_wind
+    availability: "{{ is_state('sensor.ystw_forecast_window', 'current') and is_number((state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('wspd')) }}"
+    state: "(state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('wspd')"
+    unit_of_measurement: "kn"
+  - name: YSTW Forecast Gust
+    unique_id: ystw_forecast_gust
+    availability: "{{ is_state('sensor.ystw_forecast_window', 'current') and is_number((state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('wgst')) }}"
+    state: "(state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('wgst')"
+    unit_of_measurement: "kn"
+  - name: YSTW Forecast Weather
+    unique_id: ystw_forecast_weather
+    availability: "{{ is_state('sensor.ystw_forecast_window', 'current') and (state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('wxString') not in [none,''] }}"
+    state: "(state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('wxString')"
+  - name: YSTW Forecast Visibility
+    unique_id: ystw_forecast_visibility
+    availability: "{{ is_state('sensor.ystw_forecast_window', 'current') and (state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('visib') not in [none,''] }}"
+    state: "(state_attr('sensor.ystw_forecast_window', 'prevailing') or {}).get('visib') ~ ' SM'"
+binary_sensor:
+  - name: YSTW Temporary Hazard
+    unique_id: ystw_temporary_hazard
+    device_class: problem
+    availability: >-
+      {{ states('sensor.ystw_forecast_window') in ['current','transition','no unique prevailing group'] and state_attr('sensor.ystw_forecast_window', 'overlays') is iterable }}
+    state: >-
+      {% set ns = namespace(hit=false) %}
+      {% for g in state_attr('sensor.ystw_forecast_window', 'overlays') or [] %}
+        {% set wx = g.get('wxString') or '' %}
+        {% if 'TS' in wx or 'GR' in wx or (is_number(g.get('wgst')) and g.wgst|float >= 30) %}{% set ns.hit=true %}{% endif %}
+      {% endfor %}
+      {{ ns.hit }}
+  - name: YSTW Observed Low Flight Category
+    unique_id: ystw_observed_low_flight_category
+    device_class: problem
+    availability: "{{ is_state('sensor.ystw_observation_freshness','fresh') and states('sensor.ystw_flight_category') in ['VFR','MVFR','IFR','LIFR'] }}"
+    state: "{{ states('sensor.ystw_flight_category') in ['IFR','LIFR'] }}"

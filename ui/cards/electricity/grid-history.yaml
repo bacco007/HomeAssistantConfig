@@ -1,0 +1,31 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Demand history
+  icon: mdi:chart-line
+- type: custom:statistics-graph-chart-card
+  height: 220
+  hours_to_show: 24
+  points_per_hour: 4
+  show_grid: false
+  show_y2_axis: false
+  entities:
+  - entity: sensor.aemo_nem_nsw1_total_demand
+    name: Demand
+    color: '#1a89f5'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.aemo_nem_nsw1_scheduled_generation
+    name: Scheduled
+    color: '#64748b'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.aemo_nem_nsw1_semi_scheduled_generation
+    name: Semi-scheduled
+    color: '#4ade80'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true

@@ -1,165 +1,92 @@
----
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Cricket - International
-    icon: mdi:cricket
-
-  - type: custom:stack-in-card
-    card_mod:
-      style:
-        .: |
-          ha-card {
-          padding-bottom: 10px !important;
-          box-shadow: none !important;
-          }
-    cards:
-      - type: custom:decluttering-card
-        template: sports_card
-        variables:
-          - entity: sensor.upcoming_sport_international_cricket_mens
-          - calendar: calendar.ical_international_cricket_mens
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            icon: mdi:calendar-alert
-            content: Calendar
-            card_mod: &style
-              style:
-                .: |
-                  ha-card {
-                    background-color: rgb(80, 110, 172) !important;
-                    box-shadow: none !important;
-                    justify-content: center;
-                    height: 30px !important;
-                    border: 0 !important;
-                    box-shadow: none !important;
-                    border-radius: 10px !important;
-                  }
-            tap_action: !include /config/ui/cards/sport/snippets/cricket/international_calendar.yaml
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-
-  - type: custom:stack-in-card
-    card_mod:
-      style:
-        .: |
-          ha-card {
-          padding-bottom: 10px !important;
-          box-shadow: none !important;
-          }
-    cards:
-      - type: custom:decluttering-card
-        template: sports_card
-        variables:
-          - entity: sensor.upcoming_sport_australia_cricket
-          - calendar: calendar.ical_australia_cricket
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            icon: mdi:calendar-alert
-            content: Calendar
+type: custom:mushroom-chips-card
+chips:
+- type: template
+  content: Cricket - International
+  icon: mdi:calendar-multiple
+  tap_action:
+    action: fire-dom-event
+    browser_mod:
+      service: browser_mod.popup
+      data:
+        title: Cricket - International
+        content:
+          type: vertical-stack
+          cards:
+          - type: custom:bubble-card
+            card_type: separator
+            styles: |-
+              .bubble-line {
+                background: var(--ha-card-background);
+                opacity: 1;
+                }
+            name: Cricket - International
+            icon: mdi:cricket
+          - type: custom:stack-in-card
             card_mod:
-              style:
-                .: |
-                  ha-card {
-                    background-color: rgb(80, 110, 172) !important;
-                    box-shadow: none !important;
-                    justify-content: center;
-                    height: 30px !important;
-                    border: 0 !important;
-                    box-shadow: none !important;
-                    border-radius: 10px !important;
-                  }
-            tap_action: !include /config/ui/cards/sport/snippets/cricket/australia_mens_calendar.yaml
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-
-  - type: custom:stack-in-card
-    card_mod:
-      style:
-        .: |
-          ha-card {
-          padding-bottom: 10px !important;
-          box-shadow: none !important;
-          }
-    cards:
-      - type: custom:decluttering-card
-        template: sports_card
-        variables:
-          - entity: sensor.upcoming_sport_australia_cricket_women
-          - calendar: calendar.ical_australia_cricket_women
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            icon: mdi:calendar-alert
-            content: Calendar
+              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+            cards:
+            - type: custom:decluttering-card
+              template: sports_card
+              variables:
+              - entity: sensor.upcoming_sport_international_cricket_mens
+              - calendar: calendar.ical_international_cricket_mens
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                icon: mdi:calendar-alert
+                content: Calendar
+                tap_action: !include '/config/ui/cards/sport/snippets/cricket/international_calendar.yaml'
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+          - type: custom:stack-in-card
             card_mod:
-              style:
-                .: |
-                  ha-card {
-                    background-color: rgb(80, 110, 172) !important;
-                    box-shadow: none !important;
-                    justify-content: center;
-                    height: 30px !important;
-                    border: 0 !important;
-                    box-shadow: none !important;
-                    border-radius: 10px !important;
-                  }
-            tap_action: !include /config/ui/cards/sport/snippets/cricket/australia_womens_calendar.yaml
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
+              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+            cards:
+            - type: custom:decluttering-card
+              template: sports_card
+              variables:
+              - entity: sensor.upcoming_sport_australia_cricket
+              - calendar: calendar.ical_australia_cricket
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                icon: mdi:calendar-alert
+                content: Calendar
+                tap_action: !include '/config/ui/cards/sport/snippets/cricket/australia_mens_calendar.yaml'
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+          - type: custom:stack-in-card
+            card_mod:
+              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+            cards:
+            - type: custom:decluttering-card
+              template: sports_card
+              variables:
+              - entity: sensor.upcoming_sport_australia_cricket_women
+              - calendar: calendar.ical_australia_cricket_women
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                icon: mdi:calendar-alert
+                content: Calendar
+                tap_action: !include '/config/ui/cards/sport/snippets/cricket/australia_womens_calendar.yaml'
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none

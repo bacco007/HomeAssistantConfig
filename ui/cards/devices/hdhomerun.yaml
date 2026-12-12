@@ -9,56 +9,72 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
     modules:
       - default
-  - type: custom:stack-in-card
+
+  - type: horizontal-stack
     cards:
-      - type: custom:device-card
-        exclude_sections: []
-        title: " "
-        device_id: 8f2a5283b8391cee88779957ab8b734b
-      - type: entities
-        card_mod:
-          style: |
-            #states > * {
-              margin: 0 !important;
-            }
-        entities:
-          - type: button
-            icon: mdi:television-guide
-            name: Admin Panel
-            action_name: OPEN
-            tap_action:
-              action: url
-              url_path: http://192.168.1.120
-          - type: custom:fold-entity-row
-            card_mod:
-              style: |
-                #items {
-                  padding-left: 12px !important;
-                  padding-right: 12px !important;
-                }
-                #measure {
-                  padding-top: 0 !important;
-                }
-                #measure > * {
-                  margin: 0 !important;
-                }
-            padding: 0
-            head:
-              type: custom:template-entity-row
-              name: Tuners
-              icon: mdi:television
-              state: ""
-            entities:
-              - entity: sensor.1251b32b_tuner_count
-                name: Tuner Count
-              - entity: sensor.1251b32b_tuner0
-                name: Tuner 1
-              - entity: sensor.1251b32b_tuner1
-                name: Tuner 2
-              - entity: sensor.1251b32b_tuner2
-                name: Tuner 3
-              - entity: sensor.1251b32b_tuner3
-                name: Tuner 4
+      - type: custom:bubble-card
+        card_type: button
+        button_type: state
+        entity: sensor.1251b32b_tuner_count
+        name: Tuners
+        icon: mdi:television-classic
+        show_name: true
+        show_state: true
+        modules:
+          - default
+
+      - type: custom:bubble-card
+        card_type: button
+        button_type: name
+        name: Admin Panel
+        icon: mdi:cog-outline
+        show_name: true
+        show_state: false
+        button_action:
+          tap_action:
+            action: url
+            url_path: http://192.168.1.120
+        tap_action:
+          action: url
+          url_path: http://192.168.1.120
+        modules:
+          - default
+
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.1251b32b_tuner0
+        name: Tuner 1
+        icon: mdi:television
+        color: primary
+        tap_action:
+          action: more-info
+
+      - type: tile
+        entity: sensor.1251b32b_tuner1
+        name: Tuner 2
+        icon: mdi:television
+        color: primary
+        tap_action:
+          action: more-info
+
+      - type: tile
+        entity: sensor.1251b32b_tuner2
+        name: Tuner 3
+        icon: mdi:television
+        color: primary
+        tap_action:
+          action: more-info
+
+      - type: tile
+        entity: sensor.1251b32b_tuner3
+        name: Tuner 4
+        icon: mdi:television
+        color: primary
+        tap_action:
+          action: more-info

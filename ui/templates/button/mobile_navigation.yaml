@@ -1,0 +1,77 @@
+---
+mobile_navigation:
+  show_icon: true
+  show_name: true
+  show_state: false
+
+  variables:
+    path: home
+
+  tap_action:
+    action: navigate
+    navigation_path: |
+      [[[
+        return variables.path.startsWith('#')
+          ? variables.path
+          : '/tbsh-browser/' + variables.path;
+      ]]]
+
+  styles:
+    card:
+      - background: |
+          [[[
+            const page = window.location.pathname
+              .split('/').filter(Boolean).pop();
+
+            const primary = [
+              'home', 'weather', 'solar', 'sport'
+            ];
+
+            const active = variables.path === '#mobile-navigation'
+              ? !primary.includes(page)
+                || window.location.hash === '#mobile-navigation'
+              : page === variables.path;
+
+            return active
+              ? 'rgba(26,137,245,0.15)'
+              : 'transparent';
+          ]]]
+      - border: none
+      - box-shadow: none
+      - border-radius: 12px
+      - padding: 5px 0
+      - height: 54px
+      - box-sizing: border-box
+
+    grid:
+      - grid-template-areas: '"i" "n"'
+      - grid-template-columns: minmax(0, 1fr)
+      - grid-template-rows: 28px 16px
+      - row-gap: 2px
+
+    icon:
+      - width: 23px
+      - color: |
+          [[[
+            const page = window.location.pathname
+              .split('/').filter(Boolean).pop();
+
+            const active = variables.path === '#mobile-navigation'
+              ? !['home','weather','solar','sport'].includes(page)
+                || window.location.hash === '#mobile-navigation'
+              : page === variables.path;
+
+            return active
+              ? 'var(--primary-color)'
+              : 'var(--secondary-text-color)';
+          ]]]
+
+    img_cell:
+      - justify-content: center
+      - align-items: center
+
+    name:
+      - font-size: 10px
+      - font-weight: 500
+      - color: var(--primary-text-color)
+      - white-space: nowrap

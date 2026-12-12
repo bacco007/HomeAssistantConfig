@@ -1,322 +1,350 @@
 ---
-type: custom:stack-in-card
+type: vertical-stack
 cards:
-  - type: custom:mushroom-legacy-template-card
-    primary: Proxmox Node Settings and Controls
+  - type: custom:bubble-card
+    card_type: separator
+    name: Proxmox Nodes
     icon: si:proxmox
-    icon_color: blue
-    card_mod:
-      style: |
-        ha-card {
-          box-shadow: none !important;
-        }
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    modules:
+      - default
+
   - type: entities
     show_header_toggle: false
     state_color: true
-    card_mod:
-      style: |
-        #states {
-          padding-top: 0 !important;
-        }
-        #states > * {
-          margin: 0 !important;
-        }
     entities:
       - entity: input_boolean.alerts_proxmox_nodes_off
-        name: Alert Notifications for off Nodes
+        name: Offline Node Notifications
+        icon: mdi:bell-ring-outline
       - entity: binary_sensor.alerts_proxmox_nodesoff
-        name: Proxmox Nodes
+        name: Offline Node Alert
+        secondary_info: last-changed
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% set nodes = [
+        ('pvetbsh', 'pveTBSH'),
+        ('pvenuc', 'pveNuc'),
+        ('pvenuc2', 'pveNuc2')
+      ] %}
+
+      {% set ns = namespace(online=0, offline=0, unknown=0) %}
+
+      {% for node, name in nodes %}
+        {% set entity = 'binary_sensor.node_' ~ node ~ '_status' %}
+        {% if is_state(entity, 'on') %}
+          {% set ns.online = ns.online + 1 %}
+        {% elif is_state(entity, 'off') %}
+          {% set ns.offline = ns.offline + 1 %}
+        {% else %}
+          {% set ns.unknown = ns.unknown + 1 %}
+        {% endif %}
+      {% endfor %}
+
+      <div class="p-3 space-y-3">
+
+        <!-- CLUSTER STATUS -->
+
+        {% set colour = '#ef5350' if ns.offline > 0
+          else '#fb923c' if ns.unknown > 0
+          else '#66bb6a' %}
+
+        <div class="flex items-center gap-3 p-3 rounded-xl"
+             style="background: rgba(128,128,128,0.08);">
+
+          <ha-icon
+            icon="{{ 'mdi:alert-circle' if ns.offline > 0 else 'mdi:help-circle-outline' if ns.unknown > 0 else 'mdi:check-decagram' }}"
+            style="color: {{ colour }}; --mdc-icon-size: 30px;">
+          </ha-icon>
+
+          <div class="flex-1">
+            <div class="font-semibold text-sm">
+              {% if ns.offline > 0 %}
+                {{ ns.offline }} Node(s) Offline
+              {% elif ns.unknown > 0 %}
+                Node Status Incomplete
+              {% else %}
+                All Nodes Online
+              {% endif %}
+            </div>
+
+            <div class="text-xs opacity-60 mt-1">
+              {{ ns.online }} of {{ nodes | length }} nodes online
+            </div>
+          </div>
+
+        </div>
+
+        <!-- INDIVIDUAL NODES -->
+
+        {% for node, name in nodes %}
+
+          {% set prefix = 'sensor.node_' ~ node ~ '_' %}
+          {% set status_entity = 'binary_sensor.node_' ~ node ~ '_status' %}
+          {% set uptime_entity = prefix ~ 'uptime' %}
+
+          {% set online = is_state(status_entity, 'on') %}
+          {% set offline = is_state(status_entity, 'off') %}
+
+          {% set status = 'Online' if online
+            else 'Offline' if offline
+            else 'Unknown' %}
+
+          {% set status_colour = '#66bb6a' if online
+            else '#ef5350' if offline
+            else '#94a3b8' %}
+
+          <div class="rounded-xl p-3"
+               style="background: rgba(128,128,128,0.06);
+                      border: 1px solid rgba(128,128,128,0.12);">
+
+            <!-- NODE HEADER -->
+
+            <div class="flex items-center gap-3 mb-4">
+
+              <div class="rounded-xl w-10 h-10 flex items-center justify-center shrink-0"
+                   style="background: rgba(229,112,0,0.12);">
+                <ha-icon icon="si:proxmox"
+                         style="color: #e57000; --mdc-icon-size: 24px;">
+                </ha-icon>
+              </div>
+
+              <div class="flex-1 min-w-0">
+
+                <div class="font-semibold text-base">
+                  {{ name }}
+                </div>
+
+                <div class="text-[11px] opacity-60 mt-1">
+                  Uptime:
+                  {% if has_value(uptime_entity) %}
+                    {% set uptime = states(uptime_entity) %}
+                    {% if state_attr(uptime_entity, 'device_class') == 'timestamp' %}
+                      {% set timestamp = as_datetime(uptime, none) %}
+                      {{ relative_time(timestamp) if timestamp is not none else uptime }}
+                    {% else %}
+                      {{ uptime }}
+                      {{ state_attr(uptime_entity, 'unit_of_measurement') or '' }}
+                    {% endif %}
+                  {% else %}
+                    Unavailable
+                  {% endif %}
+                </div>
+
+              </div>
+
+              <div class="flex items-center gap-1 text-xs font-medium"
+                   style="color: {{ status_colour }};">
+                <ha-icon
+                  icon="{{ 'mdi:check-circle' if online else 'mdi:alert-circle' if offline else 'mdi:help-circle-outline' }}"
+                  style="--mdc-icon-size: 16px;">
+                </ha-icon>
+                {{ status }}
+              </div>
+
+            </div>
+
+            <!-- RESOURCE UTILISATION -->
+
+            {% set metrics = [
+              ('CPU', 'mdi:cpu-64-bit', 'cpu_used', '', '', ''),
+              ('Memory', 'mdi:memory', 'memory_used_percentage', 'memory_used', 'memory_free', 'memory_free_percentage'),
+              ('Disk', 'mdi:harddisk', 'disk_used_percentage', 'disk_used', 'disk_free', 'disk_free_percentage'),
+              ('Swap', 'mdi:swap-horizontal', 'swap_used_percentage', 'swap_used', 'swap_free', 'swap_free_percentage')
+            ] %}
+
+            <div class="space-y-3 pt-3"
+                 style="border-top: 1px solid rgba(128,128,128,0.15);">
+
+              {% for label, icon, percentage, used, free, free_percentage in metrics %}
+
+                {% set value = states(prefix ~ percentage) | float(none) %}
+                {% set available = online and value is not none %}
+
+                {% set width = [[value | float(0), 0] | max, 100] | min %}
+
+                {% set colour = '#94a3b8' if not available
+                  else '#ef5350' if value >= 90
+                  else '#fb923c' if value >= 75
+                  else 'var(--primary-color)' %}
+
+                <div>
+
+                  <div class="flex items-center justify-between mb-1">
+
+                    <div class="flex items-center gap-2">
+                      <ha-icon icon="{{ icon }}"
+                               style="--mdc-icon-size: 16px; opacity: 0.7;">
+                      </ha-icon>
+
+                      <span class="text-xs font-medium">
+                        {{ label }}
+                      </span>
+                    </div>
+
+                    <div class="text-xs font-semibold"
+                         style="color: {{ colour }};">
+                      {{ ('%.1f' | format(value)) ~ '%' if available else '—' }}
+                    </div>
+
+                  </div>
+
+                  <div class="rounded-full overflow-hidden"
+                       style="height: 6px;
+                              background: rgba(128,128,128,0.18);">
+
+                    <div class="rounded-full"
+                         style="height: 6px;
+                                width: {{ width if available else 0 }}%;
+                                background: {{ colour }};">
+                    </div>
+
+                  </div>
+
+                  {% if used and free %}
+
+                    {% set used_value = states(prefix ~ used) | float(none) %}
+                    {% set free_value = states(prefix ~ free) | float(none) %}
+                    {% set free_pct = states(prefix ~ free_percentage) | float(none) %}
+
+                    {% set used_unit = state_attr(prefix ~ used, 'unit_of_measurement') or '' %}
+                    {% set free_unit = state_attr(prefix ~ free, 'unit_of_measurement') or '' %}
+
+                    <div class="flex justify-between gap-2 mt-1 text-[10px] opacity-60">
+
+                      <div>
+                        {% if online and used_value is not none %}
+                          {{ '%.2f' | format(used_value) }}
+                          {{ used_unit }} used
+                        {% else %}
+                          Used: —
+                        {% endif %}
+                      </div>
+
+                      <div class="text-right">
+                        {% if online and free_value is not none %}
+                          {{ '%.2f' | format(free_value) }}
+                          {{ free_unit }} free
+                          {% if free_pct is not none %}
+                            ({{ '%.1f' | format(free_pct) }}%)
+                          {% endif %}
+                        {% else %}
+                          Free: —
+                        {% endif %}
+                      </div>
+
+                    </div>
+
+                  {% endif %}
+
+                </div>
+
+              {% endfor %}
+
+            </div>
+
+          </div>
+
+        {% endfor %}
+
+      </div>
+
+  # NODE CONTROLS
+
+  - type: custom:bubble-card
+    card_type: separator
+    name: Node Controls
+    icon: mdi:server-network
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    modules:
+      - default
+
+  # pveTBSH
+
+  - type: custom:auto-entities
+    show_empty: false
+    card:
+      type: entities
+      show_header_toggle: false
+    filter:
+      include:
+        - entity_id: button.node_pvetbsh_*
+          options:
+            type: button
+            action_name: RUN
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: this.entity_id
+              confirmation:
+                text: Are you sure you want to execute this node control?
+    sort:
+      method: friendly_name
+      ignore_case: true
+    entities:
       - type: section
         label: pveTBSH
-      - entity: binary_sensor.node_pvetbsh_status
-        name: Status
-      - entity: sensor.node_pvetbsh_uptime
-        name: Uptime
-      - type: custom:auto-entities
-        filter:
-          include:
-            - entity_id: button.node_pvetbsh*
-        sort:
-          method: friendly_name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #items {
-                padding-left: 12px !important;
-                padding-right: 12px !important;
-              }
-              #measure {
-                padding-top: 0 !important;
-              }
-              #measure > * {
-                margin: 0 !important;
-              }
-          padding: 5
-          head:
-            type: custom:template-entity-row
-            name: pveTBSH - Controls
-            icon: mdi:button-pointer
-            state: ""
-      - entity: sensor.node_pvetbsh_cpu_used
-        name: CPU
-      - entity: sensor.node_pvetbsh_disk_used
-        type: custom:multiple-entity-row
-        name: Disk
-        show_state: false
-        entities:
-          - entity: sensor.node_pvetbsh_disk_free
-            name: Free (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_disk_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_disk_used
-            name: Used (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_disk_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
-      - entity: sensor.node_pvetbsh_memory_free
-        type: custom:multiple-entity-row
-        name: Memory
-        show_state: false
-        entities:
-          - entity: sensor.node_pvetbsh_memory_free
-            name: Free (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_memory_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_memory_used
-            name: Used (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_memory_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
-      - entity: sensor.node_pvetbsh_swap_free
-        type: custom:multiple-entity-row
-        name: Swap
-        show_state: false
-        entities:
-          - entity: sensor.node_pvetbsh_swap_free
-            name: Free (MB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_swap_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_swap_used
-            name: Used (MB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvetbsh_swap_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
+
+  # pveNuc
+
+  - type: custom:auto-entities
+    show_empty: false
+    card:
+      type: entities
+      show_header_toggle: false
+    filter:
+      include:
+        - entity_id: button.node_pvenuc_*
+          options:
+            type: button
+            action_name: RUN
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: this.entity_id
+              confirmation:
+                text: Are you sure you want to execute this node control?
+    sort:
+      method: friendly_name
+      ignore_case: true
+    entities:
       - type: section
         label: pveNuc
-      - entity: binary_sensor.node_pvenuc_status
-        name: Status
-      - entity: sensor.node_pvenuc_uptime
-        name: Uptime
-      - type: custom:auto-entities
-        filter:
-          include:
-            - entity_id: button.node_pvenuc*
-        sort:
-          method: friendly_name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #items {
-                padding-left: 12px !important;
-                padding-right: 12px !important;
-              }
-              #measure {
-                padding-top: 0 !important;
-              }
-              #measure > * {
-                margin: 0 !important;
-              }
-          padding: 5
-          head:
-            type: custom:template-entity-row
-            name: pveNuc - Controls
-            icon: mdi:button-pointer
-            state: ""
-      - entity: sensor.node_pvenuc_cpu_used
-        name: CPU
-      - entity: sensor.node_pvenuc_disk_used
-        type: custom:multiple-entity-row
-        name: Disk
-        show_state: false
-        entities:
-          - entity: sensor.node_pvenuc_disk_free
-            name: Free (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_disk_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_disk_used
-            name: Used (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_disk_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
-      - entity: sensor.node_pvenuc_memory_free
-        type: custom:multiple-entity-row
-        name: Memory
-        show_state: false
-        entities:
-          - entity: sensor.node_pvenuc_memory_free
-            name: Free (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_memory_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_memory_used
-            name: Used (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_memory_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
-      - entity: sensor.node_pvenuc_swap_free
-        type: custom:multiple-entity-row
-        name: Swap
-        show_state: false
-        entities:
-          - entity: sensor.node_pvenuc_swap_free
-            name: Free (MB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_swap_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_swap_used
-            name: Used (MB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc_swap_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
+
+  # pveNuc2
+
+  - type: custom:auto-entities
+    show_empty: false
+    card:
+      type: entities
+      show_header_toggle: false
+    filter:
+      include:
+        - entity_id: button.node_pvenuc2_*
+          options:
+            type: button
+            action_name: RUN
+            tap_action:
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: this.entity_id
+              confirmation:
+                text: Are you sure you want to execute this node control?
+    sort:
+      method: friendly_name
+      ignore_case: true
+    entities:
       - type: section
-        label: pvenuc2
-      - entity: binary_sensor.node_pvenuc2_status
-        name: Status
-      - entity: sensor.node_pvenuc2_uptime
-        name: Uptime
-      - type: custom:auto-entities
-        filter:
-          include:
-            - entity_id: button.node_pvenuc2*
-        sort:
-          method: friendly_name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #items {
-                padding-left: 12px !important;
-                padding-right: 12px !important;
-              }
-              #measure {
-                padding-top: 0 !important;
-              }
-              #measure > * {
-                margin: 0 !important;
-              }
-          padding: 5
-          head:
-            type: custom:template-entity-row
-            name: pvenuc2 - Controls
-            icon: mdi:button-pointer
-            state: ""
-      - entity: sensor.node_pvenuc2_cpu_used
-        name: CPU
-      - entity: sensor.node_pvenuc2_disk_used
-        type: custom:multiple-entity-row
-        name: Disk
-        show_state: false
-        entities:
-          - entity: sensor.node_pvenuc2_disk_free
-            name: Free (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_disk_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_disk_used
-            name: Used (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_disk_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
-      - entity: sensor.node_pvenuc2_memory_free
-        type: custom:multiple-entity-row
-        name: Memory
-        show_state: false
-        entities:
-          - entity: sensor.node_pvenuc2_memory_free
-            name: Free (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_memory_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_memory_used
-            name: Used (GB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_memory_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
-      - entity: sensor.node_pvenuc2_swap_free
-        type: custom:multiple-entity-row
-        name: Swap
-        show_state: false
-        entities:
-          - entity: sensor.node_pvenuc2_swap_free
-            name: Free (MB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_swap_free_percentage
-            name: Free %
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_swap_used
-            name: Used (MB)
-            format: precision2
-            unit: false
-          - entity: sensor.node_pvenuc2_swap_used_percentage
-            name: Used %
-            format: precision2
-            unit: false
+        label: pveNuc2

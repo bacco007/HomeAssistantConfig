@@ -1,0 +1,15 @@
+sensor:
+- platform: integration
+  source: sensor.energy_power_grid_import
+  name: Energy Diagnostic Integrated Import
+  unique_id: energy_diagnostic_integrated_import
+  unit_prefix: k
+  unit_time: h
+  method: left
+  round: 6
+  max_sub_interval:
+    minutes: 1
+utility_meter:
+  energy_diagnostic_import_hourly:
+    source: sensor.energy_diagnostic_integrated_import
+    cycle: hourly

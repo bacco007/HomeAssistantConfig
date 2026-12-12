@@ -1,0 +1,97 @@
+---
+type: vertical-stack
+cards:
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 7 days
+  card:
+    type: statistics-graph
+    title: WHOOP blood oxygen (%)
+    days_to_show: 7
+    period: day
+    stat_types:
+    - mean
+    entities: &id001
+    - entity: sensor.whoop_thomas_spo2
+      name: SpO₂
+    chart_type: line
+    card_mod: &id002
+      style: |-
+        ha-card { box-shadow: none !important; border: none !important; }
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 14 days
+  card:
+    type: statistics-graph
+    title: WHOOP blood oxygen (%)
+    days_to_show: 14
+    period: day
+    stat_types:
+    - mean
+    entities: *id001
+    chart_type: line
+    card_mod: *id002
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 30 days
+  card:
+    type: statistics-graph
+    title: WHOOP blood oxygen (%)
+    days_to_show: 30
+    period: day
+    stat_types:
+    - mean
+    entities: *id001
+    chart_type: line
+    card_mod: *id002
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 90 days
+  card:
+    type: statistics-graph
+    title: WHOOP blood oxygen (%)
+    days_to_show: 90
+    period: day
+    stat_types:
+    - mean
+    entities: *id001
+    chart_type: line
+    card_mod: *id002
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 180 days
+  card:
+    type: statistics-graph
+    title: WHOOP blood oxygen (%)
+    days_to_show: 180
+    period: week
+    stat_types:
+    - mean
+    entities: *id001
+    chart_type: line
+    card_mod: *id002
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 365 days
+  card:
+    type: statistics-graph
+    title: WHOOP blood oxygen (%)
+    days_to_show: 365
+    period: week
+    stat_types:
+    - mean
+    entities: *id001
+    chart_type: line
+    card_mod: *id002

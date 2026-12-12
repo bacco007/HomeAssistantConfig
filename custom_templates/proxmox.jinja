@@ -1,0 +1,96 @@
+{% macro get_proxmox_devices(returns) %}
+  {% set entities = integration_entities('proxmoxve_custom') | list %}
+  {% set ns = namespace(ids=[], devices=[]) %}
+
+  {% for entity in entities %}
+    {% set id = device_id(entity) %}
+    {% if id and id not in ns.ids %}
+      {% set ns.ids = ns.ids + [id] %}
+    {% endif %}
+  {% endfor %}
+
+  {% for id in ns.ids %}
+    {% set name = device_attr(id, 'name') or id %}
+    {% set label = device_attr(id, 'name_by_user') or name %}
+    {% set category = name.split(' ')[0] | lower %}
+
+    {% set ns.devices = ns.devices + [{
+      'id': id,
+      'name': name,
+      'label': label,
+      'category': category,
+      'entities': device_entities(id)
+        | select('in', entities) | list
+    }] %}
+  {% endfor %}
+
+  {% do returns(ns.devices) %}
+{% endmacro %}
+
+
+{% macro get_proxmox_entity(device, domain, suffix, returns) %}
+  {% set ns = namespace(entity=none) %}
+
+  {% for entity in device.entities %}
+    {% if entity.startswith(domain ~ '.') %}
+      {% set object_id = entity.split('.')[1] %}
+      {% if object_id.endswith('_' ~ suffix)
+        or object_id | regex_search('_' ~ suffix ~ '_[0-9]+$') %}
+        {% set ns.entity = entity %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+
+  {% do returns(ns.entity) %}
+{% endmacro %}
+
+
+{% macro get_proxmox_state(device, domain, suffix, returns) %}
+  {% set find = get_proxmox_entity | as_function %}
+  {% set entity = find(device, domain, suffix) %}
+
+  {% do returns(states(entity) if entity else 'unknown') %}
+{% endmacro %}
+
+
+{% macro get_proxmox_number(device, suffix, returns) %}
+  {% set value = get_proxmox_state | as_function %}
+  {% do returns(value(device, 'sensor', suffix) | float(none)) %}
+{% endmacro %}
+
+
+{% macro get_proxmox_host(device, returns) %}
+  {% set value = get_proxmox_state | as_function %}
+
+  {% if device.category == 'node' %}
+    {% do returns(device.name[5:] | lower) %}
+  {% else %}
+    {% do returns(value(device, 'sensor', 'node') | lower) %}
+  {% endif %}
+{% endmacro %}
+
+
+{% macro metric_bar(label, value, unit='%') %}
+  {% set colour = 'var(--secondary-text-color)' if value is none
+    else '#ef5350' if value >= 90
+    else '#fb923c' if value >= 75
+    else 'var(--primary-color)' %}
+
+  <div style="min-width:0;">
+    <div style="display:flex;justify-content:space-between;
+                align-items:center;gap:4px;font-size:11px;">
+      <span style="opacity:.7;">{{ label }}</span>
+      <strong style="color:{{ colour }};">
+        {{ ('%.1f' | format(value)) ~ unit if value is not none else 'N/A' }}
+      </strong>
+    </div>
+
+    <div style="height:6px;background:rgba(128,128,128,.18);
+                border-radius:6px;overflow:hidden;margin-top:5px;">
+      <div style="height:100%;border-radius:6px;
+                  background:{{ colour }};
+                  width:{{ [[value | float(0),0] | max,100] | min }}%;">
+      </div>
+    </div>
+  </div>
+{% endmacro %}

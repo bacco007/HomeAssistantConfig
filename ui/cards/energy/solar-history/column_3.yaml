@@ -1,0 +1,24 @@
+type: vertical-stack
+cards:
+- type: statistics-graph
+  title: Daily battery energy
+  entities:
+  - entity: sensor.energy_total_battery_charge
+    name: Charge
+  - entity: sensor.energy_total_battery_discharge
+    name: Discharge
+  period: day
+  days_to_show: 30
+  stat_types:
+  - change
+  chart_type: bar
+- type: statistics-graph
+  title: Daily SOC range
+  entities:
+  - entity: sensor.goodwe_battery_state_of_charge
+    name: SOC
+  period: day
+  days_to_show: 30
+  stat_types:
+  - mean
+  chart_type: line

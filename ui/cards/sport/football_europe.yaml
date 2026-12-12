@@ -1,52 +1,42 @@
----
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Football - Europe
-    icon: mdi:soccer
-
-  - type: custom:tabbed-card
-    options: []
-    styles:
-      --mdc-theme-primary: var(--text-color)
-      --mdc-tab-text-label-color-default: var(--disabled-text-color)
-    tabs:
-      - attributes:
-          label: Germany
-        card:
+type: custom:mushroom-chips-card
+chips:
+- type: template
+  content: Football - Europe
+  icon: mdi:calendar-multiple
+  tap_action:
+    action: fire-dom-event
+    browser_mod:
+      service: browser_mod.popup
+      data:
+        title: Football - Europe
+        content:
           type: vertical-stack
           cards:
-            - !include /config/ui/cards/sport/snippets/football_bund.yaml
+          - type: custom:bubble-card
+            card_type: separator
+            styles: |-
+              .bubble-line {
+                background: var(--ha-card-background);
+                opacity: 1;
+                }
+            name: Football - Europe
+            icon: mdi:soccer
+          - !include '/config/ui/cards/sport/snippets/football_bund.yaml'
+          - type: custom:decluttering-card
+            template: sports_card
+            variables:
+            - entity: sensor.upcoming_sport_bayern_munich
+            - calendar: calendar.ical_bayern_munich
+          - !include '/config/ui/cards/sport/snippets/football_ligue1.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_seriea.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_laliga.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_uefa_champions.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_uefa_europa.yaml'
+          - type: custom:expander-card
+            title: ESPN standings
+            expanded: false
+            cards:
             - type: custom:decluttering-card
-              template: sports_card
+              template: sports_standings_card
               variables:
-                - entity: sensor.upcoming_sport_bayern_munich
-                - calendar: calendar.ical_bayern_munich
-      - attributes:
-          label: France
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/football_ligue1.yaml
-
-      - attributes:
-          label: Italy
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/football_seriea.yaml
-
-      - attributes:
-          label: Spain
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/football_laliga.yaml
-  - !include /config/ui/cards/sport/snippets/football_uefa_champions.yaml
-  - !include /config/ui/cards/sport/snippets/football_uefa_europa.yaml
+              - entity: sensor.espn_champions_league_standings_raw

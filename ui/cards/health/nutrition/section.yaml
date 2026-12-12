@@ -1,0 +1,10 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Nutrition & hydration
+  icon: mdi:food-apple
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- !include '/config/ui/cards/health/nutrition/intake.yaml'

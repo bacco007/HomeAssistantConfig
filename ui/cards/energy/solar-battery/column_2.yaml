@@ -1,0 +1,36 @@
+type: vertical-stack
+cards:
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Utilisation</div><div class="text-lg font-semibold mb-3">Daily SOC range</div><div class="mb-3"><div class="flex justify-between text-sm"><span>Minimum</span><b>{{ val('sensor.energy_battery_daily_soc_minimum',2,'%',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_daily_soc_minimum')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_daily_soc_minimum')|float / (100) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Average</span><b>{{ val('sensor.energy_battery_daily_soc_average',2,'%',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_daily_soc_average')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_daily_soc_average')|float / (100) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Maximum</span><b>{{ val('sensor.energy_battery_daily_soc_maximum',2,'%',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_daily_soc_maximum')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_daily_soc_maximum')|float / (100) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Minutes above 90%</span><b>{{ val('sensor.energy_battery_daily_minutes_above_90',0,' min',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Minutes below 20%</span><b>{{ val('sensor.energy_battery_daily_minutes_below_20',0,' min',1) }}</b></div></div>
+- type: entities
+  title: Daily utilisation
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_battery_daily_soc_minimum
+    name: Minimum SOC
+  - entity: sensor.energy_battery_daily_soc_maximum
+    name: Maximum SOC
+  - entity: sensor.energy_battery_daily_soc_average
+    name: Average SOC
+  - entity: sensor.energy_battery_daily_soc_samples
+    name: Samples SOC
+  - entity: sensor.energy_battery_daily_minutes_above_90
+    name: Minutes above 90%
+  - entity: sensor.energy_battery_daily_minutes_below_20
+    name: Minutes below 20%
+- type: entities
+  title: SOC snapshots
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_battery_soc_midnight
+    name: Midnight
+  - entity: sensor.energy_battery_soc_free_start
+    name: '12:00'
+  - entity: sensor.energy_battery_soc_free_end
+    name: '15:00'
+  - entity: sensor.energy_battery_soc_peak_start
+    name: '16:00'
+  - entity: sensor.energy_battery_soc_evening_end
+    name: '21:00'

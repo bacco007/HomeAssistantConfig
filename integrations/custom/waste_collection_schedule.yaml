@@ -1,0 +1,82 @@
+---
+waste_collection_schedule:
+  day_switch_time: "12:00"
+  fetch_time: "01:00"
+  sources:
+    # General Waste - Red Bin
+    - name: static
+      args:
+        type: General Waste
+        frequency: WEEKLY
+        interval: 1
+        start: "2026-11-19"
+        weekdays: TH
+        until: "2036-12-31"
+      customize:
+        - type: General Waste
+          icon: mdi:trash-can
+
+    # Greenwaste - Green Bin
+    - name: static
+      args:
+        type: Greenwaste
+        frequency: WEEKLY
+        interval: 2
+        start: "2026-11-19"
+        weekdays: TH
+        until: "2036-12-31"
+      customize:
+        - type: Greenwaste
+          icon: mdi:leaf
+
+    # Recycling - Yellow Bin
+    - name: static
+      args:
+        type: Recycling
+        frequency: WEEKLY
+        interval: 2
+        start: "2026-11-26"
+        weekdays: TH
+        until: "2036-12-31"
+      customize:
+        - type: Recycling
+          icon: mdi:recycle
+
+  sensors:
+    - name: "[Bin Day] General Waste"
+      source_index: 0
+      types:
+        - General Waste
+      value_template: "{{ value.daysTo }}"
+      date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
+      details_format: upcoming
+      count: 4
+      add_days_to: true
+
+    - name: "[Bin Day] Greenwaste"
+      source_index: 1
+      types:
+        - Greenwaste
+      value_template: "{{ value.daysTo }}"
+      date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
+      details_format: upcoming
+      count: 4
+      add_days_to: true
+
+    - name: "[Bin Day] Recycling"
+      source_index: 2
+      types:
+        - Recycling
+      value_template: "{{ value.daysTo }}"
+      date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
+      details_format: upcoming
+      count: 4
+      add_days_to: true
+
+    - name: "[Bin Day] Next Collection"
+      source_index: [0, 1, 2]
+      value_template: "{{ value.types | join(', ') }}"
+      date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
+      details_format: upcoming
+      count: 8
+      add_days_to: true

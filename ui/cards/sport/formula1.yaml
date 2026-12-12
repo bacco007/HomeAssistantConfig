@@ -1,96 +1,78 @@
----
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Motorsport - Formula 1 / 2 / 3
-    icon: si:f1
-
-  - type: custom:stack-in-card
-    card_mod:
-      style:
-        .: |
-          ha-card {
-          padding-bottom: 10px !important;
-          box-shadow: none !important;
-          }
-    cards:
-      - type: custom:decluttering-card
-        template: sports_card
-        variables:
-          - entity: sensor.upcoming_sport_formula_1
-          - calendar: calendar.ical_formula_1
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            icon: mdi:calendar-alert
-            content: Calendar
-            card_mod: &style
-              style:
-                .: |
-                  ha-card {
-                    background-color: rgb(80, 110, 172) !important;
-                    box-shadow: none !important;
-                    justify-content: center;
-                    height: 30px !important;
-                    border: 0 !important;
-                    box-shadow: none !important;
-                    border-radius: 10px !important;
-                  }
-            tap_action: !include /config/ui/cards/sport/snippets/f1_calendar.yaml
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-          - type: template
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-            icon: mdi:flag-checkered
-            content: Next Race
-            card_mod: *style
-            tap_action:
-              action: fire-dom-event
-              browser_mod:
-                service: browser_mod.popup
-                hide_header: false
-                data:
-                  title: Next Race
-                  content:
-                    type: custom:layout-card
-                    layout_type: custom:grid-layout
-                    layout:
-                      margin: 0
-                      grid-template-columns: 1fr
-                      grid-template-rows: 1fr
-                      grid-template-areas: |
-                        "col1"
-                    cards:
-                      - type: custom:hui-element
-                        view_layout:
-                          grid-area: col1
-                        card_type: vertical-stack
+type: custom:mushroom-chips-card
+chips:
+- type: template
+  content: Motorsport - Formula 1 / 2 / 3
+  icon: mdi:calendar-multiple
+  tap_action:
+    action: fire-dom-event
+    browser_mod:
+      service: browser_mod.popup
+      data:
+        title: Motorsport - Formula 1 / 2 / 3
+        content:
+          type: vertical-stack
+          cards:
+          - type: custom:bubble-card
+            card_type: separator
+            styles: |-
+              .bubble-line {
+                background: var(--ha-card-background);
+                opacity: 1;
+                }
+            name: Motorsport - Formula 1 / 2 / 3
+            icon: si:f1
+          - type: custom:stack-in-card
+            card_mod:
+              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+            cards:
+            - type: custom:decluttering-card
+              template: sports_card
+              variables:
+              - entity: sensor.upcoming_sport_formula_1
+              - calendar: calendar.ical_formula_1
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                icon: mdi:calendar-alert
+                content: Calendar
+                tap_action: !include '/config/ui/cards/sport/snippets/f1_calendar.yaml'
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+              - type: template
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+                icon: mdi:flag-checkered
+                content: Next Race
+                tap_action:
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    hide_header: false
+                    data:
+                      title: Next Race
+                      content:
+                        type: custom:layout-card
+                        layout_type: custom:grid-layout
+                        layout:
+                          margin: 0
+                          grid-template-columns: 1fr
+                          grid-template-rows: 1fr
+                          grid-template-areas: |
+                            "col1"
                         cards:
+                        - type: custom:hui-element
+                          view_layout:
+                            grid-area: col1
+                          card_type: vertical-stack
+                          cards:
                           - type: custom:formulaone-card
                             card_type: countdown
                             date_locale: au
@@ -107,37 +89,35 @@ cards:
                                 background-color: none;
                                 box-shadow: none;
                               }
-
-          - type: template
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-            icon: mdi:flag-checkered
-            content: Last Race
-            card_mod: *style
-            tap_action:
-              action: fire-dom-event
-              browser_mod:
-                service: browser_mod.popup
-                hide_header: false
-                data:
-                  title: Last Race
-                  content:
-                    type: custom:layout-card
-                    layout_type: custom:grid-layout
-                    layout:
-                      margin: 0
-                      grid-template-columns: 1fr
-                      grid-template-rows: 1fr
-                      grid-template-areas: |
-                        "col1"
-                    cards:
-                      - type: custom:hui-element
-                        view_layout:
-                          grid-area: col1
-                        card_type: vertical-stack
+              - type: template
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+                icon: mdi:flag-checkered
+                content: Last Race
+                tap_action:
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    hide_header: false
+                    data:
+                      title: Last Race
+                      content:
+                        type: custom:layout-card
+                        layout_type: custom:grid-layout
+                        layout:
+                          margin: 0
+                          grid-template-columns: 1fr
+                          grid-template-rows: 1fr
+                          grid-template-areas: |
+                            "col1"
                         cards:
+                        - type: custom:hui-element
+                          view_layout:
+                            grid-area: col1
+                          card_type: vertical-stack
+                          cards:
                           - type: custom:formulaone-card
                             card_type: last_result
                             date_locale: au
@@ -154,37 +134,35 @@ cards:
                                 background-color: none;
                                 box-shadow: none;
                               }
-
-          - type: template
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-            icon: mdi:go-kart-track
-            content: Results
-            card_mod: *style
-            tap_action:
-              action: fire-dom-event
-              browser_mod:
-                service: browser_mod.popup
-                hide_header: false
-                data:
-                  title: Next Race
-                  content:
-                    type: custom:layout-card
-                    layout_type: custom:grid-layout
-                    layout:
-                      margin: 0
-                      grid-template-columns: 1fr
-                      grid-template-rows: 1fr
-                      grid-template-areas: |
-                        "col1"
-                    cards:
-                      - type: custom:hui-element
-                        view_layout:
-                          grid-area: col1
-                        card_type: vertical-stack
+              - type: template
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+                icon: mdi:go-kart-track
+                content: Results
+                tap_action:
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    hide_header: false
+                    data:
+                      title: Next Race
+                      content:
+                        type: custom:layout-card
+                        layout_type: custom:grid-layout
+                        layout:
+                          margin: 0
+                          grid-template-columns: 1fr
+                          grid-template-rows: 1fr
+                          grid-template-areas: |
+                            "col1"
                         cards:
+                        - type: custom:hui-element
+                          view_layout:
+                            grid-area: col1
+                          card_type: vertical-stack
+                          cards:
                           - type: custom:formulaone-card
                             card_type: results
                             date_locale: au
@@ -195,52 +173,41 @@ cards:
                                 background-color: none;
                                 box-shadow: none;
                               }
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-            icon: mdi:racing-helmet
-            content: Drivers Standings
-            card_mod: *style
-            tap_action:
-              action: fire-dom-event
-              browser_mod:
-                service: browser_mod.popup
-                hide_header: false
-                data:
-                  title: Next Race
-                  content:
-                    type: custom:layout-card
-                    layout_type: custom:grid-layout
-                    layout:
-                      margin: 0
-                      grid-template-columns: 1fr
-                      grid-template-rows: 1fr
-                      grid-template-areas: |
-                        "col1"
-                    cards:
-                      - type: custom:hui-element
-                        view_layout:
-                          grid-area: col1
-                        card_type: vertical-stack
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+                icon: mdi:racing-helmet
+                content: Drivers Standings
+                tap_action:
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    hide_header: false
+                    data:
+                      title: Next Race
+                      content:
+                        type: custom:layout-card
+                        layout_type: custom:grid-layout
+                        layout:
+                          margin: 0
+                          grid-template-columns: 1fr
+                          grid-template-rows: 1fr
+                          grid-template-areas: |
+                            "col1"
                         cards:
+                        - type: custom:hui-element
+                          view_layout:
+                            grid-area: col1
+                          card_type: vertical-stack
+                          cards:
                           - type: custom:formulaone-card
                             card_type: driver_standings
                             f1_font: true
@@ -254,140 +221,82 @@ cards:
                                 background-color: none;
                                 box-shadow: none;
                               }
-
-          - type: template
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-            icon: mdi:car-brake-abs
-            content: Constructors Standings
-            card_mod: *style
-            tap_action:
-              action: fire-dom-event
-              browser_mod:
-                service: browser_mod.popup
-                hide_header: false
-                data:
-                  title: Constructors Standings
-                  content:
-                    type: custom:layout-card
-                    layout_type: custom:grid-layout
-                    layout:
-                      margin: 0
-                      grid-template-columns: 1fr
-                      grid-template-rows: 1fr
-                      grid-template-areas: |
-                        "col1"
-                    cards:
-                      - type: custom:hui-element
-                        view_layout:
-                          grid-area: col1
-                        card_type: vertical-stack
+              - type: template
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+                icon: mdi:car-brake-abs
+                content: Constructors Standings
+                tap_action:
+                  action: fire-dom-event
+                  browser_mod:
+                    service: browser_mod.popup
+                    hide_header: false
+                    data:
+                      title: Constructors Standings
+                      content:
+                        type: custom:layout-card
+                        layout_type: custom:grid-layout
+                        layout:
+                          margin: 0
+                          grid-template-columns: 1fr
+                          grid-template-rows: 1fr
+                          grid-template-areas: |
+                            "col1"
                         cards:
+                        - type: custom:hui-element
+                          view_layout:
+                            grid-area: col1
+                          card_type: vertical-stack
+                          cards:
                           - type: custom:formulaone-card
                             card_type: constructor_standings
                             standings:
                               show_teamlogo: true
-
-  - type: custom:stack-in-card
-    card_mod:
-      style:
-        .: |
-          ha-card {
-          padding-bottom: 10px !important;
-          box-shadow: none !important;
-          }
-    cards:
-      - type: custom:decluttering-card
-        template: sports_card
-        variables:
-          - entity: sensor.upcoming_sport_formula_2
-          - calendar: calendar.ical_formula_2
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            icon: mdi:calendar-alert
-            content: Calendar
+          - type: custom:stack-in-card
             card_mod:
-              style:
-                .: |
-                  ha-card {
-                    background-color: rgb(80, 110, 172) !important;
-                    box-shadow: none !important;
-                    justify-content: center;
-                    height: 30px !important;
-                    border: 0 !important;
-                    box-shadow: none !important;
-                    border-radius: 10px !important;
-                  }
-            tap_action: !include /config/ui/cards/sport/snippets/f2_calendar.yaml
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
-
-  - type: custom:stack-in-card
-    card_mod:
-      style:
-        .: |
-          ha-card {
-          padding-bottom: 10px !important;
-          box-shadow: none !important;
-          }
-    cards:
-      - type: custom:decluttering-card
-        template: sports_card
-        variables:
-          - entity: sensor.upcoming_sport_formula_3
-          - calendar: calendar.ical_formula_3
-      - type: custom:mushroom-chips-card
-        alignment: center
-        card_mod:
-          style: |
-            mushroom-template-chip {
-              width: 100%;
-            }
-            div.chip-container {
-              justify-content: space-evenly;
-              flex-wrap: nowrap;
-            }
-            ha-card {
-              margin: 0px 10px 2px 10px;
-              --chip-spacing: 5px !important;
-            }
-        chips:
-          - type: template
-            icon: mdi:calendar-alert
-            content: Calendar
+              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+            cards:
+            - type: custom:decluttering-card
+              template: sports_card
+              variables:
+              - entity: sensor.upcoming_sport_formula_2
+              - calendar: calendar.ical_formula_2
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                icon: mdi:calendar-alert
+                content: Calendar
+                tap_action: !include '/config/ui/cards/sport/snippets/f2_calendar.yaml'
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none
+          - type: custom:stack-in-card
             card_mod:
-              style:
-                .: |
-                  ha-card {
-                    background-color: rgb(80, 110, 172) !important;
-                    box-shadow: none !important;
-                    justify-content: center;
-                    height: 30px !important;
-                    border: 0 !important;
-                    box-shadow: none !important;
-                    border-radius: 10px !important;
-                  }
-            tap_action: !include /config/ui/cards/sport/snippets/f3_calendar.yaml
-            hold_action:
-              action: none
-            double_tap_action:
-              action: none
+              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+            cards:
+            - type: custom:decluttering-card
+              template: sports_card
+              variables:
+              - entity: sensor.upcoming_sport_formula_3
+              - calendar: calendar.ical_formula_3
+            - type: custom:mushroom-chips-card
+              alignment: end
+              card_mod:
+                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                  4px; padding: 0 8px; }'
+              chips:
+              - type: template
+                icon: mdi:calendar-alert
+                content: Calendar
+                tap_action: !include '/config/ui/cards/sport/snippets/f3_calendar.yaml'
+                hold_action:
+                  action: none
+                double_tap_action:
+                  action: none

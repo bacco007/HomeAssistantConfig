@@ -1,0 +1,16 @@
+type: statistics-graph
+title: Daily energy · last 30 days
+entities:
+- entity: sensor.energy_total_solar
+  name: Solar
+- entity: sensor.energy_total_house
+  name: House
+- entity: sensor.energy_total_grid_import
+  name: Import
+- entity: sensor.energy_total_grid_export
+  name: Export
+period: day
+days_to_show: 30
+stat_types:
+- change
+chart_type: bar

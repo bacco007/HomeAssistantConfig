@@ -1,0 +1,87 @@
+template:
+- sensor:
+  - name: Energy Battery Stored
+    unique_id: energy_battery_stored
+    state: '{% set c = states(''input_number.energy_battery_capacity'') | float(0)
+      %}{% set q = states(''sensor.goodwe_battery_state_of_charge'') | float(0) %}{{
+      (c * q / 100) | round(3) }}'
+    availability: '{{ is_number(states(''input_number.energy_battery_capacity''))
+      and is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    device_class: energy
+  - name: Energy Battery Usable
+    unique_id: energy_battery_usable
+    state: '{% set c = states(''input_number.energy_battery_capacity'') | float(0)
+      %}{% set q = states(''sensor.goodwe_battery_state_of_charge'') | float(0) %}{%
+      set d = states(''number.goodwe_depth_of_discharge_on_grid'') | float(0) %}{{
+      (c * ([0,q+d-100] | max) / 100) | round(3) }}'
+    availability: '{{ is_number(states(''input_number.energy_battery_capacity''))
+      and is_number(states(''sensor.goodwe_battery_state_of_charge'')) and is_number(states(''number.goodwe_depth_of_discharge_on_grid''))
+      }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    device_class: energy
+  - name: Energy Battery Headroom
+    unique_id: energy_battery_headroom
+    state: '{% set c = states(''input_number.energy_battery_capacity'') | float(0)
+      %}{% set q = states(''sensor.goodwe_battery_state_of_charge'') | float(0) %}{{
+      (c * (100-q)/100) | round(3) }}'
+    availability: '{{ is_number(states(''input_number.energy_battery_capacity''))
+      and is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    device_class: energy
+  - name: Energy Battery Effective Capacity
+    unique_id: energy_battery_effective_capacity
+    state: '{% set c = states(''input_number.energy_battery_capacity'') | float(0)
+      %}{% set h = states(''sensor.goodwe_battery_state_of_health'') | float(0) %}{{
+      (c*h/100) | round(3) }}'
+    availability: '{{ is_number(states(''input_number.energy_battery_capacity''))
+      and is_number(states(''sensor.goodwe_battery_state_of_health'')) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    device_class: energy
+  - name: Energy Battery Cell Voltage Spread
+    unique_id: energy_battery_cell_voltage_spread
+    state: '{{ ((states(''sensor.goodwe_battery_max_cell_voltage'')|float(0)-states(''sensor.goodwe_battery_min_cell_voltage'')|float(0))*1000)|round(1)
+      }}'
+    availability: '{{ is_number(states(''sensor.goodwe_battery_max_cell_voltage''))
+      and is_number(states(''sensor.goodwe_battery_min_cell_voltage'')) }}'
+    unit_of_measurement: mV
+    state_class: measurement
+  - name: Energy Battery Cell Temperature Spread
+    unique_id: energy_battery_cell_temperature_spread
+    state: '{{ ((states(''sensor.goodwe_battery_max_cell_temperature'') | float(0))
+      - (states(''sensor.goodwe_battery_min_cell_temperature'') | float(0))) * 1 |
+      round(3) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_battery_max_cell_temperature''))
+      and is_number(states(''sensor.goodwe_battery_min_cell_temperature'')) }}'
+    unit_of_measurement: °C
+    state_class: measurement
+  - name: Energy Battery Equivalent Cycles
+    unique_id: energy_battery_equivalent_cycles
+    state: '{{ (states(''sensor.goodwe_total_battery_discharge'')|float(0)/states(''input_number.energy_battery_capacity'')|float(1))|round(3)
+      }}'
+    availability: '{{ is_number(states(''sensor.goodwe_total_battery_discharge''))
+      and is_number(states(''input_number.energy_battery_capacity'')) }}'
+    unit_of_measurement: cycles
+    state_class: total_increasing
+  - name: Energy Battery Runtime
+    unique_id: energy_battery_runtime
+    state: '{{ ((states(''sensor.energy_battery_usable'') | float(0)) * 1000 / (states(''sensor.energy_power_battery_discharge'')
+      | float(0))) | round(2) }}'
+    availability: '{{ is_number(states(''sensor.energy_battery_usable'')) and is_number(states(''sensor.energy_power_battery_discharge''))
+      and (states(''sensor.energy_power_battery_discharge'') | float(0)) > 50 }}'
+    unit_of_measurement: h
+    state_class: measurement
+    device_class: duration
+  - name: Energy Battery Time To Full
+    unique_id: energy_battery_time_to_full
+    state: '{{ ((states(''sensor.energy_battery_headroom'') | float(0)) * 1000 / (states(''sensor.energy_power_battery_charge'')
+      | float(0))) | round(2) }}'
+    availability: '{{ is_number(states(''sensor.energy_battery_headroom'')) and is_number(states(''sensor.energy_power_battery_charge''))
+      and (states(''sensor.energy_power_battery_charge'') | float(0)) > 50 }}'
+    unit_of_measurement: h
+    state_class: measurement
+    device_class: duration

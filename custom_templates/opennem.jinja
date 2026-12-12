@@ -1,0 +1,8 @@
+{% macro get_opennem(region, returns) %}
+{% set e='sensor.opennem_'~region|lower %}{% set ns=namespace(fuels={}) %}
+{% for k in ['coal_black','coal_brown','distillate','solar_utility','solar_rooftop','wind','hydro','battery_discharging','battery_charging','pumps'] %}{% set ns.fuels=dict(ns.fuels, **{k:state_attr(e,k)|float(none)}) %}{% endfor %}
+{% for k,keys in [('gas',['gas_ccgt','gas_ocgt','gas_recip','gas_steam','gas_wcmg']),('bioenergy',['bioenergy_biomass','bioenergy_biogas']),('solar',['solar_utility','solar_rooftop']),('coal',['coal_black','coal_brown'])] %}
+{% set x=namespace(v=[]) %}{% for key in keys %}{% set v=state_attr(e,key)|float(none) %}{% if v is not none %}{% set x.v=x.v+[v] %}{% endif %}{% endfor %}{% set ns.fuels=dict(ns.fuels,**{k:x.v|sum if x.v else none}) %}{% endfor %}
+{% set g=state_attr(e,'generation')|float(none) %}{% set r=state_attr(e,'renewables')|float(none) %}{% set f=state_attr(e,'fossilfuel')|float(none) %}{% set c=ns.fuels.battery_charging %}{% set d=ns.fuels.battery_discharging %}{% set t=as_timestamp(state_attr(e,'last_update'),none) %}
+{% do returns(dict(region=region|upper,entity=e,available=has_value(e),generation=g,renewables=r,fossilfuel=f,renewable_share=r/g*100 if r is not none and g is not none and g>0 else none,fossil_share=f/g*100 if f is not none and g is not none and g>0 else none,solar=ns.fuels.solar,coal=ns.fuels.coal,gas=ns.fuels.gas,bioenergy=ns.fuels.bioenergy,charging=c|abs if c is not none else none,discharging=d,battery_net=d-c|abs if c is not none and d is not none else none,source_timestamp=t,age_minutes=(as_timestamp(now())-t)/60 if t is not none else none,fuels=ns.fuels,emissions=state_attr(e,'emissions'),emissions_factor=state_attr(e,'emissions_factor'))) %}
+{% endmacro %}

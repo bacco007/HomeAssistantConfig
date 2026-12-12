@@ -1,0 +1,51 @@
+template:
+- sensor:
+  - name: Energy Power Solar
+    unique_id: energy_power_solar
+    state: '{% set x = states(''sensor.goodwe_pv_power'') | float(0) %}{{ x }}'
+    availability: '{{ is_number(states(''sensor.goodwe_pv_power'')) }}'
+    unit_of_measurement: W
+    state_class: measurement
+    device_class: power
+  - name: Energy Power House
+    unique_id: energy_power_house
+    state: '{% set x = states(''sensor.goodwe_house_consumption'') | float(0) %}{{
+      x }}'
+    availability: '{{ is_number(states(''sensor.goodwe_house_consumption'')) }}'
+    unit_of_measurement: W
+    state_class: measurement
+    device_class: power
+  - name: Energy Power Grid Import
+    unique_id: energy_power_grid_import
+    state: '{% set x = states(''sensor.goodwe_meter_active_power_total'') | float(0)
+      %}{{ [0,-x] | max }}'
+    availability: '{{ is_number(states(''sensor.goodwe_meter_active_power_total''))
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    device_class: power
+  - name: Energy Power Grid Export
+    unique_id: energy_power_grid_export
+    state: '{% set x = states(''sensor.goodwe_meter_active_power_total'') | float(0)
+      %}{{ [0,x] | max }}'
+    availability: '{{ is_number(states(''sensor.goodwe_meter_active_power_total''))
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    device_class: power
+  - name: Energy Power Battery Charge
+    unique_id: energy_power_battery_charge
+    state: '{% set x = states(''sensor.goodwe_battery_power'') | float(0) %}{{ [0,-x]
+      | max }}'
+    availability: '{{ is_number(states(''sensor.goodwe_battery_power'')) }}'
+    unit_of_measurement: W
+    state_class: measurement
+    device_class: power
+  - name: Energy Power Battery Discharge
+    unique_id: energy_power_battery_discharge
+    state: '{% set x = states(''sensor.goodwe_battery_power'') | float(0) %}{{ [0,x]
+      | max }}'
+    availability: '{{ is_number(states(''sensor.goodwe_battery_power'')) }}'
+    unit_of_measurement: W
+    state_class: measurement
+    device_class: power

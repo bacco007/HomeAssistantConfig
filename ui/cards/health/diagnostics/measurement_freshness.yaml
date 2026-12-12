@@ -1,0 +1,8 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  {% set groups=[('Daily activity', 'sensor.steps_thomas',1),('Sleep','sensor.sleep_duration_thomas',2),('Resting HR','sensor.resting_heart_rate_thomas',2),('Blood pressure','sensor.blood_pressure_systolic_thomas',7),('Walking speed','sensor.walking_speed_thomas',7),('VO₂ max','sensor.vo2_max_thomas',30),('Weight','sensor.body_mass_thomas',90),('Body temperature','sensor.body_temperature_thomas',30),('Wrist temperature','sensor.wrist_temperature_thomas',7)] %}
+  <div class="p-3"><div class="text-sm font-semibold mb-2">Apple Health measurement freshness</div>{% for label,e,days in groups %}{% set t=as_timestamp(state_attr(e,'recorded_at'),none) %}{% set age=(as_timestamp(now())-t)/86400 if t is not none else none %}{% set status='Unavailable' if not has_value(e) else 'Unknown time' if age is none or age<0 else 'Older than '~days~'d' if age>days else 'Within '~days~'d' %}<div class="flex justify-between gap-2 mt-2"><div class="text-xs">{{ label }}<div class="opacity-70">{{ t|timestamp_custom('%d %b %Y',true) if t is not none else 'No timestamp' }}</div></div><span class="text-xs" style="color:{{ '#4ade80' if status.startswith('Within') else '#fbbf24' }}">{{ status }}</span></div>{% endfor %}<div class="text-xs opacity-75 mt-3">Display thresholds only, not clinical recommendations. A successful sync does not refresh every measurement.</div></div>

@@ -1,0 +1,195 @@
+---
+# trigger:
+#   - platform: homeassistant
+#     event: start
+#   - platform: time_pattern
+#     hours: "/6"
+#   {%- for s in states
+#     | selectattr('entity_id','search','calendar.ical_*')
+#     | rejectattr('entity_id', 'search', 'calendar.ical_home_assistant')
+#     | rejectattr('entity_id', 'search', 'calendar.ical_test')
+#     | list %}
+#   - platform: calendar
+#     event: end
+#     entity_id: {{ s.entity_id }}
+#   {%- endfor %}
+#   - platform: event
+#     event_type: event_template_reloaded
+# action:
+#   - service: calendar.get_events
+#     data:
+#       duration:
+#         hours: 168
+#     response_variable: agenda
+#     target:
+#       entity_id:
+#       {%- for s in states
+#         | selectattr('entity_id','search','calendar.ical_*')
+#         | rejectattr('entity_id', 'search', 'calendar.ical_home_assistant')
+#         | rejectattr('entity_id', 'search', 'calendar.ical_test')
+#         | list %}
+#         - {{s.entity_id }}
+#       {%- endfor %}
+#   - variables:
+#       all_events: >
+#         {% raw %}
+#         {% set ns = namespace(items=[]) -%}
+#         {%- for key, value in agenda.items() %}
+#           {%- for event in value.events %}
+#             {% set temp = [{'start': event.start, 'end': event.end, 'calendar': state_attr(key, 'friendly_name'), 'summary': event.summary, 'location': event.location if event.location is defined else 'No Location'}] %}
+#             {% set ns.items = ns.items + temp %}
+#           {%- endfor %}
+#         {%- endfor %}
+#         {{ ns.items }}
+#         {% endraw %}
+#       events: >
+#         {% raw %}{{ all_events | list }}{% endraw %}
+# sensor:
+#   - name: "[Upcoming Sport] This Week"
+#     unique_id: upcoming_sport_this_week
+#     state: >
+#       {% raw %}{{ events | count }}{% endraw %}
+#     state_class: measurement
+#     unit_of_measurement: Events
+#     icon: mdi:calendar
+#     attributes:
+#       category: sport
+#       scheduled_events: >
+#         {% raw %}{{ events | sort(attribute='start') }}{% endraw %}
+
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    minutes: "/30"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  # ------------------------------------------------------------
+  # Discover iCal calendars
+  # ------------------------------------------------------------
+
+  - variables:
+      calendars: >
+        {% set ns = namespace(items=[]) %}
+
+        {% for calendar in states.calendar
+          if calendar.entity_id.startswith('calendar.ical_')
+          and calendar.state not in ['unknown', 'unavailable']
+        %}
+          {% set ns.items = ns.items + [calendar.entity_id] %}
+        {% endfor %}
+
+        {{ ns.items | sort }}
+
+      agenda: {}
+
+      current_timestamp: "{{ as_timestamp(now()) }}"
+
+  # ------------------------------------------------------------
+  # Retrieve events for the next seven days
+  # ------------------------------------------------------------
+
+  - if:
+      - condition: template
+        value_template: "{{ calendars | count > 0 }}"
+    then:
+      - action: calendar.get_events
+        target:
+          entity_id: "{{ calendars }}"
+        data:
+          duration:
+            hours: 168
+        response_variable: agenda
+
+  # ------------------------------------------------------------
+  # Consolidate calendar events
+  # ------------------------------------------------------------
+
+  - variables:
+      all_events: >
+        {% set ns = namespace(items=[]) %}
+
+        {% for calendar_id, data in agenda.items() %}
+          {% set calendar_name =
+            state_attr(calendar_id, 'friendly_name')
+            or calendar_id %}
+
+          {% for event in data.get('events', []) %}
+            {% set ns.items = ns.items + [{
+              'start': event.start,
+              'end': event.end,
+              'calendar': calendar_name,
+              'summary': event.summary,
+              'location': event.get('location', 'No Location')
+            }] %}
+          {% endfor %}
+        {% endfor %}
+
+        {{ ns.items | sort(attribute='start') }}
+
+  # ------------------------------------------------------------
+  # Calculate events within the next 24 hours
+  # ------------------------------------------------------------
+
+  - variables:
+      events_next_24_hours: >
+        {% set ns = namespace(items=[]) %}
+        {% set cutoff = current_timestamp + 86400 %}
+
+        {% for event in all_events %}
+          {% set start = as_timestamp(event.start, none) %}
+          {% set end = as_timestamp(event.end, none) %}
+
+          {% if start is not none
+            and end is not none
+            and start < cutoff
+            and end > current_timestamp
+          %}
+            {% set ns.items = ns.items + [event] %}
+          {% endif %}
+        {% endfor %}
+
+        {{ ns.items }}
+
+sensor:
+  # ------------------------------------------------------------
+  # Upcoming Sport - This Week
+  # ------------------------------------------------------------
+
+  - name: "[Upcoming Sport] This Week"
+    unique_id: upcoming_sport_this_week
+    state_class: measurement
+    unit_of_measurement: Events
+    icon: mdi:calendar
+
+    state: >
+      {{ all_events | count }}
+
+    attributes:
+      category: sport
+
+      scheduled_events: >
+        {{ all_events }}
+
+  # ------------------------------------------------------------
+  # Upcoming Sport - Next 24 Hours
+  # ------------------------------------------------------------
+
+  - name: "[Upcoming Sport] Next 24 Hours"
+    unique_id: upcoming_sport_next_24_hours
+    state_class: measurement
+    unit_of_measurement: Events
+    icon: mdi:calendar
+
+    state: >
+      {{ events_next_24_hours | count }}
+
+    attributes:
+      category: sport
+
+      scheduled_events: >
+        {{ events_next_24_hours }}

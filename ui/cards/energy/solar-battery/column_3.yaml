@@ -1,0 +1,38 @@
+type: vertical-stack
+cards:
+- type: entities
+  title: Battery health
+  show_header_toggle: false
+  entities:
+  - entity: sensor.goodwe_battery_temperature
+    name: Temperature
+  - entity: sensor.goodwe_battery_voltage
+    name: Voltage
+  - entity: sensor.goodwe_battery_current
+    name: Current
+  - entity: sensor.energy_battery_cell_voltage_spread
+    name: Cell voltage spread
+  - entity: sensor.energy_battery_cell_temperature_spread
+    name: Cell temperature spread
+- type: entities
+  title: Daily power and temperature
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_battery_daily_charge_minimum
+    name: Charge minimum
+  - entity: sensor.energy_battery_daily_charge_maximum
+    name: Charge maximum
+  - entity: sensor.energy_battery_daily_charge_average
+    name: Charge average
+  - entity: sensor.energy_battery_daily_discharge_minimum
+    name: Discharge minimum
+  - entity: sensor.energy_battery_daily_discharge_maximum
+    name: Discharge maximum
+  - entity: sensor.energy_battery_daily_discharge_average
+    name: Discharge average
+  - entity: sensor.energy_battery_daily_temperature_minimum
+    name: Temperature minimum
+  - entity: sensor.energy_battery_daily_temperature_maximum
+    name: Temperature maximum
+  - entity: sensor.energy_battery_daily_temperature_average
+    name: Temperature average

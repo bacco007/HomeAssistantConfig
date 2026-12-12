@@ -1,70 +1,765 @@
 ---
 type: vertical-stack
 cards:
+
+  # Solar and battery separator
+
   - type: custom:bubble-card
     card_type: separator
-    name: Solar
+    name: Solar & Battery
     icon: mdi:solar-power-variant
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-      .bubble-sub-button-1 {
-        background-color: rgba(154,205,50,0.8) !important;
       }
     sub_button:
-      - entity: sensor.solcast_pv_forecast_forecast_today
-        show_state: true
-        show_name: false
-        show_background: true
-        show_icon: false
       - icon: mdi:poll
         show_background: false
         tap_action:
           action: navigate
           navigation_path: "#solar"
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.sungrow_sg5kd_active_generation
-    name: Live Action
-    show_state: true
-    icon: mdi:sun-wireless
-    sub_button:
-      - entity: sensor.sungrow_sg5kd_load_power
-        show_background: true
-        show_state: true
-        icon: mdi:solar-power-variant
-      - entity: sensor.sungrow_sg5kd_active_import_from_grid
-        show_background: true
-        show_state: true
-        icon: mdi:transmission-tower-export
-      - entity: sensor.sungrow_sg5kd_active_export_to_grid
-        show_background: true
-        show_state: true
-        icon: mdi:transmission-tower-import
-    show_last_changed: false
-    show_attribute: false
-    columns: 2
-    card_layout: normal
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.sungrow_sg5kd_daily_generation
-    name: Solar Today
-    show_state: true
-    icon: mdi:sun-wireless
-    sub_button:
-      - entity: sensor.sungrow_sg5kd_daily_import_from_grid
-        show_background: false
-        show_state: true
-        icon: mdi:transmission-tower-export
-      - entity: sensor.sungrow_sg5kd_daily_export_to_grid
-        show_background: false
-        show_state: true
-        icon: mdi:transmission-tower-import
-    show_last_changed: false
-    show_attribute: false
-    columns: 2
-    card_layout: normal
+
+  # Live energy flow
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    card_mod: &solar_card_style
+      style: |
+        ha-card {
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+          box-shadow: none !important;
+          border: none !important;
+        }
+
+    content: |-
+      {# Live energy sensors #}
+
+      {% set solar =
+        states('sensor.goodwe_pv_power') | float(none) %}
+
+      {% set home =
+        states('sensor.goodwe_house_consumption') | float(none) %}
+
+      {% set grid =
+        states('sensor.goodwe_active_power') | float(none) %}
+
+      {% set battery =
+        states('sensor.goodwe_battery_power') | float(none) %}
+
+      {% set soc =
+        states('sensor.goodwe_battery_state_of_charge') | float(none) %}
+
+      {% set mode =
+        states('sensor.goodwe_battery_mode') | lower %}
+
+      {# Configuration #}
+
+      {% set capacity = 54 %}
+      {% set threshold = 20 %}
+
+      {# Energy flow status #}
+
+      {% set solar_active =
+        solar is not none and solar > threshold %}
+
+      {% set home_active =
+        home is not none and home > threshold %}
+
+      {% set grid_active =
+        grid is not none and grid | abs > threshold %}
+
+      {% set charging =
+        mode in ['charge', 'charging'] %}
+
+      {% set discharging =
+        mode in ['discharge', 'discharging'] %}
+
+      {% set battery_active =
+        battery is not none
+        and battery | abs > threshold
+        and (charging or discharging) %}
+
+      {# Energy flow colours #}
+
+      {% set solar_colour = '#fbbf24' %}
+      {% set home_colour = '#60a5fa' %}
+      {% set grid_colour = '#a78bfa' %}
+      {% set inactive_colour = 'var(--secondary-text-color)' %}
+      {% set primary_colour = 'var(--primary-text-color)' %}
+
+      {% set battery_colour =
+        '#4ade80' if charging
+        else '#fbbf24' if discharging
+        else inactive_colour %}
+
+      {% set battery_label =
+        'Charging' if charging
+        else 'Discharging' if discharging
+        else 'Unavailable' if mode in ['unknown', 'unavailable']
+        else mode | replace('_', ' ') | title %}
+
+      {# Battery state of charge #}
+
+      {% set soc_percent =
+        [[soc, 0] | max, 100] | min
+        if soc is not none else 0 %}
+
+      {% set soc_colour =
+        '#f87171' if soc is not none and soc <= 10
+        else '#fbbf24' if soc is not none and soc <= 20
+        else '#4ade80' if soc is not none
+        else inactive_colour %}
+
+      {% set stored_energy =
+        capacity * soc_percent / 100
+        if soc is not none else none %}
+
+      {# Dynamic battery icon #}
+
+      {% set battery_level =
+        ((soc_percent / 10) | int) * 10 %}
+
+      {% set battery_icon =
+        'mdi:battery-unknown' if soc is none
+        else 'mdi:battery-charging' if charging
+        else 'mdi:battery' if battery_level >= 100
+        else 'mdi:battery-outline' if battery_level == 0
+        else 'mdi:battery-' ~ battery_level %}
+
+      {# Power formatting #}
+
+      {% macro power(value, absolute=false) -%}
+
+        {%- if value is not none -%}
+
+          {{ '{:,.0f}'.format(
+            value | abs if absolute else value
+          ) }}
+
+        {%- else -%}
+
+          —
+
+        {%- endif -%}
+
+      {%- endmacro %}
+
+      {# SVG connection paths #}
+
+      {% macro flow(path, colour, active, marker='') -%}
+
+        <path
+          d="{{ path }}"
+          fill="none"
+          stroke="{{ colour if active else inactive_colour }}"
+          stroke-width="{{ 2 if active else 1 }}"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-dasharray="{{ 'none' if active else '3 4' }}"
+          opacity="{{ 1 if active else 0.3 }}"
+          {% if active and marker %}
+            marker-end="url(#{{ marker }})"
+          {% endif %}
+        />
+
+      {%- endmacro %}
+
+      {# Standard energy tile #}
+
+      {% macro energy_tile(
+        label,
+        icon,
+        value,
+        colour,
+        rgb,
+        active,
+        highlight=false
+      ) -%}
+
+        <div class="rounded-lg min-w-0 flex flex-col justify-center"
+             style="
+               height:100%;
+               padding:6px 8px;
+               box-sizing:border-box;
+               background:rgba({{ rgb }},{{ 0.06 if active else 0.025 }});
+               border:1px solid rgba({{ rgb }},{{ 0.25 if active else 0.12 }});
+             ">
+
+          <!-- Energy source heading -->
+
+          <div class="flex items-center gap-1">
+
+            <ha-icon
+              icon="{{ icon }}"
+              style="
+                color:{{ colour if active else inactive_colour }};
+                --mdc-icon-size:17px;
+                flex-shrink:0;
+              ">
+            </ha-icon>
+
+            <div class="text-xs font-medium leading-tight"
+                 style="
+                   color:{{ colour if active else inactive_colour }};
+                   white-space:nowrap;
+                   overflow:hidden;
+                   text-overflow:ellipsis;
+                 ">
+
+              {{ label }}
+
+            </div>
+
+          </div>
+
+          <!-- Power value -->
+
+          <div class="flex items-baseline gap-1 mt-0.5">
+
+            <div class="font-bold leading-tight"
+                 style="
+                   font-size:22px;
+                   font-variant-numeric:tabular-nums;
+                   color:{{ colour
+                     if highlight and active
+                     else primary_colour }};
+                   white-space:nowrap;
+                 ">
+
+              {{ power(value) }}
+
+            </div>
+
+            {% if value is not none %}
+
+              <div class="text-xs opacity-60">
+
+                W
+
+              </div>
+
+            {% endif %}
+
+          </div>
+
+        </div>
+
+      {%- endmacro %}
+
+      <div class="p-2">
+
+        <!-- Live energy header -->
+
+        <div class="flex items-center gap-2 mb-1.5">
+
+          <ha-icon
+            icon="mdi:lightning-bolt-outline"
+            style="
+              --mdc-icon-size:18px;
+              opacity:0.65;
+              flex-shrink:0;
+            ">
+          </ha-icon>
+
+          <div class="text-sm font-semibold flex-1">
+
+            Live energy flow
+
+          </div>
+
+          <div class="flex items-center gap-1.5"
+               style="
+                 color:{{ solar_colour
+                   if solar_active else inactive_colour }};
+               ">
+
+            <div class="rounded-full"
+                 style="
+                   width:6px;
+                   height:6px;
+                   background:currentColor;
+                   flex-shrink:0;
+                 ">
+            </div>
+
+            <div class="text-xs font-medium">
+
+              {% if solar is none %}
+
+                Solar unavailable
+
+              {% elif solar_active %}
+
+                Solar producing
+
+              {% else %}
+
+                Solar idle
+
+              {% endif %}
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- Responsive energy flow layout -->
+
+        <div style="
+          display:grid;
+          grid-template-columns:
+            minmax(0,1fr)
+            52px
+            minmax(0,1fr);
+          grid-template-rows:66px 78px;
+          grid-template-areas:
+            'solar connector home'
+            'battery connector grid';
+          row-gap:8px;
+          column-gap:0;
+          width:100%;
+          box-sizing:border-box;
+        ">
+
+          <!-- Solar generation -->
+
+          <div style="grid-area:solar;min-width:0">
+
+            {{ energy_tile(
+              'Solar generation',
+              'mdi:solar-power-variant',
+              solar,
+              solar_colour,
+              '251,191,36',
+              solar_active,
+              true
+            ) }}
+
+          </div>
+
+          <!-- Household consumption -->
+
+          <div style="grid-area:home;min-width:0">
+
+            {{ energy_tile(
+              'Home',
+              'mdi:home-outline',
+              home,
+              home_colour,
+              '96,165,250',
+              home_active
+            ) }}
+
+          </div>
+
+          <!-- Battery -->
+
+          <div class="rounded-lg min-w-0 flex flex-col justify-center"
+               style="
+                 grid-area:battery;
+                 padding:6px 8px;
+                 box-sizing:border-box;
+                 background:rgba(128,128,128,0.05);
+                 border:1px solid {{ battery_colour }};
+                 border-color:color-mix(
+                   in srgb,
+                   {{ battery_colour }} 25%,
+                   transparent
+                 );
+               ">
+
+            <!-- Battery charge and operating mode -->
+
+            <div class="flex items-center gap-1">
+
+              <ha-icon
+                icon="{{ battery_icon }}"
+                style="
+                  color:{{ soc_colour }};
+                  --mdc-icon-size:18px;
+                  flex-shrink:0;
+                ">
+              </ha-icon>
+
+              <div class="text-sm font-bold leading-tight"
+                   style="
+                     color:{{ primary_colour }};
+                     font-variant-numeric:tabular-nums;
+                     white-space:nowrap;
+                   ">
+
+                {{ (soc | round(0) | int) ~ '%'
+                   if soc is not none else '—' }}
+
+              </div>
+
+              <div class="flex-1 min-w-0 text-right text-xs font-medium truncate"
+                   style="color:{{ battery_colour }}">
+
+                {{ battery_label | e }}
+
+              </div>
+
+            </div>
+
+            <!-- Battery power and estimated energy -->
+
+            <div class="flex items-baseline gap-1 mt-0.5"
+                 style="min-width:0">
+
+              <div class="font-bold leading-tight"
+                   style="
+                     font-size:18px;
+                     color:{{ battery_colour }};
+                     font-variant-numeric:tabular-nums;
+                     white-space:nowrap;
+                   ">
+
+                {{ power(battery, true) }}
+
+              </div>
+
+              {% if battery is not none %}
+
+                <div class="text-xs opacity-60">
+
+                  W
+
+                </div>
+
+              {% endif %}
+
+              <div class="flex-1 min-w-0 text-right"
+                   style="
+                     font-size:10px;
+                     color:{{ inactive_colour }};
+                     font-variant-numeric:tabular-nums;
+                     white-space:nowrap;
+                   ">
+
+                {% if stored_energy is not none %}
+
+                  ~{{ '%.1f' | format(stored_energy) }}/{{ capacity }} kWh
+
+                {% else %}
+
+                  Unavailable
+
+                {% endif %}
+
+              </div>
+
+            </div>
+
+            <!-- Battery state of charge progress -->
+
+            <div class="rounded-full overflow-hidden mt-1"
+                 style="
+                   height:5px;
+                   background:rgba(128,128,128,0.15);
+                 ">
+
+              <div class="rounded-full"
+                   style="
+                     height:100%;
+                     width:{{ soc_percent }}%;
+                     background:{{ soc_colour }};
+                   ">
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- Grid -->
+
+          <div style="grid-area:grid;min-width:0">
+
+            {{ energy_tile(
+              'Grid',
+              'mdi:transmission-tower',
+              grid,
+              grid_colour,
+              '167,139,250',
+              grid_active
+            ) }}
+
+          </div>
+
+          <!-- Central inverter and power connections -->
+
+          <div style="
+            grid-area:connector;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            width:52px;
+            height:152px;
+          ">
+
+            <svg
+              viewBox="0 0 52 152"
+              xmlns="http://www.w3.org/2000/svg"
+              style="
+                width:52px;
+                height:152px;
+                display:block;
+                overflow:visible;
+              ">
+
+              <!-- Directional flow arrows -->
+
+              <defs>
+
+                {% for name, colour in [
+                  ('solar', solar_colour),
+                  ('home', home_colour),
+                  ('battery', battery_colour)
+                ] %}
+
+                  <marker
+                    id="responsive-energy-{{ name }}-arrow"
+                    markerWidth="4"
+                    markerHeight="4"
+                    refX="3.5"
+                    refY="2"
+                    orient="auto">
+
+                    <path
+                      d="M0 0 L4 2 L0 4 Z"
+                      fill="{{ colour }}"
+                    />
+
+                  </marker>
+
+                {% endfor %}
+
+              </defs>
+
+              <!-- Solar to inverter -->
+
+              {{ flow(
+                'M0 33 H16 V64',
+                solar_colour,
+                solar_active,
+                'responsive-energy-solar-arrow'
+              ) }}
+
+              <!-- Inverter to household -->
+
+              {{ flow(
+                'M36 64 V33 H51',
+                home_colour,
+                home_active,
+                'responsive-energy-home-arrow'
+              ) }}
+
+              <!-- Battery charging or discharging -->
+
+              {{ flow(
+                'M16 88 V113 H1'
+                  if charging
+                  else 'M0 113 H16 V88',
+                battery_colour,
+                battery_active,
+                'responsive-energy-battery-arrow'
+              ) }}
+
+              <!-- Grid connection -->
+
+              {{ flow(
+                'M36 88 V113 H52',
+                grid_colour,
+                grid_active
+              ) }}
+
+              <!-- Central inverter -->
+
+              <circle
+                cx="26"
+                cy="76"
+                r="15"
+                fill="var(--ha-card-background, var(--card-background-color))"
+                stroke="{{ inactive_colour }}"
+                stroke-opacity="0.5"
+              />
+
+              <circle
+                cx="26"
+                cy="76"
+                r="14"
+                fill="{{ primary_colour }}"
+                fill-opacity="0.06"
+              />
+
+              <!-- Inverter lightning symbol -->
+
+              <path
+                d="M28 65 L19 77 H26 L24 87 L33 74 H26 Z"
+                fill="{{ primary_colour }}"
+              />
+
+            </svg>
+
+          </div>
+
+        </div>
+
+      </div>
+
+  # Daily energy summary
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod: *solar_card_style
+
+    content: |-
+      {% set metrics = [
+        {
+          'label': 'Generated',
+          'entity': 'sensor.goodwe_today_s_pv_generation',
+          'icon': 'mdi:weather-sunny',
+          'colour': '#fbbf24'
+        },
+        {
+          'label': 'Imported',
+          'entity': 'sensor.goodwe_today_energy_import',
+          'icon': 'mdi:home-import-outline',
+          'colour': '#60a5fa'
+        },
+        {
+          'label': 'Exported',
+          'entity': 'sensor.goodwe_today_energy_export',
+          'icon': 'mdi:home-export-outline',
+          'colour': '#4ade80'
+        }
+      ] %}
+
+      {% set forecast_entity =
+        'sensor.energy_production_today' %}
+
+      {% set forecast =
+        states(forecast_entity) | float(none) %}
+
+      {% set forecast_unit =
+        state_attr(forecast_entity, 'unit_of_measurement')
+        or 'kWh' %}
+
+      <div class="p-2">
+
+        <!-- Header and forecast -->
+
+        <div class="flex items-center gap-2 mb-1.5">
+
+          <ha-icon
+            icon="mdi:chart-box-outline"
+            style="
+              --mdc-icon-size:18px;
+              opacity:0.65;
+              flex-shrink:0;
+            ">
+          </ha-icon>
+
+          <div class="text-sm font-semibold flex-1">
+
+            Energy today
+
+          </div>
+
+          <div class="flex items-center gap-1"
+               style="color:#fbbf24">
+
+            <ha-icon
+              icon="mdi:weather-partly-cloudy"
+              style="--mdc-icon-size:16px">
+            </ha-icon>
+
+            <div class="text-xs font-medium">
+
+              Forecast
+
+              {% if forecast is not none %}
+
+                {{ '%.2f' | format(forecast) }}
+                {{ forecast_unit | e }}
+
+              {% else %}
+
+                —
+
+              {% endif %}
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- Daily energy metrics -->
+
+        <div class="grid grid-cols-3 gap-1.5">
+
+          {% for metric in metrics %}
+
+            {% set value =
+              states(metric.entity) | float(none) %}
+
+            {% set unit =
+              state_attr(metric.entity, 'unit_of_measurement')
+              or 'kWh' %}
+
+            <div class="rounded-lg p-1.5 min-w-0"
+                 style="background:rgba(128,128,128,0.07)">
+
+              <div class="flex items-center gap-1">
+
+                <ha-icon
+                  icon="{{ metric.icon }}"
+                  style="
+                    color:{{ metric.colour }};
+                    --mdc-icon-size:16px;
+                    flex-shrink:0;
+                  ">
+                </ha-icon>
+
+                <div class="text-xs opacity-70">
+
+                  {{ metric.label }}
+
+                </div>
+
+              </div>
+
+              <div class="flex items-baseline gap-1 flex-wrap mt-0.5">
+
+                <div class="text-lg font-bold leading-tight"
+                     style="font-variant-numeric:tabular-nums">
+
+                  {{ '%.2f' | format(value)
+                     if value is not none else '—' }}
+
+                </div>
+
+                {% if value is not none %}
+
+                  <div class="text-xs opacity-50">
+
+                    {{ unit | e }}
+
+                  </div>
+
+                {% endif %}
+
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+      </div>

@@ -1,0 +1,106 @@
+---
+type: vertical-stack
+cards:
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 7 days
+  card:
+    type: statistics-graph
+    title: Walking steadiness (%)
+    days_to_show: 7
+    period: day
+    stat_types:
+    - mean
+    entities:
+    - entity: sensor.walking_steadiness_thomas
+      name: Walking steadiness
+    chart_type: line
+    card_mod: &id001
+      style: 'ha-card { box-shadow: none !important; border: none !important; }'
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 14 days
+  card:
+    type: statistics-graph
+    title: Walking steadiness (%)
+    days_to_show: 14
+    period: day
+    stat_types:
+    - mean
+    entities:
+    - entity: sensor.walking_steadiness_thomas
+      name: Walking steadiness
+    chart_type: line
+    card_mod: *id001
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 30 days
+  card:
+    type: statistics-graph
+    title: Walking steadiness (%)
+    days_to_show: 30
+    period: day
+    stat_types:
+    - mean
+    entities:
+    - entity: sensor.walking_steadiness_thomas
+      name: Walking steadiness
+    chart_type: line
+    card_mod: *id001
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 90 days
+  card:
+    type: statistics-graph
+    title: Walking steadiness (%)
+    days_to_show: 90
+    period: day
+    stat_types:
+    - mean
+    entities:
+    - entity: sensor.walking_steadiness_thomas
+      name: Walking steadiness
+    chart_type: line
+    card_mod: *id001
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 180 days
+  card:
+    type: statistics-graph
+    title: Walking steadiness (%)
+    days_to_show: 180
+    period: week
+    stat_types:
+    - mean
+    entities:
+    - entity: sensor.walking_steadiness_thomas
+      name: Walking steadiness
+    chart_type: line
+    card_mod: *id001
+- type: conditional
+  conditions:
+  - condition: state
+    entity: input_select.health_period
+    state: Last 365 days
+  card:
+    type: statistics-graph
+    title: Walking steadiness (%)
+    days_to_show: 365
+    period: week
+    stat_types:
+    - mean
+    entities:
+    - entity: sensor.walking_steadiness_thomas
+      name: Walking steadiness
+    chart_type: line
+    card_mod: *id001

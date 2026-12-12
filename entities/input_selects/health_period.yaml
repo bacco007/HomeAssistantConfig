@@ -1,0 +1,11 @@
+---
+health_period:
+  name: "[Health] Historical Period"
+  icon: mdi:calendar-range
+  options:
+    - Last 7 days
+    - Last 14 days
+    - Last 30 days
+    - Last 90 days
+    - Last 180 days
+    - Last 365 days

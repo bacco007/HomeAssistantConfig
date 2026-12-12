@@ -1,0 +1,530 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |-
+      {% set prefix = 'sensor.thomas_baxter_' %}
+
+      {% set connected = states('binary_sensor.thomas_baxter_api_connected') %}
+      {% set cached = states('binary_sensor.thomas_baxter_using_cached_data') %}
+      {% set reauth = states('binary_sensor.thomas_baxter_spotify_reauthentication_required') %}
+      {% set failed = states(prefix ~ 'failed_endpoints') | int(-1) %}
+      {% set cache_age = states(prefix ~ 'cache_age') | int(-1) %}
+      {% set cache_size = states(prefix ~ 'cache_size') %}
+      {% set last_update = states(prefix ~ 'last_successful_update') %}
+
+      {% set green = '#1db954' %}
+      {% set amber = '#eab308' %}
+      {% set red = '#ef4444' %}
+      {% set grey = '#94a3b8' %}
+
+      {% if connected == 'off' or reauth == 'on' %}
+        {% set health = 'Attention required' %}
+        {% set health_colour = red %}
+        {% set health_icon = 'mdi:shield-alert-outline' %}
+      {% elif cached == 'on' or failed > 0 %}
+        {% set health = 'Degraded performance' %}
+        {% set health_colour = amber %}
+        {% set health_icon = 'mdi:shield-half-full' %}
+      {% elif connected != 'on' or cached not in ['on', 'off']
+          or reauth != 'off' or failed < 0 %}
+        {% set health = 'Status unavailable' %}
+        {% set health_colour = grey %}
+        {% set health_icon = 'mdi:shield-question-outline' %}
+      {% else %}
+        {% set health = 'All systems operational' %}
+        {% set health_colour = green %}
+        {% set health_icon = 'mdi:shield-check-outline' %}
+      {% endif %}
+
+      {% set periods = [
+        ('Today', 'today'),
+        ('Yesterday', 'yesterday'),
+        ('This week', 'this_week'),
+        ('This month', 'this_month'),
+        ('This year', 'this_year'),
+        ('Last 365 days', 'last_365_days'),
+        ('All time', 'all_time')
+      ] %}
+
+      {% set datasets = [
+        ('Stats', ['listening_summary']),
+        ('Ranks', ['top_song', 'top_artist', 'top_album']),
+        ('Genre', ['top_genre']),
+        ('Taste', ['musical_taste']),
+        ('Activity', ['listening_calendar', 'listening_by_hour'])
+      ] %}
+
+      {% macro age_text(seconds) %}
+        {% if seconds < 0 %}
+          —
+        {% elif seconds < 60 %}
+          {{ seconds }}s
+        {% elif seconds < 3600 %}
+          {{ seconds // 60 }}m {{ seconds % 60 }}s
+        {% elif seconds < 86400 %}
+          {{ seconds // 3600 }}h {{ (seconds % 3600) // 60 }}m
+        {% else %}
+          {{ seconds // 86400 }}d {{ (seconds % 86400) // 3600 }}h
+        {% endif %}
+      {% endmacro %}
+
+      {% macro metric(icon, label, value, colour) %}
+        <div class="rounded-xl p-3"
+             style="background:rgba(128,128,128,0.08)">
+          <div class="flex items-center gap-2 mb-2">
+            <ha-icon icon="{{ icon }}"
+              style="color:{{ colour }};
+                     --mdc-icon-size:20px">
+            </ha-icon>
+            <span class="text-xs opacity-60">{{ label }}</span>
+          </div>
+          <div class="text-base font-semibold"
+               style="color:{{ colour }}">
+            {{ value }}
+          </div>
+        </div>
+      {% endmacro %}
+
+      <div class="p-4">
+
+        <!-- Overall health -->
+
+        <div class="flex items-center gap-3 mb-5">
+          <div class="flex items-center justify-center rounded-xl"
+               style="width:48px;
+                      height:48px;
+                      background:{{ health_colour }}20">
+            <ha-icon icon="{{ health_icon }}"
+              style="color:{{ health_colour }};
+                     --mdc-icon-size:28px">
+            </ha-icon>
+          </div>
+
+          <div class="flex-1">
+            <div class="text-lg font-bold">
+              Your Spotify
+            </div>
+            <div class="text-sm"
+                 style="color:{{ health_colour }}">
+              {{ health }}
+            </div>
+          </div>
+
+          <div class="rounded-full"
+               style="width:10px;
+                      height:10px;
+                      background:{{ health_colour }};
+                      box-shadow:0 0 8px {{ health_colour }}60">
+          </div>
+        </div>
+
+        <!-- Health indicators -->
+
+        <div class="grid grid-cols-2 gap-2">
+
+          {{ metric(
+            'mdi:cloud-check-outline',
+            'API connection',
+            'Connected' if connected == 'on'
+              else 'Disconnected' if connected == 'off'
+              else 'Unknown',
+            green if connected == 'on'
+              else red if connected == 'off'
+              else grey
+          ) }}
+
+          {{ metric(
+            'mdi:database-outline',
+            'Data source',
+            'Live data' if cached == 'off' and connected == 'on'
+              else 'Cached data' if cached == 'on'
+              else 'Unknown',
+            green if cached == 'off' and connected == 'on'
+              else amber if cached == 'on'
+              else grey
+          ) }}
+
+          {{ metric(
+            'mdi:shield-key-outline',
+            'Authentication',
+            'Valid' if reauth == 'off'
+              else 'Required' if reauth == 'on'
+              else 'Unknown',
+            green if reauth == 'off'
+              else red if reauth == 'on'
+              else grey
+          ) }}
+
+          {{ metric(
+            'mdi:api',
+            'Failed endpoints',
+            failed if failed >= 0 else 'Unknown',
+            green if failed == 0
+              else red if failed > 0
+              else grey
+          ) }}
+
+        </div>
+
+        <!-- Update statistics -->
+
+        <div class="grid grid-cols-3 gap-2 rounded-xl
+                    py-4 px-2 mt-3"
+             style="background:rgba(128,128,128,0.06)">
+
+          <div class="text-center">
+            <ha-icon icon="mdi:update"
+              style="--mdc-icon-size:18px;opacity:0.5">
+            </ha-icon>
+            <div class="text-lg font-bold mt-1">
+              {% set timestamp = as_timestamp(last_update, none) %}
+              {% if timestamp is not none %}
+                {{ age_text(
+                  [0, (as_timestamp(now()) - timestamp) | int] | max
+                ) }}
+              {% else %}
+                —
+              {% endif %}
+            </div>
+            <div class="text-xs opacity-50">
+              Last update
+            </div>
+          </div>
+
+          <div class="text-center"
+               style="border-left:1px solid rgba(128,128,128,0.15)">
+            <ha-icon icon="mdi:database-clock-outline"
+              style="--mdc-icon-size:18px;opacity:0.5">
+            </ha-icon>
+            <div class="text-lg font-bold mt-1">
+              {{ age_text(cache_age) }}
+            </div>
+            <div class="text-xs opacity-50">
+              Cache age
+            </div>
+          </div>
+
+          <div class="text-center"
+               style="border-left:1px solid rgba(128,128,128,0.15)">
+            <ha-icon icon="mdi:database-outline"
+              style="--mdc-icon-size:18px;opacity:0.5">
+            </ha-icon>
+            <div class="text-lg font-bold mt-1">
+              {{ cache_size if has_value(prefix ~ 'cache_size') else '—' }}
+            </div>
+            <div class="text-xs opacity-50">
+              Cached datasets
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Calculate dataset health -->
+
+        {% set matrix = namespace(rows=[], healthy=0, total=0) %}
+
+        {% for label, period in periods %}
+          {% set row = namespace(cells=[]) %}
+
+          {% for category, suffixes in datasets %}
+            {% set result = namespace(
+              error=false,
+              stale=false,
+              unavailable=false,
+              populated=false
+            ) %}
+
+            {% for suffix in suffixes %}
+              {% set entity = prefix ~ period ~ '_' ~ suffix %}
+
+              {% if state_attr(entity, 'error') %}
+                {% set result.error = true %}
+              {% endif %}
+
+              {% if state_attr(entity, 'stale') %}
+                {% set result.stale = true %}
+              {% endif %}
+
+              {% if not has_value(entity) %}
+                {% set result.unavailable = true %}
+              {% endif %}
+
+              {% if suffix == 'listening_summary' %}
+                {% set populated =
+                  state_attr(entity, 'plays') | int(0) > 0 %}
+              {% elif suffix == 'top_genre' %}
+                {% set populated =
+                  (state_attr(entity, 'genres') or []) | count > 0 %}
+              {% elif suffix == 'musical_taste' %}
+                {% set populated =
+                  (state_attr(entity, 'years') or []) | count > 0 %}
+              {% else %}
+                {% set populated =
+                  (state_attr(entity, 'items') or []) | count > 0 %}
+              {% endif %}
+
+              {% if populated %}
+                {% set result.populated = true %}
+              {% endif %}
+            {% endfor %}
+
+            {% if result.error %}
+              {% set status = 'Error' %}
+              {% set colour = red %}
+              {% set icon = 'mdi:close' %}
+            {% elif result.unavailable %}
+              {% set status = 'Unavailable' %}
+              {% set colour = grey %}
+              {% set icon = 'mdi:help' %}
+            {% elif result.stale %}
+              {% set status = 'Cached' %}
+              {% set colour = amber %}
+              {% set icon = 'mdi:clock-outline' %}
+            {% elif not result.populated %}
+              {% set status = 'Empty' %}
+              {% set colour = grey %}
+              {% set icon = 'mdi:minus' %}
+              {% set matrix.healthy = matrix.healthy + 1 %}
+            {% else %}
+              {% set status = 'Current' %}
+              {% set colour = green %}
+              {% set icon = 'mdi:check' %}
+              {% set matrix.healthy = matrix.healthy + 1 %}
+            {% endif %}
+
+            {% set matrix.total = matrix.total + 1 %}
+
+            {% set row.cells = row.cells + [{
+              'category': category,
+              'status': status,
+              'colour': colour,
+              'icon': icon
+            }] %}
+          {% endfor %}
+
+          {% set matrix.rows = matrix.rows + [{
+            'label': label,
+            'cells': row.cells
+          }] %}
+        {% endfor %}
+
+        <!-- Dataset availability -->
+
+        <div class="mt-5 pt-4"
+             style="border-top:1px solid rgba(128,128,128,0.15)">
+
+          <div class="flex items-center justify-between mb-3">
+            <div class="text-sm font-semibold">
+              Dataset availability
+            </div>
+
+            <div class="text-xs font-semibold"
+                 style="color:{{ green if matrix.healthy == matrix.total else amber }}">
+              {{ matrix.healthy }} / {{ matrix.total }} healthy
+            </div>
+          </div>
+
+          <!-- Availability progress bar -->
+
+          <div class="rounded-full overflow-hidden mb-4"
+               style="height:5px;
+                      background:rgba(128,128,128,0.15)">
+            <div class="rounded-full"
+                 style="height:5px;
+                        width:{{ matrix.healthy / matrix.total * 100 }}%;
+                        background:{{ green if matrix.healthy == matrix.total else amber }}">
+            </div>
+          </div>
+
+          <!-- Matrix -->
+
+          <div style="display:grid;
+                      grid-template-columns:minmax(76px,1.7fr)
+                        repeat(5,minmax(0,1fr));
+                      gap:4px;
+                      align-items:center">
+
+            <div class="text-xs opacity-50">Period</div>
+
+            {% for category, suffixes in datasets %}
+              <div class="text-center font-semibold"
+                   style="font-size:10px;opacity:0.65">
+                {{ category }}
+              </div>
+            {% endfor %}
+
+            {% for row in matrix.rows %}
+
+              <div class="text-xs py-1">
+                {{ row.label }}
+              </div>
+
+              {% for cell in row.cells %}
+                <div class="flex items-center justify-center rounded-md"
+                     title="{{ row.label }} · {{ cell.category }} · {{ cell.status }}"
+                     style="height:28px;
+                            background:{{ cell.colour }}15">
+
+                  <ha-icon icon="{{ cell.icon }}"
+                    style="color:{{ cell.colour }};
+                           --mdc-icon-size:16px">
+                  </ha-icon>
+
+                </div>
+              {% endfor %}
+
+            {% endfor %}
+          </div>
+
+          <!-- Legend -->
+
+          <div class="flex flex-wrap items-center
+                      justify-center gap-3 mt-4">
+
+            {% for label, colour, icon in [
+              ('Current', green, 'mdi:check'),
+              ('Cached', amber, 'mdi:clock-outline'),
+              ('Empty', grey, 'mdi:minus'),
+              ('Unavailable', grey, 'mdi:help'),
+              ('Error', red, 'mdi:close')
+            ] %}
+
+              <div class="flex items-center gap-1">
+                <ha-icon icon="{{ icon }}"
+                  style="color:{{ colour }};
+                         --mdc-icon-size:12px">
+                </ha-icon>
+                <span style="font-size:10px;opacity:0.65">
+                  {{ label }}
+                </span>
+              </div>
+
+            {% endfor %}
+
+          </div>
+        </div>
+      </div>
+
+  # Compact refresh action
+
+  - type: custom:mushroom-legacy-template-card
+    entity: button.thomas_baxter_refresh_listening_stats
+    primary: Refresh listening statistics
+    secondary: Request an immediate update
+    icon: mdi:refresh
+    icon_color: green
+    layout: horizontal
+    fill_container: true
+    tap_action:
+      action: perform-action
+      perform_action: button.press
+      target:
+        entity_id: button.thomas_baxter_refresh_listening_stats
+    hold_action:
+      action: none
+    double_tap_action:
+      action: none
+
+  # Expandable technical diagnostics
+
+  - type: custom:expander-card
+    title: Technical diagnostics
+    expanded: false
+    cards:
+      - type: entities
+        show_header_toggle: false
+        state_color: true
+        entities:
+          - entity: binary_sensor.thomas_baxter_api_connected
+            name: API connected
+          - entity: binary_sensor.thomas_baxter_using_cached_data
+            name: Using cached data
+          - entity: binary_sensor.thomas_baxter_spotify_reauthentication_required
+            name: Reauthentication required
+          - entity: binary_sensor.thomas_baxter_spotify_block_reported
+            name: Spotify block reported
+          - type: divider
+          - entity: sensor.thomas_baxter_last_attempted_update
+            name: Last attempted update
+          - entity: sensor.thomas_baxter_last_successful_update
+            name: Last successful update
+          - entity: sensor.thomas_baxter_spotify_authentication_date
+            name: Spotify authentication date
+          - type: divider
+          - entity: sensor.thomas_baxter_failed_endpoints
+            name: Failed endpoints
+          - entity: sensor.thomas_baxter_cache_age
+            name: Cache age
+          - entity: sensor.thomas_baxter_cache_size
+            name: Cached datasets
+
+      - type: custom:tailwindcss-template-card
+        ignore_line_breaks: true
+        content: |-
+          {% set prefix = 'sensor.thomas_baxter_' %}
+          {% set periods = [
+            'today', 'yesterday', 'this_week',
+            'this_month', 'this_year',
+            'last_365_days', 'all_time'
+          ] %}
+          {% set datasets = [
+            'listening_summary',
+            'top_song',
+            'top_artist',
+            'top_album',
+            'top_genre',
+            'musical_taste',
+            'listening_calendar',
+            'listening_by_hour'
+          ] %}
+
+          {% set errors = namespace(items=[]) %}
+
+          {% for period in periods %}
+            {% for dataset in datasets %}
+              {% set entity = prefix ~ period ~ '_' ~ dataset %}
+              {% set error = state_attr(entity, 'error') %}
+              {% if error %}
+                {% set errors.items = errors.items + [{
+                  'period': period,
+                  'dataset': dataset,
+                  'error': error
+                }] %}
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+
+          <div class="p-4">
+            <div class="text-sm font-semibold mb-3">
+              Dataset errors
+            </div>
+
+            {% if errors.items | count == 0 %}
+              <div class="flex items-center gap-2"
+                   style="color:#1db954">
+                <ha-icon icon="mdi:check-circle-outline"
+                  style="--mdc-icon-size:18px">
+                </ha-icon>
+                <span class="text-sm">
+                  No dataset errors reported
+                </span>
+              </div>
+            {% else %}
+              {% for item in errors.items %}
+                <div class="rounded-lg p-3 mb-2"
+                     style="background:rgba(239,68,68,0.08)">
+                  <div class="text-xs font-semibold"
+                       style="color:#ef4444">
+                    {{ item.period | replace('_', ' ') | title }}
+                    ·
+                    {{ item.dataset | replace('_', ' ') | title }}
+                  </div>
+                  <div class="text-xs opacity-70 mt-1">
+                    {{ item.error | e }}
+                  </div>
+                </div>
+              {% endfor %}
+            {% endif %}
+          </div>

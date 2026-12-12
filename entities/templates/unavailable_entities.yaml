@@ -1,84 +1,248 @@
 ---
-# https://github.com/jazzyisj/home-assistant-config/blob/master/packages/package_unavailable_entities_sensor_gist.yaml
+# Unavailable and Unknown Entity Monitoring
+
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+  - trigger: state
+    entity_id:
+      - group.monitor_unavailable_entities
+      - group.ignored_unavailable_entities
+
+actions:
+  # ------------------------------------------------------------
+  # Configuration
+  # ------------------------------------------------------------
+
+  - variables:
+      excluded_domains:
+        - group
+        - button
+        - media_player
+        - device_tracker
+        - camera
+        - update
+        - remote
+
+      problem_states:
+        - unavailable
+        - unknown
+        - none
+
+      monitored_entities: >
+        {{ state_attr(
+          'group.monitor_unavailable_entities',
+          'entity_id'
+        ) | default([], true) | list }}
+
+      ignored_entities: >
+        {{ state_attr(
+          'group.ignored_unavailable_entities',
+          'entity_id'
+        ) | default([], true) | list }}
+
+      monitor_group_exists: >
+        {{ state_attr(
+          'group.monitor_unavailable_entities',
+          'entity_id'
+        ) is not none }}
+
+  # ------------------------------------------------------------
+  # Collect monitored unavailable entities
+  # ------------------------------------------------------------
+
+  - variables:
+      unavailable_entities: >
+        {{ expand(monitored_entities)
+          | map(attribute='entity_id')
+          | unique
+          | list
+          | sort }}
+
+  # ------------------------------------------------------------
+  # Group unavailable entities by device
+  # ------------------------------------------------------------
+
+  - variables:
+      unavailable_devices: >
+        {% set ns = namespace(
+          devices={},
+          standalone=[]
+        ) %}
+
+        {% for entity in unavailable_entities %}
+          {% set dev_id = device_id(entity) %}
+
+          {% if dev_id %}
+            {% set existing = ns.devices.get(
+              dev_id,
+              {
+                'name': device_attr(dev_id, 'name_by_user')
+                  or device_attr(dev_id, 'name')
+                  or dev_id,
+                'count': 0
+              }
+            ) %}
+
+            {% set ns.devices = dict(
+              ns.devices,
+              **{
+                dev_id: {
+                  'name': existing.name,
+                  'count': existing.count + 1
+                }
+              }
+            ) %}
+          {% else %}
+            {% set ns.standalone =
+              ns.standalone + [entity] %}
+          {% endif %}
+        {% endfor %}
+
+        {% set result = namespace(items=[]) %}
+
+        {% for device in ns.devices.values()
+          | sort(attribute='name') %}
+          {% set result.items = result.items + [
+            device.name ~ ' [' ~ device.count ~ ']'
+          ] %}
+        {% endfor %}
+
+        {{ result.items + (ns.standalone | sort) }}
+
+  # ------------------------------------------------------------
+  # Scan the state machine once
+  # ------------------------------------------------------------
+
+  - variables:
+      entity_health: >
+        {% set ns = namespace(
+          total=0,
+          unknown=[],
+          unavailable=[],
+          none=[]
+        ) %}
+
+        {% for entity in states
+          if entity.state in problem_states %}
+
+          {% set ns.total = ns.total + 1 %}
+
+          {% if entity.domain not in excluded_domains
+            and entity.entity_id not in ignored_entities %}
+
+            {% if entity.state == 'unknown' %}
+              {% set ns.unknown =
+                ns.unknown + [entity.entity_id] %}
+
+            {% elif entity.state == 'unavailable' %}
+              {% set ns.unavailable =
+                ns.unavailable + [entity.entity_id] %}
+
+            {% elif entity.state == 'none' %}
+              {% set ns.none =
+                ns.none + [entity.entity_id] %}
+            {% endif %}
+
+          {% endif %}
+        {% endfor %}
+
+        {{ {
+          'total': ns.total,
+          'unknown': ns.unknown | sort,
+          'unavailable': ns.unavailable | sort,
+          'none': ns.none | sort,
+          'unknown_count': ns.unknown | count,
+          'unavailable_count': ns.unavailable | count,
+          'none_count': ns.none | count
+        } }}
 
 sensor:
+  # ------------------------------------------------------------
+  # Unavailable Entities
+  # ------------------------------------------------------------
+
   - name: "Unavailable Entities"
     unique_id: unavailable_entities
-    icon: "{{ iif(states(this.entity_id)|int(-1) > 0,'mdi:alert-circle','mdi:check-circle') }}"
     state_class: measurement
     unit_of_measurement: entities
+
+    icon: >
+      {% if not monitor_group_exists %}
+        mdi:help-circle
+      {% elif monitored_entities | count > 0 %}
+        mdi:alert-circle
+      {% else %}
+        mdi:check-circle
+      {% endif %}
+
     state: >
-      {%- set entities = state_attr('group.monitor_unavailable_entities', 'entity_id') %}
-      {{ entities | count if entities != none else -1 }}
+      {{ monitored_entities | count
+        if monitor_group_exists else -1 }}
+
     attributes:
       entity_id: >
-        {{expand('group.monitor_unavailable_entities')| map(attribute='entity_id') | list | sort}}
+        {{ unavailable_entities }}
+
+  # ------------------------------------------------------------
+  # Unavailable Devices
+  # ------------------------------------------------------------
 
   - name: "Unavailable Devices"
     unique_id: unavailable_devices
-    icon: "{{ iif(states(this.entity_id)|int(-1) > 0, 'mdi:alert-circle', 'mdi:check-circle') }}"
+
+    icon: >
+      {% if not monitor_group_exists %}
+        mdi:help-circle
+      {% elif unavailable_devices | count > 0 %}
+        mdi:alert-circle
+      {% else %}
+        mdi:check-circle
+      {% endif %}
+
     state: >
-      {% set devices = state_attr(this.entity_id, 'devices') %}
-      {{ devices | count if devices != none else -1 }}
+      {{ unavailable_devices | count
+        if monitor_group_exists else -1 }}
+
     attributes:
       devices: >
-        {%- set items = namespace(value=[]) %}
-        {%- for entity in expand(state_attr('group.monitor_unavailable_entities', 'entity_id')) %}
-        {%- set items.value = items.value + [device_attr(entity.entity_id, "name") ~ '|' ~ device_id(entity.entity_id) ~ '|' ~ entity.entity_id] %}
-        {%- endfor %}
-        {%- set items.value = items.value | sort %}
-        {%- set lastdev = namespace(id='') %}
-        {%- set lastname = namespace(value='') %}
-        {%- set devices = namespace(items=[]) %}
-        {%- set entities = namespace(items=[]) %}
-        {%- set device_entities = namespace(count=0) %}
-        {%- for item in items.value %}
-          {%- set device = item.split("|")[0] %}
-          {%- set device_id = item.split("|")[1] %}
-          {%- set entity =  item.split("|")[2] %}
-          {%- if device | lower == 'none' %}
-            {%- set entities.items = entities.items + [entity] %}
-          {%- elif lastdev.id != device_id and lastdev.id != "" %}
-            {%- set devices.items = devices.items + [lastname.value ~ ' [' ~ device_entities.count ~']'] %}
-            {%- set device_entities.count = 0 %}
-          {%- endif %}
-          {%- set lastdev.id = device_id %}
-          {%- set lastname.value = device %}
-          {%- set device_entities.count = device_entities.count + 1 %}
-        {%- endfor %}
-        {{ devices.items + entities.items }}
+        {{ unavailable_devices }}
+
+  # ------------------------------------------------------------
+  # Unknown / Unavailable / None Entities
+  # ------------------------------------------------------------
 
   - name: "Unknown/Unavailable/None Entities"
     unique_id: unk_una_none_entities
-    icon: "{{ 'mdi:alert-circle' if states(this.entity_id)|int(0) > 0 else 'mdi:check-circle' }}"
     unit_of_measurement: entities
+
+    icon: >
+      {{ 'mdi:alert-circle'
+        if entity_health.total > 0
+        else 'mdi:check-circle' }}
+
     state: >
-      {{ states|selectattr('state','in',['unavailable','unknown','none'])|list|length }}
+      {{ entity_health.total }}
+
     attributes:
       unknown: >
-        {%- if state_attr('group.ignored_unavailable_entities','entity_id') != none %}
-          {%- set ignore_seconds = 60 %}
-          {%- set ignore_ts = (now().timestamp() - ignore_seconds)|as_datetime %}
-          {%- set unknown = states|selectattr('state','eq','unknown')|rejectattr('domain','in',['group','button','media_player','device_tracker','camera', 'update', 'remote'])|map(attribute='entity_id')|list %}
-          {{ unknown|list }}
-        {%- endif %}
+        {{ entity_health.unknown }}
+
       unknown_count: >
-        {{ state_attr(this.entity_id, 'unknown') | list | count }}
+        {{ entity_health.unknown_count }}
+
       unavailable: >
-        {%- if state_attr('group.ignored_unavailable_entities','entity_id') != none %}
-          {%- set ignore_seconds = 60 %}
-          {%- set ignore_ts = (now().timestamp() - ignore_seconds)|as_datetime %}
-          {%- set unknown = states|selectattr('state','eq','unavailable')|rejectattr('domain','in',['group','button','media_player','device_tracker','camera', 'update', 'remote'])|map(attribute='entity_id')|list %}
-          {{ unknown|list }}
-        {%- endif %}
+        {{ entity_health.unavailable }}
+
       unavailable_count: >
-        {{ state_attr(this.entity_id, 'unavailable') | list | count }}
+        {{ entity_health.unavailable_count }}
+
       none: >
-        {%- if state_attr('group.ignored_unavailable_entities','entity_id') != none %}
-          {%- set ignore_seconds = 60 %}
-          {%- set ignore_ts = (now().timestamp() - ignore_seconds)|as_datetime %}
-          {%- set unknown = states|selectattr('state','eq','none')|rejectattr('domain','in',['group','button','media_player','device_tracker','camera', 'update', 'remote'])|map(attribute='entity_id')|list %}
-          {{ unknown|list }}
-        {%- endif %}
+        {{ entity_health.none }}
+
       none_count: >
-        {{ state_attr(this.entity_id, 'none') | list | count }}
+        {{ entity_health.none_count }}

@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:home
 path: home
 title: Home
@@ -14,9 +13,11 @@ cards:
 
   # Nav Sidebar
   - !include /config/ui/cards/common/sidebar-menu.yaml
+  - !include /config/ui/cards/common/mobile-menu.yaml
+  - !include /config/ui/cards/common/mobile-navigation-popup.yaml
 
   # Content
-  - type: "custom:layout-card"
+  - type: custom:layout-card
     view_layout:
       grid-area: content
     layout_type: custom:masonry-layout
@@ -24,32 +25,72 @@ cards:
       max_cols: 4
       width: 450
       max_width: 900
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+
+            :host {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+              box-sizing: border-box !important;
+            }
+
+            .column {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+
+            .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
+
     cards:
+
+      # Column 1 - Home and Local
+
       - type: vertical-stack
         cards:
           - !include /config/ui/cards/home/home.yaml
           - !include /config/ui/cards/home/weather.yaml
           - !include /config/ui/cards/home/tamworth.yaml
-          - !include /config/ui/cards/home/cakeday.yaml
-          - !include /config/ui/cards/home/alerts.yaml
+          - !include /config/ui/cards/home/network.yaml
+
+      # Column 2 - Energy and Personal
+
       - type: vertical-stack
         cards:
           - !include /config/ui/cards/home/solar.yaml
           - !include /config/ui/cards/home/sun_moon.yaml
           - !include /config/ui/cards/home/sleep.yaml
-          - !include /config/ui/cards/home/me.yaml
-          - !include /config/ui/cards/home/cameras.yaml
-          # - !include /config/ui/cards/home/news.yaml
+          - !include /config/ui/cards/home/cakeday.yaml
+
+      # Column 3 - Entertainment
+
       - type: vertical-stack
         cards:
-          - !include /config/ui/cards/home/untappd.yaml
           - !include /config/ui/cards/home/music.yaml
-          - !include /config/ui/cards/home/sport.yaml
+          - !include /config/ui/cards/home/media.yaml
+          - !include /config/ui/cards/home/untappd.yaml
+          - !include /config/ui/cards/home/me.yaml
+
+      # Column 4 - Sport and Aviation
+
       - type: vertical-stack
         cards:
-          - !include /config/ui/cards/home/media.yaml
+          - !include /config/ui/cards/home/alerts.yaml
+          - !include /config/ui/cards/home/sport.yaml
           - !include /config/ui/cards/home/flighttracker.yaml
-          - !include /config/ui/cards/home/network.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

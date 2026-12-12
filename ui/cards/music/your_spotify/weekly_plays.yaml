@@ -1,0 +1,14 @@
+type: custom:statistics-graph-chart-card
+title: This week · daily plays
+group_by: date
+hours_to_show: 168
+entities:
+- entity: sensor.thomas_baxter_this_week_listening_calendar
+  name: Plays
+  color: '#1DB954'
+  graph_type: bar
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 0
+  data_value_field: plays

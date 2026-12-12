@@ -1,0 +1,18 @@
+type: custom:statistics-graph-chart-card
+title: Monthly listening hours
+group_by: month
+hours_to_show: 17520
+entities:
+- entity: sensor.thomas_baxter_listening_duration_by_month
+  name: Hours
+  color: '#1DB954'
+  graph_type: bar
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 1
+  data_value_expression: duration_ms / 3600000
+  unit: h
+show_date_picker: true
+date_picker_modes:
+- year

@@ -1,0 +1,40 @@
+type: vertical-stack
+cards:
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">GoodWe GW9.999K-EHA-G20</div><div class="text-lg font-semibold mb-3">Inverter status</div><div class="text-2xl font-bold">{{ states("sensor.goodwe_work_mode") }}</div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Source availability</span><b>{{ val('sensor.energy_diagnostic_available_percentage',1,'%',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Grid voltage</span><b>{{ val('sensor.goodwe_meter_l1_voltage',1,' V',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Grid frequency</span><b>{{ val('sensor.goodwe_meter_frequency',2,' Hz',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Module temperature</span><b>{{ val('sensor.goodwe_inverter_temperature_module',1,' °C',1) }}</b></div></div>
+- type: entities
+  title: Inverter status
+  show_header_toggle: false
+  entities:
+  - entity: sensor.goodwe_work_mode
+    name: Work Mode
+  - entity: sensor.goodwe_grid_mode
+    name: Grid Mode
+  - entity: sensor.goodwe_on_grid_mode
+    name: On Grid Mode
+  - entity: sensor.goodwe_battery_mode
+    name: Battery Mode
+  - entity: sensor.goodwe_timestamp
+    name: Timestamp
+  - entity: sensor.goodwe_errors
+    name: Errors
+  - entity: sensor.goodwe_error_codes
+    name: Error Codes
+  - entity: sensor.goodwe_warning_code
+    name: Warning Code
+  - entity: sensor.goodwe_diag_status
+    name: Diag Status
+  - entity: sensor.goodwe_meter_communication_status
+    name: Meter Communication Status
+- type: entities
+  title: Inverter temperatures
+  show_header_toggle: false
+  entities:
+  - entity: sensor.goodwe_inverter_temperature_air
+    name: Air
+  - entity: sensor.goodwe_inverter_temperature_module
+    name: Module
+  - entity: sensor.goodwe_inverter_temperature_radiator
+    name: Radiator

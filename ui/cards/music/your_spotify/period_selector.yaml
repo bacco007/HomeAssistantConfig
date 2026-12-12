@@ -1,0 +1,6 @@
+type: entities
+title: Reporting period
+show_header_toggle: false
+entities:
+- entity: input_select.your_spotify_period
+  name: Period

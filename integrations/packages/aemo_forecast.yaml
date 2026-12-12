@@ -1,0 +1,308 @@
+template:
+- sensor:
+  - name: '[AEMO NSW] Unified Forecast'
+    unique_id: aemo_nsw_unified_forecast
+    default_entity_id: sensor.aemo_nsw_unified_forecast
+    state: |-
+      {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+      {{ (get_unified_forecast|as_function)()|count }}
+    attributes:
+      intervals: |-
+        {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+        {{ (get_unified_forecast|as_function)() }}
+      summaries: |-
+        {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+        {% set f=(get_unified_forecast|as_function)() %}{% set ns=namespace(v={}) %}{% for h in [6,12,24,48,168] %}{% set ns.v=dict(ns.v,**{h|string:(forecast_summary|as_function)(f,h)}) %}{% endfor %}{{ ns.v }}
+      daily: |-
+        {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+        {{ (forecast_daily_summary|as_function)((get_unified_forecast|as_function)()) }}
+      events: |-
+        {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+        {{ (forecast_events|as_function)((get_unified_forecast|as_function)()) }}
+      comparison: |-
+        {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+        {{ (compare_forecasts|as_function)() }}
+      windows: |-
+        {% from 'aemo.jinja' import get_unified_forecast, get_short_forecast, get_seven_day_forecast, forecast_summary, forecast_daily_summary, forecast_events, compare_forecasts, optimal_windows %}
+        {% set f=(get_unified_forecast|as_function)() %}{% set ns=namespace(v={}) %}{% for h in [1,2,3,4] %}{% set ns.v=dict(ns.v,**{h|string:(optimal_windows|as_function)(f,h)}) %}{% endfor %}{{ ns.v }}
+- sensor:
+  - name: '[AEMO NSW] Minimum 6h'
+    unique_id: aemo_nsw_forecast_minimum_6h
+    default_entity_id: sensor.aemo_nsw_forecast_minimum_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('minimum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Maximum 6h'
+    unique_id: aemo_nsw_forecast_maximum_6h
+    default_entity_id: sensor.aemo_nsw_forecast_maximum_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('maximum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Average 6h'
+    unique_id: aemo_nsw_forecast_average_6h
+    default_entity_id: sensor.aemo_nsw_forecast_average_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('average') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Hours 6h'
+    unique_id: aemo_nsw_forecast_coverage_hours_6h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_hours_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('coverage_hours') }}
+    unit_of_measurement: h
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Percent 6h'
+    unique_id: aemo_nsw_forecast_coverage_percent_6h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_percent_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('coverage_percent') }}
+    unit_of_measurement: '%'
+    state_class: measurement
+  - name: '[AEMO NSW] Negative Minutes 6h'
+    unique_id: aemo_nsw_forecast_negative_minutes_6h
+    default_entity_id: sensor.aemo_nsw_forecast_negative_minutes_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('negative_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Extreme Minutes 6h'
+    unique_id: aemo_nsw_forecast_extreme_minutes_6h
+    default_entity_id: sensor.aemo_nsw_forecast_extreme_minutes_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('extreme_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Severe Minutes 6h'
+    unique_id: aemo_nsw_forecast_severe_minutes_6h
+    default_entity_id: sensor.aemo_nsw_forecast_severe_minutes_6h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('6',{}).get('severe_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Minimum 12h'
+    unique_id: aemo_nsw_forecast_minimum_12h
+    default_entity_id: sensor.aemo_nsw_forecast_minimum_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('minimum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Maximum 12h'
+    unique_id: aemo_nsw_forecast_maximum_12h
+    default_entity_id: sensor.aemo_nsw_forecast_maximum_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('maximum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Average 12h'
+    unique_id: aemo_nsw_forecast_average_12h
+    default_entity_id: sensor.aemo_nsw_forecast_average_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('average') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Hours 12h'
+    unique_id: aemo_nsw_forecast_coverage_hours_12h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_hours_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('coverage_hours') }}
+    unit_of_measurement: h
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Percent 12h'
+    unique_id: aemo_nsw_forecast_coverage_percent_12h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_percent_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('coverage_percent') }}
+    unit_of_measurement: '%'
+    state_class: measurement
+  - name: '[AEMO NSW] Negative Minutes 12h'
+    unique_id: aemo_nsw_forecast_negative_minutes_12h
+    default_entity_id: sensor.aemo_nsw_forecast_negative_minutes_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('negative_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Extreme Minutes 12h'
+    unique_id: aemo_nsw_forecast_extreme_minutes_12h
+    default_entity_id: sensor.aemo_nsw_forecast_extreme_minutes_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('extreme_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Severe Minutes 12h'
+    unique_id: aemo_nsw_forecast_severe_minutes_12h
+    default_entity_id: sensor.aemo_nsw_forecast_severe_minutes_12h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('12',{}).get('severe_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Minimum 24h'
+    unique_id: aemo_nsw_forecast_minimum_24h
+    default_entity_id: sensor.aemo_nsw_forecast_minimum_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('minimum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Maximum 24h'
+    unique_id: aemo_nsw_forecast_maximum_24h
+    default_entity_id: sensor.aemo_nsw_forecast_maximum_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('maximum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Average 24h'
+    unique_id: aemo_nsw_forecast_average_24h
+    default_entity_id: sensor.aemo_nsw_forecast_average_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('average') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Hours 24h'
+    unique_id: aemo_nsw_forecast_coverage_hours_24h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_hours_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('coverage_hours') }}
+    unit_of_measurement: h
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Percent 24h'
+    unique_id: aemo_nsw_forecast_coverage_percent_24h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_percent_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('coverage_percent') }}
+    unit_of_measurement: '%'
+    state_class: measurement
+  - name: '[AEMO NSW] Negative Minutes 24h'
+    unique_id: aemo_nsw_forecast_negative_minutes_24h
+    default_entity_id: sensor.aemo_nsw_forecast_negative_minutes_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('negative_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Extreme Minutes 24h'
+    unique_id: aemo_nsw_forecast_extreme_minutes_24h
+    default_entity_id: sensor.aemo_nsw_forecast_extreme_minutes_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('extreme_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Severe Minutes 24h'
+    unique_id: aemo_nsw_forecast_severe_minutes_24h
+    default_entity_id: sensor.aemo_nsw_forecast_severe_minutes_24h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('24',{}).get('severe_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Minimum 48h'
+    unique_id: aemo_nsw_forecast_minimum_48h
+    default_entity_id: sensor.aemo_nsw_forecast_minimum_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('minimum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Maximum 48h'
+    unique_id: aemo_nsw_forecast_maximum_48h
+    default_entity_id: sensor.aemo_nsw_forecast_maximum_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('maximum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Average 48h'
+    unique_id: aemo_nsw_forecast_average_48h
+    default_entity_id: sensor.aemo_nsw_forecast_average_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('average') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Hours 48h'
+    unique_id: aemo_nsw_forecast_coverage_hours_48h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_hours_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('coverage_hours') }}
+    unit_of_measurement: h
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Percent 48h'
+    unique_id: aemo_nsw_forecast_coverage_percent_48h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_percent_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('coverage_percent') }}
+    unit_of_measurement: '%'
+    state_class: measurement
+  - name: '[AEMO NSW] Negative Minutes 48h'
+    unique_id: aemo_nsw_forecast_negative_minutes_48h
+    default_entity_id: sensor.aemo_nsw_forecast_negative_minutes_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('negative_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Extreme Minutes 48h'
+    unique_id: aemo_nsw_forecast_extreme_minutes_48h
+    default_entity_id: sensor.aemo_nsw_forecast_extreme_minutes_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('extreme_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Severe Minutes 48h'
+    unique_id: aemo_nsw_forecast_severe_minutes_48h
+    default_entity_id: sensor.aemo_nsw_forecast_severe_minutes_48h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('48',{}).get('severe_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Minimum 168h'
+    unique_id: aemo_nsw_forecast_minimum_168h
+    default_entity_id: sensor.aemo_nsw_forecast_minimum_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('minimum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Maximum 168h'
+    unique_id: aemo_nsw_forecast_maximum_168h
+    default_entity_id: sensor.aemo_nsw_forecast_maximum_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('maximum') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Average 168h'
+    unique_id: aemo_nsw_forecast_average_168h
+    default_entity_id: sensor.aemo_nsw_forecast_average_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('average') }}
+    unit_of_measurement: $/kWh
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Hours 168h'
+    unique_id: aemo_nsw_forecast_coverage_hours_168h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_hours_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('coverage_hours') }}
+    unit_of_measurement: h
+    state_class: measurement
+  - name: '[AEMO NSW] Coverage Percent 168h'
+    unique_id: aemo_nsw_forecast_coverage_percent_168h
+    default_entity_id: sensor.aemo_nsw_forecast_coverage_percent_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('coverage_percent') }}
+    unit_of_measurement: '%'
+    state_class: measurement
+  - name: '[AEMO NSW] Negative Minutes 168h'
+    unique_id: aemo_nsw_forecast_negative_minutes_168h
+    default_entity_id: sensor.aemo_nsw_forecast_negative_minutes_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('negative_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Extreme Minutes 168h'
+    unique_id: aemo_nsw_forecast_extreme_minutes_168h
+    default_entity_id: sensor.aemo_nsw_forecast_extreme_minutes_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('extreme_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement
+  - name: '[AEMO NSW] Severe Minutes 168h'
+    unique_id: aemo_nsw_forecast_severe_minutes_168h
+    default_entity_id: sensor.aemo_nsw_forecast_severe_minutes_168h
+    state: |-
+      {% set s=state_attr('sensor.aemo_nsw_unified_forecast','summaries') or {} %}{{ s.get('168',{}).get('severe_minutes') }}
+    unit_of_measurement: min
+    state_class: measurement

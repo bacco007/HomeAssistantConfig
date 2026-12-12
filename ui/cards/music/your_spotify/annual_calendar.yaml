@@ -1,0 +1,150 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+content: |-
+  {% set entity = 'sensor.thomas_baxter_last_365_days_listening_calendar' %}
+  {% set rows = state_attr(entity, 'items') or [] %}
+  {% set today = now().date() %}
+  {% set start = today - timedelta(days=364) %}
+  {% set first = start - timedelta(days=start.weekday()) %}
+  {% set weeks = ((today - first).days // 7) + 1 %}
+  {% set peak = ([1] + (rows | map(attribute='plays') | list)) | max %}
+  {% set colours = [
+    'rgba(128,128,128,0.15)',
+    '#14532d',
+    '#15803d',
+    '#1db954',
+    '#4ade80'
+  ] %}
+
+  <div class="p-4">
+    <div class="text-xs font-bold uppercase tracking-widest"
+         style="color:#1db954">
+      Listening calendar
+    </div>
+    <div class="text-xs opacity-60 mt-1">
+      Last 365 days
+    </div>
+
+    {% if not has_value(entity) %}
+      <div class="opacity-60 mt-4">
+        Listening data unavailable
+      </div>
+    {% else %}
+
+      <div class="grid grid-cols-3 gap-2 my-4">
+        <div>
+          <div class="text-xl font-bold">
+            {{ rows | count }}
+          </div>
+          <div class="text-xs opacity-60">Active days</div>
+        </div>
+        <div>
+          <div class="text-xl font-bold">
+            {{ '{:,}'.format(rows | sum(attribute='plays')) }}
+          </div>
+          <div class="text-xs opacity-60">Plays</div>
+        </div>
+        <div>
+          <div class="text-xl font-bold">
+            {{ (rows | sum(attribute='duration_ms') / 3600000) | round(0) | int }}
+          </div>
+          <div class="text-xs opacity-60">Hours</div>
+        </div>
+      </div>
+
+      {% if state_attr(entity, 'stale') %}
+        <div class="text-xs text-yellow-400 mb-2">
+          Showing cached data
+        </div>
+      {% endif %}
+
+      <div style="overflow-x:auto;padding-bottom:8px">
+        <div style="display:flex;gap:5px;width:max-content">
+
+          <div style="display:grid;
+                      grid-template-rows:16px repeat(7,9px);
+                      gap:2px;
+                      font-size:8px;
+                      opacity:0.6">
+            <div></div>
+            <div>Mon</div>
+            <div></div>
+            <div>Wed</div>
+            <div></div>
+            <div>Fri</div>
+            <div></div>
+            <div>Sun</div>
+          </div>
+
+          {% for week in range(weeks) %}
+            {% set monday = first + timedelta(days=week * 7) %}
+
+            <div style="display:grid;
+                        grid-template-rows:16px repeat(7,9px);
+                        gap:2px;
+                        width:9px">
+
+              <div style="font-size:9px;
+                          opacity:0.65;
+                          white-space:nowrap">
+                {% if monday.day <= 7 or loop.first %}
+                  {{ monday.strftime('%b') }}
+                {% endif %}
+              </div>
+
+              {% for weekday in range(7) %}
+                {% set day = monday + timedelta(days=weekday) %}
+                {% set record = rows
+                  | selectattr('date', 'eq', day.isoformat())
+                  | first
+                  | default(none) %}
+                {% set plays = record.plays | int(0) if record else 0 %}
+
+                {% if plays == 0 %}
+                  {% set level = 0 %}
+                {% elif plays <= peak * 0.25 %}
+                  {% set level = 1 %}
+                {% elif plays <= peak * 0.5 %}
+                  {% set level = 2 %}
+                {% elif plays <= peak * 0.75 %}
+                  {% set level = 3 %}
+                {% else %}
+                  {% set level = 4 %}
+                {% endif %}
+
+                {% if start <= day <= today %}
+                  <div
+                    title="{{ day.strftime('%a %d %b %Y') }} · {{ plays }} plays"
+                    style="width:9px;
+                           height:9px;
+                           border-radius:2px;
+                           background:{{ colours[level] }}">
+                  </div>
+                {% else %}
+                  <div style="width:9px;height:9px"></div>
+                {% endif %}
+              {% endfor %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-1 mt-3">
+        <span class="text-xs opacity-60 mr-1">Less</span>
+        {% for colour in colours %}
+          <div style="width:10px;
+                      height:10px;
+                      border-radius:2px;
+                      background:{{ colour }}">
+          </div>
+        {% endfor %}
+        <span class="text-xs opacity-60 ml-1">More</span>
+      </div>
+
+      <div class="text-xs opacity-50 mt-3">
+        Hover over a day to view its play count.
+      </div>
+
+    {% endif %}
+  </div>

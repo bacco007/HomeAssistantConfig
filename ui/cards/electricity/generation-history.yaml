@@ -1,0 +1,31 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: NSW generation history
+  icon: mdi:chart-line
+- type: custom:statistics-graph-chart-card
+  height: 220
+  hours_to_show: 24
+  points_per_hour: 4
+  show_grid: false
+  show_y2_axis: false
+  entities:
+  - entity: sensor.opennem_nsw_generation
+    name: Total
+    color: '#e2e8f0'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.opennem_nsw_renewable_generation
+    name: Renewable
+    color: '#4ade80'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.opennem_nsw_fossil_fuel_generation
+    name: Fossil
+    color: '#64748b'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true

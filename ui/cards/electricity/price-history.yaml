@@ -1,0 +1,25 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Wholesale price history
+  icon: mdi:chart-line
+- type: custom:statistics-graph-chart-card
+  height: 220
+  hours_to_show: 24
+  points_per_hour: 4
+  show_grid: false
+  show_y2_axis: false
+  entities:
+  - entity: sensor.aemo_nem_nsw1_current_5min_period_price
+    name: Dispatch
+    color: '#1a89f5'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.aemo_nem_nsw1_current_30min_avg
+    name: 30-min average
+    color: '#4ade80'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true

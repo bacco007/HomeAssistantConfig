@@ -1,0 +1,11 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Diagnostics
+  icon: mdi:database-check
+  styles: '.bubble-line { background: var(--ha-card-background); opacity: 1; }'
+- !include '/config/ui/cards/health/diagnostics/summary.yaml'
+- !include '/config/ui/cards/health/diagnostics/availability.yaml'
+- !include '/config/ui/cards/health/diagnostics/measurement_freshness.yaml'

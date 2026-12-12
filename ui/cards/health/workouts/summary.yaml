@@ -1,0 +1,8 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |-
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {% set e='sensor.whoop_thomas_last_workout_overview' %}{% set a=as_timestamp(state_attr(e,'start'),none) %}{% set b=as_timestamp(state_attr(e,'end'),none) %}<div class="p-3"><div class="text-xs opacity-65">Latest WHOOP workout</div><div class="text-xl font-semibold">{{ (state_attr(e,'sport_name') or 'Unavailable')|title|e }}</div><div class="text-sm">{{ a|timestamp_custom('%d %b %Y %H:%M',true) if a is not none else 'Date unknown' }}{% if a is not none and b is not none and b>=a %} · {{ ((b-a)/60)|round(0)|int }} min{% endif %}</div><div class="text-xs opacity-65">{{ states(e)|e }}</div></div>

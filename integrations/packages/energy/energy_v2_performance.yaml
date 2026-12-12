@@ -1,0 +1,49 @@
+template:
+- sensor:
+  - name: Energy Battery Runtime At House Load
+    unique_id: energy_battery_runtime_at_house_load
+    state: '{{ ((states(''sensor.energy_battery_usable'') | float(0)) * 1000 / (states(''sensor.energy_power_house'')
+      | float(0))) | round(2) }}'
+    unit_of_measurement: h
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_usable'')) and is_number(states(''sensor.energy_power_house''))
+      and (states(''sensor.energy_power_house'') | float(0)) > 0 }}'
+  - name: Energy Power Balance Residual
+    unique_id: energy_power_balance_residual
+    state: '{{ ((states(''sensor.energy_power_solar'') | float(0)) + (states(''sensor.energy_power_grid_import'')
+      | float(0)) + (states(''sensor.energy_power_battery_discharge'') | float(0))
+      - (states(''sensor.energy_power_house'') | float(0)) - (states(''sensor.energy_power_grid_export'')
+      | float(0)) - (states(''sensor.energy_power_battery_charge'') | float(0))) |
+      round(1) }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_power_solar'')) and is_number(states(''sensor.energy_power_grid_import''))
+      and is_number(states(''sensor.energy_power_battery_discharge'')) and is_number(states(''sensor.energy_power_house''))
+      and is_number(states(''sensor.energy_power_grid_export'')) and is_number(states(''sensor.energy_power_battery_charge''))
+      }}'
+  - name: Energy Tariff Import Rate
+    unique_id: energy_tariff_import_rate
+    state: '{% set h=now().hour %}{{ 0 if 12 <= h < 15 and states(''sensor.energy_free_allowance_remaining'')|float(0)>0
+      else states(''input_number.energy_rate_offpeak'')|float(0) if 12 <= h < 15 else
+      states(''input_number.energy_rate_peak'')|float(0) if 16 <= h < 23 else states(''input_number.energy_rate_shoulder'')|float(0)
+      }}'
+    unit_of_measurement: AUD/kWh
+    state_class: measurement
+    availability: '{{ not (12 <= now().hour < 15) or is_number(states(''sensor.energy_free_allowance_remaining''))
+      }}'
+  - name: Energy Free Import Percentage
+    unique_id: energy_free_import_percentage
+    state: '{{ ((states(''sensor.energy_import_free_daily'') | float(0)) / (states(''sensor.energy_grid_import_daily'')
+      | float(0)) * 100) | round(2) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_import_free_daily'')) and is_number(states(''sensor.energy_grid_import_daily''))
+      and (states(''sensor.energy_grid_import_daily'') | float(0)) > 0 }}'
+  - name: Energy Solar Yield Daily
+    unique_id: energy_solar_yield_daily
+    state: '{{ ((states(''sensor.energy_solar_daily'') | float(0)) / (states(''input_number.energy_solar_capacity'')
+      | float(0))) | round(2) }}'
+    unit_of_measurement: kWh/kWp
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_solar_daily'')) and is_number(states(''input_number.energy_solar_capacity''))
+      and (states(''input_number.energy_solar_capacity'') | float(0)) > 0 }}'

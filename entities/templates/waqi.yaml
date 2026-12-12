@@ -45,7 +45,7 @@ sensor:
     unique_id: waqi_aqi_risk_level
     icon: mdi:smog
     state: >
-      {% set level = states('sensor.air_quality_index')|int(-1) %}
+      {% set level = states('sensor.waqi_air_quality_index')|int(-1) %}
       {%- if level < 51 %} Good
       {%- elif level < 101 %} Moderate
       {%- elif level < 101 %} Unhealthy Sensitive Groups
@@ -57,76 +57,76 @@ sensor:
     attributes:
       category: waqi
 
-  - name: "[WAQI] Ozone"
-    unique_id: waqi_ozone
-    device_class: aqi
-    state_class: measurement
-    unit_of_measurement: "µg/m³"
-    icon: si:co2
-    state: "{{ states('sensor.ozone_o3') }}"
-    availability: "{{ is_number(states('sensor.ozone_o3')) }}"
-    attributes:
-      category: waqi
-
-  # - name: "[WAQI] Carbon Monoxide"
-  #   unique_id: waqi_carbon_monoxide
-  #   device_class: carbon_monoxide
+  # - name: "[WAQI] Ozone"
+  #   unique_id: waqi_ozone
+  #   device_class: aqi
   #   state_class: measurement
-  #   unit_of_measurement: AQI
-  #   state: "{{ state_attr('sensor.waqi_tamworth_north_west_slopes','co') }}"
-  #   availability: "{{ is_number(state_attr('sensor.waqi_tamworth_north_west_slopes','co')) }}"
+  #   unit_of_measurement: "µg/m³"
+  #   icon: si:co2
+  #   state: "{{ states('sensor.ozone_o3') }}"
+  #   availability: "{{ is_number(states('sensor.ozone_o3')) }}"
+  #   attributes:
+  #     category: waqi
 
-  - name: "[WAQI] Nitrogen Dioxide"
-    unique_id: waqi_nitrogen_dioxide
-    device_class: aqi
-    state_class: measurement
-    icon: si:co2
-    unit_of_measurement: "µg/m³"
-    state: "{{ states('sensor.nitrogen_dioxide_no2') }}"
-    availability: "{{ is_number(states('sensor.nitrogen_dioxide_no2')) }}"
-    attributes:
-      category: waqi
+  # # - name: "[WAQI] Carbon Monoxide"
+  # #   unique_id: waqi_carbon_monoxide
+  # #   device_class: carbon_monoxide
+  # #   state_class: measurement
+  # #   unit_of_measurement: AQI
+  # #   state: "{{ state_attr('sensor.waqi_tamworth_north_west_slopes','co') }}"
+  # #   availability: "{{ is_number(state_attr('sensor.waqi_tamworth_north_west_slopes','co')) }}"
 
-  # - name: "[WAQI] Sulphur Dioxide"
-  #   unique_id: waqi_sulphur_dioxide
-  #   device_class: sulphur_dioxide
+  # - name: "[WAQI] Nitrogen Dioxide"
+  #   unique_id: waqi_nitrogen_dioxide
+  #   device_class: aqi
   #   state_class: measurement
-  #   unit_of_measurement: AQI
-  #   state: "{{ state_attr('sensor.waqi_tamworth_north_west_slopes','sulfur_dioxide') }}"
-  #   availability: "{{ is_number(state_attr('sensor.waqi_tamworth_north_west_slopes','sulfur_dioxide')) }}"
+  #   icon: si:co2
+  #   unit_of_measurement: "µg/m³"
+  #   state: "{{ states('sensor.nitrogen_dioxide_no2') }}"
+  #   availability: "{{ is_number(states('sensor.nitrogen_dioxide_no2')) }}"
+  #   attributes:
+  #     category: waqi
 
-  - name: "[WAQI] Particulate Matter 2.5"
-    unique_id: waqi_particulate_matter_2_5
-    device_class: aqi
-    state_class: measurement
-    unit_of_measurement: "µg/m³"
-    icon: si:pm2-5
-    state: "{{ states('sensor.particulate_matter_pm25') }}"
-    availability: "{{ is_number(states('sensor.particulate_matter_pm25')) }}"
-    attributes:
-      category: waqi
+  # # - name: "[WAQI] Sulphur Dioxide"
+  # #   unique_id: waqi_sulphur_dioxide
+  # #   device_class: sulphur_dioxide
+  # #   state_class: measurement
+  # #   unit_of_measurement: AQI
+  # #   state: "{{ state_attr('sensor.waqi_tamworth_north_west_slopes','sulfur_dioxide') }}"
+  # #   availability: "{{ is_number(state_attr('sensor.waqi_tamworth_north_west_slopes','sulfur_dioxide')) }}"
 
-  - name: "[WAQI] Particulate Matter 10"
-    unique_id: waqi_particulate_matter_10
-    device_class: aqi
-    state_class: measurement
-    unit_of_measurement: "µg/m³"
-    icon: si:pm2-5
-    state: "{{ states('sensor.particulate_matter_pm10') }}"
-    availability: "{{ is_number(states('sensor.particulate_matter_pm10')) }}"
-    attributes:
-      category: waqi
+  # - name: "[WAQI] Particulate Matter 2.5"
+  #   unique_id: waqi_particulate_matter_2_5
+  #   device_class: aqi
+  #   state_class: measurement
+  #   unit_of_measurement: "µg/m³"
+  #   icon: si:pm2-5
+  #   state: "{{ states('sensor.particulate_matter_pm25') }}"
+  #   availability: "{{ is_number(states('sensor.particulate_matter_pm25')) }}"
+  #   attributes:
+  #     category: waqi
 
-  - name: "AQI - PM10"
-    unique_id: waqi_tamworth_pm10
-    unit_of_measurement: "AQI"
-    state: >-
-      {{ state_attr('sensor.waqi_tamworth_north_west_slopes', 'pm_10') }}
-    icon: mdi:cloud
+  # - name: "[WAQI] Particulate Matter 10"
+  #   unique_id: waqi_particulate_matter_10
+  #   device_class: aqi
+  #   state_class: measurement
+  #   unit_of_measurement: "µg/m³"
+  #   icon: si:pm2-5
+  #   state: "{{ states('sensor.particulate_matter_pm10') }}"
+  #   availability: "{{ is_number(states('sensor.particulate_matter_pm10')) }}"
+  #   attributes:
+  #     category: waqi
 
-  - name: "AQI - PM2.5"
-    unique_id: waqi_tamworth_pm25
-    unit_of_measurement: "AQI"
-    state: >-
-      {{ state_attr('sensor.waqi_tamworth_north_west_slopes', 'pm_2_5') }}
-    icon: mdi:cloud
+  # - name: "AQI - PM10"
+  #   unique_id: waqi_tamworth_pm10
+  #   unit_of_measurement: "AQI"
+  #   state: >-
+  #     {{ state_attr('sensor.waqi_tamworth_north_west_slopes', 'pm_10') }}
+  #   icon: mdi:cloud
+
+  # - name: "AQI - PM2.5"
+  #   unique_id: waqi_tamworth_pm25
+  #   unit_of_measurement: "AQI"
+  #   state: >-
+  #     {{ state_attr('sensor.waqi_tamworth_north_west_slopes', 'pm_2_5') }}
+  #   icon: mdi:cloud

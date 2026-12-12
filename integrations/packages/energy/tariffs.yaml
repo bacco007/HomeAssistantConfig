@@ -1,0 +1,42 @@
+template:
+- sensor:
+  - name: Energy Tariff Current
+    unique_id: energy_tariff_current
+    state: '{% set h = now().hour %}{{ ''offpeak'' if 12 <= h < 15 else ''peak'' if
+      16 <= h < 23 else ''shoulder'' }}'
+utility_meter:
+  energy_import_tariff_daily:
+    source: sensor.energy_total_grid_import
+    cycle: daily
+    tariffs:
+    - peak
+    - shoulder
+    - offpeak
+  energy_export_tariff_daily:
+    source: sensor.energy_total_grid_export
+    cycle: daily
+    tariffs:
+    - standard
+    - super
+    - zero
+automation:
+- id: energy_select_tariffs
+  alias: '[Energy] Select tariffs'
+  triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: /1
+  actions:
+  - action: select.select_option
+    target:
+      entity_id: select.energy_import_tariff_daily
+    data:
+      option: '{% set h = now().hour %}{{ ''offpeak'' if 12 <= h < 15 else ''peak''
+        if 16 <= h < 23 else ''shoulder'' }}'
+  - action: select.select_option
+    target:
+      entity_id: select.energy_export_tariff_daily
+    data:
+      option: '{% set h = now().hour %}{{ ''super'' if 18 <= h < 21 else ''standard''
+        if 16 <= h < 23 else ''zero'' }}'

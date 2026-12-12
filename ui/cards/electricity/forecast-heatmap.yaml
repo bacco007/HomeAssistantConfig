@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Forecast heatmap
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    <div style="padding:12px;overflow-x:auto"><div style="min-width:340px">{% set rows=state_attr(f,'intervals') or [] %}{% for n in range(9) %}{% set day=(today_at('00:00')+timedelta(days=n)).date().isoformat() %}<div style="font-size:11px;margin-top:8px">{{ as_datetime(day).strftime('%a %d %b') }}</div><div style="display:grid;grid-template-columns:repeat(48,1fr);gap:1px">{% for slot in range(48) %}{% set t=as_timestamp(today_at('00:00')+timedelta(days=n,minutes=slot*30)) %}{% set match=rows|selectattr('start','eq',t)|list %}{% set p=match[0].price if match else none %}<div title="{{ '%02d:%02d'|format(slot//2,slot%2*30) }} {{ format_price(p) }}" style="height:19px;border-radius:2px;background:{{ classify(p).colour if match else '#8882' }}"></div>{% endfor %}</div>{% endfor %}<div style="display:flex;justify-content:space-between;font-size:10px"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>{% from 'electricity_market.jinja' import price_bands %}<div style="display:flex;flex-wrap:wrap;gap:8px;font-size:10px;margin-top:10px">{% for b in (price_bands|as_function)() %}<span style="color:{{ b.colour }}">■ {{ b.name }}</span>{% endfor %}</div></div></div>

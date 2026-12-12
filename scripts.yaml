@@ -37,3 +37,20 @@ sonos_favourites_play_favourite:
     data:
       value: '{{ favourite }}'
   description: ''
+sport_refresh_all_schedules_and_results:
+  alias: '[Sport] Refresh All Schedules and Results'
+  description: Refresh all sports schedule and results Multiscrape sensors
+  mode: single
+  sequence:
+  - repeat:
+      for_each: "{{ states.button\n   | selectattr('entity_id', 'search', 'sportschedule|sportsresults')\n
+        \  | selectattr('entity_id', 'search', 'refresh')\n   | map(attribute='entity_id')\n
+        \  | sort\n   | list }}"
+      sequence:
+      - action: button.press
+        target:
+          entity_id: '{{ repeat.item }}'
+        continue_on_error: true
+      - delay:
+          seconds: 3
+  icon: mdi:refresh

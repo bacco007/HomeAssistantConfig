@@ -1,0 +1,4 @@
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+content: |-
+  <div class="p-4"><div class="text-xs font-bold uppercase tracking-widest" style="color:#1db954">Lifetime milestones</div><div class="grid grid-cols-2 gap-3 mt-3">{% for suffix,label,div in [('plays','Total plays',1),('listening_time','Hours listened',60),('unique_artists','Artists',1),('active_days','Active days',1)] %}{% set e='sensor.thomas_baxter_all_time_'~suffix %}<div class="rounded-xl p-3 bg-gray-500 bg-opacity-10"><div class="text-xl font-bold">{{ '{:,.0f}'.format(states(e)|float(0)/div) if has_value(e) else '—' }}</div><div class="text-xs opacity-60">{{ label }}</div></div>{% endfor %}</div></div>

@@ -1,0 +1,135 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Virtual Machines & Containers
+    icon: mdi:monitor-dashboard
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% from 'proxmox.jinja' import
+        get_proxmox_devices,
+        get_proxmox_state,
+        get_proxmox_number,
+        get_proxmox_host,
+        metric_bar %}
+
+      {% set discover = get_proxmox_devices | as_function %}
+      {% set state = get_proxmox_state | as_function %}
+      {% set number = get_proxmox_number | as_function %}
+      {% set host = get_proxmox_host | as_function %}
+
+      {% set devices = discover() %}
+      {% set guests = devices
+        | selectattr('category','in',['qemu','lxc'])
+        | sort(attribute='name') | list %}
+
+      {% set ns = namespace(groups=[]) %}
+      {% for guest in guests %}
+        {% set node = host(guest) %}
+        {% if node not in ns.groups %}
+          {% set ns.groups = ns.groups + [node] %}
+        {% endif %}
+      {% endfor %}
+
+      <div style="padding:12px;display:grid;gap:12px;">
+
+        {% for node in ns.groups|sort %}
+          <div style="font-size:12px;font-weight:600;
+                      color:var(--secondary-text-color);">
+            {{ node }}
+          </div>
+
+          <div style="padding:12px;border-radius:14px;
+                      background:rgba(128,128,128,.06);">
+
+            {% for guest in guests if host(guest) == node %}
+              {% set status = state(guest,'sensor','status') %}
+              {% set running = status == 'running' %}
+              {% set health = state(guest,'binary_sensor','health') %}
+              {% set locked = state(guest,'binary_sensor','locked') %}
+              {% set agent = state(guest,'binary_sensor','guest_agent') %}
+              {% set ip = state(guest,'sensor','ip_address') %}
+              {% set boot = state(guest,'sensor','uptime') %}
+
+              {% if boot in ['unknown','unavailable'] %}
+                {% set boot = state(guest,'sensor','last_boot') %}
+              {% endif %}
+              {% set boot = as_datetime(boot,none) %}
+
+              <div style="{{ 'border-top:1px solid rgba(128,128,128,.15);
+                               padding-top:14px;margin-top:14px;'
+                               if not loop.first else '' }}">
+
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <ha-icon
+                    icon="{{ 'mdi:monitor' if guest.category == 'qemu'
+                      else 'mdi:cube-outline' }}"
+                    style="color:{{ '#66bb6a' if running
+                      else 'var(--secondary-text-color)' }};">
+                  </ha-icon>
+
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-weight:600;font-size:14px;">
+                      {{ guest.label
+                        | replace('QEMU ','')
+                        | replace('LXC ','') }}
+                    </div>
+                    <div style="font-size:10px;opacity:.65;">
+                      {{ 'Virtual machine' if guest.category == 'qemu'
+                        else 'Container' }}
+                      {% if ip not in ['unknown','unavailable',''] %}
+                        · {{ ip }}
+                      {% endif %}
+                    </div>
+                  </div>
+
+                  <div style="font-size:11px;
+                              color:{{ '#66bb6a' if running
+                                else 'var(--secondary-text-color)' }};">
+                    {{ status|capitalize }}
+                  </div>
+                </div>
+
+                {% if running %}
+                  <div style="display:grid;
+                              grid-template-columns:repeat(3,minmax(0,1fr));
+                              gap:12px;margin-top:14px;">
+                    {{ metric_bar('CPU',number(guest,'cpu_used')) }}
+                    {{ metric_bar('RAM',number(guest,'memory_used_percentage')) }}
+                    {{ metric_bar('Disk',number(guest,'disk_used_percentage')) }}
+                  </div>
+
+                  <div style="display:flex;flex-wrap:wrap;gap:10px;
+                              margin-top:12px;font-size:10px;opacity:.75;">
+                    {% if boot %}
+                      <span>Up {{ relative_time(boot) }}</span>
+                    {% endif %}
+                    {% if guest.category == 'qemu' %}
+                      <span style="color:{{ '#66bb6a' if agent == 'on'
+                        else 'var(--secondary-text-color)' }};">
+                        Agent: {{ 'Connected' if agent == 'on'
+                          else 'Disconnected' if agent == 'off'
+                          else 'Unknown' }}
+                      </span>
+                    {% endif %}
+                    {% if health == 'on' %}
+                      <span style="color:#ef5350;">Health problem</span>
+                    {% endif %}
+                    {% if locked == 'on' %}
+                      <span style="color:#fb923c;">Locked</span>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>

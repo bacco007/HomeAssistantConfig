@@ -4,19 +4,39 @@ sensor:
     unique_id: ha_update_counter_all
     icon: mdi:update
     unit_of_measurement: updates
+
+    availability: >
+      {{ has_value('sensor.summary_updates') }}
+
     state: >
-      {{states | selectattr('domain', 'eq', 'update') | selectattr('state', 'eq', 'on') | list | count}}
+      {{ states('sensor.summary_updates') | int(0) }}
 
   - name: HA Update Counter (HA)
     unique_id: ha_update_counter_ha
     icon: mdi:update
     unit_of_measurement: updates
+
+    availability: >
+      {{ state_attr(
+        'sensor.summary_update_groups', 'homeassistant'
+      ) is mapping }}
+
     state: >
-      {{expand(integration_entities('hassio')) | selectattr('domain', 'eq', 'update') | selectattr('state', 'eq', 'on') | list | count }}
+      {{ (state_attr(
+        'sensor.summary_update_groups', 'homeassistant'
+      ) or {}).get('available', 0) | int(0) }}
 
   - name: HA Update Counter (HACS)
     unique_id: ha_update_counter_hacs
     icon: mdi:update
     unit_of_measurement: updates
+
+    availability: >
+      {{ state_attr(
+        'sensor.summary_update_groups', 'hacs'
+      ) is mapping }}
+
     state: >
-      {{expand(integration_entities('hacs')) | selectattr('domain', 'eq', 'update') | selectattr('state', 'eq', 'on') | list | count }}
+      {{ (state_attr(
+        'sensor.summary_update_groups', 'hacs'
+      ) or {}).get('available', 0) | int(0) }}

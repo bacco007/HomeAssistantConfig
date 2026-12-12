@@ -1,39 +1,415 @@
 ---
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    name: Alerts
-    icon: mdi:home-alert-outline
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: sensor.integrations_with_issues
-        state_not: "0"
-    card:
-      type: custom:bubble-card
-      card_type: button
-      button_type: state
-      entity: sensor.integrations_with_issues
-      name: Offline Integrations
-      sub_button:
-        main:
-          - entity: sensor.integrations_with_issues
-            show_attribute: false
-            attribute: count
-            show_icon: false
-            show_last_changed: false
-            show_state: true
-            show_name: false
-            state_background: true
-        bottom: []
-      icon: ""
-      show_state: false
-      show_last_changed: true
-      show_attribute: false
+type: custom:config-template-card
 
+entities:
+  - sensor.integrations_with_issues
+
+variables:
+  - states['sensor.integrations_with_issues']
+
+card:
+  type: conditional
+
+  conditions:
+    - condition: state
+      entity: sensor.integrations_with_issues
+      state_not: >-
+        ${vars[0] &&
+          vars[0].state === '0' &&
+          !vars[0].attributes.error
+          ? '0'
+          : '__hide_never__'}
+
+  card:
+    type: vertical-stack
+    cards:
+
+      # --------------------------------------------------------
+      # Alerts separator
+      # --------------------------------------------------------
+
+      - type: custom:bubble-card
+        card_type: separator
+        name: Alerts
+        icon: mdi:home-alert-outline
+        styles: |-
+          .bubble-line {
+            background: var(--ha-card-background);
+            opacity: 1;
+          }
+          .bubble-icon {
+            color: #f87171 !important;
+          }
+
+      # --------------------------------------------------------
+      # Integration monitoring
+      # --------------------------------------------------------
+      - type: custom:stack-in-card
+        mode: vertical
+
+        keep:
+          background: false
+          box_shadow: false
+          border_radius: false
+
+        card_mod:
+          style: |
+            ha-card {
+              border-radius: 20px;
+              overflow: hidden;
+              box-shadow: none !important;
+              border: none !important;
+            }
+
+        cards:
+        - type: custom:tailwindcss-template-card
+          ignore_line_breaks: true
+
+          card_mod:
+            style: |
+              ha-card {
+                --ha-card-box-shadow: none;
+                --ha-card-border-width: 0px;
+                box-shadow: none !important;
+                border: none !important;
+              }
+
+          content: |-
+            {% set entity = 'sensor.integrations_with_issues' %}
+            {% set count = states(entity) | int(none) %}
+            {% set available = count is not none and count >= 0 %}
+            {% set raw_items = state_attr(entity, 'items') or [] %}
+            {% set error = state_attr(entity, 'error') %}
+
+            {% set red = '#f87171' %}
+            {% set amber = '#fbbf24' %}
+            {% set green = '#4ade80' %}
+
+            {# Normalise integration names #}
+
+            {% if raw_items is string %}
+              {% set raw_items = raw_items.split(',') %}
+            {% endif %}
+
+            {% set ns = namespace(items=[]) %}
+
+            {% if raw_items is iterable
+              and raw_items is not mapping %}
+
+              {% for item in raw_items %}
+
+                {% set name = item | string | trim %}
+
+                {% if name
+                  and name | lower not in [
+                    'none', 'unknown', 'unavailable'
+                  ]
+                  and name not in ns.items %}
+
+                  {% set ns.items = ns.items + [name] %}
+
+                {% endif %}
+
+              {% endfor %}
+
+            {% endif %}
+
+            {% set items = ns.items | sort %}
+
+            {# Determine monitoring status #}
+
+            {% set offline = available and count > 0 %}
+            {% set monitoring_issue = not available or error %}
+
+            {% set colour =
+              red if offline
+              else amber if monitoring_issue
+              else green %}
+
+            {% set background =
+              'rgba(248,113,113,0.10)' if offline
+              else 'rgba(251,191,36,0.10)' if monitoring_issue
+              else 'rgba(74,222,128,0.08)' %}
+
+            {% set title =
+              'Offline integrations' if offline
+              else 'Integration monitoring' if monitoring_issue
+              else 'All integrations online' %}
+
+            {% set icon =
+              'mdi:connection' if offline
+              else 'mdi:alert-circle-outline' if monitoring_issue
+              else 'mdi:check-circle-outline' %}
+
+            <div class="p-2">
+
+              <!-- Alert summary -->
+
+              <div class="flex items-center gap-2">
+
+                <div
+                  class="rounded-lg flex items-center justify-center"
+                  style="
+                    width:32px;
+                    height:32px;
+                    flex-shrink:0;
+                    background:{{ background }};
+                  ">
+
+                  <ha-icon
+                    icon="{{ icon }}"
+                    style="
+                      color:{{ colour }};
+                      --mdc-icon-size:21px;
+                    ">
+                  </ha-icon>
+
+                </div>
+
+                <div class="flex-1 min-w-0">
+
+                  <div class="text-sm font-semibold leading-tight">
+
+                    {{ title }}
+
+                  </div>
+
+                  <div class="text-xs opacity-75 mt-0.5">
+
+                    {% if not available %}
+
+                      Monitoring data unavailable
+
+                    {% elif error %}
+
+                      Monitoring error reported
+
+                    {% else %}
+
+                      Last changed
+                      {{ relative_time(
+                        states.sensor.integrations_with_issues.last_changed
+                      ) }} ago
+
+                    {% endif %}
+
+                  </div>
+
+                </div>
+
+                <div
+                  class="text-xl font-semibold"
+                  style="
+                    color:{{ colour }};
+                    font-variant-numeric:tabular-nums;
+                  ">
+
+                  {{ count if available else '—' }}
+
+                </div>
+
+              </div>
+
+              <!-- Integration details -->
+
+              {% if offline %}
+
+                <div
+                  class="mt-2 pt-2"
+                  style="
+                    border-top:1px solid rgba(128,128,128,0.15);
+                  ">
+
+                  {% if not items %}
+
+                    <div class="text-xs opacity-75">
+
+                      Integration details unavailable
+
+                    </div>
+
+                  {% else %}
+
+                    <div
+                      class="flex items-center gap-1 text-xs opacity-60">
+
+                      <ha-icon
+                        icon="mdi:gesture-tap"
+                        style="
+                          --mdc-icon-size:14px;
+                          flex-shrink:0;
+                        ">
+                      </ha-icon>
+
+                      Tap an integration to reload it
+
+                    </div>
+
+                    {% if count != items | count %}
+
+                      <div class="text-xs opacity-70 mt-1.5">
+
+                        Details available for
+                        {{ items | count }} of {{ count }}
+                        reported integrations
+
+                      </div>
+
+                    {% endif %}
+
+                  {% endif %}
+
+                </div>
+
+              {% endif %}
+
+              <!-- Monitoring errors -->
+
+              {% if error %}
+
+                <div
+                  class="rounded-lg p-2 mt-2 text-xs"
+                  style="
+                    background:rgba(251,191,36,0.08);
+                    color:{{ amber }};
+                  ">
+
+                  <div class="flex items-center gap-1">
+
+                    <ha-icon
+                      icon="mdi:alert-outline"
+                      style="
+                        --mdc-icon-size:15px;
+                        flex-shrink:0;
+                      ">
+                    </ha-icon>
+
+                    <span class="font-semibold">
+
+                      Monitoring error
+
+                    </span>
+
+                  </div>
+
+                  <div class="mt-1 break-words">
+
+                    {{ error | string | e }}
+
+                  </div>
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+        # --------------------------------------------------------
+        # Reloadable integration chips
+        # --------------------------------------------------------
+
+        - type: custom:auto-entities
+          show_empty: false
+
+          card:
+            type: custom:mushroom-chips-card
+            alignment: start
+
+            card_mod:
+              style:
+                .: |
+                  ha-card {
+                    --chip-background: rgba(248,113,113,0.09);
+                    --chip-border-width: 0px;
+                    --chip-box-shadow: none;
+                    --chip-border-radius: 6px;
+                    --chip-height: 26px;
+                    --chip-spacing: 5px;
+                    --chip-font-size: 11px;
+                    --chip-font-weight: 500;
+                    --chip-icon-size: 14px;
+                    --chip-padding: 0 7px;
+
+                    --primary-text-color: #fca5a5;
+
+                    padding: 0 8px 10px;
+                    background: transparent !important;
+                    box-shadow: none !important;
+                    border: none !important;
+                  }
+
+                mushroom-template-chip$:
+                  mushroom-chip$: |
+                    .content {
+                      font-size: 11px !important;
+                      font-weight: 500 !important;
+                      line-height: 1.2 !important;
+                    }
+
+          card_param: chips
+
+          filter:
+            template: >-
+              {% set entity = 'sensor.integrations_with_issues' %}
+              {% set count = states(entity) | int(0) %}
+              {% set raw = state_attr(entity, 'items') or [] %}
+              {% set ns = namespace(items=[], chips=[]) %}
+
+              {% if raw is string %}
+                {% set raw = raw.split(',') %}
+              {% endif %}
+
+              {% if count > 0
+                and raw is iterable
+                and raw is not mapping %}
+
+                {% for item in raw %}
+
+                  {% set name = item | string | trim %}
+
+                  {% if name
+                    and name | lower not in [
+                      'none', 'unknown', 'unavailable'
+                    ]
+                    and name not in ns.items %}
+
+                    {% set ns.items = ns.items + [name] %}
+
+                  {% endif %}
+
+                {% endfor %}
+
+                {% for name in ns.items | sort %}
+
+                  {% set label =
+                    name | replace('_', ' ') | title %}
+
+                  {% set ns.chips = ns.chips + [{
+                    'type': 'template',
+                    'icon': 'mdi:reload',
+                    'icon_color': '#f87171',
+                    'content': label,
+                    'tap_action': {
+                      'action': 'perform-action',
+                      'perform_action': 'script.reload_integration',
+                      'data': {
+                        'integration': name
+                      },
+                      'confirmation': {
+                        'text': 'Reload ' ~ label ~ '?'
+                      }
+                    },
+                    'hold_action': {
+                      'action': 'navigate',
+                      'navigation_path': '/config/integrations'
+                    },
+                    'double_tap_action': {
+                      'action': 'none'
+                    }
+                  }] %}
+
+                {% endfor %}
+
+              {% endif %}
+
+              {{ ns.chips | to_json }}

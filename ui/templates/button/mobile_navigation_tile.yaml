@@ -1,0 +1,31 @@
+---
+mobile_navigation_tile:
+  template: mobile_navigation
+
+  styles:
+    card:
+      - height: 68px
+      - border-radius: 14px
+      - padding: 8px 2px
+      - background: |
+          [[[
+            const page = window.location.pathname
+              .split('/').filter(Boolean).pop();
+
+            return page === variables.path
+              ? 'rgba(26,137,245,0.15)'
+              : 'rgba(128,128,128,0.08)';
+          ]]]
+
+    grid:
+      - grid-template-rows: 30px 18px
+      - row-gap: 4px
+
+    icon:
+      - width: 26px
+
+    name:
+      - font-size: 11px
+      - font-weight: 500
+      - white-space: normal
+      - text-align: center

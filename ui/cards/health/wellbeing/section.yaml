@@ -1,0 +1,11 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Wellbeing
+  icon: mdi:meditation
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- !include '/config/ui/cards/health/wellbeing/mindfulness.yaml'
+- !include '/config/ui/cards/health/wellbeing/audio.yaml'

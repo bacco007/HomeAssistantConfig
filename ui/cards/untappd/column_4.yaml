@@ -1,0 +1,18 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: History and projects
+  icon: mdi:calendar
+- !include '/config/ui/cards/untappd/project_52/summary.yaml'
+- !include '/config/ui/cards/untappd/project_52/ratings.yaml'
+- !include '/config/ui/cards/untappd/project_52/beer_list.yaml'
+- !include '/config/ui/cards/untappd/history/annual.yaml'
+- !include '/config/ui/cards/untappd/history/monthly.yaml'
+- !include '/config/ui/cards/untappd/history/progression.yaml'
+- !include '/config/ui/cards/untappd/history/checkins.yaml'
+- !include '/config/ui/cards/untappd/history/unique_beers.yaml'
+- !include '/config/ui/cards/untappd/history/badges.yaml'
+- !include '/config/ui/cards/untappd/settings/automations.yaml'
+- !include '/config/ui/cards/untappd/settings/diagnostics.yaml'

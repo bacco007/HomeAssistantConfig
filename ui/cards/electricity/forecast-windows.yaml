@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Optimal pricing windows
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    <div style="padding:12px">{% for h,d in (state_attr(f,'windows') or {}).items() %}<strong>{{ h }} hour window</strong>{% for k in ['cheapest','expensive'] %}{% set w=d.get(k) %}<div style="padding:6px 0;font-size:12px">{{ k|title }}: {% if w %}{{ as_datetime(w.start).strftime('%a %d %H:%M') }} – {{ as_datetime(w.end).strftime('%a %H:%M') }} · <strong style="color:{{ classify(w.average).colour }}">{{ format_price(w.average) }}</strong>{% else %}Unavailable{% endif %}</div>{% endfor %}{% endfor %}</div>

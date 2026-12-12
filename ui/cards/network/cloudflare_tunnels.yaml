@@ -5,42 +5,109 @@ cards:
     card_type: separator
     name: Cloudflare Tunnels
     icon: si:cloudflare
-    styles: |-
+    styles: |
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: entities
-    card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
-    entities:
-      - entity: binary_sensor.cloudflare_tunnel_status
-        name: Status
-        type: custom:multiple-entity-row
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - icon: mdi:alert-decagram
-          - icon: mdi:check-decagram
-        card_mod:
-          style:
-            hui-generic-entity-row $: ""
-            .: |
-              div.entity:nth-child(1) state-badge {
-                color: {% if is_state(config.entity, 'on') %} #db4437 {% else %} var(--secondary-text-color) {% endif %}
-              }
-              div.entity:nth-child(2) state-badge {
-                color: {% if is_state(config.entity, 'off') %} #43a047 {% else %} var(--secondary-text-color) {% endif %}
-              }
-      - entity: sensor.cloudflare_tunnel_home_assistant
-        name: "[Tunnel] Home Assistant"
-        icon: si:cloudflare
-      - entity: sensor.cloudflare_tunnel_homelab
-        name: "[Tunnel] Homelab"
-        icon: si:cloudflare
-      - entity: sensor.cloudflare_tunnel_uptime_kuma
-        name: "[Tunnel] Uptime Kuma (Oracle Cloud)"
-        icon: si:cloudflare
+      }
+    modules:
+      - default
+
+  # OVERALL STATUS - HEALTHY
+
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: binary_sensor.cloudflare_tunnel_status
+        state: "off"
+    card:
+      type: tile
+      entity: binary_sensor.cloudflare_tunnel_status
+      name: All Tunnels Operational
+      icon: mdi:shield-check
+      color: green
+      hide_state: true
+      state_content:
+        - last_changed
+      tap_action:
+        action: more-info
+
+  # OVERALL STATUS - DEGRADED
+
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: binary_sensor.cloudflare_tunnel_status
+        state: "on"
+    card:
+      type: tile
+      entity: binary_sensor.cloudflare_tunnel_status
+      name: Tunnel Connectivity Issue
+      icon: mdi:shield-alert
+      color: red
+      state_content:
+        - last_changed
+      tap_action:
+        action: more-info
+
+  # OVERALL STATUS - UNAVAILABLE
+
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: binary_sensor.cloudflare_tunnel_status
+        state_not:
+          - "on"
+          - "off"
+    card:
+      type: tile
+      entity: binary_sensor.cloudflare_tunnel_status
+      name: Tunnel Status Unavailable
+      icon: mdi:shield-question
+      color: grey
+      tap_action:
+        action: more-info
+
+  # INDIVIDUAL TUNNELS
+
+  - type: custom:bubble-card
+    card_type: button
+    button_type: state
+    entity: sensor.cloudflare_tunnel_home_assistant
+    name: Home Assistant
+    icon: si:cloudflare
+    show_name: true
+    show_state: true
+    button_action:
+      tap_action:
+        action: more-info
+    styles: |
+      .bubble-icon {
+        color: #f48120 !important;
+      }
+      .bubble-icon-container {
+        background: rgba(244, 129, 32, 0.12) !important;
+      }
+    modules:
+      - default
+
+  - type: custom:bubble-card
+    card_type: button
+    button_type: state
+    entity: sensor.cloudflare_tunnel_homelab
+    name: Homelab
+    icon: si:cloudflare
+    show_name: true
+    show_state: true
+    button_action:
+      tap_action:
+        action: more-info
+    styles: |
+      .bubble-icon {
+        color: #f48120 !important;
+      }
+      .bubble-icon-container {
+        background: rgba(244, 129, 32, 0.12) !important;
+      }
+    modules:
+      - default

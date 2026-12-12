@@ -3,73 +3,156 @@ bubble_entity_graph:
   default:
     - title: ""
     - entity: sun.sun
+    - icon: ""
     - colour_hex: "#FFFFFF"
     - colour_rgb: "0,0,0"
     - hours_to_show: 24
     - points_per_hour: 6
     - line_width: 3
+    - graph_height: 36
+
   card:
     type: custom:stack-in-card
+    mode: vertical
+
     card_mod:
       style: |
         ha-card {
-          # background-color: var(--background-color);
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
           box-shadow: none !important;
+          border: none !important;
+          overflow: hidden;
+          padding: 0 !important;
         }
+
     cards:
-      - type: custom:bubble-card
-        card_type: button
-        button_type: state
+
+      # Compact entity header
+
+      - type: custom:mushroom-legacy-template-card
         entity: "[[entity]]"
-        name: "[[title]]"
-        show_state: true
-        scrolling_effect: false
-        card_layout: normal
-        icon: mdi:download-network
-        show_attribute: true
-        styles: |-
-          .bubble-button-card-container {
-            background-color: rgba([[colour_rgb]] ,0.5) !important;
-          }
-          .bubble-icon {
-            color: rgb([[colour_rgb]]) !important;
-            opacity: 1 !important;
-          }
+
+        primary: >-
+          {% if has_value(entity) %}
+            {% set value = states(entity) %}
+            {% set unit = state_attr(entity, 'unit_of_measurement') %}
+            {{ value }}{{ ' ' ~ unit if unit and not value.endswith(unit) else '' }}
+          {% else %}
+            —
+          {% endif %}
+
+        secondary: >-
+          {% set title = '[[title]]' %}
+          {{ title or state_attr(entity, 'friendly_name') or entity }}
+
+        icon: >-
+          {% set icon = '[[icon]]' %}
+          {{ icon or state_attr(entity, 'icon') or 'mdi:chart-line' }}
+
+        icon_color: "[[colour_hex]]"
+
+        layout: horizontal
+        fill_container: true
+        multiline_primary: false
+        multiline_secondary: false
+
+        tap_action:
+          action: more-info
+
+        hold_action:
+          action: none
+
+        double_tap_action:
+          action: none
+
+        card_mod:
+          style:
+            .: |
+              ha-card {
+                --ha-card-box-shadow: none;
+                --ha-card-border-width: 0px;
+                --icon-size: 34px;
+                --icon-symbol-size: 21px;
+
+                --card-primary-font-size: 16px;
+                --card-primary-font-weight: 600;
+                --card-primary-line-height: 20px;
+
+                --card-secondary-font-size: 11px;
+                --card-secondary-line-height: 14px;
+
+                background: transparent !important;
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+
+                padding: 5px 8px 2px 8px !important;
+
+                font-variant-numeric: tabular-nums;
+              }
+
+            mushroom-shape-icon$: |
+              .shape {
+                background: rgba([[colour_rgb]], 0.10) !important;
+                --shape-color: rgba([[colour_rgb]], 0.10) !important;
+                --icon-color: [[colour_hex]] !important;
+                border-radius: 9px !important;
+              }
+
+      # Compact historical graph
+
       - type: custom:statistics-graph-chart-card
+
         card_shadow: false
         card_border: false
+
         show_grid: false
         show_y_axis: false
         show_y2_axis: false
         show_x_axis: false
+
         hours_to_show: "[[hours_to_show]]"
         points_per_hour: "[[points_per_hour]]"
-        height: 50
+
+        height: "[[graph_height]]"
+
         x_grid_style: dashed
         y_grid_style: dashed
+
         state_layout: horizontal
         group_by: hour
+
         entities:
           - entity: "[[entity]]"
-            line_width: "[[line_width]]"
             name: " "
             color: "[[colour_hex]]"
+
+            line_width: "[[line_width]]"
             aggregate_func: last
             points_per_hour: "[[points_per_hour]]"
+
             number_format: dot
-            value_transform: "return x > 0 ? x : first"
             state_adaptive_color: true
+
             show_extrema: never
             show_state: false
             break_on_null: false
             show_trend_icon: false
+
         annotations: []
+
         card_mod:
           style: |
             ha-card {
-              # background-color: var(--background-color) !important;
-              border-radius: 5px;
-              box-shadow: none;
-              padding: 0 !important;
-            }
+              --ha-card-box-shadow: none;
+              --ha-card-border-width: 0px;
 
+              background: transparent !important;
+              border: none !important;
+              border-radius: 0 !important;
+              box-shadow: none !important;
+
+              padding: 0 !important;
+              margin: 0 !important;
+            }

@@ -1,0 +1,25 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Battery history
+  icon: mdi:chart-line
+- type: custom:statistics-graph-chart-card
+  height: 220
+  hours_to_show: 24
+  points_per_hour: 4
+  show_grid: false
+  show_y2_axis: false
+  entities:
+  - entity: sensor.opennem_nsw_battery_net_output
+    name: NSW
+    color: '#a78bfa'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.opennem_nem_battery_net_output
+    name: NEM
+    color: '#1a89f5'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true

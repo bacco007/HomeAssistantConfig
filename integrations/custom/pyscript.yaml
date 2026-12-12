@@ -4,20 +4,20 @@ pyscript:
   allow_all_imports: true
   hass_is_global: true
   apps:
-    getdata_afldraw:
-      friendly_name: "AFL Draw (Sydney Swans)"
-    getdata_aflladder:
-      friendly_name: "AFL Ladder"
-    getdata_bomforecast:
-      friendly_name: "BOM Forecast"
-    getdata_nrldraw:
-      friendly_name: "NRL Draw (Newcastle Knights)"
-    getdata_nrlladder:
-      friendly_name: "NRL Ladder"
-    getdata_livetrafficnsw:
-      friendly_name: "NSW Live Traffic"
-    getdata_essentialenergyoutages:
-      friendly_name: "Essential Energy Outages"
+    # getdata_afldraw:
+    #   friendly_name: "AFL Draw (Sydney Swans)"
+    # getdata_aflladder:
+    #   friendly_name: "AFL Ladder"
+    # getdata_bomforecast:
+    #   friendly_name: "BOM Forecast"
+    # getdata_nrldraw:
+    #   friendly_name: "NRL Draw (Newcastle Knights)"
+    # getdata_nrlladder:
+    #   friendly_name: "NRL Ladder"
+    # getdata_livetrafficnsw:
+    #   friendly_name: "NSW Live Traffic"
+    # getdata_essentialenergyoutages:
+    #   friendly_name: "Essential Energy Outages"
     getdata_untappd:
       clientid: !secret untappd_id
       clientsecret: !secret untappd_secret
@@ -28,17 +28,17 @@ pyscript:
     getdata_untappd_project52:
       clientid: !secret untappd_id
       clientsecret: !secret untappd_secret
-    getdata_yourspotify:
-      friendly_name: "Your Spotify"
-    getdata_hazardwatch:
-      friendly_name: "Hazard Watch"
-    getdata_test:
-      friendly_name: "Test"
-    process_tvguide:
-      friendly_name: "TV Guide"
-    getdata_tvguide_optussport:
-      friendly_name: "Optus Sport"
-    download_xmltv:
-      friendly_name: "Download XMLTV"
-    download_gtfs:
-      apikey: !secret tfnsw_gtfs_apikey
+    # getdata_yourspotify:
+    #   friendly_name: "Your Spotify"
+    # getdata_hazardwatch:
+    #   friendly_name: "Hazard Watch"
+    # getdata_test:
+    #   friendly_name: "Test"
+    # process_tvguide:
+    #   friendly_name: "TV Guide"
+    # getdata_tvguide_optussport:
+    #   friendly_name: "Optus Sport"
+    # download_xmltv:
+    #   friendly_name: "Download XMLTV"
+    # download_gtfs:
+    #   apikey: !secret tfnsw_gtfs_apikey

@@ -1,0 +1,22 @@
+type: vertical-stack
+cards:
+- type: entities
+  title: Morning forecast snapshots
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_forecast_snapshot_solcast
+    name: Solcast
+  - entity: sensor.energy_forecast_snapshot_forecast_solar
+    name: Forecast.Solar
+  - entity: sensor.energy_forecast_snapshot_weather_station
+    name: Weather station
+- type: entities
+  title: Latest absolute forecast errors
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_forecast_solcast_absolute_error
+    name: Solcast
+  - entity: sensor.energy_forecast_forecast_solar_absolute_error
+    name: Forecast.Solar
+  - entity: sensor.energy_forecast_weather_station_absolute_error
+    name: Weather station

@@ -1,64 +1,87 @@
 ---
-trigger:
+triggers:
   - trigger: state
     entity_id: sensor.nswaq_air_quality_raw
-sensor:
-  - name: "nswaq_air_quality"
-    unique_id: nswaq_air_quality
-    state: >-
-      {% set raw = states('sensor.nswaq_air_quality_raw') %}
-      {% if raw not in ['no_data', 'unknown', 'unavailable', ''] %}
-        {% set data = raw | from_json %}
-        available
-      {% else %}
-        no_data
-      {% endif %}
-    attributes:
-      category: >-
-        {% set raw = states('sensor.nswaq_air_quality_raw') %}
-        {{ (raw | from_json).get('category') if raw not in ['no_data', 'unknown', 'unavailable', ''] else none }}
-      pollutant: >-
-        {% set raw = states('sensor.nswaq_air_quality_raw') %}
-        {% set desc = (raw | from_json).get('pollutant') if raw not in ['no_data', 'unknown', 'unavailable', ''] else none %}
+
+actions:
+  - variables:
+      raw_data: >
+        {{ states('sensor.nswaq_air_quality_raw')
+          | from_json(default=none) }}
+
+  - variables:
+      air_quality: >
+        {% if raw_data is mapping %}
+          {{ raw_data }}
+        {% else %}
+          {{ {} }}
+        {% endif %}
+
+  - variables:
+      valid_reading: >
+        {{ air_quality.get('category') is not none
+          and air_quality.get('category') | string | trim | lower
+            not in ['', 'unknown', 'unavailable', 'none', 'no_data'] }}
+
+      pollutant_name: >
+        {% set desc = air_quality.get('pollutant') %}
+
         {% if desc is none %}
           {{ none }}
         {% else %}
-          {% if '<10' in desc %}
+          {% set text = desc | string | lower %}
+
+          {% if '<10' in text %}
             PM10
-          {% elif '<2.5' in desc %}
+          {% elif '<2.5' in text %}
             PM2.5
-          {% elif 'Ozone' in desc %}
+          {% elif 'ozone' in text %}
             Ozone
-          {% elif 'Nitrogen Dioxide' in desc %}
+          {% elif 'nitrogen dioxide' in text %}
             NO2
-          {% elif 'Sulfur' in desc or 'Sulphur' in desc %}
+          {% elif 'sulfur' in text or 'sulphur' in text %}
             SO2
-          {% elif 'Carbon Monoxide' in desc %}
+          {% elif 'carbon monoxide' in text %}
             CO
           {% else %}
             {{ desc }}
           {% endif %}
         {% endif %}
-      value: >-
-        {% set raw = states('sensor.nswaq_air_quality_raw') %}
-        {{ (raw | from_json).get('value') if raw not in ['no_data', 'unknown', 'unavailable', ''] else none }}
-      units: >-
-        {% set raw = states('sensor.nswaq_air_quality_raw') %}
-        {{ (raw | from_json).get('units') if raw not in ['no_data', 'unknown', 'unavailable', ''] else none }}
+
+sensor:
+  - name: "nswaq_air_quality"
+    unique_id: nswaq_air_quality
+
+    state: >
+      {{ 'available' if valid_reading else 'no_data' }}
+
+    attributes:
+      category: >
+        {{ air_quality.get('category') }}
+
+      pollutant: >
+        {{ pollutant_name }}
+
+      value: >
+        {{ air_quality.get('value') }}
+
+      units: >
+        {{ air_quality.get('units') }}
 
   - name: "nswaq_air_quality_last_good_reading"
     unique_id: nswaq_air_quality_last_good_reading
-    # Sticky timestamp: stamps now() whenever real category data is
-    # present, otherwise holds its previous value (same self-referencing
-    # this.state pattern as the free-window baseline trackers in
-    # packages/sensors_template.yaml). Starts 'unknown' until the first
-    # ever successful reading. Used only to detect a SUSTAINED (7+ day)
-    # outage in scripts.yaml's dash4_box3_tap - a short outage still
-    # shows "API Offline" via packages/dash4_weather_card.yaml's readings
-    # entry, it doesn't need this timestamp at all.
-    state: >-
-      {% if state_attr('sensor.nswaq_air_quality', 'category') is not none %}
+    device_class: timestamp
+
+    # Sticky timestamp:
+    # Update whenever valid category data is received.
+    # Retain the previous timestamp during API outages.
+    # Used to detect sustained outages of seven or more days.
+
+    state: >
+      {% if valid_reading %}
         {{ now().isoformat() }}
-      {% else %}
+      {% elif this.state not in ['unknown', 'unavailable', 'none', ''] %}
         {{ this.state }}
+      {% else %}
+        {{ none }}
       {% endif %}

@@ -1,29 +1,79 @@
 ---
 type: vertical-stack
 cards:
+
+  # Me separator
+
   - type: custom:bubble-card
     card_type: separator
     name: Me
-    icon: far:id-card
+    icon: mdi:card-account-details-outline
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-    sub_button:
-      - icon: mdi:arrow-top-right-thick
-        tap_action:
-          action: navigate
-          url_path: null
+      }
+
+  # Have I Been Pwned
+
   - type: custom:bubble-card
     card_type: button
     button_type: state
     entity: sensor.hibp_breach_summary
-    show_state: false
+    name: Have I Been Pwned
+    icon: mdi:shield-alert-outline
+    show_icon: true
     show_name: true
+    show_state: false
+    show_attribute: false
+    show_last_changed: false
+    scrolling_effect: false
+    card_layout: normal
+
+    tap_action:
+      action: more-info
+
     sub_button:
       - entity: sensor.hibp_breach_summary
         show_icon: false
         show_state: true
-    show_last_changed: false
-    name: Have I Been Pwned Breaches
+        show_name: false
+        show_background: false
+        tap_action:
+          action: more-info
+
+    styles: |-
+      ha-card {
+        --ha-card-box-shadow: none;
+        --ha-card-border-width: 0px;
+        box-shadow: none !important;
+        border: none !important;
+      }
+
+      .bubble-button-card-container {
+        background: var(--ha-card-background) !important;
+        border-radius: 16px !important;
+        box-shadow: none !important;
+      }
+
+      .bubble-icon-container {
+        background: rgba(96,165,250,0.10) !important;
+        border-radius: 10px !important;
+      }
+
+      .bubble-icon {
+        color: #60a5fa !important;
+        opacity: 1 !important;
+      }
+
+      .bubble-name {
+        font-weight: 500 !important;
+      }
+
+      .bubble-sub-button-1 {
+        background: transparent !important;
+        color: #60a5fa !important;
+        font-size: 20px !important;
+        font-weight: 600 !important;
+        font-variant-numeric: tabular-nums;
+      }

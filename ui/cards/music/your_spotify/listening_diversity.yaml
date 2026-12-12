@@ -1,0 +1,35 @@
+type: custom:statistics-graph-chart-card
+title: Monthly listening diversity
+group_by: month
+hours_to_show: 17520
+entities:
+- entity: sensor.thomas_baxter_songs_by_month
+  name: Plays
+  color: '#1DB954'
+  graph_type: bar
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 0
+  data_value_field: plays
+- entity: sensor.thomas_baxter_songs_by_month
+  name: Unique tracks
+  color: '#60A5FA'
+  graph_type: line
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 0
+  data_value_field: distinct_tracks
+- entity: sensor.thomas_baxter_songs_by_month
+  name: Unique artists
+  color: '#A78BFA'
+  graph_type: line
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 0
+  data_value_field: distinct_artists
+show_date_picker: true
+date_picker_modes:
+- year

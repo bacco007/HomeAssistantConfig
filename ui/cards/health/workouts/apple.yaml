@@ -1,0 +1,7 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  {% set e='sensor.last_apple_workout_thomas' %}{% set t=as_timestamp(state_attr(e,'start_time'),none) %}<div class="p-3"><div class="text-sm font-semibold">Latest Apple Health workout</div>{% if has_value(e) %}<div class="text-xl font-semibold mt-2">{{ state_attr(e,'workout_type')|default('Workout',true)|e }}</div><div class="text-sm mt-1">{{ state_attr(e,'summary')|default(states(e),true)|e }}</div><div class="text-xs opacity-75 mt-2">Workout: {{ t|timestamp_custom('%d %b %Y %H:%M',true) if t is not none else 'unknown' }}</div><div class="text-xs opacity-75">Original source: {{ state_attr(e,'source')|default('Unknown',true)|e }}</div>{% if state_attr(e,'source')|string|lower=='whoop' %}<div class="text-xs mt-1" style="color:#60a5fa">Imported WHOOP workout; do not add to WHOOP totals.</div>{% endif %}{% else %}—{% endif %}</div>

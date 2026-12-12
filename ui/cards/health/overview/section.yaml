@@ -1,0 +1,12 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Health overview
+  icon: mdi:heart-pulse
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- !include '/config/ui/cards/health/shared/period_selector.yaml'
+- !include '/config/ui/cards/health/overview/summary.yaml'
+- !include '/config/ui/cards/health/overview/physiological_metrics.yaml'

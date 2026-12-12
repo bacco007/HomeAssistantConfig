@@ -1,5 +1,13 @@
 ---
 type: vertical-stack
+card_mod:
+  style: |
+    :host {
+      height: fit-content !important;
+      max-height: fit-content !important;
+      align-self: start !important;
+      flex: 0 0 auto !important;
+    }
 cards:
   - type: custom:bubble-card
     card_type: separator

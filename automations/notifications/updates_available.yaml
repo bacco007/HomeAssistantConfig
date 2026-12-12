@@ -13,10 +13,10 @@ trigger:
     entity_id:
       - update.home_assistant_operating_system_update
     to: "on"
-  - platform: state
-    entity_id:
-      - update.hacs_update
-    to: "on"
+  # - platform: state
+  #   entity_id:
+  #     - update.hacs_update
+  #   to: "on"
 condition:
   - condition: time
     after: "06:00:00"
@@ -26,20 +26,57 @@ action:
     data:
       title: Updates Available
       message: &update-message >-
-        {%- for upd in states.update %}
-        {%- set ignore = ['unknown', 'unavailable', 'none', '']  %}
-        {%- if upd.state == 'on' and
-              state_attr(upd.entity_id, 'latest_version') is defined and
-              state_attr(upd.entity_id, 'installed_version') is defined and
-              state_attr(upd.entity_id, 'latest_version') is not in ignore %}
-        {%- if is_state_attr(upd.entity_id, 'display_icon', 'mdi:docker') %}
-        {%- set name = state_attr(upd.entity_id, 'display_name') + " (" + state_attr(upd.entity_id, 'watcher') + ")" %}
-        {%- else %}
-        {%- set name = iif(state_attr(upd.entity_id, 'title') == "null", state_attr(upd.entity_id, 'title'), state_attr(upd.entity_id, 'friendly_name')) %}
-        {%- endif %}
-        - {{name}}: {{state_attr(upd.entity_id, 'installed_version')}} -> {{state_attr(upd.entity_id, 'latest_version')}}
-        {% endif %}
+        {%- set invalid = ['unknown', 'unavailable', 'none', 'null', ''] %}
+        {%- set ns = namespace(updates=[]) %}
+
+        {%- for upd in states.update | selectattr('state', 'eq', 'on') %}
+          {%- set a = upd.attributes %}
+
+          {%- set installed = a.get('installed_version') %}
+          {%- set latest = a.get('latest_version') %}
+
+          {%- if latest is not none
+              and latest | string | lower | trim not in invalid %}
+
+            {# Docker-specific naming #}
+            {%- if a.get('display_icon') == 'mdi:docker' %}
+              {%- set display_name = a.get('display_name') %}
+              {%- set watcher = a.get('watcher') %}
+
+              {%- set name = display_name
+                  if display_name is not none
+                  and display_name | string | lower | trim not in invalid
+                  else a.get('friendly_name', upd.entity_id) %}
+
+              {%- if watcher is not none
+                  and watcher | string | lower | trim not in invalid %}
+                {%- set name = name ~ ' (' ~ watcher ~ ')' %}
+              {%- endif %}
+
+            {# All other update entities #}
+            {%- else %}
+              {%- set title = a.get('title') %}
+
+              {%- set name = title
+                  if title is not none
+                  and title | string | lower | trim not in invalid
+                  else a.get('friendly_name', upd.entity_id) %}
+            {%- endif %}
+
+            {# Handle missing installed version #}
+            {%- set installed_text = installed
+                if installed is not none
+                and installed | string | lower | trim not in invalid
+                else 'Unknown' %}
+
+            {%- set ns.updates = ns.updates + [
+              name ~ ': ' ~ installed_text ~ ' → ' ~ latest
+            ] %}
+
+          {%- endif %}
         {%- endfor %}
+
+        {{ ns.updates | sort | join('\n') if ns.updates else 'No updates available' }}
       data:
         tag: updates_available
         notification_id: updates_available

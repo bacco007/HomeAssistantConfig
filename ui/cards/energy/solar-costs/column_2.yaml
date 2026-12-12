@@ -1,0 +1,32 @@
+type: vertical-stack
+cards:
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">ZeroHero</div><div class="text-lg font-semibold mb-3">Evening credit</div><div class="text-3xl font-bold">${{ val('input_number.energy_zerohero_credit',2,'',1) }}</div><div class="text-xs opacity-60 mb-3">Potential daily credit · retailer confirmation required</div>{% for h in [18,19,20] %}{% set e='sensor.energy_zerohero_hour_'~h %}<div class="flex justify-between text-sm mt-3"><span>{{h}}:00–{{h+1}}:00</span><b>{% if is_number(states(e)) %}{{(states(e)|float*1000)|round(1)}} / 30 Wh{% else %}Awaiting data{% endif %}</b></div><div class="h-2 rounded-full bg-white/10 overflow-hidden">{% if is_number(states(e)) %}<div class="h-full" style="width:{{[states(e)|float/0.03*100,100]|min}}%;background:{{'#4ade80' if states(e)|float<0.03 else '#f87171'}}"></div>{% endif %}</div>{% endfor %}<div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Estimated credit</span><b>{{ val('sensor.energy_credit_zerohero_estimated_daily',2,' AUD',1) }}</b></div></div>
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Daily allowance</div><div class="text-lg font-semibold mb-3">Free energy utilisation</div><div class="mb-3"><div class="flex justify-between text-sm"><span>Free import</span><b>{{ val('sensor.energy_import_free_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_import_free_daily')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_import_free_daily')|float / ([states('input_number.energy_free_limit')|float(50),1]|max) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Paid imports</span><b>{{ val('sensor.energy_paid_import_daily',2,' kWh',1) }}</b></div></div>
+- type: entities
+  title: ZeroHero history
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_zerohero_success_days
+    name: Successful days
+  - entity: sensor.energy_zerohero_observed_days
+    name: Assessed days
+  - entity: sensor.energy_zerohero_success_rate
+    name: Success rate
+- type: entities
+  title: Export incentives
+  show_header_toggle: false
+  entities:
+  - entity: input_boolean.energy_super_export_enabled
+    name: Super Export enabled
+  - entity: sensor.energy_credit_feed_in_daily
+    name: Feed-in
+  - entity: sensor.energy_credit_super_export_daily
+    name: Top-up
+  - entity: sensor.energy_export_tariff_daily_super
+    name: Eligible export

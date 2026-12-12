@@ -1,0 +1,14 @@
+type: history-graph
+title: GoodWe power · last 24 hours
+hours_to_show: 24
+entities:
+- entity: sensor.goodwe_pv_power
+  name: Solar
+- entity: sensor.goodwe_house_consumption
+  name: House
+- entity: sensor.goodwe_meter_active_power_total
+  name: Grid (+ export)
+- entity: sensor.goodwe_battery_power
+  name: Battery (+ discharge)
+view_layout:
+  grid-area: history

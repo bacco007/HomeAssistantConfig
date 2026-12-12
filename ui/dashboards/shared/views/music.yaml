@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:music
 subview: true
 path: music
@@ -17,22 +16,164 @@ cards:
   - !include /config/ui/cards/common/sidebar-menu.yaml
 
   # Content
-  - type: "custom:layout-card"
+  - type: vertical-stack
     view_layout:
       grid-area: content
-    layout_type: custom:masonry-layout
-    layout:
-      max_cols: 4
-      width: 500
-      max_width: 1000
     cards:
-      - !include /config/ui/cards/music/lastfm/graph_today.yaml
-      - !include /config/ui/cards/music/lastfm/graph_thisweek.yaml
-      - !include /config/ui/cards/music/lastfm/graph_thisyear.yaml
-      - !include /config/ui/cards/music/spotify/graph_playcount.yaml
-      - !include /config/ui/cards/music/lastfm/lastfm.yaml
-      - !include /config/ui/cards/music/lastfm/lastfm_bacco007.yaml
-      - !include /config/ui/cards/music/spotify/spotify.yaml
+      - !include /config/ui/cards/music/your_spotify/period_selector.yaml
+      - type: custom:layout-card
+        layout_type: custom:masonry-layout
+        layout:
+          max_cols: 4
+          width: 500
+          max_width: 1000
+        cards:
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: separator
+                name: Your listening
+                icon: mdi:music-note
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/last_played.yaml
+              - !include /config/ui/cards/music/your_spotify/recent_history.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Listening overview
+                icon: mdi:chart-box-outline
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/overview.yaml
+              - !include /config/ui/cards/music/your_spotify/period_comparison.yaml
+              - !include /config/ui/cards/music/your_spotify/streaks.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Recent activity
+                icon: mdi:calendar-clock
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/hourly_duration.yaml
+              - !include /config/ui/cards/music/your_spotify/weekly_plays.yaml
+              - !include /config/ui/cards/music/your_spotify/weekly_duration.yaml
+              - !include /config/ui/cards/music/your_spotify/recent_calendar.yaml
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: separator
+                name: Your favourites
+                icon: mdi:heart-outline
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/top_tracks.yaml
+              - !include /config/ui/cards/music/your_spotify/top_artists.yaml
+              - !include /config/ui/cards/music/your_spotify/artist_concentration.yaml
+              - !include /config/ui/cards/music/your_spotify/top_albums.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Genres
+                icon: mdi:music-clef-treble
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/genres.yaml
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: separator
+                name: Listening analytics
+                icon: mdi:chart-timeline-variant
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/heatmap.yaml
+              - !include /config/ui/cards/music/your_spotify/hour_of_day.yaml
+              - !include /config/ui/cards/music/your_spotify/yearly_hour_of_day.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Historical trends
+                icon: mdi:chart-line
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/daily_plays.yaml
+              - !include /config/ui/cards/music/your_spotify/weekly_trends.yaml
+              - !include /config/ui/cards/music/your_spotify/monthly_plays.yaml
+              - !include /config/ui/cards/music/your_spotify/annual_plays.yaml
+              - !include /config/ui/cards/music/your_spotify/listening_diversity.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Activity calendar
+                icon: mdi:calendar
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/annual_calendar.yaml
+          - type: vertical-stack
+            cards:
+              - type: custom:bubble-card
+                card_type: separator
+                name: Musical identity
+                icon: mdi:music-box-multiple-outline
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/release_decades.yaml
+              - !include /config/ui/cards/music/your_spotify/release_years.yaml
+              - !include /config/ui/cards/music/your_spotify/listening_profile.yaml
+              - !include /config/ui/cards/music/your_spotify/track_lengths.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: On this day
+                icon: mdi:history
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/on_this_day.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Lifetime milestones
+                icon: mdi:trophy-outline
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/milestones.yaml
+              - type: custom:bubble-card
+                card_type: separator
+                name: Integration health
+                icon: mdi:connection
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                  }
+              - !include /config/ui/cards/music/your_spotify/diagnostics.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

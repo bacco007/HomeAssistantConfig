@@ -1,167 +1,341 @@
 ---
-type: custom:paper-buttons-row
-styles:
-  justify-content: space-between
-  background: none
-  # margin: 24px 20px 16px
-  margin-left: 10px
-  margin-right: 10px
-  text-shadow: 0px 0px 20px var(--card-background-color);
-buttons:
-  - layout: name_state
-    name: '{{ state_attr(''sensor.helper_date'', "date_long") }}'
-    state: "{{ now().strftime('%H') }}:{{ now().strftime('%M')}}"
-    styles:
-      name:
-        font-weight: 400
-        font-size: 16px
-        margin-left: 0
-        display: block
-        text-align: left
-        float: left
-        width: 300px
-        color: "#BAC0C6"
-      button:
-        pointer-events: none
-        align-items: left
-        width: 300px
-        line-height: 1.6em
-        color: "#BAC0C6"
-      state:
-        font-weight: 700
-        font-size: 26px
-        letter-spacing: "-1px"
-        margin-left: 0
-        display: block
-        text-align: left
-        float: left
-        width: 300px
-        color: "#BAC0C6"
-  - layout: name_state
-    name: London
-    state: "{{states('sensor.time_london')}}"
-    styles:
-      name:
-        font-weight: 400
-        font-size: 16px
-        margin-left: 0
-        display: block
-        text-align: center
-        float: left
-        width: 300px
-        color: "#BAC0C6"
-      button:
-        pointer-events: none
-        align-items: center
-        width: 300px
-        line-height: 1.6em
-        color: "#BAC0C6"
-      state:
-        font-weight: 700
-        font-size: 26px
-        letter-spacing: "-1px"
-        margin-left: 0
-        display: block
-        text-align: center
-        float: left
-        width: 300px
-        color: "#BAC0C6"
-  - layout: name_state
-    name: New York
-    state: "{{states('sensor.time_new_york')}}"
-    styles:
-      name:
-        font-weight: 400
-        font-size: 16px
-        margin-left: 0
-        display: block
-        text-align: center
-        float: left
-        width: 300px
-        color: "#BAC0C6"
-      button:
-        pointer-events: none
-        align-items: center
-        width: 300px
-        line-height: 1.6em
-        color: "#BAC0C6"
-      state:
-        font-weight: 700
-        font-size: 26px
-        letter-spacing: "-1px"
-        margin-left: 0
-        display: block
-        text-align: center
-        float: left
-        width: 300px
-        color: "#BAC0C6"
-  - layout: icon|name_state
-    name: 🌧️ {{ states('sensor.weather_precipitation_today') }}mm
-    state: >-
-      {{ states('sensor.weather_temperature') | round(1) }}°C
-    image: |
-      {% set mapper =
-        { 'breezy':'cloudy',
-          'clear-night':'night',
-          'clear':'day',
-          'mostly-clear':'day',
-          'clear-day':'day',
-          'cloudy':'cloudy',
-          'fog':'fog',
-          'hail':'rainy-7',
-          'haze':'haze',
-          'lightning':'thunder',
-          'mostly-cloudy':'cloudy',
-          'partlycloudy':'cloudy-day-3',
-          'partly-cloudy-day':'partly-cloudy-day',
-          'partly-cloudy-night':'partly-cloudy-night',
-          'rain':'rainy-4',
-          'scattered-showers':'rainy-3',
-          'showers':'rainy-6',
-          'sleet':'sleet',
-          'snow':'snowy-6',
-          'mostly-sunny':'day',
-          'sunny':'day',
-          'thunderstorm':'thunder',
-          'tornado':'tornado',
-          'wind':'wind',
-          'windy':'wind'} %}
-      {% set state = states('weather.weatherflow_forecast_brisbane_st') %}
-      {% set weather = mapper[state] if state in mapper else 'weather' %}
-      {% set path = '/local/icons/weather_icons/static/' %}
-      {% set ext = '.svg'%}
-        {{[path,weather,ext]|join('')}}
-    styles:
-      name:
-        font-weight: 400
-        font-size: 16px
-        margin-left: 0
-        display: block
-        text-align: right
-        width: 140px
-        color: "#BAC0C6"
-      button:
-        pointer-events: none
-        align-items: right
-        width: 140px
-        line-height: 1.6em
-        color: "#BAC0C6"
-      state:
-        font-weight: 600
-        font-size: 26px
-        letter-spacing: "-1px"
-        margin-left: 0
-        display: block
-        text-align: right
-        width: 140px
-        color: "#BAC0C6"
-      icon:
-        position: absolute
-        left: 2px
-        transform: scale(0.17)
-        transform-origin: 0 19.5%
-        top: "-48px;"
-        padding: 0;
-        height: 380px !important;
-        width: 380px !important;
-        color: "#BAC0C6"
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+content: |-
+  {% set date = state_attr('sensor.helper_date', 'date_long') %}
+  {% set london = states('sensor.time_london') %}
+  {% set new_york = states('sensor.time_new_york') %}
+  {% set temperature = states('sensor.weather_temperature') | float(none) %}
+  {% set rainfall = states('sensor.weather_precipitation_today') | float(none) %}
+  {% set condition = states('weather.weatherflow_forecast_brisbane_st') %}
+
+  {% set mapper = {
+    'breezy': 'cloudy',
+    'clear-night': 'night',
+    'clear': 'day',
+    'mostly-clear': 'day',
+    'clear-day': 'day',
+    'cloudy': 'cloudy',
+    'fog': 'fog',
+    'hail': 'rainy-7',
+    'haze': 'haze',
+    'lightning': 'thunder',
+    'lightning-rainy': 'thunder',
+    'mostly-cloudy': 'cloudy',
+    'partlycloudy': 'cloudy-day-3',
+    'partly-cloudy-day': 'partly-cloudy-day',
+    'partly-cloudy-night': 'partly-cloudy-night',
+    'rain': 'rainy-4',
+    'rainy': 'rainy-4',
+    'pouring': 'rainy-7',
+    'scattered-showers': 'rainy-3',
+    'showers': 'rainy-6',
+    'sleet': 'sleet',
+    'snow': 'snowy-6',
+    'snowy': 'snowy-6',
+    'snowy-rainy': 'sleet',
+    'mostly-sunny': 'day',
+    'sunny': 'day',
+    'thunderstorm': 'thunder',
+    'tornado': 'tornado',
+    'wind': 'wind',
+    'windy': 'wind',
+    'windy-variant': 'wind'
+  } %}
+
+  {% set weather_icon = mapper.get(condition, 'weather') %}
+  {% set icon_path = '/local/icons/weather_icons/static/' ~ weather_icon ~ '.svg' %}
+
+  <style>
+    .header-container {
+      container-type: inline-size;
+      width: 100%;
+    }
+
+    .dashboard-header {
+      display: grid;
+      grid-template-columns:
+        minmax(0, 1.5fr)
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        minmax(0, 1.5fr);
+      align-items: center;
+      gap: 12px;
+      min-height: 70px;
+      padding: 0 16px;
+      box-sizing: border-box;
+      font-variant-numeric: tabular-nums;
+      color: var(--primary-text-color);
+    }
+
+    .header-local {
+      min-width: 0;
+      text-align: left;
+    }
+
+    .header-date {
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.5;
+    }
+
+    .header-date-short {
+      display: none;
+    }
+
+    .header-local-time {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -1px;
+      line-height: 1.15;
+    }
+
+    .header-clock {
+      min-width: 0;
+      text-align: center;
+      border-left: 1px solid rgba(128,128,128,0.12);
+    }
+
+    .header-clock-label {
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 1.2px;
+      color: var(--secondary-text-color);
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+
+    .header-clock-time {
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      line-height: 1.3;
+    }
+
+    .header-weather {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .header-weather-icon {
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .header-weather-values {
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .header-temperature {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.5px;
+      line-height: 1.2;
+    }
+
+    .header-rainfall {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px;
+      font-size: 13px;
+      color: var(--secondary-text-color);
+      line-height: 1.5;
+    }
+
+    .header-rainfall ha-icon {
+      --mdc-icon-size: 15px;
+      color: #7eb5e8;
+    }
+
+    @container (max-width: 650px) {
+      .dashboard-header {
+        grid-template-columns:
+          minmax(0, 1.2fr)
+          minmax(0, 0.85fr)
+          minmax(0, 0.85fr)
+          minmax(0, 1.2fr);
+        min-height: 58px;
+        gap: 6px;
+        padding: 4px 2px;
+      }
+
+      .header-date-long {
+        display: none;
+      }
+
+      .header-date-short {
+        display: block;
+        font-size: 11px;
+      }
+
+      .header-local-time {
+        font-size: 27px;
+      }
+
+      .header-clock-label {
+        font-size: 9px;
+        letter-spacing: 0.5px;
+      }
+
+      .header-clock-time {
+        font-size: 20px;
+      }
+
+      .header-weather {
+        gap: 2px;
+      }
+
+      .header-weather-icon {
+        width: 28px;
+        height: 28px;
+      }
+
+      .header-temperature {
+        font-size: 22px;
+      }
+
+      .header-temperature-unit {
+        display: none;
+      }
+
+      .header-rainfall {
+        font-size: 10px;
+        gap: 2px;
+      }
+
+      .header-rainfall ha-icon {
+        --mdc-icon-size: 12px;
+      }
+    }
+
+    @container (max-width: 340px) {
+      .dashboard-header {
+        gap: 4px;
+      }
+
+      .header-local-time {
+        font-size: 24px;
+      }
+
+      .header-clock-time {
+        font-size: 18px;
+      }
+
+      .header-clock-label {
+        font-size: 8px;
+        letter-spacing: 0;
+      }
+
+      .header-temperature {
+        font-size: 19px;
+      }
+
+      .header-weather-icon {
+        width: 22px;
+        height: 22px;
+      }
+    }
+  </style>
+
+  <div class="header-container">
+    <div class="dashboard-header">
+
+      <div class="header-local">
+
+        <div class="header-date header-date-long">
+          {{ date or now().strftime('%A, %d %B %Y') }}
+        </div>
+
+        <div class="header-date header-date-short">
+          {{ now().strftime('%a, %d %b') }}
+        </div>
+
+        <div class="header-local-time">
+          {{ now().strftime('%H:%M') }}
+        </div>
+
+      </div>
+
+      <div class="header-clock">
+        <div class="header-clock-label">
+          LONDON
+        </div>
+
+        <div class="header-clock-time">
+          {{ london if has_value('sensor.time_london') else '--:--' }}
+        </div>
+      </div>
+
+      <div class="header-clock">
+        <div class="header-clock-label">
+          NEW YORK
+        </div>
+
+        <div class="header-clock-time">
+          {{ new_york if has_value('sensor.time_new_york') else '--:--' }}
+        </div>
+      </div>
+
+      <div class="header-weather">
+
+        <img
+          class="header-weather-icon"
+          src="{{ icon_path }}"
+          alt="{{ condition | replace('-', ' ') | title }}"
+        />
+
+        <div class="header-weather-values">
+
+          <div class="header-temperature">
+            {% if temperature is not none %}
+              {{ '%.1f' | format(temperature) }}°<span class="header-temperature-unit">C</span>
+            {% else %}
+              --°<span class="header-temperature-unit">C</span>
+            {% endif %}
+          </div>
+
+          <div class="header-rainfall">
+            <ha-icon icon="mdi:water-outline"></ha-icon>
+
+            {% if rainfall is not none %}
+              {{ '%.1f' | format(rainfall) }} mm
+            {% else %}
+              -- mm
+            {% endif %}
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+
+card_mod:
+  style: |
+    :host {
+      display: block;
+      width: 100%;
+      min-width: 0;
+    }
+
+    ha-card {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: hidden;
+    }

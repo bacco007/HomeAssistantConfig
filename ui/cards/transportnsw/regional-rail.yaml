@@ -1,0 +1,267 @@
+---
+type: vertical-stack
+cards:
+
+  - type: custom:bubble-card
+    card_type: separator
+    name: Regional Rail Services
+    icon: mdi:train
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+      .bubble-icon {
+        color: #fb923c !important;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    content: |-
+      {% from 'transportnsw.jinja' import
+        get_journeys,
+        format_countdown,
+        format_departure %}
+
+      {% set journeys = (get_journeys | as_function)()
+        | selectattr('mode', 'eq', 'train') | list %}
+
+      <div class="p-3 space-y-3">
+
+        {% for trip in journeys %}
+
+          <div class="rounded-xl p-3"
+            style="background:rgba(128,128,128,0.07)">
+
+            <div class="flex items-center gap-2">
+
+              <div class="rounded-lg px-2 py-1
+                          text-white font-semibold"
+                style="background:#c65d16">
+                {{ trip.line | e if trip.line else '—' }}
+              </div>
+
+              <div class="flex-1 min-w-0">
+
+                <div class="text-sm font-semibold">
+                  {{ trip.origin_short | e }} →
+                  {{ trip.destination_short | e }}
+                </div>
+
+                <div class="text-xs opacity-65">
+
+                  {% if trip.available
+                      and trip.departure is not none %}
+                    {{ as_local(as_datetime(trip.departure))
+                       .strftime('%A, %-d %B') }}
+                  {% else %}
+                    Departure unavailable
+                  {% endif %}
+
+                </div>
+
+              </div>
+
+              <ha-icon
+                icon="{{ 'mdi:alert-circle-outline'
+                         if trip.has_alert or not trip.available
+                         else 'mdi:train' }}"
+                style="color:{{ trip.colour }}">
+              </ha-icon>
+
+            </div>
+
+            <div class="grid gap-2 mt-4 items-center"
+              style="grid-template-columns:
+                minmax(0,1fr) 65px minmax(0,1fr)">
+
+              <div>
+
+                <div class="text-xs opacity-60">Departure</div>
+
+                <div class="text-2xl font-semibold tabular-nums">
+                  {{ as_local(as_datetime(trip.departure))
+                     .strftime('%H:%M')
+                     if trip.available
+                     and trip.departure is not none else '—' }}
+                </div>
+
+                <div class="text-xs font-medium">
+                  {{ trip.origin_short | e }}
+                </div>
+
+                <div class="text-xs opacity-65">
+                  {{ trip.origin_detail | e
+                     if trip.origin_detail else '' }}
+                </div>
+
+              </div>
+
+              <div class="text-center">
+
+                <div class="text-xs opacity-70">
+                  {{ format_countdown(trip.duration)
+                     if trip.duration is not none else '—' }}
+                </div>
+
+                <svg viewBox="0 0 65 18"
+                  style="width:100%;height:18px">
+                  <line x1="5" y1="9" x2="60" y2="9"
+                    stroke="#94a3b8"
+                    stroke-width="2"
+                    stroke-dasharray="3 3"/>
+                  <circle cx="5" cy="9" r="4"
+                    fill="#fb923c"/>
+                  <circle cx="60" cy="9" r="4"
+                    fill="#fb923c"/>
+                </svg>
+
+                <div class="text-xs opacity-65">
+                  {% if trip.changes == 0 %}
+                    Direct
+                  {% elif trip.changes is not none %}
+                    {{ trip.changes }} changes
+                  {% endif %}
+                </div>
+
+              </div>
+
+              <div class="text-right">
+
+                <div class="text-xs opacity-60">Arrival</div>
+
+                <div class="text-2xl font-semibold tabular-nums">
+                  {{ as_local(as_datetime(trip.arrival))
+                     .strftime('%H:%M')
+                     if trip.available
+                     and trip.arrival is not none else '—' }}
+                </div>
+
+                <div class="text-xs font-medium">
+                  {{ trip.destination_short | e }}
+                </div>
+
+                <div class="text-xs opacity-65">
+                  {{ trip.destination_detail | e
+                     if trip.destination_detail else '' }}
+                </div>
+
+              </div>
+
+            </div>
+
+            {% if trip.vehicle or trip.occupancy_detail %}
+
+              <div class="mt-3 pt-3"
+                style="border-top:1px solid
+                       rgba(128,128,128,0.15)">
+
+                <div class="flex justify-between gap-2
+                            text-xs opacity-70">
+
+                  <span>
+                    {{ trip.vehicle | e
+                       if trip.vehicle else 'Train configuration' }}
+                  </span>
+
+                  <span>
+                    {{ 'Occupancy unavailable'
+                       if trip.occupancy | lower in
+                         ['unknown','unavailable','none']
+                       else trip.occupancy | e }}
+                  </span>
+
+                </div>
+
+                {% if trip.occupancy_detail %}
+
+                  <div class="flex gap-1 mt-2">
+
+                    {% for car in trip.occupancy_detail %}
+
+                      {% set occupancy =
+                        car.occupancy_friendly
+                          | default('', true) | lower %}
+
+                      {% set colour =
+                        '#64748b'
+                          if car.assumed | default(false)
+                          or not occupancy
+                        else '#f87171'
+                          if 'full' in occupancy
+                          or 'standing' in occupancy
+                        else '#fbbf24'
+                          if 'limited' in occupancy
+                        else '#4ade80'
+                          if 'many seats' in occupancy
+                        else '#64748b' %}
+
+                      <div class="flex-1 min-w-0 text-center">
+
+                        <div class="rounded-md flex items-center
+                                    justify-center gap-1"
+                          style="
+                            height:23px;
+                            background:{{ colour }}30;
+                            border:1px solid {{ colour }};
+                          ">
+
+                          {% for window in range(3) %}
+                            <div class="rounded-sm"
+                              style="
+                                width:15%;
+                                height:8px;
+                                background:{{ colour }};
+                                opacity:0.7;
+                              ">
+                            </div>
+                          {% endfor %}
+
+                        </div>
+
+                        <div class="text-xs opacity-50 mt-1">
+                          {{ car.position | default(loop.index) }}
+                        </div>
+
+                      </div>
+
+                    {% endfor %}
+
+                  </div>
+
+                {% endif %}
+
+              </div>
+
+            {% endif %}
+
+            <div class="flex flex-wrap justify-between
+                        items-center gap-2 mt-3 text-xs">
+
+              <span style="color:{{ trip.colour }}">
+                {{ trip.status | e }}
+              </span>
+
+              <span class="font-medium">
+                {{ format_countdown(trip.remaining)
+                   if trip.available else 'Unavailable' }}
+              </span>
+
+            </div>
+
+          </div>
+
+        {% else %}
+
+          <div class="text-sm opacity-65">
+            No regional rail journeys configured
+          </div>
+
+        {% endfor %}
+
+        <div class="text-xs opacity-50">
+          Transport NSW · All times local
+        </div>
+
+      </div>

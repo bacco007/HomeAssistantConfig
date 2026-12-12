@@ -1,0 +1,525 @@
+{% macro format_countdown(minutes) -%}
+  {%- if minutes is none -%}
+    Unavailable
+  {%- elif minutes < -1 -%}
+    Departed
+  {%- elif minutes <= 0 -%}
+    Due now
+  {%- else -%}
+    {%- set m = minutes | round(0, 'ceil') | int -%}
+    {%- set d = m // 1440 -%}
+    {%- set h = (m % 1440) // 60 -%}
+    {%- set r = m % 60 -%}
+    {{- (d ~ 'd ') if d else '' -}}
+    {{- (h ~ 'h ') if h else '' -}}
+    {{- r ~ 'm' -}}
+  {%- endif -%}
+{%- endmacro %}
+
+
+{% macro format_departure(timestamp) -%}
+  {%- if timestamp is none -%}
+    —
+  {%- else -%}
+    {%- set dt = as_local(as_datetime(timestamp)) -%}
+    {%- if dt.date() == now().date() -%}
+      {{ dt.strftime('%H:%M') }}
+    {%- elif dt.date() == now().date() + timedelta(days=1) -%}
+      Tomorrow {{ dt.strftime('%H:%M') }}
+    {%- else -%}
+      {{ dt.strftime('%a %H:%M') }}
+    {%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+
+
+{% macro stop_names(returns) %}
+  {% do returns({
+    '234081': 'White St',
+    '2340301': 'Brisbane St',
+    '2340108': 'Tamworth',
+    '2000322': 'Sydney Central',
+    '2000324': 'Sydney Central'
+  }) %}
+{% endmacro %}
+
+
+{% macro get_poll_interval(returns) %}
+  {% set ns = namespace(interval=120) %}
+
+  {% for entity in integration_entities('ha_transportnsw')
+      if '_average_api_calls_per_poll_' in entity %}
+    {% set ns.interval =
+      state_attr(entity, 'update_interval_secs') | int(120) %}
+  {% endfor %}
+
+  {% do returns([ns.interval, 1] | max) %}
+{% endmacro %}
+
+
+{% macro get_journey(entity, returns) %}
+
+  {% set prefix = entity[:-4] %}
+  {% set current = as_timestamp(now()) %}
+  {% set source = states[entity] %}
+  {% set names = (stop_names | as_function)() %}
+  {% set interval = (get_poll_interval | as_function)() %}
+
+  {% set device_name = device_attr(entity, 'name') or prefix %}
+
+  {% set journey_name = device_name
+    | regex_replace(find='(?i)\\s+trip\\s+\\d+$', replace='') %}
+
+  {% set parts = journey_name.split(' to ', 1) %}
+
+  {% set fallback_origin = parts[0] %}
+  {% set fallback_destination =
+    parts[1] if parts | count > 1 else 'Destination' %}
+
+  {% set origin_id = state_attr(entity, 'origin_id') %}
+  {% set destination_id = state_attr(entity, 'destination_id') %}
+
+  {% set origin = states(prefix ~ '_origin_name') %}
+  {% set destination = states(prefix ~ '_destination_name') %}
+
+  {% if origin | lower in ['unknown', 'unavailable', 'none', ''] %}
+    {% set origin = fallback_origin %}
+  {% endif %}
+
+  {% if destination | lower in ['unknown', 'unavailable', 'none', ''] %}
+    {% set destination = fallback_destination %}
+  {% endif %}
+
+  {% set aliases = {
+    'White St at Peel St': 'White St',
+    'Brisbane St at Nurraba St': 'Brisbane St',
+    'Tamworth Station': 'Tamworth',
+    'Central Station': 'Sydney Central'
+  } %}
+
+  {% set origin_short = aliases.get(
+    fallback_origin,
+    names.get(origin_id | string, origin.split(',')[0])
+  ) %}
+
+  {% set destination_short = aliases.get(
+    fallback_destination,
+    names.get(destination_id | string, destination.split(',')[0])
+  ) %}
+
+  {% set due = states(entity) | float(none) %}
+
+  {% set reported =
+    as_timestamp(source.last_reported, none)
+      if source is not none else none %}
+
+  {% set age =
+    (current - reported) / 60
+      if reported is not none else none %}
+
+  {% set departure = as_timestamp(
+    states(prefix ~ '_departure_from_origin'), none
+  ) %}
+
+  {% set arrival = as_timestamp(
+    states(prefix ~ '_arrival_at_destination'), none
+  ) %}
+
+  {% set approximate = false %}
+
+  {% if departure is none
+      and due is not none
+      and reported is not none %}
+    {% set departure = reported + due * 60 %}
+    {% set approximate = true %}
+  {% endif %}
+
+  {% set remaining =
+    (departure - current) / 60
+      if departure is not none else none %}
+
+  {% set duration =
+    (arrival - departure) / 60
+      if arrival is not none
+      and departure is not none
+      and not approximate
+      and arrival >= departure
+      else none %}
+
+  {% set line =
+    states(prefix ~ '_first_leg_line_name_short') %}
+
+  {% set line =
+    line if line | lower not in
+      ['unknown', 'unavailable', 'none', ''] else none %}
+
+  {% set vehicle =
+    states(prefix ~ '_first_leg_vehicle_set') %}
+
+  {% set vehicle =
+    vehicle if vehicle | lower not in
+      ['unknown', 'unavailable', 'none', ''] else none %}
+
+  {% set icon =
+    state_attr(prefix ~ '_first_leg_line_name', 'icon') %}
+
+  {% set mode =
+    'train' if icon and 'train' in icon
+    else 'bus' if icon and 'bus' in icon
+    else 'train' if
+      'station' in fallback_origin | lower
+      and 'station' in fallback_destination | lower
+    else 'bus' if
+      fallback_origin in [
+        'White St at Peel St',
+        'Brisbane St at Nurraba St'
+      ]
+      and fallback_destination in [
+        'White St at Peel St',
+        'Brisbane St at Nurraba St'
+      ]
+    else 'unknown' %}
+
+  {% set delay = states(prefix ~ '_delay') | float(none) %}
+  {% set changes = states(prefix ~ '_changes') | int(none) %}
+  {% set poll = states(prefix ~ '_poll_status') %}
+
+  {% set alert_state = states(prefix ~ '_alerts') %}
+  {% set alerts = state_attr(prefix ~ '_alerts', 'alerts') %}
+
+  {% set has_alert =
+    (alerts is not none and alerts | count > 0)
+    or alert_state | lower not in
+      ['none', 'unknown', 'unavailable', ''] %}
+
+  {% set alert_known =
+    alerts is not none or alert_state | lower == 'none' %}
+
+  {% set poll_entity = states[prefix ~ '_poll_status'] %}
+
+  {% set poll_reported =
+    as_timestamp(poll_entity.last_reported, none)
+      if poll_entity is not none else none %}
+
+  {% set poll_age =
+    (current - poll_reported) / 60
+      if poll_reported is not none else none %}
+
+  {% set stale =
+    poll_age is none
+    or poll_age < 0
+    or poll_age > interval * 3 / 60 %}
+
+  {% set polling_active =
+    poll | lower == 'active' and not stale %}
+
+  {% set service_stale =
+    age is none
+    or age < 0
+    or age > interval * 3 / 60 %}
+
+  {% set available =
+    due is not none
+    and departure is not none
+    and not service_stale
+    and polling_active %}
+
+  {% set upcoming =
+    available
+    and remaining is not none
+    and remaining >= -1 %}
+
+  {% set no_service =
+    polling_active
+    and not service_stale
+    and due is none %}
+
+  {% set status =
+    'Stale polling data' if stale
+    else 'Polling inactive' if not polling_active
+    else 'Stale service data' if service_stale
+    else 'No service returned' if no_service
+    else 'Data unavailable' if not available
+    else 'Departed' if not upcoming
+    else 'Service alert' if has_alert
+    else 'Departure available' if delay is none
+    else 'No reported delay' if delay == 0
+    else (delay | round(0) | int | string) ~ ' min late'
+      if delay > 0
+    else (delay | abs | round(0) | int | string) ~ ' min early' %}
+
+  {% set colour =
+    '#f87171' if stale or service_stale
+    else '#fbbf24' if not polling_active
+    else '#94a3b8' if not upcoming
+    else '#f87171' if has_alert
+      or (delay is not none and delay >= 15)
+    else '#fbbf24' if delay is not none and delay > 0
+    else '#38bdf8' if delay is none
+    else '#4ade80' %}
+
+  {% set origin_detail = states(prefix ~ '_origin_detail') %}
+  {% set destination_detail =
+    states(prefix ~ '_destination_detail') %}
+
+  {% do returns({
+    'entity': entity,
+    'prefix': prefix,
+    'device_name': device_attr(entity, 'name'),
+    'origin_id': origin_id,
+    'destination_id': destination_id,
+    'origin': origin,
+    'destination': destination,
+    'origin_short': origin_short,
+    'destination_short': destination_short,
+    'origin_detail': origin_detail
+      if origin_detail | lower not in
+        ['unknown', 'unavailable', 'none'] else none,
+    'destination_detail': destination_detail
+      if destination_detail | lower not in
+        ['unknown', 'unavailable', 'none'] else none,
+    'group': journey_name | lower | trim,
+    'mode': mode,
+    'line': line,
+    'vehicle': vehicle,
+    'departure': departure,
+    'arrival': arrival,
+    'approximate': approximate,
+    'remaining': remaining,
+    'duration': duration,
+    'delay': delay,
+    'changes': changes,
+    'poll': poll,
+    'alerts': alerts or [],
+    'has_alert': has_alert,
+    'alert_known': alert_known,
+    'alert_state': alert_state,
+    'occupancy': states(prefix ~ '_first_leg_occupancy'),
+    'occupancy_detail':
+      state_attr(prefix ~ '_first_leg_occupancy',
+        'occupancy_detail') or [],
+    'stops':
+      state_attr(prefix ~ '_changes', 'detailed_stops') or [],
+    'reported': reported,
+    'age': age,
+    'stale': stale,
+    'available': available,
+    'status': status,
+    'colour': colour,
+    'polling_active': polling_active,
+    'poll_reported': poll_reported,
+    'poll_age': poll_age,
+    'service_stale': service_stale,
+    'upcoming': upcoming,
+    'no_service': no_service,
+  }) %}
+
+{% endmacro %}
+
+
+{% macro get_journeys(returns) %}
+
+  {% set ns = namespace(items=[]) %}
+  {% set get = get_journey | as_function %}
+
+  {% for entity in integration_entities('ha_transportnsw') | sort
+      if entity.endswith('_due') %}
+
+    {% set ns.items = ns.items + [get(entity)] %}
+
+  {% endfor %}
+
+  {% do returns(ns.items) %}
+
+{% endmacro %}
+
+
+{% macro get_departures(returns) %}
+
+  {% set journeys = (get_journeys | as_function)() %}
+  {% set ns = namespace(items=[]) %}
+
+  {% for journey in journeys %}
+
+    {% if journey.available
+        and journey.remaining is not none
+        and journey.remaining >= -1 %}
+
+      {% set ns.items = ns.items + [journey] %}
+
+    {% endif %}
+
+  {% endfor %}
+
+  {% do returns(ns.items | sort(attribute='departure') | list) %}
+
+{% endmacro %}
+
+
+{% macro get_journey_groups(returns) %}
+
+  {% set journeys = (get_journeys | as_function)() %}
+  {% set ns = namespace(groups=[]) %}
+
+  {% for group in journeys | groupby('group') %}
+
+    {% set first = group.list | first %}
+    {% set services = namespace(valid=[], invalid=[]) %}
+
+    {% for journey in group.list %}
+
+      {% if journey.available
+          and journey.remaining is not none
+          and journey.remaining >= -1 %}
+
+        {% set services.valid = services.valid + [journey] %}
+
+      {% else %}
+
+        {% set services.invalid = services.invalid + [journey] %}
+
+      {% endif %}
+
+    {% endfor %}
+
+    {% set ns.groups = ns.groups + [{
+      'id': group.grouper,
+      'origin': first.origin_short,
+      'destination': first.destination_short,
+      'mode': first.mode,
+      'services':
+        (services.valid | sort(attribute='departure') | list)
+        + services.invalid
+    }] %}
+
+  {% endfor %}
+
+  {% do returns(ns.groups) %}
+
+{% endmacro %}
+
+
+{% macro get_integration_status(returns) %}
+
+  {% set journeys = (get_journeys | as_function)() %}
+  {% set interval = (get_poll_interval | as_function)() %}
+
+  {% set ns = namespace(
+    calls=none,
+    average=none,
+    latest=none,
+    active=0,
+    available=0,
+    upcoming=0,
+    no_service=0,
+    stale=0,
+    service_stale=0,
+    affected=0,
+    delayed=0,
+    alert_unknown=0,
+    alert_not_applicable=0
+  ) %}
+
+  {% for entity in integration_entities('ha_transportnsw') %}
+
+    {% if '_average_api_calls_per_poll_' in entity %}
+      {% set ns.average = states(entity) | float(none) %}
+    {% elif '_integration_api_calls_' in entity %}
+      {% set ns.calls = states(entity) | int(none) %}
+    {% endif %}
+
+  {% endfor %}
+
+  {% for journey in journeys %}
+
+    {% if journey.polling_active %}
+      {% set ns.active = ns.active + 1 %}
+    {% endif %}
+
+    {% if journey.available %}
+      {% set ns.available = ns.available + 1 %}
+    {% endif %}
+
+    {% if journey.upcoming %}
+      {% set ns.upcoming = ns.upcoming + 1 %}
+    {% endif %}
+
+    {% if journey.no_service %}
+      {% set ns.no_service = ns.no_service + 1 %}
+    {% endif %}
+
+    {% if journey.stale %}
+      {% set ns.stale = ns.stale + 1 %}
+    {% endif %}
+
+    {% if journey.service_stale %}
+      {% set ns.service_stale = ns.service_stale + 1 %}
+    {% endif %}
+
+    {% if journey.has_alert %}
+      {% set ns.affected = ns.affected + 1 %}
+    {% endif %}
+
+    {% if not journey.alert_known %}
+
+      {% if journey.no_service %}
+        {% set ns.alert_not_applicable =
+          ns.alert_not_applicable + 1 %}
+      {% else %}
+        {% set ns.alert_unknown =
+          ns.alert_unknown + 1 %}
+      {% endif %}
+
+    {% endif %}
+
+    {% if journey.upcoming
+        and journey.delay is not none
+        and journey.delay > 0 %}
+
+      {% set ns.delayed = ns.delayed + 1 %}
+
+    {% endif %}
+
+    {% if journey.poll_reported is not none
+        and (
+          ns.latest is none
+          or journey.poll_reported > ns.latest
+        ) %}
+
+      {% set ns.latest = journey.poll_reported %}
+
+    {% endif %}
+
+  {% endfor %}
+
+  {% set healthy =
+    journeys | count > 0
+    and ns.active == journeys | count
+    and ns.stale == 0
+    and ns.service_stale == 0
+    and ns.alert_unknown == 0 %}
+
+  {% do returns({
+    'journeys': journeys | count,
+    'active': ns.active,
+    'inactive': (journeys | count) - ns.active,
+    'available': ns.available,
+    'upcoming': ns.upcoming,
+    'no_service': ns.no_service,
+    'stale': ns.stale,
+    'service_stale': ns.service_stale,
+    'affected': ns.affected,
+    'delayed': ns.delayed,
+    'alert_unknown': ns.alert_unknown,
+    'alert_not_applicable': ns.alert_not_applicable,
+    'healthy': healthy,
+    'calls': ns.calls,
+    'average': ns.average,
+    'interval': interval,
+    'latest': ns.latest,
+    'projected_daily_calls':
+      (86400 / interval * ns.average) | round(0) | int
+        if ns.average is not none else none
+  }) %}
+
+{% endmacro %}

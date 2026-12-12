@@ -1,0 +1,167 @@
+---
+type: vertical-stack
+cards:
+
+  - type: custom:bubble-card
+    card_type: separator
+    name: Tamworth Bus Services
+    icon: mdi:bus
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+      .bubble-icon {
+        color: #38bdf8 !important;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    content: |-
+      {% from 'transportnsw.jinja' import
+        get_journey_groups,
+        format_countdown,
+        format_departure %}
+
+      {% set groups = (get_journey_groups | as_function)()
+        | selectattr('mode', 'eq', 'bus') | list %}
+
+      <div class="p-3 space-y-4">
+
+        {% for group in groups %}
+
+          <div>
+
+            <div class="flex items-center gap-2 mb-3">
+              <ha-icon icon="mdi:bus"
+                style="color:#38bdf8;--mdc-icon-size:19px">
+              </ha-icon>
+              <div class="text-sm font-semibold">
+                {{ group.origin | e }} →
+                {{ group.destination | e }}
+              </div>
+            </div>
+
+            {% for trip in group.services
+              if trip.upcoming %}
+
+              <div class="rounded-xl p-3 mb-2"
+                style="background:rgba(128,128,128,0.07)">
+
+                <div class="flex items-center gap-3">
+
+                  {% if trip.line %}
+                    <div class="rounded-lg px-2 py-1
+                                font-semibold text-white"
+                      style="background:#1685ce">
+                      {{ trip.line | e }}
+                    </div>
+                  {% else %}
+                    <ha-icon icon="mdi:bus"
+                      style="color:#38bdf8">
+                    </ha-icon>
+                  {% endif %}
+
+                  <div class="flex-1 min-w-0">
+
+                    <div class="text-xs opacity-60">
+                      {{ 'Approx. departure'
+                         if trip.approximate else 'Departure' }}
+                    </div>
+
+                    <div class="text-lg font-semibold tabular-nums">
+                      {{ format_departure(trip.departure)
+                         if trip.available else '—' }}
+                    </div>
+
+                  </div>
+
+                  {% if trip.arrival is not none %}
+                    <ha-icon icon="mdi:arrow-right"
+                      style="opacity:0.5;--mdc-icon-size:16px">
+                    </ha-icon>
+
+                    <div class="flex-1 min-w-0">
+                      <div class="text-xs opacity-60">Arrival</div>
+                      <div class="text-lg font-semibold tabular-nums">
+                        {{ format_departure(trip.arrival)
+                           if trip.available else '—' }}
+                      </div>
+                    </div>
+                  {% endif %}
+
+                  <div class="text-right">
+
+                    <div class="text-sm font-semibold tabular-nums"
+                      style="color:{{ '#38bdf8'
+                        if trip.available else '#94a3b8' }}">
+                      {{ format_countdown(trip.remaining)
+                         if trip.available else 'Unavailable' }}
+                    </div>
+
+                    <div class="text-xs opacity-60">
+                      Until departure
+                    </div>
+
+                  </div>
+
+                </div>
+
+                <div class="flex flex-wrap items-center
+                            justify-between gap-1 mt-2 text-xs">
+
+                  <span style="color:{{ trip.colour }}">
+                    {{ trip.status | e }}
+                  </span>
+
+                  <span class="opacity-65">
+
+                    {% if trip.changes == 0 %}
+                      Direct
+                    {% elif trip.changes is not none %}
+                      {{ trip.changes }} changes
+                    {% endif %}
+
+                    {% if trip.duration is not none %}
+                      · {{ format_countdown(trip.duration) }}
+                    {% endif %}
+
+                  </span>
+
+                </div>
+
+              </div>
+
+            {% else %}
+
+              <div class="rounded-lg p-3 text-xs opacity-65"
+                style="background:rgba(128,128,128,0.07)">
+
+                No upcoming departures available
+
+              </div>
+
+            {% endfor %}
+
+          </div>
+
+          {% if not loop.last %}
+            <div style="border-top:1px solid
+                        rgba(128,128,128,0.15)">
+            </div>
+          {% endif %}
+
+        {% else %}
+
+          <div class="text-sm opacity-65">
+            No bus journeys configured
+          </div>
+
+        {% endfor %}
+
+        <div class="text-xs opacity-50">
+          Transport NSW · All times local
+        </div>
+
+      </div>

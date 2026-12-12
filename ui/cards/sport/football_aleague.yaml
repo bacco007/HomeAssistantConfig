@@ -1,32 +1,27 @@
----
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Football - A-League (Australia)
-    icon: mdi:soccer
-  - type: custom:tabbed-card
-    options: []
-    styles:
-      --mdc-theme-primary: var(--text-color)
-      --mdc-tab-text-label-color-default: var(--disabled-text-color)
-    tabs:
-      - attributes:
-          label: ALM
-        card:
+type: custom:mushroom-chips-card
+chips:
+- type: template
+  content: Football - A-League (Australia)
+  icon: mdi:calendar-multiple
+  tap_action:
+    action: fire-dom-event
+    browser_mod:
+      service: browser_mod.popup
+      data:
+        title: Football - A-League (Australia)
+        content:
           type: vertical-stack
           cards:
-            - !include /config/ui/cards/sport/snippets/football_alm.yaml
-            - !include /config/ui/cards/sport/snippets/football_sydneyfc.yaml
-      - attributes:
-          label: ALW
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/football_alw.yaml
-            - !include /config/ui/cards/sport/snippets/football_sydneyfc_women.yaml
+          - type: custom:bubble-card
+            card_type: separator
+            styles: |-
+              .bubble-line {
+                background: var(--ha-card-background);
+                opacity: 1;
+                }
+            name: Football - A-League (Australia)
+            icon: mdi:soccer
+          - !include '/config/ui/cards/sport/snippets/football_alm.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_sydneyfc.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_alw.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_sydneyfc_women.yaml'

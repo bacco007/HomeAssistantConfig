@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Latest check-in</div>
+  {% set pic = state_attr('sensor.untappd_bacco007_untappd_last_check_in_bacco007','entity_picture') %}<div class="flex items-center gap-3">{% if pic %}<img src="{{ pic | e }}" class="w-16 h-16 rounded-lg object-contain">{% endif %}<div class="min-w-0"><div class="font-semibold">{{ states('sensor.untappd_bacco007_untappd_last_beer_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_beer_bacco007') else '—' }}</div><div class="text-xs opacity-75">{{ states('sensor.untappd_bacco007_untappd_last_brewery_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_brewery_bacco007') else '—' }}</div><div class="text-xs opacity-75">{{ states('sensor.untappd_bacco007_untappd_last_abv_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_abv_bacco007') else '—' }}% ABV · {{ states('sensor.untappd_bacco007_untappd_last_rating_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_rating_bacco007') else '—' }} / 5</div><div class="text-xs opacity-75">{{ states('sensor.untappd_bacco007_untappd_last_venue_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_venue_bacco007') else '—' }}</div><div class="text-xs opacity-75">{{ states('sensor.untappd_bacco007_untappd_last_check_in_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_check_in_bacco007') else '—' }}</div></div></div>
+  </div>

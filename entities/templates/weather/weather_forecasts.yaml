@@ -1,168 +1,213 @@
 ---
-# {# Daily Forecast #}
-# {%- for s in states.weather | rejectattr("attributes.supported_features", "eq", 2) | map(attribute='entity_id') | list | sort %}
-# - {{s}}
-# {%- endfor %}
-
-# {# Hourly Forecast #}
-# {%- for s in states.weather | rejectattr("attributes.supported_features", "eq", 1) | map(attribute='entity_id') | list | sort %}
-# - {{s}}
-# {%- endfor %}
-
-trigger:
-  - platform: homeassistant
+triggers:
+  - trigger: homeassistant
     event: start
-  - platform: event
+
+  - trigger: event
     event_type: event_template_reloaded
-  - platform: state
+
+  - trigger: state
     entity_id: input_boolean.ha_startup_pending
     to: "off"
-  - platform: time_pattern
-    minutes: /15
-  - platform: state
+
+  - trigger: time_pattern
+    minutes: "/15"
+
+  - trigger: state
     entity_id:
       - weather.astroweather_backyard
+      - weather.brisbane_st
+      - weather.east_tamworth
+      - weather.east_tamworth_hourly
       - weather.forecast_home
       - weather.openweathermap
       - weather.pirateweather
       - weather.weatherflow_forecast_brisbane_st
-      - weather.east_tamworth_hourly
-      - weather.east_tamworth
     from:
       - unknown
       - unavailable
+    not_to:
+      - unknown
+      - unavailable
 
-action:
-  - service: weather.get_forecasts
-    data:
-      type: hourly
-    target:
-      entity_id:
+actions:
+  - variables:
+      hourly_providers:
         - weather.astroweather_backyard
         - weather.brisbane_st
         - weather.east_tamworth_hourly
         - weather.forecast_home
         - weather.openweathermap
         - weather.pirateweather
-        - weather.tbsmarthome
-        - weather.tomorrow_io_tbsmarthome_daily
         - weather.weatherflow_forecast_brisbane_st
-    response_variable: hourly
 
-  - service: weather.get_forecasts
-    data:
-      type: daily
-    target:
-      entity_id:
+      daily_providers:
         - weather.brisbane_st
         - weather.east_tamworth
         - weather.forecast_home
         - weather.openweathermap
         - weather.pirateweather
-        - weather.tbsmarthome
-        - weather.tbsmarthome_2
-        - weather.tomorrow_io_tbsmarthome_daily
         - weather.weatherflow_forecast_brisbane_st
-    response_variable: daily
+
+      hourly: {}
+      daily: {}
+
+  - variables:
+      available_hourly: >
+        {% set ns = namespace(entities=[]) %}
+        {% for entity in hourly_providers %}
+          {% set features = state_attr(entity, 'supported_features') | int(0) %}
+          {% if has_value(entity) and (features | bitwise_and(2)) > 0 %}
+            {% set ns.entities = ns.entities + [entity] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.entities }}
+
+      available_daily: >
+        {% set ns = namespace(entities=[]) %}
+        {% for entity in daily_providers %}
+          {% set features = state_attr(entity, 'supported_features') | int(0) %}
+          {% if has_value(entity) and (features | bitwise_and(1)) > 0 %}
+            {% set ns.entities = ns.entities + [entity] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.entities }}
+
+  - if:
+      - condition: template
+        value_template: "{{ available_hourly | count > 0 }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        data:
+          type: hourly
+        target:
+          entity_id: "{{ available_hourly }}"
+        response_variable: hourly
+
+  - if:
+      - condition: template
+        value_template: "{{ available_daily | count > 0 }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        data:
+          type: daily
+        target:
+          entity_id: "{{ available_daily }}"
+        response_variable: daily
+
+  - variables:
+      hourly_forecasts: >
+        {% set ns = namespace(results={}) %}
+        {% for entity in hourly_providers %}
+          {% set forecast = (hourly | default({}, true))
+            .get(entity, {}).get('forecast', []) %}
+          {% set ns.results = dict(ns.results, **{
+            entity: forecast or []
+          }) %}
+        {% endfor %}
+        {{ ns.results }}
+
+      daily_forecasts: >
+        {% set ns = namespace(results={}) %}
+        {% for entity in daily_providers %}
+          {% set forecast = (daily | default({}, true))
+            .get(entity, {}).get('forecast', []) %}
+          {% set ns.results = dict(ns.results, **{
+            entity: forecast or []
+          }) %}
+        {% endfor %}
+        {{ ns.results }}
 
 sensor:
   - name: "[Weather] Forecasts"
     unique_id: weather_forecasts
     icon: mdi:weather-pouring
     device_class: timestamp
+
     state: >
       {{ now().isoformat() }}
+
     attributes:
       category: weatherforecast
 
-      # {# Daily Forecast #}
-      # {%- for s in states.weather | rejectattr("attributes.supported_features", "eq", 2) | map(attribute='entity_id') | list | sort %}
-      # {{s | replace('weather.','') }}_daily: >
-      #   {%- raw %}
-      #   {%- if daily is defined and daily{% endraw %}['{{s}}']{% raw %} is defined %}
-      #     {{{% endraw %} daily['{{s}}']['forecast'] {% raw %}}}
-      #   {%- endif %}{% endraw %}
-      # {%- endfor %}
-
-      # {# Hourly Forecast #}
-      # {%- for s in states.weather | rejectattr("attributes.supported_features", "eq", 1) | map(attribute='entity_id') | list | sort %}
-      # {{s | replace('weather.','') }}_hourly: >
-      #   {%- raw %}
-      #   {%- if hourly is defined and hourly{% endraw %}['{{s}}']{% raw %} is defined %}
-      #     {{{% endraw %} hourly['{{s}}']['forecast'] {% raw %}}}
-      #   {%- endif %}{% endraw %}
-      # {%- endfor %}
+      # Daily forecasts
 
       brisbane_st_daily: >
-        {%- if daily is defined and daily['weather.brisbane_st'] is defined %}
-          {{ daily['weather.brisbane_st']['forecast'] }}
-        {%- endif %}
+        {{ daily_forecasts.get('weather.brisbane_st', []) }}
+
       east_tamworth_daily: >
-        {%- if daily is defined and daily['weather.east_tamworth'] is defined %}
-          {{ daily['weather.east_tamworth']['forecast'] }}
-        {%- endif %}
+        {{ daily_forecasts.get('weather.east_tamworth', []) }}
+
       forecast_home_daily: >
-        {%- if daily is defined and daily['weather.forecast_home'] is defined %}
-          {{ daily['weather.forecast_home']['forecast'] }}
-        {%- endif %}
+        {{ daily_forecasts.get('weather.forecast_home', []) }}
+
       openweathermap_daily: >
-        {%- if daily is defined and daily['weather.openweathermap'] is defined %}
-          {{ daily['weather.openweathermap']['forecast'] }}
-        {%- endif %}
+        {{ daily_forecasts.get('weather.openweathermap', []) }}
+
       pirateweather_daily: >
-        {%- if daily is defined and daily['weather.pirateweather'] is defined %}
-          {{ daily['weather.pirateweather']['forecast'] }}
-        {%- endif %}
-      tbsmarthome_daily: >
-        {%- if daily is defined and daily['weather.tbsmarthome'] is defined %}
-          {{ daily['weather.tbsmarthome']['forecast'] }}
-        {%- endif %}
-      tbsmarthome_2_daily: >
-        {%- if daily is defined and daily['weather.tbsmarthome_2'] is defined %}
-          {{ daily['weather.tbsmarthome_2']['forecast'] }}
-        {%- endif %}
-      tomorrow_io_tbsmarthome_daily_daily: >
-        {%- if daily is defined and daily['weather.tomorrow_io_tbsmarthome_daily'] is defined %}
-          {{ daily['weather.tomorrow_io_tbsmarthome_daily']['forecast'] }}
-        {%- endif %}
+        {{ daily_forecasts.get('weather.pirateweather', []) }}
+
       weatherflow_forecast_brisbane_st_daily: >
-        {%- if daily is defined and daily['weather.weatherflow_forecast_brisbane_st'] is defined %}
-          {{ daily['weather.weatherflow_forecast_brisbane_st']['forecast'] }}
-        {%- endif %}
+        {{ daily_forecasts.get(
+          'weather.weatherflow_forecast_brisbane_st', []
+        ) }}
+
+      # Hourly forecasts
 
       astroweather_backyard_hourly: >
-        {%- if hourly is defined and hourly['weather.astroweather_backyard'] is defined %}
-          {{ hourly['weather.astroweather_backyard']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get('weather.astroweather_backyard', []) }}
+
       brisbane_st_hourly: >
-        {%- if hourly is defined and hourly['weather.brisbane_st'] is defined %}
-          {{ hourly['weather.brisbane_st']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get('weather.brisbane_st', []) }}
+
       east_tamworth_hourly_hourly: >
-        {%- if hourly is defined and hourly['weather.east_tamworth_hourly'] is defined %}
-          {{ hourly['weather.east_tamworth_hourly']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get('weather.east_tamworth_hourly', []) }}
+
       forecast_home_hourly: >
-        {%- if hourly is defined and hourly['weather.forecast_home'] is defined %}
-          {{ hourly['weather.forecast_home']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get('weather.forecast_home', []) }}
+
       openweathermap_hourly: >
-        {%- if hourly is defined and hourly['weather.openweathermap'] is defined %}
-          {{ hourly['weather.openweathermap']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get('weather.openweathermap', []) }}
+
       pirateweather_hourly: >
-        {%- if hourly is defined and hourly['weather.pirateweather'] is defined %}
-          {{ hourly['weather.pirateweather']['forecast'] }}
-        {%- endif %}
-      tbsmarthome_hourly: >
-        {%- if hourly is defined and hourly['weather.tbsmarthome'] is defined %}
-          {{ hourly['weather.tbsmarthome']['forecast'] }}
-        {%- endif %}
-      tomorrow_io_tbsmarthome_daily_hourly: >
-        {%- if hourly is defined and hourly['weather.tomorrow_io_tbsmarthome_daily'] is defined %}
-          {{ hourly['weather.tomorrow_io_tbsmarthome_daily']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get('weather.pirateweather', []) }}
+
       weatherflow_forecast_brisbane_st_hourly: >
-        {%- if hourly is defined and hourly['weather.weatherflow_forecast_brisbane_st'] is defined %}
-          {{ hourly['weather.weatherflow_forecast_brisbane_st']['forecast'] }}
-        {%- endif %}
+        {{ hourly_forecasts.get(
+          'weather.weatherflow_forecast_brisbane_st', []
+        ) }}
+
+      # Diagnostics
+
+      hourly_providers: >
+        {{ available_hourly }}
+
+      daily_providers: >
+        {{ available_daily }}
+
+      hourly_provider_count: >
+        {{ available_hourly | count }}
+
+      daily_provider_count: >
+        {{ available_daily | count }}
+
+      hourly_successful_count: >
+        {{ hourly_forecasts.values()
+          | reject('equalto', [])
+          | list | count }}
+
+      daily_successful_count: >
+        {{ daily_forecasts.values()
+          | reject('equalto', [])
+          | list | count }}
+
+      data_complete: >
+        {{ (hourly_forecasts.values()
+            | reject('equalto', [])
+            | list | count == hourly_providers | count)
+          and
+           (daily_forecasts.values()
+            | reject('equalto', [])
+            | list | count == daily_providers | count) }}

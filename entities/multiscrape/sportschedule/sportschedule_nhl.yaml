@@ -1,23 +1,29 @@
 ---
 - name: sportschedule_nhl
-  resource_template: "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?limit=350&dates={{(now() - timedelta(days= 7)).strftime('%Y%m%d')|string}}-{{(now() + timedelta(days= 3)).strftime('%Y%m%d')|string}}"
+  resource_template: "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates={{ now().year }}&limit=1500"
   scan_interval: 21600
-  log_response: true
+  log_response: false
   timeout: 60
   headers:
-    User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36"
+    User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36
   button:
-    - unique_id: sportschedule_nhl_refresh
-      name: Refresh
+  - unique_id: sportschedule_nhl_refresh
+    name: Refresh
   sensor:
-    - unique_id: sportschedule_nhl
-      name: sportschedule_nhl
-      value_template: "{{now()}}"
-      on_error:
-        log: warning
-        value: last
-      attributes:
-        - name: events
-          value_template: "{{ value_json.events }}"
-        - name: competitions
-          value_template: "{{ value_json.competitions }}"
+  - unique_id: sportschedule_nhl
+    name: sportschedule_nhl
+    value_template: "{{now()}}"
+    on_error:
+      log: warning
+      value: last
+    attributes:
+    - name: leagues
+      value_template: "{{ value_json.get('leagues') or [] }}"
+    - name: events
+      value_template: "{{ value_json.get('events') or [] }}"
+    - name: competitions
+      value_template: "{% set ns = namespace(items=[]) %}{% for event in value_json.get('events', []) or [] %}{% set ns.items = ns.items + (event.get('competitions', []) or []) %}{% endfor %}{{ ns.items }}"
+    - name: event_count
+      value_template: "{{ (value_json.get('events') or []) | count }}"
+    - name: completed_count
+      value_template: "{% set ns = namespace(count=0) %}{% for event in value_json.get('events', []) or [] %}{% for comp in event.get('competitions', []) or [] %}{% if (comp.get('status') or event.get('status') or {}).get('type', {}).get('completed', false) %}{% set ns.count = ns.count + 1 %}{% endif %}{% endfor %}{% endfor %}{{ ns.count }}"

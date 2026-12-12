@@ -23,11 +23,49 @@ cards:
     layout_type: custom:masonry-layout
     layout:
       max_cols: 4
-      width: 500
-      max_width: 1000
+      width: 450
+      max_width: 900
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+
+            :host {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+              box-sizing: border-box !important;
+            }
+
+            .column {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+
+            .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
+
     cards:
-      - !include /config/ui/cards/server/proxmox_nodes.yaml
-      - !include /config/ui/cards/server/docker/settings_controls.yaml
+      - !include /config/ui/cards/server/proxmox/overview.yaml
+      - !include /config/ui/cards/server/proxmox/exceptions.yaml
+      - !include /config/ui/cards/server/proxmox/nodes.yaml
+      - !include /config/ui/cards/server/proxmox/guests.yaml
+      - !include /config/ui/cards/server/proxmox/disks.yaml
+      - !include /config/ui/cards/server/proxmox/storage.yaml
+      - !include /config/ui/cards/server/proxmox/maintenance.yaml
+      - !include /config/ui/cards/server/proxmox/history.yaml
+      - !include /config/ui/cards/server/proxmox/controls.yaml
+      # - !include /config/ui/cards/server/docker/settings_controls.yaml
       - !include /config/ui/cards/server/downloads.yaml
 
   # Actions

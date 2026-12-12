@@ -3,24 +3,91 @@ sensor:
   - unique_id: gnss_satellite_overhead
     name: "GNSS Satellite Overhead"
     icon: mdi:satellite-variant
-    state: >
-      {{ states('sensor.tbsmarthome_beidou_overhead_satellites') | int +
-         states('sensor.tbsmarthome_galileo_overhead_satellites') | int +
-         states('sensor.tbsmarthome_glonass_overhead_satellites') | int +
-         states('sensor.tbsmarthome_gps_overhead_satellites') | int +
-         states('sensor.tbsmarthome_qzss_overhead_satellites') | int
-      }}
     unit_of_measurement: satellites
     state_class: measurement
+
+    availability: >
+      {% set entities = [
+        'sensor.tbsmarthome_beidou_overhead_satellites',
+        'sensor.tbsmarthome_galileo_overhead_satellites',
+        'sensor.tbsmarthome_glonass_overhead_satellites',
+        'sensor.tbsmarthome_gps_overhead_satellites',
+        'sensor.tbsmarthome_qzss_overhead_satellites'
+      ] %}
+      {{ entities | select('has_value') | list | count > 0 }}
+
+    state: >
+      {% set entities = [
+        'sensor.tbsmarthome_beidou_overhead_satellites',
+        'sensor.tbsmarthome_galileo_overhead_satellites',
+        'sensor.tbsmarthome_glonass_overhead_satellites',
+        'sensor.tbsmarthome_gps_overhead_satellites',
+        'sensor.tbsmarthome_qzss_overhead_satellites'
+      ] %}
+
+      {% set ns = namespace(total=0) %}
+
+      {% for entity in entities %}
+        {% if is_number(states(entity)) %}
+          {% set ns.total = ns.total + (states(entity) | int(0)) %}
+        {% endif %}
+      {% endfor %}
+
+      {{ ns.total }}
+
     attributes:
       category: satellites
+
       beidou: >
-        {{ states('sensor.tbsmarthome_beidou_overhead_satellites') }}
+        {% set value = states('sensor.tbsmarthome_beidou_overhead_satellites') %}
+        {{ value | int(0) if is_number(value) else none }}
+
       galileo: >
-        {{ states('sensor.tbsmarthome_galileo_overhead_satellites') }}
+        {% set value = states('sensor.tbsmarthome_galileo_overhead_satellites') %}
+        {{ value | int(0) if is_number(value) else none }}
+
       glonass: >
-        {{ states('sensor.tbsmarthome_glonass_overhead_satellites') }}
+        {% set value = states('sensor.tbsmarthome_glonass_overhead_satellites') %}
+        {{ value | int(0) if is_number(value) else none }}
+
       gps: >
-        {{ states('sensor.tbsmarthome_gps_overhead_satellites') }}
+        {% set value = states('sensor.tbsmarthome_gps_overhead_satellites') %}
+        {{ value | int(0) if is_number(value) else none }}
+
       qzss: >
-        {{ states('sensor.tbsmarthome_qzss_overhead_satellites') }}
+        {% set value = states('sensor.tbsmarthome_qzss_overhead_satellites') %}
+        {{ value | int(0) if is_number(value) else none }}
+
+      available_constellations: >
+        {% set entities = {
+          'beidou': 'sensor.tbsmarthome_beidou_overhead_satellites',
+          'galileo': 'sensor.tbsmarthome_galileo_overhead_satellites',
+          'glonass': 'sensor.tbsmarthome_glonass_overhead_satellites',
+          'gps': 'sensor.tbsmarthome_gps_overhead_satellites',
+          'qzss': 'sensor.tbsmarthome_qzss_overhead_satellites'
+        } %}
+
+        {% set ns = namespace(available=[]) %}
+
+        {% for name, entity in entities.items() %}
+          {% if is_number(states(entity)) %}
+            {% set ns.available = ns.available + [name] %}
+          {% endif %}
+        {% endfor %}
+
+        {{ ns.available | join(', ') }}
+
+      constellation_count: >
+        {% set entities = [
+          'sensor.tbsmarthome_beidou_overhead_satellites',
+          'sensor.tbsmarthome_galileo_overhead_satellites',
+          'sensor.tbsmarthome_glonass_overhead_satellites',
+          'sensor.tbsmarthome_gps_overhead_satellites',
+          'sensor.tbsmarthome_qzss_overhead_satellites'
+        ] %}
+
+        {{ entities
+           | map('states')
+           | select('is_number')
+           | list
+           | count }}

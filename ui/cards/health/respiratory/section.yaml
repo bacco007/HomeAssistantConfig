@@ -1,0 +1,14 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Respiratory
+  icon: mdi:lungs
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- !include '/config/ui/cards/health/respiratory/respiratory_rate.yaml'
+- !include '/config/ui/cards/health/respiratory/blood_oxygen.yaml'
+- !include '/config/ui/cards/health/respiratory/breathing.yaml'
+- !include '/config/ui/cards/health/respiratory/history.yaml'
+- !include '/config/ui/cards/health/respiratory/oxygen_history.yaml'

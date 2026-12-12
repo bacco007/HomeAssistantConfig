@@ -1,0 +1,110 @@
+---
+type: conditional
+
+conditions:
+  - condition: state
+    entity: binary_sensor.transport_nsw_service_disruptions
+    state: "on"
+
+card:
+  type: vertical-stack
+  cards:
+
+    - type: custom:bubble-card
+      card_type: separator
+      name: Transport Service Alerts
+      icon: mdi:alert-outline
+      styles: |
+        .bubble-icon {
+          color: #fbbf24 !important;
+        }
+
+    - type: custom:tailwindcss-template-card
+      ignore_line_breaks: true
+
+      content: |-
+        {% from 'transportnsw.jinja' import get_journeys %}
+
+        {% set journeys = (get_journeys | as_function)()
+          | selectattr('has_alert') | list %}
+
+        <div class="p-3 space-y-3">
+
+          {% for trip in journeys %}
+
+            <div class="rounded-xl p-3"
+              style="background:rgba(251,191,36,0.08)">
+
+              <div class="flex items-center gap-2">
+
+                <ha-icon icon="mdi:alert-outline"
+                  style="color:#fbbf24">
+                </ha-icon>
+
+                <div class="text-sm font-semibold">
+                  {{ trip.origin_short | e }} →
+                  {{ trip.destination_short | e }}
+                </div>
+
+              </div>
+
+              {% for alert in trip.alerts %}
+
+                <div class="text-xs mt-2 break-words">
+
+                  {% if alert is mapping %}
+
+                    {% set heading =
+                      alert.get('title')
+                      or alert.get('heading')
+                      or alert.get('header')
+                      or alert.get('summary') %}
+
+                    {% set description =
+                      alert.get('description')
+                      or alert.get('message')
+                      or alert.get('text') %}
+
+                    {% if heading %}
+                      <div class="font-semibold">
+                        {{ heading | string | e }}
+                      </div>
+                    {% endif %}
+
+                    {% if description %}
+                      <div class="mt-1">
+                        {{ description | string | e }}
+                      </div>
+                    {% endif %}
+
+                    {% if not heading and not description %}
+                      {{ alert | string | e }}
+                    {% endif %}
+
+                  {% else %}
+
+                    {{ alert | string | e }}
+
+                  {% endif %}
+
+                </div>
+
+              {% else %}
+
+                <div class="text-xs mt-2">
+                  {{ trip.alert_state | e }}
+                </div>
+
+              {% endfor %}
+
+              {% if trip.stale %}
+                <div class="text-xs opacity-65 mt-2">
+                  Alert information may be stale
+                </div>
+              {% endif %}
+
+            </div>
+
+          {% endfor %}
+
+        </div>

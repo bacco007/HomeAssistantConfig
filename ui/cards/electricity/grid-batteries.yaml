@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Grid battery storage
+  icon: mdi:battery-sync
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% from 'opennem.jinja' import get_opennem %}{% set get_data=get_opennem|as_function %}
+    {% for r in ['nsw','nem'] %}{% set d=get_data(r) %}<div style="padding:12px"><strong>{{ r|upper }} · {{ "Net charging" if d.battery_net is not none and d.battery_net<0 else "Net discharging" if d.battery_net is not none and d.battery_net>0 else "Idle / unknown" }}</strong></div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px"><div><div style="font-size:11px;opacity:.7">Net output</div><div style="font-size:23px;font-weight:600">{{ format_power(d.battery_net) }}</div></div><div><div style="font-size:11px;opacity:.7">Charging</div><div style="font-size:23px;font-weight:600">{{ format_power(d.charging) }}</div></div><div><div style="font-size:11px;opacity:.7">Discharging</div><div style="font-size:23px;font-weight:600">{{ format_power(d.discharging) }}</div></div></div>{% endfor %}

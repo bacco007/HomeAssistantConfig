@@ -1,0 +1,86 @@
+template:
+- triggers:
+  - trigger: time
+    at: 00:00:05
+  sensor:
+  - name: Energy Daily Collection Date
+    unique_id: energy_daily_collection_date
+    state: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: '23:59:50'
+  conditions:
+  - condition: template
+    value_template: '{{ is_number(states(''sensor.energy_cost_import_daily'')) and
+      is_number(states(''sensor.energy_credit_feed_in_daily'')) and is_number(states(''sensor.energy_credit_super_export_daily''))
+      and is_number(states(''sensor.energy_credit_zerohero_estimated_daily'')) and
+      is_number(states(''sensor.energy_import_free_daily'')) and is_number(states(''sensor.energy_solar_daily''))
+      and is_number(states(''sensor.energy_house_daily'')) and is_number(states(''sensor.energy_battery_charge_daily''))
+      and is_number(states(''sensor.energy_battery_discharge_daily'')) and states(''sensor.energy_daily_collection_date'')
+      == now().date().isoformat() }}'
+  sensor:
+  - name: Energy Daily Record
+    unique_id: energy_daily_record
+    state: '{{ now().date().isoformat() }}'
+    attributes:
+      import_cost: '{{ (states(''sensor.energy_cost_import_daily'') | float(0)) }}'
+      feed_in: '{{ (states(''sensor.energy_credit_feed_in_daily'') | float(0)) }}'
+      super_export: '{{ (states(''sensor.energy_credit_super_export_daily'') | float(0))
+        }}'
+      zerohero: '{{ (states(''sensor.energy_credit_zerohero_estimated_daily'') | float(0))
+        }}'
+      free_import: '{{ (states(''sensor.energy_import_free_daily'') | float(0)) }}'
+      solar: '{{ (states(''sensor.energy_solar_daily'') | float(0)) }}'
+      house: '{{ (states(''sensor.energy_house_daily'') | float(0)) }}'
+      battery_charge: '{{ (states(''sensor.energy_battery_charge_daily'') | float(0))
+        }}'
+      battery_discharge: '{{ (states(''sensor.energy_battery_discharge_daily'') |
+        float(0)) }}'
+      supply: '{{ (states(''input_number.energy_supply_charge'') | float(0)) }}'
+      net: '{{ (states(''sensor.energy_cost_net_daily_before_zerohero'') | float(0))
+        - (states(''sensor.energy_credit_zerohero_estimated_daily'') | float(0)) }}'
+      date: '{{ now().date().isoformat() }}'
+      soc: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
+  - name: Energy Ledger Import Cost
+    unique_id: energy_ledger_import_cost
+    state: '{{ ((this.state | float(0)) + ((states(''sensor.energy_cost_import_daily'')
+      | float(0)))) | round(6) }}'
+    unit_of_measurement: AUD
+    state_class: total_increasing
+  - name: Energy Ledger Feed In
+    unique_id: energy_ledger_feed_in
+    state: '{{ ((this.state | float(0)) + ((states(''sensor.energy_credit_feed_in_daily'')
+      | float(0)))) | round(6) }}'
+    unit_of_measurement: AUD
+    state_class: total_increasing
+  - name: Energy Ledger Super Export
+    unique_id: energy_ledger_super_export
+    state: '{{ ((this.state | float(0)) + ((states(''sensor.energy_credit_super_export_daily'')
+      | float(0)))) | round(6) }}'
+    unit_of_measurement: AUD
+    state_class: total_increasing
+  - name: Energy Ledger Zerohero
+    unique_id: energy_ledger_zerohero
+    state: '{{ ((this.state | float(0)) + ((states(''sensor.energy_credit_zerohero_estimated_daily'')
+      | float(0)))) | round(6) }}'
+    unit_of_measurement: AUD
+    state_class: total_increasing
+  - name: Energy Ledger Free Import
+    unique_id: energy_ledger_free_import
+    state: '{{ ((this.state | float(0)) + ((states(''sensor.energy_import_free_daily'')
+      | float(0)))) | round(6) }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+  - name: Energy Ledger Supply
+    unique_id: energy_ledger_supply
+    state: '{{ ((this.state | float(0)) + ((states(''input_number.energy_supply_charge'')
+      | float(0)))) | round(6) }}'
+    unit_of_measurement: AUD
+    state_class: total_increasing
+  - name: Energy Ledger Net
+    unique_id: energy_ledger_net
+    state: '{{ ((this.state | float(0)) + ((states(''sensor.energy_cost_net_daily_before_zerohero'')
+      | float(0)) - (states(''sensor.energy_credit_zerohero_estimated_daily'') | float(0))))
+      | round(6) }}'
+    unit_of_measurement: AUD
+    state_class: total

@@ -1,6 +1,8 @@
 """The Lightsouts motorsport calendar integration."""
 from __future__ import annotations
 
+import asyncio
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -14,7 +16,21 @@ PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.CALENDAR]
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Lightsouts from a config entry."""
     coordinator = LightsoutsCoordinator(hass, entry)
-    await coordinator.async_config_entry_first_refresh()
+    # Fetch the first data in the background so Home Assistant startup does
+    # not wait for a slow API. If it fails, try again after 30 s, then 1, 2,
+    # 4 min and so on, at most every 30 min, instead of waiting for the
+    # regular update.
+    async def _first_refresh() -> None:
+        delay = 30
+        await coordinator.async_refresh()
+        while not coordinator.last_update_success:
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 1800)
+            await coordinator.async_refresh()
+
+    entry.async_create_background_task(
+        hass, _first_refresh(), "lightsouts first refresh"
+    )
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 

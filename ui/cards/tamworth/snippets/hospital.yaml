@@ -3,26 +3,163 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Tamworth Hospital - People Waiting
+    name: Tamworth Hospital
     icon: mdi:hospital
-    styles: |-
+    styles: |
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-    sub_button:
-      - show_name: false
-        show_icon: false
-        show_state: true
-        show_background: true
-        entity: sensor.tamhospital_waitingtime
+      }
+    modules:
+      - default
+
+  # CURRENT WAITING SUMMARY
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% set entity = 'sensor.tamhospital_waitingtime' %}
+      {% set waiting = states(entity) | int(none) %}
+      {% set usual = state_attr(entity, 'usual_patients') | int(none) %}
+      {% set capacity = state_attr(entity, 'capacity') | int(none) %}
+
+      {% set difference = waiting - usual
+        if waiting is not none and usual is not none
+        else none %}
+
+      {% if waiting is none %}
+        {% set colour = '#94a3b8' %}
+        {% set status = 'Data unavailable' %}
+        {% set icon = 'mdi:help-circle-outline' %}
+      {% elif capacity is not none and capacity > 0 and waiting >= capacity %}
+        {% set colour = '#ef5350' %}
+        {% set status = 'At or above reported capacity' %}
+        {% set icon = 'mdi:alert-circle-outline' %}
+      {% elif difference is none %}
+        {% set colour = '#94a3b8' %}
+        {% set status = 'Usual waiting unavailable' %}
+        {% set icon = 'mdi:information-outline' %}
+      {% elif difference > 0 %}
+        {% set colour = '#fb923c' %}
+        {% set status = 'Above usual' %}
+        {% set icon = 'mdi:arrow-up' %}
+      {% elif difference < 0 %}
+        {% set colour = '#66bb6a' %}
+        {% set status = 'Below usual' %}
+        {% set icon = 'mdi:arrow-down' %}
+      {% else %}
+        {% set colour = '#66bb6a' %}
+        {% set status = 'Usual waiting level' %}
+        {% set icon = 'mdi:check-circle-outline' %}
+      {% endif %}
+
+      <div class="p-4">
+
+        <div class="flex items-center justify-between gap-3">
+
+          <div class="min-w-0">
+
+            <div class="text-xs opacity-60 mb-1">
+              People Waiting
+            </div>
+
+            <div class="flex items-center flex-wrap gap-3">
+
+              <div class="text-4xl font-bold leading-tight">
+                {{ waiting if waiting is not none else '—' }}
+              </div>
+
+              <div class="flex items-center gap-1 text-xs font-medium"
+                   style="color: {{ colour }};">
+
+                <ha-icon icon="{{ icon }}"
+                         style="--mdc-icon-size: 16px;">
+                </ha-icon>
+
+                {{ status }}
+
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="flex items-center justify-center rounded-full w-14 h-14 shrink-0"
+               style="background: {{ colour }}15;">
+
+            <ha-icon icon="mdi:hospital"
+                     style="color: {{ colour }}; --mdc-icon-size: 30px;">
+            </ha-icon>
+
+          </div>
+
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 border-t border-white/10 mt-4 pt-4">
+
+          <div class="text-center min-w-0">
+            <div class="text-2xl font-semibold">
+              {{ usual if usual is not none else '—' }}
+            </div>
+            <div class="text-[11px] opacity-60 mt-1">
+              Usual Waiting
+            </div>
+          </div>
+
+          <div class="text-center min-w-0">
+            <div class="text-2xl font-semibold">
+              {{ capacity if capacity is not none else '—' }}
+            </div>
+            <div class="text-[11px] opacity-60 mt-1">
+              Capacity
+            </div>
+          </div>
+
+          <div class="text-center min-w-0">
+            <div class="text-2xl font-semibold"
+                 style="color: {{ colour }};">
+              {% if difference is not none %}
+                {{ '%+d' | format(difference) }}
+              {% else %}
+                —
+              {% endif %}
+            </div>
+            <div class="text-[11px] opacity-60 mt-1">
+              vs Usual
+            </div>
+          </div>
+
+        </div>
+
+        <div class="flex items-center gap-1 mt-4 text-[10px] opacity-50">
+          <ha-icon icon="mdi:clock-outline"
+                   style="--mdc-icon-size: 12px;">
+          </ha-icon>
+
+          {% if has_value(entity) %}
+            State updated
+            {{ relative_time(states[entity].last_updated) }} ago
+          {% else %}
+            Waiting data unavailable
+          {% endif %}
+        </div>
+
+      </div>
+
+  # TODAY'S WAITING TREND
+
+  - type: heading
+    heading: Today's Waiting Trend
+    heading_style: subtitle
+    icon: mdi:chart-line
+
   - type: custom:statistics-graph-chart-card
     show_now_line: false
     show_grid: false
     show_y2_axis: false
-    animate_graph: true
+    animate_graph: false
     points_per_hour: 4
-    height: 250
+    height: 220
     graph_start: day
     show_full_period: true
     x_grid_style: dashed
@@ -30,22 +167,26 @@ cards:
     align_header: center
     state_layout: horizontal
     group_by: hour
+
     entities:
       - entity: sensor.tamhospital_waitingtime
-        name: Current
+        name: Today
         aggregate_func: max
         decimals: 0
+        color: "#1A89F5"
         show_in_legend: true
         show_state: false
         show_trend_icon: false
         legend_stats:
           - min
           - max
+
       - entity: sensor.tamhospital_waitingtime
         name: Yesterday
         time_offset: 1d
         aggregate_func: max
         decimals: 0
+        color: "#94A3B8"
         show_in_legend: true
         show_state: false
         show_trend_icon: false
@@ -54,88 +195,53 @@ cards:
           - max
         offset: "24"
         show_fill: false
+
       - entity: sensor.tamhospital_waitingtime
         attribute: usual_patients
         name: Usual Waiting
         aggregate_func: max
         decimals: 0
+        color: "#EAB308"
         show_in_legend: true
         show_state: false
         show_trend_icon: false
-        legend_stats:
-          - min
-          - max
         show_fill: false
+
       - entity: sensor.tamhospital_waitingtime
         attribute: capacity
         name: Capacity
         aggregate_func: max
         decimals: 0
+        color: "#EF5350"
         show_in_legend: true
         show_state: false
         show_trend_icon: false
-        legend_stats:
-          - min
-          - max
-        offset: "24"
         show_fill: false
+
     annotations: []
 
-  - type: entities
+  # WEEKLY WAITING TREND
+
+  - type: custom:bubble-card
+    card_type: separator
+    name: Last 7 Days
+    icon: mdi:chart-timeline-variant
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    modules:
+      - default
+
+  - type: statistics-graph
+    title: Hourly Average People Waiting
+    chart_type: line
+    period: hour
+    days_to_show: 7
+    hide_legend: true
+    stat_types:
+      - mean
     entities:
-      - type: custom:fold-entity-row
-        head:
-          type: custom:template-entity-row
-          name: Average People Waiting (Last Week)
-          icon: mdi:hospital
-          state: ""
-        padding: 0
-        entities:
-          - type: custom:plotly-graph
-            hours_to_show: 1w
-            refresh_interval: 120
-            entities:
-              - entity: sensor.tamhospital_waitingtime
-                statistic: mean
-                period: hour
-                connectgaps: true
-                show_value: true
-                texttemplate: <b>%{y:,.0f}</b>
-                line:
-                  width: 3
-                  color: yellow
-                  shape: step
-            layout:
-              paper_bgcolor: rgba(0,0,0,0)
-              plot_bgcolor: rgba(0,0,0,0)
-              showlegend: false
-              height: 200
-              margin:
-                autoexpand: false
-                l: 50
-                r: 50
-              xaxis:
-                showline: true
-                showgrid: false
-                showticklabels: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                autotick: true
-                ticks: outside
-                tickwidth: 2
-                ticklen: 5
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              yaxis:
-                title: ""
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              dragmode: false
-            config:
-              scrollZoom: false
+      - entity: sensor.tamhospital_waitingtime
+        name: Average Waiting

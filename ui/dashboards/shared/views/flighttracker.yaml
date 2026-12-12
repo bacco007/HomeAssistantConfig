@@ -25,6 +25,12 @@ cards:
       max_cols: 4
       width: 500
       max_width: 1000
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
     cards:
       - !include /config/ui/cards/flighttracker/trackedaircraft.yaml
       - !include /config/ui/cards/flighttracker/docker.yaml

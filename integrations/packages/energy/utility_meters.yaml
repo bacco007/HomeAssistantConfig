@@ -1,0 +1,97 @@
+utility_meter:
+  energy_solar_daily:
+    source: sensor.energy_total_solar
+    cycle: daily
+    periodically_resetting: true
+  energy_solar_weekly:
+    source: sensor.energy_total_solar
+    cycle: weekly
+    periodically_resetting: true
+  energy_solar_monthly:
+    source: sensor.energy_total_solar
+    cycle: monthly
+    periodically_resetting: true
+  energy_solar_yearly:
+    source: sensor.energy_total_solar
+    cycle: yearly
+    periodically_resetting: true
+  energy_house_daily:
+    source: sensor.energy_total_house
+    cycle: daily
+    periodically_resetting: true
+  energy_house_weekly:
+    source: sensor.energy_total_house
+    cycle: weekly
+    periodically_resetting: true
+  energy_house_monthly:
+    source: sensor.energy_total_house
+    cycle: monthly
+    periodically_resetting: true
+  energy_house_yearly:
+    source: sensor.energy_total_house
+    cycle: yearly
+    periodically_resetting: true
+  energy_grid_import_daily:
+    source: sensor.energy_total_grid_import
+    cycle: daily
+    periodically_resetting: true
+  energy_grid_import_weekly:
+    source: sensor.energy_total_grid_import
+    cycle: weekly
+    periodically_resetting: true
+  energy_grid_import_monthly:
+    source: sensor.energy_total_grid_import
+    cycle: monthly
+    periodically_resetting: true
+  energy_grid_import_yearly:
+    source: sensor.energy_total_grid_import
+    cycle: yearly
+    periodically_resetting: true
+  energy_grid_export_daily:
+    source: sensor.energy_total_grid_export
+    cycle: daily
+    periodically_resetting: true
+  energy_grid_export_weekly:
+    source: sensor.energy_total_grid_export
+    cycle: weekly
+    periodically_resetting: true
+  energy_grid_export_monthly:
+    source: sensor.energy_total_grid_export
+    cycle: monthly
+    periodically_resetting: true
+  energy_grid_export_yearly:
+    source: sensor.energy_total_grid_export
+    cycle: yearly
+    periodically_resetting: true
+  energy_battery_charge_daily:
+    source: sensor.energy_total_battery_charge
+    cycle: daily
+    periodically_resetting: true
+  energy_battery_charge_weekly:
+    source: sensor.energy_total_battery_charge
+    cycle: weekly
+    periodically_resetting: true
+  energy_battery_charge_monthly:
+    source: sensor.energy_total_battery_charge
+    cycle: monthly
+    periodically_resetting: true
+  energy_battery_charge_yearly:
+    source: sensor.energy_total_battery_charge
+    cycle: yearly
+    periodically_resetting: true
+  energy_battery_discharge_daily:
+    source: sensor.energy_total_battery_discharge
+    cycle: daily
+    periodically_resetting: true
+  energy_battery_discharge_weekly:
+    source: sensor.energy_total_battery_discharge
+    cycle: weekly
+    periodically_resetting: true
+  energy_battery_discharge_monthly:
+    source: sensor.energy_total_battery_discharge
+    cycle: monthly
+    periodically_resetting: true
+  energy_battery_discharge_yearly:
+    source: sensor.energy_total_battery_discharge
+    cycle: yearly
+    periodically_resetting: true

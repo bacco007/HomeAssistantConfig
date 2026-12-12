@@ -1,0 +1,139 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Proxmox Nodes
+    icon: mdi:server-network
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% from 'proxmox.jinja' import
+        get_proxmox_devices,
+        get_proxmox_state,
+        get_proxmox_number,
+        metric_bar %}
+
+      {% set discover = get_proxmox_devices | as_function %}
+      {% set state = get_proxmox_state | as_function %}
+      {% set number = get_proxmox_number | as_function %}
+      {% set nodes = discover()
+        | selectattr('category','eq','node')
+        | sort(attribute='name') | list %}
+
+      <div style="padding:12px;display:grid;gap:12px;">
+        {% for node in nodes %}
+
+          {% set status = state(node,'binary_sensor','status') %}
+          {% set online = status == 'on' %}
+          {% set colour = '#66bb6a' if online
+            else '#ef5350' if status == 'off'
+            else 'var(--secondary-text-color)' %}
+
+          {% set boot = state(node,'sensor','uptime') %}
+          {% set boot = as_datetime(boot,none) %}
+          {% set version = state(node,'sensor','version') %}
+          {% set swap_total = number(node,'swap_total') %}
+
+          <div style="padding:12px;border-radius:14px;
+                      background:rgba(128,128,128,.06);
+                      border:1px solid rgba(128,128,128,.12);">
+
+            <div style="display:flex;align-items:center;gap:10px;">
+              <ha-icon icon="si:proxmox"
+                style="color:#e57000;--mdc-icon-size:30px;">
+              </ha-icon>
+
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:16px;font-weight:600;">
+                  {{ node.label | replace('Node ','') }}
+                </div>
+                <div style="font-size:11px;opacity:.65;">
+                  PVE {{ version }}
+                  {% if boot %}
+                    · Up {{ relative_time(boot) }}
+                  {% endif %}
+                </div>
+              </div>
+
+              <div style="color:{{ colour }};font-size:12px;">
+                {{ '● Online' if online
+                  else '● Offline' if status == 'off'
+                  else '● Unknown' }}
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+                        gap:14px;margin-top:18px;">
+
+              {{ metric_bar('CPU',
+                number(node,'cpu_used') if online else none) }}
+
+              {{ metric_bar('Memory',
+                number(node,'memory_used_percentage') if online else none) }}
+
+              {{ metric_bar('Disk',
+                number(node,'disk_used_percentage') if online else none) }}
+
+              {% if swap_total == 0 %}
+                <div style="font-size:11px;opacity:.65;">
+                  Swap
+                  <div style="margin-top:6px;">Not configured</div>
+                </div>
+              {% else %}
+                {{ metric_bar('Swap',
+                  number(node,'swap_used_percentage') if online else none) }}
+              {% endif %}
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+                        gap:10px;margin-top:16px;padding-top:12px;
+                        border-top:1px solid rgba(128,128,128,.15);">
+
+              {% for label,suffix,unit in [
+                ('I/O delay','io_delay','%'),
+                ('Load (1m)','load_average_1_min',''),
+                ('VMs','virtual_machines_running',''),
+                ('Containers','containers_running',''),
+                ('Updates','total_updates',''),
+                ('Failed tasks','failed_tasks','')
+              ] %}
+                {% set value = number(node,suffix) %}
+                <div>
+                  <div style="font-size:10px;opacity:.65;">
+                    {{ label }}
+                  </div>
+                  <div style="font-size:15px;font-weight:600;
+                    color:{{ '#ef5350' if suffix == 'failed_tasks'
+                      and value is not none and value > 0
+                      else '#fb923c' if suffix == 'total_updates'
+                      and value is not none and value > 0
+                      else 'var(--primary-text-color)' }};">
+                    {% if value is none or not online %}
+                      N/A
+                    {% elif suffix in ['io_delay','load_average_1_min'] %}
+                      {{ '%.2f'|format(value) }}{{ unit }}
+                    {% else %}
+                      {{ value|int }}
+                    {% endif %}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+
+            {% if state(node,'binary_sensor','backup_running') == 'on' %}
+              <div style="margin-top:12px;color:var(--primary-color);
+                          font-size:12px;">
+                <ha-icon icon="mdi:backup-restore"></ha-icon>
+                Backup in progress
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>

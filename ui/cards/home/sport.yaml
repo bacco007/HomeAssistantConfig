@@ -1,203 +1,880 @@
 ---
 type: vertical-stack
 cards:
+
+  # Sport separator
+
   - type: custom:bubble-card
     card_type: separator
     name: Sport
     icon: mdi:football-australian
-    sub_button:
-      - icon: mdi:calendar-alert
-        tap_action:
-          action: navigate
-          navigation_path: "#sportcalendar"
-      - icon: mdi:calendar-today
-        tap_action:
-          action: navigate
-          navigation_path: "#sport24hrs"
-      - icon: mdi:arrow-top-right-thin
-        tap_action:
-          action: navigate
-          navigation_path: "#sport"
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    name: Upcoming Sport
-    icon: mdi:run-fast
+      }
     sub_button:
-      - name: Today
-        icon: mdi:calendar-today
-        show_background: true
-        show_name: false
-        show_last_changed: false
-        show_state: true
-        show_attribute: false
-      - entity: sensor.upcoming_sport_this_week
-        show_icon: true
+      - icon: mdi:calendar-alert
         show_background: false
-        icon: mdi:calendar-week
-        show_last_changed: false
-        show_state: true
-        name: Week
-        show_name: false
-    entity: sensor.upcoming_sport_next_24_hours
-    show_attribute: false
-    scrolling_effect: false
-    show_state: false
-  # - type: custom:bubble-card
-  #   card_type: button
-  #   button_type: state
-  #   entity: sensor.paralympics_medal_count_total
-  #   name: Paralympics Medal Count
-  #   sub_button:
-  #     - entity: sensor.paralympics_medal_count_gold
-  #       name: Gold
-  #       show_state: true
-  #       show_name: true
-  #     - entity: sensor.paralympics_medal_count_silver
-  #       name: Silver
-  #       show_state: true
-  #       show_name: true
-  #     - entity: sensor.paralympics_medal_count_bronze
-  #       name: Bronze
-  #       show_state: true
-  #       show_name: true
-  #     - entity: sensor.paralympics_medal_count_ranking
-  #       name: Rank
-  #       show_state: true
-  #       show_name: true
-  #   card_layout: large-2-rows
-  #   styles: |
-  #     .bubble-sub-button-1 {
-  #         background-color: #DBBC09 !important;
-  #     }
-  #     .bubble-sub-button-2 {
-  #         background-color: #C0C0C0 !important;
-  #     }
-  #     .bubble-sub-button-3 {
-  #         background-color: #CD7F32 !important;
-  #     }
-  #     .bubble-sub-button-4 {
-  #         background-color: red !important;
-  #     }
-# type: custom:stack-in-card
-# mode: vertical
-# keep:
-#   background: true
-#   margin: true
-#   border_radius: true
-#   outer_padding: true
-# cards:
-#   - type: custom:decluttering-card
-#     template: bubble_header
-#     variables:
-#       - name: Upcoming Sport
-#       - icon: football-australian
-#       - navpath: sport
-#   - type: grid
-#     square: false
-#     columns: 2
-#     cards:
-#       - type: custom:mushroom-entity-card
-#         entity: sensor.upcoming_sport_next_24_hours
-#         # tap_action:
-#         #   action: navigate
-#         #   navigation_path: "#sportstoday"
-#         hold_action:
-#           action: none
-#         double_tap_action:
-#           action: none
-#         secondary_info: name
-#         primary_info: state
-#         name: Today
-#         card_mod:
-#           style:
-#             mushroom-shape-icon$: |
-#               .shape {
-#                 --shape-color: none !important;
-#               }
-#             .: |
-#               ha-card {
-#                 background-color: var(--background-color);
-#                 --icon-size: 40px;
-#                 --icon-symbol-size: 30px;
-#                 --card-secondary-font-size: 10px;
-#                 --card-primary-font-size: 12px;
-#                 padding-top: 5px !important;
-#                 padding-bottom: 5px !important;
-#               }
+        tap_action:
+          action: navigate
+          navigation_path: "#sportcalendar"
 
-#       - type: custom:mushroom-entity-card
-#         entity: sensor.upcoming_sport_this_week
-#         name: This Week
-#         fill_container: false
-#         icon_color: yellow
-#         tap_action:
-#           action: none
-#         hold_action:
-#           action: none
-#         double_tap_action:
-#           action: none
-#         primary_info: state
-#         secondary_info: name
-#         card_mod:
-#           style:
-#             mushroom-shape-icon$: |
-#               .shape {
-#                 --shape-color: none !important;
-#               }
-#             .: |
-#               ha-card {
-#                 background-color: var(--background-color);
-#                 --icon-size: 40px;
-#                 --icon-symbol-size: 30px;
-#                 --card-secondary-font-size: 10px;
-#                 --card-primary-font-size: 12px;
-#                 padding-top: 5px !important;
-#                 padding-bottom: 5px !important;
-#               }
+      - icon: mdi:calendar-today
+        show_background: false
+        tap_action:
+          action: navigate
+          navigation_path: "#sport24hrs"
 
-# - type: custom:auto-entities
-#   sort:
-#     method: attribute
-#     attribute: sortorder
-#   card_param: cards
-#   filter:
-#     template: >-
-#       {% for s in expand(states.group.upcomingsport_thisweek)|map(attribute='entity_id')|list|sort -%}
-#         {{
-#           {
-#             "type": "custom:mushroom-legacy-template-card",
-#             "primary": "{{ state_attr(entity, 'friendly_name') | replace('[Upcoming Sport] ', '') }}",
-#             "multiline_secondary": true,
-#             "secondary": "{{ iif(state_attr(entity, 'nextevent_time') == 'No Event Scheduled', 'No Event Scheduled', state_attr(entity, 'nextevent_desc') + ' ' + state_attr(entity, 'nextevent_time')) }}\n{{ iif(state_attr(entity, 'afterevent_time') == 'No Event Scheduled', 'No Event Scheduled', state_attr(entity, 'afterevent_desc') + ' ' + state_attr(entity, 'afterevent_time')) }}",
-#             "entity": s,
-#             "badge_icon": "{%- if is_state_attr(entity, 'nextevent_timeto', 0) %} mdi:clock {%- endif %}",
-#             "icon": "{{ state_attr(entity, 'icon') }}",
-#             "badge_color": "green",
-#             "tap_action": "none",
-#             "card_mod": {
-#               "style": {
-#                 "mushroom-shape-icon$": ".shape {\n  --shape-color: none !important;\n}\n",
-#                 ".": "ha-card {\n  background-color: var(--background-color);\n  --icon-size: 40px;\n  --icon-symbol-size: 30px;\n  --card-secondary-font-size: 10px;\n  --card-primary-font-size: 12px;\n  padding-top: 5px !important;\n  padding-bottom: 5px !important;\n}\nha-card:before {\n  content: '';\n  position: absolute;\n  height: 100%;\n  width: 100%;\n  right: 5px;\n  background: url( {{ state_attr(config.entity, 'entity_picture') }} ) center no-repeat, linear-gradient(to left, transparent, var(--background-color) 50%);\n  background-repeat: no-repeat;\n  background-size: auto 100%, cover;\n  background-position: right;\n  background-blend-mode: saturation;\n  filter: opacity(0.25);\n}"
-#               }
-#             }
-#           }
-#         }},
-#       {%- endfor %}
-#   show_empty: false
-#   card:
-#     type: custom:swipe-card
-#     parameters:
-#       direction: vertical
-#       autoHeight: true
-#       height: 60
-#       effect: cube
-#       autoplay:
-#         delay: 2000
-#       cube effect:
-#         - slideShadows: false
+      - icon: mdi:arrow-top-right-thin
+        show_background: false
+        tap_action:
+          action: navigate
+          navigation_path: "#sport"
+
+  # Sport overview
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    card_mod:
+      style: |
+        ha-card {
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+          box-shadow: none !important;
+          border: none !important;
+        }
+
+    content: |-
+      {% set neutral = 'var(--secondary-text-color)' %}
+      {% set current = now() %}
+      {% set current_ts = as_timestamp(current) %}
+
+      {# Configuration #}
+
+      {% set max_upcoming = 3 %}
+      {% set max_underway = 2 %}
+      {% set max_all_day = 1 %}
+
+      {% set excluded_calendars = [
+        'ical_nextspaceflight',
+        'ical_home_assistant_devs'
+      ] %}
+
+      {# Source sensors #}
+
+      {% set sources = [
+        {
+          'entity': 'sensor.upcoming_sport_next_24_hours',
+          'label': 'Next 24 hours',
+          'icon': 'mdi:calendar-clock',
+          'colour': '#4ade80'
+        },
+        {
+          'entity': 'sensor.upcoming_sport_this_week',
+          'label': 'This week',
+          'icon': 'mdi:calendar-week',
+          'colour': '#60a5fa'
+        }
+      ] %}
+
+      {# Calendar classifications #}
+
+      {% set categories = [
+        {
+          'match': ['formula_1'],
+          'name': 'Formula 1',
+          'icon': 'mdi:flag-checkered',
+          'colour': '#f87171'
+        },
+        {
+          'match': ['formula_2'],
+          'name': 'Formula 2',
+          'icon': 'mdi:flag-checkered',
+          'colour': '#60a5fa'
+        },
+        {
+          'match': ['supercars'],
+          'name': 'Supercars',
+          'icon': 'mdi:car-sports',
+          'colour': '#fbbf24'
+        },
+        {
+          'match': ['motogp', 'superbike'],
+          'name': 'MotoGP',
+          'icon': 'mdi:motorbike',
+          'colour': '#f97316'
+        },
+        {
+          'match': ['gt_world_challenge'],
+          'name': 'GT World Challenge',
+          'icon': 'mdi:car-sports',
+          'colour': '#fbbf24'
+        },
+        {
+          'match': ['wbbl', 'sixers_women'],
+          'name': 'WBBL',
+          'icon': 'mdi:cricket',
+          'colour': '#4ade80'
+        },
+        {
+          'match': ['bb​​l', 'bbl'],
+          'name': 'BBL',
+          'icon': 'mdi:cricket',
+          'colour': '#4ade80'
+        },
+        {
+          'match': ['cricket', 'icc'],
+          'name': 'Cricket',
+          'icon': 'mdi:cricket',
+          'colour': '#4ade80'
+        },
+        {
+          'match': ['matildas'],
+          'name': 'Matildas',
+          'icon': 'mdi:soccer',
+          'colour': '#fbbf24'
+        },
+        {
+          'match': ['alm_'],
+          'name': 'A-League Men',
+          'icon': 'mdi:soccer',
+          'colour': '#60a5fa'
+        },
+        {
+          'match': ['alw_'],
+          'name': 'A-League Women',
+          'icon': 'mdi:soccer',
+          'colour': '#60a5fa'
+        },
+        {
+          'match': ['manchester_united'],
+          'name': 'Manchester United',
+          'icon': 'mdi:soccer',
+          'colour': '#f87171'
+        },
+        {
+          'match': ['bayern_munich'],
+          'name': 'Bayern Munich',
+          'icon': 'mdi:soccer',
+          'colour': '#f87171'
+        },
+        {
+          'match': ['wrexham'],
+          'name': 'Wrexham',
+          'icon': 'mdi:soccer',
+          'colour': '#f87171'
+        },
+        {
+          'match': ['afl', 'sydney_swans'],
+          'name': 'AFL',
+          'icon': 'mdi:football-australian',
+          'colour': '#f87171'
+        },
+        {
+          'match': ['nrl'],
+          'name': 'NRL',
+          'icon': 'mdi:rugby',
+          'colour': '#a78bfa'
+        },
+        {
+          'match': ['rugby'],
+          'name': 'Rugby Union',
+          'icon': 'mdi:rugby',
+          'colour': '#a78bfa'
+        },
+        {
+          'match': ['nfl', 'patriots'],
+          'name': 'NFL',
+          'icon': 'mdi:football',
+          'colour': '#60a5fa'
+        },
+        {
+          'match': ['nba', 'nbl', 'basketball'],
+          'name': 'Basketball',
+          'icon': 'mdi:basketball',
+          'colour': '#f97316'
+        },
+        {
+          'match': ['tennis', 'atp', 'wta'],
+          'name': 'Tennis',
+          'icon': 'mdi:tennis',
+          'colour': '#a3e635'
+        },
+        {
+          'match': ['golf', 'pga'],
+          'name': 'Golf',
+          'icon': 'mdi:golf',
+          'colour': '#4ade80'
+        },
+        {
+          'match': ['soccer', 'football', 'fifa', 'uefa'],
+          'name': 'Football',
+          'icon': 'mdi:soccer',
+          'colour': '#60a5fa'
+        }
+      ] %}
+
+      {# Resolve calendar classification #}
+
+      {% macro category_name(calendar) -%}
+
+        {% set result = namespace(value=none) %}
+
+        {% for category in categories %}
+          {% for match in category.match %}
+            {% if match in calendar and result.value is none %}
+              {% set result.value = category.name %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+
+        {{ result.value or (
+          calendar
+          | replace('ical_', '')
+          | replace('_all_teams', '')
+          | replace('_', ' ')
+          | title
+        ) }}
+
+      {%- endmacro %}
+
+      {# Process each source independently #}
+
+      {% set result = namespace(
+        metrics=[],
+        events=[],
+        seen=[]
+      ) %}
+
+      {% for source in sources %}
+
+        {% set raw =
+          state_attr(source.entity, 'scheduled_events') %}
+
+        {% set valid =
+          has_value(source.entity)
+          and raw is iterable
+          and raw is not string
+          and raw is not mapping %}
+
+        {% set source_result = namespace(
+          events=[],
+          seen=[]
+        ) %}
+
+        {% if valid %}
+
+          {% for event in raw %}
+
+            {% if event is mapping %}
+
+              {% set calendar =
+                event.get('calendar', '')
+                | string
+                | lower
+                | replace('calendar.', '') %}
+
+              {% set summary =
+                event.get('summary') or '' %}
+
+              {% set start_raw =
+                event.get('start') | string %}
+
+              {% set end_raw =
+                event.get('end') | string %}
+
+              {% set all_day =
+                start_raw | length == 10 %}
+
+              {% set start_dt =
+                as_datetime(start_raw, none) %}
+
+              {% set end_dt =
+                as_datetime(end_raw, none) %}
+
+              {% if start_dt is not none %}
+
+                {% set start_ts =
+                  as_timestamp(as_local(start_dt), none) %}
+
+              {% else %}
+
+                {% set start_ts = none %}
+
+              {% endif %}
+
+              {% if end_dt is not none %}
+
+                {% set end_ts =
+                  as_timestamp(as_local(end_dt), none) %}
+
+              {% else %}
+
+                {% set end_ts = none %}
+
+              {% endif %}
+
+              {# Remove redundant prefixes and sport emoji #}
+
+              {% set title = summary
+                | regex_replace('^\\[[^\\]]+\\]\\s*', '')
+                | replace('🏏', '')
+                | replace('⚽️', '')
+                | replace('⚽', '')
+                | replace('A-League Men:', '')
+                | replace('A-League Women:', '')
+                | replace('NC: ', '')
+                | trim %}
+
+              {# Deduplicate across overlapping calendars #}
+
+              {% set key =
+                (start_ts | string)
+                ~ '|'
+                ~ (title | lower
+                  | regex_replace('\\s+', ' ')
+                  | trim) %}
+
+              {% if calendar not in excluded_calendars
+                    and title
+                    and start_ts is not none
+                    and key not in source_result.seen %}
+
+                {% set source_result.seen =
+                  source_result.seen + [key] %}
+
+                {% set item = {
+                  'key': key,
+                  'title': title,
+                  'calendar': calendar,
+                  'location': event.get('location') or '',
+                  'start': start_ts,
+                  'end': end_ts,
+                  'all_day': all_day
+                } %}
+
+                {% set source_result.events =
+                  source_result.events + [item] %}
+
+                {# Merge both sensors for the event list #}
+
+                {% if key not in result.seen %}
+
+                  {% set result.seen =
+                    result.seen + [key] %}
+
+                  {% set result.events =
+                    result.events + [item] %}
+
+                {% endif %}
+
+              {% endif %}
+
+            {% endif %}
+
+          {% endfor %}
+
+        {% endif %}
+
+        {% set result.metrics = result.metrics + [{
+          'label': source.label,
+          'icon': source.icon,
+          'colour': source.colour,
+          'count': source_result.events | count
+            if valid else none
+        }] %}
+
+      {% endfor %}
+
+      {# Classify events by scheduled status #}
+
+      {% set schedule = namespace(
+        underway=[],
+        upcoming=[],
+        all_day=[]
+      ) %}
+
+      {% for event in result.events | sort(attribute='start') %}
+
+        {% if event.all_day %}
+
+          {% if event.start <= current_ts
+                and event.end is not none
+                and event.end > current_ts %}
+
+            {% set schedule.all_day =
+              schedule.all_day + [event] %}
+
+          {% elif event.start > current_ts %}
+
+            {% set schedule.all_day =
+              schedule.all_day + [event] %}
+
+          {% endif %}
+
+        {% elif event.start <= current_ts
+                and event.end is not none
+                and event.end > current_ts %}
+
+          {% set schedule.underway =
+            schedule.underway + [event] %}
+
+        {% elif event.start > current_ts %}
+
+          {% set schedule.upcoming =
+            schedule.upcoming + [event] %}
+
+        {% endif %}
+
+      {% endfor %}
+
+      {# Reusable event row #}
+
+      {% macro event_row(event, underway=false, first=false) %}
+
+        {% set category = namespace(
+          name=category_name(event.calendar) | trim,
+          icon='mdi:trophy-outline',
+          colour=neutral,
+          matched=false
+        ) %}
+
+        {% for item in categories %}
+          {% for match in item.match %}
+            {% if match in event.calendar
+                  and not category.matched %}
+
+              {% set category.name = item.name %}
+              {% set category.icon = item.icon %}
+              {% set category.colour = item.colour %}
+              {% set category.matched = true %}
+
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+
+        {% set start =
+          as_local(as_datetime(event.start)) %}
+
+        {% set days =
+          (start.date() - current.date()).days %}
+
+        {% set day_label =
+          'Today' if days == 0
+          else 'Tomorrow' if days == 1
+          else start.strftime('%a %d %b') %}
+
+        {% set location = event.location | trim %}
+
+        {% set valid_location =
+          location | lower not in [
+            '', 'no location', 'unknown',
+            'unavailable', 'none', 'tba', 'tbc'
+          ] %}
+
+        <div class="flex items-center gap-2 py-1.5"
+             style="
+               {{ 'border-top:1px solid rgba(128,128,128,0.12)'
+                  if not first else '' }}
+             ">
+
+          <!-- Sport icon -->
+
+          <div class="rounded-lg flex items-center justify-center"
+               style="
+                 width:30px;
+                 height:30px;
+                 flex-shrink:0;
+                 background:rgba(128,128,128,0.07);
+               ">
+
+            <ha-icon
+              icon="{{ category.icon }}"
+              style="
+                color:{{ category.colour }};
+                --mdc-icon-size:20px;
+              ">
+            </ha-icon>
+
+          </div>
+
+          <!-- Event details -->
+
+          <div class="flex-1 min-w-0">
+
+            <div class="text-sm font-semibold leading-tight"
+                 style="overflow-wrap:anywhere">
+
+              {{ event.title | e }}
+
+            </div>
+
+            <div class="text-xs opacity-60 leading-tight mt-0.5"
+                 style="
+                   overflow:hidden;
+                   text-overflow:ellipsis;
+                   white-space:nowrap;
+                 ">
+
+              {{ category.name | e }}
+
+              {% if valid_location %}
+
+                · {{ location | e }}
+
+              {% endif %}
+
+            </div>
+
+          </div>
+
+          <!-- Event time -->
+
+          <div class="text-right"
+               style="flex-shrink:0">
+
+            {% if underway %}
+
+              <div class="flex items-center justify-end gap-1"
+                   style="color:#4ade80">
+
+                <div class="rounded-full"
+                     style="
+                       width:6px;
+                       height:6px;
+                       background:#4ade80;
+                     ">
+                </div>
+
+                <div class="text-xs font-semibold">
+                  Underway
+                </div>
+
+              </div>
+
+              {% if event.end is not none %}
+
+                <div class="text-xs opacity-50 mt-0.5">
+
+                  Until {{
+                    as_local(as_datetime(event.end))
+                    .strftime('%H:%M')
+                  }}
+
+                </div>
+
+              {% endif %}
+
+            {% elif event.all_day %}
+
+              <div class="text-xs font-semibold"
+                   style="color:{{ category.colour }}">
+
+                All day
+
+              </div>
+
+              <div class="text-xs opacity-50 mt-0.5">
+
+                {{ day_label }}
+
+              </div>
+
+            {% else %}
+
+              <div class="text-sm font-semibold leading-tight"
+                   style="
+                     color:#60a5fa;
+                     font-variant-numeric:tabular-nums;
+                   ">
+
+                {{ start.strftime('%H:%M') }}
+
+              </div>
+
+              <div class="text-xs opacity-50 leading-tight mt-0.5">
+
+                {{ day_label }}
+
+              </div>
+
+            {% endif %}
+
+          </div>
+
+        </div>
+
+      {% endmacro %}
+
+      <div class="p-2">
+
+        <!-- Upcoming sport counters -->
+
+        <div class="grid grid-cols-2 gap-1.5">
+
+          {% for metric in result.metrics %}
+
+            {% set colour =
+              metric.colour
+              if metric.count is not none and metric.count > 0
+              else neutral %}
+
+            <div class="rounded-lg p-1.5 min-w-0"
+                 style="background:rgba(128,128,128,0.07)">
+
+              <div class="flex items-center gap-1">
+
+                <ha-icon
+                  icon="{{ metric.icon }}"
+                  style="
+                    color:{{ colour }};
+                    --mdc-icon-size:16px;
+                    flex-shrink:0;
+                  ">
+                </ha-icon>
+
+                <div class="text-xs opacity-65 leading-tight">
+
+                  {{ metric.label }}
+
+                </div>
+
+              </div>
+
+              <div class="flex items-baseline gap-1 mt-0.5">
+
+                <div class="text-lg font-bold leading-tight"
+                     style="font-variant-numeric:tabular-nums">
+
+                  {{ metric.count
+                     if metric.count is not none else '—' }}
+
+                </div>
+
+                {% if metric.count is not none %}
+
+                  <div class="text-xs opacity-50">
+
+                    {{ 'Event' if metric.count == 1 else 'Events' }}
+
+                  </div>
+
+                {% endif %}
+
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        <!-- Events scheduled to be underway -->
+
+        {% if schedule.underway | count > 0 %}
+
+          <div class="mt-2 pt-2"
+               style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            <div class="flex items-center gap-1.5 mb-1">
+
+              <ha-icon
+                icon="mdi:play-circle-outline"
+                style="
+                  color:#4ade80;
+                  --mdc-icon-size:17px;
+                ">
+              </ha-icon>
+
+              <div class="text-sm font-semibold flex-1">
+
+                Scheduled underway
+
+              </div>
+
+              <div class="text-xs font-semibold"
+                   style="color:#4ade80">
+
+                {{ schedule.underway | count }}
+
+              </div>
+
+            </div>
+
+            {% for event in schedule.underway[:max_underway] %}
+
+              {{ event_row(event, true, loop.first) }}
+
+            {% endfor %}
+
+            {% if schedule.underway | count > max_underway %}
+
+              <div class="text-xs opacity-50 text-right mt-0.5">
+
+                +{{ schedule.underway | count - max_underway }}
+                more
+
+              </div>
+
+            {% endif %}
+
+          </div>
+
+        {% endif %}
+
+        <!-- Upcoming timed events -->
+
+        <details class="mt-2 pt-2"
+                 style="border-top:1px solid rgba(128,128,128,0.15)">
+
+          <summary class="flex items-center gap-1.5"
+                   style="
+                     cursor:pointer;
+                     list-style:none;
+                     user-select:none;
+                   ">
+
+            <ha-icon
+              icon="mdi:calendar-clock"
+              style="
+                color:{{ neutral }};
+                --mdc-icon-size:17px;
+              ">
+            </ha-icon>
+
+            <div class="text-sm font-semibold flex-1">
+              Coming up
+            </div>
+
+            <div class="text-xs opacity-50">
+
+              {% if schedule.upcoming | count > 0 %}
+
+                Next {{
+                  [schedule.upcoming | count, max_upcoming] | min
+                }} events
+
+              {% else %}
+
+                No events
+
+              {% endif %}
+
+            </div>
+
+            <ha-icon
+              icon="mdi:chevron-down"
+              style="
+                color:{{ neutral }};
+                --mdc-icon-size:18px;
+              ">
+            </ha-icon>
+
+          </summary>
+
+          <div class="mt-1.5">
+
+            {% if schedule.upcoming | count > 0 %}
+
+              {% for event in schedule.upcoming[:max_upcoming] %}
+
+                {{ event_row(event, false, loop.first) }}
+
+              {% endfor %}
+
+            {% else %}
+
+              <div class="text-xs opacity-60 py-1">
+
+                {% if result.metrics
+                      | selectattr('count', 'ne', none)
+                      | list | count > 0 %}
+
+                  No upcoming timed events
+
+                {% else %}
+
+                  Upcoming sport unavailable
+
+                {% endif %}
+
+              </div>
+
+            {% endif %}
+
+          </div>
+
+        </details>
+
+        <!-- All-day events -->
+
+        {% if schedule.all_day | count > 0 %}
+
+          <details class="mt-2 pt-2"
+                   style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            <summary class="flex items-center gap-1.5"
+                     style="
+                       cursor:pointer;
+                       list-style:none;
+                       user-select:none;
+                     ">
+
+              <ha-icon
+                icon="mdi:calendar-blank"
+                style="
+                  color:{{ neutral }};
+                  --mdc-icon-size:17px;
+                ">
+              </ha-icon>
+
+              <div class="text-sm font-semibold flex-1">
+                All-day events
+              </div>
+
+              <div class="text-xs opacity-50">
+
+                {{ schedule.all_day | count }}
+                {{ 'event' if schedule.all_day | count == 1
+                   else 'events' }}
+
+              </div>
+
+              <ha-icon
+                icon="mdi:chevron-down"
+                style="
+                  color:{{ neutral }};
+                  --mdc-icon-size:18px;
+                ">
+              </ha-icon>
+
+            </summary>
+
+            <div class="mt-1.5">
+
+              {% for event in schedule.all_day[:max_all_day] %}
+
+                {{ event_row(event, false, loop.first) }}
+
+              {% endfor %}
+
+              {% if schedule.all_day | count > max_all_day %}
+
+                <div class="text-xs opacity-50 text-right">
+
+                  +{{ schedule.all_day | count - max_all_day }}
+                  more
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+      </div>

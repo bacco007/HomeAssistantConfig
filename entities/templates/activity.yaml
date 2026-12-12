@@ -9,20 +9,20 @@ binary_sensor:
 sensor:
   - name: "[Activity] Thomas Current Activity"
     unique_id: activity_thomas_type
-    state: "{{ state_attr('sensor.tbiphone15promax_activity', 'Types') | first }}"
-    icon: "{{ state_attr('sensor.tbiphone15promax_activity', 'icon') }}"
+    state: "{{ state_attr('sensor.tbiphone17promax_activity', 'Types') | first }}"
+    icon: "{{ state_attr('sensor.tbiphone17promax_activity', 'icon') }}"
     attributes:
       category: activity
 
   - name: "[Activity] Thomas Activity Confidence"
     unique_id: activity_thomas_confidence
-    state: "{{ state_attr('sensor.tbiphone15promax_activity', 'Confidence') }}"
+    state: "{{ state_attr('sensor.tbiphone17promax_activity', 'Confidence') }}"
     icon: >-
-      {% if is_state_attr('sensor.tbiphone15promax_activity', 'Confidence', 'High') %}
+      {% if is_state_attr('sensor.tbiphone17promax_activity', 'Confidence', 'High') %}
         mdi:speedometer
-      {% elif is_state_attr('sensor.tbiphone15promax_activity', 'Confidence', 'Medium') %}
+      {% elif is_state_attr('sensor.tbiphone17promax_activity', 'Confidence', 'Medium') %}
         mdi:speedometer-medium
-      {% elif is_state_attr('sensor.tbiphone15promax_activity', 'Confidence', 'Low') %}
+      {% elif is_state_attr('sensor.tbiphone17promax_activity', 'Confidence', 'Low') %}
         mdi:speedometer-slow
       {% else %}
         unknown

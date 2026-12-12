@@ -1,0 +1,111 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Storage & ZFS
+    icon: mdi:database
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% from 'proxmox.jinja' import
+        get_proxmox_devices,
+        get_proxmox_state,
+        get_proxmox_number,
+        get_proxmox_host,
+        metric_bar %}
+
+      {% set discover = get_proxmox_devices | as_function %}
+      {% set state = get_proxmox_state | as_function %}
+      {% set number = get_proxmox_number | as_function %}
+      {% set host = get_proxmox_host | as_function %}
+
+      {% set devices = discover() %}
+      {% set nodes = devices
+        | selectattr('category','eq','node')
+        | sort(attribute='name') | list %}
+      {% set storage = devices
+        | selectattr('category','eq','storage') | list %}
+      {% set pools = devices
+        | selectattr('category','eq','zfs') | list %}
+
+      <div style="padding:12px;display:grid;gap:12px;">
+
+        {% for node in nodes %}
+          <div style="padding:12px;border-radius:14px;
+                      background:rgba(128,128,128,.06);">
+
+            <div style="font-size:14px;font-weight:600;margin-bottom:14px;">
+              {{ node.label|replace('Node ','') }}
+            </div>
+
+            {% for item in storage if host(item) == host(node) %}
+              {% set active = state(item,'binary_sensor','storage_active') %}
+              {% set enabled = state(item,'binary_sensor','storage_enabled') %}
+              {% set shared = state(item,'binary_sensor','storage_shared') %}
+
+              <div style="margin-top:12px;">
+                {{ metric_bar(item.label.split('/')[-1],
+                  number(item,'disk_used_percentage')
+                    if active == 'on' else none) }}
+
+                <div style="display:flex;gap:10px;margin-top:6px;
+                            font-size:10px;opacity:.8;">
+                  <span style="color:{{ '#66bb6a' if active == 'on'
+                    else '#fb923c' }};">
+                    {{ 'Active' if active == 'on'
+                      else 'Inactive' if active == 'off'
+                      else 'Unknown' }}
+                  </span>
+                  {% if enabled == 'off' %}
+                    <span>Disabled</span>
+                  {% endif %}
+                  {% if shared == 'on' %}
+                    <span>Shared</span>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+
+        {% for pool in pools %}
+          {% set health = state(pool,'sensor','health') %}
+          {% set used = number(pool,'used') %}
+          {% set total = number(pool,'total') %}
+
+          <div style="padding:12px;border-radius:14px;
+                      background:rgba(128,128,128,.06);">
+
+            <div style="display:flex;align-items:center;gap:8px;
+                        margin-bottom:14px;">
+              <ha-icon icon="mdi:database-check"></ha-icon>
+              <div style="flex:1;font-weight:600;font-size:13px;">
+                {{ pool.label }}
+              </div>
+              <span style="font-size:11px;
+                           color:{{ '#66bb6a' if health == 'ONLINE'
+                             else '#fb923c' }}">
+                {{ health }}
+              </span>
+            </div>
+
+            {{ metric_bar('Pool utilisation',
+              number(pool,'used_percentage')) }}
+
+            {% if used is not none and total is not none %}
+              <div style="display:flex;justify-content:space-between;
+                          margin-top:8px;font-size:11px;opacity:.65;">
+                <span>{{ '%.1f'|format(used) }} GB used</span>
+                <span>{{ '%.1f'|format(total) }} GB total</span>
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>

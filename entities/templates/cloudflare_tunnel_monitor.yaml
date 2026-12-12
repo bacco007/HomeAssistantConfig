@@ -1,16 +1,63 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      tunnel_status: >
+        {% set ns = namespace(healthy=[], unhealthy=[]) %}
+
+        {% for tunnel in expand(
+          integration_entities('cloudflare_tunnel_monitor')
+        ) %}
+          {% if tunnel.state == 'healthy' %}
+            {% set ns.healthy = ns.healthy + [tunnel.entity_id] %}
+          {% else %}
+            {% set ns.unhealthy = ns.unhealthy + [tunnel.entity_id] %}
+          {% endif %}
+        {% endfor %}
+
+        {{
+          {
+            'healthy': ns.healthy | sort,
+            'unhealthy': ns.unhealthy | sort,
+            'total': (ns.healthy | count) + (ns.unhealthy | count)
+          }
+        }}
+
 binary_sensor:
   - name: "[Cloudflare Tunnel] Status"
     unique_id: cloudflare_tunnel_status
     icon: si:cloudflare
+    device_class: problem
+
+    availability: >
+      {{ tunnel_status.total > 0 }}
+
     state: >
-      {{ expand(integration_entities('cloudflare_tunnel_monitor'))
-        | rejectattr('state','eq','healthy')|map(attribute='entity_id')|list|count > 0 }}
+      {{ tunnel_status.unhealthy | count > 0 }}
+
     attributes:
       category: cloudflare_tunnel
+
       healthy_tunnels: >
-        {{ expand(integration_entities('cloudflare_tunnel_monitor'))
-          | selectattr('state','eq','healthy')|map(attribute='entity_id')|list }}
+        {{ tunnel_status.healthy }}
+
       unhealthy_tunnels: >
-        {{ expand(integration_entities('cloudflare_tunnel_monitor'))
-          | rejectattr('state','eq','healthy')|map(attribute='entity_id')|list }}
+        {{ tunnel_status.unhealthy }}
+
+      healthy_count: >
+        {{ tunnel_status.healthy | count }}
+
+      unhealthy_count: >
+        {{ tunnel_status.unhealthy | count }}
+
+      total_count: >
+        {{ tunnel_status.total }}

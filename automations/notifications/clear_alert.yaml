@@ -28,7 +28,7 @@ action:
         tag: "{{ trigger.entity_id.split('.')[1] }}"
     continue_on_error: true
 
-  - if: "{{ trigger.id == 'alert' }}"
+  - if: "{{ trigger.id == 'notify.alert' }}"
     then:
       - service: persistent_notification.dismiss
         data:

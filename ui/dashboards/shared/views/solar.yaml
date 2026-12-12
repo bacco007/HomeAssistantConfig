@@ -1,53 +1,120 @@
----
-theme: geek_light
 icon: mdi:solar-power-variant
 subview: true
 path: solar
-title: Solar
+title: Energy overview
 type: custom:grid-layout
-layout: !include /config/ui/cards/layout/browser_grid.yaml
+layout: !include '/config/ui/cards/layout/browser_grid.yaml'
 cards:
-  # Header
-  - type: custom:mod-card
-    view_layout:
-      grid-area: header
-    card: !include /config/ui/cards/common/header.yaml
+- type: custom:mod-card
+  view_layout:
+    grid-area: header
+  card: !include '/config/ui/cards/common/header.yaml'
+- !include '/config/ui/cards/common/sidebar-menu.yaml'
+- type: vertical-stack
+  view_layout:
+    grid-area: content
+  cards:
+  - type: custom:mushroom-chips-card
+    chips:
+    - type: template
+      icon: mdi:solar-power-variant
+      content: Energy overview
+      tap_action:
+        action: navigate
+        navigation_path: /tbsh-browser/solar
+    - type: template
+      icon: mdi:battery-charging
+      content: Battery
+      tap_action:
+        action: navigate
+        navigation_path: /tbsh-browser/solar-battery
+    - type: template
+      icon: mdi:chart-box-outline
+      content: Energy history
+      tap_action:
+        action: navigate
+        navigation_path: /tbsh-browser/solar-history
+    - type: template
+      icon: mdi:cash-multiple
+      content: Electricity costs
+      tap_action:
+        action: navigate
+        navigation_path: /tbsh-browser/solar-costs
+    - type: template
+      icon: mdi:weather-sunny
+      content: Solar & forecasts
+      tap_action:
+        action: navigate
+        navigation_path: /tbsh-browser/solar-forecasts
+    - type: template
+      icon: mdi:cog-outline
+      content: System
+      tap_action:
+        action: navigate
+        navigation_path: /tbsh-browser/solar-system
+  - type: custom:layout-card
+    layout_type: custom:grid-layout
+    layout:
+      grid-template-columns: repeat(6,minmax(0,1fr))
+      grid-template-areas: '"kpi kpi kpi kpi kpi kpi"
 
-  # Nav Sidebar
-  - !include /config/ui/cards/common/sidebar-menu.yaml
+        "flow flow flow storage storage storage"
 
-  # Content
-  - type: vertical-stack
-    view_layout:
-      grid-area: content
+        "tariff tariff tariff tariff tariff tariff"
+
+        "daily daily costs costs forecast forecast"
+
+        "history history history history status status"'
+      grid-gap: 8px
+      margin: 0
+      padding: 0
+      align-items: start
+      mediaquery:
+        '(max-width: 1650px) and (min-width: 1101px)':
+          grid-template-columns: repeat(2,minmax(0,1fr))
+          grid-template-areas: '"kpi kpi"
+
+            "flow storage"
+
+            "tariff tariff"
+
+            "daily costs"
+
+            "forecast status"
+
+            "history history"'
+        '(max-width: 1100px)':
+          grid-template-columns: minmax(0,1fr)
+          grid-template-areas: '"kpi"
+
+            "flow"
+
+            "storage"
+
+            "tariff"
+
+            "daily"
+
+            "costs"
+
+            "forecast"
+
+            "status"
+
+            "history"'
     cards:
-      - !include /config/ui/cards/solar/graph_production.yaml
-      - type: "custom:layout-card"
-        layout_type: custom:masonry-layout
-        layout:
-          max_cols: 4
-          width: 500
-          max_width: 1000
-        cards:
-          - !include /config/ui/cards/solar/solar_flow.yaml
-          - !include /config/ui/cards/solar/production_heatmap.yaml
-          - !include /config/ui/cards/solar/production_stats.yaml
-          - !include /config/ui/cards/solar/solcast.yaml
-          - !include /config/ui/cards/solar/forecastsolar.yaml
-          - !include /config/ui/cards/solar/openmeteo.yaml
-          - !include /config/ui/cards/solar/grid_costs.yaml
-          - !include /config/ui/cards/opennem/opennem.yaml
-          - !include /config/ui/cards/solar/settings_controls.yaml
-      - !include /config/ui/cards/solar/graph_yield_year.yaml
-
-  # Actions
-  - !include /config/ui/cards/common/actions.yaml
-
-  # Footer
-  - type: custom:mod-card
-    view_layout:
-      grid-area: footer
-    card: !include /config/ui/cards/common/media_player.yaml
-
-  # Popups
-  - !include /config/ui/dashboards/shared/includes/popup.yaml
+    - !include '/config/ui/cards/energy/solar/kpis.yaml'
+    - !include '/config/ui/cards/energy/solar/flow.yaml'
+    - !include '/config/ui/cards/energy/solar/storage.yaml'
+    - !include '/config/ui/cards/energy/solar/tariff.yaml'
+    - !include '/config/ui/cards/energy/solar/daily.yaml'
+    - !include '/config/ui/cards/energy/solar/costs.yaml'
+    - !include '/config/ui/cards/energy/solar/forecast.yaml'
+    - !include '/config/ui/cards/energy/solar/status.yaml'
+    - !include '/config/ui/cards/energy/solar/wide_1.yaml'
+- !include '/config/ui/cards/common/actions.yaml'
+- type: custom:mod-card
+  view_layout:
+    grid-area: footer
+  card: !include '/config/ui/cards/common/media_player.yaml'
+- !include '/config/ui/dashboards/shared/includes/popup.yaml'

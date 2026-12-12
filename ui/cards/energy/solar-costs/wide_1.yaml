@@ -1,0 +1,16 @@
+type: statistics-graph
+title: Daily recorded costs and credits
+entities:
+- entity: sensor.energy_ledger_import_cost
+  name: Import
+- entity: sensor.energy_ledger_supply
+  name: Supply
+- entity: sensor.energy_ledger_zerohero
+  name: ZeroHero
+- entity: sensor.energy_ledger_super_export
+  name: Super Export
+period: day
+days_to_show: 30
+stat_types:
+- change
+chart_type: bar

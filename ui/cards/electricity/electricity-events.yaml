@@ -1,0 +1,166 @@
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Upcoming Price Events
+    icon: mdi:calendar-alert
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% from 'aemo.jinja' import
+        get_unified_forecast, forecast_events %}
+      {% from 'electricity_market.jinja' import format_price %}
+
+      {% set forecast = (get_unified_forecast | as_function)() %}
+      {% set events = (forecast_events | as_function)(forecast) %}
+      {% set ns = namespace(day=none) %}
+      {% set current = as_timestamp(now()) %}
+
+      <div style="padding:12px;">
+
+        {% if not forecast %}
+
+          <div style="padding:20px;text-align:center;opacity:.6;">
+            Forecast unavailable
+          </div>
+
+        {% elif not events %}
+
+          <div style="padding:20px;text-align:center;">
+            <ha-icon
+              icon="mdi:check-circle-outline"
+              style="color:#4ade80;--mdc-icon-size:32px;">
+            </ha-icon>
+            <div style="margin-top:8px;">
+              No significant price events forecast
+            </div>
+          </div>
+
+        {% else %}
+
+          {% for event in events[:12] %}
+
+            {% set start = as_local(as_datetime(event.start)) %}
+            {% set end = as_local(as_datetime(event.end)) %}
+            {% set day = start.strftime('%A %-d %B') %}
+            {% set active = event.start <= current < event.end %}
+
+            {% if day != ns.day %}
+
+              <div style="
+                font-size:12px;
+                font-weight:600;
+                opacity:.65;
+                margin:12px 0 8px;
+              ">
+                {{ day }}
+              </div>
+
+              {% set ns.day = day %}
+
+            {% endif %}
+
+            <div style="
+              display:flex;
+              align-items:center;
+              gap:10px;
+              padding:10px;
+              border-radius:10px;
+              margin-bottom:6px;
+              background:{{ event.colour }}0d;
+              border-left:4px solid {{ event.colour }};
+            ">
+
+              <div style="flex:1;min-width:0;">
+
+                <div style="
+                  font-size:13px;
+                  font-weight:600;
+                ">
+                  {{ start.strftime('%H:%M') }}
+                  –
+                  {{ end.strftime('%H:%M') }}
+
+                  {% if end.date() != start.date() %}
+                    (+{{ (end.date() - start.date()).days }}d)
+                  {% endif %}
+                </div>
+
+                <div style="
+                  font-size:11px;
+                  color:{{ event.colour }};
+                  margin-top:3px;
+                ">
+                  {{ event.category }} pricing
+                  {% if active %} · Active{% endif %}
+                </div>
+
+                <div style="
+                  font-size:10px;
+                  opacity:.65;
+                  margin-top:3px;
+                ">
+                  {% if event.minutes >= 60 %}
+                    {{ (event.minutes / 60) | round(1) }} hours
+                  {% else %}
+                    {{ event.minutes | round(0) | int }} minutes
+                  {% endif %}
+                </div>
+
+              </div>
+
+              <div style="text-align:right;">
+
+                <div style="
+                  font-size:22px;
+                  font-weight:600;
+                  color:{{ event.colour }};
+                ">
+                  {{ format_price(
+                    event.minimum
+                    if event.category == 'Negative'
+                    else event.maximum
+                  ) }}
+                </div>
+
+                <div style="font-size:10px;opacity:.65;">
+                  {{ 'Minimum' if event.category == 'Negative'
+                     else 'Peak' }} / kWh
+                </div>
+
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+          {% if events | count > 12 %}
+            <div style="
+              text-align:center;
+              font-size:11px;
+              opacity:.65;
+              margin-top:10px;
+            ">
+              {{ events | count - 12 }} additional events
+            </div>
+          {% endif %}
+
+        {% endif %}
+
+        <div style="
+          border-top:1px solid rgba(128,128,128,.15);
+          margin-top:12px;
+          padding-top:10px;
+          font-size:10px;
+          opacity:.65;
+        ">
+          AEMO combined wholesale forecast · Local time
+        </div>
+
+      </div>

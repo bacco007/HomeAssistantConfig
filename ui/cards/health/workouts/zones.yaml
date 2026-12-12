@@ -1,0 +1,8 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |-
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {% set ns=namespace(v=[],total=0,valid=true) %}{% for i in range(6) %}{% set v=states('sensor.whoop_thomas_last_workout_zone_'~i~'_time')|float(none) %}{% if v is none or v<0 %}{% set ns.valid=false %}{% else %}{% set ns.v=ns.v+[v*60] %}{% set ns.total=ns.total+v*60 %}{% endif %}{% endfor %}<div class="p-3"><div class="text-sm font-semibold">Workout heart rate zones</div>{% if ns.valid and ns.total>0 %}<div class="flex rounded-full overflow-hidden mt-2" style="height:10px">{% for v in ns.v %}<div style="width:{{ v/ns.total*100 }}%;background:{{ ['#94a3b8','#60a5fa','#4ade80','#fbbf24','#fb923c','#f87171'][loop.index0] }}"></div>{% endfor %}</div>{% for v in ns.v %}<div class="flex justify-between text-xs mt-1"><span>Zone {{ loop.index0 }}</span><span>{{ v|round(1) }} min</span></div>{% endfor %}{% else %}<div class="text-xs">Zone data unavailable or empty</div>{% endif %}</div>

@@ -1,0 +1,30 @@
+type: custom:statistics-graph-chart-card
+title: Daily listening · plays / minutes
+group_by: date
+hours_to_show: 2160
+entities:
+- entity: sensor.thomas_baxter_songs_by_day
+  name: Plays
+  color: '#1DB954'
+  graph_type: bar
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 0
+  data_value_field: plays
+  graph_group: plays
+- entity: sensor.thomas_baxter_listening_duration_by_day
+  name: Minutes
+  color: '#60A5FA'
+  graph_type: bar
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 1
+  data_value_expression: duration_ms / 60000
+  unit: min
+  graph_group: duration
+show_date_picker: true
+date_picker_modes:
+- week
+- month

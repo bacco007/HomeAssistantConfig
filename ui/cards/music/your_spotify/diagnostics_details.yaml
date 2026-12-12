@@ -1,0 +1,15 @@
+type: entities
+title: API and cache
+show_header_toggle: false
+entities:
+- binary_sensor.thomas_baxter_api_connected
+- binary_sensor.thomas_baxter_spotify_block_reported
+- binary_sensor.thomas_baxter_spotify_reauthentication_required
+- binary_sensor.thomas_baxter_using_cached_data
+- button.thomas_baxter_refresh_listening_stats
+- sensor.thomas_baxter_cache_age
+- sensor.thomas_baxter_cache_size
+- sensor.thomas_baxter_failed_endpoints
+- sensor.thomas_baxter_last_attempted_update
+- sensor.thomas_baxter_last_successful_update
+- sensor.thomas_baxter_spotify_authentication_date

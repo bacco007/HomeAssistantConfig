@@ -559,20 +559,20 @@ sensor:
     state: >
       {% if is_number(states('sensor.weatherflow_forecast_precipitation_yesterday')) -%}
         {{ states('sensor.weatherflow_forecast_precipitation_yesterday')|float }}
-      {%- elif is_number(states('sensor.east_tamworth_precipitation_yesterday')) %}
-        {{ states('sensor.east_tamworth_precipitation_yesterday')|float|round(2) }}
+      {%- elif is_number(states('sensor.brisbane_st_precipitation_yesterday')) %}
+        {{ states('sensor.brisbane_st_precipitation_yesterday')|float|round(2) }}
       {% else %} 0
       {%- endif %}
     attributes:
       category: weather
       provider: >
         {% if is_number(states('sensor.weatherflow_forecast_precipitation_yesterday')) -%} Weatherflow (Cloud)
-        {%- elif is_number(states('sensor.east_tamworth_precipitation_yesterday')) %} Bureau of Meteorology
+        {%- elif is_number(states('sensor.brisbane_st_precipitation_yesterday')) %} Bureau of Meteorology
         {% else %} None
         {%- endif %}
     availability: >
       {{ is_number(states('sensor.weatherflow_forecast_precipitation_yesterday'))
-          or is_number(states('sensor.east_tamworth_precipitation_yesterday')) }}
+          or is_number(states('sensor.brisbane_st_precipitation_yesterday')) }}
 
   - name: "[Weather] Precipitation Type"
     unique_id: weather_precipitation_type

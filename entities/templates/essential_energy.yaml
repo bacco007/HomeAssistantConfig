@@ -1,42 +1,135 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+  - trigger: state
+    entity_id:
+      - sensor.essential_energy_outages_current
+      - sensor.essential_energy_outages_future
+      - sensor.essential_energy_outages_cancelled
+
+actions:
+  - variables:
+      outage_sources:
+        current: sensor.essential_energy_outages_current
+        future: sensor.essential_energy_outages_future
+        cancelled: sensor.essential_energy_outages_cancelled
+
+      distance_bands:
+        - "Dist 0-1"
+        - "Dist 1-2"
+
+  - variables:
+      outage_stats: >
+        {% set ns = namespace(results={}, total=0, available=0) %}
+
+        {% for category, entity in outage_sources.items() %}
+          {% set source_available = has_value(entity) %}
+          {% set source_state = states(entity) %}
+          {% set distances = state_attr(entity, 'distances') %}
+          {% set nearby = namespace(count=0) %}
+
+          {% set distances_valid =
+            distances is sequence
+            and distances is not string
+            and distances is not mapping
+            and distances | count > 0
+            and distances[0] is mapping
+          %}
+
+          {% if distances_valid %}
+            {% for band in distance_bands %}
+              {% set nearby.count = nearby.count
+                + distances[0].get(band, 0) | int(0) %}
+            {% endfor %}
+          {% endif %}
+
+          {% set total = source_state | int(0) %}
+
+          {% set ns.results = dict(ns.results, **{
+            category: {
+              'total': total,
+              'nearby': nearby.count,
+              'available': source_available,
+              'distances_valid': distances_valid
+            }
+          }) %}
+
+          {% set ns.total = ns.total + total %}
+          {% set ns.available = ns.available + (1 if source_available else 0) %}
+        {% endfor %}
+
+        {{
+          {
+            'current': ns.results.current,
+            'future': ns.results.future,
+            'cancelled': ns.results.cancelled,
+            'total': ns.total,
+            'available_sources': ns.available
+          }
+        }}
+
 binary_sensor:
   - name: "[Essential Energy] Nearby Active Outage"
     unique_id: essential_energy_nearby_active_outage
     icon: mdi:alert-decagram
+    device_class: problem
+
+    availability: >
+      {{ outage_stats.current.available
+        and outage_stats.current.distances_valid }}
+
     state: >
-      {{ (state_attr('sensor.essential_energy_outages_current', 'distances')[0]['Dist 0-1']
-        + state_attr('sensor.essential_energy_outages_current', 'distances')[0]['Dist 1-2'])|int(0) > 0 }}
-    unit_of_measurement: "Outages"
+      {{ outage_stats.current.nearby > 0 }}
+
     attributes:
       category: essential_energy
+
       count_current: >
-        {{ (state_attr('sensor.essential_energy_outages_current', 'distances')[0]['Dist 0-1']
-            + state_attr('sensor.essential_energy_outages_current', 'distances')[0]['Dist 1-2'])|int(0)}}
+        {{ outage_stats.current.nearby }}
+
       count_future: >
-        {{ (state_attr('sensor.essential_energy_outages_future', 'distances')[0]['Dist 0-1']
-            + state_attr('sensor.essential_energy_outages_future', 'distances')[0]['Dist 1-2'])|int(0)}}
+        {{ outage_stats.future.nearby }}
+
       count_cancelled: >
-        {{ (state_attr('sensor.essential_energy_outages_cancelled', 'distances')[0]['Dist 0-1']
-            + state_attr('sensor.essential_energy_outages_cancelled', 'distances')[0]['Dist 1-2'])|int(0)}}
-    availability: >
-      {{ has_value('sensor.essential_energy_outages_current')
-          or has_value('sensor.essential_energy_outages_future')
-          or has_value('sensor.essential_energy_outages_cancelled') }}
+        {{ outage_stats.cancelled.nearby }}
+
+      count_total: >
+        {{ outage_stats.current.nearby
+          + outage_stats.future.nearby
+          + outage_stats.cancelled.nearby }}
 
 sensor:
   - name: "[Essential Energy] Outages Near Me"
     unique_id: essential_energy_outages_near_me
     icon: mdi:fire-alert
+    unit_of_measurement: Outages
+    state_class: measurement
+
+    availability: >
+      {{ outage_stats.available_sources > 0 }}
+
     state: >
-      {{ states('sensor.essential_energy_outages_current')|int(0)
-        + states('sensor.essential_energy_outages_future')|int(0)
-        + states('sensor.essential_energy_outages_cancelled')|int(0)}}
-    unit_of_measurement: "Outages"
+      {{ outage_stats.total }}
+
     attributes:
       category: essential_energy
+
       count_current: >
-        {{ states('sensor.essential_energy_outages_current')|int(0)}}
+        {{ outage_stats.current.total }}
+
       count_future: >
-        {{ states('sensor.essential_energy_outages_future')|int(0)}}
+        {{ outage_stats.future.total }}
+
       count_cancelled: >
-        {{ states('sensor.essential_energy_outages_cancelled')|int(0)}}
+        {{ outage_stats.cancelled.total }}
+
+      available_sources: >
+        {{ outage_stats.available_sources }}
+
+      data_complete: >
+        {{ outage_stats.available_sources == 3 }}

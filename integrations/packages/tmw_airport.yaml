@@ -34,15 +34,186 @@ rest:
           - time_window
           - version
 
-###############################################################################
-# LIVE FLIGHT LISTS
-#
-# These represent the flights currently included in the airport's rolling
-# FIDS window.
-###############################################################################
-
 template:
-  - sensor:
+
+  #############################################################################
+  # SHARED FLIGHT PROCESSING
+  #
+  # Normalise the raw FIDS data once whenever the source changes.
+  #############################################################################
+
+  - triggers:
+      - trigger: homeassistant
+        event: start
+
+      - trigger: state
+        entity_id: sensor.tamworth_airport_fids
+
+      - trigger: event
+        event_type: event_template_reloaded
+
+    actions:
+      - variables:
+          processed_flights: >
+            {% set data = state_attr(
+              'sensor.tamworth_airport_fids', 'flights'
+            ) %}
+
+            {% set source = data.get('flight', [])
+              if data is mapping else [] %}
+
+            {% if source is mapping %}
+              {% set source = [source] %}
+            {% endif %}
+
+            {% set timezone = now().tzinfo %}
+            {% set format = '%d/%m/%Y %H:%M:%S' %}
+            {% set ns = namespace(items=[]) %}
+
+            {% for flight in source | default([], true)
+              if flight is mapping %}
+
+              {% set scheduled = strptime(
+                flight.get('scheduled_time', '') or '',
+                format,
+                none
+              ) %}
+
+              {% if scheduled is not none
+                and flight.get('leg') in ['A', 'D']
+                and flight.get('flight_number') %}
+
+                {% set scheduled =
+                  scheduled.replace(tzinfo=timezone) %}
+
+                {% set estimated = strptime(
+                  flight.get('estimated_time')
+                    or flight.get('scheduled_time'),
+                  format,
+                  none
+                ) %}
+
+                {% set estimated =
+                  estimated.replace(tzinfo=timezone)
+                  if estimated is not none
+                  else scheduled %}
+
+                {% set boarding = strptime(
+                  flight.get('scheduled_boarding_time', '')
+                    or '',
+                  format,
+                  none
+                ) %}
+
+                {% set boarding =
+                  boarding.replace(tzinfo=timezone)
+                  if boarding is not none
+                  else none %}
+
+                {% set delay = (
+                  (
+                    as_timestamp(estimated)
+                    - as_timestamp(scheduled)
+                  ) / 60
+                ) | round(0) | int %}
+
+                {% set locations =
+                  flight.get('locations', []) or [] %}
+
+                {% set location =
+                  locations if locations is string
+                  else locations | join(', ') %}
+
+                {% set operational_date =
+                  flight.get('operational_date', '') %}
+
+                {% set item = {
+                  'key': operational_date
+                    ~ '_' ~ flight.flight_number
+                    ~ '_' ~ flight.leg,
+                  'flight_number': flight.flight_number,
+                  'airline': flight.get('airline', ''),
+                  'leg': flight.leg,
+                  'location': location,
+                  'scheduled': scheduled.isoformat(),
+                  'estimated': estimated.isoformat(),
+                  'boarding': boarding.isoformat()
+                    if boarding is not none else none,
+                  'delay': delay,
+                  'gate': flight.get('gate', ''),
+                  'codeshare_airlines':
+                    flight.get('codeshare_airlines', []),
+                  'codeshares':
+                    flight.get('codeshare_flights', []),
+                  'operational_date': operational_date,
+                  'trip_number': flight.get('trip_number', 0)
+                } %}
+
+                {% set ns.items = ns.items + [item] %}
+
+              {% endif %}
+            {% endfor %}
+
+            {{ ns.items }}
+
+      - variables:
+          live_flights: >
+            {% set ns = namespace(
+              arrivals=[],
+              departures=[]
+            ) %}
+
+            {% for flight in processed_flights %}
+
+              {% if flight.leg == 'A' %}
+
+                {% set item = dict(
+                  flight.items()
+                  | rejectattr(
+                    '0', 'in', ['location', 'boarding']
+                  )
+                  | list,
+                  origin=flight.location
+                ) %}
+
+                {% set ns.arrivals =
+                  ns.arrivals + [item] %}
+
+              {% elif flight.leg == 'D' %}
+
+                {% set item = dict(
+                  flight.items()
+                  | rejectattr('0', 'eq', 'location')
+                  | list,
+                  destination=flight.location
+                ) %}
+
+                {% set ns.departures =
+                  ns.departures + [item] %}
+
+              {% endif %}
+            {% endfor %}
+
+            {{ {
+              'arrivals': ns.arrivals,
+              'departures': ns.departures
+            } }}
+
+    sensor:
+
+      #########################################################################
+      # Internal Processed Flight Dataset
+      #########################################################################
+
+      - name: "Tamworth Airport Processed Flights"
+        unique_id: tamworth_airport_processed_flights
+        icon: mdi:database
+
+        state: "{{ processed_flights | count }}"
+
+        attributes:
+          flights: "{{ processed_flights }}"
+
       #########################################################################
       # Current Arrivals
       #########################################################################
@@ -51,85 +222,10 @@ template:
         unique_id: tamworth_airport_arrivals
         icon: mdi:airplane-landing
 
-        state: >
-          {% set data = state_attr('sensor.tamworth_airport_fids', 'flights') %}
-          {% set flights = data.get('flight', []) if data is mapping else [] %}
-
-          {{ flights
-              | selectattr('leg', 'eq', 'A')
-              | list
-              | count }}
+        state: "{{ live_flights.arrivals | count }}"
 
         attributes:
-          flights: >
-            {% set data = state_attr('sensor.tamworth_airport_fids', 'flights') %}
-            {% set flights = data.get('flight', []) if data is mapping else [] %}
-            {% set ns = namespace(items=[]) %}
-
-            {% for flight in flights
-                | selectattr('leg', 'eq', 'A')
-                | list %}
-
-              {% set scheduled =
-                strptime(
-                  flight.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {% set estimated_raw =
-                flight.estimated_time
-                | default(flight.scheduled_time, true)
-              %}
-
-              {% set estimated =
-                strptime(
-                  estimated_raw,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {% set delay =
-                (
-                  (
-                    as_timestamp(estimated)
-                    - as_timestamp(scheduled)
-                  ) / 60
-                )
-                | round(0)
-                | int
-              %}
-
-              {% set item = {
-                'key':
-                  flight.operational_date
-                  ~ '_'
-                  ~ flight.flight_number
-                  ~ '_'
-                  ~ flight.leg,
-                'flight_number': flight.flight_number,
-                'airline': flight.airline,
-                'leg': flight.leg,
-                'origin': flight.locations | join(', '),
-                'scheduled': scheduled.isoformat(),
-                'estimated': estimated.isoformat(),
-                'delay': delay,
-                'gate': flight.gate | default(''),
-                'codeshare_airlines':
-                  flight.codeshare_airlines | default([]),
-                'codeshares':
-                  flight.codeshare_flights | default([]),
-                'operational_date':
-                  flight.operational_date | default(''),
-                'trip_number':
-                  flight.trip_number | default(0)
-              } %}
-
-              {% set ns.items = ns.items + [item] %}
-
-            {% endfor %}
-
-            {{ ns.items }}
+          flights: "{{ live_flights.arrivals }}"
 
       #########################################################################
       # Current Departures
@@ -139,541 +235,142 @@ template:
         unique_id: tamworth_airport_departures
         icon: mdi:airplane-takeoff
 
-        state: >
-          {% set data = state_attr('sensor.tamworth_airport_fids', 'flights') %}
-          {% set flights = data.get('flight', []) if data is mapping else [] %}
-
-          {{ flights
-              | selectattr('leg', 'eq', 'D')
-              | list
-              | count }}
+        state: "{{ live_flights.departures | count }}"
 
         attributes:
-          flights: >
-            {% set data = state_attr('sensor.tamworth_airport_fids', 'flights') %}
-            {% set flights = data.get('flight', []) if data is mapping else [] %}
-            {% set ns = namespace(items=[]) %}
+          flights: "{{ live_flights.departures }}"
 
-            {% for flight in flights
-                | selectattr('leg', 'eq', 'D')
-                | list %}
-
-              {% set scheduled =
-                strptime(
-                  flight.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {% set estimated_raw =
-                flight.estimated_time
-                | default(flight.scheduled_time, true)
-              %}
-
-              {% set estimated =
-                strptime(
-                  estimated_raw,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {% set boarding_raw =
-                flight.scheduled_boarding_time | default('', true)
-              %}
-
-              {% set boarding =
-                strptime(
-                  boarding_raw,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-                if boarding_raw
-                else none
-              %}
-
-              {% set delay =
-                (
-                  (
-                    as_timestamp(estimated)
-                    - as_timestamp(scheduled)
-                  ) / 60
-                )
-                | round(0)
-                | int
-              %}
-
-              {% set item = {
-                'key':
-                  flight.operational_date
-                  ~ '_'
-                  ~ flight.flight_number
-                  ~ '_'
-                  ~ flight.leg,
-                'flight_number': flight.flight_number,
-                'airline': flight.airline,
-                'leg': flight.leg,
-                'destination': flight.locations | join(', '),
-                'scheduled': scheduled.isoformat(),
-                'estimated': estimated.isoformat(),
-                'boarding':
-                  boarding.isoformat()
-                  if boarding
-                  else none,
-                'delay': delay,
-                'gate': flight.gate | default(''),
-                'codeshare_airlines':
-                  flight.codeshare_airlines | default([]),
-                'codeshares':
-                  flight.codeshare_flights | default([]),
-                'operational_date':
-                  flight.operational_date | default(''),
-                'trip_number':
-                  flight.trip_number | default(0)
-              } %}
-
-              {% set ns.items = ns.items + [item] %}
-
-            {% endfor %}
-
-            {{ ns.items }}
-
-  ###############################################################################
+  #############################################################################
   # NEXT FLIGHT DATA
   #
-  # Triggered by:
-  #   - any change to the airport FIDS sensor
-  #   - once per minute, so "next" rolls over without waiting for the next
-  #     five-minute REST update
-  #
-  # next_arrival, next_departure and next_flight are calculated once per update
-  # and then reused by all entities in this block.
-  ###############################################################################
+  # Use the already processed dataset.
+  # Recalculate every minute without reprocessing the raw FIDS data.
+  #############################################################################
 
   - triggers:
+      - trigger: homeassistant
+        event: start
+
       - trigger: state
-        entity_id: sensor.tamworth_airport_fids
+        entity_id: sensor.tamworth_airport_processed_flights
 
       - trigger: time_pattern
         minutes: "/1"
 
-    variables:
-      next_arrival: >
-        {% set data =
-          state_attr(
-            'sensor.tamworth_airport_fids',
-            'flights'
-          )
-        %}
+      - trigger: event
+        event_type: event_template_reloaded
 
-        {% set flights =
-          data.get('flight', [])
-          if data is mapping
-          else []
-        %}
+    actions:
+      - variables:
+          next_flights: >
+            {% set flights = state_attr(
+              'sensor.tamworth_airport_processed_flights',
+              'flights'
+            ) | default([], true) %}
 
-        {% set ns = namespace(
-          flight=none,
-          timestamp=99999999999
-        ) %}
+            {% set current = as_timestamp(now()) %}
 
-        {% for flight in flights
-            | selectattr('leg', 'eq', 'A')
-            | list %}
+            {% set ns = namespace(
+              arrival=none,
+              arrival_ts=99999999999,
+              departure=none,
+              departure_ts=99999999999,
+              flight=none,
+              flight_ts=99999999999
+            ) %}
 
-          {% set estimated_raw =
-            flight.estimated_time
-            | default(flight.scheduled_time, true)
-          %}
+            {% for flight in flights %}
 
-          {% set estimated =
-            strptime(
-              estimated_raw,
-              '%d/%m/%Y %H:%M:%S'
-            ).replace(tzinfo=now().tzinfo)
-          %}
+              {% set timestamp =
+                as_timestamp(flight.estimated, 0) %}
 
-          {% set timestamp =
-            as_timestamp(estimated)
-          %}
+              {% if timestamp >= current %}
 
-          {% if
-            timestamp >= as_timestamp(now())
-            and timestamp < ns.timestamp
-          %}
+                {% if flight.leg == 'A'
+                  and timestamp < ns.arrival_ts %}
 
-            {% set ns.flight = flight %}
-            {% set ns.timestamp = timestamp %}
+                  {% set ns.arrival = flight %}
+                  {% set ns.arrival_ts = timestamp %}
 
-          {% endif %}
+                {% elif flight.leg == 'D'
+                  and timestamp < ns.departure_ts %}
 
-        {% endfor %}
+                  {% set ns.departure = flight %}
+                  {% set ns.departure_ts = timestamp %}
 
-        {{ ns.flight }}
+                {% endif %}
 
-      next_departure: >
-        {% set data =
-          state_attr(
-            'sensor.tamworth_airport_fids',
-            'flights'
-          )
-        %}
+                {% if timestamp < ns.flight_ts %}
 
-        {% set flights =
-          data.get('flight', [])
-          if data is mapping
-          else []
-        %}
+                  {% set ns.flight = flight %}
+                  {% set ns.flight_ts = timestamp %}
 
-        {% set ns = namespace(
-          flight=none,
-          timestamp=99999999999
-        ) %}
+                {% endif %}
 
-        {% for flight in flights
-            | selectattr('leg', 'eq', 'D')
-            | list %}
+              {% endif %}
+            {% endfor %}
 
-          {% set estimated_raw =
-            flight.estimated_time
-            | default(flight.scheduled_time, true)
-          %}
+            {{ {
+              'arrival': ns.arrival,
+              'departure': ns.departure,
+              'flight': ns.flight
+            } }}
 
-          {% set estimated =
-            strptime(
-              estimated_raw,
-              '%d/%m/%Y %H:%M:%S'
-            ).replace(tzinfo=now().tzinfo)
-          %}
-
-          {% set timestamp =
-            as_timestamp(estimated)
-          %}
-
-          {% if
-            timestamp >= as_timestamp(now())
-            and timestamp < ns.timestamp
-          %}
-
-            {% set ns.flight = flight %}
-            {% set ns.timestamp = timestamp %}
-
-          {% endif %}
-
-        {% endfor %}
-
-        {{ ns.flight }}
-
-      next_flight: >
-        {% set data =
-          state_attr(
-            'sensor.tamworth_airport_fids',
-            'flights'
-          )
-        %}
-
-        {% set flights =
-          data.get('flight', [])
-          if data is mapping
-          else []
-        %}
-
-        {% set ns = namespace(
-          flight=none,
-          timestamp=99999999999
-        ) %}
-
-        {% for flight in flights %}
-
-          {% set estimated_raw =
-            flight.estimated_time
-            | default(flight.scheduled_time, true)
-          %}
-
-          {% set estimated =
-            strptime(
-              estimated_raw,
-              '%d/%m/%Y %H:%M:%S'
-            ).replace(tzinfo=now().tzinfo)
-          %}
-
-          {% set timestamp =
-            as_timestamp(estimated)
-          %}
-
-          {% if
-            timestamp >= as_timestamp(now())
-            and timestamp < ns.timestamp
-          %}
-
-            {% set ns.flight = flight %}
-            {% set ns.timestamp = timestamp %}
-
-          {% endif %}
-
-        {% endfor %}
-
-        {{ ns.flight }}
+      - variables:
+          next_arrival: "{{ next_flights.arrival or {} }}"
+          next_departure: "{{ next_flights.departure or {} }}"
+          next_flight: "{{ next_flights.flight or {} }}"
 
     sensor:
+
       #########################################################################
-      # Next Arrival - Complete Flight Object
+      # Next Arrival
       #########################################################################
 
       - name: "Tamworth Airport Next Arrival"
         unique_id: tamworth_airport_next_arrival
         icon: mdi:airplane-landing
 
-        state: >
-          {{ next_arrival.flight_number
-             if next_arrival
-             else none }}
+        state: "{{ next_arrival.get('flight_number') }}"
 
         attributes:
-          airline: >
-            {{ next_arrival.airline
-               if next_arrival
-               else none }}
-
-          origin: >
-            {{ next_arrival.locations | join(', ')
-               if next_arrival
-               else none }}
-
-          scheduled: >
-            {% if next_arrival %}
-
-              {{
-                strptime(
-                  next_arrival.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          estimated: >
-            {% if next_arrival %}
-
-              {% set value =
-                next_arrival.estimated_time
-                | default(
-                    next_arrival.scheduled_time,
-                    true
-                  )
-              %}
-
-              {{
-                strptime(
-                  value,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          delay: >
-            {% if next_arrival %}
-
-              {% set scheduled =
-                strptime(
-                  next_arrival.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {% set estimated =
-                strptime(
-                  next_arrival.estimated_time
-                    | default(
-                        next_arrival.scheduled_time,
-                        true
-                      ),
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {{
-                (
-                  (
-                    as_timestamp(estimated)
-                    - as_timestamp(scheduled)
-                  ) / 60
-                )
-                | round(0)
-                | int
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          gate: >
-            {{ next_arrival.gate | default('')
-               if next_arrival
-               else none }}
-
+          airline: "{{ next_arrival.get('airline') }}"
+          origin: "{{ next_arrival.get('location') }}"
+          scheduled: "{{ next_arrival.get('scheduled') }}"
+          estimated: "{{ next_arrival.get('estimated') }}"
+          delay: "{{ next_arrival.get('delay') }}"
+          gate: "{{ next_arrival.get('gate') }}"
           codeshare_airlines: >
-            {{ next_arrival.codeshare_airlines | default([])
-               if next_arrival
-               else [] }}
-
+            {{ next_arrival.get('codeshare_airlines', []) }}
           codeshares: >
-            {{ next_arrival.codeshare_flights | default([])
-               if next_arrival
-               else [] }}
-
+            {{ next_arrival.get('codeshares', []) }}
           operational_date: >
-            {{ next_arrival.operational_date | default('')
-               if next_arrival
-               else none }}
+            {{ next_arrival.get('operational_date') }}
 
       #########################################################################
-      # Next Departure - Complete Flight Object
+      # Next Departure
       #########################################################################
 
       - name: "Tamworth Airport Next Departure"
         unique_id: tamworth_airport_next_departure
         icon: mdi:airplane-takeoff
 
-        state: >
-          {{ next_departure.flight_number
-             if next_departure
-             else none }}
+        state: "{{ next_departure.get('flight_number') }}"
 
         attributes:
-          airline: >
-            {{ next_departure.airline
-               if next_departure
-               else none }}
-
-          destination: >
-            {{ next_departure.locations | join(', ')
-               if next_departure
-               else none }}
-
-          scheduled: >
-            {% if next_departure %}
-
-              {{
-                strptime(
-                  next_departure.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          estimated: >
-            {% if next_departure %}
-
-              {% set value =
-                next_departure.estimated_time
-                | default(
-                    next_departure.scheduled_time,
-                    true
-                  )
-              %}
-
-              {{
-                strptime(
-                  value,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          boarding: >
-            {% if
-              next_departure
-              and
-              next_departure.scheduled_boarding_time
-                is defined
-            %}
-
-              {{
-                strptime(
-                  next_departure.scheduled_boarding_time,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          delay: >
-            {% if next_departure %}
-
-              {% set scheduled =
-                strptime(
-                  next_departure.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {% set estimated =
-                strptime(
-                  next_departure.estimated_time
-                    | default(
-                        next_departure.scheduled_time,
-                        true
-                      ),
-                  '%d/%m/%Y %H:%M:%S'
-                ).replace(tzinfo=now().tzinfo)
-              %}
-
-              {{
-                (
-                  (
-                    as_timestamp(estimated)
-                    - as_timestamp(scheduled)
-                  ) / 60
-                )
-                | round(0)
-                | int
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          gate: >
-            {{ next_departure.gate | default('')
-               if next_departure
-               else none }}
-
+          airline: "{{ next_departure.get('airline') }}"
+          destination: "{{ next_departure.get('location') }}"
+          scheduled: "{{ next_departure.get('scheduled') }}"
+          estimated: "{{ next_departure.get('estimated') }}"
+          boarding: "{{ next_departure.get('boarding') }}"
+          delay: "{{ next_departure.get('delay') }}"
+          gate: "{{ next_departure.get('gate') }}"
           codeshare_airlines: >
-            {{ next_departure.codeshare_airlines | default([])
-               if next_departure
-               else [] }}
-
+            {{ next_departure.get('codeshare_airlines', []) }}
           codeshares: >
-            {{ next_departure.codeshare_flights | default([])
-               if next_departure
-               else [] }}
-
+            {{ next_departure.get('codeshares', []) }}
           operational_date: >
-            {{ next_departure.operational_date | default('')
-               if next_departure
-               else none }}
+            {{ next_departure.get('operational_date') }}
 
       #########################################################################
       # Next Flight - Arrival or Departure
@@ -683,98 +380,34 @@ template:
         unique_id: tamworth_airport_next_flight
 
         icon: >
-          {% if next_flight and next_flight.leg == 'A' %}
+          {% if next_flight.get('leg') == 'A' %}
             mdi:airplane-landing
-          {% elif next_flight and next_flight.leg == 'D' %}
+          {% elif next_flight.get('leg') == 'D' %}
             mdi:airplane-takeoff
           {% else %}
             mdi:airplane
           {% endif %}
 
-        state: >
-          {{ next_flight.flight_number
-             if next_flight
-             else none }}
+        state: "{{ next_flight.get('flight_number') }}"
 
         attributes:
           direction: >
             {% if next_flight %}
-              {{
-                'Arrival'
-                if next_flight.leg == 'A'
-                else 'Departure'
-              }}
+              {{ 'Arrival' if next_flight.leg == 'A'
+                else 'Departure' }}
             {% else %}
               {{ none }}
             {% endif %}
 
-          leg: >
-            {{ next_flight.leg
-               if next_flight
-               else none }}
+          leg: "{{ next_flight.get('leg') }}"
+          airline: "{{ next_flight.get('airline') }}"
+          location: "{{ next_flight.get('location') }}"
+          scheduled: "{{ next_flight.get('scheduled') }}"
+          estimated: "{{ next_flight.get('estimated') }}"
+          gate: "{{ next_flight.get('gate') }}"
 
-          airline: >
-            {{ next_flight.airline
-               if next_flight
-               else none }}
-
-          location: >
-            {{ next_flight.locations | join(', ')
-               if next_flight
-               else none }}
-
-          scheduled: >
-            {% if next_flight %}
-              {{
-                strptime(
-                  next_flight.scheduled_time,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          estimated: >
-            {% if next_flight %}
-
-              {% set value =
-                next_flight.estimated_time
-                | default(
-                    next_flight.scheduled_time,
-                    true
-                  )
-              %}
-
-              {{
-                strptime(
-                  value,
-                  '%d/%m/%Y %H:%M:%S'
-                )
-                .replace(tzinfo=now().tzinfo)
-                .isoformat()
-              }}
-
-            {% else %}
-              {{ none }}
-            {% endif %}
-
-          gate: >
-            {{ next_flight.gate | default('')
-               if next_flight
-               else none }}
-
-  ###############################################################################
-  # DEDICATED NEXT-FLIGHT ENTITIES
-  #
-  # These make the data much easier to use in dashboards, automations and cards.
-  ###############################################################################
-
-  - sensor:
       #########################################################################
-      # Next Arrival Time
+      # Dedicated Next Arrival Time
       #########################################################################
 
       - name: "Tamworth Airport Next Arrival Time"
@@ -783,24 +416,12 @@ template:
         device_class: timestamp
 
         availability: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_arrival',
-              'estimated'
-            )
-            is not none
-          }}
+          {{ next_arrival.get('estimated') is not none }}
 
-        state: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_arrival',
-              'estimated'
-            )
-          }}
+        state: "{{ next_arrival.get('estimated') }}"
 
       #########################################################################
-      # Next Departure Time
+      # Dedicated Next Departure Time
       #########################################################################
 
       - name: "Tamworth Airport Next Departure Time"
@@ -809,24 +430,12 @@ template:
         device_class: timestamp
 
         availability: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_departure',
-              'estimated'
-            )
-            is not none
-          }}
+          {{ next_departure.get('estimated') is not none }}
 
-        state: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_departure',
-              'estimated'
-            )
-          }}
+        state: "{{ next_departure.get('estimated') }}"
 
       #########################################################################
-      # Next Departure Boarding Time
+      # Dedicated Next Departure Boarding Time
       #########################################################################
 
       - name: "Tamworth Airport Next Departure Boarding"
@@ -835,24 +444,12 @@ template:
         device_class: timestamp
 
         availability: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_departure',
-              'boarding'
-            )
-            is not none
-          }}
+          {{ next_departure.get('boarding') is not none }}
 
-        state: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_departure',
-              'boarding'
-            )
-          }}
+        state: "{{ next_departure.get('boarding') }}"
 
       #########################################################################
-      # Next Arrival Delay
+      # Dedicated Next Arrival Delay
       #########################################################################
 
       - name: "Tamworth Airport Next Arrival Delay"
@@ -862,24 +459,12 @@ template:
         state_class: measurement
 
         availability: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_arrival',
-              'delay'
-            )
-            is number
-          }}
+          {{ next_arrival.get('delay') is number }}
 
-        state: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_arrival',
-              'delay'
-            )
-          }}
+        state: "{{ next_arrival.get('delay') }}"
 
       #########################################################################
-      # Next Departure Delay
+      # Dedicated Next Departure Delay
       #########################################################################
 
       - name: "Tamworth Airport Next Departure Delay"
@@ -889,220 +474,110 @@ template:
         state_class: measurement
 
         availability: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_departure',
-              'delay'
-            )
-            is number
-          }}
+          {{ next_departure.get('delay') is number }}
 
-        state: >
-          {{
-            state_attr(
-              'sensor.tamworth_airport_next_departure',
-              'delay'
-            )
-          }}
+        state: "{{ next_departure.get('delay') }}"
 
-  ###############################################################################
+  #############################################################################
   # DAILY FLIGHT CACHE
   #
-  # Keeps every flight observed during the current operational day.
-  #
-  # If a flight appears again later with a changed estimated time, gate, etc.,
-  # the newer version replaces the older cached version.
-  #
-  # The sensor resets at midnight.
-  #
-  # Trigger-based template sensor state and attributes are restored following
-  # a Home Assistant restart.
-  ###############################################################################
+  # Retain flights observed throughout the current operational day.
+  # Newer observations replace earlier versions using the flight key.
+  #############################################################################
 
   - triggers:
+      - trigger: homeassistant
+        event: start
+        id: startup
+
       - trigger: state
-        entity_id: sensor.tamworth_airport_fids
+        entity_id: sensor.tamworth_airport_processed_flights
         id: fids
 
       - trigger: time
         at: "00:00:00"
         id: midnight
 
+      - trigger: event
+        event_type: event_template_reloaded
+        id: reload
+
+    actions:
+      - variables:
+          today: "{{ now().strftime('%d/%m/%Y') }}"
+
+          current_flights: >
+            {{ state_attr(
+              'sensor.tamworth_airport_processed_flights',
+              'flights'
+            ) | default([], true) }}
+
+          previous_flights: >
+            {{ state_attr(
+              'sensor.tamworth_airport_daily_flights',
+              'flights'
+            ) | default([], true) }}
+
+      - variables:
+          daily_flights: >
+            {% set ns = namespace(items={}) %}
+
+            {# Retain previously observed flights for today #}
+
+            {% for flight in previous_flights
+              if flight.get('operational_date') == today
+              and flight.get('key') %}
+
+              {% set ns.items = dict(
+                ns.items,
+                **{flight.key: flight}
+              ) %}
+
+            {% endfor %}
+
+            {# Insert or replace current flights #}
+
+            {% for flight in current_flights
+              if flight.get('operational_date') == today
+              and flight.get('key') %}
+
+              {% set ns.items = dict(
+                ns.items,
+                **{flight.key: flight}
+              ) %}
+
+            {% endfor %}
+
+            {{ ns.items.values()
+              | sort(attribute='scheduled')
+              | list }}
+
+      - variables:
+          daily_arrivals: >
+            {{ daily_flights
+              | selectattr('leg', 'eq', 'A')
+              | list }}
+
+          daily_departures: >
+            {{ daily_flights
+              | selectattr('leg', 'eq', 'D')
+              | list }}
+
     sensor:
+
+      #########################################################################
+      # Daily Flight Cache
+      #########################################################################
+
       - name: "Tamworth Airport Daily Flights"
         unique_id: tamworth_airport_daily_flights
         icon: mdi:airplane-clock
 
-        state: >
-          {{ now().date().isoformat() }}
+        state: "{{ now().date().isoformat() }}"
 
         attributes:
-          flights: >-
-            {%- if trigger.id == 'midnight' -%}
-              {{ [] }}
-            {%- else -%}
-              {%- set previous = this.attributes.get('flights', []) -%}
+          flights: "{{ daily_flights }}"
 
-              {%- set data =
-                state_attr(
-                  'sensor.tamworth_airport_fids',
-                  'flights'
-                )
-              -%}
-
-              {%- set source =
-                data.get('flight', [])
-                if data is mapping
-                else []
-              -%}
-
-              {%- set today = now().strftime('%d/%m/%Y') -%}
-
-              {%- set current = namespace(items=[]) -%}
-
-              {%- for flight in source -%}
-
-                {%- if
-                  flight.operational_date
-                    | default('')
-                    == today
-                -%}
-
-                  {%- set scheduled =
-                    strptime(
-                      flight.scheduled_time,
-                      '%d/%m/%Y %H:%M:%S'
-                    ).replace(tzinfo=now().tzinfo)
-                  -%}
-
-                  {%- set estimated_raw =
-                    flight.estimated_time
-                    | default(
-                        flight.scheduled_time,
-                        true
-                      )
-                  -%}
-
-                  {%- set estimated =
-                    strptime(
-                      estimated_raw,
-                      '%d/%m/%Y %H:%M:%S'
-                    ).replace(tzinfo=now().tzinfo)
-                  -%}
-
-                  {%- set boarding_raw =
-                    flight.scheduled_boarding_time
-                    | default('', true)
-                  -%}
-
-                  {%- set boarding =
-                    strptime(
-                      boarding_raw,
-                      '%d/%m/%Y %H:%M:%S'
-                    ).replace(tzinfo=now().tzinfo)
-                    if boarding_raw
-                    else none
-                  -%}
-
-                  {%- set delay =
-                    (
-                      (
-                        as_timestamp(estimated)
-                        - as_timestamp(scheduled)
-                      ) / 60
-                    )
-                    | round(0)
-                    | int
-                  -%}
-
-                  {%- set item = {
-                    'key':
-                      flight.operational_date
-                      ~ '_'
-                      ~ flight.flight_number
-                      ~ '_'
-                      ~ flight.leg,
-                    'flight_number':
-                      flight.flight_number,
-                    'airline':
-                      flight.airline,
-                    'leg':
-                      flight.leg,
-                    'location':
-                      flight.locations | join(', '),
-                    'scheduled':
-                      scheduled.isoformat(),
-                    'estimated':
-                      estimated.isoformat(),
-                    'boarding':
-                      boarding.isoformat()
-                      if boarding
-                      else none,
-                    'delay':
-                      delay,
-                    'gate':
-                      flight.gate | default(''),
-                    'codeshare_airlines':
-                      flight.codeshare_airlines
-                      | default([]),
-                    'codeshares':
-                      flight.codeshare_flights
-                      | default([]),
-                    'operational_date':
-                      flight.operational_date
-                      | default(''),
-                    'trip_number':
-                      flight.trip_number
-                      | default(0)
-                  } -%}
-
-                  {%- set current.items =
-                    current.items + [item]
-                  -%}
-
-                {%- endif -%}
-
-              {%- endfor -%}
-
-              {%- set current_keys =
-                current.items
-                | map(attribute='key')
-                | list
-              -%}
-
-              {%- set merged = namespace(items=[]) -%}
-
-              {%- for flight in previous -%}
-
-                {%- if
-                  flight.key not in current_keys
-                  and
-                  flight.operational_date
-                    | default('')
-                    == today
-                -%}
-
-                  {%- set merged.items =
-                    merged.items + [flight]
-                  -%}
-
-                {%- endif -%}
-
-              {%- endfor -%}
-
-              {%- set merged.items =
-                merged.items + current.items
-              -%}
-
-              {{ merged.items | sort(attribute='scheduled') | list }}
-
-            {%- endif -%}
-
-  ###############################################################################
-  # DAILY FLIGHT SUMMARY
-  ###############################################################################
-
-  - sensor:
       #########################################################################
       # Today's Arrivals
       #########################################################################
@@ -1110,39 +585,12 @@ template:
       - name: "Tamworth Airport Today Arrivals"
         unique_id: tamworth_airport_today_arrivals
         icon: mdi:airplane-landing
+        unit_of_measurement: "Flights"
 
-        state: >
-          {% set flights =
-            state_attr(
-              'sensor.tamworth_airport_daily_flights',
-              'flights'
-            )
-            | default([], true)
-          %}
-
-          {{
-            flights
-            | selectattr('leg', 'eq', 'A')
-            | list
-            | count
-          }}
-        unit_of_measurement: 'Flights'
+        state: "{{ daily_arrivals | count }}"
 
         attributes:
-          flights: >
-            {% set flights =
-              state_attr(
-                'sensor.tamworth_airport_daily_flights',
-                'flights'
-              )
-              | default([], true)
-            %}
-
-            {{
-              flights
-              | selectattr('leg', 'eq', 'A')
-              | list
-            }}
+          flights: "{{ daily_arrivals }}"
 
       #########################################################################
       # Today's Departures
@@ -1151,36 +599,10 @@ template:
       - name: "Tamworth Airport Today Departures"
         unique_id: tamworth_airport_today_departures
         icon: mdi:airplane-takeoff
+        unit_of_measurement: "Flights"
 
-        state: >
-          {% set flights =
-            state_attr(
-              'sensor.tamworth_airport_daily_flights',
-              'flights'
-            )
-            | default([], true)
-          %}
-
-          {{
-            flights
-            | selectattr('leg', 'eq', 'D')
-            | list
-            | count
-          }}
-        unit_of_measurement: 'Flights'
+        state: "{{ daily_departures | count }}"
 
         attributes:
-          flights: >
-            {% set flights =
-              state_attr(
-                'sensor.tamworth_airport_daily_flights',
-                'flights'
-              )
-              | default([], true)
-            %}
-
-            {{
-              flights
-              | selectattr('leg', 'eq', 'D')
-              | list
-            }}
+          flights: "{{ daily_departures }}"
+          

@@ -1,17 +1,117 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    minutes: "/15"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      integration_stats: >
+        {% set ns = namespace(
+          counts={},
+          entries={},
+          total=0,
+          unassigned=0,
+          details=[]
+        ) %}
+
+        {% for entity in states %}
+
+          {% set entry_id = config_entry_id(entity.entity_id) %}
+
+          {% if entry_id %}
+
+            {# Cache the integration domain for each config entry #}
+
+            {% if entry_id not in ns.entries %}
+
+              {% set integration = config_entry_attr(
+                entry_id, 'domain'
+              ) %}
+
+              {% set ns.entries = dict(
+                ns.entries,
+                **{entry_id: integration}
+              ) %}
+
+            {% endif %}
+
+            {% set integration = ns.entries.get(entry_id) %}
+
+            {% if integration %}
+
+              {% set ns.counts = dict(
+                ns.counts,
+                **{
+                  integration:
+                    ns.counts.get(integration, 0) + 1
+                }
+              ) %}
+
+              {% set ns.total = ns.total + 1 %}
+
+            {% else %}
+
+              {% set ns.unassigned = ns.unassigned + 1 %}
+
+            {% endif %}
+
+          {% else %}
+
+            {% set ns.unassigned = ns.unassigned + 1 %}
+
+          {% endif %}
+
+        {% endfor %}
+
+        {% for integration, count in ns.counts.items() %}
+
+          {% set ns.details = ns.details + [{
+            'integration': integration,
+            'count': count
+          }] %}
+
+        {% endfor %}
+
+        {{ {
+          'integrations': ns.counts | count,
+          'config_entries': ns.entries | count,
+          'total_entities': ns.total + ns.unassigned,
+          'assigned_entities': ns.total,
+          'unassigned_entities': ns.unassigned,
+          'details': ns.details
+            | sort(attribute='integration')
+            | sort(attribute='count', reverse=true)
+        } }}
+
 sensor:
   - name: "[HA] Integrations, Entity Count"
     unique_id: ha_integrations_entity_count
     icon: mdi:home-assistant
-    state: 0
     unit_of_measurement: Integrations
     state_class: measurement
+
+    state: "{{ integration_stats.integrations }}"
+
     attributes:
       category: homeassistant
+
+      config_entries: >
+        {{ integration_stats.config_entries }}
+
+      total_entities: >
+        {{ integration_stats.total_entities }}
+
+      assigned_entities: >
+        {{ integration_stats.assigned_entities }}
+
+      unassigned_entities: >
+        {{ integration_stats.unassigned_entities }}
+
       details: >
-        {%- set ns = namespace(items = []) %}
-        {%- for item in  states | map(attribute='entity_id')  | map('device_attr', 'identifiers') | reject('none')  | map('first') | select('defined')  | map(attribute='0') | unique %}
-          {%- set entities = integration_entities(item) %}
-          {%- set ns.items = ns.items + [ { 'integration': item, 'count': entities | count} ] %}
-        {%- endfor %}
-        {{ ns.items | sort(attribute='count', reverse=true) }}
+        {{ integration_stats.details }}

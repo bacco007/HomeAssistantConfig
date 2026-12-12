@@ -1,102 +1,193 @@
 ---
-trigger:
-  - platform: homeassistant
+triggers:
+  - trigger: homeassistant
     event: start
-  - platform: time_pattern
+
+  - trigger: time_pattern
     hours: "/6"
-  - platform: calendar
+
+  - trigger: calendar
     event: end
     entity_id: calendar.ical_nextspaceflight
-  - platform: event
+
+  - trigger: event
     event_type: event_template_reloaded
-action:
-  - service: calendar.get_events
+
+  - trigger: state
+    entity_id: calendar.ical_nextspaceflight
+    from:
+      - unknown
+      - unavailable
+    not_to:
+      - unknown
+      - unavailable
+
+actions:
+  - variables:
+      agenda: {}
+      calendar_entity: calendar.ical_nextspaceflight
+      current_timestamp: "{{ as_timestamp(now()) }}"
+
+  - action: calendar.get_events
+    continue_on_error: true
     data:
-      end_date_time: "{{now() + timedelta(days=365)}}"
+      start_date_time: "{{ now().isoformat() }}"
+      end_date_time: "{{ (now() + timedelta(days=365)).isoformat() }}"
     target:
       entity_id: calendar.ical_nextspaceflight
     response_variable: agenda
+
+  # Retrieve and sort calendar events once.
   - variables:
-      dump: "{{ agenda['calendar.ical_nextspaceflight'].events }}"
-      all_events: "{{dump |sort(attribute='start') | list }}"
-      next_5_events: "{{dump |sort(attribute='start') | list }}"
-      countnumb: "{{dump | length }}"
-      lastevent: "{{dump[-1] }}"
+      calendar_available: >
+        {{ calendar_entity in (agenda | default({}, true)) }}
+
+      all_events: >
+        {{ (agenda | default({}, true))
+          .get(calendar_entity, {})
+          .get('events', [])
+          | sort(attribute='start') }}
+
+  # Determine the first, second and last scheduled events.
+  - variables:
+      event_count: "{{ all_events | count }}"
+
+      next_event: >
+        {{ all_events[0] if all_events | count > 0 else {} }}
+
+      after_event: >
+        {{ all_events[1] if all_events | count > 1 else {} }}
+
+      last_event: >
+        {{ all_events[-1] if all_events | count > 0 else {} }}
+
+  # Calculate event metadata and relative times.
+  - variables:
+      event_details: >
+        {% from 'easy_time.jinja' import easy_relative_time %}
+
+        {% set ns = namespace(results={}) %}
+
+        {% for key, event in {
+          'next': next_event,
+          'after': after_event
+        }.items() %}
+
+          {% set timestamp = as_timestamp(event.get('start'), none) %}
+
+          {% if timestamp is not none %}
+
+            {% set days = (timestamp - current_timestamp) / 86400 %}
+
+            {% set relative = easy_relative_time(
+              timestamp, 'day, hour, minute'
+            ) | trim %}
+
+            {% set formatted_date = timestamp | timestamp_custom(
+              '%a %H:%M' if days < 6 else '%d/%m %H:%M'
+            ) %}
+
+            {% set details = {
+              'description': event.get('summary') or 'Unknown Event',
+              'location': event.get('location') or 'No Location',
+              'timestamp': timestamp,
+              'start': event.get('start'),
+              'end': event.get('end'),
+              'days': days | round(0),
+              'time': relative ~ ' (' ~ formatted_date ~ ')'
+            } %}
+
+          {% else %}
+
+            {% set details = {
+              'description': 'No Event Scheduled',
+              'location': 'No Event Scheduled',
+              'timestamp': none,
+              'start': none,
+              'end': none,
+              'days': -999,
+              'time': 'No Event Scheduled'
+            } %}
+
+          {% endif %}
+
+          {% set ns.results = dict(ns.results, **{
+            key: details
+          }) %}
+
+        {% endfor %}
+
+        {{ ns.results }}
+
 sensor:
   - name: "Nextspaceflight"
     unique_id: nextspaceflight
-    icon: "mdi:rocket"
+    icon: mdi:rocket
+
+    availability: >
+      {{ calendar_available }}
+
     state: >
-      {%- if countnumb == 0 %}
+      {% if event_count == 0 %}
         Nothing Scheduled
-      {%- else %}
-        {%- from 'easy_time.jinja' import easy_relative_time %}
-        {%- set tmpdate = as_timestamp(next_5_events[0]['start']) %}
-        {%- set timeto = (as_timestamp(next_5_events[0]['start'])-as_timestamp(now())) / 86400 %}
-        {{next_5_events[0]['summary']}} @ {{next_5_events[0]['location']}} - {{ easy_relative_time(tmpdate, 'day, hour, minute') }} ({{ iif(timeto < 6, tmpdate|timestamp_custom ('%a %H:%M'), tmpdate|timestamp_custom ('%d/%m %H:%M'), "None Recorded")}})
-      {%- endif %}
+      {% else %}
+        {{ event_details.next.description }} @ {{ event_details.next.location }} - {{ event_details.next.time }}
+      {% endif %}
+
     attributes:
-      remaining_events: "{{countnumb}}"
-      last_event: "{{lastevent.end}}"
+      remaining_events: >
+        {{ event_count }}
+
+      last_event: >
+        {{ last_event.get('end') }}
+
       all_events: >
-        {%- if countnumb == 0 %}
-          No Events
-        {%- else %}
-          {{all_events}}
-        {%- endif %}
+        {{ all_events if event_count > 0 else 'No Events' }}
+
+      # Next scheduled launch
+
       nextevent_timeto: >
-        {%- if countnumb == 0 %}
-          -999
-        {%- else %}
-          {%- set timeto = (as_timestamp(next_5_events[0]['start'])-as_timestamp(now())) / 86400 %}
-          {{ timeto | round (0) }}
-        {%- endif %}
+        {{ event_details.next.days }}
+
       nextevent_desc: >
-        {%- if countnumb == 0 %}
-          No Event Scheduled
-        {%- else %}
-          {{next_5_events[0]['summary']}}
-        {%- endif %}
+        {{ event_details.next.description }}
+
       nextevent_locn: >
-        {%- if countnumb == 0 %}
-          No Event Scheduled
-        {%- else %}
-          {{next_5_events[0]['location']}}
-        {%- endif %}
+        {{ event_details.next.location }}
+
       nextevent_time: >
-        {%- if countnumb == 0 %}
-          No Event Scheduled
-        {%- else %}
-          {%- from 'easy_time.jinja' import easy_relative_time %}
-          {%- set tmpdate = as_timestamp(next_5_events[0]['start']) %}
-          {%- set timeto = (as_timestamp(next_5_events[0]['start'])-as_timestamp(now())) / 86400 %}
-          {{ easy_relative_time(tmpdate, 'day, hour, minute') }} ({{ iif(timeto < 6, tmpdate|timestamp_custom ('%a %H:%M'), tmpdate|timestamp_custom ('%d/%m %H:%M'), "None Recorded")}})
-        {%- endif %}
+        {{ event_details.next.time }}
+
+      # Following scheduled launch
+
       afterevent_timeto: >
-        {%- if countnumb == 0 or countnumb == 1 %}
-          -999
-        {%- else %}
-          {%- set timeto = (as_timestamp(next_5_events[1]['start'])-as_timestamp(now())) / 86400 %}
-          {{ timeto | round (0) }}
-        {%- endif %}
+        {{ event_details.after.days }}
+
       afterevent_desc: >
-        {%- if countnumb == 0 or countnumb == 1 %}
-          No Event Scheduled
-        {%- else %}
-          {{next_5_events[1]['summary']}}
-        {%- endif %}
+        {{ event_details.after.description }}
+
       afterevent_locn: >
-        {%- if countnumb == 0 or countnumb == 1 %}
-          No Event Scheduled
-        {%- else %}
-          {{next_5_events[1]['location']}}
-        {%- endif %}
+        {{ event_details.after.location }}
+
       afterevent_time: >
-        {%- if countnumb == 0 or countnumb == 1 %}
-          No Event Scheduled
-        {%- else %}
-          {%- from 'easy_time.jinja' import easy_relative_time %}
-          {%- set tmpdate = as_timestamp(next_5_events[1]['start']) %}
-          {%- set timeto = (as_timestamp(next_5_events[1]['start'])-as_timestamp(now())) / 86400 %}
-          {{ easy_relative_time(tmpdate, 'day, hour, minute') }} ({{ iif(timeto < 6, tmpdate|timestamp_custom ('%a %H:%M'), tmpdate|timestamp_custom ('%d/%m %H:%M'), "None Recorded")}})
-        {%- endif %}
+        {{ event_details.after.time }}
+
+      # Additional attributes
+
+      nextevent_start: >
+        {{ event_details.next.start }}
+
+      nextevent_end: >
+        {{ event_details.next.end }}
+
+      nextevent_timestamp: >
+        {{ event_details.next.timestamp }}
+
+      afterevent_start: >
+        {{ event_details.after.start }}
+
+      afterevent_end: >
+        {{ event_details.after.end }}
+
+      afterevent_timestamp: >
+        {{ event_details.after.timestamp }}

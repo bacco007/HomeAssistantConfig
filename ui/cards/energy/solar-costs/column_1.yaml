@@ -1,0 +1,37 @@
+type: vertical-stack
+cards:
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">ZeroHero</div><div class="text-lg font-semibold mb-3">Tariff timeline</div><div class="flex justify-between items-center"><b class="text-xl">{{ states('sensor.energy_tariff_current')|title }}</b><b style="color:#fbbf24">${{ val('sensor.energy_tariff_import_rate',3,'/kWh',1) }}</b></div><svg viewBox="0 0 320 70" style="width:100%">{% for a,b,c in [(0,12,'#d97706'),(12,15,'#22c55e'),(15,16,'#d97706'),(16,23,'#ef4444'),(23,24,'#d97706')] %}<rect x="{{5+a*310/24}}" y="15" width="{{(b-a)*310/24}}" height="22" fill="{{c}}"/>{% endfor %}{% set x=5+(now().hour+now().minute/60)*310/24 %}<line x1="{{x}}" x2="{{x}}" y1="7" y2="43" stroke="white" stroke-width="2"/>{% for h in [0,6,12,18,24] %}<text x="{{5+h*310/24}}" y="55" text-anchor="{{'start' if h==0 else 'end' if h==24 else 'middle'}}" font-size="10" fill="currentColor">{{'%02d'|format(h)}}:00</text>{% endfor %}</svg><div class="text-xs opacity-70">Amber shoulder · Green free allowance · Red peak</div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Next change in</span><b>{{ val('sensor.energy_tariff_minutes_remaining',0,' min',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Free allowance remaining</span><b>{{ val('sensor.energy_free_allowance_remaining',1,' kWh',1) }}</b></div></div>
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Today</div><div class="text-lg font-semibold mb-3">Estimated bill</div><div class="text-3xl font-bold">${{ val('sensor.energy_cost_net_daily_before_zerohero',2,'',1) }}</div><div class="text-xs opacity-60 mb-3">Today before ZeroHero · partial collection possible</div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Supply</span><b>{{ val('input_number.energy_supply_charge',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Import</span><b>{{ val('sensor.energy_cost_import_daily',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Feed-in</span><b>{{ val('sensor.energy_credit_feed_in_daily',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Super Export</span><b>{{ val('sensor.energy_credit_super_export_daily',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Net after ZeroHero</span><b>{{ val('sensor.energy_cost_net_daily',2,' AUD',1) }}</b></div></div>
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: '<div class="p-3"><div class="text-base font-semibold mb-3">Today · estimated costs</div><div class="grid grid-cols-2 gap-3">
+
+    <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Import cost</div><div class="text-xl font-semibold" style="color:#f87171">{% if is_number(states(''sensor.energy_cost_import_daily'')) %}{{ states(''sensor.energy_cost_import_daily'') | float | round(2) }} <span class="text-xs">$</span>{% elif has_value(''sensor.energy_cost_import_daily'') %}{{ states(''sensor.energy_cost_import_daily'') }}{% else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
+
+    <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Before ZeroHero</div><div class="text-xl font-semibold" style="color:#fbbf24">{% if is_number(states(''sensor.energy_cost_net_daily_before_zerohero'')) %}{{ states(''sensor.energy_cost_net_daily_before_zerohero'') | float | round(2) }} <span class="text-xs">$</span>{% elif has_value(''sensor.energy_cost_net_daily_before_zerohero'') %}{{ states(''sensor.energy_cost_net_daily_before_zerohero'') }}{% else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
+
+    <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Net after assessment</div><div class="text-xl font-semibold" style="color:#4ade80">{% if is_number(states(''sensor.energy_cost_net_daily'')) %}{{ states(''sensor.energy_cost_net_daily'') | float | round(2) }} <span class="text-xs">$</span>{% elif has_value(''sensor.energy_cost_net_daily'') %}{{ states(''sensor.energy_cost_net_daily'') }}{% else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
+
+    <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Free import</div><div class="text-xl font-semibold" style="color:#4ade80">{% if is_number(states(''sensor.energy_import_free_daily'')) %}{{ states(''sensor.energy_import_free_daily'') | float | round(2) }} <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_import_free_daily'') %}{{ states(''sensor.energy_import_free_daily'') }}{% else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
+
+    <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Paid import</div><div class="text-xl font-semibold" style="color:#f87171">{% if is_number(states(''sensor.energy_paid_import_daily'')) %}{{ states(''sensor.energy_paid_import_daily'') | float | round(2) }} <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_paid_import_daily'') %}{{ states(''sensor.energy_paid_import_daily'') }}{% else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
+
+    <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Free allowance left</div><div class="text-xl font-semibold" style="color:#60a5fa">{% if is_number(states(''sensor.energy_free_allowance_remaining'')) %}{{ states(''sensor.energy_free_allowance_remaining'') | float | round(2) }} <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_free_allowance_remaining'') %}{{ states(''sensor.energy_free_allowance_remaining'') }}{% else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
+
+    </div></div>'
+- type: entities
+  title: Import by tariff
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_import_tariff_daily_offpeak
+    name: Offpeak
+  - entity: sensor.energy_import_tariff_daily_shoulder
+    name: Shoulder
+  - entity: sensor.energy_import_tariff_daily_peak
+    name: Peak

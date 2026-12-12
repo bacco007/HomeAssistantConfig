@@ -1,0 +1,79 @@
+---
+type: custom:mod-card
+
+view_layout:
+  grid-area: mobile-menu
+  show:
+    mediaquery: "(max-width: 768px), (max-width: 1000px) and (pointer: coarse) and (hover: none)"
+
+card_mod:
+  style: |
+    :host {
+      position: fixed !important;
+      left: 8px !important;
+      right: 8px !important;
+      bottom: calc(
+        8px + env(safe-area-inset-bottom, 0px)
+      ) !important;
+      width: auto !important;
+      max-width: calc(100vw - 16px) !important;
+      z-index: 10 !important;
+      box-sizing: border-box !important;
+    }
+
+    ha-card {
+      background: var(--ha-card-background,
+                      var(--card-background-color)) !important;
+
+      border: 1px solid rgba(128,128,128,0.18) !important;
+      border-radius: 20px !important;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.35) !important;
+
+      padding: 5px !important;
+      margin: 0 !important;
+      width: 100% !important;
+      box-sizing: border-box !important;
+    }
+
+card:
+  type: custom:auto-entities
+
+  card_param: cards
+
+  card:
+    type: horizontal-stack
+
+  filter:
+    template: |
+      {% from 'navigation.jinja' import get_navigation %}
+      {% set navigation = get_navigation | as_function %}
+      {% set ns = namespace(cards=[]) %}
+
+      {% for item in navigation()
+        | selectattr('primary', 'defined')
+        | selectattr('primary', 'equalto', true)
+        | sort(attribute='primary_order') %}
+
+        {% set ns.cards = ns.cards + [{
+          'type': 'custom:button-card',
+          'template': 'mobile_navigation',
+          'name': item.name,
+          'icon': item.icon,
+          'variables': {
+            'path': item.path
+          }
+        }] %}
+
+      {% endfor %}
+
+      {% set ns.cards = ns.cards + [{
+        'type': 'custom:button-card',
+        'template': 'mobile_navigation',
+        'name': 'More',
+        'icon': 'mdi:menu',
+        'variables': {
+          'path': '#mobile-navigation'
+        }
+      }] %}
+
+      {{ ns.cards | to_json }}

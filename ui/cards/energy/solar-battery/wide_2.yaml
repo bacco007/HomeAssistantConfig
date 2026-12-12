@@ -1,0 +1,8 @@
+type: history-graph
+title: Battery power
+hours_to_show: 48
+entities:
+- entity: sensor.energy_power_battery_charge
+  name: Charge
+- entity: sensor.energy_power_battery_discharge
+  name: Discharge

@@ -105,3 +105,83 @@
       favourite: '{{ favourite }}'
       player: '{{ player }}'
   mode: queued
+- id: hacs_force_check_updates
+  alias: '[HACS] Force Check Updates'
+  description: Force all HACS update entities to refresh
+  triggers: []
+  conditions: []
+  actions:
+  - variables:
+      hacs_updates: "{{ integration_entities('hacs')\n  | select('match', '^update\\.')\n
+        \ | list }}\n"
+  - action: homeassistant.update_entity
+    target:
+      entity_id: '{{ hacs_updates }}'
+  mode: single
+- id: '1790912893337'
+  alias: '[AWTRIX NG] Planes Overhead'
+  description: ''
+  use_blueprint:
+    path: awtrixng_showentity.yaml
+    input:
+      app_icon: airplane
+      awtrix_device:
+      - awtrixng1
+      app_name: planes_overhead
+      entity: sensor.flighttracker_flights_now
+      suffix_text: ' Planes'
+- id: '1790913363338'
+  alias: '[AWTRIX NG] Solar Production'
+  description: ''
+  use_blueprint:
+    path: awtrixng_showentity.yaml
+    input:
+      app_name: solar_production
+      app_icon: solar-energy
+      entity: sensor.goodwe_pv_power
+      suffix_text: ' W'
+      awtrix_device:
+      - awtrixng1
+      additional_conditions:
+      - condition: sun.is_up
+        options: {}
+- id: '1795731426398'
+  alias: '[AWTRIX NG] House Battery SoC'
+  description: ''
+  use_blueprint:
+    path: awtrixng_showentity.yaml
+    input:
+      app_name: house_battery_pct
+      app_icon: pv-battery-loading
+      entity: sensor.goodwe_battery_state_of_charge
+      suffix_text: ' %'
+      awtrix_device:
+      - awtrixng1
+      additional_conditions: []
+- id: '1796933420894'
+  alias: Blood pressure record measurement
+  description: Created by the Blood Pressure Monitor Card. Records the date and time
+    of every new blood pressure measurement in input_datetime.blood_pressure_last_measurement,
+    which the daily sensors of the card use. Delete it together with the helpers if
+    you stop using them.
+  triggers:
+  - platform: state
+    entity_id:
+    - sensor.blood_pressure_systolic_thomas
+    - sensor.blood_pressure_diastolic_thomas
+    not_to:
+    - unknown
+    - unavailable
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.from_state is not none and trigger.from_state.state
+      not in [''unknown'',''unavailable'',''''] and trigger.from_state.state != trigger.to_state.state
+      }}'
+  actions:
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.blood_pressure_last_measurement
+    data:
+      timestamp: '{{ now().timestamp() }}'
+  mode: single
+  max_exceeded: silent

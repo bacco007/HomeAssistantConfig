@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Project beer records</div>
+  {% set rows = state_attr('sensor.untappd_project_52','data') or [] %}{% if not rows %}<div class="text-xs opacity-70">No records available</div>{% endif %}{% for b in rows[:5] %}<div class="flex items-center gap-2 py-2 border-b border-white/10">{% if b.beer_label %}<img src="{{ b.beer_label | e }}" class="w-10 h-10 rounded object-contain">{% endif %}<div class="flex-1 min-w-0"><div class="text-sm font-semibold break-words">{{ b.beer_name | e }}</div><div class="text-xs opacity-75">{{ (b.brewery if b.brewery is defined else b.brewery_name) | e }} · {{ b.beer_style | e }}</div><div class="text-xs opacity-60">{{ b.beer_abv }}% ABV{% if b.recent_checkin is defined %} · {{ b.recent_checkin }}{% endif %}</div></div><div class="text-sm font-semibold whitespace-nowrap" style="color:#ffcc00">{{ b.rating | default('—') }} ★</div></div>{% endfor %}{% if rows | length > 5 %}<details><summary class="text-xs opacity-75 py-2">Show remaining {{ rows | length - 5 }}</summary>{% for b in rows[5:] %}<div class="flex items-center gap-2 py-2 border-b border-white/10">{% if b.beer_label %}<img src="{{ b.beer_label | e }}" class="w-10 h-10 rounded object-contain">{% endif %}<div class="flex-1 min-w-0"><div class="text-sm font-semibold break-words">{{ b.beer_name | e }}</div><div class="text-xs opacity-75">{{ (b.brewery if b.brewery is defined else b.brewery_name) | e }} · {{ b.beer_style | e }}</div><div class="text-xs opacity-60">{{ b.beer_abv }}% ABV{% if b.recent_checkin is defined %} · {{ b.recent_checkin }}{% endif %}</div></div><div class="text-sm font-semibold whitespace-nowrap" style="color:#ffcc00">{{ b.rating | default('—') }} ★</div></div>{% endfor %}</details>{% endif %}
+  </div>

@@ -1,0 +1,14 @@
+type: statistics-graph
+title: Forecast absolute error
+entities:
+- entity: sensor.energy_forecast_solcast_absolute_error
+  name: Solcast
+- entity: sensor.energy_forecast_forecast_solar_absolute_error
+  name: Forecast.Solar
+- entity: sensor.energy_forecast_weather_station_absolute_error
+  name: Weather station
+period: day
+days_to_show: 30
+stat_types:
+- mean
+chart_type: line

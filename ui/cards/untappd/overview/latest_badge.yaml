@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Latest badge</div>
+  {% set pic = state_attr('sensor.untappd_bacco007_untappd_last_badge_bacco007','entity_picture') %}<div class="flex items-center gap-3">{% if pic %}<img src="{{ pic | e }}" class="w-16 h-16 rounded-lg object-contain">{% endif %}<div class="min-w-0"><div class="font-semibold">{{ states('sensor.untappd_bacco007_untappd_last_badge_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_badge_bacco007') else '—' }}</div><div class="text-xs opacity-75">Level {{ states('sensor.untappd_bacco007_untappd_last_badge_level_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_badge_level_bacco007') else '—' }}</div><div class="text-xs opacity-75">{{ states('sensor.untappd_bacco007_untappd_last_badge_earned_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_badge_earned_bacco007') else '—' }}</div><div class="text-xs opacity-75">{{ states('sensor.untappd_bacco007_untappd_last_badge_description_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_last_badge_description_bacco007') else '—' }}</div></div></div>
+  </div>

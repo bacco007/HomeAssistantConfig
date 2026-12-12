@@ -1,47 +1,126 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+actions:
+  # ------------------------------------------------------------
+  # Collect automation information
+  # ------------------------------------------------------------
+
+  - variables:
+      automation_data: >
+        {% set ns = namespace(
+          disabled=[],
+          faulty=[],
+          history=[]
+        ) %}
+
+        {% set cutoff = as_timestamp(now()) - 43200 %}
+
+        {% for automation in states.automation %}
+          {% set name = automation.name %}
+
+          {% if automation.state == 'off' %}
+            {% set ns.disabled = ns.disabled + [name] %}
+          {% elif automation.state == 'unavailable' %}
+            {% set ns.faulty = ns.faulty + [name] %}
+          {% endif %}
+
+          {% if automation.state != 'unavailable' %}
+            {% set last_triggered = as_timestamp(
+              automation.attributes.get('last_triggered'),
+              0
+            ) %}
+
+            {% if last_triggered > cutoff %}
+              {% set ns.history = ns.history + [{
+                'timestamp': last_triggered,
+                'time': last_triggered
+                  | timestamp_custom('%H:%M', true),
+                'automation': name
+              }] %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+
+        {{ {
+          'disabled': ns.disabled | sort,
+          'faulty': ns.faulty | sort,
+          'history': (
+            ns.history
+            | sort(attribute='timestamp', reverse=true)
+          )[:40]
+        } }}
+
+  # ------------------------------------------------------------
+  # Format automation history
+  # ------------------------------------------------------------
+
+  - variables:
+      automation_history: >
+        {% set ns = namespace(items=[]) %}
+
+        {% for item in automation_data.history %}
+          {% set ns.items = ns.items + [{
+            'time': item.time,
+            'automation': item.automation
+          }] %}
+        {% endfor %}
+
+        {{ ns.items }}
+
 sensor:
+  # ------------------------------------------------------------
+  # Disabled automations
+  # ------------------------------------------------------------
+
   - name: ha_automation_disabled
     unique_id: ha_automation_disabled
     icon: mdi:refresh-auto
-    state: "{{ states.automation | selectattr('state', 'eq', 'off') | list | length }}"
     unit_of_measurement: entities
+
+    state: >
+      {{ automation_data.disabled | count }}
+
     attributes:
-      automations: "{{ states.automation | selectattr('state', 'eq', 'off') | map(attribute='attributes.friendly_name') | sort | list }}"
+      automations: >
+        {{ automation_data.disabled }}
+
+  # ------------------------------------------------------------
+  # Faulty automations
+  # ------------------------------------------------------------
 
   - name: ha_automation_faulty
     unique_id: ha_automation_faulty
     icon: mdi:sync-alert
-    state: "{{ states.automation | selectattr('state', 'eq', 'unavailable') | list | length }}"
     unit_of_measurement: entities
+
+    state: >
+      {{ automation_data.faulty | count }}
+
     attributes:
-      automations: "{{ states.automation | selectattr('state', 'eq', 'unavailable') | map(attribute='attributes.friendly_name') | sort | list }}"
+      automations: >
+        {{ automation_data.faulty }}
+
+  # ------------------------------------------------------------
+  # Automation run history
+  # ------------------------------------------------------------
 
   - name: ha_automation_run_history
     unique_id: ha_automation_run_history
+
     state: >
-      {% for state in (states.automation
-        |selectattr('attributes.last_triggered', 'defined')
-        | rejectattr('attributes.last_triggered', 'in', ['None', 'none', 'unknown'])
-        | selectattr('attributes.last_triggered')
-        | selectattr('state', 'ne', 'unavailable')
-        | sort(attribute='attributes.last_triggered', reverse=true)) [0:1] -%}
-        {% if state.attributes.last_triggered and (now() - state.attributes.last_triggered).total_seconds() < 43200 %}
-          {%- set t = (as_timestamp(state.attributes.last_triggered) | timestamp_custom('%H:%M', true)) -%}
-          {{state.name}} ({{t}})
-        {% endif -%}
-      {% endfor %}
+      {% if automation_history | count > 0 %}
+        {% set latest = automation_history | first %}
+        {{ latest.automation }} ({{ latest.time }})
+      {% else %}
+        {{ '' }}
+      {% endif %}
+
     attributes:
       history: >
-        {% set val = namespace(data=[]) %}
-        {%- for state in (states.automation
-          |selectattr('attributes.last_triggered', 'defined')
-          | rejectattr('attributes.last_triggered', 'in', ['None', 'none', 'unknown'])
-          | selectattr('attributes.last_triggered')
-          | selectattr('state', 'ne', 'unavailable')
-          | sort(attribute='attributes.last_triggered', reverse=true)) [0:40] -%}
-          {%- if state.attributes.last_triggered and (now() - state.attributes.last_triggered).total_seconds() < 43200 -%}
-            {%- set t = (as_timestamp(state.attributes.last_triggered) | timestamp_custom('%H:%M', true)) -%}
-            {%- set val.data = val.data + [{ "time": t, "automation": state.name }] -%}
-          {% endif -%}
-        {%- endfor-%}
-        {{ val.data }}
+        {{ automation_history }}

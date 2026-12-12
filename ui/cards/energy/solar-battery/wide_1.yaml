@@ -1,0 +1,6 @@
+type: history-graph
+title: Battery SOC
+hours_to_show: 48
+entities:
+- entity: sensor.goodwe_battery_state_of_charge
+  name: SOC

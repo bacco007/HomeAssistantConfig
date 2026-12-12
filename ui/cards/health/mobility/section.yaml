@@ -1,0 +1,14 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Mobility
+  icon: mdi:human
+  styles: '.bubble-line { background: var(--ha-card-background); opacity: 1; }'
+- !include '/config/ui/cards/health/mobility/walking.yaml'
+- !include '/config/ui/cards/health/mobility/stairs.yaml'
+- !include '/config/ui/cards/health/mobility/speed_history.yaml'
+- !include '/config/ui/cards/health/mobility/step_length_history.yaml'
+- !include '/config/ui/cards/health/mobility/steadiness_history.yaml'
+- !include '/config/ui/cards/health/mobility/walk_distance_history.yaml'

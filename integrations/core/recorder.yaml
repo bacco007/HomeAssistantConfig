@@ -163,7 +163,7 @@ recorder:
       - sensor.weatherman_dash*
       - sensor.flightradar24*
       - weather.weather_home*
-      - sensor.st_00056115*
+      - sensor.st_00056115_wind*
       - sensor.client_signal*
       - sensor.nobito*
       - sensor.pixelclock*
@@ -217,6 +217,9 @@ recorder:
       - sensor.jetkvm*
       - sensor.ws_wind*
       - sensor.ws_sensor_drift
+      - sensor.espn_*
+      - sensor.ws_leaf_wetness
+      - sensor.ws_fire_risk_score
     event_types:
       - automation_triggered
       - call_service

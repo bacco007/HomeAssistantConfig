@@ -1,0 +1,22 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: "{% set metrics = [['VO₂ max', 'sensor.vo2_max_thomas', 'mL/kg/min', 'Apple Health'], ['Cardio recovery', 'sensor.cardio_recovery_thomas',\
+  \ 'bpm', 'Apple Health'], ['Walking HR', 'sensor.walking_heart_rate_average_thomas', 'bpm', 'Apple Health']] %}\n<div class=\"\
+  p-3\">\n  <div class=\"text-sm font-semibold mb-2\">Cardio fitness</div>\n  <div class=\"grid grid-cols-2 gap-2\">\n  {%\
+  \ for label, entity, unit, source in metrics %}\n    {% set value = states(entity) | float(none) %}\n    {% set raw = states(entity)\
+  \ %}\n    {% set stamp = as_timestamp(state_attr(entity,'recorded_at'), none) %}\n    {% set stale = stamp is not none and\
+  \ as_timestamp(now()) - stamp > 30 * 86400 %}\n    <div class=\"rounded-lg p-2 min-w-0\" style=\"background:rgba(128,128,128,.07)\"\
+  >\n      <div class=\"text-xs opacity-75\">{{ label }}</div>\n      <div class=\"text-xl font-semibold\" style=\"color:#f87171;font-variant-numeric:tabular-nums;overflow-wrap:anywhere\"\
+  >\n        {% if not has_value(entity) %}—\n        {% elif unit in ['s','h','min'] %}\n          {% if value is not none\
+  \ and value >= 0 %}\n            {% set mins = (value * (60 if unit == 'h' else 1/60 if unit == 's' else 1)) | round(0)\
+  \ | int %}\n            {{ (mins // 60) ~ 'h ' if mins >= 60 else '' }}{{ mins % 60 }}m\n          {% else %}—{% endif %}\n\
+  \        {% elif state_attr(entity,'device_class') == 'timestamp' %}\n          {% set ts = as_timestamp(raw,none) %}{{\
+  \ ts | timestamp_custom('%d %b %H:%M',true) if ts is not none else '—' }}\n        {% elif value is not none %}{{ value\
+  \ | round(2) }} <span class=\"text-xs opacity-75\">{{ unit }}</span>\n        {% else %}{{ raw | e }}{% endif %}\n     \
+  \ </div>\n      <div class=\"text-xs opacity-65\">{{ source }}</div>\n      {% if stamp is not none %}<div class=\"text-xs\"\
+  \ style=\"color:{{ '#fbbf24' if stale else 'var(--secondary-text-color)' }}\">{{ stamp | timestamp_custom('%d %b %Y %H:%M',true)\
+  \ }}{% if stale %} · older than 30d{% endif %}</div>\n      {% elif source == 'Apple Health' %}<div class=\"text-xs opacity-65\"\
+  >Recording time unknown</div>{% endif %}\n    </div>\n  {% endfor %}\n  </div>\n  \n</div>"

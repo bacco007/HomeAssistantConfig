@@ -1,0 +1,22 @@
+type: custom:plotly-graph
+title: Top 25 artists · listening concentration
+raw_plotly_config: true
+entities:
+- entity: sensor.thomas_baxter_all_time_top_artist
+  type: treemap
+  labels: $ex (hass.states["sensor.thomas_baxter_all_time_top_artist"]?.attributes.items ?? []).map(r=>r.name)
+  parents: $ex (hass.states["sensor.thomas_baxter_all_time_top_artist"]?.attributes.items ?? []).map(r=>"")
+  values: $ex (hass.states["sensor.thomas_baxter_all_time_top_artist"]?.attributes.items ?? []).map(r=>r.plays)
+  textinfo: label+percent parent
+  marker:
+    colorscale: Greens
+    colors: $ex (hass.states["sensor.thomas_baxter_all_time_top_artist"]?.attributes.items ?? []).map(r=>r.plays)
+layout:
+  height: 350
+  margin:
+    l: 5
+    r: 5
+    t: 5
+    b: 5
+  paper_bgcolor: rgba(0,0,0,0)
+  plot_bgcolor: rgba(0,0,0,0)

@@ -1,77 +1,167 @@
 ---
 id: ha_autogroup_network_devices
 alias: "[HA] Autogroup - Network Devices"
+description: "Automatically classify network device trackers into groups"
 mode: single
 max_exceeded: silent
-trigger:
-  - platform: homeassistant
-    id: startup
-    event: start
 
-  - platform: state
+triggers:
+  - trigger: homeassistant
+    event: start
+    id: startup
+
+  - trigger: state
     entity_id: input_boolean.ha_startup_pending
     to: "off"
+    id: startup_complete
 
-  - platform: event
+  - trigger: event
     event_type: call_service
     event_data:
       domain: group
       service: reload
+    id: reload
 
-  - platform: time_pattern
+  - trigger: time_pattern
     minutes: "/5"
+    id: scheduled
 
-action:
-  - if: "{{ trigger.id == 'startup' }}"
-    then:
-      - delay: 240
+actions:
+  # ------------------------------------------------------------
+  # Startup and reload handling
+  # ------------------------------------------------------------
 
-  - service: group.set
-    data:
-      object_id: wired_devices
-      entities: >
-        {{ states.device_tracker
-            | selectattr('attributes.source_type', 'defined')
-            | selectattr('attributes.source_type', 'eq', 'router')
-            | rejectattr('attributes.essid', 'defined')
-            | map(attribute='entity_id') | list | sort }}
-  - service: group.set
-    data:
-      object_id: wireless_devices
-      entities: >
-        {{ states.device_tracker
-            | selectattr('attributes.source_type', 'defined')
-            | selectattr('attributes.source_type', 'eq', 'router')
-            | selectattr('attributes.essid', 'defined')
-            | map(attribute='entity_id') | list | sort }}
-  - service: group.set
-    data:
-      object_id: unknown_devices
-      entities: >
-        {{ states.device_tracker
-            | rejectattr('attributes.source_type', 'in', ['router', 'bluetooth_le'])
-            | rejectattr('attributes.device_type', 'in',
-              ['bluetooth', 'wired', 'wireless', 'location', 'bluetooth_le'])
-            | rejectattr('attributes.integration', 'in', ['iCloud3'])
-            | map(attribute='entity_id') | select('has_value') | list | sort }}
-  - service: group.set
-    data:
-      object_id: bluetooth_devices
-      entities: >
-        {{ states.device_tracker
-            | selectattr('attributes.device_type', 'eq', 'bluetooth')
-            | map(attribute='entity_id') | list | sort }}
-  - service: group.set
-    data:
-      object_id: bluetooth_le_devices
-      entities: >
-        {{ states.device_tracker
-            | selectattr('attributes.source_type', 'eq', 'bluetooth_le')
-            | map(attribute='entity_id') | list | sort }}
-  - service: group.set
-    data:
-      object_id: icloud3_devices
-      entities: >
-        {{ states.device_tracker
-            | selectattr('attributes.integration', 'in', ['iCloud3'])
-            | map(attribute='entity_id') | list | sort }}
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: startup
+        sequence:
+          - delay:
+              seconds: 240
+
+      - conditions:
+          - condition: trigger
+            id: reload
+        sequence:
+          - delay:
+              seconds: 2
+
+  # ------------------------------------------------------------
+  # Classify device trackers in a single pass
+  # ------------------------------------------------------------
+
+  - variables:
+      network_devices: >
+        {% set ns = namespace(
+          wired=[],
+          wireless=[],
+          unknown=[],
+          bluetooth=[],
+          bluetooth_le=[],
+          icloud3=[]
+        ) %}
+
+        {% set known_source_types = [
+          'router',
+          'bluetooth_le'
+        ] %}
+
+        {% set known_device_types = [
+          'bluetooth',
+          'wired',
+          'wireless',
+          'location',
+          'bluetooth_le'
+        ] %}
+
+        {% for tracker in states.device_tracker %}
+
+          {% set entity = tracker.entity_id %}
+          {% set attributes = tracker.attributes %}
+          {% set source_type = attributes.get('source_type') %}
+          {% set device_type = attributes.get('device_type') %}
+          {% set integration = attributes.get('integration') %}
+
+          {# Wired and wireless network devices #}
+
+          {% if source_type == 'router' %}
+
+            {% if 'essid' in attributes %}
+              {% set ns.wireless = ns.wireless + [entity] %}
+            {% else %}
+              {% set ns.wired = ns.wired + [entity] %}
+            {% endif %}
+
+          {% endif %}
+
+          {# Bluetooth devices #}
+
+          {% if device_type == 'bluetooth' %}
+            {% set ns.bluetooth = ns.bluetooth + [entity] %}
+          {% endif %}
+
+          {# Bluetooth LE devices #}
+
+          {% if source_type == 'bluetooth_le' %}
+            {% set ns.bluetooth_le =
+              ns.bluetooth_le + [entity] %}
+          {% endif %}
+
+          {# iCloud3 devices #}
+
+          {% if integration == 'iCloud3' %}
+            {% set ns.icloud3 = ns.icloud3 + [entity] %}
+          {% endif %}
+
+          {# Unclassified devices #}
+
+          {% if source_type not in known_source_types
+            and device_type not in known_device_types
+            and integration != 'iCloud3'
+            and tracker.state not in ['unknown', 'unavailable']
+          %}
+            {% set ns.unknown = ns.unknown + [entity] %}
+          {% endif %}
+
+        {% endfor %}
+
+        {{ {
+          'wired_devices': ns.wired | sort,
+          'wireless_devices': ns.wireless | sort,
+          'unknown_devices': ns.unknown | sort,
+          'bluetooth_devices': ns.bluetooth | sort,
+          'bluetooth_le_devices': ns.bluetooth_le | sort,
+          'icloud3_devices': ns.icloud3 | sort
+        } }}
+
+  # ------------------------------------------------------------
+  # Update groups only when membership changes
+  # ------------------------------------------------------------
+
+  - repeat:
+      for_each: "{{ network_devices.keys() | list }}"
+
+      sequence:
+        - variables:
+            group_entity: "{{ 'group.' ~ repeat.item }}"
+
+            desired_entities: >
+              {{ network_devices[repeat.item] }}
+
+            existing_entities: >
+              {{ state_attr(
+                'group.' ~ repeat.item,
+                'entity_id'
+              ) | default([], true) | list | sort }}
+
+        - if:
+            - condition: template
+              value_template: >
+                {{ state_attr(group_entity, 'entity_id') is none
+                  or existing_entities != desired_entities }}
+
+          then:
+            - action: group.set
+              data:
+                object_id: "{{ repeat.item }}"
+                entities: "{{ desired_entities }}"

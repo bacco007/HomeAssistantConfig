@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Upcoming price events
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    <div style="padding:12px">{% set events=state_attr(f,'events') or [] %}{% for e in events[:12] %}<div style="border-left:4px solid {{ e.colour }};padding:8px;margin-bottom:6px;background:{{ e.colour }}15;border-radius:8px"><strong>{{ as_datetime(e.start_local).strftime('%a %d %b %H:%M') }} – {{ as_datetime(e.end_local).strftime('%a %H:%M') }}</strong><div style="display:flex;justify-content:space-between"><span>{{ e.category }} · {{ e.minutes|round(0)|int }} min</span><strong style="color:{{ e.colour }}">{{ format_price(e.minimum if e.category=='Negative' else e.maximum) }}</strong></div></div>{% else %}No events in available forecast{% endfor %}</div>

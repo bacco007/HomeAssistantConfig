@@ -1,0 +1,9 @@
+---
+type: custom:mushroom-select-card
+entity: input_select.health_period
+name: Historical period
+icon: mdi:calendar-range
+layout: horizontal
+card_mod:
+  style: |-
+    ha-card { box-shadow: none !important; border: none !important; }

@@ -1,0 +1,14 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Analysis
+  icon: mdi:chart-bar
+- !include '/config/ui/cards/untappd/analysis/rating_distribution.yaml'
+- !include '/config/ui/cards/untappd/analysis/abv_distribution.yaml'
+- !include '/config/ui/cards/untappd/analysis/comparison.yaml'
+- !include '/config/ui/cards/untappd/analysis/highest_rated.yaml'
+- !include '/config/ui/cards/untappd/analysis/lowest_rated.yaml'
+- !include '/config/ui/cards/untappd/analysis/highest_abv.yaml'
+- !include '/config/ui/cards/untappd/analysis/lowest_abv.yaml'

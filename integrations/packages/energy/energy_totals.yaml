@@ -1,0 +1,47 @@
+template:
+- sensor:
+  - name: Energy Total Solar
+    unique_id: energy_total_solar
+    state: '{{ states(''sensor.goodwe_total_pv_generation'') | float(0) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_total_pv_generation'')) }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    device_class: energy
+  - name: Energy Total House
+    unique_id: energy_total_house
+    state: '{{ states(''sensor.goodwe_total_load'') | float(0) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_total_load'')) }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    device_class: energy
+  - name: Energy Total Grid Import
+    unique_id: energy_total_grid_import
+    state: '{{ states(''sensor.goodwe_meter_total_energy_import'') | float(0) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_meter_total_energy_import''))
+      }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    device_class: energy
+  - name: Energy Total Grid Export
+    unique_id: energy_total_grid_export
+    state: '{{ states(''sensor.goodwe_meter_total_energy_export'') | float(0) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_meter_total_energy_export''))
+      }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    device_class: energy
+  - name: Energy Total Battery Charge
+    unique_id: energy_total_battery_charge
+    state: '{{ states(''sensor.goodwe_total_battery_charge'') | float(0) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_total_battery_charge'')) }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    device_class: energy
+  - name: Energy Total Battery Discharge
+    unique_id: energy_total_battery_discharge
+    state: '{{ states(''sensor.goodwe_total_battery_discharge'') | float(0) }}'
+    availability: '{{ is_number(states(''sensor.goodwe_total_battery_discharge''))
+      }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    device_class: energy

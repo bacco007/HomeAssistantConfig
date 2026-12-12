@@ -1,25 +1,25 @@
 ---
 blueprint:
-  name: AWTRIX Solar Energy Monitor
+  name: AWTRIX NG - Solar Energy Monitor
   description: >
     This blueprint will show the current solar energy received.
-
+    
     It uses a icons 54156 (solar-green), 50557 (solar-white-dyn), 50546 (solar-static) that you need to install.
 
   domain: automation
   input:
     awtrix:
-      name: AWTRIX Device
-      description: Select the Awtrix light device
+      name: AWTRIX NG Device
+      description: Select the Awtrix NG device
       selector:
         device:
           integration: mqtt
           manufacturer: Blueforcer
-          model: AWTRIX Light
+          model: AWTRIX NG
           multiple: true
     power_source:
       name: Power Sensor
-      description: A sensor providing the current power received from your solar system.
+      description: A sensor providing the current power (W) received from your solar system.
       selector:
         entity:
           domain:
@@ -47,13 +47,13 @@ blueprint:
       default: 100
     skip_if_zero_watts:
       name: Hide solar production if at 0 Watts
-      description: "This will not show the solar energy production on your awtrix if the production is below 0 Watts."
+      description: 'This will not show the solar energy production on your AWTRIX NG if the production is below 0 Watts.'
       selector:
         boolean:
       default: false
     skip_during_night_hours:
       name: Hide solar production during night time
-      description: "This will not show the solar energy production on your awtrix during night hours (as specified below)."
+      description: 'This will not show the solar energy production on your AWTRIX NG during night hours (as specified below).'
       selector:
         boolean:
       default: false
@@ -76,11 +76,11 @@ variables:
     {%- macro get_device_topic(device_id) %}
     {{ states((device_entities(device_id) | select('search','device_topic') | list)[0]) }}
     {%- endmacro %}
-
+    
     {%- set ns = namespace(devices=[]) %}
     {%- for device_id in device_ids %}
       {%- set device=get_device_topic(device_id)|replace(' ','') %}
-      {% set ns.devices = ns.devices + [ device ~ '/custom/solar_power'] %}
+      {% set ns.devices = ns.devices + [ device ~ '/cmd/apps/pushed/solar_power'] %}
     {%- endfor %}
     {{ ns.devices }}
   power_sensor: !input power_source
@@ -101,7 +101,7 @@ variables:
   skip_if_zero_watts: !input skip_if_zero_watts
   skip_during_night_hours: !input skip_during_night_hours
   payload: >-
-    {"icon":"{{ power_level_icon }}", "text": "{{ power_level_text }}",  "color": "{{ power_level_color }}"}
+    {"icon":"{{ power_level_icon }}","text":"{{ power_level_text }}","textColor":"{{ power_level_color }}"}
   night_start: !input night_starts_after_time
   night_end: !input night_ends_after_time
 
@@ -112,41 +112,41 @@ trigger:
 condition:
 action:
   - choose:
-      - alias: "Skipping"
-        conditions:
-          - condition: template
-            value_template: >
-              {% set now_time = now().strftime("%H:%M") %}
-              {% set night_start = night_start %}
-              {% set night_end = night_end %}
-              {{ (skip_during_night_hours and ((now_time < night_end) or (now_time > night_start))) or (skip_if_zero_watts and (power_level == 0)) }}
-        sequence:
-          # It is night time, skipping sending solar power data to Awtrix Light.
-          - repeat:
-              for_each: "{{ devices_topics }}"
-              sequence:
-                - service: mqtt.publish
-                  data:
-                    qos: 0
-                    retain: false
-                    topic: "{{ repeat.item }}"
-                    payload: "{}"
-      - alias: "Not skipping"
-        conditions:
-          - condition: template
-            value_template: >
-              {% set now_time = now().strftime("%H:%M") %}
-              {% set night_start = night_start %}
-              {% set night_end = night_end %}
-              {{ not((skip_during_night_hours and ((now_time < night_end) or (now_time > night_start))) or (skip_if_zero_watts and (power_level == 0))) }}
-        sequence:
-          - repeat:
-              for_each: "{{ devices_topics }}"
-              sequence:
-                - service: mqtt.publish
-                  data:
-                    qos: 0
-                    retain: false
-                    topic: "{{ repeat.item }}"
-                    payload: >
-                      {{ payload }}
+    - alias: "Skipping"
+      conditions:
+      - condition: template
+        value_template: >
+          {% set now_time = now().strftime("%H:%M") %}
+          {% set night_start = night_start %}
+          {% set night_end = night_end %}
+          {{ (skip_during_night_hours and ((now_time < night_end) or (now_time > night_start))) or (skip_if_zero_watts and (power_level == 0)) }}
+      sequence:
+        # It is night time, skipping sending solar power data to AWTRIX NG.
+      - repeat:
+          for_each: "{{ devices_topics }}"
+          sequence:
+            - service: mqtt.publish
+              data:
+                qos: 0
+                retain: false
+                topic: "{{ repeat.item }}"
+                payload: '{}'
+    - alias: "Not skipping"
+      conditions:
+      - condition: template
+        value_template: >
+          {% set now_time = now().strftime("%H:%M") %}
+          {% set night_start = night_start %}
+          {% set night_end = night_end %}
+          {{ not((skip_during_night_hours and ((now_time < night_end) or (now_time > night_start))) or (skip_if_zero_watts and (power_level == 0))) }}
+      sequence:
+      - repeat:
+          for_each: "{{ devices_topics }}"
+          sequence:
+            - service: mqtt.publish
+              data:
+                qos: 0
+                retain: false
+                topic: "{{ repeat.item }}"
+                payload: >
+                  {{ payload }}

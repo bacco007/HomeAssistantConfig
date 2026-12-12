@@ -1,0 +1,86 @@
+title: Manchester United Results
+path: sport-manchester_united-results
+subview: true
+cards:
+- type: markdown
+  content: '[← Back to Sport](sport)'
+- type: markdown
+  content: '{% if not (has_value(''sensor.sportschedule_fb_manu'')) %}**Data unavailable.**
+    Check `sensor.sportschedule_fb_manu`.{% else %}**FOOTBALL MANU**{% endif %}'
+- type: conditional
+  conditions:
+  - condition: or
+    conditions:
+    - condition: state
+      entity: sensor.sportschedule_fb_manu
+      state_not:
+      - unknown
+      - unavailable
+  card:
+    type: custom:layout-card
+    layout_type: custom:grid-layout
+    layout:
+      margin: 0
+      grid-template-columns: 1fr
+      grid-template-rows: 1fr
+      grid-template-areas: '"col1"
+
+        '
+    cards:
+    - type: custom:hui-element
+      view_layout:
+        grid-area: col1
+      card_type: custom:flex-table-card
+      css:
+        table+: 'padding: 0px; width: 100%; border-collapse: collapse;'
+        tbody tr:hover: 'background-color: rgba(180, 70, 70,0.2) !important; color:white
+          !important;'
+        tbody tr td:nth-child(1): 'min-width: 1fr;width: 1fr; white-space: nowrap;'
+        tbody tr td:nth-child(3): 'min-width: 1fr;width: 1fr; white-space: nowrap;
+          background-color: rgba(39, 179, 118,0.2); color: white;'
+        th+: 'border-bottom: 1px solid rgb(127,127,127);'
+      card_mod:
+        style:
+          .: "ha-card {\n  overflow: auto;\n  box-shadow: none !important;\n  font-size:\
+            \ 12px;\n  }\n"
+      entities:
+        include: sensor.sportschedule_fb_manu
+      sort_by: entries
+      columns:
+      - name: Date
+        data: events
+        modify: "if(x.date == 0)\n{\"-\"}\nelse {\n  var date = new Date(x.date);\n\
+          \  date.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day:\
+          \ 'numeric'}) +\n  \"<br/>@ \"+\n  String(date.getHours()).padStart(2,'0')+\"\
+          :\"+\n  String(date.getMinutes()).padStart(2,'0')\n}"
+        align: center
+      - name: Home Team
+        data: events
+        align: right
+        modify: "if (typeof x.competitions[0].competitors[0].team.logos[0].href !==\
+          \ 'undefined')\n  '<div>' + x.competitions[0].competitors[0].team.displayName\
+          \ +'&nbsp<img src=\"' + x.competitions[0].competitors[0].team.logos[0].href\
+          \ + '\" style=\"height:20px;vertical-align:middle;\"></div>'\nelse\n  '<div><span\
+          \ style=\"display: inline-block;width: 20px;\"></span>&nbsp;' + x.competitions[0].competitors[0].team.displayName\
+          \ + '</div>'"
+      - name: Match
+        data: events
+        align: center
+        modify: "if (x.competitions[0].status.type.description == 'Scheduled')\n \
+          \ ' VS '\nelse\n  x.competitions[0].competitors[0].score.displayValue +\
+          \ \" - \" + x.competitions[0].competitors[1].score.displayValue"
+      - name: Away Team
+        data: events
+        align: left
+        modify: "if (typeof x.competitions[0].competitors[1].team.logos[0].href !==\
+          \ 'undefined')\n  '<div><img src=\"' + x.competitions[0].competitors[1].team.logos[0].href\
+          \ + '\" style=\"height:20px;vertical-align:middle;\">&nbsp;' + x.competitions[0].competitors[1].team.displayName\
+          \ + '</div>'\nelse\n  '<div><span style=\"display: inline-block;width: 20px;\"\
+          ></span>&nbsp;' + x.competitions[0].competitors[1].team.displayName + '</div>'"
+      - name: Time
+        data: events
+        align: center
+        modify: x.competitions[0].status.type.description
+      - name: Details
+        data: events
+        modify: x.season.displayName + ' ' + x.seasonType.name + '<br/> ' + x.competitions[0].venue.fullName

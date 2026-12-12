@@ -1,0 +1,13 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Interconnector flows
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    <div style="padding:12px">{% for k in ['nsw1_qld1','n_q_mnsp1','nsw1_sa1','vic1_nsw1'] %}{% set e='sensor.aemo_nem_nsw1_'~k %}{% set v=states(e)|float(none) %}{% set a=state_attr(e,'export_limit')|float(none) %}{% set b=state_attr(e,'import_limit')|float(none) %}<div style="padding:8px 0;border-bottom:1px solid #8883"><strong>{{ k|upper }} · {{ format_power(v) }}</strong><div>Signed bounds: {{ format_power(a) }} / {{ format_power(b) }}</div>{% if v is not none and a is not none and b is not none %}<small>Distance to lower / upper bound: {{ format_power(v-[a,b]|min) }} / {{ format_power([a,b]|max-v) }}</small>{% endif %}</div>{% endfor %}<small>Raw signed flows; direction not independently verified.</small></div>

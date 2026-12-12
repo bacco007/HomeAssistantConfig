@@ -1,0 +1,13 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Overview
+  icon: mdi:beer
+- !include '/config/ui/cards/untappd/overview/summary.yaml'
+- !include '/config/ui/cards/untappd/overview/latest_checkin.yaml'
+- !include '/config/ui/cards/untappd/overview/latest_badge.yaml'
+- !include '/config/ui/cards/untappd/overview/social.yaml'
+- !include '/config/ui/cards/untappd/overview/recent_beers.yaml'
+- !include '/config/ui/cards/untappd/overview/wishlist.yaml'

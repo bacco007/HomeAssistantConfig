@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Profile statistics</div>
+  <div class="grid grid-cols-2 gap-2"><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">Unique beers</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_total_beers_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_total_beers_bacco007') else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">Check-ins</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_total_checkins_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_total_checkins_bacco007') else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">Badges</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_total_badges_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_total_badges_bacco007') else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">Wishlist</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_wishlist_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_wishlist_bacco007') else '—' }}</div></div></div>
+  </div>

@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Reported emissions
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% from 'opennem.jinja' import get_opennem %}{% set get_data=get_opennem|as_function %}
+    {% for r in ['nsw','nem','au'] %}{% set d=get_data(r) %}<div style="padding:12px">{{ r|upper }}: {{ d.emissions }} · Factor {{ d.emissions_factor }}</div>{% endfor %}<small style="padding:12px">Raw values only; units unverified.</small>

@@ -1,0 +1,29 @@
+---
+- name: sportsresults_football_wrexham
+  resource_template: https://site.web.api.espn.com/apis/site/v2/sports/soccer/all/teams/352/schedule?fixture=false&region=au&lang=en
+  scan_interval: 21600
+  log_response: false
+  timeout: 60
+  headers:
+    User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36
+  button:
+  - unique_id: sportsresults_football_wrexham_refresh
+    name: Refresh
+  sensor:
+  - unique_id: sportsresults_football_wrexham
+    name: sportsresults_football_wrexham
+    value_template: "{{now()}}"
+    on_error:
+      log: warning
+      value: last
+    attributes:
+    - name: team
+      value_template: "{{ value_json.get('team') or {} }}"
+    - name: season
+      value_template: "{{ value_json.get('season') or {} }}"
+    - name: events
+      value_template: "{{ value_json.get('events') or [] }}"
+    - name: event_count
+      value_template: "{{ (value_json.get('events') or []) | count }}"
+    - name: completed_count
+      value_template: "{% set ns = namespace(count=0) %}{% for event in value_json.get('events', []) or [] %}{% for comp in event.get('competitions', []) or [] %}{% if (comp.get('status') or event.get('status') or {}).get('type', {}).get('completed', false) %}{% set ns.count = ns.count + 1 %}{% endif %}{% endfor %}{% endfor %}{{ ns.count }}"

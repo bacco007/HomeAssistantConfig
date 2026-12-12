@@ -1,0 +1,18 @@
+type: custom:statistics-graph-chart-card
+title: Today · listening minutes
+group_by: hour
+hours_to_show: 24
+entities:
+- entity: sensor.thomas_baxter_listening_duration_by_hour
+  name: Minutes
+  color: '#1DB954'
+  graph_type: bar
+  aggregate_func: sum
+  data_attribute: items
+  data_time_field: date
+  decimals: 1
+  data_value_expression: duration_ms / 60000
+  unit: min
+show_date_picker: true
+date_picker_modes:
+- day

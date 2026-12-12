@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Renewable penetration
+  icon: mdi:leaf
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% from 'opennem.jinja' import get_opennem %}{% set get_data=get_opennem|as_function %}
+    <div style="padding:12px">{% for r in ['nsw','nem','au'] %}{% set d=get_data(r) %}<div style="margin-bottom:12px"><strong>{{ r|upper }} · {{ d.renewable_share|round(1) if d.renewable_share is not none else "N/A" }}%</strong><div style="height:10px;background:#8882;border-radius:6px"><div style="height:10px;background:#4ade80;width:{{ [[d.renewable_share|float(0),0]|max,100]|min }}%"></div></div>{{ format_power(d.renewables) }}</div>{% endfor %}</div>

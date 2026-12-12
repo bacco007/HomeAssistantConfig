@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Data diagnostics</div>
+  <div class="grid grid-cols-2 gap-2"><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">API remaining</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_api_remaining_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_api_remaining_bacco007') else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">API limit</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_api_limit_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_api_limit_bacco007') else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">Live unique beers</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.untappd_bacco007_untappd_total_beers_bacco007') | e if has_value('sensor.untappd_bacco007_untappd_total_beers_bacco007') else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.08)"><div class="text-xs opacity-75">Archive total</div><div class="text-xl font-semibold" style="color:#ffcc00">{{ states('sensor.archive_untappd_beers_365day') }}</div></div></div><div class="text-xs opacity-75 mt-2">Archive and live totals are separate sources. A mismatch may indicate incomplete historical coverage.</div>
+  </div>

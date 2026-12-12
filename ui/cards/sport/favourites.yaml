@@ -1,0 +1,316 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+content: |-
+  {% set pairs = {
+    'sensor.sports_radar_afl_swans': 'sensor.teamtracker_sydneyswans',
+    'sensor.sports_radar_soccer_manunited': 'sensor.teamtracker_manchesterunited',
+    'sensor.sports_radar_nrl_knights': 'sensor.teamtracker_newcastleknights',
+    'sensor.sports_radar_nfl_nepatriots': 'sensor.teamtracker_newenglandpatriots',
+    'sensor.sports_radar_mlb_nyyankees': 'sensor.teamtracker_newyorkyankees',
+    'sensor.sports_radar_rugby_waratahs': 'sensor.teamtracker_nswwaratahs',
+    'sensor.sports_radar_soccer_australia': 'sensor.teamtracker_australiasoccer'
+  } %}
+
+  {% set radar = [
+    'sensor.sports_radar_afl_swans',
+    'sensor.sports_radar_afl_swans_women',
+    'sensor.sports_radar_cricket_australia',
+    'sensor.sports_radar_cricket_nsw',
+    'sensor.sports_radar_cricket_sixers',
+    'sensor.sports_radar_cricket_sixers_womens',
+    'sensor.sports_radar_cricket_women_australia',
+    'sensor.sports_radar_mlb_nyyankees',
+    'sensor.sports_radar_nfl_nepatriots',
+    'sensor.sports_radar_nrl_australia',
+    'sensor.sports_radar_nrl_knights',
+    'sensor.sports_radar_nrl_nsw',
+    'sensor.sports_radar_rugby_australia',
+    'sensor.sports_radar_rugby_waratahs',
+    'sensor.sports_radar_soccer_australia',
+    'sensor.sports_radar_soccer_australia_women',
+    'sensor.sports_radar_soccer_manunited'
+  ] %}
+
+  {% set fallback = [
+    'sensor.teamtracker_anaheimducks',
+    'sensor.teamtracker_torontomapleleafs',
+    'sensor.teamtracker_sydneyfc',
+    'sensor.teamtracker_wrexham',
+    'sensor.teamtracker_wc_australia'
+  ] %}
+
+  {% set league_names = {
+    'sensor.teamtracker_anaheimducks': 'National Hockey League',
+    'sensor.teamtracker_torontomapleleafs': 'National Hockey League',
+    'sensor.teamtracker_sydneyfc': 'Australian A-League Men',
+    'sensor.teamtracker_wrexham': 'English League Championship',
+    'sensor.teamtracker_wc_australia': 'FIFA World Cup'
+  } %}
+
+  {% set ns = namespace(items=[]) %}
+
+  {% for e in radar + fallback %}
+    {% set alt = pairs.get(e) %}
+    {% set chosen = alt if alt and (
+      states(e) not in ['PRE', 'IN', 'POST']
+      or (is_state(alt, 'IN') and not is_state(e, 'IN'))
+    ) else e %}
+
+    {% if states(chosen) in ['PRE', 'IN', 'POST'] %}
+      {% set s = states(chosen) %}
+      {% set ts = as_timestamp(state_attr(chosen, 'date'), 0) %}
+      {% set ns.items = ns.items + [
+        dict(
+          entity=chosen,
+          rank=0 if s == 'IN' else 1 if s == 'PRE' else 2,
+          ts=-ts if s == 'POST' else ts
+        )
+      ] %}
+    {% endif %}
+  {% endfor %}
+
+  <div
+    class="sports-teams-container"
+    style="
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: stretch;
+      gap: 12px;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 4px 0;
+      background: transparent !important;
+      border: none;
+      box-shadow: none;
+    "
+  >
+
+    {% for row in ns.items | sort(attribute='ts') | sort(attribute='rank') %}
+
+      {% set e = row.entity %}
+      {% set s = states(e) %}
+      {% set a = states[e].attributes %}
+      {% set ts = as_timestamp(a.get('date'), none) %}
+      {% set clock = a.get('clock') or '' %}
+
+      {% set postponed =
+        'postpon' in (clock | lower)
+        or 'cancel' in (clock | lower)
+      %}
+
+      {% set league =
+        league_names.get(e)
+        or a.get('league_name')
+        or a.get('league')
+        or 'Match'
+      %}
+
+      {% set status_colour =
+        '#fbbf24' if postponed
+        else '#4ade80' if s == 'IN'
+        else '#60a5fa' if s == 'PRE'
+        else 'var(--secondary-text-color)'
+      %}
+
+      <div
+        class="ha-card sports-team-card"
+        style="
+          flex: 0 0 350px;
+          width: 350px;
+          max-width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+          background-color: var(--card-background-color, #3a404e) !important;
+          border: 1px solid rgba(128, 128, 128, 0.30) !important;
+          border-radius: 16px;
+          box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
+          overflow: hidden;
+          display: flex;
+          flex-direction: column;
+        "
+      >
+
+        <div class="p-3 flex flex-col flex-1">
+
+          <!-- Competition and match status -->
+
+          <div class="flex justify-between items-center text-xs gap-2">
+
+            <span class="font-semibold opacity-75">
+              {{ league | replace('XXX', 'Football') | e }}
+            </span>
+
+            <span style="
+              font-weight: 700;
+              color: {{ status_colour }};
+              white-space: nowrap;
+            ">
+
+              {% if postponed %}
+                {{ (clock or 'Postponed') | upper | e }}
+              {% else %}
+                {{ {
+                  'IN': 'LIVE',
+                  'PRE': 'UPCOMING',
+                  'POST': 'FINAL'
+                }.get(s, 'NO MATCH') }}
+              {% endif %}
+
+            </span>
+
+          </div>
+
+          <!-- Teams and match information -->
+
+          <div class="grid grid-cols-3 items-center text-center gap-2 mt-3">
+
+            {% for side in ['team', 'centre', 'opponent'] %}
+
+              {% if side == 'centre' %}
+
+                <div class="flex flex-col items-center justify-center">
+
+                  {% if postponed %}
+
+                    <div class="text-sm font-semibold">
+                      {{ clock | e }}
+                    </div>
+
+                  {% elif s == 'PRE' %}
+
+                    <div class="text-xl font-bold">
+                      {{ ts | timestamp_custom('%H:%M', true)
+                        if ts is not none else 'TBC' }}
+                    </div>
+
+                    <div class="text-xs opacity-75 mt-1">
+                      {{ ts | timestamp_custom('%a %d %b %Y', true)
+                        if ts is not none else '' }}
+                    </div>
+
+                  {% else %}
+
+                    <div class="text-xl font-bold">
+                      {{ a.get('team_score')
+                        if a.get('team_score') is not none else '–' }}
+                      :
+                      {{ a.get('opponent_score')
+                        if a.get('opponent_score') is not none else '–' }}
+                    </div>
+
+                    <div class="text-xs opacity-75 mt-1">
+                      {{ clock | e }}
+                    </div>
+
+                  {% endif %}
+
+                </div>
+
+              {% else %}
+
+                <div class="flex flex-col items-center justify-center">
+
+                  <div class="h-12 w-12 flex items-center justify-center">
+
+                    {% if a.get(side ~ '_logo') %}
+
+                      <img
+                        class="h-12 w-12 object-contain"
+                        src="{{ a.get(side ~ '_logo') | e }}"
+                        alt=""
+                      >
+
+                    {% endif %}
+
+                  </div>
+
+                  <div class="text-xs font-semibold mt-2 text-center">
+                    {{ (a.get(side ~ '_name') or side) | e }}
+                  </div>
+
+                </div>
+
+              {% endif %}
+
+            {% endfor %}
+
+          </div>
+
+          <!-- Match footer -->
+
+          <div class="mt-auto pt-3">
+
+            {% if a.get('venue') or a.get('location') %}
+
+              <div class="text-xs opacity-75 text-center">
+                {{ (a.get('venue') or a.get('location') or '') | e }}
+              </div>
+
+            {% endif %}
+
+            {% if s == 'IN' and a.get('last_play') %}
+
+              <div class="text-xs mt-1 text-center">
+                {{ a.get('last_play') | e }}
+              </div>
+
+            {% endif %}
+
+            {% if a.get('attribution') %}
+
+              <div class="text-xs opacity-50 mt-1 text-center">
+                {{ a.get('attribution') | e }}
+              </div>
+
+            {% endif %}
+
+          </div>
+
+        </div>
+
+      </div>
+
+    {% endfor %}
+
+    {% if not ns.items %}
+
+      <div class="p-3 text-center opacity-75">
+        No match data available
+      </div>
+
+    {% endif %}
+
+  </div>
+
+card_mod:
+  style: |
+    :host {
+      display: block;
+      width: 100%;
+      --ha-card-background: transparent !important;
+      --ha-card-border-width: 0px !important;
+      --ha-card-box-shadow: none !important;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    ha-card {
+      background: none !important;
+      background-color: transparent !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+
+    ha-card::before,
+    ha-card::after {
+      background: transparent !important;
+      box-shadow: none !important;
+      border: none !important;
+    }

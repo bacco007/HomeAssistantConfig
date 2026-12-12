@@ -1,0 +1,114 @@
+template:
+- sensor:
+  - name: Energy Paid Import Daily
+    unique_id: energy_paid_import_daily
+    state: '{{ ([0, states(''sensor.energy_grid_import_daily'')|float(0) - states(''sensor.energy_import_free_daily'')|float(0)]|max)|round(4)
+      }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_grid_import_daily'')) and is_number(states(''sensor.energy_import_free_daily''))
+      }}'
+  - name: Energy Paid Import Percentage
+    unique_id: energy_paid_import_percentage
+    state: '{{ (100*([0, states(''sensor.energy_grid_import_daily'')|float(0) - states(''sensor.energy_import_free_daily'')|float(0)]|max)/(states(''sensor.energy_grid_import_daily'')|float(0)))|round(2)
+      }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_grid_import_daily'')) and is_number(states(''sensor.energy_import_free_daily''))
+      and states(''sensor.energy_grid_import_daily'')|float(0) > 0 }}'
+  - name: Energy Cost Net Daily
+    unique_id: energy_cost_net_daily
+    state: '{{ (states(''sensor.energy_cost_net_daily_before_zerohero'')|float(0)
+      - states(''sensor.energy_credit_zerohero_estimated_daily'')|float(0))|round(4)
+      }}'
+    unit_of_measurement: AUD
+    state_class: total
+    availability: '{{ is_number(states(''sensor.energy_cost_net_daily_before_zerohero''))
+      and is_number(states(''sensor.energy_credit_zerohero_estimated_daily'')) }}'
+  - name: Energy Effective Cost Daily
+    unique_id: energy_effective_cost_daily
+    state: '{{ ((states(''sensor.energy_cost_net_daily_before_zerohero'')|float(0)
+      - states(''sensor.energy_credit_zerohero_estimated_daily'')|float(0))/(states(''sensor.energy_house_daily'')|float(0)))|round(4)
+      }}'
+    unit_of_measurement: AUD/kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_cost_net_daily_before_zerohero''))
+      and is_number(states(''sensor.energy_credit_zerohero_estimated_daily'')) and
+      is_number(states(''sensor.energy_house_daily'')) and states(''sensor.energy_house_daily'')|float(0)
+      > 0 }}'
+  - name: Energy Tariff Export Rate
+    unique_id: energy_tariff_export_rate
+    state: '{{ (states(''input_number.energy_feed_in_rate'')|float(0) if 16 <= now().hour
+      < 23 else 0) + (states(''input_number.energy_super_export_rate'')|float(0) if
+      18 <= now().hour < 21 and is_state(''input_boolean.energy_super_export_enabled'',''on'')
+      and states(''sensor.energy_export_tariff_daily_super'')|float(0) < states(''input_number.energy_super_export_limit'')|float(0)
+      else 0) }}'
+    unit_of_measurement: AUD/kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''input_number.energy_feed_in_rate'')) and
+      is_number(states(''input_number.energy_super_export_rate'')) and is_number(states(''input_number.energy_super_export_limit''))
+      and is_number(states(''sensor.energy_export_tariff_daily_super'')) }}'
+  - name: Energy Tariff Next Change
+    unique_id: energy_tariff_next_change
+    state: '{% set h=now().hour %}{{ today_at(''12:00'' if h<12 else ''15:00'' if
+      h<15 else ''16:00'' if h<16 else ''23:00'' if h<23 else ''12:00'') + timedelta(days=1
+      if h>=23 else 0) }}'
+  - name: Energy Tariff Minutes Remaining
+    unique_id: energy_tariff_minutes_remaining
+    state: '{{ ((as_timestamp(states(''sensor.energy_tariff_next_change''),0)-as_timestamp(now()))/60)|round(0,''ceil'')
+      }}'
+    unit_of_measurement: min
+    state_class: measurement
+    availability: '{{ has_value(''sensor.energy_tariff_next_change'') }}'
+  - name: Energy Battery Next Free Hours
+    unique_id: energy_battery_next_free_hours
+    state: '{% set t=today_at(''12:00'') %}{{ 0 if 12 <= now().hour < 15 else ((as_timestamp(t+timedelta(days=1
+      if now()>=t else 0))-as_timestamp(now()))/3600)|round(3) }}'
+    unit_of_measurement: h
+    state_class: measurement
+  - name: Energy Battery Projected Usable Next Free
+    unique_id: energy_battery_projected_usable_next_free
+    state: '{{ ([0, states(''sensor.energy_battery_usable'')|float(0) - states(''sensor.energy_power_house'')|float(0)
+      / 1000 * states(''sensor.energy_battery_next_free_hours'')|float(0)]|max)|round(2)
+      }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_usable'')) and is_number(states(''sensor.energy_power_house''))
+      and is_number(states(''sensor.energy_battery_next_free_hours'')) }}'
+  - name: Energy Battery Projected Shortfall Next Free
+    unique_id: energy_battery_projected_shortfall_next_free
+    state: '{{ ([0, states(''sensor.energy_power_house'')|float(0) / 1000 * states(''sensor.energy_battery_next_free_hours'')|float(0)
+      - states(''sensor.energy_battery_usable'')|float(0)]|max)|round(2) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_usable'')) and is_number(states(''sensor.energy_power_house''))
+      and is_number(states(''sensor.energy_battery_next_free_hours'')) }}'
+  - name: Energy Battery Throughput Total
+    unique_id: energy_battery_throughput_total
+    state: '{{ (states(''sensor.energy_total_battery_charge'')|float(0) + states(''sensor.energy_total_battery_discharge'')|float(0))|round(3)
+      }}'
+    unit_of_measurement: kWh
+    state_class: total_increasing
+    availability: '{{ is_number(states(''sensor.energy_total_battery_charge'')) and
+      is_number(states(''sensor.energy_total_battery_discharge'')) }}'
+  - name: Energy Power Balance Percentage
+    unique_id: energy_power_balance_percentage
+    state: '{{ (100*(states(''sensor.energy_power_balance_residual'')|float(0))/(states(''sensor.energy_power_solar'')|float(0)+states(''sensor.energy_power_grid_import'')|float(0)+states(''sensor.energy_power_battery_discharge'')|float(0)))|round(2)
+      }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_power_solar'')) and is_number(states(''sensor.energy_power_grid_import''))
+      and is_number(states(''sensor.energy_power_battery_discharge'')) and is_number(states(''sensor.energy_power_house''))
+      and is_number(states(''sensor.energy_power_grid_export'')) and is_number(states(''sensor.energy_power_battery_charge''))
+      and is_number(states(''sensor.energy_power_balance_residual'')) and (states(''sensor.energy_power_solar'')|float(0)+states(''sensor.energy_power_grid_import'')|float(0)+states(''sensor.energy_power_battery_discharge'')|float(0))
+      > 0 }}'
+  - name: Energy Diagnostic Available Percentage
+    unique_id: energy_diagnostic_available_percentage
+    state: '{{ (100 * ([''sensor.energy_power_solar'', ''sensor.energy_power_grid_import'',
+      ''sensor.energy_power_battery_discharge'', ''sensor.energy_power_house'', ''sensor.energy_power_grid_export'',
+      ''sensor.energy_power_battery_charge'', ''sensor.goodwe_battery_state_of_charge'',
+      ''sensor.energy_total_grid_import'', ''sensor.energy_total_grid_export'', ''sensor.energy_total_solar'',
+      ''sensor.energy_total_house''] | map(''states'') | select(''is_number'') | list
+      | count) / 11)|round(1) }}'
+    unit_of_measurement: '%'
+    state_class: measurement

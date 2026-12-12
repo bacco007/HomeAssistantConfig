@@ -1,0 +1,9 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none; border: none; }'
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold mb-3">Breweries · unique beer records</div>
+  {% set rows = state_attr('sensor.untappd_stats_by_brewery','data') or [] %}{% set rows = rows | sort(attribute="count",reverse=true) %}{% set peak = (rows | map(attribute='count') | max) if rows else 1 %}<div class="text-xs opacity-70 mb-2">{{ rows | length }} categories · {{ rows | sum(attribute='count') }} records</div>{% for r in rows[:10] %}<div class="mb-2"><div class="flex justify-between gap-2 text-xs"><span>{{ r.item | e }}</span><span>{{ r.count }}</span></div><div class="h-1.5 rounded-full mt-1" style="background:rgba(128,128,128,.15)"><div class="h-1.5 rounded-full" style="background:#ffcc00;width:{{ (100*r.count / ([peak,1]|max)) | round(2) }}%"></div></div></div>{% endfor %}{% if rows|length > 10 %}<details><summary class="text-xs opacity-75">All remaining categories</summary>{% for r in rows[10:] %}<div class="mb-2"><div class="flex justify-between gap-2 text-xs"><span>{{ r.item | e }}</span><span>{{ r.count }}</span></div><div class="h-1.5 rounded-full mt-1" style="background:rgba(128,128,128,.15)"><div class="h-1.5 rounded-full" style="background:#ffcc00;width:{{ (100*r.count / ([peak,1]|max)) | round(2) }}%"></div></div></div>{% endfor %}</details>{% endif %}
+  </div>

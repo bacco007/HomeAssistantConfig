@@ -1,0 +1,50 @@
+template:
+- triggers:
+  - trigger: time
+    at: '18:59:50'
+  sensor:
+  - name: Energy Zerohero Hour 18
+    unique_id: energy_zerohero_hour_18
+    state: '{{ (states(''sensor.energy_diagnostic_import_hourly'') | float(0)) }}'
+    unit_of_measurement: kWh
+    availability: '{{ is_number(states(''sensor.energy_diagnostic_import_hourly''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: '19:59:50'
+  sensor:
+  - name: Energy Zerohero Hour 19
+    unique_id: energy_zerohero_hour_19
+    state: '{{ (states(''sensor.energy_diagnostic_import_hourly'') | float(0)) }}'
+    unit_of_measurement: kWh
+    availability: '{{ is_number(states(''sensor.energy_diagnostic_import_hourly''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: '20:59:50'
+  sensor:
+  - name: Energy Zerohero Hour 20
+    unique_id: energy_zerohero_hour_20
+    state: '{{ (states(''sensor.energy_diagnostic_import_hourly'') | float(0)) }}'
+    unit_of_measurement: kWh
+    availability: '{{ is_number(states(''sensor.energy_diagnostic_import_hourly''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- sensor:
+  - name: Energy Credit Zerohero Estimated Daily
+    unique_id: energy_credit_zerohero_estimated_daily
+    state: '{{ states(''input_number.energy_zerohero_credit'')|float(0) if (states(''sensor.energy_zerohero_hour_18'')
+      | float(0)) < 0.03 and (states(''sensor.energy_zerohero_hour_19'') | float(0))
+      < 0.03 and (states(''sensor.energy_zerohero_hour_20'') | float(0)) < 0.03 else
+      0 }}'
+    unit_of_measurement: AUD
+    availability: '{{ is_number(states(''sensor.energy_zerohero_hour_18'')) and state_attr(''sensor.energy_zerohero_hour_18'',
+      ''date'') == now().date().isoformat() and is_number(states(''sensor.energy_zerohero_hour_19''))
+      and state_attr(''sensor.energy_zerohero_hour_19'', ''date'') == now().date().isoformat()
+      and is_number(states(''sensor.energy_zerohero_hour_20'')) and state_attr(''sensor.energy_zerohero_hour_20'',
+      ''date'') == now().date().isoformat() }}'

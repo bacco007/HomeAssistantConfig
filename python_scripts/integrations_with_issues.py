@@ -59,12 +59,29 @@ def load_entity_info():
 
 
 def get_states(token):
+    template = """
+    {% set ns = namespace(items=[]) %}
+    {% for entity in (states.sensor | list + states.binary_sensor | list) %}
+        {% if entity.state in ['unavailable', 'offline'] %}
+            {% set ns.items = ns.items + [{
+                'entity_id': entity.entity_id,
+                'state': entity.state
+            }] %}
+        {% endif %}
+    {% endfor %}
+    {{ ns.items | to_json }}
+    """
+
+    payload = json.dumps({"template": template}).encode("utf-8")
+
     req = urllib.request.Request(
-        f"{HA_URL}/states",
+        f"{HA_URL}/template",
+        data=payload,
         headers={
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
         },
+        method="POST",
     )
 
     with urllib.request.urlopen(req, timeout=20) as resp:

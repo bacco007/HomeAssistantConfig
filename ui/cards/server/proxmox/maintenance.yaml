@@ -1,0 +1,51 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Maintenance & Notifications
+    icon: mdi:wrench-outline
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - type: section
+        label: Software Updates
+
+      - entity: update.node_pvetbsh_software_update
+        name: pveTBSH
+
+      - entity: update.node_pvenuc_software_update
+        name: pveNuc
+
+      - entity: update.node_pvenuc2_software_update
+        name: pveNuc2
+
+      - type: section
+        label: Backup Activity
+
+      - entity: binary_sensor.node_pvetbsh_backup_running
+        name: pveTBSH
+
+      - entity: binary_sensor.node_pvenuc_backup_running
+        name: pveNuc
+
+      - entity: binary_sensor.node_pvenuc2_backup_running
+        name: pveNuc2
+
+      - type: section
+        label: Notifications
+
+      - entity: input_boolean.alerts_proxmox_nodes_off
+        name: Offline Node Notifications
+        icon: mdi:bell-ring-outline
+
+      - entity: binary_sensor.alerts_proxmox_nodesoff
+        name: Offline Node Alert
+        secondary_info: last-changed

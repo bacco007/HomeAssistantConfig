@@ -1,0 +1,13 @@
+---
+your_spotify_period:
+  name: Your Spotify reporting period
+  options:
+  - Today
+  - Yesterday
+  - This week
+  - This month
+  - This year
+  - Last 365 days
+  - All time
+  initial: This week
+  icon: mdi:calendar-range

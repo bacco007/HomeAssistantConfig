@@ -1,6 +1,9 @@
 ---
 type: vertical-stack
 cards:
+
+  # Flight Tracker separator
+
   - type: custom:bubble-card
     card_type: separator
     name: Flight Tracker
@@ -9,7 +12,7 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
     sub_button:
       - icon: mdi:arrow-top-right-thick
         show_name: false
@@ -18,205 +21,849 @@ cards:
         tap_action:
           action: navigate
           navigation_path: "#flightsnear"
+
+  # Current aircraft
+
   - type: grid
     columns: 2
     square: false
     cards:
+
       - type: custom:decluttering-card
         template: bubble_entity_graph
         variables:
           - entity: sensor.flighttracker_aircraft_total
-          - colour_hex: "#7b55d5"
-          - colour_rgb: 123, 85, 213
+          - colour_hex: "#a78bfa"
+          - colour_rgb: 167, 139, 250
           - title: Current (ADS-B)
-          - icon: mdi:airplane-alert
+          - icon: mdi:radar
           - line_width: 3
+
       - type: custom:decluttering-card
         template: bubble_entity_graph
         variables:
           - entity: sensor.flightradar24_current_flights_in_area
-          - colour_hex: "#7b55d5"
-          - colour_rgb: 123, 85, 213
+          - colour_hex: "#60a5fa"
+          - colour_rgb: 96, 165, 250
           - title: Current (FR24)
-          - icon: mdi:airplane-alert
+          - icon: mdi:airplane
           - line_width: 3
-  - type: custom:bubble-card
-    card_type: button
-    entity: sensor.flights_above_hourly
-    button_type: state
-    icon: mdi:airplane-alert
-    name: Flight History (FR24)
-    attribute: state_class
-    sub_button:
-      - entity: sensor.flights_above_hourly
-        icon: mdi:clock-start
-        show_attribute: false
-        show_state: true
-        show_background: false
-      - entity: sensor.flights_above_daily
-        icon: mdi:calendar-today
-        show_attribute: false
-        show_state: true
-        show_background: false
-      - entity: sensor.flights_above_weekly
-        icon: mdi:calendar-week
-        show_attribute: false
-        show_state: true
-        show_background: false
-    styles: ""
-    show_state: false
-    show_last_changed: false
-    card_layout: normal
-    columns: 2
-    rows: 2
-    show_icon: true
-    scrolling_effect: false
-    show_name: true
-    show_attribute: false
-  - type: custom:mushroom-legacy-template-card
-    primary: Closest Plane Overhead
-    secondary: >-
-      {{states(entity)}}, {{state_attr(entity, 'aircraft_rego')}}
-      ({{state_attr('sensor.plane_overhead', 'distance')}} km)
 
-      {{state_attr(entity, 'aircraft_operator')}} ({{state_attr(entity,
-      'aircraft_operator_callsign')}}) - {{state_attr(entity, 'aircraft')}}
+  # Tamworth Airport
 
-      Origin Airport: {{state_attr(entity, 'origin_airport')}} ({{state_attr(entity,
-      'origin_airport_code')}})
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
 
-      Destination Airport: {{state_attr(entity, 'destination_airport')}} ({{state_attr(entity,
-      'destination_airport_code')}})
-    entity: sensor.plane_overhead_detail
-    fill_container: true
-    tap_action:
-      action: none
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    multiline_secondary: true
-    icon: ""
-    card_mod:
-      style:
-        mushroom-state-info$: |
-          .container {
-            text-align: right;
-          }
-        .: |
-          ha-card:before {
-            content: '';
-            position: absolute;
-            height: 100%;
-            width: 100%;
-            left: 5px;
-            background: url( https://content.airhex.com/content/logos/airlines_{{state_attr(config.entity, 'aircraft_operator_icao')}}_90_90_f.png?proportions=keep ) center no-repeat, linear-gradient(to left, transparent, var(--card-background-color) 1000%);
-            background-repeat: no-repeat;
-            background-size: auto calc(100% - 10px);, cover;
-            background-position: left 15px center;
-            background-origin: content-box;
-            filter: opacity(0.75);
-            box-shadow: none !important;
-            }
-          ha-card {
-            # background-color: var(--background-color);
-            box-shadow: none;
-          }
+    card_mod: &flight_card_style
+      style: |
+        ha-card {
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+          box-shadow: none !important;
+          border: none !important;
+        }
 
-  - type: custom:mushroom-legacy-template-card
-    primary: Last Plane of Interest (Plane Alert)
-    secondary: >-
-      {{state_attr(entity, 'owner')}}
+    content: |-
+      {% set services = [
+        {
+          'label': 'Next arrival',
+          'entity': 'sensor.flightradar24_airport_arrivals',
+          'icon': 'mdi:airplane-landing',
+          'colour': '#4ade80',
+          'background': 'rgba(34,197,94,0.06)',
+          'direction': 'From',
+          'time_type': 'arrival'
+        },
+        {
+          'label': 'Next departure',
+          'entity': 'sensor.flightradar24_airport_departures',
+          'icon': 'mdi:airplane-takeoff',
+          'colour': '#60a5fa',
+          'background': 'rgba(96,165,250,0.06)',
+          'direction': 'To',
+          'time_type': 'departure'
+        }
+      ] %}
 
-      ({{state_attr(entity, 'tail')}}, {{state_attr(entity, 'callsign')}}, {{state_attr(entity, 'type')}}) / {{state_attr(entity, 'db:tag2')}} / {{state_attr(entity, 'db:link')}} 
+      <div class="p-2">
 
-      Last Seen {{ state_attr(entity, 'time:time_at_mindist') | int | timestamp_custom('%A, %B %d at %H:%M', true) }}
-    entity: sensor.adsb_planealert
-    fill_container: true
-    tap_action:
-      action: none
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    multiline_secondary: true
-    icon: ""
-    card_mod:
-      style:
-        mushroom-state-info$: |
-          .container {
-            text-align: right;
-          }
-        .: |
-          ha-card:before {
-            content: '';
-            position: absolute;
-            height: 100%;
-            width: 100%;
-            left: 5px;
-            background: url( https://content.airhex.com/content/logos/airlines_{{state_attr(config.entity, 'airline_icao')}}_90_90_f.png?proportions=keep ) center no-repeat, linear-gradient(to left, transparent, var(--card-background-color) 1000%);
-            background-repeat: no-repeat;
-            background-size: auto calc(100% - 10px);, cover;
-            background-position: left 15px center;
-            background-origin: content-box;
-            filter: opacity(0.75);
-            box-shadow: none !important;
-            }
-          ha-card {
-            # background-color: var(--background-color);
-            box-shadow: none;
-          }
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - type: custom:mushroom-legacy-template-card
-        primary: Next Arrival (YSTW)
-        secondary: >-
-          {%- set flight = state_attr(entity, 'flights') %} {%- if flight and flight
-          | length > 0 %} {{ flight[0].flight_number or 'N/A' }}, {{
-          flight[0].aircraft_registration }} ({{ state_attr('sensor.plane_overhead',
-          'distance') }} km)
+        <!-- Airport heading -->
 
-          {{ flight[0].airline or 'Private' }}, ({{ flight[0].callsign }}), {{
-          flight[0].aircraft_model }}
+        <div class="flex items-center gap-2 mb-1.5">
 
-          Origin: {{ flight[0].airport_name }} ({{ flight[0].airport_code_icao }})
-          {%- else %}
-            No arrival data available
-          {%- endif %}
-        entity: sensor.flightradar24_airport_arrivals
-        fill_container: true
-        tap_action:
-          action: none
-        hold_action:
-          action: none
-        double_tap_action:
-          action: none
-        multiline_secondary: true
-        icon: mdi:airplane-landing
-      - type: custom:mushroom-legacy-template-card
-        primary: Next Departure (YSTW)
-        secondary: >-
-          {%- set flight = state_attr(entity, 'flights') %} {%- if flight and flight
-          | length > 0 %} {{ flight[0].flight_number or 'N/A' }}, {{
-          flight[0].aircraft_registration }} ({{ state_attr('sensor.plane_overhead',
-          'distance') }} km)
+          <ha-icon icon="mdi:airport"
+            style="--mdc-icon-size:18px;opacity:0.65">
+          </ha-icon>
 
-          {{ flight[0].airline or 'Private' }}, ({{ flight[0].callsign }}), {{
-          flight[0].aircraft_model }}
+          <div class="text-sm font-semibold flex-1">
+            Tamworth Airport
+          </div>
 
-          Destination: {{ flight[0].airport_name }} ({{ flight[0].airport_code_icao
-          }}) {%- else %}
-            No departure data available
-          {%- endif %}
-        entity: sensor.flightradar24_airport_departures
-        fill_container: true
-        tap_action:
-          action: none
-        hold_action:
-          action: none
-        double_tap_action:
-          action: none
-        multiline_secondary: true
-        icon: mdi:airplane-takeoff
+          <div class="text-xs opacity-50">
+            YSTW
+          </div>
+
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+
+          {% for service in services %}
+
+            {% set flights =
+              state_attr(service.entity, 'flights') or [] %}
+
+            {% set flight =
+              flights | first | default(none)
+              if flights is iterable
+                 and flights is not string
+                 and flights is not mapping
+              else none %}
+
+            <div class="rounded-lg p-2 min-w-0"
+                 style="background:{{ service.background }}">
+
+              <!-- Arrival / departure heading -->
+
+              <div class="flex items-center gap-1 mb-1"
+                   style="color:{{ service.colour }}">
+
+                <ha-icon icon="{{ service.icon }}"
+                  style="--mdc-icon-size:16px">
+                </ha-icon>
+
+                <div class="text-xs font-semibold">
+                  {{ service.label }}
+                </div>
+
+              </div>
+
+              {% if flight is mapping %}
+
+                {% set scheduled = flight.get(
+                  'time_scheduled_' ~ service.time_type
+                ) or flight.get(
+                  'scheduled_' ~ service.time_type
+                ) or flight.get(
+                  'time_scheduled'
+                ) %}
+
+                {% set estimated = flight.get(
+                  'time_estimated_' ~ service.time_type
+                ) or flight.get(
+                  'estimated_' ~ service.time_type
+                ) or flight.get(
+                  'time_estimated'
+                ) %}
+
+                {% set scheduled_numeric =
+                  scheduled | float(none) %}
+
+                {% set estimated_numeric =
+                  estimated | float(none) %}
+
+                {% set scheduled_ts =
+                  scheduled_numeric / 1000
+                    if scheduled_numeric is not none
+                       and scheduled_numeric > 100000000000
+                  else scheduled_numeric
+                    if scheduled_numeric is not none
+                       and scheduled_numeric > 0
+                  else as_timestamp(scheduled, none)
+                    if scheduled_numeric is none and scheduled
+                  else none %}
+
+                {% set estimated_ts =
+                  estimated_numeric / 1000
+                    if estimated_numeric is not none
+                       and estimated_numeric > 100000000000
+                  else estimated_numeric
+                    if estimated_numeric is not none
+                       and estimated_numeric > 0
+                  else as_timestamp(estimated, none)
+                    if estimated_numeric is none and estimated
+                  else none %}
+
+                {% set flight_time =
+                  estimated_ts or scheduled_ts %}
+
+                {% set status =
+                  flight.get('status_text')
+                  or flight.get('status') %}
+
+                {% set flight_number =
+                  flight.get('flight_number')
+                  or flight.get('callsign')
+                  or 'Unknown flight' %}
+
+                <!-- Time and flight number -->
+
+                <div class="flex items-baseline justify-between gap-1">
+
+                  {% if flight_time is not none %}
+
+                    <div class="text-xl font-bold leading-tight"
+                         style="font-variant-numeric:tabular-nums">
+
+                      {{ flight_time
+                         | timestamp_custom('%H:%M', true) }}
+
+                    </div>
+
+                    <div class="text-xs font-semibold text-right">
+
+                      {{ flight_number | e }}
+
+                    </div>
+
+                  {% else %}
+
+                    <div class="text-base font-bold leading-tight">
+
+                      {{ flight_number | e }}
+
+                    </div>
+
+                  {% endif %}
+
+                </div>
+
+                {% if flight_time is not none %}
+
+                  <div class="text-xs opacity-50 leading-tight">
+
+                    {{ 'Est.' if estimated_ts else 'Sched.' }}
+
+                    · {{ flight_time
+                         | timestamp_custom('%d %b', true) }}
+
+                    {% if estimated_ts and scheduled_ts
+                          and ((estimated_ts - scheduled_ts) | abs) >= 60 %}
+
+                      · Sched.
+                      {{ scheduled_ts
+                         | timestamp_custom('%H:%M', true) }}
+
+                    {% endif %}
+
+                  </div>
+
+                {% endif %}
+
+                <!-- Route -->
+
+                <div class="text-xs font-medium mt-1">
+
+                  {{ service.direction }}
+
+                  {{ (flight.get('airport_name')
+                      or 'Unknown airport') | e }}
+
+                  {% if flight.get('airport_code_icao') %}
+
+                    <span class="opacity-50">
+
+                      ({{ flight.get('airport_code_icao') | e }})
+
+                    </span>
+
+                  {% endif %}
+
+                </div>
+
+                <!-- Aircraft details -->
+
+                <div class="text-xs opacity-70 leading-tight mt-1">
+
+                  {{ (flight.get('airline')
+                      or 'Private / Unknown') | e }}
+
+                </div>
+
+                {% set details = [
+                  flight.get('aircraft_model'),
+                  flight.get('aircraft_registration')
+                ] | reject('none')
+                  | reject('equalto', '')
+                  | list %}
+
+                {% if details | length > 0 %}
+
+                  <div class="text-xs opacity-55 leading-tight">
+
+                    {{ details | join(' · ') | e }}
+
+                  </div>
+
+                {% endif %}
+
+                {% if flight.get('callsign')
+                      and flight.get('callsign') != flight_number %}
+
+                  <div class="text-xs opacity-50 leading-tight">
+
+                    {{ flight.get('callsign') | e }}
+
+                  </div>
+
+                {% endif %}
+
+                <!-- Flight status -->
+
+                {% if status %}
+
+                  <div class="text-xs font-medium mt-1 pt-1"
+                       style="
+                         color:{{ service.colour }};
+                         border-top:1px solid rgba(128,128,128,0.12);
+                       ">
+
+                    {{ status | e }}
+
+                  </div>
+
+                {% endif %}
+
+              {% else %}
+
+                <div class="text-sm font-semibold py-1">
+
+                  No flight data
+
+                </div>
+
+                <div class="text-xs opacity-50">
+
+                  No {{ service.time_type }} information available
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+      </div>
+
+  # Aircraft activity
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod: *flight_card_style
+
+    content: |-
+      {% set neutral = 'var(--secondary-text-color)' %}
+
+      {# Closest aircraft #}
+
+      {% set closest = 'sensor.plane_overhead_detail' %}
+      {% set callsign = states(closest) %}
+      {% set registration = state_attr(closest, 'aircraft_rego') %}
+      {% set operator = state_attr(closest, 'aircraft_operator') %}
+      {% set operator_callsign = state_attr(closest, 'aircraft_operator_callsign') %}
+      {% set operator_icao = state_attr(closest, 'aircraft_operator_icao') %}
+      {% set aircraft = state_attr(closest, 'aircraft') %}
+      {% set distance = state_attr('sensor.plane_overhead', 'distance') | float(none) %}
+      {% set origin = state_attr(closest, 'origin_airport') %}
+      {% set origin_code = state_attr(closest, 'origin_airport_code') %}
+      {% set destination = state_attr(closest, 'destination_airport') %}
+      {% set destination_code = state_attr(closest, 'destination_airport_code') %}
+
+      {# Last aircraft of interest #}
+
+      {% set alert = 'sensor.adsb_planealert' %}
+      {% set alert_owner = state_attr(alert, 'owner') %}
+      {% set alert_registration = state_attr(alert, 'tail') %}
+      {% set alert_callsign = state_attr(alert, 'callsign') %}
+      {% set alert_aircraft = state_attr(alert, 'type') %}
+      {% set alert_category = state_attr(alert, 'db:tag2') %}
+      {% set alert_link = state_attr(alert, 'db:link') %}
+      {% set alert_airline = state_attr(alert, 'airline_icao') %}
+      {% set alert_timestamp = state_attr(alert, 'time:time_at_mindist') | int(none) %}
+
+      {# Availability checks #}
+
+      {% set invalid = [
+        '', 'none', 'unknown', 'unavailable',
+        'n/a', 'null', 'no aircraft', 'no plane'
+      ] %}
+
+      {% set closest_available =
+        has_value(closest)
+        and callsign | lower | trim not in invalid %}
+
+      {% set alert_available =
+        alert_owner | string | lower | trim not in invalid
+        or alert_registration | string | lower | trim not in invalid
+        or alert_callsign | string | lower | trim not in invalid %}
+
+      {% set alert_identifier =
+        alert_registration
+        if alert_registration | string | lower | trim not in invalid
+        else alert_callsign
+        if alert_callsign | string | lower | trim not in invalid
+        else alert_owner
+        if alert_owner | string | lower | trim not in invalid
+        else none %}
+
+      {# Reusable airline logo #}
+
+      {% macro logo(icao, name, colour) -%}
+
+        <div class="flex items-center justify-center rounded-lg"
+             style="
+               width:38px;
+               height:38px;
+               flex-shrink:0;
+               background:rgba(128,128,128,0.07);
+             ">
+
+          {% if icao | string | lower | trim not in invalid %}
+
+            <img
+              src="https://content.airhex.com/content/logos/airlines_{{ icao | e }}_90_90_f.png?proportions=keep"
+              alt="{{ (name or 'Airline') | e }}"
+              style="width:32px;height:32px;object-fit:contain"
+            />
+
+          {% else %}
+
+            <ha-icon icon="mdi:airplane"
+              style="
+                color:{{ colour }};
+                --mdc-icon-size:23px;
+              ">
+            </ha-icon>
+
+          {% endif %}
+
+        </div>
+
+      {%- endmacro %}
+
+      <div class="p-2">
+
+        <!-- Closest aircraft heading -->
+
+        <div class="flex items-center gap-1.5 mb-1.5">
+
+          <ha-icon icon="mdi:radar"
+            style="color:#a78bfa;--mdc-icon-size:17px">
+          </ha-icon>
+
+          <div class="text-sm font-semibold flex-1">
+            Closest aircraft
+          </div>
+
+          {% if closest_available and distance is not none %}
+
+            <div class="rounded px-1.5 py-0.5 text-xs font-semibold"
+                 style="
+                   color:#a78bfa;
+                   background:rgba(167,139,250,0.10);
+                   font-variant-numeric:tabular-nums;
+                 ">
+
+              {{ '%.1f' | format(distance) }} km
+
+            </div>
+
+          {% endif %}
+
+        </div>
+
+        {% if closest_available %}
+
+          <!-- Aircraft identity -->
+
+          <div class="flex items-center gap-2">
+
+            {{ logo(operator_icao, operator, '#a78bfa') }}
+
+            <div class="flex-1 min-w-0">
+
+              <div class="text-base font-bold leading-tight">
+
+                {{ callsign | e }}
+
+              </div>
+
+              <div class="text-xs opacity-75 leading-tight">
+
+                {{ (operator or 'Unknown operator') | e }}
+
+                {% if operator_callsign
+                      and operator_callsign != callsign %}
+
+                  · {{ operator_callsign | e }}
+
+                {% endif %}
+
+              </div>
+
+              <div class="text-xs opacity-55 leading-tight">
+
+                {{ (aircraft or 'Unknown aircraft') | e }}
+
+                {% if registration %}
+
+                  · {{ registration | e }}
+
+                {% endif %}
+
+              </div>
+
+            </div>
+
+          </div>
+
+          <!-- Compact flight route -->
+
+          <div class="flex items-center gap-2 rounded-lg px-2 py-1.5 mt-1.5"
+               style="background:rgba(128,128,128,0.06)">
+
+            <!-- Origin -->
+
+            <div class="flex-1 min-w-0">
+
+              <div class="text-sm font-bold leading-tight">
+
+                {{ (origin_code or '—') | e }}
+
+              </div>
+
+              <div class="text-xs opacity-65 leading-tight">
+
+                {{ (origin or 'Unknown origin') | e }}
+
+              </div>
+
+            </div>
+
+            <!-- Route indicator -->
+
+            <div class="flex items-center gap-1"
+                 style="width:48px;flex-shrink:0">
+
+              <div class="flex-1"
+                   style="border-top:1px dashed rgba(128,128,128,0.5)">
+              </div>
+
+              <ha-icon icon="mdi:airplane"
+                style="
+                  color:#a78bfa;
+                  --mdc-icon-size:17px;
+                  transform:rotate(90deg);
+                ">
+              </ha-icon>
+
+              <div class="flex-1"
+                   style="border-top:1px dashed rgba(128,128,128,0.5)">
+              </div>
+
+            </div>
+
+            <!-- Destination -->
+
+            <div class="flex-1 min-w-0 text-right">
+
+              <div class="text-sm font-bold leading-tight">
+
+                {{ (destination_code or '—') | e }}
+
+              </div>
+
+              <div class="text-xs opacity-65 leading-tight">
+
+                {{ (destination or 'Unknown destination') | e }}
+
+              </div>
+
+            </div>
+
+          </div>
+
+        {% else %}
+
+          <div class="flex items-center gap-2 py-1.5">
+
+            <ha-icon icon="mdi:airplane-off"
+              style="--mdc-icon-size:24px;opacity:0.4">
+            </ha-icon>
+
+            <div class="text-xs opacity-60">
+
+              No aircraft information available
+
+            </div>
+
+          </div>
+
+        {% endif %}
+
+        <!-- Collapsible aircraft of interest -->
+
+        <details class="mt-2 pt-2"
+                 style="border-top:1px solid rgba(128,128,128,0.15)">
+
+          <summary class="flex items-center gap-1.5"
+                   style="
+                     cursor:pointer;
+                     list-style:none;
+                     user-select:none;
+                   ">
+
+            <ha-icon icon="mdi:airplane-alert"
+              style="
+                color:#fbbf24;
+                --mdc-icon-size:17px;
+                flex-shrink:0;
+              ">
+            </ha-icon>
+
+            <div class="text-sm font-semibold flex-1">
+
+              Last aircraft of interest
+
+            </div>
+
+            {% if alert_available %}
+
+              {% if alert_category | string | lower | trim not in invalid %}
+
+                <div class="text-xs opacity-50">
+
+                  {{ alert_category | e }}
+
+                </div>
+
+              {% endif %}
+
+              <div class="text-xs font-semibold"
+                   style="color:#fbbf24">
+
+                {{ (alert_identifier or '—') | e }}
+
+              </div>
+
+            {% else %}
+
+              <div class="text-xs opacity-50">
+
+                No alerts
+
+              </div>
+
+            {% endif %}
+
+            <ha-icon icon="mdi:chevron-down"
+              style="
+                --mdc-icon-size:18px;
+                color:{{ neutral }};
+                flex-shrink:0;
+              ">
+            </ha-icon>
+
+          </summary>
+
+          <!-- Expanded aircraft of interest details -->
+
+          <div class="mt-2">
+
+            {% if alert_available %}
+
+              <div class="flex items-center gap-2">
+
+                {{ logo(alert_airline, alert_owner, '#fbbf24') }}
+
+                <div class="flex-1 min-w-0">
+
+                  <div class="text-sm font-bold leading-tight">
+
+                    {{ (alert_owner or 'Unknown operator') | e }}
+
+                  </div>
+
+                  {% set details = [
+                    alert_registration,
+                    alert_callsign,
+                    alert_aircraft
+                  ] | reject('none')
+                    | reject('equalto', '')
+                    | unique | list %}
+
+                  {% if details | length > 0 %}
+
+                    <div class="text-xs opacity-70 leading-tight">
+
+                      {{ details | join(' · ') | e }}
+
+                    </div>
+
+                  {% endif %}
+
+                  <div class="text-xs opacity-50 leading-tight mt-0.5">
+
+                    {% if alert_timestamp is not none
+                          and alert_timestamp > 0 %}
+
+                      Last seen
+
+                      {{ alert_timestamp
+                         | timestamp_custom('%d %b, %H:%M', true) }}
+
+                    {% else %}
+
+                      Last seen unavailable
+
+                    {% endif %}
+
+                  </div>
+
+                </div>
+
+              </div>
+
+              {% if alert_link %}
+
+                <div class="text-xs opacity-50 mt-1"
+                     style="overflow-wrap:anywhere">
+
+                  {{ alert_link | e }}
+
+                </div>
+
+              {% endif %}
+
+            {% else %}
+
+              <div class="text-xs opacity-60 py-1">
+
+                No aircraft alerts recorded
+
+              </div>
+
+            {% endif %}
+
+          </div>
+
+        </details>
+
+      </div>
+
+  # Collapsible flight history
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod: *flight_card_style
+
+    content: |-
+      {% set neutral = 'var(--secondary-text-color)' %}
+
+      {% set periods = [
+        ('Last hour', 'sensor.flights_above_hourly'),
+        ('Today', 'sensor.flights_above_daily'),
+        ('This week', 'sensor.flights_above_weekly')
+      ] %}
+
+      {% set today =
+        states('sensor.flights_above_daily') | int(none) %}
+
+      <div class="p-2">
+
+        <details>
+
+          <!-- Flight history heading -->
+
+          <summary class="flex items-center gap-1.5"
+                   style="
+                     cursor:pointer;
+                     list-style:none;
+                     user-select:none;
+                   ">
+
+            <ha-icon icon="mdi:history"
+              style="
+                color:#a78bfa;
+                --mdc-icon-size:17px;
+                flex-shrink:0;
+              ">
+            </ha-icon>
+
+            <div class="text-sm font-semibold flex-1">
+
+              Flight history
+
+            </div>
+
+            <div class="text-xs opacity-50">
+
+              FR24
+
+            </div>
+
+            <div class="text-xs font-medium"
+                 style="
+                   color:{{ '#a78bfa' if today is not none else neutral }};
+                   font-variant-numeric:tabular-nums;
+                 ">
+
+              {% if today is not none %}
+
+                {{ '{:,}'.format(today) }} today
+
+              {% else %}
+
+                Unavailable
+
+              {% endif %}
+
+            </div>
+
+            <ha-icon icon="mdi:chevron-down"
+              style="
+                --mdc-icon-size:18px;
+                color:{{ neutral }};
+                flex-shrink:0;
+              ">
+            </ha-icon>
+
+          </summary>
+
+          <!-- Expanded flight history -->
+
+          <div class="grid grid-cols-3 gap-1.5 mt-2 pt-2"
+               style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {% for label, entity in periods %}
+
+              {% set value = states(entity) | int(none) %}
+
+              <div class="rounded-lg py-1.5 px-1 text-center"
+                   style="background:rgba(128,128,128,0.07)">
+
+                <div class="text-lg font-bold leading-tight"
+                     style="font-variant-numeric:tabular-nums">
+
+                  {{ '{:,}'.format(value)
+                     if value is not none else '—' }}
+
+                </div>
+
+                <div class="text-xs opacity-60">
+
+                  {{ label }}
+
+                </div>
+
+              </div>
+
+            {% endfor %}
+
+          </div>
+
+        </details>
+
+      </div>

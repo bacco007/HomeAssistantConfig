@@ -1,0 +1,25 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Renewable history
+  icon: mdi:chart-line
+- type: custom:statistics-graph-chart-card
+  height: 220
+  hours_to_show: 24
+  points_per_hour: 4
+  show_grid: false
+  show_y2_axis: false
+  entities:
+  - entity: sensor.opennem_nsw_renewable_percentage
+    name: NSW
+    color: '#4ade80'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true
+  - entity: sensor.opennem_nem_renewable_percentage
+    name: NEM
+    color: '#1a89f5'
+    aggregate_func: mean
+    show_fill: false
+    show_in_legend: true

@@ -1,0 +1,24 @@
+type: custom:auto-entities
+show_empty: false
+card_param: cards
+card:
+  type: custom:layout-card
+  layout_type: custom:masonry-layout
+  layout:
+    max_cols: 4
+    width: 280
+filter:
+  template: '{% set pairs = {''sensor.sports_radar_afl_swans'': ''sensor.teamtracker_sydneyswans'', ''sensor.sports_radar_soccer_manunited'':
+    ''sensor.teamtracker_manchesterunited'', ''sensor.sports_radar_nrl_knights'': ''sensor.teamtracker_newcastleknights'',
+    ''sensor.sports_radar_nfl_nepatriots'': ''sensor.teamtracker_newenglandpatriots'', ''sensor.sports_radar_mlb_nyyankees'':
+    ''sensor.teamtracker_newyorkyankees'', ''sensor.sports_radar_rugby_waratahs'': ''sensor.teamtracker_nswwaratahs'', ''sensor.sports_radar_soccer_australia'':
+    ''sensor.teamtracker_australiasoccer''} %}{% set ns = namespace(items=[]) %}{% set radar = integration_entities(''sportsradar'')
+    | select(''match'',''^sensor\.'') | list %}{% set tt = integration_entities(''teamtracker'') | select(''match'',''^sensor\.'')
+    | list %}{% for e in radar %}{% set alt = pairs.get(e) %}{% if states(e) in [''PRE'',''IN'',''POST''] %}{% set chosen
+    = alt if alt and is_state(alt,''IN'') and not is_state(e,''IN'') else e %}{% set ns.items = ns.items + [chosen] %}{% elif
+    alt and states(alt) in [''PRE'',''IN'',''POST''] %}{% set ns.items = ns.items + [alt] %}{% endif %}{% endfor %}{% for
+    e in tt %}{% set linked = pairs | dictsort | selectattr(''1'',''eq'',e) | map(attribute=''0'') | list %}{% if (not linked
+    or linked[0] not in radar) and states(e) in [''PRE'',''IN'',''POST''] %}{% set ns.items = ns.items + [e] %}{% endif %}{%
+    endfor %}{% set out = namespace(cards=[]) %}{% for e in ns.items | unique %}{% if is_state(e,''IN'') %}{% set out.cards
+    = out.cards + [{''type'':''custom:decluttering-card'',''template'':''sports_match_card'',''variables'':[{''entity'':e}]}]
+    %}{% endif %}{% endfor %}{{ out.cards | to_json }}'

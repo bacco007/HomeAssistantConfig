@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Daily outlook
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    <div style="padding:12px">{% for d in state_attr(f,'daily') or [] %}<div style="display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:6px;padding:8px 0;border-bottom:1px solid #8883"><div>{{ as_datetime(d.date).strftime('%a %d %b') }}<br><small>{{ d.coverage_hours|round(1) }}h</small></div>{% for k in ['minimum','average','maximum'] %}<div style="text-align:right;color:{{ classify(d[k]).colour }}"><small>{{ k[:3]|upper }}</small><br>{{ format_price(d[k]) }}</div>{% endfor %}</div>{% endfor %}</div>

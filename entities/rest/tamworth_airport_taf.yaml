@@ -1,0 +1,15 @@
+---
+resource: https://aviationweather.gov/api/data/taf?ids=YSTW&format=json
+scan_interval: 600
+timeout: 20
+headers:
+  Accept: application/json
+  User-Agent: HomeAssistant-YSTW/1.0
+sensor:
+  - name: YSTW TAF Feed
+    unique_id: ystw_taf_feed
+    json_attributes_path: "$[0]"
+    json_attributes: [icaoId, issueTime, validTimeFrom, validTimeTo, rawTAF, fcsts]
+    value_template: >-
+      {% set r = value_json[0] if value_json is defined and value_json is sequence and value_json is not mapping and value_json is not string and value_json|length and value_json[0] is mapping else {} %}
+      {{ 'ready' if r.get('icaoId') == 'YSTW' and as_timestamp(r.get('issueTime'), none) is not none else 'invalid' }}

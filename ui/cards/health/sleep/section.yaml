@@ -1,0 +1,20 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Sleep
+  icon: mdi:bed
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- !include '/config/ui/cards/health/sleep/summary.yaml'
+- !include '/config/ui/cards/health/sleep/stages.yaml'
+- !include '/config/ui/cards/health/sleep/quality.yaml'
+- !include '/config/ui/cards/health/sleep/sleep_need.yaml'
+- !include '/config/ui/cards/health/sleep/disturbances.yaml'
+- !include '/config/ui/cards/health/sleep/timing.yaml'
+- !include '/config/ui/cards/health/sleep/comparison.yaml'
+- !include '/config/ui/cards/health/sleep/apple_stages.yaml'
+- !include '/config/ui/cards/health/sleep/history.yaml'
+- !include '/config/ui/cards/health/sleep/performance_history.yaml'
+- !include '/config/ui/cards/health/sleep/duration_history.yaml'

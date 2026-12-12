@@ -1,64 +1,500 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+  - trigger: state
+    entity_id:
+      - group.livetrafficnsw
+      - sensor.getdata_livetrafficnsw_majorevents
+      - sensor.getdata_livetrafficnsw_incidents
+      - sensor.getdata_livetrafficnsw_incidentslga
+      - sensor.getdata_livetrafficnsw_roadwork
+      - sensor.getdata_livetrafficnsw_flood
+      - sensor.getdata_livetrafficnsw_fire
+      - sensor.getdata_livetrafficnsw_alpine
+
+actions:
+
+  # ------------------------------------------------------------
+  # Configuration
+  # ------------------------------------------------------------
+
+  - variables:
+      nearby_radius: 5
+      regional_radius: 20
+
+      distance_bands:
+        - "Dist 0-1"
+        - "Dist 1-2"
+        - "Dist 2-5"
+
+      traffic_sensors:
+        alpine: sensor.getdata_livetrafficnsw_alpine
+        fire: sensor.getdata_livetrafficnsw_fire
+        flood: sensor.getdata_livetrafficnsw_flood
+        incidents: sensor.getdata_livetrafficnsw_incidents
+        incidents_lga: sensor.getdata_livetrafficnsw_incidentslga
+        majorevents: sensor.getdata_livetrafficnsw_majorevents
+        roadwork: sensor.getdata_livetrafficnsw_roadwork
+
+  # ------------------------------------------------------------
+  # Nearby incident processing
+  # ------------------------------------------------------------
+
+  - variables:
+      nearby_traffic: >
+        {% set entities = expand('group.livetrafficnsw') %}
+
+        {% set ns = namespace(
+          count=0,
+          sources=0,
+          valid_sources=0
+        ) %}
+
+        {% for entity in entities %}
+
+          {% set ns.sources = ns.sources + 1 %}
+
+          {% set distances =
+            entity.attributes.get('distances', []) %}
+
+          {% if entity.state not in ['unknown', 'unavailable']
+            and distances is sequence
+            and distances is not string
+            and distances is not mapping
+            and distances | count > 0
+            and distances[0] is mapping %}
+
+            {% set ns.valid_sources =
+              ns.valid_sources + 1 %}
+
+            {% set data = distances[0] %}
+
+            {% for band in distance_bands %}
+
+              {% set value = data.get(band, 0) | int(0) %}
+
+              {% if value > 0 %}
+
+                {% set ns.count = ns.count + value %}
+
+              {% endif %}
+
+            {% endfor %}
+
+          {% endif %}
+
+        {% endfor %}
+
+        {{ {
+          'count': ns.count,
+          'sources': ns.sources,
+          'valid_sources': ns.valid_sources
+        } }}
+
+  # ------------------------------------------------------------
+  # Local and regional incident records
+  # ------------------------------------------------------------
+
+  - variables:
+      traffic_records: >
+        {% set current_ts = as_timestamp(now()) %}
+
+        {% set ns = namespace(
+          nearby=[],
+          regional=[],
+          nearby_planned=[],
+          nearby_unplanned=[],
+          nearby_other=[],
+          regional_planned=[],
+          regional_unplanned=[],
+          regional_other=[],
+          seen=[],
+          sources=0,
+          valid_sources=0,
+          skipped_records=0,
+          duplicate_records=0,
+          expired_records=0
+        ) %}
+
+        {% for category, entity in traffic_sensors.items() %}
+
+          {% set ns.sources = ns.sources + 1 %}
+
+          {% set records = state_attr(entity, 'data') %}
+
+          {% if has_value(entity)
+            and records is sequence
+            and records is not string
+            and records is not mapping %}
+
+            {% set ns.valid_sources =
+              ns.valid_sources + 1 %}
+
+            {% for item in records %}
+
+              {% if item is mapping %}
+
+                {% set distance =
+                  item.get('dist_km') | float(none) %}
+
+                {% set start =
+                  item.get('starttime') | float(0) %}
+
+                {% set end =
+                  item.get('endtime') | float(0) %}
+
+                {% set start =
+                  start / 1000
+                  if start > 100000000000
+                  else start %}
+
+                {% set end =
+                  end / 1000
+                  if end > 100000000000
+                  else end %}
+
+                {% set identifier = item.get('id') %}
+
+                {% set key =
+                  identifier | string
+                  if identifier is not none
+                    and identifier | string | trim != ''
+                  else (
+                    item.get('road', '') | string ~ '|' ~
+                    item.get('suburb', '') | string ~ '|' ~
+                    item.get('displayname', '') | string ~ '|' ~
+                    start | string
+                  ) %}
+
+                {% if distance is none or distance < 0 %}
+
+                  {% set ns.skipped_records =
+                    ns.skipped_records + 1 %}
+
+                {% elif end > 0 and end < current_ts %}
+
+                  {% set ns.expired_records =
+                    ns.expired_records + 1 %}
+
+                {% elif distance <= regional_radius %}
+
+                  {% if key in ns.seen %}
+
+                    {% set ns.duplicate_records =
+                      ns.duplicate_records + 1 %}
+
+                  {% else %}
+
+                    {% set ns.seen = ns.seen + [key] %}
+
+                    {% set incident_type =
+                      item.get('incidenttype', '')
+                      | string | lower | trim %}
+
+                    {% set classification =
+                      'planned' if incident_type == 'planned'
+                      else 'unplanned'
+                        if incident_type == 'unplanned'
+                      else 'other' %}
+
+                    {% set record = dict(
+                      item,
+                      source_entity=entity,
+                      source_category=category,
+                      dist_km=distance,
+                      starttime=start,
+                      endtime=end,
+                      classification=classification,
+                      future=start > current_ts
+                    ) %}
+
+                    {# Regional records include nearby records #}
+
+                    {% set ns.regional =
+                      ns.regional + [record] %}
+
+                    {% if classification == 'planned' %}
+
+                      {% set ns.regional_planned =
+                        ns.regional_planned + [record] %}
+
+                    {% elif classification == 'unplanned' %}
+
+                      {% set ns.regional_unplanned =
+                        ns.regional_unplanned + [record] %}
+
+                    {% else %}
+
+                      {% set ns.regional_other =
+                        ns.regional_other + [record] %}
+
+                    {% endif %}
+
+                    {# Nearby records #}
+
+                    {% if distance <= nearby_radius %}
+
+                      {% set ns.nearby =
+                        ns.nearby + [record] %}
+
+                      {% if classification == 'planned' %}
+
+                        {% set ns.nearby_planned =
+                          ns.nearby_planned + [record] %}
+
+                      {% elif classification == 'unplanned' %}
+
+                        {% set ns.nearby_unplanned =
+                          ns.nearby_unplanned + [record] %}
+
+                      {% else %}
+
+                        {% set ns.nearby_other =
+                          ns.nearby_other + [record] %}
+
+                      {% endif %}
+
+                    {% endif %}
+
+                  {% endif %}
+
+                {% endif %}
+
+              {% else %}
+
+                {% set ns.skipped_records =
+                  ns.skipped_records + 1 %}
+
+              {% endif %}
+
+            {% endfor %}
+
+          {% endif %}
+
+        {% endfor %}
+
+        {{ {
+          'nearby': ns.nearby
+            | sort(attribute='dist_km'),
+          'nearby_planned': ns.nearby_planned
+            | sort(attribute='dist_km'),
+          'nearby_unplanned': ns.nearby_unplanned
+            | sort(attribute='dist_km'),
+          'nearby_other': ns.nearby_other
+            | sort(attribute='dist_km'),
+          'regional': ns.regional
+            | sort(attribute='dist_km'),
+          'regional_planned': ns.regional_planned
+            | sort(attribute='dist_km'),
+          'regional_unplanned': ns.regional_unplanned
+            | sort(attribute='dist_km'),
+          'regional_other': ns.regional_other
+            | sort(attribute='dist_km'),
+          'sources': ns.sources,
+          'valid_sources': ns.valid_sources,
+          'skipped_records': ns.skipped_records,
+          'duplicate_records': ns.duplicate_records,
+          'expired_records': ns.expired_records
+        } }}
+
+  # ------------------------------------------------------------
+  # Statewide incident statistics
+  # ------------------------------------------------------------
+
+  - variables:
+      traffic_stats: >
+        {% set ns = namespace(
+          counts={},
+          total=0,
+          valid_sources=0
+        ) %}
+
+        {% for category, entity in traffic_sensors.items() %}
+
+          {% set value = states(entity) %}
+
+          {% if is_number(value) %}
+
+            {% set count = value | int(0) %}
+
+            {% set ns.valid_sources =
+              ns.valid_sources + 1 %}
+
+          {% else %}
+
+            {% set count = 0 %}
+
+          {% endif %}
+
+          {% set ns.counts = dict(
+            ns.counts,
+            **{category: count}
+          ) %}
+
+          {% set ns.total = ns.total + count %}
+
+        {% endfor %}
+
+        {{ {
+          'counts': ns.counts,
+          'total': ns.total,
+          'valid_sources': ns.valid_sources,
+          'sources': traffic_sensors | count
+        } }}
+
+###############################################################################
+# NEARBY INCIDENT INDICATOR
+###############################################################################
+
 binary_sensor:
+
   - name: "[Live Traffic NSW] Nearby Active Incident"
     unique_id: livetrafficnsw_nearby_active_incident
     icon: mdi:alert-decagram
+
+    availability: >
+      {{ nearby_traffic.valid_sources > 0 }}
+
     state: >
-      {%- set ns = namespace(items=0) %}
-      {%- for s in states|selectattr('entity_id','search','sensor.getdata_livetrafficnsw_*') %}
-        {%- set test = ['Dist 0-1', 'Dist 1-2', 'Dist 2-5'] %}
-        {%- for l in test %}
-          {%- set val = (state_attr(s.entity_id, 'distances')[0][l] | int(0)) %}
-          {%- if val >= 1 %}
-            {%- set ns.items = (ns.items + val) %}
-          {%- endif %}
-        {%- endfor %}
-      {%- endfor %}
-      {{ ns.items > 0 }}
+      {{ nearby_traffic.count > 0 }}
+
     attributes:
       category: livetrafficnsw
-      count: >
-        {%- set ns = namespace(items=0) %}
-        {%- for s in states|selectattr('entity_id','search','sensor.getdata_livetrafficnsw_*') %}
-          {%- set test = ['Dist 0-1', 'Dist 1-2', 'Dist 2-5'] %}
-          {%- for l in test %}
-            {%- set val = (state_attr(s.entity_id, 'distances')[0][l] | int(0)) %}
-            {%- if val >= 1 %}
-              {%- set ns.items = (ns.items + val) %}
-            {%- endif %}
-          {%- endfor %}
-        {%- endfor %}
-        {{ ns.items }}
-    availability: >
-      {{ states|selectattr('entity_id','search','sensor.getdata_livetrafficnsw_*')|map(attribute='entity_id')|list|count > 0 }}
+
+      # Existing attributes
+
+      count: "{{ nearby_traffic.count }}"
+      sources: "{{ nearby_traffic.sources }}"
+      valid_sources: "{{ nearby_traffic.valid_sources }}"
+
+      # Nearby incident statistics
+
+      radius_km: "{{ nearby_radius }}"
+
+      record_count: >
+        {{ traffic_records.nearby | count }}
+
+      count_planned: >
+        {{ traffic_records.nearby_planned | count }}
+
+      count_unplanned: >
+        {{ traffic_records.nearby_unplanned | count }}
+
+      count_other: >
+        {{ traffic_records.nearby_other | count }}
+
+      # Nearby incident records
+
+      incidents: "{{ traffic_records.nearby }}"
+
+      # Monitoring diagnostics
+
+      record_sources: "{{ traffic_records.sources }}"
+
+      valid_record_sources: >
+        {{ traffic_records.valid_sources }}
+
+      data_complete: >
+        {{ nearby_traffic.sources > 0
+          and nearby_traffic.valid_sources == nearby_traffic.sources
+          and traffic_records.sources > 0
+          and traffic_records.valid_sources == traffic_records.sources
+          and traffic_records.skipped_records == 0 }}
+
+      counts_match: >
+        {{ nearby_traffic.count
+          == traffic_records.nearby | count }}
+
+###############################################################################
+# STATEWIDE INCIDENT STATISTICS
+###############################################################################
 
 sensor:
+
   - name: stats_livetraffic
     unique_id: stats_livetraffic
     icon: mdi:car-multiple
-    state: >
-      {{ states('sensor.getdata_livetrafficnsw_majorevents') | int
-        + states('sensor.getdata_livetrafficnsw_incidents') | int
-        + states('sensor.getdata_livetrafficnsw_incidentslga') | int
-        + states('sensor.getdata_livetrafficnsw_roadwork') | int
-        + states('sensor.getdata_livetrafficnsw_flood') | int
-        + states('sensor.getdata_livetrafficnsw_fire') | int
-        + states('sensor.getdata_livetrafficnsw_alpine') | int }}
     state_class: measurement
     unit_of_measurement: Incidents
+
+    availability: >
+      {{ traffic_stats.valid_sources > 0 }}
+
+    state: "{{ traffic_stats.total }}"
+
     attributes:
-      category: "livetrafficnsw"
-      alpine: >
-        {{ states('sensor.getdata_livetrafficnsw_alpine') | int }}
-      fire: >
-        {{ states('sensor.getdata_livetrafficnsw_fire') | int }}
-      flood: >
-        {{ states('sensor.getdata_livetrafficnsw_flood') | int }}
-      incidents: >
-        {{ states('sensor.getdata_livetrafficnsw_incidents') | int }}
-      incidents_lga: >
-        {{ states('sensor.getdata_livetrafficnsw_incidentslga') | int }}
-      majorevents: >
-        {{ states('sensor.getdata_livetrafficnsw_majorevents') | int }}
-      roadwork: >
-        {{ states('sensor.getdata_livetrafficnsw_roadwork') | int }}
+      category: livetrafficnsw
+
+      alpine: "{{ traffic_stats.counts.alpine }}"
+      fire: "{{ traffic_stats.counts.fire }}"
+      flood: "{{ traffic_stats.counts.flood }}"
+      incidents: "{{ traffic_stats.counts.incidents }}"
+      incidents_lga: "{{ traffic_stats.counts.incidents_lga }}"
+      majorevents: "{{ traffic_stats.counts.majorevents }}"
+      roadwork: "{{ traffic_stats.counts.roadwork }}"
+
+      sources: "{{ traffic_stats.sources }}"
+      valid_sources: "{{ traffic_stats.valid_sources }}"
+
+      data_complete: >
+        {{ traffic_stats.sources > 0
+          and traffic_stats.valid_sources == traffic_stats.sources }}
+
+  #############################################################################
+  # REGIONAL INCIDENTS
+  #############################################################################
+
+  - name: "[Live Traffic NSW] Regional Incidents"
+    unique_id: livetrafficnsw_regional_incidents
+    icon: mdi:map-marker-radius-outline
+    state_class: measurement
+    unit_of_measurement: Incidents
+
+    availability: >
+      {{ traffic_records.valid_sources > 0 }}
+
+    state: >
+      {{ traffic_records.regional | count }}
+
+    attributes:
+      category: livetrafficnsw
+
+      radius_km: "{{ regional_radius }}"
+      nearby_radius_km: "{{ nearby_radius }}"
+
+      count_nearby: >
+        {{ traffic_records.nearby | count }}
+
+      count_planned: >
+        {{ traffic_records.regional_planned | count }}
+
+      count_unplanned: >
+        {{ traffic_records.regional_unplanned | count }}
+
+      count_other: >
+        {{ traffic_records.regional_other | count }}
+
+      incidents: "{{ traffic_records.regional }}"
+
+      sources: "{{ traffic_records.sources }}"
+
+      valid_sources: "{{ traffic_records.valid_sources }}"
+
+      skipped_records: "{{ traffic_records.skipped_records }}"
+
+      duplicate_records: "{{ traffic_records.duplicate_records }}"
+
+      expired_records: "{{ traffic_records.expired_records }}"
+
+      data_complete: >
+        {{ traffic_records.sources > 0
+          and traffic_records.valid_sources == traffic_records.sources
+          and traffic_records.skipped_records == 0 }}

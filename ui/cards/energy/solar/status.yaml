@@ -1,0 +1,14 @@
+type: entities
+title: System status
+show_header_toggle: false
+entities:
+- entity: sensor.energy_diagnostic_available_percentage
+  name: Source availability
+- entity: sensor.energy_power_balance_residual
+  name: Power balance residual
+- entity: sensor.goodwe_grid_mode
+  name: Grid
+- entity: sensor.goodwe_battery_mode
+  name: Battery mode
+view_layout:
+  grid-area: status

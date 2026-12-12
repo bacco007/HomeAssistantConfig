@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Forecast price profile
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    {% set rows=(state_attr(f,'intervals') or [])[:336] %}<div style="padding:12px">{% if rows %}{% for cap in [none,0.5] %}{% set hi=cap if cap is not none else [rows|map(attribute='price')|max,0.01]|max %}{% set lo=[rows|map(attribute='price')|min,0]|min %}<div style="font-size:11px">{{ 'Normal-price detail (clipped at 50¢)' if cap else 'Full scale' }} · {{ format_price(lo) }} to {{ format_price(hi) }}</div><svg viewBox="0 0 340 100" width="100%" style="margin-bottom:12px">{% for i in rows %}{% set p=[i.price,hi]|min %}{% set y=90-(p-lo)/(hi-lo)*80 %}{% set z=90-(0-lo)/(hi-lo)*80 %}<rect x="{{ loop.index0*340/(rows|count) }}" y="{{ [y,z]|min }}" width="{{ 340/(rows|count) }}" height="{{ [(y-z)|abs,0.5]|max }}" fill="{{ classify(i.price).colour }}"/>{% endfor %}</svg>{% endfor %}<small>{{ rows[0].start_local[:16] }} to {{ rows[-1].end_local[:16] }} · wholesale / kWh</small>{% else %}Forecast unavailable{% endif %}</div>

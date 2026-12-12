@@ -2,35 +2,81 @@
 type: custom:bubble-card
 card_type: media-player
 entity: media_player.currently_playing
+
+name: Currently Playing
+icon: mdi:music-note
+force_icon: false
+
+show_icon: true
+show_name: true
 show_state: false
 show_last_updated: false
-show_attribute: false
-force_icon: false
-show_icon: true
-show_name: false
+show_attribute: true
+attribute: media_artist
+
 hide:
   play_pause_button: false
   power_button: true
   next_button: true
   previous_button: true
-attribute: media_title
+
 tap_action:
   action: navigate
   navigation_path: "#media"
+
 sub_button:
   - entity: media_player.currently_playing
-    icon: ""
+    icon: mdi:chevron-up
     tap_action:
       action: navigate
       navigation_path: "#media"
     show_background: false
+
 scrolling_effect: true
-name: Currently Playing
-icon: mdi:play-box-multiple-outline
 card_layout: large
+cover_background: true
+
 styles: |-
   ha-card {
     overflow: hidden;
-    border-radius: 50px !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
   }
-cover_background: true
+
+  .bubble-container {
+    border-radius: 16px !important;
+  }
+
+  .bubble-background {
+    opacity: 0.25 !important;
+  }
+
+  .bubble-icon-container {
+    border-radius: 12px !important;
+    background-color: rgba(128, 128, 128, 0.12) !important;
+  }
+
+  .bubble-name {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.2px;
+  }
+
+  .bubble-state {
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    opacity: 0.75;
+  }
+
+  .bubble-sub-button {
+    background: transparent !important;
+    transition: background 150ms ease;
+  }
+
+  .bubble-sub-button:hover {
+    background: rgba(128, 128, 128, 0.15) !important;
+  }
+
+  ${card.querySelector('.bubble-name').innerText =
+    hass.states[entity]?.attributes?.media_title
+    || 'Currently Playing'}

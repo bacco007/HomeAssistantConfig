@@ -1,0 +1,99 @@
+---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    seconds: "/30"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      update_groups:
+        homeassistant: group.updates_homeassistant
+        hacs: group.updates_hacs
+        docker: group.updates_docker
+        unifi: group.updates_unifi
+        zigbee2mqtt: group.updates_zigbee2mqtt
+        other: group.updates_other
+
+  - variables:
+      update_summary: >
+        {% set ns = namespace(results={}) %}
+
+        {% for key, group in update_groups.items() %}
+
+          {% set counts = namespace(
+            available=0,
+            current=0,
+            unavailable=0,
+            total=0
+          ) %}
+
+          {% for entity in expand(group) %}
+
+            {% set counts.total = counts.total + 1 %}
+
+            {% if entity.state == 'on' %}
+              {% set counts.available = counts.available + 1 %}
+            {% elif entity.state == 'off' %}
+              {% set counts.current = counts.current + 1 %}
+            {% else %}
+              {% set counts.unavailable =
+                counts.unavailable + 1 %}
+            {% endif %}
+
+          {% endfor %}
+
+          {% set result = {
+            'available': counts.available,
+            'current': counts.current,
+            'unavailable': counts.unavailable,
+            'total': counts.total
+          } %}
+
+          {% set ns.results = dict(
+            ns.results,
+            **{key: result}
+          ) %}
+
+        {% endfor %}
+
+        {{ ns.results }}
+
+sensor:
+  - name: "[Summary] Update Groups"
+    unique_id: summary_update_groups
+    icon: mdi:update
+
+    state: >
+      {{ update_summary.values()
+        | map(attribute='available')
+        | sum }}
+
+    attributes:
+      category: updates
+
+      homeassistant: "{{ update_summary.homeassistant }}"
+      hacs: "{{ update_summary.hacs }}"
+      docker: "{{ update_summary.docker }}"
+      unifi: "{{ update_summary.unifi }}"
+      zigbee2mqtt: "{{ update_summary.zigbee2mqtt }}"
+      other: "{{ update_summary.other }}"
+
+      total: >
+        {{ update_summary.values()
+          | map(attribute='total')
+          | sum }}
+
+      current: >
+        {{ update_summary.values()
+          | map(attribute='current')
+          | sum }}
+
+      unavailable: >
+        {{ update_summary.values()
+          | map(attribute='unavailable')
+          | sum }}

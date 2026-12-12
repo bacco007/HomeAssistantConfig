@@ -1,0 +1,8 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |-
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  <div class="p-3"><div class="text-sm font-semibold">Integration status</div>{% for name,e in [('Withings','sensor.withings_sleep_score'),('WHOOP','sensor.whoop_thomas_recovery_score'),('Health Bridge','sensor.last_sync_time_thomas')] %}{% set t=as_timestamp(states(e),none) if name=='Health Bridge' else none %}<div class="rounded-lg p-2 mt-2" style="background:rgba(128,128,128,.07)"><div class="text-sm font-medium">{{ name }}</div><div class="text-xs" style="color:{{ '#fbbf24' if not has_value(e) or (t is not none and as_timestamp(now())-t>86400) else 'var(--secondary-text-color)' }}">{% if name=='Health Bridge' %}{{ t|timestamp_custom('%d %b %Y %H:%M',true) if t is not none else 'Sync time unavailable' }}{% if t is not none and as_timestamp(now())-t>86400 %} · sync older than 24h{% endif %}{% else %}{{ 'Measurement available; freshness not verified' if has_value(e) else 'Measurement unavailable' }}{% endif %}</div></div>{% endfor %}</div>

@@ -1,39 +1,36 @@
----
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Football - UK
-    icon: mdi:soccer
-
-  - type: custom:tabbed-card
-    options: []
-    styles:
-      --mdc-theme-primary: var(--text-color)
-      --mdc-tab-text-label-color-default: var(--disabled-text-color)
-    tabs:
-      - attributes:
-          label: EPL
-        card:
+type: custom:mushroom-chips-card
+chips:
+- type: template
+  content: Football - UK
+  icon: mdi:calendar-multiple
+  tap_action:
+    action: fire-dom-event
+    browser_mod:
+      service: browser_mod.popup
+      data:
+        title: Football - UK
+        content:
           type: vertical-stack
           cards:
-            - !include /config/ui/cards/sport/snippets/football_pl.yaml
-            - !include /config/ui/cards/sport/snippets/football_manu.yaml
-      - attributes:
-          label: WSL (UK)
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/football_wsl.yaml
-            - !include /config/ui/cards/sport/snippets/football_manu_women.yaml
-      - attributes:
-          label: Other
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/football_wrexhamafc.yaml
+          - type: custom:bubble-card
+            card_type: separator
+            styles: |-
+              .bubble-line {
+                background: var(--ha-card-background);
+                opacity: 1;
+                }
+            name: Football - UK
+            icon: mdi:soccer
+          - !include '/config/ui/cards/sport/snippets/football_pl.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_manu.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_wsl.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_manu_women.yaml'
+          - !include '/config/ui/cards/sport/snippets/football_wrexhamafc.yaml'
+          - type: custom:expander-card
+            title: ESPN standings
+            expanded: false
+            cards:
+            - type: custom:decluttering-card
+              template: sports_standings_card
+              variables:
+              - entity: sensor.espn_premier_league_standings_raw

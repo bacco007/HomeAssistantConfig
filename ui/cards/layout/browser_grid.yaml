@@ -1,20 +1,37 @@
 ---
-grid-template-columns: 0px 74px auto
-grid-template-rows: 70px auto auto
+grid-template-columns: 0px 74px minmax(0, 1fr)
+grid-template-rows: 70px min-content min-content min-content
+grid-auto-rows: min-content
 grid-gap: 0.5em
+
+align-content: start
+align-items: start
+justify-items: stretch
+
 grid-template-areas: |
   ". header header"
   ". sidebar content"
   ". sidebar otherActions"
   ". footer footer"
+
+margin: 0
+padding: 0
+reflow: true
+
 mediaquery:
-  "(max-width: 500px)":
-    grid-template-columns: 3% 94% 3%
-    grid-template-rows: auto
-    grid-gap: 0em
+  "(max-width: 768px), (max-width: 1000px) and (pointer: coarse) and (hover: none)":
+    grid-template-columns: minmax(0, 1fr)
+    grid-template-rows: auto auto auto auto auto
+    grid-gap: 0.4em
+
+    width: 100%
+    max-width: 100%
+    min-width: 0
+    box-sizing: border-box
+
     grid-template-areas: |
-      ". header ."
-      ". content ."
-      ". otherActions ."
-      ". footer ."
-      ". mobile-menu ."
+      "header"
+      "content"
+      "otherActions"
+      "footer"
+      "mobile-menu"

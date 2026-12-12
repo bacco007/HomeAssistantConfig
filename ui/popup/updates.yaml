@@ -13,23 +13,32 @@ cards:
     show_last_updated: false
     show_attribute: false
     scrolling_effect: false
+
   - type: entities
     show_header_toggle: false
     state_color: true
+
     entities:
+
+      #########################################################################
+      # HOME ASSISTANT
+      #########################################################################
+
       - type: custom:fold-entity-row
         padding: 5
         head:
           type: custom:template-entity-row
+          entity: sensor.summary_update_groups
           name: Home Assistant
           icon: mdi:home-assistant
-          state: |
-            {{expand('group.updates_homeassistant')
-              |selectattr('state', 'eq', 'on')
-              | list | count }} /
-            {{expand('group.updates_homeassistant')
-              |selectattr('state', 'eq', 'off')
-              | list | count }}
+          state: >
+            {% set data = state_attr(
+              'sensor.summary_update_groups',
+              'homeassistant'
+            ) or {} %}
+            {{ data.get('available', 0) }} /
+            {{ data.get('current', 0) }}
+
         entities:
           - type: custom:auto-entities
             card:
@@ -37,12 +46,14 @@ cards:
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: Updates Available
                 icon: mdi:update
-                state: |
-                  {{expand('group.updates_homeassistant')
-                    |selectattr('state', 'eq', 'on')
-                    | list | count }}
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'homeassistant'
+                  ) or {}).get('available', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -50,27 +61,21 @@ cards:
               include:
                 - group: group.updates_homeassistant
                   state: "on"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-                    secondary: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
           - type: custom:auto-entities
             card:
               type: custom:fold-entity-row
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: No Updates Available
-                icon: mdi:update
-                state: |
-                  {{expand('group.updates_homeassistant')
-                    |selectattr('state', 'eq', 'off')
-                    | list | count }}
+                icon: mdi:check-circle-outline
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'homeassistant'
+                  ) or {}).get('current', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -78,27 +83,26 @@ cards:
               include:
                 - group: group.updates_homeassistant
                   state: "off"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
+      #########################################################################
+      # HACS
+      #########################################################################
+
       - type: custom:fold-entity-row
         padding: 5
         head:
           type: custom:template-entity-row
+          entity: sensor.summary_update_groups
           name: Home Assistant Community Store
           icon: hacs:hacs
-          state: |
-            {{expand('group.updates_hacs')
-              |selectattr('state', 'eq', 'on')
-              | list | count }} /
-            {{expand('group.updates_hacs')
-              |selectattr('state', 'eq', 'off')
-              | list | count }}
+          state: >
+            {% set data = state_attr(
+              'sensor.summary_update_groups',
+              'hacs'
+            ) or {} %}
+            {{ data.get('available', 0) }} /
+            {{ data.get('current', 0) }}
+
         entities:
           - type: custom:auto-entities
             card:
@@ -106,12 +110,14 @@ cards:
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: Updates Available
                 icon: mdi:update
-                state: |
-                  {{expand('group.updates_hacs')
-                    |selectattr('state', 'eq', 'on')
-                    | list | count }}
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'hacs'
+                  ) or {}).get('available', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -119,27 +125,21 @@ cards:
               include:
                 - group: group.updates_hacs
                   state: "on"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-                    secondary: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
           - type: custom:auto-entities
             card:
               type: custom:fold-entity-row
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: No Updates Available
-                icon: mdi:update
-                state: |
-                  {{expand('group.updates_hacs')
-                    |selectattr('state', 'eq', 'off')
-                    | list | count }}
+                icon: mdi:check-circle-outline
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'hacs'
+                  ) or {}).get('current', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -147,28 +147,28 @@ cards:
               include:
                 - group: group.updates_hacs
                   state: "off"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
       - type: section
+
+      #########################################################################
+      # DOCKER
+      #########################################################################
+
       - type: custom:fold-entity-row
         padding: 5
         head:
           type: custom:template-entity-row
+          entity: sensor.summary_update_groups
           name: Docker
           icon: mdi:docker
-          state: |
-            {{expand('group.updates_docker')
-              |selectattr('state', 'eq', 'on')
-              | list | count }} /
-            {{expand('group.updates_docker')
-              |selectattr('state', 'eq', 'off')
-              | list | count }}
+          state: >
+            {% set data = state_attr(
+              'sensor.summary_update_groups',
+              'docker'
+            ) or {} %}
+            {{ data.get('available', 0) }} /
+            {{ data.get('current', 0) }}
+
         entities:
           - type: custom:auto-entities
             card:
@@ -176,12 +176,14 @@ cards:
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: Updates Available
                 icon: mdi:update
-                state: |
-                  {{expand('group.updates_docker')
-                    |selectattr('state', 'eq', 'on')
-                    | list | count }}
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'docker'
+                  ) or {}).get('available', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -189,27 +191,21 @@ cards:
               include:
                 - group: group.updates_docker
                   state: "on"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-                    secondary: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
           - type: custom:auto-entities
             card:
               type: custom:fold-entity-row
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: No Updates Available
-                icon: mdi:update
-                state: |
-                  {{expand('group.updates_docker')
-                    |selectattr('state', 'eq', 'off')
-                    | list | count }}
+                icon: mdi:check-circle-outline
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'docker'
+                  ) or {}).get('current', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -217,27 +213,26 @@ cards:
               include:
                 - group: group.updates_docker
                   state: "off"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
+      #########################################################################
+      # UNIFI
+      #########################################################################
+
       - type: custom:fold-entity-row
         padding: 5
         head:
           type: custom:template-entity-row
+          entity: sensor.summary_update_groups
           name: UniFi
           icon: si:ubiquiti
-          state: |
-            {{expand('group.updates_unifi')
-              |selectattr('state', 'eq', 'on')
-              | list | count }} /
-            {{expand('group.updates_unifi')
-              |selectattr('state', 'eq', 'off')
-              | list | count }}
+          state: >
+            {% set data = state_attr(
+              'sensor.summary_update_groups',
+              'unifi'
+            ) or {} %}
+            {{ data.get('available', 0) }} /
+            {{ data.get('current', 0) }}
+
         entities:
           - type: custom:auto-entities
             card:
@@ -245,12 +240,14 @@ cards:
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: Updates Available
                 icon: mdi:update
-                state: |
-                  {{expand('group.updates_unifi')
-                    |selectattr('state', 'eq', 'on')
-                    | list | count }}
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'unifi'
+                  ) or {}).get('available', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -258,27 +255,21 @@ cards:
               include:
                 - group: group.updates_unifi
                   state: "on"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-                    secondary: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
           - type: custom:auto-entities
             card:
               type: custom:fold-entity-row
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: No Updates Available
-                icon: mdi:update
-                state: |
-                  {{expand('group.updates_unifi')
-                    |selectattr('state', 'eq', 'off')
-                    | list | count }}
+                icon: mdi:check-circle-outline
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'unifi'
+                  ) or {}).get('current', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -286,27 +277,26 @@ cards:
               include:
                 - group: group.updates_unifi
                   state: "off"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
+      #########################################################################
+      # ZIGBEE2MQTT
+      #########################################################################
+
       - type: custom:fold-entity-row
         padding: 5
         head:
           type: custom:template-entity-row
+          entity: sensor.summary_update_groups
           name: Zigbee2MQTT
           icon: mdi:zigbee
-          state: |
-            {{expand('group.updates_zigbee2mqtt')
-              |selectattr('state', 'eq', 'on')
-              | list | count }} /
-            {{expand('group.updates_zigbee2mqtt')
-              |selectattr('state', 'eq', 'off')
-              | list | count }}
+          state: >
+            {% set data = state_attr(
+              'sensor.summary_update_groups',
+              'zigbee2mqtt'
+            ) or {} %}
+            {{ data.get('available', 0) }} /
+            {{ data.get('current', 0) }}
+
         entities:
           - type: custom:auto-entities
             card:
@@ -314,12 +304,14 @@ cards:
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: Updates Available
                 icon: mdi:update
-                state: |
-                  {{expand('group.updates_zigbee2mqtt')
-                    |selectattr('state', 'eq', 'on')
-                    | list | count }}
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'zigbee2mqtt'
+                  ) or {}).get('available', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -327,27 +319,21 @@ cards:
               include:
                 - group: group.updates_zigbee2mqtt
                   state: "on"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-                    secondary: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
           - type: custom:auto-entities
             card:
               type: custom:fold-entity-row
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: No Updates Available
-                icon: mdi:update
-                state: |
-                  {{expand('group.updates_zigbee2mqtt')
-                    |selectattr('state', 'eq', 'off')
-                    | list | count }}
+                icon: mdi:check-circle-outline
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'zigbee2mqtt'
+                  ) or {}).get('current', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -355,27 +341,26 @@ cards:
               include:
                 - group: group.updates_zigbee2mqtt
                   state: "off"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
+      #########################################################################
+      # OTHER
+      #########################################################################
+
       - type: custom:fold-entity-row
         padding: 5
         head:
           type: custom:template-entity-row
+          entity: sensor.summary_update_groups
           name: Other
           icon: mdi:update
-          state: |
-            {{expand('group.updates_other')
-              |selectattr('state', 'eq', 'on')
-              | list | count }} /
-            {{expand('group.updates_other')
-              |selectattr('state', 'eq', 'off')
-              | list | count }}
+          state: >
+            {% set data = state_attr(
+              'sensor.summary_update_groups',
+              'other'
+            ) or {} %}
+            {{ data.get('available', 0) }} /
+            {{ data.get('current', 0) }}
+
         entities:
           - type: custom:auto-entities
             card:
@@ -383,12 +368,14 @@ cards:
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: Updates Available
                 icon: mdi:update
-                state: |
-                  {{expand('group.updates_other')
-                    |selectattr('state', 'eq', 'on')
-                    | list | count }}
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'other'
+                  ) or {}).get('available', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -396,27 +383,21 @@ cards:
               include:
                 - group: group.updates_other
                   state: "on"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-                    secondary: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
           - type: custom:auto-entities
             card:
               type: custom:fold-entity-row
               padding: 5
               head:
                 type: custom:template-entity-row
+                entity: sensor.summary_update_groups
                 name: No Updates Available
-                icon: mdi:update
-                state: |
-                  {{expand('group.updates_other')
-                    |selectattr('state', 'eq', 'off')
-                    | list | count }}
+                icon: mdi:check-circle-outline
+                state: >
+                  {{ (state_attr(
+                    'sensor.summary_update_groups',
+                    'other'
+                  ) or {}).get('current', 0) }}
             show_empty: true
             sort:
               method: friendly_name
@@ -424,23 +405,18 @@ cards:
               include:
                 - group: group.updates_other
                   state: "off"
-                  options:
-                    type: custom:template-entity-row
-                    name: >-
-                      {{ state_attr(config.entity,
-                      'friendly_name').split(':',1)[0] }}
-                    state: >-
-                      Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
+
     card_mod:
       style: |
         ha-card {
-            border-width: 0px;
-            box-shadow: none !important;
-          }
+          border-width: 0px;
+          box-shadow: none !important;
+        }
+
         #states {
           padding-top: 0 !important;
         }
+
         #states > * {
           margin: 0 !important;
         }

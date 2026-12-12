@@ -1,0 +1,82 @@
+---
+type: vertical-stack
+
+view_layout:
+  show:
+    mediaquery: "(max-width: 768px), (max-width: 1000px) and (pointer: coarse) and (hover: none)"
+
+cards:
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: "#mobile-navigation"
+    name: Navigation
+    icon: mdi:compass-outline
+    width_desktop: 450px
+    margin_top_mobile: 48px
+    margin_top_desktop: 10vh
+    close_on_click: false
+    show_header: true
+    bg_opacity: 100
+    bg_blur: 10
+    shadow_opacity: 20
+
+  - type: custom:auto-entities
+
+    card_param: cards
+
+    card:
+      type: vertical-stack
+
+    filter:
+      template: |
+        {% from 'navigation.jinja' import
+          get_navigation,
+          get_navigation_groups
+        %}
+
+        {% set navigation = get_navigation | as_function %}
+        {% set groups = get_navigation_groups | as_function %}
+        {% set destinations = navigation() %}
+        {% set ns = namespace(cards=[]) %}
+
+        {% for group in groups() %}
+
+          {% set tiles = namespace(cards=[]) %}
+
+          {% for item in destinations
+            | selectattr('group', 'equalto', group.id) %}
+
+            {% set tiles.cards = tiles.cards + [{
+              'type': 'custom:button-card',
+              'template': 'mobile_navigation_tile',
+              'name': item.name,
+              'icon': item.icon,
+              'variables': {
+                'path': item.path
+              }
+            }] %}
+
+          {% endfor %}
+
+          {% if tiles.cards | count > 0 %}
+
+            {% set ns.cards = ns.cards + [
+              {
+                'type': 'custom:bubble-card',
+                'card_type': 'separator',
+                'name': group.name,
+                'icon': group.icon
+              },
+              {
+                'type': 'grid',
+                'columns': 4,
+                'square': false,
+                'cards': tiles.cards
+              }
+            ] %}
+
+          {% endif %}
+
+        {% endfor %}
+
+        {{ ns.cards | to_json }}

@@ -1,0 +1,104 @@
+template:
+- triggers:
+  - trigger: time
+    at: '12:00:00'
+  sensor:
+  - name: Energy Battery Soc Free Start
+    unique_id: energy_battery_soc_free_start
+    state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: '15:00:00'
+  sensor:
+  - name: Energy Battery Soc Free End
+    unique_id: energy_battery_soc_free_end
+    state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: '16:00:00'
+  sensor:
+  - name: Energy Battery Soc Peak Start
+    unique_id: energy_battery_soc_peak_start
+    state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: '21:00:00'
+  sensor:
+  - name: Energy Battery Soc Evening End
+    unique_id: energy_battery_soc_evening_end
+    state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: 00:00:00
+  sensor:
+  - name: Energy Battery Soc Midnight
+    unique_id: energy_battery_soc_midnight
+    state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: 06:00:00
+  sensor:
+  - name: Energy Forecast Snapshot Solcast
+    unique_id: energy_forecast_snapshot_solcast
+    state: '{{ (states(''sensor.solcast_pv_forecast_forecast_today'') | float(0))
+      }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.solcast_pv_forecast_forecast_today''))
+      }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: 06:00:00
+  sensor:
+  - name: Energy Forecast Snapshot Forecast Solar
+    unique_id: energy_forecast_snapshot_forecast_solar
+    state: '{{ (states(''sensor.energy_production_today'') | float(0)) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_production_today'')) }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+- triggers:
+  - trigger: time
+    at: 06:00:00
+  sensor:
+  - name: Energy Forecast Snapshot Weather Station
+    unique_id: energy_forecast_snapshot_weather_station
+    state: '{{ (states(''sensor.ws_solar_forecast_today'') | float(0)) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.ws_solar_forecast_today'')) }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'

@@ -15,10 +15,10 @@ dashboards:
   #   icon: mdi:tablet
   #   show_in_sidebar: true
   #   require_admin: false
-  tbsh-mobile:
-    mode: yaml
-    filename: /config/ui/dashboards/mobile/ui-config.yaml
-    title: "tbSH-Mobile"
-    icon: mdi:cellphone
-    show_in_sidebar: true
-    require_admin: false
+  # tbsh-mobile:
+  #   mode: yaml
+  #   filename: /config/ui/dashboards/mobile/ui-config.yaml
+  #   title: "tbSH-Mobile"
+  #   icon: mdi:cellphone
+  #   show_in_sidebar: true
+  #   require_admin: false

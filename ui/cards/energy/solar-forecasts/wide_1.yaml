@@ -1,0 +1,10 @@
+type: history-graph
+title: PV production
+hours_to_show: 24
+entities:
+- entity: sensor.goodwe_pv1_power
+  name: PV1
+- entity: sensor.goodwe_pv2_power
+  name: PV2
+- entity: sensor.energy_power_solar
+  name: Total

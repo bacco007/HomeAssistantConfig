@@ -1,0 +1,16 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |-
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {% set groups = [('Withings',['sensor.withings_rem_sleep','sensor.withings_light_sleep','sensor.withings_deep_sleep'],60),('WHOOP',['sensor.whoop_thomas_sleep_rem_sleep_time','sensor.whoop_thomas_sleep_light_sleep_time','sensor.whoop_thomas_sleep_sws_time'],0.0166666666666667)] %}
+  <div class="p-3"><div class="text-sm font-semibold mb-2">Sleep stages · latest reports</div>
+  {% for source, entities, divisor in groups %}
+  {% set ns = namespace(values=[], valid=true,total=0) %}
+  {% for e in entities %}{% set v = states(e)|float(none) %}{% if v is none or v < 0 %}{% set ns.valid=false %}{% else %}{% set ns.values=ns.values+[v/divisor] %}{% set ns.total=ns.total+v/divisor %}{% endif %}{% endfor %}
+  <div class="mt-2 text-sm font-medium">{{ source }} · {% if ns.valid %}{% set m=ns.total|round(0)|int %}{{ m//60 }}h {{ m%60 }}m{% else %}—{% endif %}</div>
+  {% if ns.valid and ns.total>0 %}<div class="flex rounded-full overflow-hidden mt-1" style="height:9px">{% for v in ns.values %}<div style="width:{{ v/ns.total*100 }}%;background:{{ ['#38bdf8','#818cf8','#a855f7'][loop.index0] }}"></div>{% endfor %}</div>
+  <div class="grid grid-cols-3 gap-1 mt-1">{% for v in ns.values %}{% set m=v|round(0)|int %}<div class="text-xs"><span style="color:{{ ['#38bdf8','#818cf8','#a855f7'][loop.index0] }}">{{ ['REM','Light','Deep'][loop.index0] }}</span><div>{{ m//60 }}h {{ m%60 }}m</div></div>{% endfor %}</div>{% endif %}{% endfor %}
+  <div class="text-xs opacity-65 mt-2">Stage sums exclude awake time. Bars show proportions, not chronological stages. Sessions may differ.</div></div>

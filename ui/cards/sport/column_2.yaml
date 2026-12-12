@@ -1,0 +1,49 @@
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+content: |-
+  {% for group in [('Cricket - Domestic', ['sensor.upcoming_sport_bbl_all_teams', 'sensor.upcoming_sport_sydney_sixers', 'sensor.upcoming_sport_wbbl_all_teams', 'sensor.upcoming_sport_sydney_sixers_women']), ('Cricket - International', ['sensor.upcoming_sport_international_cricket_mens', 'sensor.upcoming_sport_australia_cricket', 'sensor.upcoming_sport_australia_cricket_women']), ('Football - Australia International', ['sensor.upcoming_sport_socceroos', 'sensor.upcoming_sport_matildas']), ('Football - Europe', ['sensor.upcoming_sport_bundesliga_all_teams', 'sensor.upcoming_sport_bayern_munich', 'sensor.upcoming_sport_ligue_1_all_teams', 'sensor.upcoming_sport_serie_a_all_teams', 'sensor.upcoming_sport_la_liga_all_teams', 'sensor.upcoming_sport_uefa_champions_league', 'sensor.upcoming_sport_uefa_europa_league']), ('Football - MLS (US)', ['sensor.upcoming_sport_mls_all_teams'])] %}
+  <div style="font-size:15px;font-weight:700;padding:12px 4px 8px;letter-spacing:.02em">{{ group[0] | e }}</div>
+  {% for e in group[1] %}
+  {% set logo = state_attr(e,'entity_picture') %}{% set rows = state_attr(e,'next_5_events') %}{% set ns = namespace(items=[]) %}{% if rows is sequence and rows is not string and rows is not mapping %}{% for r in rows[:3] if r is mapping %}{% set ts = as_timestamp(r.get('start'),none) %}{% if ts is not none %}{% set ns.items = ns.items + [dict(r,ts=ts)] %}{% endif %}{% endfor %}{% endif %}
+  <div class="ha-card sports-competition-card p-3" style="box-sizing:border-box;background-color:var(--card-background-color,#3a404e) !important;border:1px solid rgba(128,128,128,.30) !important;border-radius:16px;box-shadow:0 2px 4px rgba(0,0,0,.12);margin-bottom:10px;overflow:hidden">
+  <div class="flex items-center gap-3 mb-2">{% if logo %}<img src="{{ logo | e }}" style="width:44px;height:44px;object-fit:contain">{% endif %}<div class="flex-1"><div class="font-bold text-base">{{ (state_attr(e,'friendly_name') or e) | replace('[Upcoming Sport] ','') | replace(' (All Teams)','') | e }}</div><div class="text-xs opacity-70">{% if not has_value(e) %}Schedule unavailable{% elif ns.items %}{{ state_attr(e,'remaining_events') | int(ns.items | count) }} upcoming fixtures{% else %}No upcoming fixtures{% endif %}</div></div></div>
+  {% for r in ns.items[:3] %}
+  {% set title = r.get('summary') or 'Fixture' %}{% set fav = title | lower | regex_search('sydney swans|sydney sixers|sydney fc|manchester united|newcastle knights|waratahs|wallabies|matildas|socceroos|new york yankees|new england patriots|anaheim ducks|toronto maple leafs|wrexham|bayern munich|sydney kings|nsw swifts') %}
+  <div style="display:grid;grid-template-columns:48px minmax(0,1fr) 50px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--divider-color)">
+  <div class="text-center"><div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%a',true) }}</div><div class="text-xl font-bold leading-none">{{ r.ts | timestamp_custom('%d',true) }}</div><div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%b',true) }}</div></div>
+  <div><div class="text-sm font-semibold" style="{{ 'color:var(--accent-color)' if fav else '' }}">{{ title | e }}{% if fav %} ★{% endif %}</div>{% if r.get('location') and r.location != 'No Location' %}<div class="text-xs opacity-60 mt-1">{{ r.location | e }}</div>{% endif %}</div>
+  <div class="text-right text-xs font-semibold">{{ 'All day' if 'T' not in (r.get('start') | string) else r.ts | timestamp_custom('%H:%M',true) }}</div></div>
+  {% endfor %}
+  {% if rows is sequence and rows is not string and rows is not mapping and rows | count > 3 %}
+  <details style="border-top:1px solid var(--divider-color);padding-top:8px"><summary style="cursor:pointer;font-size:12px">More fixtures</summary>
+  {% for r in rows[3:40] if r is mapping %}{% set ts=as_timestamp(r.get('start'),none) %}
+  <div class="text-xs py-2" style="border-top:1px solid var(--divider-color)">{{ ts | timestamp_custom('%a %d %b %H:%M',true) if ts is not none and 'T' in (r.get('start') | string) else (r.get('start') or 'TBC') | e }} · {{ (r.get('summary') or 'Fixture') | e }}</div>
+  {% endfor %}</details>{% endif %}</div>
+  {% endfor %}
+  {% endfor %}
+
+card_mod:
+  style: |
+    :host {
+      display: block;
+      width: 100%;
+      --ha-card-background: transparent !important;
+      --ha-card-border-width: 0px !important;
+      --ha-card-box-shadow: none !important;
+      background: transparent !important;
+    }
+    ha-card {
+      background: none !important;
+      background-color: transparent !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+    ha-card::before, ha-card::after {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+    }

@@ -1,0 +1,197 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Infrastructure Health
+    icon: mdi:shield-alert-outline
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% from 'proxmox.jinja' import
+        get_proxmox_devices,
+        get_proxmox_state,
+        get_proxmox_number %}
+
+      {% set discover = get_proxmox_devices | as_function %}
+      {% set state = get_proxmox_state | as_function %}
+      {% set number = get_proxmox_number | as_function %}
+
+      {% set disk_warning = 85 %}
+      {% set disk_critical = 95 %}
+      {% set memory_warning = 90 %}
+      {% set temperature_warning = 60 %}
+      {% set temperature_critical = 70 %}
+      {% set swap_warning = 50 %}
+      {% set io_warning = 10 %}
+
+      {% set ns = namespace(issues=[]) %}
+
+      {% for device in discover() %}
+        {% set category = device.category %}
+        {% set status = state(device,'binary_sensor','status') %}
+        {% set name = device.label
+          | replace('Node ','')
+          | replace('QEMU ','')
+          | replace('LXC ','') %}
+
+        {% if category == 'node' and status != 'on' %}
+          {% set ns.issues = ns.issues + [{
+            'name':name,
+            'message':'Node offline' if status == 'off' else 'Node status unknown',
+            'value':'Offline' if status == 'off' else 'Unknown',
+            'icon':'mdi:server-off',
+            'severity':3 if status == 'off' else 2
+          }] %}
+        {% endif %}
+
+        {% if category in ['node','qemu','lxc'] and status == 'on' %}
+          {% for suffix,label,warning,critical,icon in [
+            ('disk_used_percentage','Disk utilisation',
+              disk_warning,disk_critical,'mdi:harddisk'),
+            ('memory_used_percentage','High reported memory utilisation',
+              memory_warning,101,'mdi:memory'),
+            ('swap_used_percentage','Swap utilisation',
+              swap_warning,90,'mdi:swap-horizontal'),
+            ('io_delay','I/O delay',
+              io_warning,25,'mdi:speedometer')
+          ] %}
+            {% set value = number(device,suffix) %}
+            {% if value is not none and value >= warning %}
+              {% set ns.issues = ns.issues + [{
+                'name':name,
+                'message':label,
+                'value':('%.1f'|format(value)) ~ '%',
+                'icon':icon,
+                'severity':3 if value >= critical else 2
+              }] %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+
+        {% if category == 'node' %}
+          {% set failed = number(device,'failed_tasks') %}
+          {% set updates = number(device,'total_updates') %}
+
+          {% if failed is not none and failed > 0 %}
+            {% set ns.issues = ns.issues + [{
+              'name':name,'message':'Failed tasks',
+              'value':failed|int,
+              'icon':'mdi:clipboard-alert-outline','severity':2
+            }] %}
+          {% endif %}
+
+          {% if updates is not none and updates > 0 %}
+            {% set ns.issues = ns.issues + [{
+              'name':name,'message':'Pending package updates',
+              'value':updates|int,
+              'icon':'mdi:package-up','severity':1
+            }] %}
+          {% endif %}
+        {% endif %}
+
+        {% if category in ['disk','qemu','lxc'] %}
+          {% if state(device,'binary_sensor','health') == 'on' %}
+            {% set ns.issues = ns.issues + [{
+              'name':name,'message':'Health problem reported',
+              'value':'Problem','icon':'mdi:alert-circle','severity':3
+            }] %}
+          {% endif %}
+        {% endif %}
+
+        {% if category == 'disk' %}
+          {% set temperature = number(device,'temperature') %}
+          {% if temperature is not none and temperature >= temperature_warning %}
+            {% set ns.issues = ns.issues + [{
+              'name':name.split(': ',1)[-1],
+              'message':'Disk temperature',
+              'value':('%.0f'|format(temperature)) ~ '°C',
+              'icon':'mdi:thermometer-alert',
+              'severity':3 if temperature >= temperature_critical else 2
+            }] %}
+          {% endif %}
+        {% endif %}
+
+        {% if category == 'storage' %}
+          {% set active = state(device,'binary_sensor','storage_active') %}
+          {% set enabled = state(device,'binary_sensor','storage_enabled') %}
+          {% set used = number(device,'disk_used_percentage') %}
+
+          {% if enabled == 'on' and active != 'on' %}
+            {% set ns.issues = ns.issues + [{
+              'name':name,'message':'Storage unavailable',
+              'value':active,'icon':'mdi:database-alert','severity':3
+            }] %}
+          {% elif used is not none and used >= disk_warning %}
+            {% set ns.issues = ns.issues + [{
+              'name':name,'message':'Storage utilisation',
+              'value':('%.1f'|format(used)) ~ '%',
+              'icon':'mdi:database-alert',
+              'severity':3 if used >= disk_critical else 2
+            }] %}
+          {% endif %}
+        {% endif %}
+
+        {% if category == 'zfs' %}
+          {% set health = state(device,'sensor','health') %}
+          {% if health != 'ONLINE' %}
+            {% set ns.issues = ns.issues + [{
+              'name':name,'message':'ZFS pool health',
+              'value':health,'icon':'mdi:database-alert',
+              'severity':2 if health in ['unknown','unavailable'] else 3
+            }] %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+
+      <div style="padding:12px;">
+
+        {% if ns.issues|count == 0 %}
+          <div style="display:flex;align-items:center;gap:12px;padding:8px;">
+            <ha-icon icon="mdi:shield-check"
+              style="color:#66bb6a;--mdc-icon-size:30px;">
+            </ha-icon>
+            <div>
+              <div style="font-weight:600;">No exceptions detected</div>
+              <div style="font-size:11px;opacity:.65;">
+                Based on available monitoring data
+              </div>
+            </div>
+          </div>
+        {% else %}
+
+          {% for issue in ns.issues|sort(attribute='severity',reverse=true) %}
+            {% set colour = '#ef5350' if issue.severity == 3
+              else '#fb923c' if issue.severity == 2
+              else 'var(--primary-color)' %}
+
+            <div style="display:flex;align-items:center;gap:10px;
+                        padding:10px 2px;
+                        {{ 'border-top:1px solid rgba(128,128,128,.12);'
+                           if not loop.first else '' }}">
+              <ha-icon icon="{{ issue.icon }}"
+                style="color:{{ colour }};--mdc-icon-size:23px;">
+              </ha-icon>
+
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:13px;font-weight:500;">
+                  {{ issue.name }}
+                </div>
+                <div style="font-size:11px;opacity:.65;">
+                  {{ issue.message }}
+                </div>
+              </div>
+
+              <div style="font-size:13px;font-weight:600;color:{{ colour }};">
+                {{ issue.value }}
+              </div>
+            </div>
+          {% endfor %}
+        {% endif %}
+      </div>

@@ -1,0 +1,24 @@
+---
+sports_standings_card:
+  default:
+  - group: All
+  card:
+    type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: '{% set e = ''[[entity]]'' %}{% set league = state_attr(e,''league'') %}{% set teams = state_attr(e,''teams'')
+      or [] %}{% set group = ''[[group]]'' %}{% set rows = namespace(items=[]) %}{% for t in teams %}{% if group == ''All''
+      or group in [t.get(''division''),t.get(''conference''),t.get(''league''),t.get(''group'')] %}{% set rows.items = rows.items
+      + [t] %}{% endif %}{% endfor %}<div class="p-3"><div class="font-bold">{{ state_attr(e,''league_name'') or ''Standings''
+      }} · {{ group }}</div>{% if state_attr(e,''stale'') %}<div class="text-xs text-amber-400">Cached standings</div>{% endif
+      %}{% if not rows.items %}<div class="text-xs opacity-75">No standings available</div>{% else %}<div style="overflow-x:auto"><table
+      class="w-full text-xs mt-2"><thead><tr><th class="text-left">Team</th><th>GP</th><th>W</th><th>L</th>{% if league in
+      [''epl'',''ucl''] %}<th>D</th><th>GD</th><th>Pts</th>{% elif league == ''nhl'' %}<th>OTL</th><th>Pts</th>{% else %}<th>PCT</th><th>GB</th>{%
+      endif %}</tr></thead><tbody>{% for t in rows.items %}<tr style="{{ ''color:var(--accent-color);font-weight:bold'' if
+      t.get(''favorite'') else '''' }}"><td class="py-1">{% if t.get(''logo'') %}<img src="{{ t.logo | e }}" class="inline
+      w-5 h-5 object-contain mr-1">{% endif %}{{ (t.get(''short_name'') or t.get(''display_name'') or '''') | e }}</td>{%
+      for k in [''games_played'',''wins'',''losses''] %}<td class="text-center">{{ t.get(k) if t.get(k) is not none else ''–''
+      }}</td>{% endfor %}{% if league in [''epl'',''ucl''] %}{% set keys=[''draws'',''differential'',''points''] %}{% elif
+      league == ''nhl'' %}{% set keys=[''overtime_losses'',''points''] %}{% else %}{% set keys=[''win_percentage'',''games_back_display'']
+      %}{% endif %}{% for k in keys %}<td class="text-center">{% if t.get(k) is none %}–{% elif k == ''win_percentage'' %}{{
+      ''%.3f'' | format(t.get(k)) }}{% else %}{{ t.get(k) }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{%
+      endif %}</div>'

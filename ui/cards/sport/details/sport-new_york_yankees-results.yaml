@@ -1,0 +1,83 @@
+title: New York Yankees Results
+path: sport-new_york_yankees-results
+subview: true
+cards:
+- type: markdown
+  content: '[← Back to Sport](sport)'
+- type: markdown
+  content: '{% if not (has_value(''sensor.sportschedule_mlb_yankees'')) %}**Data unavailable.**
+    Check `sensor.sportschedule_mlb_yankees`.{% else %}**YANKEES**{% endif %}'
+- type: conditional
+  conditions:
+  - condition: or
+    conditions:
+    - condition: state
+      entity: sensor.sportschedule_mlb_yankees
+      state_not:
+      - unknown
+      - unavailable
+  card:
+    type: custom:layout-card
+    layout_type: custom:grid-layout
+    layout:
+      margin: 0
+      grid-template-columns: 1fr
+      grid-template-rows: 1fr
+      grid-template-areas: '"col1"
+
+        '
+    cards:
+    - type: custom:hui-element
+      view_layout:
+        grid-area: col1
+      card_type: custom:flex-table-card
+      css:
+        table+: 'padding: 0px; width: 100%; border-collapse: collapse;'
+        tbody tr:hover: 'background-color: rgba(180, 70, 70,0.2) !important; color:white
+          !important;'
+        tbody tr td:nth-child(1): 'min-width: 1fr;width: 1fr; white-space: nowrap;'
+        tbody tr td:nth-child(3): 'min-width: 1fr;width: 1fr; white-space: nowrap;
+          background-color: rgba(39, 179, 118,0.2); color: white;'
+        th+: 'border-bottom: 1px solid rgb(127,127,127);'
+      card_mod:
+        style:
+          .: "ha-card {\n  overflow: auto;\n  box-shadow: none !important;\n  font-size:\
+            \ 12px;\n  }\n"
+      entities:
+        include: sensor.sportschedule_mlb_yankees
+      sort_by: entries
+      columns:
+      - name: Date
+        data: events
+        modify: "if(x.date == 0)\n{\"-\"}\nelse {\n  var date = new Date(x.date);\n\
+          \  date.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day:\
+          \ 'numeric'}) +\n  \"<br>@ \"+\n  String(date.getHours()).padStart(2,'0')+\"\
+          :\"+\n  String(date.getMinutes()).padStart(2,'0')\n}"
+        align: center
+      - name: Home Team
+        data: events
+        align: left
+        modify: '''<div><img src="https://a.espncdn.com/i/teamlogos/mlb/500/'' + x.competitions[0].competitors[0].team.abbreviation.toLowerCase()
+          + ".png" + ''" style="height:20px;vertical-align:middle;">&nbsp;'' + x.competitions[0].competitors[0].team.displayName
+          + ''</div>'''
+      - name: Match
+        data: events
+        align: center
+        modify: "if (x.competitions[0].status.type.description == 'Scheduled')\n \
+          \ ' VS '\nelse\n  x.competitions[0].competitors[0].score.displayValue +\
+          \ \" - \" + x.competitions[0].competitors[1].score.displayValue"
+      - name: Away Team
+        data: events
+        align: left
+        modify: '''<div><img src="https://a.espncdn.com/i/teamlogos/mlb/500/'' + x.competitions[0].competitors[1].team.abbreviation.toLowerCase()
+          + ".png" + ''" style="height:20px;vertical-align:middle;">&nbsp;'' + x.competitions[0].competitors[1].team.displayName
+          + ''</div>'''
+      - name: Status
+        data: events
+        align: center
+        modify: x.competitions[0].status.type.description
+      - name: Venue
+        data: events
+        modify: 'x.season.displayName + '' '' + x.seasonType.name + "<br> Venue: "
+          + x.competitions[0].venue.fullName + " (" + x.competitions[0].venue.address.city
+          + ")"'

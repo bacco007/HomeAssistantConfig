@@ -1,0 +1,15 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Data quality
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% from 'opennem.jinja' import get_opennem %}{% set get_data=get_opennem|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    <div style="padding:12px">{% for r in ['nsw','nem','au'] %}{% set d=get_data(r) %}<div>{{ r|upper }} source age: {{ d.age_minutes|round(1) if d.age_minutes is not none else "N/A" }} min · {{ "Stale / unknown" if d.age_minutes is none or d.age_minutes>90 or d.age_minutes<0 else "Within 90 min threshold" }}</div>{% endfor %}{% set ns=namespace(prev=none,gaps=0,overlaps=0) %}{% for i in state_attr(f,'intervals') or [] %}{% if ns.prev is not none %}{% set ns.gaps=ns.gaps+(1 if i.start>ns.prev else 0) %}{% set ns.overlaps=ns.overlaps+(1 if i.start<ns.prev else 0) %}{% endif %}{% set ns.prev=i.end %}{% endfor %}<div>Forecast gaps: {{ ns.gaps }} · overlaps: {{ ns.overlaps }}</div><div>AEMO settlement: {{ states('sensor.aemo_nem_nsw1_settlement_date') }}</div><div>PD7DAY update: {{ states('sensor.aemo_nem_7_day_forecast_last_update') }}</div></div>

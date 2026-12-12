@@ -1,0 +1,71 @@
+template:
+- sensor:
+  - name: Energy Import Free Daily
+    unique_id: energy_import_free_daily
+    state: '{{ ([states(''sensor.energy_import_tariff_daily_offpeak'') | float(0),
+      states(''input_number.energy_free_limit'') | float(0)] | min) | round(4) }}'
+    availability: '{{ is_number(states(''sensor.energy_import_tariff_daily_offpeak''))
+      and is_number(states(''input_number.energy_free_limit'')) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    device_class: energy
+  - name: Energy Free Allowance Remaining
+    unique_id: energy_free_allowance_remaining
+    state: '{{ ([0, (states(''input_number.energy_free_limit'') | float(0)) - (states(''sensor.energy_import_tariff_daily_offpeak'')
+      | float(0))] | max) | round(4) }}'
+    availability: '{{ is_number(states(''sensor.energy_import_tariff_daily_offpeak''))
+      and is_number(states(''input_number.energy_free_limit'')) }}'
+    unit_of_measurement: kWh
+    state_class: measurement
+    device_class: energy
+  - name: Energy Cost Import Daily
+    unique_id: energy_cost_import_daily
+    state: '{{ ((states(''sensor.energy_import_tariff_daily_peak'') | float(0)) *
+      (states(''input_number.energy_rate_peak'') | float(0)) + (states(''sensor.energy_import_tariff_daily_shoulder'')
+      | float(0)) * (states(''input_number.energy_rate_shoulder'') | float(0)) + ([0,
+      (states(''sensor.energy_import_tariff_daily_offpeak'') | float(0)) - (states(''input_number.energy_free_limit'')
+      | float(0))] | max) * (states(''input_number.energy_rate_offpeak'') | float(0)))
+      | round(4) }}'
+    availability: '{{ is_number(states(''sensor.energy_import_tariff_daily_peak''))
+      and is_number(states(''input_number.energy_rate_peak'')) and is_number(states(''sensor.energy_import_tariff_daily_shoulder''))
+      and is_number(states(''input_number.energy_rate_shoulder'')) and is_number(states(''sensor.energy_import_tariff_daily_offpeak''))
+      and is_number(states(''input_number.energy_rate_offpeak'')) and is_number(states(''input_number.energy_free_limit''))
+      }}'
+    unit_of_measurement: AUD
+    state_class: total
+    device_class: monetary
+  - name: Energy Credit Feed In Daily
+    unique_id: energy_credit_feed_in_daily
+    state: '{{ (((states(''sensor.energy_export_tariff_daily_standard'') | float(0))
+      + (states(''sensor.energy_export_tariff_daily_super'') | float(0))) * (states(''input_number.energy_feed_in_rate'')
+      | float(0))) | round(4) }}'
+    availability: '{{ is_number(states(''sensor.energy_export_tariff_daily_standard''))
+      and is_number(states(''sensor.energy_export_tariff_daily_super'')) and is_number(states(''input_number.energy_feed_in_rate''))
+      }}'
+    unit_of_measurement: AUD
+    state_class: total
+    device_class: monetary
+  - name: Energy Credit Super Export Daily
+    unique_id: energy_credit_super_export_daily
+    state: '{{ (([states(''sensor.energy_export_tariff_daily_super'') | float(0),
+      states(''input_number.energy_super_export_limit'') | float(0)] | min) * (states(''input_number.energy_super_export_rate'')
+      | float(0)) if is_state("input_boolean.energy_super_export_enabled", "on") else
+      0) | round(4) }}'
+    availability: '{{ is_number(states(''sensor.energy_export_tariff_daily_super''))
+      and is_number(states(''input_number.energy_super_export_limit'')) and is_number(states(''input_number.energy_super_export_rate''))
+      }}'
+    unit_of_measurement: AUD
+    state_class: total
+    device_class: monetary
+  - name: Energy Cost Net Daily Before Zerohero
+    unique_id: energy_cost_net_daily_before_zerohero
+    state: '{{ ((states(''sensor.energy_cost_import_daily'') | float(0)) + (states(''input_number.energy_supply_charge'')
+      | float(0)) - (states(''sensor.energy_credit_feed_in_daily'') | float(0)) -
+      (states(''sensor.energy_credit_super_export_daily'') | float(0))) | round(4)
+      }}'
+    availability: '{{ is_number(states(''sensor.energy_cost_import_daily'')) and is_number(states(''sensor.energy_credit_feed_in_daily''))
+      and is_number(states(''sensor.energy_credit_super_export_daily'')) and is_number(states(''input_number.energy_supply_charge''))
+      }}'
+    unit_of_measurement: AUD
+    state_class: total
+    device_class: monetary

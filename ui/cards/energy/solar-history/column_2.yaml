@@ -1,0 +1,34 @@
+type: vertical-stack
+cards:
+- type: entities
+  title: This year
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_solar_yearly
+    name: Solar
+  - entity: sensor.energy_house_yearly
+    name: Household
+  - entity: sensor.energy_grid_import_yearly
+    name: Import
+  - entity: sensor.energy_grid_export_yearly
+    name: Export
+  - entity: sensor.energy_battery_charge_yearly
+    name: Battery charge
+  - entity: sensor.energy_battery_discharge_yearly
+    name: Battery discharge
+- type: entities
+  title: Lifetime counters
+  show_header_toggle: false
+  entities:
+  - entity: sensor.energy_total_solar
+    name: Solar
+  - entity: sensor.energy_total_house
+    name: House
+  - entity: sensor.energy_total_grid_import
+    name: Import
+  - entity: sensor.energy_total_grid_export
+    name: Export
+  - entity: sensor.energy_total_battery_charge
+    name: Charge
+  - entity: sensor.energy_total_battery_discharge
+    name: Discharge

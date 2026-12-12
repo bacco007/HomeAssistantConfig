@@ -1,0 +1,121 @@
+title: Electricity Market & Grid
+icon: mdi:transmission-tower
+path: electricity
+subview: true
+type: custom:grid-layout
+layout: !include /config/ui/cards/layout/browser_grid.yaml
+
+cards:
+  # Header
+  - type: custom:mod-card
+    view_layout:
+      grid-area: header
+    card: !include /config/ui/cards/common/header.yaml
+
+  # Nav Sidebar
+  - !include /config/ui/cards/common/sidebar-menu.yaml
+  - !include /config/ui/cards/common/mobile-menu.yaml
+  - !include /config/ui/cards/common/mobile-navigation-popup.yaml
+
+  # Content
+  - type: custom:layout-card
+    view_layout:
+      grid-area: content
+    layout_type: custom:masonry-layout
+    layout:
+      max_cols: 4
+      width: 450
+      max_width: 900
+
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+
+            :host {
+              width: 100% !important;
+              max-width: 100% !important;
+              min-width: 0 !important;
+              box-sizing: border-box !important;
+            }
+
+            .column {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+
+            .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
+
+    cards:
+      ##########################################################################
+      # MARKET & HOME ENERGY
+      ##########################################################################
+      - type: vertical-stack
+        cards:
+          - !include /config/ui/cards/electricity/overview.yaml
+          - !include /config/ui/cards/electricity/market-dispatch.yaml
+          - !include /config/ui/cards/electricity/market-conditions.yaml
+          - !include /config/ui/cards/electricity/price-history.yaml
+          - !include /config/ui/cards/electricity/solar-summary.yaml
+          - !include /config/ui/cards/electricity/data-quality.yaml
+
+      ##########################################################################
+      # MARKET FORECASTING
+      ##########################################################################
+      - type: vertical-stack
+        cards:
+          - !include /config/ui/cards/electricity/forecast-short-term.yaml
+          - !include /config/ui/cards/electricity/forecast-seven-day.yaml
+          - !include /config/ui/cards/electricity/forecast-chart.yaml
+          - !include /config/ui/cards/electricity/forecast-heatmap.yaml
+          - !include /config/ui/cards/electricity/forecast-daily.yaml
+          - !include /config/ui/cards/electricity/forecast-events.yaml
+          - !include /config/ui/cards/electricity/forecast-windows.yaml
+          - !include /config/ui/cards/electricity/forecast-comparison.yaml
+
+      ##########################################################################
+      # ELECTRICITY GENERATION
+      ##########################################################################
+      - type: vertical-stack
+        cards:
+          - !include /config/ui/cards/electricity/generation-nsw.yaml
+          - !include /config/ui/cards/electricity/generation-nem.yaml
+          - !include /config/ui/cards/electricity/generation-au.yaml
+          - !include /config/ui/cards/electricity/generation-renewables.yaml
+          - !include /config/ui/cards/electricity/generation-history.yaml
+          - !include /config/ui/cards/electricity/renewable-history.yaml
+
+      ##########################################################################
+      # GRID OPERATIONS
+      ##########################################################################
+      - type: vertical-stack
+        cards:
+          - !include /config/ui/cards/electricity/grid-demand.yaml
+          - !include /config/ui/cards/electricity/grid-interconnectors.yaml
+          - !include /config/ui/cards/electricity/grid-batteries.yaml
+          - !include /config/ui/cards/electricity/battery-history.yaml
+          - !include /config/ui/cards/electricity/grid-history.yaml
+          - !include /config/ui/cards/electricity/grid-emissions.yaml
+
+  # Actions
+  - !include /config/ui/cards/common/actions.yaml
+
+  # Footer
+  - type: custom:mod-card
+    view_layout:
+      grid-area: footer
+    card: !include /config/ui/cards/common/media_player.yaml
+
+  # Popups
+  - !include /config/ui/dashboards/shared/includes/popup.yaml

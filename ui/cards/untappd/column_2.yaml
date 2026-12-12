@@ -1,0 +1,11 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Discovery
+  icon: mdi:earth
+- !include '/config/ui/cards/untappd/rankings/breweries.yaml'
+- !include '/config/ui/cards/untappd/rankings/styles.yaml'
+- !include '/config/ui/cards/untappd/rankings/countries.yaml'
+- !include '/config/ui/cards/untappd/rankings/beers.yaml'

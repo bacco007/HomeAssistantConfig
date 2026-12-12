@@ -1,0 +1,13 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: NSW grid demand
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px"><div><div style="font-size:11px;opacity:.7">Demand</div><div style="font-size:23px;font-weight:600">{{ format_power(states('sensor.aemo_nem_nsw1_total_demand')) }}</div></div><div><div style="font-size:11px;opacity:.7">Scheduled</div><div style="font-size:23px;font-weight:600">{{ format_power(states('sensor.aemo_nem_nsw1_scheduled_generation')) }}</div></div><div><div style="font-size:11px;opacity:.7">Semi-scheduled</div><div style="font-size:23px;font-weight:600">{{ format_power(states('sensor.aemo_nem_nsw1_semi_scheduled_generation')) }}</div></div><div><div style="font-size:11px;opacity:.7">Net interconnector flow</div><div style="font-size:23px;font-weight:600">{{ format_power(states('sensor.aemo_nem_nsw1_net_interconnector_flows')) }}</div></div></div>

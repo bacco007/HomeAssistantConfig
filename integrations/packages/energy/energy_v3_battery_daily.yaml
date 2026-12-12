@@ -1,0 +1,246 @@
+template:
+- triggers:
+  - trigger: time_pattern
+    minutes: /1
+    seconds: 5
+  conditions:
+  - condition: template
+    value_template: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
+      }}'
+  sensor:
+  - name: Energy Battery Daily Soc Samples
+    unique_id: energy_battery_daily_soc_samples
+    state: '{{ (this.state|int(0) if this.attributes.get(''date'') == now().date().isoformat()
+      else 0)+1 }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+      sum: '{{ (this.attributes.get("sum",0)|float(0) if this.attributes.get(''date'')
+        == now().date().isoformat() else 0) + states(''sensor.goodwe_battery_state_of_charge'')|float(0)
+        }}'
+      minimum: '{{ ([states(''sensor.goodwe_battery_state_of_charge'')|float(0), this.attributes.get("minimum",states(''sensor.goodwe_battery_state_of_charge'')|float(0))|float(states(''sensor.goodwe_battery_state_of_charge'')|float(0))]
+        | min) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.goodwe_battery_state_of_charge'')|float(0)
+        }}'
+      maximum: '{{ ([states(''sensor.goodwe_battery_state_of_charge'')|float(0), this.attributes.get("maximum",states(''sensor.goodwe_battery_state_of_charge'')|float(0))|float(states(''sensor.goodwe_battery_state_of_charge'')|float(0))]
+        | max) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.goodwe_battery_state_of_charge'')|float(0)
+        }}'
+      above_90: '{{ (this.attributes.get("above_90",0)|int(0) if this.attributes.get(''date'')
+        == now().date().isoformat() else 0) + (1 if states(''sensor.goodwe_battery_state_of_charge'')|float(0)
+        > 90 else 0) }}'
+      below_20: '{{ (this.attributes.get("below_20",0)|int(0) if this.attributes.get(''date'')
+        == now().date().isoformat() else 0) + (1 if states(''sensor.goodwe_battery_state_of_charge'')|float(0)
+        < 20 else 0) }}'
+- sensor:
+  - name: Energy Battery Daily Soc Minimum
+    unique_id: energy_battery_daily_soc_minimum
+    state: '{{ state_attr(''sensor.energy_battery_daily_soc_samples'',''minimum'')
+      }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_soc_samples''))
+      and states(''sensor.energy_battery_daily_soc_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_soc_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Soc Maximum
+    unique_id: energy_battery_daily_soc_maximum
+    state: '{{ state_attr(''sensor.energy_battery_daily_soc_samples'',''maximum'')
+      }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_soc_samples''))
+      and states(''sensor.energy_battery_daily_soc_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_soc_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Soc Average
+    unique_id: energy_battery_daily_soc_average
+    state: '{{ (state_attr(''sensor.energy_battery_daily_soc_samples'',''sum'')|float(0)/
+      (states(''sensor.energy_battery_daily_soc_samples'')|float(1)))|round(2) }}'
+    unit_of_measurement: '%'
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_soc_samples''))
+      and states(''sensor.energy_battery_daily_soc_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_soc_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Minutes Above 90
+    unique_id: energy_battery_daily_minutes_above_90
+    state: '{{ state_attr(''sensor.energy_battery_daily_soc_samples'',''above_90'')
+      }}'
+    unit_of_measurement: min
+    state_class: measurement
+    availability: '{{ state_attr(''sensor.energy_battery_daily_soc_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Minutes Below 20
+    unique_id: energy_battery_daily_minutes_below_20
+    state: '{{ state_attr(''sensor.energy_battery_daily_soc_samples'',''below_20'')
+      }}'
+    unit_of_measurement: min
+    state_class: measurement
+    availability: '{{ state_attr(''sensor.energy_battery_daily_soc_samples'',''date'')==now().date().isoformat()
+      }}'
+- triggers:
+  - trigger: time_pattern
+    minutes: /1
+    seconds: 5
+  conditions:
+  - condition: template
+    value_template: '{{ is_number(states(''sensor.goodwe_battery_temperature'')) }}'
+  sensor:
+  - name: Energy Battery Daily Temperature Samples
+    unique_id: energy_battery_daily_temperature_samples
+    state: '{{ (this.state|int(0) if this.attributes.get(''date'') == now().date().isoformat()
+      else 0)+1 }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+      sum: '{{ (this.attributes.get("sum",0)|float(0) if this.attributes.get(''date'')
+        == now().date().isoformat() else 0) + states(''sensor.goodwe_battery_temperature'')|float(0)
+        }}'
+      minimum: '{{ ([states(''sensor.goodwe_battery_temperature'')|float(0), this.attributes.get("minimum",states(''sensor.goodwe_battery_temperature'')|float(0))|float(states(''sensor.goodwe_battery_temperature'')|float(0))]
+        | min) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.goodwe_battery_temperature'')|float(0)
+        }}'
+      maximum: '{{ ([states(''sensor.goodwe_battery_temperature'')|float(0), this.attributes.get("maximum",states(''sensor.goodwe_battery_temperature'')|float(0))|float(states(''sensor.goodwe_battery_temperature'')|float(0))]
+        | max) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.goodwe_battery_temperature'')|float(0)
+        }}'
+- sensor:
+  - name: Energy Battery Daily Temperature Minimum
+    unique_id: energy_battery_daily_temperature_minimum
+    state: '{{ state_attr(''sensor.energy_battery_daily_temperature_samples'',''minimum'')
+      }}'
+    unit_of_measurement: °C
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_temperature_samples''))
+      and states(''sensor.energy_battery_daily_temperature_samples'')|int(0)>0 and
+      state_attr(''sensor.energy_battery_daily_temperature_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Temperature Maximum
+    unique_id: energy_battery_daily_temperature_maximum
+    state: '{{ state_attr(''sensor.energy_battery_daily_temperature_samples'',''maximum'')
+      }}'
+    unit_of_measurement: °C
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_temperature_samples''))
+      and states(''sensor.energy_battery_daily_temperature_samples'')|int(0)>0 and
+      state_attr(''sensor.energy_battery_daily_temperature_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Temperature Average
+    unique_id: energy_battery_daily_temperature_average
+    state: '{{ (state_attr(''sensor.energy_battery_daily_temperature_samples'',''sum'')|float(0)/
+      (states(''sensor.energy_battery_daily_temperature_samples'')|float(1)))|round(2)
+      }}'
+    unit_of_measurement: °C
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_temperature_samples''))
+      and states(''sensor.energy_battery_daily_temperature_samples'')|int(0)>0 and
+      state_attr(''sensor.energy_battery_daily_temperature_samples'',''date'')==now().date().isoformat()
+      }}'
+- triggers:
+  - trigger: time_pattern
+    minutes: /1
+    seconds: 5
+  conditions:
+  - condition: template
+    value_template: '{{ is_number(states(''sensor.energy_power_battery_charge''))
+      }}'
+  sensor:
+  - name: Energy Battery Daily Charge Samples
+    unique_id: energy_battery_daily_charge_samples
+    state: '{{ (this.state|int(0) if this.attributes.get(''date'') == now().date().isoformat()
+      else 0)+1 }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+      sum: '{{ (this.attributes.get("sum",0)|float(0) if this.attributes.get(''date'')
+        == now().date().isoformat() else 0) + states(''sensor.energy_power_battery_charge'')|float(0)
+        }}'
+      minimum: '{{ ([states(''sensor.energy_power_battery_charge'')|float(0), this.attributes.get("minimum",states(''sensor.energy_power_battery_charge'')|float(0))|float(states(''sensor.energy_power_battery_charge'')|float(0))]
+        | min) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.energy_power_battery_charge'')|float(0)
+        }}'
+      maximum: '{{ ([states(''sensor.energy_power_battery_charge'')|float(0), this.attributes.get("maximum",states(''sensor.energy_power_battery_charge'')|float(0))|float(states(''sensor.energy_power_battery_charge'')|float(0))]
+        | max) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.energy_power_battery_charge'')|float(0)
+        }}'
+- sensor:
+  - name: Energy Battery Daily Charge Minimum
+    unique_id: energy_battery_daily_charge_minimum
+    state: '{{ state_attr(''sensor.energy_battery_daily_charge_samples'',''minimum'')
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_charge_samples''))
+      and states(''sensor.energy_battery_daily_charge_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_charge_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Charge Maximum
+    unique_id: energy_battery_daily_charge_maximum
+    state: '{{ state_attr(''sensor.energy_battery_daily_charge_samples'',''maximum'')
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_charge_samples''))
+      and states(''sensor.energy_battery_daily_charge_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_charge_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Charge Average
+    unique_id: energy_battery_daily_charge_average
+    state: '{{ (state_attr(''sensor.energy_battery_daily_charge_samples'',''sum'')|float(0)/
+      (states(''sensor.energy_battery_daily_charge_samples'')|float(1)))|round(2)
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_charge_samples''))
+      and states(''sensor.energy_battery_daily_charge_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_charge_samples'',''date'')==now().date().isoformat()
+      }}'
+- triggers:
+  - trigger: time_pattern
+    minutes: /1
+    seconds: 5
+  conditions:
+  - condition: template
+    value_template: '{{ is_number(states(''sensor.energy_power_battery_discharge''))
+      }}'
+  sensor:
+  - name: Energy Battery Daily Discharge Samples
+    unique_id: energy_battery_daily_discharge_samples
+    state: '{{ (this.state|int(0) if this.attributes.get(''date'') == now().date().isoformat()
+      else 0)+1 }}'
+    attributes:
+      date: '{{ now().date().isoformat() }}'
+      sum: '{{ (this.attributes.get("sum",0)|float(0) if this.attributes.get(''date'')
+        == now().date().isoformat() else 0) + states(''sensor.energy_power_battery_discharge'')|float(0)
+        }}'
+      minimum: '{{ ([states(''sensor.energy_power_battery_discharge'')|float(0), this.attributes.get("minimum",states(''sensor.energy_power_battery_discharge'')|float(0))|float(states(''sensor.energy_power_battery_discharge'')|float(0))]
+        | min) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.energy_power_battery_discharge'')|float(0)
+        }}'
+      maximum: '{{ ([states(''sensor.energy_power_battery_discharge'')|float(0), this.attributes.get("maximum",states(''sensor.energy_power_battery_discharge'')|float(0))|float(states(''sensor.energy_power_battery_discharge'')|float(0))]
+        | max) if this.attributes.get(''date'') == now().date().isoformat() else states(''sensor.energy_power_battery_discharge'')|float(0)
+        }}'
+- sensor:
+  - name: Energy Battery Daily Discharge Minimum
+    unique_id: energy_battery_daily_discharge_minimum
+    state: '{{ state_attr(''sensor.energy_battery_daily_discharge_samples'',''minimum'')
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_discharge_samples''))
+      and states(''sensor.energy_battery_daily_discharge_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_discharge_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Discharge Maximum
+    unique_id: energy_battery_daily_discharge_maximum
+    state: '{{ state_attr(''sensor.energy_battery_daily_discharge_samples'',''maximum'')
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_discharge_samples''))
+      and states(''sensor.energy_battery_daily_discharge_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_discharge_samples'',''date'')==now().date().isoformat()
+      }}'
+- sensor:
+  - name: Energy Battery Daily Discharge Average
+    unique_id: energy_battery_daily_discharge_average
+    state: '{{ (state_attr(''sensor.energy_battery_daily_discharge_samples'',''sum'')|float(0)/
+      (states(''sensor.energy_battery_daily_discharge_samples'')|float(1)))|round(2)
+      }}'
+    unit_of_measurement: W
+    state_class: measurement
+    availability: '{{ is_number(states(''sensor.energy_battery_daily_discharge_samples''))
+      and states(''sensor.energy_battery_daily_discharge_samples'')|int(0)>0 and state_attr(''sensor.energy_battery_daily_discharge_samples'',''date'')==now().date().isoformat()
+      }}'

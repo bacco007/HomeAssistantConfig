@@ -1,0 +1,101 @@
+input_number:
+  energy_battery_capacity:
+    name: Energy Battery Capacity
+    min: 1
+    max: 200
+    step: 0.1
+    unit_of_measurement: kWh
+    mode: box
+    initial: 54
+  energy_solar_capacity:
+    name: Energy Solar Capacity
+    min: 0.1
+    max: 100
+    step: 0.1
+    unit_of_measurement: kWp
+    mode: box
+    initial: 6
+  energy_inverter_capacity:
+    name: Energy Inverter Capacity
+    min: 0.1
+    max: 100
+    step: 0.001
+    unit_of_measurement: kW
+    mode: box
+    initial: 9.999
+  energy_rate_peak:
+    name: Energy Rate Peak
+    min: 0
+    max: 5
+    step: 0.001
+    unit_of_measurement: AUD/kWh
+    mode: box
+    initial: 0.583
+  energy_rate_shoulder:
+    name: Energy Rate Shoulder
+    min: 0
+    max: 5
+    step: 0.001
+    unit_of_measurement: AUD/kWh
+    mode: box
+    initial: 0.506
+  energy_rate_offpeak:
+    name: Energy Rate Offpeak
+    min: 0
+    max: 5
+    step: 0.001
+    unit_of_measurement: AUD/kWh
+    mode: box
+    initial: 0.308
+  energy_free_limit:
+    name: Energy Free Limit
+    min: 0
+    max: 200
+    step: 0.1
+    unit_of_measurement: kWh
+    mode: box
+    initial: 50
+  energy_supply_charge:
+    name: Energy Supply Charge
+    min: 0
+    max: 20
+    step: 0.01
+    unit_of_measurement: AUD
+    mode: box
+    initial: 2.75
+  energy_feed_in_rate:
+    name: Energy Feed In Rate
+    min: 0
+    max: 5
+    step: 0.001
+    unit_of_measurement: AUD/kWh
+    mode: box
+    initial: 0.02
+  energy_super_export_rate:
+    name: Energy Super Export Rate
+    min: 0
+    max: 5
+    step: 0.001
+    unit_of_measurement: AUD/kWh
+    mode: box
+    initial: 0.08
+  energy_super_export_limit:
+    name: Energy Super Export Limit
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: kWh
+    mode: box
+    initial: 15
+  energy_zerohero_credit:
+    name: Energy Zerohero Credit
+    min: 0
+    max: 20
+    step: 0.01
+    unit_of_measurement: AUD
+    mode: box
+    initial: 1
+input_boolean:
+  energy_super_export_enabled:
+    name: Energy Super Export Enabled
+    initial: false

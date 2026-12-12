@@ -1,0 +1,53 @@
+---
+alias: "[HA] Reload Integration"
+description: Reload configuration entries for an integration
+icon: mdi:reload
+mode: queued
+max: 20
+
+fields:
+  integration:
+    name: Integration
+    description: Integration domain or configuration entry title
+    required: true
+    selector:
+      text:
+
+sequence:
+  - variables:
+      integration_name: "{{ integration | string | trim }}"
+
+  - variables:
+      entry_ids: >-
+        {% set ns = namespace(ids=[]) %}
+        {% for entity in integration_entities(integration_name) %}
+          {% set entry = config_entry_id(entity) %}
+          {% if entry is not none
+            and entry not in ns.ids
+            and config_entry_attr(entry, 'disabled_by') is none %}
+            {% set ns.ids = ns.ids + [entry] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.ids }}
+
+  - if:
+      - condition: template
+        value_template: "{{ entry_ids | count == 0 }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          title: Integration Reload
+          message: >-
+            No reloadable configuration entries found for
+            {{ integration_name }}.
+
+      - stop: No configuration entries found
+        error: true
+
+  - repeat:
+      for_each: "{{ entry_ids }}"
+      sequence:
+        - action: homeassistant.reload_config_entry
+          data:
+            entry_id: "{{ repeat.item }}"
+          continue_on_error: true

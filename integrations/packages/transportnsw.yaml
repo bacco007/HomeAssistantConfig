@@ -1,0 +1,128 @@
+---
+template:
+  - sensor:
+      - name: "[Transport NSW] Monitored Journeys"
+        unique_id: transportnsw_monitored_journeys
+        icon: mdi:map-marker-path
+        state: >
+          {% from 'transportnsw.jinja' import get_journeys %}
+          {{ (get_journeys | as_function)() | count }}
+
+      - name: "[Transport NSW] Active Journeys"
+        unique_id: transportnsw_active_journeys
+        icon: mdi:check-circle-outline
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().active }}
+
+      - name: "[Transport NSW] Stale Journeys"
+        unique_id: transportnsw_stale_journeys
+        icon: mdi:clock-alert-outline
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().stale }}
+
+      - name: "[Transport NSW] Journeys With Alerts"
+        unique_id: transportnsw_journeys_with_alerts
+        icon: mdi:alert-outline
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().affected }}
+
+      - name: "[Transport NSW] Delayed Journeys"
+        unique_id: transportnsw_delayed_journeys
+        icon: mdi:clock-alert-outline
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().delayed }}
+
+      - name: "[Transport NSW] Next Departure"
+        unique_id: transportnsw_next_departure
+        device_class: timestamp
+        icon: mdi:bus-clock
+        state: >
+          {% from 'transportnsw.jinja' import get_departures %}
+          {% set departures = (get_departures | as_function)() %}
+          {{ as_datetime(departures[0].departure).isoformat()
+             if departures else none }}
+
+        attributes:
+          origin: >
+            {% from 'transportnsw.jinja' import get_departures %}
+            {% set items = (get_departures | as_function)() %}
+            {{ items[0].origin_short if items else none }}
+
+          destination: >
+            {% from 'transportnsw.jinja' import get_departures %}
+            {% set items = (get_departures | as_function)() %}
+            {{ items[0].destination_short if items else none }}
+
+          route: >
+            {% from 'transportnsw.jinja' import get_departures %}
+            {% set items = (get_departures | as_function)() %}
+            {{ items[0].line if items else none }}
+
+          transport_mode: >
+            {% from 'transportnsw.jinja' import get_departures %}
+            {% set items = (get_departures | as_function)() %}
+            {{ items[0].mode if items else none }}
+
+          approximate: >
+            {% from 'transportnsw.jinja' import get_departures %}
+            {% set items = (get_departures | as_function)() %}
+            {{ items[0].approximate if items else none }}
+
+      - name: "[Transport NSW] Projected Daily API Calls"
+        unique_id: transportnsw_projected_daily_api_calls
+        icon: mdi:counter
+        state_class: measurement
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().projected_daily_calls }}
+
+      - name: "[Transport NSW] Last Report"
+        unique_id: transportnsw_last_report
+        device_class: timestamp
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {% set status = (get_integration_status | as_function)() %}
+          {{ as_datetime(status.latest).isoformat()
+             if status.latest is not none else none }}
+
+      - name: "[Transport NSW] Available Journeys"
+        unique_id: transportnsw_available_journeys
+        icon: mdi:bus-clock
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().available }}
+
+      - name: "[Transport NSW] Upcoming Departures"
+        unique_id: transportnsw_upcoming_departures
+        icon: mdi:clock-outline
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().upcoming }}
+
+      - name: "[Transport NSW] Journeys Without Services"
+        unique_id: transportnsw_journeys_without_services
+        icon: mdi:calendar-remove-outline
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {{ (get_integration_status | as_function)().no_service }}
+
+  - binary_sensor:
+      - name: "[Transport NSW] Service Disruptions"
+        unique_id: transportnsw_service_disruptions
+        device_class: problem
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {% set status = (get_integration_status | as_function)() %}
+          {{ status.affected > 0 }}
+
+      - name: "[Transport NSW] Monitoring Issues"
+        unique_id: transportnsw_monitoring_issues
+        device_class: problem
+        state: >
+          {% from 'transportnsw.jinja' import get_integration_status %}
+          {% set status = (get_integration_status | as_function)() %}
+          {{ not status.healthy }}

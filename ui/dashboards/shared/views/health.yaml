@@ -1,0 +1,61 @@
+---
+icon: mdi:heart
+subview: true
+path: health
+title: Health
+type: custom:grid-layout
+layout: !include /config/ui/cards/layout/browser_grid.yaml
+
+cards:
+  # Header
+  - type: custom:mod-card
+    view_layout:
+      grid-area: header
+    card: !include /config/ui/cards/common/header.yaml
+
+  # Nav Sidebar
+  - !include /config/ui/cards/common/sidebar-menu.yaml
+
+  # Content
+  - type: custom:layout-card
+    view_layout:
+      grid-area: content
+    layout_type: custom:masonry-layout
+    layout:
+      max_cols: 4
+      width: 500
+      max_width: 1000
+
+    cards:
+      - type: vertical-stack
+        cards:
+        - !include '/config/ui/cards/health/overview/section.yaml'
+        - !include '/config/ui/cards/health/sleep/section.yaml'
+      - type: vertical-stack
+        cards:
+        - !include '/config/ui/cards/health/recovery/section.yaml'
+        - !include '/config/ui/cards/health/cardiovascular/section.yaml'
+        - !include '/config/ui/cards/health/respiratory/section.yaml'
+      - type: vertical-stack
+        cards:
+        - !include '/config/ui/cards/health/activity/section.yaml'
+        - !include '/config/ui/cards/health/workouts/section.yaml'
+        - !include '/config/ui/cards/health/mobility/section.yaml'
+      - type: vertical-stack
+        cards:
+        - !include '/config/ui/cards/health/body/section.yaml'
+        - !include '/config/ui/cards/health/nutrition/section.yaml'
+        - !include '/config/ui/cards/health/wellbeing/section.yaml'
+        - !include '/config/ui/cards/health/diagnostics/section.yaml'
+
+  # Actions
+  - !include /config/ui/cards/common/actions.yaml
+
+  # Footer
+  - type: custom:mod-card
+    view_layout:
+      grid-area: footer
+    card: !include /config/ui/cards/common/media_player.yaml
+
+  # Popups
+  - !include /config/ui/dashboards/shared/includes/popup.yaml

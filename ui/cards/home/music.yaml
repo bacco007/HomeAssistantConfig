@@ -1,6 +1,9 @@
 ---
 type: vertical-stack
 cards:
+
+  # Music separator
+
   - type: custom:bubble-card
     card_type: separator
     name: Music
@@ -9,262 +12,845 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
+    sub_button:
+      - icon: mdi:arrow-top-right-thick
+        show_background: false
+        tap_action:
+          action: navigate
+          navigation_path: music
+
+  # Currently playing
 
   - type: conditional
     conditions:
       - condition: state
         entity: media_player.currently_playing
         state_not: "off"
+      - condition: state
+        entity: media_player.currently_playing
+        state_not: "idle"
+      - condition: state
+        entity: media_player.currently_playing
+        state_not: "unavailable"
+      - condition: state
+        entity: media_player.currently_playing
+        state_not: "unknown"
+
     card:
       type: custom:stack-in-card
-      card_mod:
-        style:
-          .: |
-            ha-card {
-            padding-bottom: 10px !important;
-            }
-      cards:
-        - type: custom:mushroom-legacy-template-card
-          primary: |
-            Currently Playing on {{state_attr(state_attr(entity, 'active_child'), 'friendly_name')}}
-          secondary: >
-            {{state_attr(entity, 'media_channel') }}
 
-            {{state_attr(entity, 'media_artist') }} - {{state_attr(entity, 'media_title') }}
-          entity: media_player.currently_playing
-          fill_container: true
-          tap_action:
-            action: none
-          hold_action:
-            action: none
-          double_tap_action:
-            action: none
-          multiline_secondary: true
-          card_mod:
-            style:
-              mushroom-state-info$: |
-                .container {
-                  text-align: right;
-                }
-              .: |
-                ha-card:before {
-                  content: '';
-                  position: absolute;
-                  height: 100%;
-                  width: 100%;
-                  left: 5px;
-                  background: url( {{ state_attr(config.entity, 'entity_picture') + '?v=' + (now().timestamp()|int|string)  }} ) center no-repeat, linear-gradient(to left, transparent, var(--card-background-color) 1000%);
-                  background-repeat: no-repeat;
-                  background-size: auto 100%, cover;
-                  background-position: left;
-                  filter: opacity(0.75);
-                  }
-                ha-card {
-                  # background-color: var(--background-color);
-                  box-shadow: none;
-                }
-        - type: custom:mushroom-chips-card
-          card_mod:
+      card_mod: &music_card_style
+        style: |
+          ha-card {
+            --ha-card-box-shadow: none;
+            --ha-card-border-width: 0px;
+            box-shadow: none !important;
+            border: none !important;
+          }
+
+      cards:
+
+        # Playback status
+
+        - type: custom:tailwindcss-template-card
+          ignore_line_breaks: true
+
+          card_mod: &transparent_card
             style: |
               ha-card {
-                margin: 0px 10px 2px 10px;
-                --chip-spacing: 0px !important;
-                --chip-height: 55px;
-                --chip-border-radius: 50%;
-                --chip-icon-size: 18px;
-                background: none !Important;
+                background: transparent !important;
                 box-shadow: none !important;
+                border: none !important;
+                border-radius: 0 !important;
+                --ha-card-box-shadow: none;
+                --ha-card-border-width: 0px;
+                padding: 0 !important;
               }
-          chips:
-            - type: template
-              card_mod: &style
-                style:
-                  .: |
-                    ha-card {
-                      box-shadow: none !important;
-                      border: 0 !important;
-                      border-radius: 0px !important;
-                      opacity: 0.5
-                      }
-                      ha-card:hover {
-                        transform: scale(1.2);
-                        transform-origin: middle center;
-                        z-index: 1;
-                        transition: all 1s;
-                      }
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_abc_news
-              picture: /local/radioicons/abc_news.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_abc_sport
-              picture: /local/radioicons/abc_sport.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_bbc_radio_1
-              picture: /local/radioicons/bbc_radio_1.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_capital_anthems
-              picture: /local/radioicons/capital_anthems.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_capital_london
-              picture: /local/radioicons/capital_london.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_cnn_international
-              picture: /local/radioicons/cnn_international.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_double_j_sydney
-              picture: /local/radioicons/double_j_sydney_nsw.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_gold_104_3
-              picture: /local/radioicons/gold_104_3.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_nova_96_9
-              picture: /local/radioicons/nova_96_9.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_radio_hauraki_99_0_rock_music
-              picture: /local/radioicons/radio_hauraki_99_0_rock_music.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_radio_x
-              picture: /local/radioicons/radio_x.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_radio_x_00s
-              picture: /local/radioicons/radio_x_00s.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_radio_x_90s
-              picture: /local/radioicons/radio_x_90s.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_radio_x_chilled
-              picture: /local/radioicons/radio_x_chilled.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_triple_j_hottest
-              picture: /local/radioicons/triple_j_hottest.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_triple_j_new_south_wales
-              picture: /local/radioicons/triple_j_new_south_wales.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_triple_m_104_9_sydney
-              picture: /local/radioicons/triple_m_104_9_sydney.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_triple_m_105_1_melbourne
-              picture: /local/radioicons/triple_m_105_1_melbourne.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_triple_m_80s_sydney
-              picture: /local/radioicons/triple_m_80s_sydney.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_triple_m_90s_sydney
-              picture: /local/radioicons/triple_m_90s_sydney.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_virgin_radio_uk
-              picture: /local/radioicons/virgin_radio_uk.png
-            - type: template
-              card_mod: *style
-              tap_action:
-                action: toggle
-              entity: script.sonos_favourites_virgin_radio_britpop_uk
-              picture: /local/radioicons/virgin_radio_britpop_uk.png
-          alignment: justify
 
-  - square: false
-    type: grid
+          content: |-
+            {% set entity = 'media_player.currently_playing' %}
+            {% set playback_state = states(entity) %}
+            {% set active_child = state_attr(entity, 'active_child') %}
+
+            {% set source =
+              state_attr(active_child, 'friendly_name')
+              if active_child is string and '.' in active_child
+              else none %}
+
+            {% set colour =
+              '#1db954' if playback_state == 'playing'
+              else '#fbbf24' if playback_state == 'paused'
+              else 'var(--secondary-text-color)' %}
+
+            <div class="flex items-center gap-1.5 px-2 pt-2">
+
+              <ha-icon
+                icon="{{ 'mdi:music-note'
+                  if playback_state == 'playing'
+                  else 'mdi:pause-circle-outline' }}"
+                style="
+                  color:{{ colour }};
+                  --mdc-icon-size:16px;
+                ">
+              </ha-icon>
+
+              <div class="text-xs font-semibold opacity-65 flex-1">
+
+                {{ 'NOW PLAYING'
+                   if playback_state == 'playing'
+                   else 'PAUSED'
+                   if playback_state == 'paused'
+                   else playback_state | upper }}
+
+              </div>
+
+              {% if source %}
+
+                <div class="text-xs font-medium"
+                     style="color:{{ colour }}">
+                  {{ source | e }}
+                </div>
+
+              {% endif %}
+
+            </div>
+
+        # Track information and controls
+
+        - type: custom:layout-card
+          layout_type: custom:grid-layout
+
+          layout:
+            grid-template-columns: minmax(0, 1fr) auto
+            grid-template-rows: auto
+            grid-template-areas: |
+              "track controls"
+            grid-gap: 0px
+            margin: 0
+            padding: 0
+
+            mediaquery:
+              "(max-width: 600px)":
+                grid-template-columns: minmax(0, 1fr)
+                grid-template-areas: |
+                  "track"
+                  "controls"
+
+          cards:
+
+            # Track information
+
+            - type: custom:tailwindcss-template-card
+              ignore_line_breaks: true
+              card_mod: *transparent_card
+
+              view_layout:
+                grid-area: track
+                place-self: center stretch
+
+              content: |-
+                {% set entity = 'media_player.currently_playing' %}
+                {% set title = state_attr(entity, 'media_title') %}
+                {% set artist = state_attr(entity, 'media_artist') %}
+                {% set album = state_attr(entity, 'media_album_name') %}
+                {% set channel = state_attr(entity, 'media_channel') %}
+                {% set artwork = state_attr(entity, 'entity_picture') %}
+
+                <div class="flex items-center gap-2 p-2">
+
+                  <!-- Artwork -->
+
+                  <div class="rounded-lg overflow-hidden flex items-center justify-center"
+                       style="
+                         width:56px;
+                         height:56px;
+                         flex-shrink:0;
+                         background:rgba(128,128,128,0.08);
+                       ">
+
+                    {% if artwork %}
+
+                      <img
+                        src="{{ artwork | e }}"
+                        alt=""
+                        style="
+                          width:100%;
+                          height:100%;
+                          object-fit:cover;
+                        "
+                      />
+
+                    {% else %}
+
+                      <ha-icon icon="mdi:music"
+                        style="
+                          --mdc-icon-size:28px;
+                          color:#1db954;
+                        ">
+                      </ha-icon>
+
+                    {% endif %}
+
+                  </div>
+
+                  <!-- Track information -->
+
+                  <div class="flex-1 min-w-0">
+
+                    <div class="text-sm font-bold leading-tight"
+                         style="overflow-wrap:anywhere">
+                      {{ (title or channel or 'Unknown track') | e }}
+                    </div>
+
+                    {% if artist %}
+
+                      <div class="text-xs opacity-75 leading-tight mt-0.5">
+                        {{ artist | e }}
+                      </div>
+
+                    {% endif %}
+
+                    {% if album and album != title %}
+
+                      <div class="text-xs opacity-50 leading-tight mt-0.5">
+                        {{ album | e }}
+                      </div>
+
+                    {% endif %}
+
+                    {% if channel and channel != title %}
+
+                      <div class="text-xs opacity-60 leading-tight mt-0.5">
+                        {{ channel | e }}
+                      </div>
+
+                    {% endif %}
+
+                  </div>
+
+                </div>
+
+            # Playback controls
+
+            - type: custom:mushroom-chips-card
+
+              view_layout:
+                grid-area: controls
+                place-self: center
+
+              alignment: center
+
+              chips:
+
+                - type: template
+                  entity: media_player.currently_playing
+                  icon: mdi:skip-previous
+                  tap_action:
+                    action: call-service
+                    service: media_player.media_previous_track
+                    target:
+                      entity_id: media_player.currently_playing
+
+                - type: template
+                  entity: media_player.currently_playing
+                  icon: >-
+                    {{ 'mdi:pause'
+                       if is_state(entity, 'playing')
+                       else 'mdi:play' }}
+                  icon_color: >-
+                    {{ 'green'
+                       if is_state(entity, 'playing')
+                       else 'disabled' }}
+                  tap_action:
+                    action: call-service
+                    service: media_player.media_play_pause
+                    target:
+                      entity_id: media_player.currently_playing
+
+                - type: template
+                  entity: media_player.currently_playing
+                  icon: mdi:skip-next
+                  tap_action:
+                    action: call-service
+                    service: media_player.media_next_track
+                    target:
+                      entity_id: media_player.currently_playing
+
+                - type: template
+                  icon: mdi:dots-horizontal
+                  tap_action:
+                    action: navigate
+                    navigation_path: "#media"
+
+              card_mod:
+                style: |
+                  ha-card {
+                    --chip-height: 30px;
+                    --chip-icon-size: 19px;
+                    --chip-padding: 0 5px;
+                    --chip-border-width: 0px;
+                    --chip-box-shadow: none;
+                    --chip-background: rgba(128,128,128,0.08);
+                    --chip-spacing: 3px;
+
+                    --ha-card-box-shadow: none;
+                    --ha-card-border-width: 0px;
+
+                    background: transparent !important;
+                    box-shadow: none !important;
+                    border: none !important;
+                    border-radius: 0 !important;
+
+                    padding: 4px 8px 4px 0 !important;
+                    margin: 0 !important;
+                  }
+
+                  .chip-container {
+                    flex-wrap: nowrap !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                  }
+
+  # Radio favourites
+
+  - type: custom:expander-card
+    expanded: false
+    clear: false
+    gap: 0
+    padding: 0
+    title-card-padding: 0
+    title-card-clickable: true
+    overlay-margin: 0
+
+    card_mod: *music_card_style
+
+    title-card:
+      type: custom:tailwindcss-template-card
+      ignore_line_breaks: true
+      card_mod: *transparent_card
+
+      content: |-
+        <div class="flex items-center gap-1.5 p-2"
+             style="padding-right:36px">
+
+          <ha-icon
+            icon="mdi:radio"
+            style="
+              --mdc-icon-size:17px;
+              opacity:0.65;
+              flex-shrink:0;
+            ">
+          </ha-icon>
+
+          <div class="text-sm font-semibold flex-1">
+            Radio favourites
+          </div>
+
+          <div class="text-xs opacity-50">
+            22 stations
+          </div>
+
+        </div>
+
     cards:
-    - type: custom:bubble-card
-      card_type: button
-      button_type: state
-      entity: sensor.lastfm_user_weeklytrackchart
-      icon: fab:lastfm
-      name: Top Track (This Week)
-      styles: |-
-        .bubble-button-card-container {
-          background-color: rgba(240,49,39 ,0.15) !important;
+
+      - type: custom:mushroom-chips-card
+        alignment: center
+
+        card_mod:
+          style: |
+            ha-card {
+              --chip-spacing: 3px;
+              --chip-height: 34px;
+              --chip-border-radius: 8px;
+              --chip-border-width: 0px;
+              --chip-padding: 0 2px;
+              --chip-box-shadow: none;
+              --chip-background: transparent;
+
+              --ha-card-box-shadow: none;
+              --ha-card-border-width: 0px;
+
+              background: transparent !important;
+              box-shadow: none !important;
+              border: none !important;
+              border-radius: 0 !important;
+
+              padding: 2px 8px 8px !important;
+            }
+
+            .chip-container {
+              display: grid !important;
+              grid-template-columns: repeat(11, minmax(0, 1fr));
+              justify-items: center !important;
+              align-items: center !important;
+              gap: 3px !important;
+            }
+
+            @media (max-width: 600px) {
+              .chip-container {
+                grid-template-columns: repeat(6, minmax(0, 1fr));
+              }
+            }
+
+        chips:
+
+          - type: template
+            card_mod: &radio_style
+              style:
+                .: |
+                  ha-card {
+                    box-shadow: none !important;
+                    border: none !important;
+                    background: transparent !important;
+                    opacity: 0.9;
+
+                    transition:
+                      opacity 150ms ease,
+                      transform 150ms ease;
+                  }
+
+                  ha-card:hover {
+                    opacity: 1;
+                    transform: scale(1.08);
+                    z-index: 1;
+                  }
+
+            tap_action: &radio_action
+              action: toggle
+
+            entity: script.sonos_favourites_abc_news
+            picture: /local/radioicons/abc_news.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_abc_sport
+            picture: /local/radioicons/abc_sport.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_bbc_radio_1
+            picture: /local/radioicons/bbc_radio_1.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_capital_anthems
+            picture: /local/radioicons/capital_anthems.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_capital_london
+            picture: /local/radioicons/capital_london.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_cnn_international
+            picture: /local/radioicons/cnn_international.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_double_j_sydney
+            picture: /local/radioicons/double_j_sydney_nsw.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_gold_104_3
+            picture: /local/radioicons/gold_104_3.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_nova_96_9
+            picture: /local/radioicons/nova_96_9.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_radio_hauraki_99_0_rock_music
+            picture: /local/radioicons/radio_hauraki_99_0_rock_music.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_radio_x
+            picture: /local/radioicons/radio_x.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_radio_x_00s
+            picture: /local/radioicons/radio_x_00s.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_radio_x_90s
+            picture: /local/radioicons/radio_x_90s.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_radio_x_chilled
+            picture: /local/radioicons/radio_x_chilled.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_triple_j_hottest
+            picture: /local/radioicons/triple_j_hottest.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_triple_j_new_south_wales
+            picture: /local/radioicons/triple_j_new_south_wales.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_triple_m_104_9_sydney
+            picture: /local/radioicons/triple_m_104_9_sydney.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_triple_m_105_1_melbourne
+            picture: /local/radioicons/triple_m_105_1_melbourne.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_triple_m_80s_sydney
+            picture: /local/radioicons/triple_m_80s_sydney.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_triple_m_90s_sydney
+            picture: /local/radioicons/triple_m_90s_sydney.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_virgin_radio_uk
+            picture: /local/radioicons/virgin_radio_uk.png
+
+          - type: template
+            card_mod: *radio_style
+            tap_action: *radio_action
+            entity: script.sonos_favourites_virgin_radio_britpop_uk
+            picture: /local/radioicons/virgin_radio_britpop_uk.png
+  # Your Spotify listening summary
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod: *music_card_style
+
+    content: |-
+      {% set prefix = 'sensor.thomas_baxter_' %}
+      {% set accent = '#1db954' %}
+
+      {% set week_summary =
+        prefix ~ 'this_week_listening_summary' %}
+
+      {% set month_summary =
+        prefix ~ 'this_month_listening_summary' %}
+
+      {% set week_plays =
+        state_attr(week_summary, 'plays') | int(none) %}
+
+      {% set month_plays =
+        state_attr(month_summary, 'plays') | int(none) %}
+
+      {% set month_ms =
+        state_attr(month_summary, 'duration_ms') | float(none) %}
+
+      {% if month_ms is not none %}
+
+        {% set minutes = (month_ms / 60000) | int %}
+
+        {% set duration =
+          (minutes // 60) ~ 'h ' ~ (minutes % 60) ~ 'm' %}
+
+      {% else %}
+
+        {% set duration = '—' %}
+
+      {% endif %}
+
+      {% set metrics = [
+        {
+          'label': 'This week',
+          'value': '{:,}'.format(week_plays)
+                   if week_plays is not none else '—',
+          'unit': 'plays'
+        },
+        {
+          'label': 'This month',
+          'value': '{:,}'.format(month_plays)
+                   if month_plays is not none else '—',
+          'unit': 'plays'
+        },
+        {
+          'label': 'This month',
+          'value': duration,
+          'unit': 'listening'
         }
-        .bubble-icon {
-          color: rgb(240,49,39) !important;
-          opacity: 1 !important;
-        }
-    - type: custom:bubble-card
-      card_type: button
-      button_type: state
-      entity: sensor.lastfm_user_monthlytrackchart
-      icon: fab:lastfm
-      name: Top Track (This Month)
-      styles: |-
-        .bubble-button-card-container {
-          background-color: rgba(240,49,39 ,0.15) !important;
-        }
-        .bubble-icon {
-          color: rgb(240,49,39) !important;
-          opacity: 1 !important;
-        }
-    columns: 2
-  - type: custom:decluttering-card
-    template: bubble_entity_graph
-    variables:
-      - entity: sensor.lastfm_user_playcount
-      - colour_hex: "#32CD32"
-      - colour_rgb: 50,205,50
-      - title: Last.FM Listen Count
-      - line_width: 2
-      - hours_to_show: 168
-      - points_per_hour: 1
-      - icon: fab:lastfm
+      ] %}
+
+      {% set week_entity =
+        prefix ~ 'this_week_top_song' %}
+
+      {% set month_entity =
+        prefix ~ 'this_month_top_song' %}
+
+      {% set week_items =
+        state_attr(week_entity, 'items') or [] %}
+
+      {% set month_items =
+        state_attr(month_entity, 'items') or [] %}
+
+      {% set week_track =
+        week_items | first | default(none) %}
+
+      {% set month_track =
+        month_items | first | default(none) %}
+
+      {% set same_track =
+        week_track is mapping
+        and month_track is mapping
+        and week_track.get('id')
+        and week_track.get('id') == month_track.get('id') %}
+
+      {% macro track_row(label, entity, track, second_plays=none, combined=false) -%}
+
+        {% if track is mapping %}
+
+          {% set name = track.get('name') %}
+          {% set artists = track.get('artists') or [] %}
+
+          {% set artist =
+            artists
+            | selectattr('name', 'defined')
+            | map(attribute='name')
+            | join(', ') %}
+
+          {% set album = track.get('album') or {} %}
+
+          {% set artwork =
+            track.get('image_url')
+            or album.get('image_url')
+            or state_attr(entity, 'entity_picture') %}
+
+          {% set plays = track.get('plays') | int(none) %}
+
+        {% else %}
+
+          {% set name =
+            states(entity) if has_value(entity) else none %}
+
+          {% set artist = none %}
+          {% set artwork = state_attr(entity, 'entity_picture') %}
+          {% set plays = none %}
+
+        {% endif %}
+
+        <div class="flex items-center gap-2 py-1">
+
+          <!-- Artwork -->
+
+          <div class="rounded-md overflow-hidden flex items-center justify-center"
+               style="
+                 width:36px;
+                 height:36px;
+                 flex-shrink:0;
+                 background:rgba(29,185,84,0.10);
+               ">
+
+            {% if artwork %}
+
+              <img
+                src="{{ artwork | e }}"
+                alt=""
+                style="
+                  width:100%;
+                  height:100%;
+                  object-fit:cover;
+                "
+              />
+
+            {% else %}
+
+              <ha-icon icon="mdi:music-note"
+                style="
+                  color:{{ accent }};
+                  --mdc-icon-size:21px;
+                ">
+              </ha-icon>
+
+            {% endif %}
+
+          </div>
+
+          <!-- Track information -->
+
+          <div class="flex-1 min-w-0">
+
+            <div class="text-xs opacity-55 leading-tight">
+              {{ label }}
+            </div>
+
+            <div class="text-sm font-semibold truncate leading-tight">
+              {{ (name or 'No listening data') | e }}
+            </div>
+
+            {% if artist %}
+
+              <div class="text-xs opacity-60 truncate leading-tight">
+                {{ artist | e }}
+              </div>
+
+            {% endif %}
+
+          </div>
+
+          <!-- Play counts -->
+
+          {% if combined %}
+
+            <div class="text-right flex-shrink-0">
+
+              <div class="text-sm font-bold leading-tight"
+                   style="
+                     color:{{ accent }};
+                     font-variant-numeric:tabular-nums;
+                   ">
+
+                {{ plays if plays is not none else '—' }}
+                /
+                {{ second_plays if second_plays is not none else '—' }}
+
+              </div>
+
+              <div class="text-xs opacity-50">
+                Week / month plays
+              </div>
+
+            </div>
+
+          {% elif plays is not none %}
+
+            <div class="text-right flex-shrink-0">
+
+              <div class="text-base font-bold leading-tight"
+                   style="
+                     color:{{ accent }};
+                     font-variant-numeric:tabular-nums;
+                   ">
+                {{ plays }}
+              </div>
+
+              <div class="text-xs opacity-50">
+                {{ 'play' if plays == 1 else 'plays' }}
+              </div>
+
+            </div>
+
+          {% endif %}
+
+        </div>
+
+      {%- endmacro %}
+
+      <div class="p-2">
+
+        <!-- Header -->
+
+        <div class="flex items-center gap-2 mb-1.5">
+
+          <ha-icon icon="mdi:spotify"
+            style="
+              color:{{ accent }};
+              --mdc-icon-size:18px;
+            ">
+          </ha-icon>
+
+          <div class="text-sm font-semibold flex-1">
+            Spotify listening
+          </div>
+
+        </div>
+
+        <!-- Listening statistics -->
+
+        <div class="grid grid-cols-3 gap-1.5">
+
+          {% for metric in metrics %}
+
+            <div class="rounded-lg text-center py-1.5 px-1"
+                 style="background:rgba(128,128,128,0.07)">
+
+              <div class="text-xs opacity-60 leading-tight">
+                {{ metric.label }}
+              </div>
+
+              <div class="text-lg font-bold leading-tight"
+                   style="font-variant-numeric:tabular-nums">
+                {{ metric.value }}
+              </div>
+
+              <div class="text-xs opacity-50 leading-tight">
+                {{ metric.unit }}
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        <!-- Top tracks -->
+
+        <div class="mt-1.5 pt-1"
+             style="border-top:1px solid rgba(128,128,128,0.15)">
+
+          {% if same_track %}
+
+            {{ track_row(
+              'Top track · Week & month',
+              week_entity,
+              week_track,
+              month_track.get('plays') | int(none),
+              true
+            ) }}
+
+          {% else %}
+
+            {{ track_row(
+              'Top track this week',
+              week_entity,
+              week_track
+            ) }}
+
+            <div style="border-top:1px solid rgba(128,128,128,0.10)">
+            </div>
+
+            {{ track_row(
+              'Top track this month',
+              month_entity,
+              month_track
+            ) }}
+
+          {% endif %}
+
+        </div>
+
+      </div>

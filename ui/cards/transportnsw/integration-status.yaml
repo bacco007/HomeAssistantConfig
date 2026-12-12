@@ -1,0 +1,141 @@
+---
+type: vertical-stack
+cards:
+
+  - type: custom:bubble-card
+    card_type: separator
+    name: Transport NSW Integration
+    icon: mdi:bus-clock
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    content: |-
+      {% from 'transportnsw.jinja' import
+        get_integration_status %}
+
+      {% set s = (get_integration_status | as_function)() %}
+
+      {% set healthy = s.healthy %}
+
+      {% set metrics = [
+        {
+          'label': 'Active polling',
+          'value': s.active ~ ' / ' ~ s.journeys,
+          'colour': '#4ade80' if healthy else '#fbbf24'
+        },
+        {
+          'label': 'Upcoming departures',
+          'value': s.upcoming,
+          'colour': '#38bdf8'
+        },
+        {
+          'label': 'No service returned',
+          'value': s.no_service,
+          'colour': '#94a3b8'
+        },
+        {
+          'label': 'Affected journeys',
+          'value': s.affected,
+          'colour': '#4ade80'
+            if s.affected == 0 and s.alert_unknown == 0
+            else '#fbbf24'
+        },
+        {
+          'label': 'API calls',
+          'value': '{:,}'.format(s.calls)
+            if s.calls is not none else '—',
+          'colour': 'var(--primary-text-color)'
+        },
+        {
+          'label': 'Calls per poll',
+          'value': s.average | round(1)
+            if s.average is not none else '—',
+          'colour': 'var(--primary-text-color)'
+        },
+        {
+          'label': 'Polling interval',
+          'value': s.interval ~ 's',
+          'colour': 'var(--primary-text-color)'
+        },
+        {
+          'label': 'Projected daily calls',
+          'value': '{:,}'.format(s.projected_daily_calls)
+            if s.projected_daily_calls is not none else '—',
+          'colour': 'var(--primary-text-color)'
+        },
+        {
+          'label': 'Delayed journeys',
+          'value': s.delayed,
+          'colour': '#fbbf24' if s.delayed > 0 else '#4ade80'
+        },
+        {
+          'label': 'Stale journeys',
+          'value': s.stale,
+          'colour': '#f87171' if s.stale > 0 else '#4ade80'
+        }
+      ] %}
+
+      <div class="p-3">
+
+        <div class="flex items-center gap-2 mb-3">
+
+          <ha-icon icon="mdi:connection"
+            style="color:#38bdf8">
+          </ha-icon>
+
+          <div class="flex-1 text-sm font-semibold">
+            Integration Status
+          </div>
+
+          <div class="text-xs font-medium"
+            style="color:{{ '#4ade80'
+              if healthy else '#fbbf24' }}">
+            {{ 'Active' if healthy else 'Attention required' }}
+          </div>
+
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+
+          {% for metric in metrics %}
+
+            <div class="rounded-lg p-2"
+              style="background:rgba(128,128,128,0.07)">
+
+              <div class="text-xs opacity-65">
+                {{ metric.label }}
+              </div>
+
+              <div class="text-xl font-semibold
+                          tabular-nums mt-1"
+                style="color:{{ metric.colour }}">
+                {{ metric.value }}
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        <div class="flex justify-between gap-2
+                    mt-3 pt-2 text-xs"
+          style="border-top:1px solid
+                 rgba(128,128,128,0.15)">
+
+          <span class="opacity-65">Last report</span>
+
+          <span>
+            {{ as_local(as_datetime(s.latest))
+               .strftime('%H:%M:%S')
+               if s.latest is not none else 'Unavailable' }}
+          </span>
+
+        </div>
+
+        <div class="text-xs opacity-50 mt-2">
+          Daily API usage projected from current polling rate.
+        </div>
+
+      </div>

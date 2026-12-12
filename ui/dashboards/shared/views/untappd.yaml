@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:beer
 subview: true
 path: untappd
@@ -26,12 +25,10 @@ cards:
       width: 500
       max_width: 1000
     cards:
-      - !include /config/ui/cards/untappd/stats.yaml
-      - !include /config/ui/cards/untappd/ltstats.yaml
-      - !include /config/ui/cards/untappd/settings.yaml
-      - !include /config/ui/cards/untappd/project_52.yaml
-      - !include /config/ui/cards/untappd/beer_stats.yaml
-      - !include /config/ui/cards/untappd/graph_progression.yaml
+      - !include '/config/ui/cards/untappd/column_1.yaml'
+      - !include '/config/ui/cards/untappd/column_2.yaml'
+      - !include '/config/ui/cards/untappd/column_3.yaml'
+      - !include '/config/ui/cards/untappd/column_4.yaml'
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

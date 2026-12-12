@@ -1,0 +1,117 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+
+content: |-
+  {% from 'transportnsw.jinja' import
+    get_departures,
+    get_integration_status,
+    format_departure,
+    format_countdown %}
+
+  {% set departures = (get_departures | as_function)() %}
+  {% set status = (get_integration_status | as_function)() %}
+  {% set ns = namespace(groups=[], items=[]) %}
+
+  {% for trip in departures %}
+    {% if trip.group not in ns.groups %}
+      {% set ns.groups = ns.groups + [trip.group] %}
+      {% set ns.items = ns.items + [trip] %}
+    {% endif %}
+  {% endfor %}
+
+  <div class="p-3">
+
+    <div class="flex items-center gap-2 mb-2">
+
+      <ha-icon icon="mdi:bus-clock"
+        style="color:#38bdf8">
+      </ha-icon>
+
+      <div class="flex-1 text-sm font-semibold">
+        Upcoming Transport
+      </div>
+
+      <ha-icon
+        icon="{{ 'mdi:check-circle-outline'
+                if status.healthy and status.affected == 0
+                else 'mdi:alert-circle-outline' }}"
+        style="
+          color:{{ '#f87171' if status.affected > 0
+            else '#4ade80' if status.healthy
+            else '#fbbf24' }};
+          --mdc-icon-size:18px;
+        ">
+      </ha-icon>
+
+    </div>
+
+    {% for trip in ns.items %}
+
+      {% set colour =
+        '#fb923c' if trip.mode == 'train'
+        else '#38bdf8' if trip.mode == 'bus'
+        else '#94a3b8' %}
+
+      <div class="flex items-center gap-3 py-2"
+        style="border-bottom:1px solid
+               rgba(128,128,128,0.10)">
+
+        <ha-icon
+          icon="{{ 'mdi:train' if trip.mode == 'train'
+                   else 'mdi:bus' if trip.mode == 'bus'
+                   else 'mdi:map-marker-path' }}"
+          style="color:{{ colour }};--mdc-icon-size:21px">
+        </ha-icon>
+
+        <div class="flex-1 min-w-0">
+
+          <div class="text-sm font-medium">
+            {{ trip.origin_short | e }} →
+            {{ trip.destination_short | e }}
+          </div>
+
+          <div class="text-xs opacity-65">
+
+            {{ 'Approx. ' if trip.approximate else '' }}
+            {{ format_departure(trip.departure) }}
+
+            {% if trip.line %}
+              · {{ trip.line | e }}
+            {% endif %}
+
+          </div>
+
+        </div>
+
+        <div class="text-sm font-semibold tabular-nums"
+          style="color:{{ trip.colour
+            if trip.has_alert else colour }}">
+          {{ format_countdown(trip.remaining) }}
+        </div>
+
+      </div>
+
+    {% else %}
+
+      <div class="py-2 text-sm opacity-65">
+        No departures available
+      </div>
+
+    {% endfor %}
+
+    <div class="text-xs opacity-60 mt-2">
+
+      {% if status.affected > 0 %}
+        {{ status.affected }} journeys with service alerts
+      {% elif not status.healthy %}
+        Monitoring information incomplete
+      {% elif status.upcoming == 0 %}
+        No upcoming departures available
+      {% else %}
+        No reported alerts for available services
+      {% endif %}
+
+    </div>
+
+  </div>

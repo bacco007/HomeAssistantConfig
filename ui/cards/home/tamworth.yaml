@@ -1,6 +1,11 @@
 ---
 type: vertical-stack
 cards:
+
+  # ------------------------------------------------------------
+  # Tamworth separator
+  # ------------------------------------------------------------
+
   - type: custom:bubble-card
     card_type: separator
     name: Tamworth
@@ -9,77 +14,1479 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
+      .bubble-sub-button-1 ha-icon {
+        color: var(--secondary-text-color);
+      }
+      .bubble-sub-button-2 ha-icon {
+        color: #60a5fa;
+      }
     sub_button:
       - entity: sensor.tamworth_airport_temp
         icon: mdi:thermometer
         show_state: true
         show_background: false
+        tap_action:
+          action: more-info
+
       - entity: sensor.tamworth_airport_rain_since_9am
         icon: mdi:water
         show_state: true
         show_background: false
+        tap_action:
+          action: more-info
+
     card_layout: normal
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.tamworth_summary
-    show_state: false
-    show_attribute: false
-    name: Status
-    icon: mdi:home-city
-    show_icon: true
-    attribute: display
-    sub_button:
-      - entity: sensor.tamworth_summary
-        icon: mdi:transmission-tower-off
-        show_attribute: true
-        attribute: ee_outages
-        show_state: false
-        show_background: false
-        show_name: false
-        show_last_changed: false
-        show_icon: true
-      - entity: sensor.tamworth_summary
-        icon: mdi:traffic-cone
-        show_attribute: true
-        attribute: livetraffic_incidents
-        show_state: false
-        show_background: false
-        show_name: false
-        show_last_changed: false
-      - entity: sensor.tamworth_summary
-        icon: mdi:fire-alert
-        show_attribute: true
-        attribute: fires_near_me
-        show_state: false
-        show_background: false
-        show_name: false
-        show_last_changed: false
-      - entity: sensor.tamworth_summary
-        icon: mdi:waves
-        show_attribute: true
-        attribute: hazardwatch
-        show_state: false
-        show_background: false
-        show_name: false
-        show_last_changed: false
-    styles: |-
-      .bubble-sub-button-1 {
-          background-color: ${hass.states['sensor.tamworth_summary'].attributes.ee_outages >= 1 ? '#CD1015': 'transparent'} !important;
-      }
-      .bubble-sub-button-2 {
-          background-color: ${hass.states['sensor.tamworth_summary'].attributes.livetraffic_incidents >= 1 ? '#CD1015': 'transparent'} !important;
-      }
-      .bubble-sub-button-3 {
-          background-color: ${hass.states['sensor.tamworth_summary'].attributes.fires_near_me >= 1 ? '#CD1015': 'transparent'} !important;
-      }
-      .bubble-sub-button-4 {
-          background-color: ${hass.states['sensor.tamworth_summary'].attributes.hazardwatch >= 1 ? '#CD1015': 'transparent'} !important;
-      }
-      .bubble-icon {
-        opacity: 1;
-      }
-    card_layout: normal
-    rows: 3
-    columns: 1
+
+  # ------------------------------------------------------------
+  # Local situational awareness
+  # ------------------------------------------------------------
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
+    card_mod:
+      style: |
+        ha-card {
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+          box-shadow: none !important;
+          border: none !important;
+        }
+
+        details > summary {
+          list-style: none;
+          cursor: pointer;
+          user-select: none;
+        }
+
+        details > summary::-webkit-details-marker {
+          display: none;
+        }
+
+        details[open] > summary .section-chevron {
+          transform: rotate(180deg);
+        }
+
+        .section-chevron {
+          transition: transform 150ms ease;
+        }
+
+    content: |-
+      {# --------------------------------------------------------
+         Configuration
+         -------------------------------------------------------- #}
+
+      {% set summary_entity = 'sensor.tamworth_summary' %}
+
+      {% set nearby_entity =
+        'binary_sensor.livetrafficnsw_nearby_active_incident' %}
+
+      {% set regional_entity =
+        'sensor.live_traffic_nsw_regional_incidents' %}
+
+      {% set current_outages_entity =
+        'sensor.essential_energy_outages_current' %}
+
+      {% set planned_outages_entity =
+        'sensor.essential_energy_outages_future' %}
+
+      {% set fire_entity =
+        'sensor.nsw_rfs_alerts_near_me' %}
+
+      {% set hazard_entity =
+        'sensor.nswhazardwatch_current' %}
+
+      {% set max_traffic = 6 %}
+      {% set max_outages = 5 %}
+
+      {% set neutral = 'var(--secondary-text-color)' %}
+      {% set amber = '#fbbf24' %}
+      {% set blue = '#60a5fa' %}
+      {% set red = '#f87171' %}
+      {% set orange = '#fb923c' %}
+      {% set green = '#4ade80' %}
+
+      {% set current = now() %}
+      {% set current_ts = as_timestamp(current) %}
+
+      {% set nearby_radius =
+        state_attr(nearby_entity, 'radius_km') | int(5) %}
+
+      {% set regional_radius =
+        state_attr(regional_entity, 'radius_km') | int(20) %}
+
+      {# --------------------------------------------------------
+         Summary counters
+         -------------------------------------------------------- #}
+
+      {% set metrics = [
+        {
+          'label': 'Outages',
+          'attribute': 'ee_outages',
+          'source': current_outages_entity,
+          'icon': 'mdi:transmission-tower-off',
+          'colour': amber,
+          'background': 'rgba(251,191,36,0.10)'
+        },
+        {
+          'label': 'Traffic · ' ~ nearby_radius ~ 'km',
+          'attribute': 'livetraffic_incidents',
+          'source': nearby_entity,
+          'icon': 'mdi:traffic-cone',
+          'colour': amber,
+          'background': 'rgba(251,191,36,0.10)'
+        },
+        {
+          'label': 'Fires',
+          'attribute': 'fires_near_me',
+          'source': fire_entity,
+          'icon': 'mdi:fire-alert',
+          'colour': red,
+          'background': 'rgba(248,113,113,0.10)'
+        },
+        {
+          'label': 'Hazards',
+          'attribute': 'hazardwatch',
+          'source': hazard_entity,
+          'icon': 'mdi:waves',
+          'colour': red,
+          'background': 'rgba(248,113,113,0.10)'
+        }
+      ] %}
+
+      {% set summary = namespace(
+        items=[],
+        valid=0,
+        total=0
+      ) %}
+
+      {% for metric in metrics %}
+
+        {% set count =
+          state_attr(summary_entity, metric.attribute)
+          | int(none)
+          if has_value(summary_entity)
+            and has_value(metric.source)
+          else none %}
+
+        {% set valid =
+          count is not none and count >= 0 %}
+
+        {% set summary.items = summary.items + [{
+          'label': metric.label,
+          'icon': metric.icon,
+          'colour': metric.colour,
+          'background': metric.background,
+          'count': count if valid else none,
+          'active': valid and count > 0
+        }] %}
+
+        {% if valid %}
+
+          {% set summary.valid = summary.valid + 1 %}
+          {% set summary.total = summary.total + count %}
+
+        {% endif %}
+
+      {% endfor %}
+
+      {# --------------------------------------------------------
+         Regional traffic records
+         -------------------------------------------------------- #}
+
+      {% set traffic_records =
+        state_attr(regional_entity, 'incidents') %}
+
+      {% set traffic_available =
+        has_value(regional_entity)
+        and traffic_records is sequence
+        and traffic_records is not string
+        and traffic_records is not mapping %}
+
+      {% set traffic = namespace(
+        unplanned=[],
+        other=[],
+        commenced=[],
+        upcoming=[]
+      ) %}
+
+      {% if traffic_available %}
+
+        {% for item in traffic_records %}
+
+          {% if item is mapping %}
+
+            {% set classification =
+              item.get('classification', 'other') %}
+
+            {% set start =
+              item.get('starttime') | float(0) %}
+
+            {% set end =
+              item.get('endtime') | float(0) %}
+
+            {% if end == 0 or end >= current_ts %}
+
+              {% if classification == 'planned' %}
+
+                {% if start > current_ts %}
+
+                  {% set traffic.upcoming =
+                    traffic.upcoming + [item] %}
+
+                {% else %}
+
+                  {% set traffic.commenced =
+                    traffic.commenced + [item] %}
+
+                {% endif %}
+
+              {% elif classification == 'unplanned' %}
+
+                {% set traffic.unplanned =
+                  traffic.unplanned + [item] %}
+
+              {% else %}
+
+                {% set traffic.other =
+                  traffic.other + [item] %}
+
+              {% endif %}
+
+            {% endif %}
+
+          {% endif %}
+
+        {% endfor %}
+
+      {% endif %}
+
+      {% set unplanned =
+        traffic.unplanned | sort(attribute='dist_km') %}
+
+      {% set other_traffic =
+        traffic.other | sort(attribute='dist_km') %}
+
+      {% set commenced =
+        traffic.commenced | sort(attribute='dist_km') %}
+
+      {% set upcoming =
+        traffic.upcoming
+        | sort(attribute='dist_km')
+        | sort(attribute='starttime') %}
+
+      {% set planned_count =
+        commenced | count + upcoming | count %}
+
+      {# --------------------------------------------------------
+         Essential Energy outages
+         -------------------------------------------------------- #}
+
+      {% set outage_sources = [
+        {
+          'entity': current_outages_entity,
+          'type': 'current'
+        },
+        {
+          'entity': planned_outages_entity,
+          'type': 'planned'
+        }
+      ] %}
+
+      {% set outages = namespace(
+        current=[],
+        planned=[],
+        unavailable=0
+      ) %}
+
+      {% for source in outage_sources %}
+
+        {% set records =
+          state_attr(source.entity, 'data') %}
+
+        {% if has_value(source.entity)
+          and records is sequence
+          and records is not string
+          and records is not mapping %}
+
+          {% for item in records %}
+
+            {% if item is mapping %}
+
+              {% set start =
+                strptime(
+                  item.get('starttime') or '',
+                  '%d/%m/%Y %H:%M:%S',
+                  none
+                ) %}
+
+              {% set end =
+                strptime(
+                  item.get('endtime') or '',
+                  '%d/%m/%Y %H:%M:%S',
+                  none
+                ) %}
+
+              {% set distance =
+                item.get('dist_km') | float(none) %}
+
+              {% set customers =
+                item.get('customers_impacted') | int(none) %}
+
+              {% set record = {
+                'id': item.get('id') or '',
+                'reason': item.get('reason')
+                  or 'Reason unavailable',
+                'distance': distance,
+                'customers': customers,
+                'start': start,
+                'end': end,
+                'sort_date': start.strftime('%Y%m%d%H%M%S')
+                  if start is not none
+                  else '99999999999999',
+                'sort_distance': distance
+                  if distance is not none
+                  else 999999
+              } %}
+
+              {% if source.type == 'current' %}
+
+                {% set outages.current =
+                  outages.current + [record] %}
+
+              {% elif end is none
+                or end >= current.replace(tzinfo=none) %}
+
+                {% set outages.planned =
+                  outages.planned + [record] %}
+
+              {% endif %}
+
+            {% endif %}
+
+          {% endfor %}
+
+        {% else %}
+
+          {% set outages.unavailable =
+            outages.unavailable + 1 %}
+
+        {% endif %}
+
+      {% endfor %}
+
+      {% set current_outages =
+        outages.current | sort(attribute='sort_distance') %}
+
+      {% set planned_outages =
+        outages.planned
+        | sort(attribute='sort_distance')
+        | sort(attribute='sort_date') %}
+
+      {% set next_outage =
+        planned_outages | first | default(none) %}
+
+      {# --------------------------------------------------------
+         NSW RFS alert statistics
+         -------------------------------------------------------- #}
+
+      {% set fire_count =
+        states(fire_entity) | int(none) %}
+
+      {% set fire_levels = [
+        {
+          'label': 'Emergency Warning',
+          'attribute': 'count_emergency_warning',
+          'icon': 'mdi:alert-octagon',
+          'colour': red
+        },
+        {
+          'label': 'Watch and Act',
+          'attribute': 'count_watch_and_act',
+          'icon': 'mdi:alert',
+          'colour': orange
+        },
+        {
+          'label': 'Advice',
+          'attribute': 'count_advice',
+          'icon': 'mdi:information-outline',
+          'colour': amber
+        },
+        {
+          'label': 'Not applicable',
+          'attribute': 'count_notapplicable',
+          'icon': 'mdi:fire',
+          'colour': neutral
+        }
+      ] %}
+
+      {% set fire_statuses = [
+        {
+          'label': 'Out of control',
+          'attribute': 'count_outofcontrol',
+          'colour': red
+        },
+        {
+          'label': 'Being controlled',
+          'attribute': 'count_beingcontrolled',
+          'colour': amber
+        },
+        {
+          'label': 'Under control',
+          'attribute': 'count_undercontrol',
+          'colour': green
+        }
+      ] %}
+
+      {% set emergency_count =
+        state_attr(fire_entity, 'count_emergency_warning')
+        | int(0) %}
+
+      {% set watch_count =
+        state_attr(fire_entity, 'count_watch_and_act')
+        | int(0) %}
+
+      {% set advice_count =
+        state_attr(fire_entity, 'count_advice')
+        | int(0) %}
+
+      {% set fire_colour =
+        red if emergency_count > 0
+        else orange if watch_count > 0
+        else amber if advice_count > 0
+        else neutral %}
+
+      {# --------------------------------------------------------
+         Hazard Watch
+         -------------------------------------------------------- #}
+
+      {% set hazard_count =
+        states(hazard_entity) | int(none) %}
+
+      {# --------------------------------------------------------
+         Data completeness
+         -------------------------------------------------------- #}
+
+      {% set data_complete =
+        summary.valid == 4
+        and state_attr(summary_entity, 'data_complete') == true
+        and state_attr(nearby_entity, 'data_complete') == true
+        and state_attr(nearby_entity, 'counts_match') == true
+        and traffic_available
+        and state_attr(regional_entity, 'data_complete') == true
+        and outages.unavailable == 0 %}
+
+      {# --------------------------------------------------------
+         Reusable section heading
+         -------------------------------------------------------- #}
+
+      {% macro section_heading(
+        title,
+        icon,
+        colour,
+        summary_text
+      ) -%}
+
+        <summary class="flex items-center gap-1.5"
+                 style="
+                   list-style:none;
+                   cursor:pointer;
+                   user-select:none;
+                 ">
+
+          <ha-icon
+            icon="{{ icon }}"
+            style="
+              color:{{ colour }};
+              --mdc-icon-size:17px;
+              flex-shrink:0;
+            ">
+          </ha-icon>
+
+          <div class="text-sm font-semibold flex-1 min-w-0">
+
+            {{ title }}
+
+          </div>
+
+          <div class="text-xs font-medium text-right"
+               style="
+                 color:{{ colour }};
+                 font-variant-numeric:tabular-nums;
+               ">
+
+            {{ summary_text | e }}
+
+          </div>
+
+          <ha-icon
+            class="section-chevron"
+            icon="mdi:chevron-down"
+            style="
+              color:{{ neutral }};
+              --mdc-icon-size:18px;
+              flex-shrink:0;
+            ">
+          </ha-icon>
+
+        </summary>
+
+      {%- endmacro %}
+
+      {# --------------------------------------------------------
+         Traffic incident row
+         -------------------------------------------------------- #}
+
+      {% macro traffic_row(item, colour, planned=false) -%}
+
+        {% set distance =
+          item.get('dist_km') | float(none) %}
+
+        {% set start =
+          item.get('starttime') | float(0) %}
+
+        {% set end =
+          item.get('endtime') | float(0) %}
+
+        {% set future = start > current_ts %}
+
+        {% set road =
+          item.get('road') or 'Location unavailable' %}
+
+        {% set suburb =
+          item.get('suburb') or '' %}
+
+        {% set title =
+          item.get('displayname') or 'Traffic incident' %}
+
+        {% set advice =
+          item.get('advice') or '' %}
+
+        {% set description =
+          item.get('otheradvice') or '' %}
+
+        {% set periods =
+          item.get('periods') or [] %}
+
+        {% set organisation =
+          item.get('reportingorg') or '' %}
+
+        <div class="rounded-lg p-1.5"
+             style="background:rgba(128,128,128,0.06)">
+
+          <div class="flex items-start gap-2">
+
+            <div class="rounded-md flex items-center justify-center"
+                 style="
+                   width:30px;
+                   height:30px;
+                   flex-shrink:0;
+                   background:rgba(128,128,128,0.08);
+                 ">
+
+              <ha-icon
+                icon="{{ 'mdi:road-variant'
+                  if planned
+                  else 'mdi:traffic-cone' }}"
+                style="
+                  color:{{ colour }};
+                  --mdc-icon-size:19px;
+                ">
+              </ha-icon>
+
+            </div>
+
+            <div class="flex-1 min-w-0">
+
+              <div class="flex items-start gap-1">
+
+                <div class="text-sm font-semibold leading-tight flex-1"
+                     style="overflow-wrap:anywhere">
+
+                  {{ road | e }}
+
+                </div>
+
+                {% if distance is not none %}
+
+                  <div class="text-xs font-medium"
+                       style="
+                         color:{{ colour }};
+                         white-space:nowrap;
+                       ">
+
+                    {{ '%.1f' | format(distance) }} km
+
+                  </div>
+
+                {% endif %}
+
+              </div>
+
+              <div class="text-xs opacity-75 mt-0.5">
+
+                {% if suburb %}
+                  {{ suburb | e }} ·
+                {% endif %}
+
+                {{ title | lower | capitalize | e }}
+
+              </div>
+
+              {% if future %}
+
+                <div class="text-xs mt-0.5"
+                     style="color:{{ blue }}">
+
+                  Starts
+                  {{ start
+                    | timestamp_custom('%a %d %b, %H:%M', true) }}
+
+                </div>
+
+              {% endif %}
+
+              {% if advice %}
+
+                <div class="text-xs mt-1"
+                     style="color:{{ colour }}">
+
+                  {{ advice | e }}
+
+                </div>
+
+              {% endif %}
+
+              {% if description
+                or periods
+                or organisation
+                or end > 0 %}
+
+                <details class="mt-1">
+
+                  <summary class="text-xs opacity-70"
+                           style="cursor:pointer">
+
+                    <span class="inline-flex items-center gap-1">
+
+                      More information
+
+                      <ha-icon
+                        icon="mdi:chevron-down"
+                        style="--mdc-icon-size:13px">
+                      </ha-icon>
+
+                    </span>
+
+                  </summary>
+
+                  <div class="mt-1 pt-1"
+                       style="border-top:1px solid rgba(128,128,128,0.12)">
+
+                    {% if description %}
+
+                      <div class="text-xs opacity-85 leading-normal">
+
+                        {{ description | e }}
+
+                      </div>
+
+                    {% endif %}
+
+                    {% if periods is sequence
+                      and periods is not string
+                      and periods is not mapping %}
+
+                      {% for period in periods %}
+
+                        <div class="text-xs mt-1"
+                             style="color:{{ blue }}">
+
+                          {{ period | e }}
+
+                        </div>
+
+                      {% endfor %}
+
+                    {% endif %}
+
+                    {% if end > 0 %}
+
+                      <div class="text-xs opacity-70 mt-1">
+
+                        Until
+                        {{ end
+                          | timestamp_custom('%d %b %Y, %H:%M', true) }}
+
+                      </div>
+
+                    {% endif %}
+
+                    {% if organisation %}
+
+                      <div class="text-xs opacity-60 mt-1">
+
+                        {{ organisation | e }}
+
+                      </div>
+
+                    {% endif %}
+
+                  </div>
+
+                </details>
+
+              {% endif %}
+
+            </div>
+
+          </div>
+
+        </div>
+
+      {%- endmacro %}
+
+      {# --------------------------------------------------------
+         Power outage row
+         -------------------------------------------------------- #}
+
+      {% macro outage_row(item, colour, planned=false) -%}
+
+        <div class="rounded-lg p-1.5"
+             style="background:rgba(128,128,128,0.06)">
+
+          <div class="flex items-start gap-2">
+
+            <div class="rounded-md flex items-center justify-center"
+                 style="
+                   width:30px;
+                   height:30px;
+                   flex-shrink:0;
+                   background:rgba(128,128,128,0.08);
+                 ">
+
+              <ha-icon
+                icon="{{ 'mdi:calendar-clock'
+                  if planned
+                  else 'mdi:transmission-tower-off' }}"
+                style="
+                  color:{{ colour }};
+                  --mdc-icon-size:19px;
+                ">
+              </ha-icon>
+
+            </div>
+
+            <div class="flex-1 min-w-0">
+
+              <div class="flex items-center gap-1">
+
+                <div class="text-sm font-semibold flex-1">
+
+                  {% if planned and item.start is not none %}
+
+                    {{ item.start.strftime('%a %d %b') }}
+
+                  {% else %}
+
+                    {{ item.reason | e }}
+
+                  {% endif %}
+
+                </div>
+
+                {% if item.distance is not none %}
+
+                  <div class="text-xs font-medium"
+                       style="
+                         color:{{ colour }};
+                         white-space:nowrap;
+                       ">
+
+                    {{ '%.1f' | format(item.distance) }} km
+
+                  </div>
+
+                {% endif %}
+
+              </div>
+
+              {% if item.start is not none
+                or item.end is not none %}
+
+                <div class="text-xs opacity-75 mt-0.5">
+
+                  {% if planned %}
+
+                    {% if item.start is not none %}
+
+                      {{ item.start.strftime('%H:%M') }}
+
+                    {% endif %}
+
+                    {% if item.end is not none %}
+
+                      {% if item.start is not none %} – {% endif %}
+
+                      {% if item.start is not none
+                        and item.start.date() != item.end.date() %}
+
+                        {{ item.end.strftime('%d %b, %H:%M') }}
+
+                      {% else %}
+
+                        {{ item.end.strftime('%H:%M') }}
+
+                      {% endif %}
+
+                    {% endif %}
+
+                  {% else %}
+
+                    {% if item.end is not none %}
+
+                      Estimated restoration:
+                      {{ item.end.strftime('%d %b, %H:%M') }}
+
+                    {% elif item.start is not none %}
+
+                      Started:
+                      {{ item.start.strftime('%d %b, %H:%M') }}
+
+                    {% endif %}
+
+                  {% endif %}
+
+                </div>
+
+              {% endif %}
+
+              <div class="flex items-center gap-1 mt-1">
+
+                <ha-icon
+                  icon="mdi:home-group"
+                  style="
+                    color:{{ colour }};
+                    --mdc-icon-size:14px;
+                    flex-shrink:0;
+                  ">
+                </ha-icon>
+
+                <div class="text-xs font-medium"
+                     style="color:{{ colour }}">
+
+                  {% if item.customers is not none %}
+
+                    {{ '{:,}'.format(item.customers) }}
+                    {{ 'customer'
+                      if item.customers == 1
+                      else 'customers' }}
+
+                  {% else %}
+
+                    Customers unavailable
+
+                  {% endif %}
+
+                </div>
+
+              </div>
+
+              {% if planned %}
+
+                <div class="text-xs opacity-70 mt-0.5">
+
+                  {{ item.reason | e }}
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          </div>
+
+        </div>
+
+      {%- endmacro %}
+
+      {# --------------------------------------------------------
+         Card rendering
+         -------------------------------------------------------- #}
+
+      <div class="p-2">
+
+        <!-- Summary counters -->
+
+        <div class="grid grid-cols-4 gap-1.5">
+
+          {% for metric in summary.items %}
+
+            {% set colour =
+              metric.colour if metric.active else neutral %}
+
+            {% set background =
+              metric.background if metric.active
+              else 'rgba(128,128,128,0.05)' %}
+
+            <div class="rounded-lg py-2 px-1 min-w-0"
+                 style="background:{{ background }}">
+
+              <div class="flex items-center justify-center gap-1.5"
+                   style="
+                     color:{{ colour }};
+                     opacity:{{ 1 if metric.active else 0.75 }};
+                   ">
+
+                <ha-icon
+                  icon="{{ metric.icon }}"
+                  style="
+                    --mdc-icon-size:21px;
+                    flex-shrink:0;
+                  ">
+                </ha-icon>
+
+                <div class="text-xl font-semibold leading-tight"
+                     style="font-variant-numeric:tabular-nums">
+
+                  {{ metric.count
+                    if metric.count is not none
+                    else '—' }}
+
+                </div>
+
+              </div>
+
+              <div class="text-xs text-center mt-1"
+                   style="
+                     color:{{ 'var(--primary-text-color)'
+                       if metric.active else neutral }};
+                   ">
+
+                {{ metric.label }}
+
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        <!-- Data completeness warning -->
+
+        {% if not data_complete %}
+
+          <div class="flex items-center gap-1.5 mt-2 pt-2"
+               style="
+                 border-top:1px solid rgba(128,128,128,0.15);
+                 color:{{ amber }};
+               ">
+
+            <ha-icon
+              icon="mdi:database-alert-outline"
+              style="--mdc-icon-size:16px">
+            </ha-icon>
+
+            <div class="text-xs flex-1">
+
+              Local incident data incomplete
+
+            </div>
+
+          </div>
+
+        {% endif %}
+
+        <!-- NSW RFS alerts -->
+
+        {% if fire_count is not none and fire_count > 0 %}
+
+          <details
+            {% if emergency_count > 0 or watch_count > 0 %}
+              open
+            {% endif %}
+            class="mt-2 pt-2"
+            style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {{ section_heading(
+              'Fires near me',
+              'mdi:fire-alert',
+              fire_colour,
+              fire_count ~ ' reported'
+            ) }}
+
+            <div class="flex flex-col gap-1.5 mt-2">
+
+              {% for level in fire_levels %}
+
+                {% set count =
+                  state_attr(fire_entity, level.attribute)
+                  | int(0) %}
+
+                {% if count > 0 %}
+
+                  <div class="flex items-center gap-2 rounded-lg p-2"
+                       style="
+                         background:rgba(128,128,128,0.06);
+                         color:{{ level.colour }};
+                       ">
+
+                    <ha-icon
+                      icon="{{ level.icon }}"
+                      style="--mdc-icon-size:19px">
+                    </ha-icon>
+
+                    <div class="text-sm font-semibold flex-1">
+
+                      {{ level.label }}
+
+                    </div>
+
+                    <div class="text-sm font-semibold">
+
+                      {{ count }}
+
+                    </div>
+
+                  </div>
+
+                {% endif %}
+
+              {% endfor %}
+
+              <!-- Fire control status -->
+
+              {% for status in fire_statuses %}
+
+                {% set count =
+                  state_attr(fire_entity, status.attribute)
+                  | int(0) %}
+
+                {% if count > 0 %}
+
+                  <div class="flex items-center gap-1.5 px-1">
+
+                    <div class="rounded-full"
+                         style="
+                           width:6px;
+                           height:6px;
+                           background:{{ status.colour }};
+                         ">
+                    </div>
+
+                    <div class="text-xs flex-1 opacity-80">
+
+                      {{ status.label }}
+
+                    </div>
+
+                    <div class="text-xs font-medium"
+                         style="color:{{ status.colour }}">
+
+                      {{ count }}
+
+                    </div>
+
+                  </div>
+
+                {% endif %}
+
+              {% endfor %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+        <!-- Hazard Watch -->
+
+        {% if hazard_count is not none and hazard_count > 0 %}
+
+          <div class="flex items-center gap-1.5 mt-2 pt-2"
+               style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            <ha-icon
+              icon="mdi:alert-octagon-outline"
+              style="
+                color:{{ red }};
+                --mdc-icon-size:17px;
+              ">
+            </ha-icon>
+
+            <div class="text-sm font-semibold flex-1">
+
+              NSW Hazard Watch
+
+            </div>
+
+            <div class="text-xs font-medium"
+                 style="color:{{ red }}">
+
+              {{ hazard_count }} reported
+
+            </div>
+
+          </div>
+
+        {% endif %}
+
+        <!-- Current power outages -->
+
+        {% if current_outages | count > 0 %}
+
+          <details open
+                   class="mt-2 pt-2"
+                   style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {{ section_heading(
+              'Current power outages',
+              'mdi:transmission-tower-off',
+              amber,
+              (current_outages | count) ~ ' active'
+            ) }}
+
+            <div class="flex flex-col gap-1.5 mt-2">
+
+              {% for item in current_outages[:max_outages] %}
+
+                {{ outage_row(item, amber) }}
+
+              {% endfor %}
+
+              {% if current_outages | count > max_outages %}
+
+                <div class="text-xs text-right opacity-70">
+
+                  + {{ current_outages | count - max_outages }}
+                  further outages
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+        <!-- Unplanned traffic -->
+
+        {% if unplanned | count > 0 %}
+
+          {% set nearest =
+            unplanned | first %}
+
+          {% set nearest_distance =
+            nearest.get('dist_km') | float(none) %}
+
+          <details
+            {% if nearest_distance is not none
+              and nearest_distance <= nearby_radius %}
+              open
+            {% endif %}
+            class="mt-2 pt-2"
+            style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {{ section_heading(
+              'Unplanned traffic',
+              'mdi:traffic-cone',
+              amber,
+              (unplanned | count)
+                ~ ' · ' ~ regional_radius ~ ' km'
+            ) }}
+
+            <div class="flex flex-col gap-1.5 mt-2">
+
+              {% for item in unplanned[:max_traffic] %}
+
+                {{ traffic_row(item, amber) }}
+
+              {% endfor %}
+
+              {% if unplanned | count > max_traffic %}
+
+                <div class="text-xs text-right opacity-70">
+
+                  + {{ unplanned | count - max_traffic }}
+                  further incidents
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+        <!-- Other traffic incidents -->
+
+        {% if other_traffic | count > 0 %}
+
+          <details class="mt-2 pt-2"
+                   style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {{ section_heading(
+              'Other traffic incidents',
+              'mdi:road-variant',
+              amber,
+              (other_traffic | count)
+                ~ ' · ' ~ regional_radius ~ ' km'
+            ) }}
+
+            <div class="flex flex-col gap-1.5 mt-2">
+
+              {% for item in other_traffic[:max_traffic] %}
+
+                {{ traffic_row(item, amber) }}
+
+              {% endfor %}
+
+              {% if other_traffic | count > max_traffic %}
+
+                <div class="text-xs text-right opacity-70">
+
+                  + {{ other_traffic | count - max_traffic }}
+                  further incidents
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+        <!-- Planned traffic -->
+
+        {% if planned_count > 0 %}
+
+          {% set planned_summary = namespace(parts=[]) %}
+
+          {% if commenced | count > 0 %}
+
+            {% set planned_summary.parts =
+              planned_summary.parts + [
+                (commenced | count) ~ ' commenced'
+              ] %}
+
+          {% endif %}
+
+          {% if upcoming | count > 0 %}
+
+            {% set planned_summary.parts =
+              planned_summary.parts + [
+                (upcoming | count) ~ ' future'
+              ] %}
+
+          {% endif %}
+
+          <details class="mt-2 pt-2"
+                   style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {{ section_heading(
+              'Planned traffic',
+              'mdi:road-variant',
+              blue,
+              planned_summary.parts | join(' · ')
+            ) }}
+
+            <div class="flex flex-col gap-1.5 mt-2">
+
+              <!-- Commenced projects -->
+
+              {% if commenced | count > 0 %}
+
+                <div class="flex items-center gap-1 px-1">
+
+                  <ha-icon
+                    icon="mdi:calendar-check-outline"
+                    style="
+                      color:{{ blue }};
+                      --mdc-icon-size:15px;
+                    ">
+                  </ha-icon>
+
+                  <div class="text-xs font-medium flex-1 opacity-80">
+
+                    Commenced
+
+                  </div>
+
+                  <div class="text-xs opacity-70">
+
+                    {{ commenced | count }}
+
+                  </div>
+
+                </div>
+
+                {% for item in commenced[:max_traffic] %}
+
+                  {{ traffic_row(item, blue, true) }}
+
+                {% endfor %}
+
+                {% if commenced | count > max_traffic %}
+
+                  <div class="text-xs text-right opacity-70">
+
+                    + {{ commenced | count - max_traffic }}
+                    further disruptions
+
+                  </div>
+
+                {% endif %}
+
+              {% endif %}
+
+              <!-- Upcoming projects -->
+
+              {% if upcoming | count > 0 %}
+
+                <div class="flex items-center gap-1 px-1"
+                     style="
+                       {% if commenced | count > 0 %}
+                         margin-top:4px;
+                         padding-top:6px;
+                         border-top:1px solid rgba(128,128,128,0.12);
+                       {% endif %}
+                     ">
+
+                  <ha-icon
+                    icon="mdi:calendar-clock"
+                    style="
+                      color:{{ blue }};
+                      --mdc-icon-size:15px;
+                    ">
+                  </ha-icon>
+
+                  <div class="text-xs font-medium flex-1 opacity-80">
+
+                    Upcoming
+
+                  </div>
+
+                  <div class="text-xs opacity-70">
+
+                    {{ upcoming | count }}
+
+                  </div>
+
+                </div>
+
+                {% for item in upcoming[:max_traffic] %}
+
+                  {{ traffic_row(item, blue, true) }}
+
+                {% endfor %}
+
+                {% if upcoming | count > max_traffic %}
+
+                  <div class="text-xs text-right opacity-70">
+
+                    + {{ upcoming | count - max_traffic }}
+                    further disruptions
+
+                  </div>
+
+                {% endif %}
+
+              {% endif %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+        <!-- Planned power outages -->
+
+        {% if planned_outages | count > 0 %}
+
+          {% set outage_summary =
+            (planned_outages | count) ~ ' planned' %}
+
+          {% if next_outage is not none
+            and next_outage.start is not none %}
+
+            {% set outage_summary =
+              (planned_outages | count)
+              ~ ' · Next '
+              ~ next_outage.start.strftime('%d %b') %}
+
+          {% endif %}
+
+          <details class="mt-2 pt-2"
+                   style="border-top:1px solid rgba(128,128,128,0.15)">
+
+            {{ section_heading(
+              'Planned power outages',
+              'mdi:calendar-clock',
+              blue,
+              outage_summary
+            ) }}
+
+            <div class="flex flex-col gap-1.5 mt-2">
+
+              {% for item in planned_outages[:max_outages] %}
+
+                {{ outage_row(item, blue, true) }}
+
+              {% endfor %}
+
+              {% if planned_outages | count > max_outages %}
+
+                <div class="text-xs text-right opacity-70">
+
+                  + {{ planned_outages | count - max_outages }}
+                  further planned outages
+
+                </div>
+
+              {% endif %}
+
+            </div>
+
+          </details>
+
+        {% endif %}
+
+        <!-- No unplanned incidents -->
+
+        {% if data_complete
+          and current_outages | count == 0
+          and unplanned | count == 0
+          and other_traffic | count == 0
+          and fire_count == 0
+          and hazard_count == 0 %}
+
+          <div class="flex items-center justify-center gap-1.5 mt-2 pt-2"
+               style="
+                 border-top:1px solid rgba(128,128,128,0.15);
+                 color:{{ green }};
+               ">
+
+            <ha-icon
+              icon="mdi:check-circle-outline"
+              style="--mdc-icon-size:15px">
+            </ha-icon>
+
+            <div class="text-xs">
+
+              No unplanned local incidents reported
+
+            </div>
+
+          </div>
+
+        {% endif %}
+
+      </div>

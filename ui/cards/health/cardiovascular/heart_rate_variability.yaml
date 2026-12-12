@@ -1,0 +1,38 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |-
+  {% set metrics = [['WHOOP HRV', 'sensor.whoop_thomas_hrv', 'ms', 'WHOOP'], ['Apple HRV', 'sensor.heart_rate_variability_thomas', 'ms', 'Apple Health']] %}
+  <div class="p-3">
+    <div class="text-sm font-semibold mb-2">Heart rate variability</div>
+    <div class="grid grid-cols-2 gap-2">
+    {% for label, entity, unit, source in metrics %}
+      {% set value = states(entity) | float(none) %}
+      {% set raw = states(entity) %}
+      {% set stamp = as_timestamp(state_attr(entity,'recorded_at'), none) %}
+      {% set stale = stamp is not none and as_timestamp(now()) - stamp > 7 * 86400 %}
+      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.07)">
+        <div class="text-xs opacity-75">{{ label }}</div>
+        <div class="text-xl font-semibold" style="color:#f87171;font-variant-numeric:tabular-nums;overflow-wrap:anywhere">
+          {% if not has_value(entity) %}—
+          {% elif unit in ['s','h','min'] %}
+            {% if value is not none and value >= 0 %}
+              {% set mins = (value * (60 if unit == 'h' else 1/60 if unit == 's' else 1)) | round(0) | int %}
+              {{ (mins // 60) ~ 'h ' if mins >= 60 else '' }}{{ mins % 60 }}m
+            {% else %}—{% endif %}
+          {% elif state_attr(entity,'device_class') == 'timestamp' %}
+            {% set ts = as_timestamp(raw,none) %}{{ ts | timestamp_custom('%d %b %H:%M',true) if ts is not none else '—' }}
+          {% elif value is not none %}{{ value | round(2) }} <span class="text-xs opacity-75">{{ unit }}</span>
+          {% else %}{{ raw | e }}{% endif %}
+        </div>
+        <div class="text-xs opacity-65">{{ source }}</div>
+        {% if stamp is not none %}<div class="text-xs" style="color:{{ '#fbbf24' if stale else 'var(--secondary-text-color)' }}">{{ stamp | timestamp_custom('%d %b %Y %H:%M',true) }}{% if stale %} · older than 7d{% endif %}</div>
+        {% elif source == 'Apple Health' %}<div class="text-xs opacity-65">Recording time unknown</div>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    <div class="text-xs opacity-65 mt-2">Device methods may differ; do not merge.</div>
+  </div>
+  <div class="px-3 pb-3 text-xs opacity-75">WHOOP uses RMSSD; Apple Health native HRV uses SDNN. Imported data provenance is not exposed here. Keep trends separate.</div>

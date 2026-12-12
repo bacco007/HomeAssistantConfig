@@ -1,0 +1,30 @@
+type: vertical-stack
+cards:
+- type: entities
+  title: Grid electrical measurements
+  show_header_toggle: false
+  entities:
+  - entity: sensor.goodwe_meter_l1_voltage
+    name: Meter L1 Voltage
+  - entity: sensor.goodwe_meter_l1_current
+    name: Meter L1 Current
+  - entity: sensor.goodwe_meter_frequency
+    name: Meter Frequency
+  - entity: sensor.goodwe_meter_power_factor
+    name: Meter Power Factor
+  - entity: sensor.goodwe_meter_apparent_power_total
+    name: Meter Apparent Power Total
+  - entity: sensor.goodwe_meter_reactive_power_total
+    name: Meter Reactive Power Total
+- type: entities
+  title: Inverter settings · manual changes only
+  show_header_toggle: false
+  entities:
+  - entity: select.goodwe_inverter_operation_mode
+    name: Operation mode
+  - entity: number.goodwe_battery_charge_current_limit
+    name: Charge current limit
+  - entity: number.goodwe_depth_of_discharge_on_grid
+    name: Depth of discharge
+  - entity: number.goodwe_grid_export_limit
+    name: Grid export limit

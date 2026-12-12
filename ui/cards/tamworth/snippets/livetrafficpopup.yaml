@@ -1,0 +1,141 @@
+---
+type: vertical-stack
+cards:
+  # ==================================================
+  # POP-UP: ALPINE
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-alpine"
+        button_type: name
+        name: Alpine
+        icon: mdi:snowflake-alert
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('alpine') }}
+
+
+  # ==================================================
+  # POP-UP: FIRE
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-fire"
+        button_type: name
+        name: Fire
+        icon: mdi:fire-alert
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('fire') }}
+
+
+  # ==================================================
+  # POP-UP: FLOOD
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-flood"
+        button_type: name
+        name: Flood
+        icon: mdi:home-flood
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('flood') }}
+
+
+  # ==================================================
+  # POP-UP: TRAFFIC INCIDENTS
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-incidents"
+        button_type: name
+        name: Traffic Incidents
+        icon: mdi:car-multiple
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('incidents') }}
+
+
+  # ==================================================
+  # POP-UP: REGIONAL INCIDENTS
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-incidentslga"
+        button_type: name
+        name: Regional Incidents
+        icon: mdi:map-marker-alert-outline
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('incidentslga') }}
+
+
+  # ==================================================
+  # POP-UP: MAJOR EVENTS
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-majorevents"
+        button_type: name
+        name: Major Events
+        icon: mdi:calendar-star
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('majorevents') }}
+
+
+  # ==================================================
+  # POP-UP: ROADWORK
+  # ==================================================
+
+  - type: vertical-stack
+    cards:
+      - type: custom:bubble-card
+        card_type: pop-up
+        hash: "#livetraffic-roadwork"
+        button_type: name
+        name: Roadwork
+        icon: mdi:road-work
+        width_desktop: 600px
+
+      - type: custom:tailwindcss-template-card
+        content: |
+          {% from 'livetrafficnsw.jinja' import render_category %}
+          {{ render_category('roadwork') }}

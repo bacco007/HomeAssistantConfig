@@ -1,0 +1,14 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Forecast agreement
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    {% set f='sensor.aemo_nsw_unified_forecast' %}
+    {% set d=state_attr(f,'comparison') or {} %}<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px"><div><div style="font-size:11px;opacity:.7">Mean absolute difference</div><div style="font-size:23px;font-weight:600">{{ format_price(d.get('mean_absolute_difference')) }}</div></div><div><div style="font-size:11px;opacity:.7">Maximum difference</div><div style="font-size:23px;font-weight:600">{{ format_price(d.get('maximum_difference')) }}</div></div><div><div style="font-size:11px;opacity:.7">Matched intervals</div><div style="font-size:23px;font-weight:600">{{ d.get('overlapping_intervals',0) }}</div></div><div><div style="font-size:11px;opacity:.7">Severe disagreements</div><div style="font-size:23px;font-weight:600">{{ d.get('severe_disagreement',0) }}</div></div></div><small style="padding:12px">Agreement, not accuracy</small>

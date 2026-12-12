@@ -1,0 +1,12 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  {% set total=states('sensor.sleep_duration_thomas')|float(none) %}{% set unspecified=states('sensor.sleep_unspecified_hours_thomas')|float(none) %}
+  {% set unclassified=total is not none and total>0 and unspecified is not none and unspecified>=total-0.02 %}
+  <div class="p-3"><div class="text-sm font-semibold">Apple Health sleep classifications</div>
+  {% if unclassified %}<div class="rounded-lg p-3 mt-2" style="background:rgba(128,128,128,.08)"><div class="text-xl font-semibold">{{ total|round(2) }} h</div><div class="text-xs opacity-75">Asleep, stage unspecified</div></div><div class="text-xs mt-2">Core, deep and REM classifications not supplied; zero does not establish absence.</div>{% endif %}
+  {% for label,e in [('Core','sensor.sleep_core_hours_thomas'),('Deep','sensor.sleep_deep_hours_thomas'),('REM','sensor.sleep_rem_hours_thomas'),('Unspecified','sensor.sleep_unspecified_hours_thomas'),('Awake','sensor.sleep_awake_hours_thomas')] %}{% set v=states(e)|float(none) %}{% if not unclassified or loop.index>3 %}<div class="flex justify-between mt-2 text-sm"><span>{{ label }}</span><span>{{ (v|round(2))~' h' if v is not none and v>=0 else '—' }}</span></div>{% endif %}{% endfor %}
+  {% set t=as_timestamp(state_attr('sensor.sleep_duration_thomas','recorded_at'),none) %}<div class="text-xs opacity-75 mt-2">Recorded {{ t|timestamp_custom('%d %b %Y %H:%M',true) if t is not none else 'unknown' }}</div></div>

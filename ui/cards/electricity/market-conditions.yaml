@@ -1,0 +1,13 @@
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Market conditions
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line { background: var(--ha-card-background); opacity: 1; }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% from 'electricity_market.jinja' import format_price, format_power, classify_price %}{% set classify=classify_price|as_function %}
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:12px"><div><div style="font-size:11px;opacity:.7">Market cap</div><div style="font-size:23px;font-weight:600">{{ format_price(states('sensor.aemo_nem_nsw1_market_price_cap')|float(0)/1000) if has_value('sensor.aemo_nem_nsw1_market_price_cap') else 'N/A' }}</div></div><div><div style="font-size:11px;opacity:.7">Administered cap</div><div style="font-size:23px;font-weight:600">{{ format_price(states('sensor.aemo_nem_nsw1_administered_price_cap')|float(0)/1000) if has_value('sensor.aemo_nem_nsw1_administered_price_cap') else 'N/A' }}</div></div><div><div style="font-size:11px;opacity:.7">Cumulative threshold used</div><div style="font-size:23px;font-weight:600">{{ states('sensor.aemo_nem_nsw1_current_percent_cumulative_price') }}%</div></div><div><div style="font-size:11px;opacity:.7">Administered pricing</div><div style="font-size:23px;font-weight:600">{{ states('binary_sensor.aemonem_nsw1_apc_flag') }}</div></div><div><div style="font-size:11px;opacity:.7">Market suspended</div><div style="font-size:23px;font-weight:600">{{ states('binary_sensor.aemonem_nsw1_market_suspended_flag') }}</div></div></div>

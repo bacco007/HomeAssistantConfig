@@ -1,38 +1,28 @@
----
-type: vertical-stack
-cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Aussie Rules
-    icon: mdi:football-australian
-  - type: custom:tabbed-card
-    options: []
-    styles:
-      --mdc-theme-primary: var(--text-color)
-      --mdc-tab-text-label-color-default: var(--disabled-text-color)
-    tabs:
-      - attributes:
-          label: AFL
-        card:
+type: custom:mushroom-chips-card
+chips:
+- type: template
+  content: Aussie Rules
+  icon: mdi:calendar-multiple
+  tap_action:
+    action: fire-dom-event
+    browser_mod:
+      service: browser_mod.popup
+      data:
+        title: Aussie Rules
+        content:
           type: vertical-stack
           cards:
-            - !include /config/ui/cards/sport/snippets/afl.yaml
-            - !include /config/ui/cards/sport/snippets/afl_sydneyswans.yaml
-      - attributes:
-          label: AFLW
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/aflw.yaml
-            - !include /config/ui/cards/sport/snippets/aflw_sydneyswans.yaml
-      - attributes:
-          label: VFL
-        card:
-          type: vertical-stack
-          cards:
-            - !include /config/ui/cards/sport/snippets/vfl_sydneyswans.yaml
+          - type: custom:bubble-card
+            card_type: separator
+            styles: |-
+              .bubble-line {
+                background: var(--ha-card-background);
+                opacity: 1;
+                }
+            name: Aussie Rules
+            icon: mdi:football-australian
+          - !include '/config/ui/cards/sport/snippets/afl.yaml'
+          - !include '/config/ui/cards/sport/snippets/afl_sydneyswans.yaml'
+          - !include '/config/ui/cards/sport/snippets/aflw.yaml'
+          - !include '/config/ui/cards/sport/snippets/aflw_sydneyswans.yaml'
+          - !include '/config/ui/cards/sport/snippets/vfl_sydneyswans.yaml'

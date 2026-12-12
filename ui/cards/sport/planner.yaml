@@ -1,69 +1,10 @@
----
 type: vertical-stack
 cards:
-  - type: custom:bubble-card
-    card_type: separator
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-    name: Sports Planner
-    icon: mdi:calendar-star
-  - type: custom:week-planner-card
-    card_mod:
-      style: |
-        .event.past {
-          opacity: .3;
-        }
-    noCardBackground: true
-    compact: true
-    calendars:
-      - entity: calendar.ical_anaheim_ducks
-        color: "#b5985a"
-      - entity: calendar.ical_new_england_patriots
-        color: "#002244"
-      - entity: calendar.ical_new_york_yankees
-        color: "#c4ced3"
-      - entity: calendar.ical_newcastle_knights
-        color: "#0054a6"
-      - entity: calendar.ical_nsw_waratahs
-        color: "#D41042"
-      - entity: calendar.ical_manchester_united
-        color: "#DA291C"
-      - entity: calendar.ical_wallabies
-        color: "#F0AF00"
-      - entity: calendar.ical_sydney_kings
-        color: "#5b4099"
-      - entity: calendar.ical_sydney_sixers
-        color: "#ea008a"
-      - entity: calendar.ical_sydney_sixers_women
-        color: "#ea008a"
-      - entity: calendar.ical_cricket_australia_womens
-        color: "#F0AF00"
-      - entity: calendar.ical_cricket_australia_mens
-        color: "#F0AF00"
-      - entity: calendar.ical_sydney_swans_aflw
-        color: "#E1251B"
-      - entity: calendar.ical_toronto_maple_leafs
-        color: "#00205b"
-      - entity: calendar.ical_manchester_united_women
-        color: "#DA291C"
-      - entity: calendar.ical_newcastle_knights_nrlw
-        color: "#0054a6"
-      - entity: calendar.ical_sydney_fc_women
-        color: "#62a8da"
-      - entity: calendar.ical_sydney_fc
-        color: "#62a8da"
-      - entity: calendar.ical_bayern_munich
-        color: "#0066b2"
-      - entity: calendar.ical_sydney_swans
-        color: "#E1251B"
-      - entity: calendar.ical_socceroos
-        color: "#F0AF00"
-      - entity: calendar.ical_swifts
-        color: "#ee3124"
-      - entity: calendar.ical_sydney_swans_vfl
-        color: "#E1251B"
-      - entity: calendar.ical_wrexham_afc
-        color: "#ee3124"
+- type: custom:bubble-card
+  card_type: separator
+  name: Sports planner
+  icon: mdi:calendar-star
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  content: |-
+    {% set events = state_attr('sensor.upcoming_sport_this_week','scheduled_events') or [] %}{% set ns = namespace(rows=[],seen=[]) %}{% for r in events %}{% set ts=as_timestamp(r.start,none) %}{% set end=as_timestamp(r.end,none) %}{% set key=(r.summary | lower | trim,ts) %}{% if ts is not none and (end is none or end > as_timestamp(now())) and key not in ns.seen and r.calendar not in ['ical_nextspaceflight','ical_home_assistant_devs','ical_igtc','ical_tcr_australia','ical_extreme_e'] %}{% set ns.seen=ns.seen+[key] %}{% set ns.rows=ns.rows+[dict(r,ts=ts)] %}{% endif %}{% endfor %}<div class="p-3"><div class="grid grid-cols-2 gap-2 mb-3"><div class="rounded-lg p-2 bg-black/10"><div class="text-xl font-bold">{% set upcoming = state_attr('sensor.upcoming_sport_next_24_hours','scheduled_events') or [] %}{{ upcoming | rejectattr('calendar','in',['ical_igtc','ical_tcr_australia','ical_extreme_e']) | list | count }}</div><div class="text-xs opacity-75">Next 24 hours</div></div><div class="rounded-lg p-2 bg-black/10"><div class="text-xl font-bold">{{ ns.rows | count }}</div><div class="text-xs opacity-75">Upcoming this week</div></div></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px">{% for group in ['Today','Tomorrow','Later this week'] %}<div><div class="font-bold py-2">{{ group }}</div><div style="max-height:340px;overflow:auto">{% for r in ns.rows | sort(attribute='ts') %}{% set day=as_local(as_datetime(r.start)).date() if 'T' in r.start else as_datetime(r.start).date() %}{% set label='Today' if day <= now().date() else 'Tomorrow' if day == (now()+timedelta(days=1)).date() else 'Later this week' %}{% if label == group %}<div class="flex gap-3 py-2 border-b border-white/10"><div class="w-20 shrink-0 text-xs opacity-75">{{ 'All day' if 'T' not in r.start else r.ts | timestamp_custom('%a %H:%M',true) }}</div><div class="text-sm"><div class="flex items-center gap-2"><img style="width:20px;height:20px;object-fit:contain" src="/local/sportlogos/{{ r.calendar | replace('ical_','') | e }}.png" onerror="this.style.display='none'">{{ r.summary | e }}</div><div class="text-xs opacity-60">{{ (r.location or '') | e }}</div></div></div>{% endif %}{% endfor %}</div></div>{% endfor %}</div></div>

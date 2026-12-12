@@ -1,0 +1,172 @@
+{% macro get_navigation(returns) %}
+  {% do returns([
+    {
+      'name': 'Home',
+      'path': 'home',
+      'icon': 'mdi:home-outline',
+      'group': 'personal',
+      'primary': true,
+      'primary_order': 1,
+      'desktop_order': 1
+    },
+    {
+      'name': 'Health',
+      'path': 'health',
+      'icon': 'mdi:heart',
+      'group': 'personal',
+      'desktop_order': 2
+    },
+    {
+      'name': 'Cameras',
+      'path': 'cameras',
+      'icon': 'mdi:cctv',
+      'group': 'personal',
+      'desktop_order': 4
+    },
+    {
+      'name': 'Devices',
+      'path': 'devices',
+      'icon': 'mdi:devices',
+      'group': 'personal',
+      'desktop_order': 3
+    },
+    {
+      'name': 'Random',
+      'path': 'random',
+      'icon': 'mdi:badge-account',
+      'group': 'personal',
+      'desktop_order': 9
+    },
+    {
+      'name': 'Untappd',
+      'path': 'untappd',
+      'icon': 'mdi:beer-outline',
+      'group': 'personal',
+      'desktop_order': 17
+    },
+    {
+      'name': 'Weather',
+      'path': 'weather',
+      'icon': 'mdi:weather-cloudy-alert',
+      'group': 'environment',
+      'primary': true,
+      'primary_order': 2,
+      'desktop_order': 18
+    },
+    {
+      'name': 'Solar',
+      'path': 'solar',
+      'icon': 'mdi:solar-power-variant-outline',
+      'group': 'environment',
+      'primary': true,
+      'primary_order': 3,
+      'desktop_order': 11
+    },
+    {
+      'name': 'Electricity',
+      'path': 'electricity',
+      'icon': 'mdi:transmission-tower',
+      'group': 'environment',
+      'primary_order': 4,
+      'desktop_order': 12
+    },
+    {
+      'name': 'Tamworth',
+      'path': 'tamworth',
+      'icon': 'mdi:city-variant-outline',
+      'group': 'environment',
+      'desktop_order': 15
+    },
+    {
+      'name': 'Flight Tracker',
+      'path': 'flighttracker',
+      'icon': 'mdi:shield-airplane-outline',
+      'group': 'environment',
+      'desktop_order': 5
+    },
+    {
+      'name': 'Space',
+      'path': 'space',
+      'icon': 'mdi:rocket-launch-outline',
+      'group': 'environment',
+      'desktop_order': 12
+    },
+    {
+      'name': 'Network',
+      'path': 'network',
+      'icon': 'mdi:lan',
+      'group': 'environment',
+      'desktop_order': 7
+    },
+    {
+      'name': 'Server',
+      'path': 'server',
+      'icon': 'mdi:server-outline',
+      'group': 'environment',
+      'desktop_order': 10
+    },
+    {
+      'name': 'Music',
+      'path': 'music',
+      'icon': 'mdi:music-note-outline',
+      'group': 'entertainment',
+      'desktop_order': 6
+    },
+    {
+      'name': 'News',
+      'path': 'news',
+      'icon': 'mdi:newspaper-variant-outline',
+      'group': 'entertainment',
+      'desktop_order': 8
+    },
+    {
+      'name': 'Sport',
+      'path': 'sport',
+      'icon': 'mdi:football-australian',
+      'group': 'entertainment',
+      'primary': true,
+      'primary_order': 4,
+      'desktop_order': 13
+    },
+    {
+      'name': 'Sport Results',
+      'path': 'sport-results',
+      'icon': 'mdi:trophy-variant-outline',
+      'group': 'entertainment',
+      'desktop_order': 14
+    },
+    {
+      'name': 'TV & Movies',
+      'path': 'tv-movies',
+      'icon': 'mdi:television',
+      'group': 'entertainment',
+      'desktop_order': 16
+    }
+  ]) %}
+{% endmacro %}
+
+
+{% macro get_navigation_groups(returns) %}
+  {% do returns([
+    {
+      'id': 'personal',
+      'name': 'Home & personal',
+      'icon': 'mdi:account-outline'
+    },
+    {
+      'id': 'environment',
+      'name': 'Environment & infrastructure',
+      'icon': 'mdi:earth'
+    },
+    {
+      'id': 'entertainment',
+      'name': 'Entertainment',
+      'icon': 'mdi:play-circle-outline'
+    }
+  ]) %}
+{% endmacro %}
+
+
+{% macro get_navigation_base_path() -%}
+  /tbsh-browser/
+{%- endmacro %}

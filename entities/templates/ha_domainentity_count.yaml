@@ -1,24 +1,61 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+
+  - trigger: time_pattern
+    minutes: "/5"
+
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      domain_stats: >
+        {% set ns = namespace(counts={}, total=0) %}
+
+        {% for entity in states %}
+
+          {% set domain = entity.domain %}
+
+          {% set ns.counts = dict(
+            ns.counts,
+            **{domain: ns.counts.get(domain, 0) + 1}
+          ) %}
+
+          {% set ns.total = ns.total + 1 %}
+
+        {% endfor %}
+
+        {% set details = namespace(items=[]) %}
+
+        {% for domain, count in ns.counts.items() %}
+
+          {% set details.items = details.items + [{
+            'domain': domain,
+            'count': count
+          }] %}
+
+        {% endfor %}
+
+        {{ {
+          'domains': ns.counts | count,
+          'entities': ns.total,
+          'details': details.items
+            | sort(attribute='domain')
+            | sort(attribute='count', reverse=true)
+        } }}
+
 sensor:
   - name: "[HA] Domains, Entity Count"
     unique_id: ha_domains_entity_count
     icon: mdi:home-assistant
-    state: >
-      {% set ns = namespace(domains=[]) %}
-      {%- for s in states -%}
-      {%- set ns.domains = (ns.domains + [s.domain])|unique|list -%}
-      {%- endfor %}
-      {{ ns.domains|length }}
     unit_of_measurement: Domains
     state_class: measurement
+
+    state: "{{ domain_stats.domains }}"
+
     attributes:
       category: homeassistant
-      details: >
-        {%- set ns = namespace(items = [], domains = []) %}
-        {%- for s in states %}
-          {%- set ns.domains = (ns.domains + [s.domain])|unique|list -%}
-        {%- endfor %}
-        {%- for item in ns.domains | sort %}
-          {%- set ns.items = ns.items + [ { 'domain': item, 'count': states[item]|length} ] %}
-        {%- endfor %}
-        {{ ns.items | sort(attribute='count', reverse=true) }}
+      total_entities: "{{ domain_stats.entities }}"
+      details: "{{ domain_stats.details }}"

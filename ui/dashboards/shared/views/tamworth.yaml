@@ -25,11 +25,23 @@ cards:
       max_cols: 4
       width: 500
       max_width: 1000
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
     cards:
       - !include /config/ui/cards/tamworth/snippets/livetraffic.yaml
       - !include /config/ui/cards/tamworth/snippets/essential_energy.yaml
       - !include /config/ui/cards/tamworth/snippets/fuel.yaml
-      - !include /config/ui/cards/tamworth/pubtransport.yaml
+      - type: vertical-stack
+        cards:
+          - !include /config/ui/cards/transportnsw/service-alerts.yaml
+          - !include /config/ui/cards/transportnsw/bus-services.yaml
+          - !include /config/ui/cards/transportnsw/regional-rail.yaml
+          - !include /config/ui/cards/transportnsw/next-departures.yaml
+          - !include /config/ui/cards/transportnsw/integration-status.yaml
       - !include /config/ui/cards/tamworth/nbn_fttnupgrade.yaml
       - !include /config/ui/cards/tamworth/snippets/hospital.yaml
       - !include /config/ui/cards/tamworth/dams.yaml
@@ -50,13 +62,7 @@ cards:
 
   # Popups
   - !include /config/ui/dashboards/shared/includes/popup.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/alpine.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/fire.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/flood.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/incidents.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/incidentslga.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/majorevents.yaml
-  - !include /config/ui/cards/tamworth/livetraffic/roadwork.yaml
+  - !include /config/ui/cards/tamworth/snippets/livetrafficpopup.yaml
   - !include /config/ui/cards/tamworth/essential_energy/current.yaml
   - !include /config/ui/cards/tamworth/essential_energy/future.yaml
   - !include /config/ui/cards/tamworth/essential_energy/cancelled.yaml

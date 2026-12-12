@@ -3,111 +3,358 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: NSW RFS Alerts / Fire Warning Level
+    name: NSW RFS Alerts
     icon: mdi:fire-alert
-    styles: |-
+    styles: |
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: entities
-    card_mod:
-      style:
-        hui-buttons-row:
-          $ hui-buttons-base $: |
-            .ha-scrollbar {
-              justify-content: center;
-            }
-        .: |
-          #states > * {
-            margin: 0 !important;
-          }
-    entities:
-      - entity: sensor.nsw_rfs_alerts_near_me
-        name: Alerts Near Me
-      - entity: sensor.nsw_rfs_alerts_near_me
-        type: custom:multiple-entity-row
-        name: Incident Category
-        show_state: false
-        secondary_info: last-changed
-        entities:
-          - attribute: count_emergency_warning
-            name: Emergency
-            unit: ""
-          - attribute: count_watch_and_act
-            name: Watch & Act
-            unit: ""
-          - attribute: count_advice
-            name: Advice
-            unit: ""
-          - attribute: count_notapplicable
-            name: NA
-            unit: ""
-      - entity: sensor.nsw_rfs_alerts_near_me
-        type: custom:multiple-entity-row
-        name: Incident Status
-        show_state: false
-        secondary_info: last-changed
-        entities:
-          - attribute: count_outofcontrol
-            name: Out of Control
-            unit: ""
-          - attribute: count_beingcontrolled
-            name: Being Controlled
-            unit: ""
-          - attribute: count_undercontrol
-            name: Under Control
-            unit: ""
-      - type: section
-      - entity: binary_sensor.nsw_rfs_alert_active
-        type: custom:template-entity-row
-        name: >
-          {{state_attr(config.entity, 'last_alert_category')}}: {{state_attr(config.entity, 'last_alert')}}
-        secondary: >
-          {{state_attr(config.entity, 'last_alert_type')}}, {{state_attr(config.entity, 'last_alert_status')}}
-        state: >
-          {{state_attr(config.entity, 'last_alert_date')}}
-      - type: section
-      - entity: binary_sensor.fire_danger_northern_slopes_fire_ban_today
-        type: custom:multiple-entity-row
-        name: Fire Danger Today
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - attribute: danger_level_today
-            name: Danger Level
-            unit: ""
-      - entity: binary_sensor.fire_danger_northern_slopes_fire_ban_tomorrow
-        type: custom:multiple-entity-row
-        name: Fire Danger Tomorrow
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - attribute: danger_level_today
-            name: Danger Level
-            unit: ""
-      - entity: binary_sensor.fire_danger_northern_slopes_fire_ban_day_3
-        type: custom:multiple-entity-row
-        name: Fire Danger Day 3
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - attribute: danger_level_today
-            name: Danger Level
-            unit: ""
-      - entity: binary_sensor.fire_danger_northern_slopes_fire_ban_day_4
-        type: custom:multiple-entity-row
-        name: Fire Danger Day 4
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - attribute: danger_level_today
-            name: Danger Level
-            unit: ""
-      - type: buttons
-        entities:
-          - entity: sensor.helper_weblink
-            name: RFS NSW
-            tap_action:
-              action: url
-              url_path: https://www.rfs.nsw.gov.au
+      }
+    modules:
+      - default
+
+  # NEARBY INCIDENTS
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% set entity = 'sensor.nsw_rfs_alerts_near_me' %}
+
+      {% set categories = [
+        ('Emergency', 'count_emergency_warning', '#ef5350'),
+        ('Watch & Act', 'count_watch_and_act', '#fb923c'),
+        ('Advice', 'count_advice', '#facc15'),
+        ('Other', 'count_notapplicable', '#94a3b8')
+      ] %}
+
+      {% set statuses = [
+        ('Out of Control', 'count_outofcontrol', '#ef5350'),
+        ('Being Controlled', 'count_beingcontrolled', '#fb923c'),
+        ('Under Control', 'count_undercontrol', '#66bb6a')
+      ] %}
+
+      <div class="p-4">
+
+        <div class="flex items-center gap-4 mb-4">
+          <div class="flex items-center justify-center rounded-full w-12 h-12"
+               style="background: rgba(251,146,60,0.12);">
+            <ha-icon icon="mdi:fire-alert"
+                     style="color: #fb923c; --mdc-icon-size: 28px;">
+            </ha-icon>
+          </div>
+
+          <div>
+            <div class="text-xs opacity-60">
+              Incidents Near Me
+            </div>
+            <div class="text-3xl font-bold leading-tight">
+              {{ states(entity) if has_value(entity) else '—' }}
+            </div>
+          </div>
+        </div>
+
+        <div class="border-t border-white/10 pt-3">
+
+          <div class="text-xs font-medium opacity-60 mb-3">
+            Incident Category
+          </div>
+
+          <div class="grid grid-cols-4 gap-2">
+            {% for name, attribute, colour in categories %}
+              {% set value = state_attr(entity, attribute) %}
+
+              <div class="text-center min-w-0">
+                <div class="text-2xl font-bold"
+                     style="color: {{ colour if value is not none and value | int(0) > 0 else 'var(--secondary-text-color)' }};">
+                  {{ value if value is not none else '—' }}
+                </div>
+
+                <div class="text-[10px] leading-tight mt-1 opacity-80">
+                  {{ name }}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+
+        </div>
+
+        <div class="border-t border-white/10 mt-4 pt-3">
+
+          <div class="text-xs font-medium opacity-60 mb-3">
+            Incident Status
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            {% for name, attribute, colour in statuses %}
+              {% set value = state_attr(entity, attribute) %}
+
+              <div class="text-center min-w-0">
+                <div class="text-xl font-bold"
+                     style="color: {{ colour if value is not none and value | int(0) > 0 else 'var(--secondary-text-color)' }};">
+                  {{ value if value is not none else '—' }}
+                </div>
+
+                <div class="text-[10px] leading-tight mt-1 opacity-80">
+                  {{ name }}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+
+        </div>
+
+      </div>
+
+  # LATEST ALERT
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% set entity = 'binary_sensor.nsw_rfs_alert_active' %}
+      {% set category = state_attr(entity, 'last_alert_category') %}
+      {% set alert = state_attr(entity, 'last_alert') %}
+      {% set alert_type = state_attr(entity, 'last_alert_type') %}
+      {% set status = state_attr(entity, 'last_alert_status') %}
+      {% set date = state_attr(entity, 'last_alert_date') %}
+
+      {% set colours = {
+        'emergency warning': '#ef5350',
+        'watch and act': '#fb923c',
+        'watch & act': '#fb923c',
+        'advice': '#facc15'
+      } %}
+
+      {% set colour = colours.get(
+        category | default('', true) | lower,
+        '#94a3b8'
+      ) %}
+
+      <div class="p-4">
+
+        <div class="flex items-center gap-2 mb-3">
+          <ha-icon icon="mdi:bell-ring-outline"
+                   style="color: {{ colour }}; --mdc-icon-size: 20px;">
+          </ha-icon>
+
+          <div class="font-semibold text-sm">
+            Latest Alert
+          </div>
+        </div>
+
+        {% if alert %}
+
+          <div class="rounded-xl p-3"
+               style="background: {{ colour }}0d;
+                      border-left: 3px solid {{ colour }};">
+
+            <div class="text-xs font-semibold mb-1"
+                 style="color: {{ colour }};">
+              {{ category | default('Uncategorised', true) }}
+            </div>
+
+            <div class="font-semibold text-base leading-tight">
+              {{ alert }}
+            </div>
+
+            <div class="text-xs opacity-70 mt-2">
+              {{ alert_type | default('Unknown type', true) }}
+              ·
+              {{ status | default('Unknown status', true) }}
+            </div>
+
+            <div class="flex items-center gap-1 mt-3 text-[10px] opacity-50">
+              <ha-icon icon="mdi:clock-outline"
+                       style="--mdc-icon-size: 12px;">
+              </ha-icon>
+              {{ date | default('Date unavailable', true) }}
+            </div>
+
+          </div>
+
+        {% else %}
+
+          <div class="flex items-center gap-3 rounded-xl p-3"
+               style="background: rgba(148,163,184,0.08);">
+
+            <ha-icon icon="mdi:information-outline"
+                     style="color: var(--secondary-text-color);">
+            </ha-icon>
+
+            <div class="text-sm opacity-70">
+              No alert information available
+            </div>
+
+          </div>
+
+        {% endif %}
+
+      </div>
+
+  # FIRE DANGER FORECAST
+
+  - type: custom:bubble-card
+    card_type: separator
+    name: Fire Danger Forecast
+    icon: mdi:fire
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    modules:
+      - default
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |
+      {% set forecasts = [
+        ('Today', 'binary_sensor.fire_danger_northern_slopes_fire_ban_today'),
+        ('Tomorrow', 'binary_sensor.fire_danger_northern_slopes_fire_ban_tomorrow'),
+        ('Day 3', 'binary_sensor.fire_danger_northern_slopes_fire_ban_day_3'),
+        ('Day 4', 'binary_sensor.fire_danger_northern_slopes_fire_ban_day_4')
+      ] %}
+
+      {% set ratings = {
+        'no rating': ('#94a3b8', '#1e293b', 'mdi:fire-off'),
+        'moderate': ('#54a447', '#ffffff', 'mdi:fire'),
+        'high': ('#f5d328', '#222222', 'mdi:fire'),
+        'extreme': ('#f58220', '#222222', 'mdi:fire-alert'),
+        'catastrophic': ('#e53935', '#ffffff', 'mdi:alert-octagon')
+      } %}
+
+      <div class="p-4">
+
+        <div class="flex items-center gap-2 mb-4">
+          <ha-icon icon="mdi:map-marker-outline"
+                   style="--mdc-icon-size: 18px; opacity: 0.6;">
+          </ha-icon>
+
+          <div class="text-sm font-medium">
+            Northern Slopes
+          </div>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2">
+
+          {% for name, entity in forecasts %}
+
+            {% set level = state_attr(entity, 'danger_level_today')
+              | default('Unavailable', true) %}
+
+            {% set colour, text_colour, icon = ratings.get(
+              level | lower | trim,
+              ('#64748b', '#ffffff', 'mdi:help-circle-outline')
+            ) %}
+
+            <div class="text-center min-w-0">
+
+              <div class="text-[11px] opacity-70 mb-2">
+                {{ name }}
+              </div>
+
+              <div class="rounded-xl flex flex-col items-center justify-center gap-1 px-1"
+                   style="background: {{ colour }};
+                          color: {{ text_colour }};
+                          min-height: 76px;">
+
+                <ha-icon icon="{{ icon }}"
+                         style="--mdc-icon-size: 26px;">
+                </ha-icon>
+
+                <div class="font-bold leading-tight"
+                     style="font-size: clamp(8px, 2.5vw, 11px);
+                            overflow-wrap: anywhere;">
+                  {{ level }}
+                </div>
+
+              </div>
+
+              <div class="mt-2 text-[9px] font-medium leading-tight">
+
+                {% if is_state(entity, 'on') %}
+                  <span style="color: #ef5350;">
+                    TOTAL FIRE BAN
+                  </span>
+                {% elif is_state(entity, 'off') %}
+                  <span class="opacity-50">
+                    No fire ban
+                  </span>
+                {% else %}
+                  <span class="opacity-50">
+                    Ban unknown
+                  </span>
+                {% endif %}
+
+              </div>
+
+            </div>
+
+          {% endfor %}
+
+        </div>
+
+        {% set today = forecasts[0][1] %}
+
+        <div class="border-t border-white/10 mt-4 pt-3">
+
+          {% if is_state(today, 'on') %}
+
+            <div class="flex items-center gap-2 text-xs font-medium"
+                 style="color: #ef5350;">
+
+              <ha-icon icon="mdi:alert-circle"
+                       style="--mdc-icon-size: 18px;">
+              </ha-icon>
+
+              Total Fire Ban in effect today
+
+            </div>
+
+          {% elif is_state(today, 'off') %}
+
+            <div class="flex items-center gap-2 text-xs opacity-80">
+
+              <ha-icon icon="mdi:check-circle-outline"
+                       style="color: #66bb6a; --mdc-icon-size: 18px;">
+              </ha-icon>
+
+              No Total Fire Ban today
+
+            </div>
+
+          {% else %}
+
+            <div class="flex items-center gap-2 text-xs opacity-60">
+
+              <ha-icon icon="mdi:help-circle-outline"
+                       style="--mdc-icon-size: 18px;">
+              </ha-icon>
+
+              Fire ban status unavailable
+
+            </div>
+
+          {% endif %}
+
+        </div>
+
+      </div>
+
+  # OFFICIAL WEBSITE
+
+  - type: custom:bubble-card
+    card_type: button
+    button_type: name
+    name: NSW Rural Fire Service
+    icon: mdi:open-in-new
+    show_name: true
+    show_state: false
+    button_action:
+      tap_action:
+        action: url
+        url_path: https://www.rfs.nsw.gov.au
+    tap_action:
+      action: url
+      url_path: https://www.rfs.nsw.gov.au
+    modules:
+      - default

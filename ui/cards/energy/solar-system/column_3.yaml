@@ -1,0 +1,34 @@
+type: vertical-stack
+cards:
+- type: entities
+  title: System configuration
+  show_header_toggle: false
+  entities:
+  - entity: input_number.energy_solar_capacity
+    name: Solar capacity
+  - entity: input_number.energy_battery_capacity
+    name: Battery capacity
+  - entity: input_number.energy_inverter_capacity
+    name: Inverter capacity
+  - entity: input_number.energy_rate_peak
+    name: Peak
+  - entity: input_number.energy_rate_shoulder
+    name: Shoulder
+  - entity: input_number.energy_rate_offpeak
+    name: Off-peak excess
+  - entity: input_number.energy_free_limit
+    name: Free allowance
+  - entity: input_number.energy_supply_charge
+    name: Supply charge
+  - entity: input_number.energy_feed_in_rate
+    name: Feed-in
+  - entity: input_number.energy_super_export_rate
+    name: Super Export top-up
+  - entity: input_number.energy_super_export_limit
+    name: Super Export limit
+  - entity: input_number.energy_zerohero_credit
+    name: ZeroHero credit
+  - entity: input_number.energy_critical_peak_export_rate
+    name: Critical Peak export
+  - entity: input_number.energy_critical_peak_import_rate
+    name: Critical Peak import

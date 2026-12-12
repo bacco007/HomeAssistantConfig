@@ -25,6 +25,12 @@ cards:
       max_cols: 4
       width: 500
       max_width: 1000
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
     cards:
       - !include /config/ui/cards/weather/current_weather.yaml
       - !include /config/ui/cards/weather/meteogram.yaml

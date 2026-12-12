@@ -1,0 +1,124 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Proxmox Performance History
+    icon: mdi:chart-line
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:statistics-graph-chart-card
+    title: CPU Utilisation
+    height: 180
+    hours_to_show: 24
+    points_per_hour: 4
+    show_now_line: false
+    show_grid: false
+    show_y2_axis: false
+    entities:
+      - entity: sensor.node_pvetbsh_cpu_used
+        name: pveTBSH
+        aggregate_func: mean
+        decimals: 1
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.node_pvenuc_cpu_used
+        name: pveNuc
+        aggregate_func: mean
+        decimals: 1
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.node_pvenuc2_cpu_used
+        name: pveNuc2
+        aggregate_func: mean
+        decimals: 1
+        show_in_legend: true
+        show_fill: false
+
+  - type: custom:statistics-graph-chart-card
+    title: Memory Utilisation
+    height: 180
+    hours_to_show: 24
+    points_per_hour: 4
+    show_now_line: false
+    show_grid: false
+    show_y2_axis: false
+    entities:
+      - entity: sensor.node_pvetbsh_memory_used_percentage
+        name: pveTBSH
+        aggregate_func: mean
+        decimals: 1
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.node_pvenuc_memory_used_percentage
+        name: pveNuc
+        aggregate_func: mean
+        decimals: 1
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.node_pvenuc2_memory_used_percentage
+        name: pveNuc2
+        aggregate_func: mean
+        decimals: 1
+        show_in_legend: true
+        show_fill: false
+
+  - type: custom:statistics-graph-chart-card
+    title: I/O Delay
+    height: 180
+    hours_to_show: 24
+    points_per_hour: 4
+    show_now_line: false
+    show_grid: false
+    show_y2_axis: false
+    entities:
+      - entity: sensor.node_pvetbsh_io_delay
+        name: pveTBSH
+        aggregate_func: max
+        decimals: 2
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.node_pvenuc_io_delay
+        name: pveNuc
+        aggregate_func: max
+        decimals: 2
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.node_pvenuc2_io_delay
+        name: pveNuc2
+        aggregate_func: max
+        decimals: 2
+        show_in_legend: true
+        show_fill: false
+
+  - type: custom:statistics-graph-chart-card
+    title: Physical Disk Temperature
+    height: 180
+    hours_to_show: 24
+    points_per_hour: 4
+    show_now_line: false
+    show_grid: false
+    show_y2_axis: false
+    entities:
+      - entity: sensor.disk_pvetbsh_wdc_wd5000aakx_75u6aa0_temperature
+        name: pveTBSH
+        aggregate_func: max
+        decimals: 0
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.disk_pvenuc_kingston_snv2s2000g_temperature
+        name: pveNuc
+        aggregate_func: max
+        decimals: 0
+        show_in_legend: true
+        show_fill: false
+      - entity: sensor.disk_pvenuc2_samsung_ssd_970_evo_plus_500gb_temperature_2
+        name: pveNuc2
+        aggregate_func: max
+        decimals: 0
+        show_in_legend: true
+        show_fill: false
