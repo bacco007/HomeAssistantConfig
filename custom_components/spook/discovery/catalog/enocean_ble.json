@@ -1,0 +1,36 @@
+{
+  "$schema": "../catalog.schema.json",
+  "schema_version": 1,
+  "domain": "enocean_ble",
+  "repository": "Superkikim/enocean-ble",
+  "name": "EnOcean BLE Switches",
+  "device": "EnOcean PTM 215B or PTM 216B switch",
+  "reviewed": {
+    "ref": "2026.12.1",
+    "manifest_sha256": "5709f0b5e5ec01d2b9f158904d3412e7f802ed0d936e5c350d08675fdef19be1",
+    "config_flow_sha256": "9c7395ae919a9c56f2f98112868e053a3c56229f4792f088ccbdb245939b99c8",
+    "other_files_sha256": {
+      "const.py": "85d571ef77dd8b0a07ebf552f57af0397cea84a7c7f0b4ea92ae263ef4799c4a"
+    },
+    "date": "2026-12-10",
+    "by": "frenck",
+    "evidence": "manifest.json:4-9 matches EnOcean's company ID 986, connectable or not. config_flow.py:131-180 aborts unless the address starts with E2:15: (const.py:13), then config_flow.py:182-190 offers how to add the switch: by its QR code or by commissioning"
+  },
+  "rules": [
+    {
+      "protocol": "bluetooth",
+      "match": {
+        "manufacturer_id": 986,
+        "connectable": false
+      },
+      "require": [
+        {
+          "check": "address_starts_with",
+          "value": "E2:15:"
+        }
+      ],
+      "class": "b",
+      "evidence": "manifest.json:4-9 with config_flow.py:133 and 158-159: the address in capitals has to start with E2:15:, the static address range of EnOcean's PTM 215B and 216B; other EnOcean devices share the company ID. The switches advertise without taking connections, and the manifest takes that since 2026.12.1, so the rule does too"
+    }
+  ]
+}

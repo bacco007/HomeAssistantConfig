@@ -1,0 +1,39 @@
+{
+  "$schema": "../catalog.schema.json",
+  "schema_version": 1,
+  "domain": "powerpal_direct",
+  "repository": "gurrier/HA-Powerpal-direct",
+  "name": "Powerpal Direct",
+  "device": "Powerpal energy monitor",
+  "reviewed": {
+    "ref": "v1.1.0",
+    "manifest_sha256": "53f274f0e3e2c920dfb621c0f5b9195509633905f3c0a5be7a4d42e193421858",
+    "config_flow_sha256": "dba3985103d99208194984356060f06c9f4f47b9aa88a69f6b61fd8724469f80",
+    "other_files_sha256": {
+      "protocol.py": "fd805f1f54fd69b7856c9d2eacf432e407de0ea97ef9c2f1d3c37afad2f56def"
+    },
+    "date": "2026-12-10",
+    "by": "frenck",
+    "evidence": "manifest.json:7-16 matches the connectable service 0000fcd7 or a Powerpal name. config_flow.py:131-136 takes every match by address into the pairing form of config_flow.py:275-313, which asks for the pairing code before it connects"
+  },
+  "rules": [
+    {
+      "protocol": "bluetooth",
+      "match": {
+        "service_uuid": "0000fcd7-0000-1000-8000-00805f9b34fb",
+        "connectable": true
+      },
+      "class": "a",
+      "evidence": "manifest.json:8-11. 0xFCD7 is PowerPal Pty Ltd's in the Bluetooth SIG register, and protocol.py:18-20 notes it as what the Powerpal really advertises"
+    },
+    {
+      "protocol": "bluetooth",
+      "match": {
+        "local_name": "Powerpal*",
+        "connectable": true
+      },
+      "class": "a",
+      "evidence": "manifest.json:12-15. The device's name starts with the maker's name (protocol.py:21)"
+    }
+  ]
+}

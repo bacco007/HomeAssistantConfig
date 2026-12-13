@@ -1,0 +1,14 @@
+{
+  "domain": "spook_count",
+  "name": "Count 👻",
+  "codeowners": [
+    "@frenck"
+  ],
+  "config_flow": true,
+  "documentation": "https://spook.boo/count",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/frenck/spook/issues",
+  "requirements": [],
+  "version": "6.0.0"
+}

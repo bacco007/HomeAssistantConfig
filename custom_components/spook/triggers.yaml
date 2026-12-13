@@ -7,6 +7,8 @@ cron:
         text:
 
 device_discovered:
+  fields: {}
+
 stale:
   target:
   fields:
@@ -17,6 +19,8 @@ stale:
         duration:
 
 device_added:
+  fields: {}
+
 position_reached:
   target:
     entity:
@@ -62,6 +66,17 @@ state_changed:
       selector:
         text:
           multiple: true
+    entity_category: &entity_category_definition
+      required: false
+      selector:
+        select:
+          multiple: true
+          mode: "dropdown"
+          translation_key: entity_category
+          options:
+            - primary
+            - config
+            - diagnostic
     exclude_target:
       required: false
       selector:
@@ -88,6 +103,7 @@ state_changed:
       selector:
         text:
           multiple: true
+    exclude_entity_category: *entity_category_definition
     attribute:
       required: false
       example: brightness
@@ -181,6 +197,8 @@ recovered:
         duration:
 
 integration_added:
+  fields: {}
+
 integration_failed:
   fields:
     for:
@@ -304,3 +322,14 @@ flapping:
       selector:
         duration:
 user_added:
+  fields: {}
+
+signed_in:
+  fields:
+    person:
+      required: false
+      example: person.frenck
+      selector:
+        entity:
+          domain: person
+          multiple: true

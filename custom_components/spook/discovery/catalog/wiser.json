@@ -1,0 +1,33 @@
+{
+  "$schema": "../catalog.schema.json",
+  "schema_version": 1,
+  "domain": "wiser",
+  "repository": "asantaga/wiserHomeAssistantPlatform",
+  "name": "Drayton Wiser Integration for Home Assistant",
+  "device": "Drayton Wiser heat hub",
+  "reviewed": {
+    "ref": "v4.1.2",
+    "manifest_sha256": "c2bf66b5323d87894b677367d8d7da927fc2e81e90cb1c2a8c3a07355a1249a1",
+    "config_flow_sha256": "ee69ad90532191844fe2ab46b757b1217123a909daae571cfc948e96f2ec43e4",
+    "date": "2026-12-10",
+    "by": "frenck",
+    "evidence": "manifest.json:28-33 has one rule, _http._tcp named wiser*. config_flow.py:449-454 turns away every name that does not start with WiserHeat, capitals and all, then takes the hub by its name"
+  },
+  "rules": [
+    {
+      "protocol": "zeroconf",
+      "match": {
+        "type": "_http._tcp.local.",
+        "name": "wiser*"
+      },
+      "require": [
+        {
+          "check": "name_starts_with",
+          "value": "WiserHeat"
+        }
+      ],
+      "class": "b",
+      "evidence": "config_flow.py:453: the name has to start with WiserHeat, as written. Home Assistant matches wiser* on the name in lower case, which also lets through wiser-, WISERHEAT and wiserheat, so Spook adds the prefix exactly as upstream checks it"
+    }
+  ]
+}

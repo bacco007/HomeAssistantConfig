@@ -9,7 +9,6 @@ from datetime import timedelta
 import difflib
 import hashlib
 import json
-import os
 import random
 import re
 import shutil
@@ -61,9 +60,11 @@ from homeassistant.helpers.entity_component import DATA_INSTANCES
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util, yaml as yaml_util
 
+from ...base.core_compat import async_get_raw_blueprint_inputs
+from ...base.listeners import async_listen_once_tracked
 from ...const import DOMAIN, LOGGER, SCREENSHOT_HOME
 from ...entity import SpookEntity, SpookEntityDescription
-from ...listeners import async_listen_once_tracked
+from .examples import is_home_assistants_own
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -125,12 +126,6 @@ _USES_BLUEPRINTS: dict[str, _UsesBlueprints] = {
         dashboard_url="/config/script/dashboard",
     ),
 }
-
-# The folder Home Assistant fills with its own example blueprints. All three of
-# them carry a source URL pointing at core's dev branch, so following them would
-# put an update on every installation there is, for something nobody imported,
-# out of a branch that is not the one they are running.
-_HOME_ASSISTANTS_OWN = f"homeassistant{os.sep}"
 
 # Every one of these is a request to somebody else's server, and the community
 # forum and GitHub between them host nearly all of it. Restarts cluster after a
@@ -1331,8 +1326,11 @@ class _BlueprintUpdates:  # pylint: disable=too-few-public-methods
                 continue
 
             for path, item in (await domain_blueprint.async_get_blueprints()).items():
-                # Home Assistant's own examples are not somebody's blueprints.
-                if path.startswith(_HOME_ASSISTANTS_OWN):
+                # Home Assistant's own examples carry a source URL pointing at
+                # core's dev branch, so following them would put an update on
+                # every installation there is, for something nobody imported,
+                # out of a branch that is not the one they are running.
+                if is_home_assistants_own(path):
                     continue
 
                 listed.add((domain, path))
@@ -2166,10 +2164,10 @@ class BlueprintUpdateEntity(  # pylint: disable=too-many-instance-attributes
 
             # Not `raw_config`, which is the automation after the blueprint has
             # been substituted into it and no longer says which inputs went in.
-            # Reached for by name rather than as an attribute so that a rename
-            # upstream reads as "cannot tell", which blocks the install rather
-            # than going ahead on a guess.
-            supplied = getattr(entity, "_blueprint_inputs", None)
+            # Should Home Assistant rename this again, it reads as "cannot
+            # tell", which blocks the install rather than going ahead on a
+            # guess.
+            supplied = async_get_raw_blueprint_inputs(entity)
             if supplied is None:
                 unknown.append(entity_id)
                 continue

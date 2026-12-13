@@ -1,0 +1,27 @@
+{
+  "$schema": "../catalog.schema.json",
+  "schema_version": 1,
+  "domain": "tryfi",
+  "repository": "sbabcock23/hass-tryfi",
+  "name": "TryFi",
+  "device": "Fi dog collar",
+  "card": "integration",
+  "reviewed": {
+    "ref": "v0.2.0",
+    "manifest_sha256": "db9a0a74019f81c74a9ac426de8be56cf347765df77984402823d569dfca851b",
+    "config_flow_sha256": "fb0204c23ab150738ecf2742a302fcc9bdf30ffe78fa0a110235c4fe374d18ea",
+    "date": "2026-12-10",
+    "by": "frenck",
+    "evidence": "manifest.json:4-8 matches the collar's own service UUID. config_flow.py:130-145 aborts once any account is set up (139-140) and sets one unique ID for every Bluetooth discovery (142-143): a collar does not say whose account it is on, so the card leads to the sign-in form"
+  },
+  "rules": [
+    {
+      "protocol": "bluetooth",
+      "match": {
+        "service_uuid": "57b40001-2528-d6bc-b043-b49af0ec06c1"
+      },
+      "class": "a",
+      "evidence": "manifest.json:4-8. A 128-bit UUID of TryFi's own, not a Bluetooth SIG number, and no other integration in Home Assistant or the Marketplace default list matches it"
+    }
+  ]
+}

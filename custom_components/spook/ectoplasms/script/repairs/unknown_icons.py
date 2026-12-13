@@ -11,18 +11,19 @@ from homeassistant.const import (
     EVENT_SERVICE_REMOVED,
 )
 
-from ....icon_checking import (
-    async_get_mdi_icons,
+from ....icons.checking import (
     async_icon_fields,
+    async_require_mdi_icons,
     async_suggest,
-    icons_in_actions,
+    icons_of_script,
 )
+from ....icons.local_icons import async_follow_local_icons
 from ....repairs import AbstractSpookEntityComponentUnknownReferencesRepair
 
 if TYPE_CHECKING:
     from typing import Any
 
-    from ....icon_checking import MdiIcons
+    from ....icons.checking import MdiIcons
 
 
 class SpookRepair(AbstractSpookEntityComponentUnknownReferencesRepair):
@@ -48,33 +49,37 @@ class SpookRepair(AbstractSpookEntityComponentUnknownReferencesRepair):
     reference_label = "icons"
     edit_url_pattern = "/config/script/edit/{unique_id}"
 
-    _icons: MdiIcons | None
+    _icons: MdiIcons
     _icon_fields: dict[str, frozenset[str]]
+
+    async def async_activate(self) -> None:
+        """Look again when an icon in `spook/icons/` comes, goes or breaks."""
+        await super().async_activate()
+        self._event_subs.add(
+            async_follow_local_icons(
+                self.hass, self.inspect_debouncer.async_schedule_call
+            )
+        )
 
     async def _async_setup_inspection(self) -> None:
         """Read the icons and the actions taking one, for this round."""
-        self._icons = await async_get_mdi_icons(self.hass)
-        self._icon_fields = {}
-        if self._icons is not None:
-            self._icon_fields = await async_icon_fields(self.hass)
+        self._icons = await async_require_mdi_icons(self.hass)
+        self._icon_fields = await async_icon_fields(self.hass)
 
     async def _async_compute_unknown_references(self, entity: Any) -> set[str]:
         """Return the unknown icons of ``entity`` and of its actions."""
-        if (icons := self._icons) is None or not isinstance(
-            config := entity.raw_config, dict
-        ):
+        if not isinstance(config := entity.raw_config, dict):
             return set()
 
-        found = icons_in_actions(config.get("sequence"), self._icon_fields)
-        if isinstance(own_icon := config.get("icon"), str):
-            found.add(own_icon)
-
-        unknown = {icon for icon in found if icons.unknown_name(icon) is not None}
-        await async_suggest(self.hass, icons, unknown)
+        # The script's own icon, and what its actions hand out.
+        unknown = {
+            icon
+            for icon in icons_of_script(config, self._icon_fields)
+            if self._icons.unknown_name(icon) is not None
+        }
+        await async_suggest(self.hass, self._icons, unknown)
         return unknown
 
     def _format_references(self, references: list[str]) -> str:
         """Return the unknown icons, each with its likely meaning."""
-        if (icons := self._icons) is None:
-            return super()._format_references(references)
-        return "\n".join(f"- {icons.describe(icon)}" for icon in references)
+        return "\n".join(f"- {self._icons.describe(icon)}" for icon in references)

@@ -12,8 +12,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 
 from ....const import LOGGER
-from ....entity_suggestions import async_describe_unknown_entities
-from ....repairs import AbstractSpookRepair
+from ....references.entity_suggestions import async_describe_unknown_entities
+from ....repairs import LOOK_AT_LEAST_DAILY, AbstractSpookRepair
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -48,7 +48,10 @@ class SpookRepair(AbstractSpookRepair):
         EVENT_COMPONENT_LOADED,
         er.EVENT_ENTITY_REGISTRY_UPDATED,
     }
+    inspect_interval = LOOK_AT_LEAST_DAILY
     automatically_clean_up_issues = True
+    excluded_by_label = "entity"
+    references_kind = "entity"
 
     async def async_activate(self) -> None:
         """Handle activating the repair."""
@@ -129,8 +132,6 @@ class SpookRepair(AbstractSpookRepair):
         # loop a turn, and a change to the live collection during it ends the
         # inspection in a `RuntimeError`. #1558.
         for person_entity in list(component.entities):
-            self.possible_issue_ids.add(person_entity.entity_id)
-
             unknown = [
                 device_tracker
                 for device_tracker in person_entity.device_trackers

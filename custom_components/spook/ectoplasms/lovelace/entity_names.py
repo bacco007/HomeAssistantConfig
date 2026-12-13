@@ -9,7 +9,6 @@ naming the same thing get the same answer.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-import asyncio
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -18,23 +17,29 @@ from homeassistant.const import EVENT_COMPONENT_LOADED, EVENT_LOVELACE_UPDATED
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
-from ...attribute_checking import (
-    NAMES_THE_STATE_HINT,
-    async_unknown_attributes,
-    did_you_mean,
-    names_the_state,
-)
+from ...base.configuration_cache import reading_dashboard
 from ...const import LOGGER
-from ...dashboard_names import (
+from ...dashboards.names import (
     DashboardNames,
-    Group,
     Pair,
+    StateGroup,
+    StatePair,
+    as_written,
     extract_names_from_dashboard_node,
+    extract_names_from_dashboard_view,
     reported,
 )
-from ...repairs import AbstractSpookRepair
-from ...state_checking import async_listen_for_awaited_states, async_unknown_states
-from .dashboards import async_dashboard_configs
+from ...references.attribute_checking import (
+    async_unknown_attributes,
+    did_you_mean,
+)
+from ...references.state_checking import (
+    ALWAYS_A_NUMBER_HINT,
+    async_listen_for_awaited_states,
+    async_unknown_states,
+)
+from ...repairs import AbstractSpookRepair, UnknownName, format_finding
+from .dashboards import async_dashboard_configs, has_views
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -45,33 +50,47 @@ if TYPE_CHECKING:
     )
     from homeassistant.core import HomeAssistant
 
-# What was meant, when Spook is near certain of it, keyed by what was named.
-type Suggestions = dict[Pair, str | None]
+# What was found, with what was most likely meant, keyed by what was named.
+type Unknown = dict[StatePair, UnknownName]
 
 
 async def async_unknown_dashboard_attributes(
     hass: HomeAssistant, pairs: Iterable[Pair]
-) -> Suggestions:
+) -> Unknown:
     """Return the (entity ID, attribute) pairs whose entity never had it."""
     return {
-        (finding.entity_id, finding.attribute): finding.suggestion
+        (finding.entity_id, finding.attribute): UnknownName(
+            finding.entity_id, finding.attribute, finding.suggestion
+        )
         for finding in await async_unknown_attributes(hass, pairs)
     }
 
 
 async def async_unknown_dashboard_states(
-    hass: HomeAssistant, pairs: Iterable[Pair]
-) -> Suggestions:
-    """Return the (entity ID, state) pairs whose entity is never in it."""
+    hass: HomeAssistant, pairs: Iterable[StatePair]
+) -> Unknown:
+    """Return the (entity ID, state) pairs whose entity is never in it.
+
+    Keyed by the pairs as handed in, with how each state was compared.
+    """
     return {
-        (finding.entity_id, finding.state): finding.suggestion
+        (finding.entity_id, finding.state): UnknownName(
+            finding.entity_id,
+            finding.state,
+            finding.suggestion,
+            always_a_number=finding.always_a_number,
+        )
         for finding in await async_unknown_states(hass, pairs)
     }
 
 
-def finding_reference(pair: Pair) -> str:
-    """Return how one finding is written down, the way the automations do."""
-    entity_id, name = pair
+def finding_reference(pair: StatePair) -> str:
+    """Return how one finding is written down, the way the automations do.
+
+    A state is the state, however it was compared, so an issue keeps its
+    references when only that changes.
+    """
+    entity_id, name = as_written(pair)
     return f"{entity_id}:{name}"
 
 
@@ -97,8 +116,15 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
     inspect_on_reload = True
     inspect_on_entity_added_or_removed = True
     automatically_clean_up_issues = True
+    # By the URL path every issue is filed under. Home Assistant never
+    # changes that of a dashboard, so the exclusion stays with it.
+    excluded_by_label = "dashboard"
     first_inspection_delay = timedelta(minutes=10)
     inspect_interval = timedelta(days=1)
+
+    # An entity disabled loses its state, and one without a state is passed
+    # over.
+    inspect_entity_registry_fields = frozenset({"disabled_by"})
 
     #: Translation placeholder holding the findings.
     reference_label: str
@@ -111,11 +137,11 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
     _dashboards: dict[str | None, LovelaceStorage | LovelaceYAML]
 
     @abstractmethod
-    def _groups(self, names: DashboardNames) -> frozenset[Group]:
+    def _groups(self, names: DashboardNames) -> frozenset[StateGroup]:
         """Return the groups of the kind this repair is about."""
 
     @abstractmethod
-    async def _async_unknown(self, pairs: set[Pair]) -> Suggestions:
+    async def _async_unknown(self, pairs: set[StatePair]) -> Unknown:
         """Return the pairs the entity never has, with what was meant."""
 
     async def async_activate(self) -> None:
@@ -123,17 +149,14 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
         self._dashboards = self.hass.data["lovelace"].dashboards
         await super().async_activate()
 
-    def _format_findings(self, findings: list[Pair], unknown: Suggestions) -> str:
+    def _format_findings(self, findings: Iterable[UnknownName]) -> str:
         """Return the list of findings, each with its entity and best guess."""
-        lines = []
-        for entity_id, name in findings:
-            line = self.finding_line.format(name=name, entity_id=entity_id)
-            if (suggestion := unknown[entity_id, name]) is not None:
-                line += did_you_mean(name, suggestion)
-            elif self.names_attributes and names_the_state(entity_id, name):
-                line += f" ({NAMES_THE_STATE_HINT})"
-            lines.append(line)
-        return "\n".join(lines)
+        return "\n".join(
+            format_finding(
+                finding, self.finding_line, names_attributes=self.names_attributes
+            )
+            for finding in findings
+        )
 
     async def async_inspect(self) -> None:
         """Trigger an inspection.
@@ -147,15 +170,22 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
         LOGGER.debug("Spook is inspecting: %s", self.repair)
 
         # Per dashboard, the config read and its groups by view, in view order.
-        read: dict[str, tuple[dict[str, Any], list[tuple[int | str, Group]]]] = {}
-        async for _dashboard, url_path, config in async_dashboard_configs(
-            self._dashboards
+        read: dict[str, tuple[dict[str, Any], list[tuple[int | str, StateGroup]]]] = {}
+        unreadable: set[str] = set()
+        async for dashboard, url_path, config in async_dashboard_configs(
+            self._dashboards, unreadable=unreadable
         ):
             if config is None:
                 continue
-            read[url_path] = (config, self._groups_by_view(config))
-            # Reading a dashboard is CPU-bound, and one can be big.
-            await asyncio.sleep(0)
+            with reading_dashboard(dashboard):
+                read[url_path] = (config, self._groups_by_view(config))
+
+        # For both the attributes and the states rule: neither reads a
+        # dashboard run by a strategy.
+        if not unreadable and not any(
+            has_views(config) for config, _groups in read.values()
+        ):
+            self.async_found_nothing_to_look_at()
 
         unknown = await self._async_unknown(
             {
@@ -185,13 +215,16 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
             if dashboard.config:
                 title = dashboard.config.get("title", url_path)
 
-            sorted_findings = sorted(findings)
+            # Written as they are: the same state, compared in two ways, is
+            # one finding with one best guess.
+            by_name = {as_written(pair): unknown[pair] for pair in findings}
+            sorted_findings = sorted(by_name)
             self.async_create_issue(
                 issue_id=url_path,
                 references=[finding_reference(pair) for pair in sorted_findings],
                 translation_placeholders={
                     self.reference_label: self._format_findings(
-                        sorted_findings, unknown
+                        by_name[pair] for pair in sorted_findings
                     ),
                     "dashboard": title,
                     "edit": f"/{url_path}/{first_view_path}?edit=1",
@@ -206,7 +239,9 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
                 ", ".join(finding_reference(pair) for pair in sorted_findings),
             )
 
-    def _groups_by_view(self, config: dict[str, Any]) -> list[tuple[int | str, Group]]:
+    def _groups_by_view(
+        self, config: dict[str, Any]
+    ) -> list[tuple[int | str, StateGroup]]:
         """Return the groups a dashboard names, each with the view it is on.
 
         A dashboard run by a strategy stores no cards, only options for the
@@ -215,12 +250,12 @@ class AbstractSpookDashboardEntityNamesRepair(AbstractSpookRepair, ABC):
         if not isinstance(views := config.get("views"), list):
             return []
 
-        groups: list[tuple[int | str, Group]] = []
+        groups: list[tuple[int | str, StateGroup]] = []
         for view_index, view in enumerate(views):
             if not isinstance(view, dict):
                 continue
             view_path: int | str = view.get("path") or view_index
-            names = extract_names_from_dashboard_node(view)
+            names = extract_names_from_dashboard_view(view)
             groups.extend((view_path, group) for group in self._groups(names))
         return groups
 
@@ -233,11 +268,11 @@ class AbstractSpookDashboardAttributesRepair(AbstractSpookDashboardEntityNamesRe
     names_attributes = True
     inspect_when_attributes_appear = True
 
-    def _groups(self, names: DashboardNames) -> frozenset[Group]:
+    def _groups(self, names: DashboardNames) -> frozenset[StateGroup]:
         """Return the attribute groups."""
         return names.attributes
 
-    async def _async_unknown(self, pairs: set[Pair]) -> Suggestions:
+    async def _async_unknown(self, pairs: set[StatePair]) -> Unknown:
         """Return the (entity ID, attribute) pairs the entity never had."""
         return await async_unknown_dashboard_attributes(self.hass, pairs)
 
@@ -269,17 +304,17 @@ class AbstractSpookDashboardStatesRepair(AbstractSpookDashboardEntityNamesRepair
         """Ask for another look."""
         self.inspect_debouncer.async_schedule_call()
 
-    def _groups(self, names: DashboardNames) -> frozenset[Group]:
+    def _groups(self, names: DashboardNames) -> frozenset[StateGroup]:
         """Return the state groups."""
         return names.states
 
-    async def _async_unknown(self, pairs: set[Pair]) -> Suggestions:
+    async def _async_unknown(self, pairs: set[StatePair]) -> Unknown:
         """Return the (entity ID, state) pairs the entity is never in."""
         unknown = await async_unknown_dashboard_states(self.hass, pairs)
 
         # Replaced every round, so what is fixed or gone is no longer waited on.
         awaited: dict[str, set[str]] = {}
-        for entity_id, state in unknown:
+        for entity_id, state in map(as_written, unknown):
             awaited.setdefault(entity_id, set()).add(state)
         self._states_awaited = {
             entity_id: frozenset(states) for entity_id, states in awaited.items()
@@ -305,12 +340,19 @@ async def async_check_dashboard_draft(
     for label, (groups, async_unknown) in checks.items():
         pairs = {pair for group in groups for pair in group}
         unknown = await async_unknown(hass, pairs) if pairs else {}
-        lines = []
+        # A set: the same state, compared in two ways, is two findings that
+        # read the same.
+        lines = set()
         for pair in reported(groups, unknown):
             line = finding_reference(pair)
-            if (suggestion := unknown[pair]) is not None:
-                line += did_you_mean(pair[1], suggestion, as_code=False)
-            lines.append(line)
+            finding = unknown[pair]
+            if finding.suggestion is not None:
+                line += did_you_mean(
+                    as_written(pair)[1], finding.suggestion, as_code=False
+                )
+            elif finding.always_a_number:
+                line += f" ({ALWAYS_A_NUMBER_HINT})"
+            lines.add(line)
         if lines:
             found[label] = sorted(lines)
     return found

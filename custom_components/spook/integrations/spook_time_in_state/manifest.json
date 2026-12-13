@@ -5,10 +5,10 @@
     "@frenck"
   ],
   "config_flow": true,
-  "documentation": "https://spook.boo",
+  "documentation": "https://spook.boo/time-in-state",
   "integration_type": "helper",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/frenck/spook/issues",
   "requirements": [],
-  "version": "5.12.0"
+  "version": "6.0.0"
 }

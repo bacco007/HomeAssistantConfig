@@ -1,0 +1,40 @@
+{
+  "$schema": "../catalog.schema.json",
+  "schema_version": 1,
+  "domain": "winkhaus_doorclient",
+  "repository": "ramirezhr/ha-winkhaus-doorclient",
+  "name": "Winkhaus Doorclient",
+  "device": "Winkhaus blueMotion+ or blueMatic EAV4+ door controller",
+  "reviewed": {
+    "ref": "v3.0.0",
+    "manifest_sha256": "c09c208772e9e0743e7389926e0ea1d4eec6a416a8040ab360045339c9b89fcb",
+    "config_flow_sha256": "d81ea463f8db46c1c27fa95b420234d9a2a1805763b3c69a402dce8e5e84a8ca",
+    "date": "2026-12-12",
+    "by": "frenck",
+    "evidence": "manifest.json:12 announces _whdc-device._tcp. config_flow.py:223-245 takes the serial from TXT serial_number, or else serial (227), and aborts when neither is there (230-231). Upstream issue #7 is a blueMatic EAV4+ found over zeroconf"
+  },
+  "rules": [
+    {
+      "protocol": "zeroconf",
+      "match": {
+        "type": "_whdc-device._tcp.local.",
+        "properties": {
+          "serial_number": "?*"
+        }
+      },
+      "class": "a",
+      "evidence": "manifest.json:12. config_flow.py:227-231 needs a TXT serial_number or serial that is not empty; this rule is the first of the two. The type is Winkhaus' door client (whdc), announced by the door controller"
+    },
+    {
+      "protocol": "zeroconf",
+      "match": {
+        "type": "_whdc-device._tcp.local.",
+        "properties": {
+          "serial": "?*"
+        }
+      },
+      "class": "a",
+      "evidence": "manifest.json:12. config_flow.py:227-231 needs a TXT serial_number or serial that is not empty; this rule is the second of the two. The type is Winkhaus' door client (whdc), announced by the door controller"
+    }
+  ]
+}
