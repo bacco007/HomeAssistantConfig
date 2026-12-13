@@ -36,6 +36,13 @@
           "location_id": "Location"
         }
       },
+      "station": {
+        "title": "Choose Observation Station",
+        "description": "Choose the observation station for {location_name}, listed nearest first. Those marked * report air temperature.",
+        "data": {
+          "station_id": "Observation station"
+        }
+      },
       "weather_name": {
         "title": "Configure Entity Prefix",
         "description": "BOM location: {location_name}\nObservation station: {station_name} (ID: {station_id})\n\nChoose a prefix for all your BOM entities (weather, sensors, and warnings).\nExample with prefix {default_prefix}:\n  • weather.{default_prefix}\n  • sensor.{default_prefix}_temp\n  • binary_sensor.{default_prefix}_warning_flood",
@@ -141,6 +148,13 @@
           "home": "Use my home location",
           "search": "Enter a town, suburb or postcode",
           "coordinates": "Enter latitude and longitude"
+        }
+      },
+      "station": {
+        "title": "Choose Observation Station",
+        "description": "Choose the observation station for {location_name}, listed nearest first. Those marked * report air temperature.",
+        "data": {
+          "station_id": "Observation station"
         }
       },
       "home": {

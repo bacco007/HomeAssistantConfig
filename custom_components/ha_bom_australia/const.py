@@ -43,6 +43,8 @@ CONF_AACS: Final = "aacs"
 CONF_TIMEZONE: Final = "timezone"
 # True once the station was chosen with the temperature-capability filter.
 CONF_CAPABILITY_RESOLVED: Final = "capability_resolved"
+# Set when the user pins a station by hand; blocks the auto re-resolver.
+CONF_STATION_MANUAL: Final = "station_manual"
 CONF_FORECASTS_CREATE: Final = "forecasts_create"
 CONF_FORECASTS_DAYS: Final = "forecasts_days"
 CONF_FORECASTS_MONITORED: Final = "forecasts_monitored"

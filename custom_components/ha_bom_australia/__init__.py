@@ -32,6 +32,7 @@ from .const import (
     CONF_OBSERVATIONS_MONITORED,
     CONF_PLACE_ID,
     CONF_STATION,
+    CONF_STATION_MANUAL,
     CONF_TIMEZONE,
     CONF_WARNINGS_CREATE,
     CONF_WARNINGS_MONITORED,
@@ -204,9 +205,11 @@ async def _ensure_temperature_station(hass: HomeAssistant, entry: ConfigEntry) -
     of the identifiers. Resolving by place id (not coordinate) reuses the stable
     identifier the entry already holds, so the station stays consistent with the
     grid cell and area codes. On failure the flag stays unset and setup retries on
-    reload.
+    reload. A station the user pinned by hand (CONF_STATION_MANUAL) is left alone.
     """
     active = _active_location(entry)
+    if active.get(CONF_STATION_MANUAL):
+        return
     if active.get(CONF_CAPABILITY_RESOLVED):
         return
 
