@@ -53,6 +53,7 @@ import json
 import logging
 import secrets
 import time
+from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -106,6 +107,7 @@ from .cleanup import (
     end_interrupted,
     get_main_device,
     judge_action,
+    judge_call_replace_action,
     judge_id_replace_action,
     judge_purge_action,
     judge_rename_action,
@@ -140,6 +142,7 @@ from .references import (
     ENERGY_PARTS,
     YAML_FILES,
     SourceError,
+    action_exists,
     find_yaml_item,
     load_file,
     load_source,
@@ -168,6 +171,10 @@ LOGBOOK_KINDS = ("remove_device", "forget_device")  # written to the logbook whe
 # unless the cause is shared by all of them.
 INDEPENDENT_KINDS = PURGE_KINDS | TRIM_KINDS
 GLOBAL_STOPS = {"recorder_busy", "no_recorder"}
+# Removing or disabling one entity says nothing about the next: one that changed since the preview,
+# is gone or must stay is left out, and the round goes on.
+ENTITY_KINDS = ("remove_entity", "disable_entity")
+OUTDATED_REASONS = {"entity_changed", "entity_gone", "now_blocked", "needs_acknowledgement"}
 LOCAL_AGENT = "backup.local"
 BACKUP_TIMEOUT = 30 * 60  # seconds; large installations can take a while
 RELOAD_TIMEOUT = 120  # seconds an integration may take to load again
@@ -187,6 +194,21 @@ def backup_is_local_only(hass: HomeAssistant) -> bool:
         return not async_get_manager(hass).config.data.create_backup.agent_ids
     except Exception:
         return False
+
+
+def _step_sources(step: dict[str, Any]) -> set[str]:
+    """The sources a finished step wrote and that are still rewritten."""
+    result = step.get("result") or {}
+    if result.get("state") != "done":
+        return set()
+    return {s["source"] for s in result.get("sources") or [] if s.get("state") != "undone"}
+
+
+def _written_over(plan: dict[str, Any], action: dict[str, Any]) -> set[str]:
+    """The sources of this step that a later step, still in place, rewrote as well."""
+    later = plan["actions"][plan["actions"].index(action) + 1 :]
+    mine = _step_sources(action)
+    return set().union(*(mine & _step_sources(step) for step in later)) if later else set()
 
 
 class CleanupError(Exception):
@@ -296,6 +318,31 @@ def _references_check(action: dict[str, Any], snapshot: dict[str, Any]) -> dict[
         and e.get("confidence", "certain") == "certain"
     ]
     return {"check": "references_replaced", "object_id": object_id, "ok": not still}
+
+
+async def _calls_check(
+    hass: HomeAssistant, action: dict[str, Any], snapshot: dict[str, Any]
+) -> dict[str, Any]:
+    """No rewritten source still calls the old action. An action is no entity: each source is read again for
+    calls Housekeeper could rewrite, and the new scan says who calls it at all. A source with places named for
+    adjusting by hand may still do so, and the check then says that only those are left."""
+    object_id = action["object_id"]
+    done = {
+        s["source"] for s in action["result"].get("sources") or [] if s.get("state") != "undone"
+    }
+    direct = False
+    for key in sorted(done):
+        try:
+            loaded = await load_source(hass, snapshot, key)
+        except SourceError:
+            direct = True
+            continue
+        direct = direct or bool(rewrite(loaded["item"], object_id, action["target"], "action")[1])
+    callers = done & set(snapshot.get("action_calls", {}).get(object_id, ()))
+    by_hand = {s["source"] for s in action.get("sources") or [] if s.get("manual")}
+    ok = not direct and not callers - by_hand
+    check = "calls_replaced_hand" if ok and (callers or by_hand & done) else "calls_replaced"
+    return {"check": check, "object_id": object_id, "ok": ok}
 
 
 def _restore_data(entry: Any) -> dict[str, Any]:
@@ -497,6 +544,16 @@ def _delete_yaml_item(
         "file_before": text,
         "file_after_hash": _bytes_hash(Path(path).read_bytes()),
     }
+
+
+def _append_yaml_item(path: str, ref: str, text: str) -> bool:
+    """Blocking: add a deleted automation back to the file as it is now; False if its ID is taken."""
+    data, _ = load_file(path)
+    if not isinstance(data, list) or find_yaml_item("automation", data, ref) is not None:
+        return False
+    data.append(parse_yaml(text))
+    write_utf8_file_atomic(path, dump(data))
+    return True
 
 
 def _restore_yaml_file(path: str, text_before: str, expected_hash: str) -> bool:
@@ -973,7 +1030,9 @@ class CleanupRunner:
             carry_on = action["kind"] in INDEPENDENT_KINDS
             reason = await self._precheck(action, context)
             if reason:
-                if carry_on and reason not in GLOBAL_STOPS:
+                if (carry_on and reason not in GLOBAL_STOPS) or (
+                    action["kind"] in ENTITY_KINDS and reason in OUTDATED_REASONS
+                ):
                     skipped = self._skip(plan, action, reason) or skipped
                     continue
                 self._abort(plan, reason, object_ids[index:], object_id)
@@ -1513,13 +1572,18 @@ class CleanupRunner:
             config_entry_id = legacy[0]
         if self.hass.config_entries.async_get_entry(config_entry_id) is None:
             return "conflict_unrestorable"
-        if registry.async_get(data["id"]) is not None:
+        identifiers = {(str(i[0]), str(i[1])) for i in data["identifiers"]}
+        connections = {(str(c[0]), str(c[1])) for c in data["connections"]}
+        if registry.async_get(data["id"]) is not None or registry.async_get_devices(
+            identifiers=identifiers, connections=connections, config_entry_id=config_entry_id
+        ):
+            # Its integration created it again: "get or create" would write onto that live device.
             return "conflict_taken"
         try:
             device = registry.async_get_or_create(
                 config_entry_id=config_entry_id,
-                identifiers={tuple(i) for i in data["identifiers"]},
-                connections={tuple(c) for c in data["connections"]},
+                identifiers=identifiers,
+                connections=connections,
                 **(
                     {"config_subentry_id": data["config_subentry_id"]}
                     if data.get("config_subentry_id")
@@ -1543,10 +1607,13 @@ class CleanupRunner:
         except Exception:
             return "conflict_unrestorable"
         entity_registry = er.async_get(self.hass)
-        for entity in data["entities"]:
-            if entity_registry.async_get(entity["entity_id"]) is None:
-                self._restore(entity_registry, entity["entity_id"], entity)
-        return "undone"
+        outcomes = [
+            # The device may have got a new ID; its entities belong to that one.
+            self._restore(entity_registry, entity["entity_id"], {**entity, "device_id": device.id})
+            for entity in data["entities"]
+            if entity_registry.async_get(entity["entity_id"]) is None
+        ]
+        return "undone" if all(o == "undone" for o in outcomes) else "conflict_partial"
 
     # -- meters ----------------------------------------------------------------------------
 
@@ -1950,15 +2017,24 @@ class CleanupRunner:
         if source.get("deleted"):
             path = self.hass.config.path(YAML_FILES[source["type"]])
             try:
-                restored = await self.hass.async_add_executor_job(
+                restored_as = "file"
+                restored = source.get(
+                    "file_before"
+                ) is not None and await self.hass.async_add_executor_job(
                     _restore_yaml_file, path, source["file_before"], source["file_after_hash"]
                 )
+                if not restored:  # saved since, or the copy was dropped: only this one comes back
+                    restored_as = "item"
+                    item = cast("dict[str, Any]", parse_yaml(source["before"]))
+                    restored = await self.hass.async_add_executor_job(
+                        _append_yaml_item, path, str(item.get("id") or ""), source["before"]
+                    )
             except Exception:
                 return "conflict_unrestorable"
             if not restored:
                 return "conflict_changed"
             source["state"] = "undone"
-            source["restored_as"] = "file"
+            source["restored_as"] = restored_as
             with contextlib.suppress(Exception):
                 await self.hass.services.async_call(source["type"], "reload", blocking=True)
             return "undone"
@@ -2003,6 +2079,13 @@ class CleanupRunner:
         kind, object_id, snapshot = action["kind"], action["object_id"], context["snapshot"]
         verdict_args: dict[str, Any] = {}
         restorable = None
+        if action.get("delete_old") or action.get("disable_old"):
+            # The note may be newer than the preview: the old entity is switched off or deleted.
+            old = context["entities"].get(object_id) or {}
+            if old.get("marked_keep"):
+                return "now_blocked"
+            if old.get("critical") and object_id not in context["acknowledged"]:
+                return "needs_acknowledgement"
         if kind in REFACTOR_KINDS:
             found = await refactor_module.preview(
                 self.hass, snapshot, object_id, action["fix"], action["values"]
@@ -2220,12 +2303,21 @@ class CleanupRunner:
                 return "source_changed"
             action["sources"] = sources
             if target_kind != "entity":
-                verdict = judge_id_replace_action(
-                    object_id,
-                    action["target"],
-                    target_kind,
-                    target_exists(snapshot, target_kind, action["target"]),
-                    sources,
+                verdict = (
+                    judge_call_replace_action(
+                        object_id,
+                        action["target"],
+                        action_exists(self.hass, action["target"]),
+                        sources,
+                    )
+                    if target_kind == "action"
+                    else judge_id_replace_action(
+                        object_id,
+                        action["target"],
+                        target_kind,
+                        target_exists(snapshot, target_kind, action["target"]),
+                        sources,
+                    )
                 )
                 if verdict["verdict"] == "blocked":
                     return "now_blocked"
@@ -2423,6 +2515,8 @@ class CleanupRunner:
             elif kind in PURGE_KINDS:
                 gone = object_id not in await statistics_left(self.hass, [object_id])
                 checks.append({"check": "statistics_gone", "object_id": object_id, "ok": gone})
+            elif action.get("target_kind") == "action":
+                checks.append(await _calls_check(self.hass, action, snapshot))
             else:
                 checks.append(_references_check(action, snapshot))
         new_broken = [
@@ -2537,7 +2631,15 @@ class CleanupRunner:
                 continue
             kind = action["kind"]
             try:
-                outcome = await self._undo_step(registry, action, result)
+                # A later step that stays has written over this one: taking this one back alone would
+                # look like a foreign change, or put half of the step back.
+                over = _written_over(plan, action)
+                if over and over >= _step_sources(action):
+                    outcome = "conflict_later_step"
+                else:
+                    # Sources a later step rewrote stay; the others of this step are put back.
+                    extra = (over,) if over else ()
+                    outcome = await self._undo_step(registry, action, result, *extra)
             except Exception:
                 # One step that raises must not stop the rest, nor lose the journal save below.
                 _LOGGER.warning("Undoing %s failed", action["object_id"], exc_info=True)
@@ -2557,7 +2659,7 @@ class CleanupRunner:
                 a for a in plan["actions"] if (a.get("result") or {}).get("state") == "done"
             ]
             plan["status"] = "partially_undone" if open_actions else "undone"
-            followup.stop(plan)
+            followup.after_undo(plan)
         self.scanner.journal.save()
         if any(r["outcome"] == "undone" for r in results):
             # Refresh the inventory so the quarantine list is current; the undo itself succeeded.
@@ -2566,9 +2668,16 @@ class CleanupRunner:
         return {"results": results, "status": plan["status"]}
 
     async def _undo_step(
-        self, registry: Any, action: dict[str, Any], result: dict[str, Any]
+        self,
+        registry: Any,
+        action: dict[str, Any],
+        result: dict[str, Any],
+        skip: AbstractSet[str] = frozenset(),
     ) -> str:
-        """Put one finished step back; the outcome is ``undone`` or the reason it was not."""
+        """Put one finished step back; the outcome is ``undone`` or the reason it was not.
+
+        ``skip`` holds sources a later step rewrote; they stay, so the step is only partly undone.
+        """
         kind = action["kind"]
         if kind == "remove_entity":
             outcome = self._restore(registry, action["object_id"], result["restore"])
@@ -2579,13 +2688,17 @@ class CleanupRunner:
         elif kind in RENAME_KINDS:
             outcome = await self._undo_rename(result)
         elif kind in REFERENCE_KINDS | REFACTOR_KINDS:
-            outcome = await self._undo_references(result)
+            outcome = await self._undo_references(result, skip)
+            if outcome == "undone" and skip:
+                return "conflict_partial"
             if outcome == "undone":
                 outcome = self._undo_disable_old(action["object_id"], result)
             if outcome == "undone":
                 outcome = await self._undo_delete_old(action["object_id"], result)
         elif kind in METER_KINDS:
-            outcome = await self._undo_meter(result)
+            outcome = await self._undo_meter(result, skip)
+            if outcome == "undone" and skip:
+                return "conflict_partial"
             if outcome == "undone":
                 outcome = self._undo_disable_old(action["object_id"], result)
             if outcome == "undone":
@@ -2617,12 +2730,14 @@ class CleanupRunner:
             outcome = self._reenable(registry, action["object_id"], result)
         return outcome
 
-    async def _undo_meter(self, result: dict[str, Any]) -> str:
+    async def _undo_meter(
+        self, result: dict[str, Any], skip: AbstractSet[str] = frozenset()
+    ) -> str:
         """Only the ID takeover or the references can be undone; statistics need the backup."""
         if result.get("mode") == METER_REFERENCE_MODE:
             if not result.get("sources"):
                 return "conflict_statistics"
-            outcome = await self._undo_references(result)
+            outcome = await self._undo_references(result, skip)
         elif not result.get("take_id"):
             return "conflict_statistics"
         else:
@@ -2676,11 +2791,13 @@ class CleanupRunner:
             return "conflict_taken"
         return "undone"
 
-    async def _undo_references(self, result: dict[str, Any]) -> str:
+    async def _undo_references(
+        self, result: dict[str, Any], skip: AbstractSet[str] = frozenset()
+    ) -> str:
         outcomes = [
             await self._revert_source(source)
             for source in reversed(result["sources"])
-            if source.get("state") != "undone"
+            if source.get("state") != "undone" and source["source"] not in skip
         ]
         failed = [o for o in outcomes if o != "undone"]
         if not failed:
@@ -2928,6 +3045,9 @@ class CleanupRunner:
             if config_entry is None:
                 return "conflict_unrestorable"
         domain, _, name = data["entity_id"].partition(".")
+        if registry.async_get_entity_id(domain, data["platform"], data["unique_id"]) is not None:
+            # Provided again under another ID: "get or create" would hand out that live entry.
+            return "conflict_taken"
         try:
             created = registry.async_get_or_create(
                 domain,

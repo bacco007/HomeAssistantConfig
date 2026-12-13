@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 from .const import DEFAULT_HISTORY_DAYS, HISTORY_STORAGE_KEY, STORAGE_VERSION
 from .finding_topics import topic_of
 from .hygiene import finding_key as _finding_key
-from .outage_levels import is_quiet
+from .urgency import quiet
 
 SAVE_DELAY = 10
 LIST_LIMIT = 500  # entries per section sent to the panel; totals stay exact
@@ -61,11 +61,18 @@ SETTING_RULES = {
 
 
 # The state of the house in points, as the panel reads it: the number of rated objects, minus the weight of each
-# object that has a finding (high 2, medium 1, low a half), scaled to 100. An object counts once, with its worst
-# level; the followers of a cause are objects too. "info" (an outage under an hour) weighs nothing, so a restart
-# leaves no dent.
+# object that has a finding ("look now" 5, "when you get to it" 2, "can wait" 1, still watched a half), scaled
+# to 100. An object counts once, with its worst level; the followers of a cause are objects too. A snapshot
+# from before the urgency is read from its impact.
 HEALTH_TYPES = frozenset({"entity", "automation", "script", "scene", "config_entry", "device"})
-HEALTH_WEIGHTS = {"high": 2.0, "medium": 1.0, "low": 0.5}
+HEALTH_WEIGHTS = {"now": 5.0, "soon": 2.0, "whenever": 1.0, "watch": 0.5}
+_FROM_IMPACT = {"high": "now", "medium": "soon", "low": "whenever"}
+
+
+def _level(item: dict[str, Any]) -> str:
+    if "urgency" not in item:
+        return _FROM_IMPACT.get(str(item.get("impact")), "none")
+    return "watch" if item.get("watching") else str(item["urgency"])
 
 
 def _health(snapshot: dict[str, Any]) -> tuple[int, float]:
@@ -89,11 +96,11 @@ def _health(snapshot: dict[str, Any]) -> tuple[int, float]:
 
     for cause in snapshot.get("causes", []):
         if not cause.get("parent_id"):
-            note(f"{cause['object_type']}:{cause['object_id']}", cause.get("impact", "none"))
+            note(f"{cause['object_type']}:{cause['object_id']}", _level(cause))
     for finding in snapshot["findings"]:
         if not finding.get("ignored"):
             key = f"{finding['rule_id'].split('.')[0]}:{finding['object_id']}"
-            note(key, finding.get("impact", "none"))
+            note(key, _level(finding))
     return len(known), round(sum(worst.values()), 1)
 
 
@@ -137,6 +144,64 @@ def _owner(finding: dict[str, Any], devices: set[str], entity_device: dict[str, 
     return f"device:{device}" if device and device in devices else f"{kind}:{object_id}"
 
 
+def is_aside(finding: dict[str, Any]) -> bool:
+    """Whether an open finding stands outside "Open" (``isAside`` in the panel): watched, or left over."""
+    if finding.get("resurfaced") or finding.get("in_work"):
+        return False
+    if finding.get("watching"):
+        return True
+    return finding.get("rule_id") == "entity.not_provided" and finding.get("impact") in (
+        "info",
+        "low",
+    )
+
+
+def _quiet_cause(cause: dict[str, Any]) -> bool:
+    """A cause that is only watched; one that carries the urgency of what hangs on it is not."""
+    return bool(cause.get("watching")) and cause.get("urgency") in (None, "none", "watch")
+
+
+def object_counts(
+    snapshot: dict[str, Any], findings: list[dict[str, Any]], listed: list[dict[str, Any]]
+) -> tuple[int, dict[str, int]]:
+    """How many objects ``findings`` and the ``listed`` causes name, and per topic the sites of work."""
+    # The tiles count objects: every object with an open finding, and per topic the objects with a finding of their own
+    # (a follow-up is a consequence, not a site of work), so a curve changes only when a house really gets better or worse.
+    devices = {i["object_id"] for i in snapshot["objects"] if i["object_type"] == "device"}
+    entity_device = {
+        i["object_id"]: i["device_id"]
+        for i in snapshot["objects"]
+        if i["object_type"] == "entity" and i.get("device_id")
+    }
+    causes = {c.get("id"): c for c in snapshot.get("causes", [])}
+    affected: set[str] = set()
+    sites: dict[str, set[str]] = {}
+    for finding in findings:
+        owner = _owner(finding, devices, entity_device)
+        name = str(finding.get("topic") or topic_of(finding["rule_id"]))
+        affected.add(owner)
+        site = sites.setdefault(name, set())
+        if not _is_follow_up(finding, causes):
+            site.add(owner)
+            continue
+        # The top of the chain stands for it when that has no finding of its own: a device that is down below an
+        # integration is no job of its own.
+        cause = causes.get(finding.get("cause_id") or "") or {}
+        for _ in range(20):
+            above = causes.get(cause.get("parent_id") or "")
+            if not above:
+                break
+            cause = above
+        if cause and not cause.get("virtual") and not cause.get("finding_key"):
+            site.add(f"{cause['object_type']}:{cause['object_id']}")
+    # The panel lists every real cause as an object of its own, whether or not it has a finding (a virtual one, a missing
+    # target, is no object), so the total counts them as well.
+    affected.update(f"{c['object_type']}:{c['object_id']}" for c in listed if not c.get("virtual"))
+    # A topic with findings is never "none": the objects it names are at least one.
+    lead_object_topics = {name: max(len(site), 1) for name, site in sites.items()}
+    return len(affected), lead_object_topics
+
+
 def make_checkpoint(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Reduce a snapshot to what a later comparison needs."""
     objects: dict[str, dict[str, str]] = {}
@@ -174,48 +239,19 @@ def make_checkpoint(snapshot: dict[str, Any]) -> dict[str, Any]:
         topics[name] = topics.get(name, 0) + 1
         if not _is_follower(finding):
             lead_topics[name] = lead_topics.get(name, 0) + 1
-    # The tiles count objects: every object with an open finding, and per topic the objects with a finding of their own
-    # (a follow-up is a consequence, not a site of work), so a curve changes only when a house really gets better or worse.
-    devices = {i["object_id"] for i in snapshot["objects"] if i["object_type"] == "device"}
-    entity_device = {
-        i["object_id"]: i["device_id"]
-        for i in snapshot["objects"]
-        if i["object_type"] == "entity" and i.get("device_id")
-    }
-    causes = {c.get("id"): c for c in snapshot.get("causes", [])}
-    affected: set[str] = set()
-    sites: dict[str, set[str]] = {}
-    for finding in open_findings:
-        owner = _owner(finding, devices, entity_device)
-        name = str(finding.get("topic") or topic_of(finding["rule_id"]))
-        affected.add(owner)
-        site = sites.setdefault(name, set())
-        if not _is_follow_up(finding, causes):
-            site.add(owner)
-            continue
-        # The top of the chain stands for it when that has no finding of its own: a device that is down below an
-        # integration is no job of its own.
-        cause = causes.get(finding.get("cause_id") or "") or {}
-        for _ in range(20):
-            above = causes.get(cause.get("parent_id") or "")
-            if not above:
-                break
-            cause = above
-        if cause and not cause.get("virtual") and not cause.get("finding_key"):
-            site.add(f"{cause['object_type']}:{cause['object_id']}")
-    # The panel lists every real cause as an object of its own, whether or not it has a finding (a virtual one, a missing
-    # target, is no object), so the total counts them as well.
-    affected.update(
-        f"{c['object_type']}:{c['object_id']}" for c in causes.values() if not c.get("virtual")
+    # The curves of the tiles count what the tiles count: what is still watched and what an integration no longer
+    # provides stands in a place of its own and is not in them.
+    affected, lead_object_topics = object_counts(
+        snapshot,
+        [f for f in open_findings if not is_aside(f)],
+        [c for c in snapshot.get("causes", []) if not _quiet_cause(c)],
     )
-    # A topic with findings is never "none": the objects it names are at least one.
-    lead_object_topics = {name: max(len(site), 1) for name, site in sites.items()}
     health_base, health_load = _health(snapshot)
     return {
         "at": snapshot["meta"]["scanned_at"],
         "objects": objects,
         # A quiet outage (info, low) is not a change: it enters the list once it is medium.
-        "findings": sorted({_finding_key(f) for f in snapshot["findings"] if not is_quiet(f)}),
+        "findings": sorted({_finding_key(f) for f in snapshot["findings"] if not quiet(f)}),
         # For the sparklines: open findings, per class, and the state of the house.
         "open": len(open_findings),
         "classes": classes,
@@ -224,7 +260,7 @@ def make_checkpoint(snapshot: dict[str, Any]) -> dict[str, Any]:
         "reasons": reasons,
         "topics": topics,
         "lead_topics": lead_topics,
-        "affected": len(affected),
+        "affected": affected,
         "lead_object_topics": lead_object_topics,
         "health_base": health_base,
         "health_load": health_load,
@@ -288,7 +324,7 @@ def diff_checkpoints(base: dict[str, Any], snapshot: dict[str, Any]) -> dict[str
 
     base_findings = set(base["findings"])
     new_findings = [
-        f for f in snapshot["findings"] if _finding_key(f) not in base_findings and not is_quiet(f)
+        f for f in snapshot["findings"] if _finding_key(f) not in base_findings and not quiet(f)
     ]
     # Rules that read differently now than at the baseline: what vanished under them was not repaired.
     base_rules = base.get("rules") or {}
@@ -303,7 +339,14 @@ def diff_checkpoints(base: dict[str, Any], snapshot: dict[str, Any]) -> dict[str
     reworded = set().union(*(SETTING_RULES[name] for name in changed)) if changed else set()
     resolved_findings = []
     ended_findings = []
-    for key in sorted(base_findings - set(current["findings"])):
+    # Still there, only quiet (the entity has a value just at times, or the outage is watched): neither resolved
+    # nor ended.
+    still = {
+        _finding_key(f)
+        for f in snapshot["findings"]
+        if f.get("value_at_times") or f.get("watching")
+    }
+    for key in sorted(base_findings - set(current["findings"]) - still):
         rule_id, object_id, affected = key.split("|", 2)
         item = {"rule_id": rule_id, "object_id": object_id, "affected_object": affected or None}
         owner = (rule_id.split(".")[0], object_id)

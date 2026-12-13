@@ -14,6 +14,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_COMES_GOES,
     CONF_HISTORY_DAYS,
     CONF_LOW_BATTERY_PERCENT,
     CONF_ORPHAN_STAT_DAYS,
@@ -28,6 +29,7 @@ from .const import (
     CONF_STALE_HOURS,
     CONF_UNUSED_AUTOMATION_DAYS,
     CONF_WATCH_HOURS,
+    DEFAULT_COMES_GOES,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_LOW_BATTERY_PERCENT,
     DEFAULT_ORPHAN_STAT_DAYS,
@@ -110,6 +112,13 @@ class HAHousekeeperOptionsFlow(OptionsFlow):
                     field(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS),
                     field(CONF_ORPHAN_STAT_DAYS, DEFAULT_ORPHAN_STAT_DAYS),
                     field(CONF_WATCH_HOURS, DEFAULT_WATCH_HOURS),
+                    (
+                        vol.Required(
+                            CONF_COMES_GOES,
+                            default=options.get(CONF_COMES_GOES, DEFAULT_COMES_GOES),
+                        ),
+                        bool,
+                    ),
                     (
                         vol.Required(
                             CONF_REFRESH_VIEWS,

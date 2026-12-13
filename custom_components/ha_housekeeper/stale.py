@@ -5,6 +5,13 @@ the start of Home Assistant; a restart resets every ``last_reported``, so a rest
 activity. The time Home Assistant was down does not count against a sensor. By default only
 numeric sensors with a ``state_class`` are watched (they report regularly); anything else, such as
 door contacts, is watched only when a limit is set for it. A limit of 0 switches one sensor off.
+
+A device that says when it was last heard ("last seen") is alive even while its values stay the
+same, and some integrations do not write an unchanged value again. That time counts as activity for
+the sensors of the same device and integration.
+
+For each sensor the longest pause it came back from is kept, so that a limit of its own can be
+suggested that fits how it reports. Pauses under a day are not noted.
 """
 
 from __future__ import annotations
@@ -20,6 +27,10 @@ from .const import STALE_STORAGE_KEY, STORAGE_VERSION
 SAVE_DELAY = 10
 ITEM_LIMIT = 5000
 LIMIT_MAX_HOURS = 8760
+PAUSE_MIN_HOURS = 24
+# A longer pause replaces the noted one at once; after this long any pause does, so that a single
+# outage does not shape the suggestion for good.
+PAUSE_KEEP = timedelta(days=180)
 
 
 def _parse(value: Any) -> datetime | None:
@@ -32,6 +43,36 @@ def _parse(value: Any) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
+def _device_key(item: dict[str, Any]) -> tuple[str, str] | None:
+    device, entry = item.get("device_id"), item.get("config_entry_id")
+    return (device, entry) if device and entry else None
+
+
+def _alive(heard: dict[tuple[str, str], datetime], item: dict[str, Any]) -> datetime | None:
+    key = _device_key(item)
+    return heard.get(key) if key else None
+
+
+def _heard(entities: list[dict[str, Any]], now: datetime) -> dict[tuple[str, str], datetime]:
+    """When each device was last heard, from its "last seen" sensor, per integration."""
+    heard: dict[tuple[str, str], datetime] = {}
+    for item in entities:
+        key = _device_key(item)
+        if (
+            key is None
+            or item.get("translation_key") != "last_seen"
+            or item.get("device_class") != "timestamp"
+            or item["status"] != "active"
+        ):
+            continue
+        moment = _parse(item.get("state"))
+        if moment is None:
+            continue
+        moment = min(moment, now)
+        heard[key] = max(moment, heard.get(key, moment))
+    return heard
+
+
 class StaleStore:
     """When each watched sensor last showed activity, and the limits set per sensor."""
 
@@ -39,6 +80,7 @@ class StaleStore:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STALE_STORAGE_KEY)
         self.anchors: dict[str, str] = {}
         self.limits: dict[str, int] = {}
+        self.pauses: dict[str, list[Any]] = {}  # entity_id -> [hours, when it ended]
         self.heartbeat: str | None = None
         self._shifted = False
 
@@ -62,12 +104,27 @@ class StaleStore:
                 and not isinstance(value, bool)
                 and 0 <= value <= LIMIT_MAX_HOURS
             }
+        if isinstance(data.get("pauses"), dict):
+            self.pauses = {
+                key: value
+                for key, value in data["pauses"].items()
+                if isinstance(key, str)
+                and isinstance(value, list)
+                and len(value) == 2
+                and isinstance(value[0], int)
+                and _parse(value[1]) is not None
+            }
         if _parse(data.get("heartbeat")) is not None:
             self.heartbeat = data["heartbeat"]
 
     def _save(self) -> None:
         self._store.async_delay_save(
-            lambda: {"anchors": self.anchors, "limits": self.limits, "heartbeat": self.heartbeat},
+            lambda: {
+                "anchors": self.anchors,
+                "limits": self.limits,
+                "pauses": self.pauses,
+                "heartbeat": self.heartbeat,
+            },
             SAVE_DELAY,
         )
 
@@ -97,6 +154,17 @@ class StaleStore:
         ):
             return default_hours
         return None
+
+    def pause_hours(self, entity_id: str, now: datetime) -> int | None:
+        """The longest pause this sensor came back from, as long as it is not too old."""
+        noted = self.pauses.get(entity_id)
+        ended = _parse(noted[1]) if noted else None
+        return noted[0] if noted and ended and now - ended < PAUSE_KEEP else None
+
+    def _note_pause(self, entity_id: str, since: datetime, until: datetime) -> None:
+        hours = int((until - since).total_seconds() // 3600)
+        if hours >= PAUSE_MIN_HOURS and hours >= (self.pause_hours(entity_id, until) or 0):
+            self.pauses[entity_id] = [hours, until.isoformat()]
 
     def observe(
         self,
@@ -129,19 +197,27 @@ class StaleStore:
         }
         for entity_id in set(self.anchors) - set(watched):
             del self.anchors[entity_id]
+        heard = _heard(entities, now)
         for entity_id, item in watched.items():
             seen = _parse(item.get("last_reported")) or _parse(item.get("last_updated"))
+            alive = _alive(heard, item)
+            if alive is not None and (seen is None or alive > seen):
+                seen = alive
             anchor = _parse(self.anchors.get(entity_id))
             fresh = seen if seen is not None and seen > cutoff else None
             if anchor is None:
                 self.anchors[entity_id] = (fresh or now).isoformat()
             elif fresh is not None and fresh > anchor:
+                self._note_pause(entity_id, anchor, fresh)
                 self.anchors[entity_id] = fresh.isoformat()
+        for entity_id in set(self.pauses) - {item["object_id"] for item in entities}:
+            del self.pauses[entity_id]
         self.heartbeat = now.isoformat()
         self._save()
 
     def annotate(self, entities: list[dict[str, Any]], now: datetime, default_hours: int) -> None:
         """Tell each entity item its limit, the override and the time since its last report."""
+        heard = _heard(entities, now)
         for item in entities:
             override = self.limits.get(item["object_id"])
             hours = self.limit_hours(item, default_hours)
@@ -149,6 +225,9 @@ class StaleStore:
             item["stale_limit_hours"] = hours
             anchor = _parse(self.anchors.get(item["object_id"]))
             item["stale_last_activity"] = anchor.isoformat() if anchor and hours else None
+            alive = _alive(heard, item) if hours else None
+            item["stale_heard"] = alive.isoformat() if alive else None
+            item["stale_pause_hours"] = self.pause_hours(item["object_id"], now) if hours else None
 
     def findings(
         self, entities: list[dict[str, Any]], now: datetime, default_hours: int
@@ -163,6 +242,7 @@ class StaleStore:
             limit = timedelta(hours=hours)
             if now - anchor < limit:
                 continue
+            pause = self.pause_hours(item["object_id"], now)
             result.append(
                 {
                     "rule_id": "entity.stale",
@@ -177,6 +257,7 @@ class StaleStore:
                             "last_activity": anchor.isoformat(),
                             "idle_hours": int((now - anchor).total_seconds() // 3600),
                             "limit_hours": hours,
+                            **({"longest_pause_hours": pause} if pause else {}),
                         }
                     ],
                 }

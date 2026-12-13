@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "Opzioni di HA Housekeeper",
-        "description": "Un'interruzione diventa un rilevamento dopo la prima soglia e sale di livello con la sua durata: info, basso, medio, alto. Le soglie devono essere crescenti. Le automazioni disattivate o mai eseguite per il numero di giorni indicato vengono segnalate come inutilizzate. Le scansioni regolari mantengono aggiornati la cronologia e i suggerimenti di riparazione; dopo le interruzioni vengono eseguite scansioni aggiuntive.",
+        "description": "Un guasto diventa un rilevamento dopo la prima soglia. Housekeeper lo osserva poi per un po’, meno se un’automazione attiva lo usa; dall’ultima soglia conta come spento a lungo. Il tempo non rende un rilevamento più urgente. Le soglie devono essere crescenti. Le automazioni disattivate o che non vengono mai eseguite per il numero di giorni indicato sono segnalate come inutilizzate. Le scansioni regolari mantengono aggiornati la cronologia e gli avvisi di riparazione; i guasti attivano scansioni aggiuntive.",
         "data": {
           "show_in_sidebar": "Mostra la voce nella barra laterale",
-          "outage_info_minutes": "Segnala un'interruzione come info dopo (minuti)",
-          "outage_low_hours": "Segnala un'interruzione come bassa dopo (ore)",
-          "outage_medium_hours": "Segnala un'interruzione come media dopo (ore)",
-          "outage_high_hours": "Segnala un'interruzione come alta dopo (ore)",
+          "outage_info_minutes": "Segnala un guasto dopo (minuti)",
+          "outage_low_hours": "Attendere con uso attivo (ore)",
+          "outage_medium_hours": "Attendere negli altri casi (ore)",
+          "outage_high_hours": "Spento a lungo dopo (ore)",
           "unused_automation_days": "Segnala le automazioni inutilizzate dopo (giorni, 0 = off)",
           "low_battery_percent": "Segnala le batterie come scariche a o sotto (percentuale)",
           "scan_interval_hours": "Scansiona automaticamente ogni (ore, 0 = off)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Statistiche orfane dopo (giorni, 0 = subito)",
           "watch_hours": "Sorveglia dopo gli aggiornamenti (ore, 0 = off)",
           "refresh_recorder_views": "Aggiorna le viste lente in background",
+          "hide_comes_and_goes": "Non segnalare i sensori che vanno e vengono",
           "outage_scan_mode": "Scansione dopo i guasti"
         },
         "data_description": {
           "show_in_sidebar": "Mostra Housekeeper nella barra laterale. Disattivato: il pannello resta raggiungibile dalla pagina dell'integrazione e su /ha-housekeeper.",
-          "outage_info_minutes": "Un'entità o un'integrazione non disponibile per così tanto tempo diventa un rilevamento info.",
-          "outage_low_hours": "Da questa durata l'interruzione è un rilevamento basso.",
-          "outage_medium_hours": "Da questa durata l'interruzione è un rilevamento medio e viene conteggiata nei sensori.",
-          "outage_high_hours": "Da questa durata l'interruzione è un rilevamento alto; un'interruzione che coinvolge automazioni diventa alta prima.",
+          "outage_info_minutes": "Dopo questo tempo senza stato un guasto diventa un rilevamento.",
+          "outage_low_hours": "Per questo tempo Housekeeper osserva un guasto usato da un’automazione o uno script attivo prima che passi sotto «Da guardare ora».",
+          "outage_medium_hours": "Per questo tempo Housekeeper osserva tutti gli altri guasti prima di classificarli.",
+          "outage_high_hours": "Da questa durata un guasto conta come duraturo; Housekeeper suggerisce allora di annotarlo come voluto. Non diventa più urgente.",
           "unused_automation_days": "Un'automazione disattivata o non eseguita da così tanti giorni viene segnalata come inutilizzata.",
           "low_battery_percent": "Una batteria a questo livello o sotto viene segnalata come scarica.",
           "scan_interval_hours": "Housekeeper esegue la scansione da solo a questo intervallo; interruzioni e aggiornamenti aggiungono scansioni extra.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "Una statistica senza entità conta come orfana dopo questo numero di giorni. Compare nell’elenco fin dall’inizio, contrassegnata «Ancora in attesa».",
           "watch_hours": "Per quanto tempo vengono eseguite scansioni extra dopo un aggiornamento, per mostrare cosa ha smesso di funzionare.",
           "refresh_recorder_views": "Mantiene aggiornate le viste di affidabilità, tempeste, salute del database e costi interrogando il database in background (da ogni 30 minuti a una volta al giorno), dopo che sono state aperte una volta. Disattivato: si aggiornano all'apertura, il che su un dispositivo piccolo può richiedere alcuni secondi.",
+          "hide_comes_and_goes": "Un sensore senza valore che ne ha già riavuto uno più volte (per esempio «Online da» e «Ultimo online», che si alternano) non è un rilievo e compare in «Noto». Disattivato: viene segnalato come qualsiasi altro sensore senza valore.",
           "outage_scan_mode": "Con quale frequenza un guasto può avviare una scansione aggiuntiva. Automatico: poco dopo aver raggiunto il primo livello, con maggiore distanza dove una scansione è lenta. Al massimo una volta per intervallo di scansione: per dispositivi lenti; i guasti compaiono come rilevamenti con la scansione successiva. Disattivato: i guasti non avviano una scansione propria."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} entità orfane",
-      "description": "Housekeeper ha trovato {count} entità il cui dispositivo, integrazione o stato non esiste più. [Mostra in Housekeeper]({link}). Nulla viene modificato automaticamente."
+      "description": "Housekeeper ha trovato {count} entità il cui dispositivo, integrazione o stato non esiste più. Sono comprese le entità che la loro integrazione non fornisce più. [Mostra in Housekeeper]({link}). Nulla viene modificato automaticamente."
     },
     "unavailable_entities": {
       "title": "{count} entità non disponibili da molto tempo",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Rilevamenti"
+      },
+      "look_now": {
+        "name": "Da guardare ora"
       },
       "orphaned_entities": {
         "name": "Entità orfane"
@@ -384,11 +389,11 @@
         },
         "action": {
           "name": "Azione",
-          "description": "decide per segnarlo come “Falso allarme”, “Voluto” o “Più tardi”, restore per mostrarlo di nuovo."
+          "description": "decide per segnarlo come “Falso allarme”, “Va bene così” o “Più tardi”, restore per mostrarlo di nuovo."
         },
         "kind": {
           "name": "Decisione",
-          "description": "ignore indica “Falso allarme”, keep indica “Voluto” (richiede un motivo), snooze indica “Più tardi” (richiede i giorni)."
+          "description": "ignore indica “Falso allarme”, keep indica “Va bene così” (richiede un motivo), snooze indica “Più tardi” (richiede i giorni)."
         },
         "reason": {
           "name": "Motivo",
@@ -585,7 +590,7 @@
       "message": "“Più tardi” richiede un numero di giorni."
     },
     "days_required_critical": {
-      "message": "Questo oggetto è critico: “Voluto” richiede un numero di giorni dopo i quali viene mostrato di nuovo."
+      "message": "Questo oggetto è critico: “Va bene così” richiede un numero di giorni dopo i quali viene mostrato di nuovo."
     },
     "finding_not_found": {
       "message": "Il rilevamento non è nell'ultima scansione. Prendi la chiave da \"findings\"."

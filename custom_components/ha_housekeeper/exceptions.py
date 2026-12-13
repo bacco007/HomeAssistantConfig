@@ -141,6 +141,8 @@ def clean_rule(raw: Any, now: datetime | None = None) -> dict[str, Any] | None:
         "note": str(raw.get("note") or "").strip()[:NOTE_MAX],
         "review_days": review_days,
         "review_at": review_at,
+        # A rule can be narrowed to entities that are merely unknown; not available and broken references stay reported.
+        **({"only": "unknown"} if raw.get("only") == "unknown" else {}),
     }
 
 
@@ -252,6 +254,7 @@ def is_outage(finding: dict[str, Any]) -> bool:
     return finding.get("classification") in AVAILABILITY or finding.get("rule_id") in (
         "device.down",
         "config_entry.not_loaded",
+        "entity.not_provided",
     )
 
 
@@ -269,7 +272,12 @@ def verdict(
     ``vacation`` while the vacation switch is on, ``after`` for what the end of a vacation holds
     back, else None. ``hide`` beats ``delay``; of several delays the longest counts.
     """
-    hits = [rule for rule in rules if matches(rule, found)]
+    hits = [
+        rule
+        for rule in rules
+        if matches(rule, found)
+        and (rule.get("only") != "unknown" or finding.get("classification") == "unknown")
+    ]
     live = [rule for rule in hits if rule["scope"] == "always" or vacation.active]
     for rule in live:
         if rule["action"] == "hide":
@@ -310,6 +318,7 @@ def _result(
         phase = "vacation"
     brief = (
         {k: rule[k] for k in ("id", "kind", "on", "targets", "action", "days", "scope")}
+        | ({"only": rule["only"]} if rule.get("only") else {})
         if rule is not None
         else {
             "id": None,
@@ -371,7 +380,7 @@ def preview(
         object_id = finding["object_id"]
         found = (
             entry_traits(hass, object_id)  # a config entry has only its integration
-            if finding["rule_id"] == "config_entry.not_loaded"
+            if finding["rule_id"].startswith("config_entry.")
             else traits(hass, "entity" if "." in object_id else "device", object_id)
         )
         result = verdict(drafts, found, finding, now, on) if found is not None else None
@@ -383,7 +392,7 @@ def preview(
         counts[result["state"]] += 1
         objects[object_id] = objects.get(object_id, 0) + 1
         overlap.update(r["id"] for r in others or [] if r["id"] not in own and matches(r, found))
-        if result["state"] != "due" and finding.get("impact") == "high" and len(important) < 5:
+        if result["state"] != "due" and finding.get("urgency") == "now" and len(important) < 5:
             important.append({"object_id": object_id, "name": names.get(object_id, object_id)})
     reach, of = _reach(hass, drafts, snapshot)
     hits = [

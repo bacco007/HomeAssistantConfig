@@ -94,7 +94,8 @@ def panel_session_only(
     The panel runs in a signed-in session (a normal token). Programs bring other tokens: ha-mcp as
     an app connects through the Supervisor's socket, which has no token at all, others use a
     long-lived access token. The switches for AI
-    access must not be flipped by the program they are meant to limit. This is a guard for the usual
+    access must not be flipped by the program they are meant to limit, and what the switch "change"
+    covers (decisions, object notes, exception rules, logbook) must not be written past it. This is a guard for the usual
     setup, not a seal: any signed-in administrator session can still use them.
     """
     token = (

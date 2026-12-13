@@ -29,6 +29,7 @@ def removal_requests(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         if (
             finding.get("topic") != UNNEEDED
             or finding.get("ignored")
+            or finding.get("watching")  # may come back by itself
             or finding["rule_id"] == DUPLICATE_RULE
         ):
             continue
@@ -86,4 +87,5 @@ def sort_row(
         "verdict": verdict,
         "reasons": chosen.get("reasons", []),
         "first_step": chosen is first_step,
+        "quarantine_days_left": chosen.get("quarantine_days_left"),
     }

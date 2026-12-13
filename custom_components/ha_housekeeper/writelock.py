@@ -1,4 +1,4 @@
-"""One slot for everything that changes Home Assistant: a plan, an undo, a recorder purge, a reload from the maintenance window.
+"""One slot for everything that changes Home Assistant: a plan, an undo, a recorder purge, the automatic tidy-up of backups, a reload from the maintenance window.
 
 The event loop runs one piece of code at a time, so checking and taking the slot in one step is
 enough; nobody waits. Whoever finds it taken gets ``WriteBusy`` at once and tells the person to
@@ -23,7 +23,7 @@ class WriteBusy(Exception):
 
 
 def write_holder(hass: HomeAssistant) -> str | None:
-    """Who holds the slot right now: ``plan``, ``undo``, ``purge`` or None."""
+    """Who holds the slot right now: ``plan``, ``undo``, ``purge``, ``backup`` or None."""
     return hass.data.get(DOMAIN, {}).get(KEY)
 
 

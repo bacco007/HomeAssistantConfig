@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from enum import Enum
@@ -19,6 +20,9 @@ REFERENCE_KEYS = {
 
 # Service targets accept these selectors instead of IDs; blueprint inputs are placeholders.
 SELECTOR_VALUES = frozenset({"all", "none"})
+
+
+DEVICE_ID = re.compile(r"[0-9a-f]{32}")
 
 
 def is_concrete_id(reference: Any) -> bool:
@@ -74,14 +78,18 @@ def json_safe(value: Any, path: str = "", bad: list[str] | None = None) -> Any:
     return str(value)
 
 
-def _relation(path: str) -> str:
+# Keys under which a block of actions only reads.
+READING_KEYS = frozenset({"conditions", "condition", "if", "while", "until", "wait_for_trigger"})
+
+
+def _relation(path: str, reading: bool = False) -> str:
     root = path.split("/", 1)[0]
     if root in {"trigger", "triggers"}:
         return "TRIGGERS_ON"
     if root in {"condition", "conditions"}:
         return "USES_AS_CONDITION"
     if root in {"action", "actions", "sequence"}:
-        return "TARGETS"
+        return "USES_AS_CONDITION" if reading else "TARGETS"
     return "REFERENCES"
 
 
@@ -92,15 +100,24 @@ def extract_references(config: Mapping[str, Any] | None) -> list[dict[str, str]]
     found: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()
 
-    def walk(value: Any, path: str) -> None:
+    def walk(value: Any, path: str, reading: bool = False) -> None:
         if isinstance(value, Mapping):
+            # A condition written as a step of its own ("- condition: state").
+            if isinstance(value.get("condition"), str) and not (
+                "action" in value or "service" in value
+            ):
+                reading = True
             for key, child in value.items():
+                inside = reading or str(key) in READING_KEYS
                 child_path = f"{path}/{key}" if path else str(key)
                 kind = REFERENCE_KEYS.get(str(key))
                 if kind:
                     values = child if isinstance(child, list) else [child]
                     for reference in values:
                         if not is_concrete_id(reference):
+                            continue
+                        # Integrations such as SpotifyPlus use a device_id field for their own names.
+                        if kind == "device" and not DEVICE_ID.fullmatch(reference):
                             continue
                         marker = (kind, reference, child_path)
                         if marker not in seen:
@@ -109,15 +126,15 @@ def extract_references(config: Mapping[str, Any] | None) -> list[dict[str, str]]
                                 {
                                     "kind": kind,
                                     "object_id": reference,
-                                    "relation": _relation(child_path),
+                                    "relation": _relation(child_path, inside),
                                     "location": child_path,
                                     "confidence": "certain",
                                 }
                             )
-                walk(child, child_path)
+                walk(child, child_path, inside)
         elif isinstance(value, list):
             for index, child in enumerate(value):
-                walk(child, f"{path}/{index}")
+                walk(child, f"{path}/{index}", reading)
 
     walk(config, "")
     return found

@@ -39,6 +39,8 @@ WALK_BUDGET = 20  # seconds
 WALK_TRUNCATED_AGE = 60  # seconds
 _WALK_KEY = f"{DOMAIN}_folder_walk"
 _USAGE_KEY = f"{DOMAIN}_disk_usage"
+APP_FOLDER_LEVELS = 2  # folders and their subfolders are listed for each app
+APP_FOLDER_LIMIT = 20  # per folder; the smaller ones are summed up
 GIB = 1024**3
 
 # Known places under the configuration directory: (id, relative path, kind).
@@ -476,17 +478,63 @@ def host_disk(info: dict[str, Any] | None) -> dict[str, Any]:
     }
 
 
+def _bytes(node: dict[str, Any]) -> int:
+    return int(node.get("used_bytes") or 0)
+
+
+def _folder_rows(node: dict[str, Any], levels: int) -> list[dict[str, Any]]:
+    """What a folder holds: its subfolders, largest first, and what lies directly in it.
+
+    The Supervisor lists folders only, so the files of a folder are what its subfolders leave of
+    its size. Empty when the folder has no subfolder.
+    """
+    folders = sorted(
+        (
+            child
+            for child in node.get("children") or []
+            if isinstance(child, dict) and child.get("id") and child.get("used_bytes") is not None
+        ),
+        key=_bytes,
+        reverse=True,
+    )
+    if not folders:
+        return []
+    rows: list[dict[str, Any]] = []
+    for child in folders[:APP_FOLDER_LIMIT]:
+        row: dict[str, Any] = {"name": str(child["id"]), "bytes": _bytes(child)}
+        inner = _folder_rows(child, levels - 1) if levels > 1 else []
+        if inner:
+            row["children"] = inner
+        rows.append(row)
+    more = folders[APP_FOLDER_LIMIT:]
+    if more:
+        rows.append({"kind": "more", "count": len(more), "bytes": sum(map(_bytes, more))})
+    files = _bytes(node) - sum(map(_bytes, folders))
+    if files > 0:
+        rows.append({"kind": "files", "bytes": files})
+    return rows
+
+
+def _trim_usage(usage: dict[str, Any]) -> dict[str, Any]:
+    """Drop the folders below every category but the apps: the depth asked for applies to all of
+    them, and a media library or the configuration directory would be kept for nothing."""
+    for child in usage.get("children") or []:
+        if isinstance(child, dict) and child.get("id") not in ("addons_data", "addons_config"):
+            child.pop("children", None)
+    return usage
+
+
 def disk_categories(
     usage: dict[str, Any] | None,
-) -> tuple[dict[str, Any], dict[str, dict[str, int]]]:
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """Disk use by category from ``/host/disks/default/usage`` and the size of each app's data.
 
     With ``max_depth=2`` the categories ``addons_data`` and ``addons_config`` list one child per
-    app, named by its slug.
+    app, named by its slug; each further level lists the folders below it, returned as ``folders``.
     """
     if not usage:
         return {}, {}
-    app_sizes: dict[str, dict[str, int]] = {}
+    app_sizes: dict[str, dict[str, Any]] = {}
     children: list[dict[str, Any]] = []
     for child in usage.get("children") or []:
         if not isinstance(child, dict) or child.get("used_bytes") is None:
@@ -495,7 +543,11 @@ def disk_categories(
         if kind:
             for sub in child.get("children") or []:
                 if isinstance(sub, dict) and sub.get("id") and sub.get("used_bytes") is not None:
-                    app_sizes.setdefault(str(sub["id"]), {})[kind] = int(sub["used_bytes"])
+                    size = app_sizes.setdefault(str(sub["id"]), {})
+                    size[kind] = int(sub["used_bytes"])
+                    rows = _folder_rows(sub, APP_FOLDER_LEVELS)
+                    if rows:
+                        size.setdefault("folders", []).extend({**row, "area": kind} for row in rows)
         children.append(
             {
                 "id": str(child.get("id", "")),
@@ -506,6 +558,16 @@ def disk_categories(
     if not children and usage.get("used_bytes") is None:
         return {}, app_sizes
     children.sort(key=lambda child: child["bytes"], reverse=True)
+    for size in app_sizes.values():
+        if "folders" in size:
+            # An area without a subfolder is one row of files, so the list adds up to the total.
+            listed = {row["area"] for row in size["folders"]}
+            size["folders"].extend(
+                {"kind": "files", "bytes": size[area], "area": area}
+                for area in ("data", "config")
+                if area not in listed and size.get(area)
+            )
+            size["folders"].sort(key=lambda row: row["bytes"], reverse=True)
     return {
         "total": usage.get("total_bytes"),
         "used": usage.get("used_bytes"),
@@ -513,7 +575,7 @@ def disk_categories(
     }, app_sizes
 
 
-async def _apps(hass: HomeAssistant, sizes: dict[str, dict[str, int]]) -> list[dict[str, Any]]:
+async def _apps(hass: HomeAssistant, sizes: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """Installed apps (add-ons) with CPU and memory while running and the size of their data."""
     listing = await supervisor_get(hass, "/addons")
     if not listing:
@@ -536,6 +598,7 @@ async def _apps(hass: HomeAssistant, sizes: dict[str, dict[str, int]]) -> list[d
             "data_bytes": size.get("data"),
             "config_bytes": size.get("config"),
             "size_bytes": (size.get("data") or 0) + (size.get("config") or 0) if size else None,
+            "folders": size.get("folders") or [],
         }
 
     result = await asyncio.gather(*(one(app) for app in apps))
@@ -564,11 +627,15 @@ async def _disk_usage(
         if kept.result is not None and (age < WALK_MIN_GAP or (not fresh and age < WALK_MAX_AGE)):
             return kept.result, False
         usage = await supervisor_get(
-            hass, "/host/disks/default/usage", params={"max_depth": 2}, timeout=DISK_USAGE_TIMEOUT
+            hass,
+            "/host/disks/default/usage",
+            params={"max_depth": 2 + APP_FOLDER_LEVELS},
+            timeout=DISK_USAGE_TIMEOUT,
         )
         if usage is not None and not usage.get("children"):
             usage = await supervisor_get(hass, "/host/disks/default/usage") or usage
         if usage is not None:
+            usage = _trim_usage(usage)
             kept.result, kept.at = usage, time.monotonic()
         return usage, False
 

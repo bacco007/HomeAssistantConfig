@@ -34,7 +34,11 @@ localize("notify.TEXTS", TEXTS)
 
 def broken(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
-        f for f in findings if f["classification"] == "broken_reference" and not f.get("ignored")
+        f
+        for f in findings
+        if f["classification"] == "broken_reference"
+        and not f.get("ignored")
+        and not f.get("runtime_created")  # gone after the next run, back after the next restart
     ]
 
 

@@ -13,6 +13,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
+from .entry_name import entry_name
 from .system_usage import has_supervisor, supervisor_get
 
 # Domain tokens and what they reach: (access kind, detail). The detail is a product or vendor name
@@ -484,7 +485,7 @@ async def entry_reports(hass: HomeAssistant) -> list[dict[str, Any]]:
             {
                 "entry_id": entry.entry_id,
                 "domain": entry.domain,
-                "title": entry.title,
+                "title": entry_name(hass, entry),
                 "iot_class": facts.get(entry.domain, (None, False))[0],
                 "disabled": entry.disabled_by is not None,
                 **result,

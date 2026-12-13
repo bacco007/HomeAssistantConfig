@@ -336,6 +336,7 @@ def evaluate_storms(
                 "name": row["name"],
                 "window_days": days,
                 "followers": chain,
+                "peak_hour": row["peak_hour"],
             }
             findings.extend({**base, **item} for item in found)
     for group in integrations:

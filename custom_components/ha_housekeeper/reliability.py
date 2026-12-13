@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import IGNORE_LABEL
+from .entry_name import entry_name
 from .meter import recorder_ready
 from .payloads import ReliabilityResult
 from .queries import DayCache, ReplyStore, cached_query, kept_reply, pieces
@@ -514,7 +515,7 @@ async def entry_info(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     for entry in entries:
         integration = integrations.get(entry.domain)
         info[entry.entry_id] = {
-            "title": entry.title,
+            "title": entry_name(hass, entry),
             "domain": entry.domain,
             "state": getattr(entry.state, "value", str(entry.state)),
             "reauth": entry.entry_id in reauth,

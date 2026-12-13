@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "Opções do HA Housekeeper",
-        "description": "Uma falha passa a ser uma ocorrência após o primeiro limiar e sobe com a sua duração: info, baixa, média, alta. Os limiares têm de ser crescentes. As automatizações desligadas ou que nunca são executadas durante o número de dias indicado são comunicadas como não utilizadas. As análises regulares mantêm o histórico e as sugestões de reparação atualizados; após falhas, são feitas análises adicionais.",
+        "description": "Uma falha torna-se uma ocorrência após o primeiro limiar. O Housekeeper observa-a então durante algum tempo, menos se uma automação ativa a usar; a partir do último limiar conta como desligada de forma duradoura. O tempo não torna uma ocorrência mais urgente. Os limiares têm de ser crescentes. As automações desativadas ou que nunca correm durante o número de dias indicado são reportadas como não usadas. As análises regulares mantêm o histórico e os avisos de reparação atualizados; as falhas desencadeiam análises adicionais.",
         "data": {
           "show_in_sidebar": "Mostrar entrada na barra lateral",
-          "outage_info_minutes": "Comunicar uma falha como info após (minutos)",
-          "outage_low_hours": "Comunicar uma falha como baixa após (horas)",
-          "outage_medium_hours": "Comunicar uma falha como média após (horas)",
-          "outage_high_hours": "Comunicar uma falha como alta após (horas)",
+          "outage_info_minutes": "Reportar uma falha após (minutos)",
+          "outage_low_hours": "Esperar com uso ativo (horas)",
+          "outage_medium_hours": "Esperar nos outros casos (horas)",
+          "outage_high_hours": "Desligado de forma duradoura após (horas)",
           "unused_automation_days": "Comunicar automatizações não utilizadas após (dias, 0 = desligado)",
           "low_battery_percent": "Comunicar baterias como fracas com valor igual ou inferior a (percentagem)",
           "scan_interval_hours": "Analisar automaticamente a cada (horas, 0 = desligado)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Estatísticas órfãs após (dias, 0 = de imediato)",
           "watch_hours": "Vigiar após atualizações (horas, 0 = desligado)",
           "refresh_recorder_views": "Atualizar as vistas lentas em segundo plano",
+          "hide_comes_and_goes": "Não assinalar os sensores que vão e vêm",
           "outage_scan_mode": "Análise após falhas"
         },
         "data_description": {
           "show_in_sidebar": "Mostra o Housekeeper na barra lateral. Desligado: o painel continua acessível pela página da integração e em /ha-housekeeper.",
-          "outage_info_minutes": "Uma entidade ou integração que esteja em baixo durante este tempo passa a ser uma ocorrência de info.",
-          "outage_low_hours": "A partir desta duração, a falha é uma ocorrência baixa.",
-          "outage_medium_hours": "A partir desta duração, a falha é uma ocorrência média e conta nos sensores.",
-          "outage_high_hours": "A partir desta duração, a falha é uma ocorrência alta; uma falha que afete automatizações é alta mais cedo.",
+          "outage_info_minutes": "Após este tempo sem estado, uma falha torna-se uma ocorrência.",
+          "outage_low_hours": "Durante este tempo o Housekeeper observa uma falha usada por uma automação ou um script ativo antes de passar para «Ver agora».",
+          "outage_medium_hours": "Durante este tempo o Housekeeper observa todas as outras falhas antes de as classificar.",
+          "outage_high_hours": "A partir desta duração, uma falha conta como duradoura; o Housekeeper sugere então anotá-la como intencional. Não se torna mais urgente.",
           "unused_automation_days": "Uma automatização que esteja desligada ou que não seja executada há este número de dias é comunicada como não utilizada.",
           "low_battery_percent": "Uma bateria com este nível ou inferior é comunicada como fraca.",
           "scan_interval_hours": "O Housekeeper analisa por si próprio neste intervalo; falhas e atualizações acrescentam análises adicionais.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "Uma estatística sem entidade conta como órfã após este número de dias. Aparece na lista desde o início, marcada «Ainda em espera».",
           "watch_hours": "Durante quanto tempo são feitas análises adicionais após uma atualização, para mostrar o que deixou de funcionar com ela.",
           "refresh_recorder_views": "Mantém atualizadas as vistas de fiabilidade, tempestades, estado da base de dados e custos, consultando a base de dados em segundo plano (de 30 em 30 minutos até uma vez por dia), depois de terem sido abertas uma vez. Desligado: são atualizadas ao abri-las, o que num dispositivo pequeno pode demorar alguns segundos.",
+          "hide_comes_and_goes": "Um sensor sem valor que já voltou a ter um várias vezes (por exemplo «Online desde» e «Última vez online», que se alternam) não é uma ocorrência e fica em «Conhecido». Desligado: é assinalado como qualquer outro sensor sem valor.",
           "outage_scan_mode": "Com que frequência uma falha pode iniciar uma análise adicional. Automático: pouco depois de atingir o primeiro nível, com maior intervalo onde uma análise é lenta. No máximo uma vez por intervalo de análise: para dispositivos lentos; as falhas aparecem como deteções com a análise seguinte. Desligado: as falhas não iniciam uma análise própria."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} entidades órfãs",
-      "description": "O Housekeeper encontrou {count} entidades cujo dispositivo, integração ou estado já não existe. [Mostrar no Housekeeper]({link}). Nada é alterado automaticamente."
+      "description": "O Housekeeper encontrou {count} entidades cujo dispositivo, integração ou estado já não existe. Inclui as entidades que a respetiva integração já não fornece. [Mostrar no Housekeeper]({link}). Nada é alterado automaticamente."
     },
     "unavailable_entities": {
       "title": "{count} entidades indisponíveis há muito tempo",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Ocorrências"
+      },
+      "look_now": {
+        "name": "Ver agora"
       },
       "orphaned_entities": {
         "name": "Entidades órfãs"
@@ -382,11 +387,11 @@
         },
         "action": {
           "name": "Ação",
-          "description": "decide para marcar como “Falso alarme”, “Intencional” ou “Mais tarde”, restore para a mostrar de novo."
+          "description": "decide para marcar como “Falso alarme”, “Está bem assim” ou “Mais tarde”, restore para a mostrar de novo."
         },
         "kind": {
           "name": "Decisão",
-          "description": "ignore indica “Falso alarme”, keep indica “Intencional” (requer um motivo), snooze indica “Mais tarde” (requer dias)."
+          "description": "ignore indica “Falso alarme”, keep indica “Está bem assim” (requer um motivo), snooze indica “Mais tarde” (requer dias)."
         },
         "reason": {
           "name": "Motivo",
@@ -583,7 +588,7 @@
       "message": "“Mais tarde” requer um número de dias."
     },
     "days_required_critical": {
-      "message": "Este objeto é crítico: “Intencional” requer um número de dias após os quais volta a ser mostrado."
+      "message": "Este objeto é crítico: “Está bem assim” requer um número de dias após os quais volta a ser mostrado."
     },
     "finding_not_found": {
       "message": "A ocorrência não está na última análise. Obtenha a chave em \"findings\"."

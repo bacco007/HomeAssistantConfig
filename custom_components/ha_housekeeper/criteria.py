@@ -290,27 +290,29 @@ class CriteriaStore:
 
     # -- numbers ------------------------------------------------------------------------------
 
-    def stats(self, entity_id: str, today: date) -> dict[str, int]:
+    def stats(self, entity_id: str, today: date, after: str = "") -> dict[str, int]:
         """Reached and missed outcomes of the last ``WINDOW_DAYS`` days."""
         first = (today - timedelta(days=WINDOW_DAYS - 1)).isoformat()
         ok = missed = 0
         for day, counts in (self.days.get(entity_id) or {}).items():
-            if day >= first:
+            if day >= first and day > after:
                 ok += counts[0]
                 missed += counts[1]
         return {"ok": ok, "missed": missed}
 
-    def alerts(self, today: date) -> list[dict[str, Any]]:
+    def alerts(self, today: date, changed: dict[str, str] | None = None) -> list[dict[str, Any]]:
         """Automations whose criteria were missed again and again in the window."""
         found = []
         for entity_id in self.items:
-            numbers = self.stats(entity_id, today)
+            numbers = self.stats(entity_id, today, (changed or {}).get(entity_id, ""))
             total = numbers["ok"] + numbers["missed"]
             if numbers["missed"] >= MISSED_MIN and numbers["missed"] / total >= MISSED_RATE:
                 found.append({"entity_id": entity_id, **numbers})
         return sorted(found, key=lambda a: (-a["missed"], a["entity_id"]))
 
-    def findings(self, today: date, known: builtins.set[str]) -> list[dict[str, Any]]:
+    def findings(
+        self, today: date, known: builtins.set[str], changed: dict[str, str] | None = None
+    ) -> list[dict[str, Any]]:
         """The alerts as findings of the automations that still exist."""
         return [
             {
@@ -329,7 +331,7 @@ class CriteriaStore:
                     }
                 ],
             }
-            for alert in self.alerts(today)
+            for alert in self.alerts(today, changed)
             if alert["entity_id"] in known
         ]
 

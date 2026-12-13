@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "Options de HA Housekeeper",
-        "description": "Une indisponibilité devient un constat après le premier seuil et monte avec sa durée : info, faible, moyen, élevé. Les seuils doivent être croissants. Les automatisations désactivées ou qui n'ont pas tourné depuis le nombre de jours indiqué sont signalées comme inutilisées. Les scans réguliers gardent l'historique et les conseils de réparation à jour ; une indisponibilité déclenche des scans supplémentaires.",
+        "description": "Une panne devient un constat après le premier seuil. Housekeeper l’observe alors un moment, moins longtemps si une automatisation activée l’utilise ; à partir du dernier seuil, elle compte comme éteinte durablement. Le temps ne rend pas un constat plus urgent. Les seuils doivent être croissants. Les automatisations désactivées ou qui ne s’exécutent jamais pendant le nombre de jours indiqué sont signalées comme inutilisées. Des analyses régulières tiennent l’historique et les indications de réparation à jour ; les pannes déclenchent des analyses supplémentaires.",
         "data": {
           "show_in_sidebar": "Afficher l'entrée dans la barre latérale",
-          "outage_info_minutes": "Signaler une indisponibilité en info après (minutes)",
-          "outage_low_hours": "Signaler une indisponibilité en faible après (heures)",
-          "outage_medium_hours": "Signaler une indisponibilité en moyen après (heures)",
-          "outage_high_hours": "Signaler une indisponibilité en élevé après (heures)",
+          "outage_info_minutes": "Signaler une panne après (minutes)",
+          "outage_low_hours": "Attendre en cas d’usage actif (heures)",
+          "outage_medium_hours": "Attendre sinon (heures)",
+          "outage_high_hours": "Éteint durablement après (heures)",
           "unused_automation_days": "Signaler les automatisations inutilisées après (jours, 0 = désactivé)",
           "low_battery_percent": "Signaler les piles faibles à ce niveau ou en dessous (pourcentage)",
           "scan_interval_hours": "Scanner automatiquement toutes les (heures, 0 = désactivé)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Statistiques orphelines après (jours, 0 = tout de suite)",
           "watch_hours": "Surveiller après une mise à jour (heures, 0 = désactivé)",
           "refresh_recorder_views": "Actualiser les vues lentes en arrière-plan",
+          "hide_comes_and_goes": "Ne pas signaler les capteurs qui vont et viennent",
           "outage_scan_mode": "Scan après les pannes"
         },
         "data_description": {
           "show_in_sidebar": "Affiche Housekeeper dans la barre latérale. Désactivé : le panneau reste accessible depuis la page de l'intégration et via /ha-housekeeper.",
-          "outage_info_minutes": "Une entité ou une intégration indisponible pendant cette durée devient un constat de niveau info.",
-          "outage_low_hours": "À partir de cette durée, l'indisponibilité est un constat de niveau faible.",
-          "outage_medium_hours": "À partir de cette durée, l'indisponibilité est un constat de niveau moyen et compte dans les capteurs.",
-          "outage_high_hours": "À partir de cette durée, l'indisponibilité est un constat de niveau élevé ; une indisponibilité qui touche des automatisations passe en élevé plus tôt.",
+          "outage_info_minutes": "Après cette durée sans état, une panne devient un constat.",
+          "outage_low_hours": "Pendant cette durée, Housekeeper observe une panne utilisée par une automatisation ou un script activé avant qu’elle passe sous « À regarder maintenant ».",
+          "outage_medium_hours": "Pendant cette durée, Housekeeper observe toutes les autres pannes avant de les classer.",
+          "outage_high_hours": "À partir de cette durée, une panne compte comme durable ; Housekeeper suggère alors de la noter comme voulue. Elle n’en devient pas plus urgente.",
           "unused_automation_days": "Une automatisation désactivée ou qui n'a pas tourné depuis ce nombre de jours est signalée comme inutilisée.",
           "low_battery_percent": "Une pile à ce niveau ou en dessous est signalée comme faible.",
           "scan_interval_hours": "Housekeeper scanne de lui-même à cet intervalle ; les indisponibilités et les mises à jour ajoutent des scans supplémentaires.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "Une statistique sans entité compte comme orpheline après ce nombre de jours. Elle figure dans la liste dès le début, marquée « Encore en attente ».",
           "watch_hours": "Durée des scans supplémentaires après une mise à jour, pour montrer ce qui a cessé de fonctionner.",
           "refresh_recorder_views": "Maintient à jour les vues de fiabilité, de tempêtes, de santé de la base de données et de coûts en interrogeant la base en arrière-plan (toutes les 30 minutes jusqu'à une fois par jour), une fois qu'elles ont été ouvertes. Désactivé : elles s'actualisent à l'ouverture, ce qui peut prendre quelques secondes sur un petit appareil.",
+          "hide_comes_and_goes": "Un capteur sans valeur qui en a déjà retrouvé une plusieurs fois (par exemple « En ligne depuis » et « Dernière connexion », qui alternent) n’est pas un constat, il figure sous « Connu ». Désactivé : il est signalé comme n’importe quel autre capteur sans valeur.",
           "outage_scan_mode": "À quelle fréquence une panne peut déclencher un scan supplémentaire. Automatique : peu après l'atteinte du premier niveau, avec un écart plus grand si un scan est lent. Au plus une fois par intervalle de scan : pour les appareils lents ; les pannes apparaissent comme constats au scan suivant. Désactivé : les pannes ne déclenchent aucun scan."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} entités orphelines",
-      "description": "Housekeeper a trouvé {count} entités dont l'appareil, l'intégration ou l'état n'existe plus. [Afficher dans Housekeeper]({link}). Rien n'est modifié automatiquement."
+      "description": "Housekeeper a trouvé {count} entités dont l'appareil, l'intégration ou l'état n'existe plus. Cela comprend les entités que leur intégration ne fournit plus. [Afficher dans Housekeeper]({link}). Rien n'est modifié automatiquement."
     },
     "unavailable_entities": {
       "title": "{count} entités indisponibles depuis longtemps",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Constats"
+      },
+      "look_now": {
+        "name": "À regarder maintenant"
       },
       "orphaned_entities": {
         "name": "Entités orphelines"
@@ -382,11 +387,11 @@
         },
         "action": {
           "name": "Action",
-          "description": "decide pour marquer « Fausse alerte », « Voulu » ou « Plus tard », restore pour l’afficher de nouveau."
+          "description": "decide pour marquer « Fausse alerte », « Ça va comme ça » ou « Plus tard », restore pour l’afficher de nouveau."
         },
         "kind": {
           "name": "Décision",
-          "description": "ignore signifie « Fausse alerte », keep signifie « Voulu » (nécessite une raison), snooze signifie « Plus tard » (nécessite des jours)."
+          "description": "ignore signifie « Fausse alerte », keep signifie « Ça va comme ça » (nécessite une raison), snooze signifie « Plus tard » (nécessite des jours)."
         },
         "reason": {
           "name": "Raison",
@@ -583,7 +588,7 @@
       "message": "« Plus tard » nécessite un nombre de jours."
     },
     "days_required_critical": {
-      "message": "Cet objet est critique : « Voulu » nécessite un nombre de jours après lequel il est de nouveau affiché."
+      "message": "Cet objet est critique : « Ça va comme ça » nécessite un nombre de jours après lequel il est de nouveau affiché."
     },
     "finding_not_found": {
       "message": "Le constat n'est pas dans le dernier scan. Prends la clé dans « findings »."

@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
+from .entry_name import entry_name
 from .hacs import blocked_repository_ids
 from .meter import recorder_ready
 from .queries import ReplyStore, cached_query, kept_reply
@@ -356,7 +357,7 @@ async def repair_details(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
 def _failed_entries(hass: HomeAssistant) -> list[dict[str, Any]]:
     return sorted(
         (
-            {"entry_id": entry.entry_id, "domain": entry.domain, "title": entry.title}
+            {"entry_id": entry.entry_id, "domain": entry.domain, "title": entry_name(hass, entry)}
             for entry in hass.config_entries.async_entries()
             if getattr(entry.state, "value", str(entry.state)) in BAD_ENTRY_STATES
         ),

@@ -30,6 +30,7 @@ from .const import NO_VALUE_DOMAINS
 from .finding_topics import DOWN, topic_of
 from .impact import RANK, USAGE
 from .outage_levels import Levels, outage_level
+from .urgency import URGENCY_RANK, top_urgency
 
 OUTAGE_STATES = frozenset({"unavailable", "unknown"})  # an entity without a value
 KEY_LIMIT = 500
@@ -55,7 +56,7 @@ DEVICE_RULE = "device.down"
 APP_RULE = "app.stopped_in_use"
 
 
-def _counts(entity: dict[str, Any]) -> bool:
+def counts(entity: dict[str, Any]) -> bool:
     """Whether an entity says something about its device: it works, or it lost a value it had.
 
     Disabled and orphaned entities (a placeholder the integration no longer provides) say nothing,
@@ -83,7 +84,7 @@ def device_down_findings(
     """One finding for each device whose entities are all without a value: down means down completely.
 
     Without a value is unavailable, or unknown after the entity had a value (a device in standby).
-    Entities that do not count (see ``_counts``) neither make the device down nor keep it up.
+    Entities that do not count (see ``counts``) neither make the device down nor keep it up.
     It waits as long as the entity findings do: at least one entity of the device must already
     have a finding, so a device that has just gone offline is no finding yet.
     """
@@ -94,12 +95,12 @@ def device_down_findings(
             members.setdefault(item["device_id"], []).append(item)
     result = []
     for device in devices:
-        group = [e for e in members.get(device["object_id"], []) if _counts(e)]
+        group = [e for e in members.get(device["object_id"], []) if counts(e)]
         if not group or any(e["status"] not in OUTAGE_STATES for e in group):
             continue
         if not any(e["object_id"] in flagged for e in group):
             continue
-        since = [e["status_since"] for e in group if e.get("status_since")]
+        since = [e.get("counts_since") or e["status_since"] for e in group if e.get("status_since")]
         level = None
         if levels is not None and now is not None:
             if not since:
@@ -145,6 +146,12 @@ def _consumers(entity_ids: list[str], users: dict[str, set[str]]) -> dict[str, i
     return {kind: n for kind, n in counts.items() if n}
 
 
+def _rate(finding: dict[str, Any], urgency: str) -> None:
+    """Give a finding the urgency its chain asks for; its own is kept for the next count."""
+    finding.setdefault("urgency_from", finding["urgency"])
+    finding["urgency"] = urgency
+
+
 def _top(levels: list[str]) -> str:
     return max(levels, default="none", key=RANK.__getitem__)
 
@@ -167,6 +174,11 @@ def _cause(
         "follower_keys": [f["key"] for f in followers[:KEY_LIMIT]],
         "consumers": _consumers(entity_ids, users),
         "impact": _top([f.get("impact", "none") for f in [*followers, *(own or [])]]),
+        "urgency": top_urgency([*followers, *(own or [])]),
+        # A chain is watched while its own outage is; one without a finding of its own while all of it is.
+        "watching": bool(own[0].get("watching"))
+        if own
+        else bool(followers) and all(f.get("watching") for f in followers),
         "parent_id": None,
         "child_ids": [],
         "total_followers": len(followers),
@@ -187,6 +199,8 @@ def apply_causes(
     Call it after the marks and the impact are applied: it counts only findings that are shown.
     """
     for finding in findings:
+        if "urgency_from" in finding:  # raised or capped by the causes of before
+            finding["urgency"] = finding.pop("urgency_from")
         finding.pop("cause_id", None)
         finding["topic"] = topic_of(finding["rule_id"])
     entity = {o["object_id"]: o for o in objects if o["object_type"] == "entity"}
@@ -303,11 +317,24 @@ def apply_causes(
             continue
         finding["cause_id"] = owner["id"]
         finding["topic"] = DOWN
+        # A device people switch off calls for no one "now", nor does what is dead because it is off.
+        head = next((f for f in shown if f["key"] == owner.get("finding_key")), None)
+        if (
+            head is not None
+            and head.get("switch_off")
+            and finding.get("reach") != "safety"
+            and finding.get("urgency") == "now"
+        ):
+            _rate(finding, "soon")
         owner["follower_count"] += 1
         owner["total_followers"] += 1
         if len(owner["follower_keys"]) < KEY_LIMIT:
             owner["follower_keys"].append(finding["key"])
         owner["impact"] = _top([owner["impact"], finding.get("impact", "none")])
+        # The cause keeps what it has (its own figure already leaves out what is watched); only the new one is filtered.
+        owner["urgency"] = max(
+            owner["urgency"], top_urgency([finding]), key=URGENCY_RANK.__getitem__
+        )
 
     # The totals and the impact run up the chains: an app is as bad as the worst below it.
     def settle(cause: dict[str, Any]) -> None:
@@ -316,8 +343,18 @@ def apply_causes(
             settle(child)
             cause["total_followers"] += child["total_followers"] + bool(child.get("finding_key"))
             cause["impact"] = _top([cause["impact"], child["impact"]])
+            cause["urgency"] = max(cause["urgency"], child["urgency"], key=URGENCY_RANK.__getitem__)
 
     for cause in causes.values():
         if cause["parent_id"] is None:
             settle(cause)
+    # The finding of a cause stands for its chain in the list, the numbers and the cleanup: it is as urgent as the
+    # most urgent in it.
+    by_key = {f["key"]: f for f in shown}
+    for cause in causes.values():
+        head = by_key.get(cause.get("finding_key") or "")
+        if head is None or cause["watching"] or "urgency" not in head:
+            continue
+        if URGENCY_RANK[cause["urgency"]] > URGENCY_RANK[head["urgency"]]:
+            _rate(head, cause["urgency"])
     return sorted(causes.values(), key=lambda c: (-c["total_followers"], c["id"]))

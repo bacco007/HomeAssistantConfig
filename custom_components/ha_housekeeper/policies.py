@@ -58,7 +58,6 @@ RULES = (
     "template_no_unique_id",
     "automation_self_trigger",
     "turn_on_only",
-    "exposure_unused",
     "exposure_sensitive",
     "battery_no_automation",
     "recorder_unused",
@@ -84,8 +83,18 @@ RULES = (
 NEEDS_LOAD = ("state_rate", "recorder_unused")
 NEEDS_DB = ("recorder_retention",)
 LIMIT_DEFAULT = 5000
-LIMIT_MIN = 100
-LIMIT_MAX = 100000
+# The limits a person can set: rule (or part of a rule) -> default, lowest, highest.
+LIMITS: dict[str, tuple[int, int, int]] = {
+    "state_rate": (LIMIT_DEFAULT, 100, 100000),
+    "automation_triggers": (rules_more.TRIGGER_LIMIT, 1, 500),
+    "dashboard_size": (rules_more.DASHBOARD_CARDS, 10, 5000),
+    "recorder_unused": (rules_more.RECORDER_MIN_PER_DAY, 10, 100000),
+    "recorder_retention": (rules_more.RETENTION_DAYS, 1, 3650),
+    "recorder_retention_gb": (rules_more.RETENTION_BYTES // 1024**3, 1, 1000),
+    "user_inactive": (rules_more.ACCOUNT_DAYS, 1, 3650),
+    "user_old_tokens": (rules_more.ACCOUNT_DAYS, 1, 3650),
+    "companion_silent": (rules_more.COMPANION_DAYS, 1, 3650),
+}
 PREFIX_LIMIT = 10
 DOMAIN_SHAPE = re.compile(r"^[a-z0-9_]{1,40}$")
 PREFIX_SHAPE = re.compile(r"^[a-z0-9_]{1,30}$")
@@ -98,6 +107,11 @@ def policy_key(rule: str, object_id: str) -> str:
     return finding_key({"rule_id": f"{KEY_PREFIX}{rule}", "object_id": object_id})
 
 
+def _fits(rule: str, value: Any) -> bool:
+    _, low, high = LIMITS[rule]
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
 class PolicyStore:
     """Which rules are switched on."""
 
@@ -105,9 +119,7 @@ class PolicyStore:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, POLICIES_STORAGE_KEY)
         self.enabled: set[str] = set()
         self.prefixes: dict[str, str] = {}  # domain -> the prefix its entity ids must start with
-        self.limit = (
-            LIMIT_DEFAULT  # state_rate: state changes per entity and day from which it counts
-        )
+        self.limits = {rule: default for rule, (default, _, _) in LIMITS.items()}
 
     async def async_load(self) -> None:
         """Load the switches; anything that is not a known rule set to ``true`` is dropped."""
@@ -118,13 +130,12 @@ class PolicyStore:
             self.enabled = {
                 rule for rule, on in data["enabled"].items() if rule in RULES and on is True
             }
-        limit = data.get("limit")
-        if (
-            isinstance(limit, int)
-            and not isinstance(limit, bool)
-            and LIMIT_MIN <= limit <= LIMIT_MAX
-        ):
-            self.limit = limit
+        stored = data.get("limits")
+        stored = dict(stored) if isinstance(stored, dict) else {}
+        stored["state_rate"] = data.get("limit")  # the key of the one limit older versions know
+        for rule, value in stored.items():
+            if rule in LIMITS and _fits(rule, value):
+                self.limits[rule] = value
         if isinstance(data.get("prefixes"), dict):
             self.prefixes = {
                 domain: prefix
@@ -161,17 +172,27 @@ class PolicyStore:
             self.prefixes[domain] = prefix
             self._store.async_delay_save(self._data, SAVE_DELAY)
 
-    def set_limit(self, value: int) -> None:
-        """Set the daily limit of the state_rate rule. Raises ``ValueError`` outside the range."""
-        if isinstance(value, bool) or not LIMIT_MIN <= value <= LIMIT_MAX:
+    @property
+    def limit(self) -> int:
+        """State changes per entity and day from which the state_rate rule counts."""
+        return self.limits["state_rate"]
+
+    def set_limit(self, value: int, rule: str = "state_rate") -> None:
+        """Set the limit of a rule. Raises ``ValueError`` outside the range."""
+        if rule not in LIMITS or not _fits(rule, value):
             raise ValueError(value)
-        if value != self.limit:
-            self.limit = value
+        if value != self.limits[rule]:
+            self.limits[rule] = value
             self._store.async_delay_save(self._data, SAVE_DELAY)
 
     def _data(self) -> dict[str, Any]:
         return {
             "limit": self.limit,
+            "limits": {
+                rule: value
+                for rule, value in sorted(self.limits.items())
+                if rule != "state_rate" and value != LIMITS[rule][0]
+            },
             "enabled": {rule: True for rule in sorted(self.enabled)},
             "prefixes": dict(sorted(self.prefixes.items())),
         }
@@ -226,13 +247,18 @@ def _battery_device(entities: dict[str, dict[str, Any]]):
             yield item
 
 
-def _duplicate_name(entities: dict[str, dict[str, Any]]):
+def _duplicate_name(
+    entities: dict[str, dict[str, Any]], display_names: Mapping[str, str] | None = None
+):
     """Active entities that share a display name with another active entity of the same domain."""
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for item in entities.values():
-        name = str(item.get("name") or "").strip().casefold()
+        # The name people see. The registry name of a device's entity is often just "Battery".
+        shown = item.get("name") if display_names is None else display_names.get(item["object_id"])
+        name = str(shown or "").strip().casefold()
         if not name or name == item["object_id"] or item.get("disabled_by"):
             continue
+        item = {**item, "name": shown}
         groups.setdefault((item["object_id"].split(".", 1)[0], name), []).append(item)
     for group in groups.values():
         if len(group) > 1:
@@ -295,8 +321,14 @@ def evaluate(
     scripts = by_type.get("script", [])
     dashboards = by_type.get("dashboard", [])
     labels_of = automation_labels or {}
-    used = rules_more.referenced(snapshot.get("edges", []))
+    edges = snapshot.get("edges", [])
     exposed = extra.get("exposed") or {}
+    # What a voice assistant may use counts as used.
+    used = rules_more.referenced(edges) | set(exposed)
+    reacted = rules_more.referenced(edges, ("automation", "script"))
+    limits = {rule: default for rule, (default, _, _) in LIMITS.items()}
+    limits |= extra.get("limits") or {}
+    limits["state_rate"] = limit
     auth = extra.get("auth") or {}
     now = extra.get("now") or datetime.now(UTC)
     found = {
@@ -311,7 +343,9 @@ def evaluate(
             by_type.get("label", []), extra.get("used_labels") or set(), IGNORE_LABEL
         ),
         "automation_error_handling": lambda: rules_more.automation_error_handling(automations),
-        "automation_triggers": lambda: rules_more.automation_triggers(automations),
+        "automation_triggers": lambda: rules_more.automation_triggers(
+            automations, limits["automation_triggers"]
+        ),
         "automation_literal_ids": lambda: rules_more.automation_literal_ids(automations),
         "automation_self_trigger": lambda: rules_more.automation_self_trigger(automations),
         "helper_cycle": lambda: rules_more.helper_cycle(
@@ -324,7 +358,7 @@ def evaluate(
         "helper_area": lambda: rules_more.helper_area(entities, devices),
         "helper_duplicate": lambda: rules_more.helper_duplicate(extra.get("helper_entries") or []),
         "group_members": lambda: rules_more.group_members(
-            extra.get("helper_entries") or [], entities
+            extra.get("helper_entries") or [], entities, extra.get("state_ids") or frozenset()
         ),
         "input_number_config": lambda: rules_more.input_number_config(entities),
         "helper_write_only": lambda: rules_more.helper_write_only(
@@ -339,22 +373,32 @@ def evaluate(
             extra.get("template_no_unique_id") or []
         ),
         "turn_on_only": lambda: rules_more.turn_on_only(automations, scripts, entities),
-        "exposure_unused": lambda: rules_more.exposure_unused(exposed, entities, used),
         "exposure_sensitive": lambda: rules_more.exposure_sensitive(exposed, entities),
         "battery_no_automation": lambda: rules_more.battery_no_automation(
-            entities, used, extra.get("battery_percent", 20), extra.get("battery_low_volts") or []
+            entities,
+            reacted,
+            extra.get("battery_percent", 20),
+            extra.get("battery_low_volts") or [],
         ),
         "http_trusted_networks": lambda: rules_more.http_trusted_networks(extra.get("http") or {}),
         "http_external_url": lambda: rules_more.http_external_url(extra.get("http") or {}),
         "http_proxies": lambda: rules_more.http_proxies(extra.get("http") or {}),
-        "user_inactive": lambda: rules_more.user_inactive(auth, now),
-        "user_old_tokens": lambda: rules_more.user_old_tokens(auth, now),
+        "user_inactive": lambda: rules_more.user_inactive(auth, now, limits["user_inactive"]),
+        "user_old_tokens": lambda: rules_more.user_old_tokens(auth, now, limits["user_old_tokens"]),
         "user_dead_tokens": lambda: rules_more.user_dead_tokens(auth, now),
-        "companion_silent": lambda: rules_more.companion_silent(devices, entities, now),
+        "companion_silent": lambda: rules_more.companion_silent(
+            devices, entities, now, limits["companion_silent"]
+        ),
         "hacs_archived": lambda: rules_more.hacs_archived(integrations),
         "hacs_blocked": lambda: rules_more.hacs_blocked(integrations),
-        "recorder_unused": lambda: rules_more.recorder_unused(entities, rates or {}, used),
-        "recorder_retention": lambda: rules_more.recorder_retention(extra.get("db") or {}),
+        "recorder_unused": lambda: rules_more.recorder_unused(
+            entities, rates or {}, used, limits["recorder_unused"]
+        ),
+        "recorder_retention": lambda: rules_more.recorder_retention(
+            extra.get("db") or {},
+            limits["recorder_retention"],
+            limits["recorder_retention_gb"] * 1024**3,
+        ),
         "statistics_unit": lambda: rules_more.statistics_issue(
             "unit", snapshot.get("statistic_issues") or [], entities
         ),
@@ -366,13 +410,13 @@ def evaluate(
             dashboards, entities
         ),
         "dashboard_duplicate_cards": lambda: rules_more.dashboard_duplicate_cards(dashboards),
-        "dashboard_size": lambda: rules_more.dashboard_size(dashboards),
+        "dashboard_size": lambda: rules_more.dashboard_size(dashboards, limits["dashboard_size"]),
         "dashboard_custom_cards": lambda: rules_more.dashboard_custom_cards(dashboards),
         "entity_area": lambda: _entity_area(entities, devices),
         "device_area": lambda: _device_area(devices),
         "automation_description": lambda: _automation_description(by_type.get("automation", [])),
         "battery_device": lambda: _battery_device(entities),
-        "duplicate_name": lambda: _duplicate_name(entities),
+        "duplicate_name": lambda: _duplicate_name(entities, extra.get("display_names")),
         "automation_label": lambda: _automation_label(
             by_type.get("automation", []), automation_labels or {}
         ),
@@ -454,6 +498,10 @@ def evaluate(
         "enabled": len(enabled),
         "prefixes": dict(prefixes or {}),
         "limit": limit,
+        "limits": {
+            rule: {"value": limits[rule], "min": low, "max": high}
+            for rule, (_, low, high) in LIMITS.items()
+        },
     }
 
 
@@ -492,8 +540,11 @@ def policies(
             entry = registry.async_get(item["object_id"])
             if entry is not None:
                 with_labels[item["object_id"]] = bool(entry.labels)
+    facts = _extra(hass, snapshot, store, registry, replies, battery_percent)
     object_ids = (
         [item["object_id"] for item in snapshot["objects"]]
+        # YAML template entities without a unique id are in no registry, so not in the snapshot.
+        + [item["object_id"] for item in facts.get("template_no_unique_id") or []]
         + list(rules_more.SYSTEM_OBJECTS)
         + [user["id"] for user in (auth or {}).get("users") or []]
     )
@@ -517,7 +568,8 @@ def policies(
         stored_rates(replies),
         store.limit,
         {
-            **_extra(hass, snapshot, store, registry, replies, battery_percent),
+            **facts,
+            "limits": dict(store.limits),
             "auth": auth,
             "decisions": decisions,
             "due": due,
@@ -552,7 +604,7 @@ def _extra(
         }
         used |= {label for area in ar.async_get(hass).async_list_areas() for label in area.labels}
         extra["used_labels"] = used
-    if store.enabled & {"exposure_unused", "exposure_sensitive"}:
+    if store.enabled & {"exposure_sensitive", "template_unused", "recorder_unused"}:
         result = exposure(hass, snapshot)
         extra["exposed"] = {
             row["entity_id"]: row["assistants"] for row in result["exposed_entities"]
@@ -569,6 +621,10 @@ def _extra(
             for domain in HELPER_DOMAINS - {DOMAIN}
             for entry in hass.config_entries.async_entries(domain)
         ]
+    if "group_members" in store.enabled:
+        extra["state_ids"] = set(hass.states.async_entity_ids())
+    if "duplicate_name" in store.enabled:
+        extra["display_names"] = {state.entity_id: state.name for state in hass.states.async_all()}
     if "statistic_helper_source" in store.enabled:
         extra["statistic_helpers"] = [
             {

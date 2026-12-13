@@ -18,7 +18,7 @@ from homeassistant.helpers.storage import Store
 from .backup_cleanup import KEEP_DAYS, KEEP_LAST, MAX_DAYS, MAX_LAST, delete_backup, list_backups
 from .const import BACKUP_AUTO_STORAGE_KEY, STORAGE_VERSION
 from .protection import allows
-from .writelock import write_holder
+from .writelock import acquire_write, release_write, write_holder
 
 if TYPE_CHECKING:
     from .inventory import InventoryScanner
@@ -76,16 +76,23 @@ async def async_auto_clean(scanner: InventoryScanner, now: datetime) -> dict[str
         return None
     if not allows(scanner.protection.mode, {"kind": "delete_backup"}):
         return None
-    listing = await list_backups(hass, scanner.journal.plans, now, store.keep_last, store.keep_days)
-    if not listing["available"]:
-        return None
-    deleted = freed = 0
-    for row in listing["rows"]:
-        if not row["suggested"] or row["only_return"]:
-            continue
-        if await delete_backup(hass, row["backup_id"]) is None:
-            deleted += 1
-            freed += row["size"] or 0
+    # The slot is held from the choice to the last deletion, so no plan or undo starts in between.
+    acquire_write(hass, "backup")
+    try:
+        listing = await list_backups(
+            hass, scanner.journal.plans, now, store.keep_last, store.keep_days
+        )
+        if not listing["available"]:
+            return None
+        deleted = freed = 0
+        for row in listing["rows"]:
+            if not row["suggested"] or row["only_return"]:
+                continue
+            if await delete_backup(hass, row["backup_id"]) is None:
+                deleted += 1
+                freed += row["size"] or 0
+    finally:
+        release_write(hass, "backup")
     if deleted:
         store.last = {"at": now.isoformat(), "count": deleted, "bytes": freed}
         store._save()  # noqa: SLF001 - same module family, the store has no other writer

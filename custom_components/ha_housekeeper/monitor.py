@@ -50,8 +50,19 @@ RULE_LIMITS = {
 MEMBER_TYPES = frozenset(
     {"entity", "device", "automation", "config_entry", "scene", "script", "app"}
 )
-AUTOMATION_RULES = frozenset(
-    {"automation.blocked", "automation.dead_actions", "automation.dead_condition"}
+# The findings that say an automation or script does not do its job, beside a broken reference.
+RUN_FAULTS = frozenset(
+    {
+        "automation.blocked",
+        "automation.dead_actions",
+        "automation.dead_condition",
+        "automation.never_ok",
+        "automation.run_failing",
+        "script.dead_actions",
+        "script.dead_condition",
+        "script.never_ok",
+        "script.run_failing",
+    }
 )
 STATE_OK = "ok"
 STATE_PROBLEM = "problem"
@@ -70,6 +81,12 @@ REASONS_DE = {
     "automation.blocked": "Automation blockiert",
     "automation.dead_actions": "Automationsaktion mit defektem Verweis",
     "automation.dead_condition": "Automationsbedingung mit defektem Verweis",
+    "automation.never_ok": "Automation endet nie erfolgreich",
+    "automation.run_failing": "Automation schlägt häufig fehl",
+    "script.dead_actions": "Skript ändert nichts: alle Ziele ausgefallen",
+    "script.dead_condition": "Skriptbedingung kann nie wahr werden",
+    "script.never_ok": "Skript endet nie erfolgreich",
+    "script.run_failing": "Skript schlägt häufig fehl",
     "broken_reference": "Defekter Verweis",
     "stopped": "App gestoppt",
     "rule_stale": "Wert nicht rechtzeitig aktualisiert",
@@ -90,6 +107,12 @@ REASONS_EN = {
     "automation.blocked": "automation blocked",
     "automation.dead_actions": "automation action has a broken reference",
     "automation.dead_condition": "automation condition has a broken reference",
+    "automation.never_ok": "automation never ends well",
+    "automation.run_failing": "automation fails often",
+    "script.dead_actions": "script changes nothing: all its targets are dead",
+    "script.dead_condition": "a script condition can never be true",
+    "script.never_ok": "script never ends well",
+    "script.run_failing": "script fails often",
     "broken_reference": "broken reference",
     "stopped": "app stopped",
     "rule_stale": "value not updated in time",
@@ -306,8 +329,9 @@ def _member_state(
                     and not finding.get("runtime_created")
                     and (
                         finding.get("classification") == "broken_reference"
-                        or kind == "automation"
-                        and finding.get("rule_id") in AUTOMATION_RULES
+                        or finding.get("rule_id") in RUN_FAULTS
+                        # Failing now and then is no fault of the function, failing mostly is.
+                        and finding.get("run_level") != "warn"
                     )
                 ),
                 None,
@@ -315,7 +339,9 @@ def _member_state(
             if broken is not None:
                 state, reason = (
                     STATE_PROBLEM,
-                    str(broken["rule_id"] if kind == "automation" else "broken_reference"),
+                    "broken_reference"
+                    if kind != "automation" and broken.get("classification") == "broken_reference"
+                    else str(broken["rule_id"]),
                 )
     return {
         "object_key": key,

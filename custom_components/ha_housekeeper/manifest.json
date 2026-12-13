@@ -26,5 +26,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/bertel2020/HA-Housekeeper/issues",
   "single_config_entry": true,
-  "version": "2.4.2"
+  "version": "2.5.0"
 }

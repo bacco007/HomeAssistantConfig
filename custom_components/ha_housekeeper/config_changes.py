@@ -49,6 +49,14 @@ class ChangeStore:
                         "at": at if isinstance(at, str) else None,
                     }
 
+    def changed_days(self) -> dict[str, str]:
+        """Entity id of each automation and script with a known change, with the day it was seen."""
+        return {
+            key.split(".", 1)[1]: value["at"][:10]
+            for key, value in self.items.items()
+            if value.get("at")
+        }
+
     def update(self, hashes: dict[str, str], observed_at: datetime) -> None:
         """Take the fingerprints of this scan; forget objects that are gone."""
         changed = False

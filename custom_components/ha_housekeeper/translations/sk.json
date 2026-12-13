@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "Nastavenia HA Housekeeper",
-        "description": "Výpadky sa hodnotia podľa trvania: najprv informatívne, potom ako nízke, stredné alebo vysoké. Kontroly aktualizujú históriu a odporúčania. Nepoužívané automatizácie sa označujú podľa intervalu; ostatné limity upravujú kontrolu batérií, senzorov a údržby.",
+        "description": "Výpadok sa po prvom prahu stane nálezom. Housekeeper ho potom chvíľu sleduje, kratšie, ak ho používa zapnutá automatizácia; od posledného prahu sa považuje za trvalo vypnutý. Čas nálezu nepridáva na naliehavosti. Prahy musia stúpať. Automatizácie, ktoré sú vypnuté alebo sa počas zadaného počtu dní nikdy nespustia, sa hlásia ako nepoužívané. Pravidelné skeny udržiavajú históriu a upozornenia na opravy aktuálne; po výpadkoch nasledujú ďalšie skeny.",
         "data": {
           "show_in_sidebar": "Zobraziť položku v bočnom paneli",
-          "outage_info_minutes": "Hlásiť informatívny výpadok po (minúty)",
-          "outage_low_hours": "Zvýšiť závažnosť výpadku na nízku po (hodiny)",
-          "outage_medium_hours": "Zvýšiť závažnosť výpadku na strednú po (hodiny)",
-          "outage_high_hours": "Zvýšiť závažnosť výpadku na vysokú po (hodiny)",
+          "outage_info_minutes": "Hlásiť výpadok po (minúty)",
+          "outage_low_hours": "Čakať pri aktívnom použití (hodiny)",
+          "outage_medium_hours": "Čakať inak (hodiny)",
+          "outage_high_hours": "Trvalo vypnuté po (hodiny)",
           "unused_automation_days": "Hlásiť nepoužívané automatizácie po (dni, 0 = vypnuté)",
           "low_battery_percent": "Hlásiť nízky stav batérie pri hodnote (%) alebo nižšej",
           "scan_interval_hours": "Automaticky kontrolovať každých (hodiny, 0 = vypnuté)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Osirelé štatistiky po (dni, 0 = hneď)",
           "watch_hours": "Sledovať po aktualizácii (hodiny, 0 = vypnuté)",
           "refresh_recorder_views": "Aktualizovať pomalé zobrazenia na pozadí",
+          "hide_comes_and_goes": "Nehlásiť senzory, ktoré prichádzajú a odchádzajú",
           "outage_scan_mode": "Kontrola po výpadkoch"
         },
         "data_description": {
           "show_in_sidebar": "Zobrazí Housekeeper v bočnom paneli. Vypnuté: panel zostane dostupný zo stránky integrácie a na /ha-housekeeper.",
-          "outage_info_minutes": "Ak je entita alebo integrácia nedostupná aspoň takto dlho, vytvorí sa informačný nález.",
-          "outage_low_hours": "Od tohto trvania sa výpadok hodnotí ako nález s nízkou závažnosťou.",
-          "outage_medium_hours": "Od tohto trvania sa výpadok hodnotí ako nález so strednou závažnosťou a započítava sa do senzorov.",
-          "outage_high_hours": "Od tohto trvania sa výpadok hodnotí ako nález s vysokou závažnosťou. Výpadok ovplyvňujúci automatizácie sa takto hodnotí skôr.",
+          "outage_info_minutes": "Po tomto čase bez stavu sa výpadok stane nálezom.",
+          "outage_low_hours": "Tak dlho Housekeeper sleduje výpadok, ktorý používa zapnutá automatizácia alebo skript, kým sa dostane pod „Pozrieť teraz“.",
+          "outage_medium_hours": "Tak dlho Housekeeper sleduje všetky ostatné výpadky, kým ich zaradí.",
+          "outage_high_hours": "Od tohto času sa výpadok považuje za trvalý; Housekeeper potom navrhne zaznamenať ho ako zámerný. Naliehavejší tým nie je.",
           "unused_automation_days": "Vypnutá automatizácia alebo automatizácia, ktorá sa takto dlho nespustila, sa označí ako nepoužívaná.",
           "low_battery_percent": "Batéria s touto alebo nižšou úrovňou nabitia sa označí ako slabá.",
           "scan_interval_hours": "Housekeeper vykonáva pravidelné kontroly v tomto intervale. Výpadky a aktualizácie môžu spustiť ďalšie kontroly.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "Štatistika bez entity sa počíta ako osirelá po tomto počte dní. V zozname je od začiatku s označením „Ešte čaká“.",
           "watch_hours": "Ako dlho po aktualizácii prebiehajú dodatočné kontroly, aby sa odhalilo, čo po nej prestalo fungovať.",
           "refresh_recorder_views": "Udržiava zobrazenia spoľahlivosti, búrok, stavu databázy a nákladov aktuálne dopytovaním databázy na pozadí (od každých 30 minút po raz denne), akonáhle boli raz otvorené. Vypnuté: aktualizujú sa pri otvorení, čo môže na malom zariadení trvať niekoľko sekúnd.",
+          "hide_comes_and_goes": "Senzor bez hodnoty, ktorý už viackrát znova dostal hodnotu (napríklad „Online od“ a „Naposledy online“, ktoré sa striedajú), nie je nález a je uvedený v časti „Známe“. Vypnuté: hlási sa ako každý iný senzor bez hodnoty.",
           "outage_scan_mode": "Ako často môže výpadok spustiť dodatočnú kontrolu. Automaticky: krátko po dosiahnutí prvej úrovne, s väčším odstupom pri pomalej kontrole. Najviac raz za interval kontroly: pre pomalé zariadenia; výpadky sa zobrazia ako zistenia pri ďalšej kontrole. Vypnuté: výpadky nespúšťajú vlastnú kontrolu."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "Osirotené entity: {count}",
-      "description": "Housekeeper našiel osirotené entity (počet: {count}), ktorým chýba pôvodné zariadenie, konfigurácia integrácie alebo aktuálny stav. [Zobraziť v Housekeeperi]({link}). Nič sa nemení automaticky."
+      "description": "Housekeeper našiel osirotené entity (počet: {count}), ktorým chýba pôvodné zariadenie, konfigurácia integrácie alebo aktuálny stav. Patria sem aj entity, ktoré ich integrácia už neposkytuje. [Zobraziť v Housekeeperi]({link}). Nič sa nemení automaticky."
     },
     "unavailable_entities": {
       "title": "Nedostupné entity: {count}",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Nálezy"
+      },
+      "look_now": {
+        "name": "Pozrieť teraz"
       },
       "orphaned_entities": {
         "name": "Osirotené entity"
@@ -382,11 +387,11 @@
         },
         "action": {
           "name": "Akcia",
-          "description": "decide označí ako „Falošný poplach“, „Zámerné“ alebo „Neskôr“, restore ho znova zobrazí."
+          "description": "decide označí ako „Falošný poplach“, „Je to v poriadku“ alebo „Neskôr“, restore ho znova zobrazí."
         },
         "kind": {
           "name": "Rozhodnutie",
-          "description": "ignore znamená „Falošný poplach“, keep znamená „Zámerné“ (vyžaduje dôvod), snooze znamená „Neskôr“ (vyžaduje dni)."
+          "description": "ignore znamená „Falošný poplach“, keep znamená „Je to v poriadku“ (vyžaduje dôvod), snooze znamená „Neskôr“ (vyžaduje dni)."
         },
         "reason": {
           "name": "Dôvod",
@@ -583,7 +588,7 @@
       "message": "„Neskôr“ vyžaduje počet dní."
     },
     "days_required_critical": {
-      "message": "Tento objekt je kritický: „Zámerné“ vyžaduje počet dní, po ktorých sa znova zobrazí."
+      "message": "Tento objekt je kritický: „Je to v poriadku“ vyžaduje počet dní, po ktorých sa znova zobrazí."
     },
     "finding_not_found": {
       "message": "Nález nie je v poslednej kontrole. Kľúč získaj zo služby findings."

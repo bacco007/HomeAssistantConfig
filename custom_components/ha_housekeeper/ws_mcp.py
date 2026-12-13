@@ -133,10 +133,11 @@ def websocket_mcp_undo_all(
     if panel_session_only(hass, connection, msg):
         return
     user = connection.user.id if connection.user else None
-    count = undo_all(scanner, msg.get("hours"))
+    skipped: list[dict[str, Any]] = []
+    count = undo_all(scanner, msg.get("hours"), skipped=skipped)
     scanner.mcp.log(user, "undo_all", "write", {"hours": msg.get("hours")}, "ok", count)
     announce(hass, "undo_all", user, {"hours": msg.get("hours")}, count)
-    connection.send_result(msg["id"], {"undone": count})
+    connection.send_result(msg["id"], {"undone": count, "skipped": len(skipped)})
 
 
 def async_register(hass: HomeAssistant) -> None:

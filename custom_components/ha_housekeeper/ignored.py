@@ -4,7 +4,8 @@ Stored by Housekeeper only; Home Assistant objects stay untouched. Each entry sa
 (``kind``), why (``reason``), until when (``until``, optional) and by whom. An entry whose time has
 passed no longer hides the finding; it stays so the finding can be shown as due again.
 A decision outlives its finding: when the object works again, the entry rests and holds again the
-next time. ``seen`` is when a full scan last found the finding, so a resting entry can say how long
+next time, unless its time runs out meanwhile: then it is forgotten, so the finding comes back new
+and not as due. ``seen`` is when a full scan last found the finding, so a resting entry can say how long
 its finding has been away.
 A "later" remembers how bad its finding was (``impact_at``, ``followers_at``); when the scan finds it
 worse, the decision is lifted (``worse``) and the finding comes back as due.
@@ -22,12 +23,19 @@ from .const import IGNORED_STORAGE_KEY, STORAGE_VERSION
 from .impact import RANK
 
 SAVE_DELAY = 10
+# How findings are rated. A "later" stored under another rating has nothing to compare with.
+BASIS = "urgency"
 KEEP_REVIEW_DAYS = 90  # "meant to be so" without a time is looked at again after this long
 KINDS = ("ignore", "keep", "snooze")
 REASON_LIMIT = 200  # characters
 SEEN_STEP = timedelta(hours=1)  # "last seen" moves on at most once an hour, so a scan rarely writes
 VIAS = ("mcp",)  # how a decision was made when it was not the panel
 ITEM_LIMIT = 5000
+# One entity reads as one or the other, often just across a restart: a decision holds for both.
+SAME_DECISION = {
+    "entity.state_unavailable": "entity.not_provided",
+    "entity.not_provided": "entity.state_unavailable",
+}
 
 
 def _clean(value: Any) -> dict[str, Any] | None:
@@ -55,6 +63,8 @@ def _clean(value: Any) -> dict[str, Any] | None:
         "worse": worse if isinstance(worse, str) else None,
         # The object was critical when this was decided: a finding that is away right now cannot say so again.
         "critical": value.get("critical") is True,
+        # The key of the outage whose decision this follow-up was given; it ends with that one.
+        "along": along if isinstance(along := value.get("along"), str) else None,
     }
 
 
@@ -90,6 +100,11 @@ class IgnoreStore:
             notice = data.get("notice")
             if isinstance(notice, dict) and isinstance(notice.get("count"), int):
                 self._notice = {"count": notice["count"], "days": KEEP_REVIEW_DAYS}
+        if isinstance(data, dict) and data.get("basis") != BASIS:
+            # Taken from the next scan on, so that an update alone brings nothing back as "worse".
+            for entry in self._items.values():
+                entry["impact_at"] = entry["followers_at"] = None
+            self._save()
         if not self._migrated:
             self._migrate(datetime.now(UTC))
 
@@ -140,6 +155,7 @@ class IgnoreStore:
         impact: str | None = None,
         followers: int | None = None,
         critical: bool = False,
+        along: str | None = None,
     ) -> bool:
         """Record a decision; False when the store is full.
 
@@ -159,9 +175,28 @@ class IgnoreStore:
             "followers_at": followers if kind == "snooze" else None,
             "worse": None,
             "critical": critical,
+            "along": along,
         }
         self._save()
         return True
+
+    def carry_over(self, key: str) -> None:
+        """Move the decision of the sibling rule to a finding that is there now and has none."""
+        rule, _, rest = key.partition("|")
+        if rule not in SAME_DECISION or key in self._items:
+            return
+        other = f"{SAME_DECISION[rule]}|{rest}"
+        if other not in self._items:
+            return
+        self._items[key] = self._items.pop(other)
+        for entry in self._items.values():
+            if entry.get("along") == other:
+                entry["along"] = key
+        self._save()
+
+    def linked(self, key: str) -> list[str]:
+        """The follow-ups that were given the decision of this finding."""
+        return [k for k, entry in self._items.items() if entry.get("along") == key]
 
     def entries(self) -> dict[str, dict[str, Any]]:
         """Copies of all stored decisions, for the activity record."""
@@ -201,6 +236,32 @@ class IgnoreStore:
         if changed:
             self._save()
 
+    def drop_spent(self, present: set[str], now: datetime) -> None:
+        """Forget the decisions that ran out while their finding is away: a new outage starts fresh, not as due.
+
+        A "later" that still holds forgets how bad its finding was: when it comes back, that is a new outage,
+        and ``review`` takes its state as the new start instead of calling it worse than the old one.
+        Policy violations and conflicts are not scanned with the findings, so their decisions stay.
+        """
+        away = [
+            key
+            for key in self._items
+            if key not in present and not key.startswith(("policy.", "conflict."))
+        ]
+        changed = False
+        for key in away:
+            entry = self._items[key]
+            if due(entry, now):
+                del self._items[key]
+                changed = True
+            elif entry["kind"] == "snooze" and (
+                entry["impact_at"] is not None or entry["followers_at"] is not None
+            ):
+                entry["impact_at"] = entry["followers_at"] = None
+                changed = True
+        if changed:
+            self._save()
+
     def review(self, current: dict[str, tuple[str, int]], now: datetime) -> list[str]:
         """Lift every "later" whose finding got worse; the keys lifted.
 
@@ -219,6 +280,13 @@ class IgnoreStore:
             elif RANK[impact] > RANK[entry["impact_at"]] or followers > entry["followers_at"]:
                 entry["until"] = entry["worse"] = now.isoformat()
                 lifted.append(key)
+                # Its follow-ups were put off because of it, so they come back with it.
+                for other in self.linked(key):
+                    follow = self._items[other]
+                    if follow["kind"] != "snooze" or due(follow, now):
+                        continue
+                    follow["until"] = follow["worse"] = now.isoformat()
+                    lifted.append(other)
                 changed = True
         if changed:
             self._save()
@@ -236,4 +304,9 @@ class IgnoreStore:
         self._store.async_delay_save(self._data, SAVE_DELAY)
 
     def _data(self) -> dict[str, Any]:
-        return {"items": self._items, "migrated": self._migrated, "notice": self._notice}
+        return {
+            "items": self._items,
+            "migrated": self._migrated,
+            "notice": self._notice,
+            "basis": BASIS,
+        }

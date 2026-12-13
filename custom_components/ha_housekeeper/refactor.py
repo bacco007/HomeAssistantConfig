@@ -436,7 +436,8 @@ def applied(item: dict[str, Any], fix: str, values: dict[str, Any]) -> bool:
 async def is_valid(hass: HomeAssistant, ref: str, item: dict[str, Any]) -> bool:
     """Whether Home Assistant accepts this automation configuration."""
     try:
-        return await async_validate_config_item(hass, ref, dict(item)) is not None
+        # Home Assistant rewrites old keys (``service`` to ``action``) in what it validates: give it a copy.
+        return await async_validate_config_item(hass, ref, copy.deepcopy(item)) is not None
     except Exception:  # noqa: BLE001 - anything that does not validate is not written
         return False
 

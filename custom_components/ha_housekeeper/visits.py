@@ -13,12 +13,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import STORAGE_VERSION, VISITS_STORAGE_KEY
-from .impact import RANK
+from .urgency import URGENCY_RANK
 
 SAVE_DELAY = 10
 USER_LIMIT = 50
 STATE_LIMIT = 5000
-MIN_RANK = RANK["low"]  # quieter findings are no news
 
 
 def _clean(value: Any) -> dict[str, Any] | None:
@@ -35,7 +34,7 @@ def _clean(value: Any) -> dict[str, Any] | None:
             if isinstance(key, str)
             and isinstance(item, list)
             and len(item) == 2
-            and item[0] in RANK
+            and item[0] in URGENCY_RANK
             and isinstance(item[1], int)
         },
     }
@@ -56,7 +55,7 @@ class VisitStore:
             self._users = {u: v for u, v in cleaned if isinstance(u, str) and v is not None}
 
     def get(self, user: str | None) -> dict[str, Any] | None:
-        """The last visit of this user: ``at`` and ``state`` (finding key to [impact, follow-ups])."""
+        """The last visit of this user: ``at`` and ``state`` (finding key to [urgency, follow-ups])."""
         return self._users.get(user or "")
 
     def leave(self, user: str | None, snapshot: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -67,9 +66,9 @@ class VisitStore:
             if c.get("finding_key")
         }
         state = {
-            f["key"]: [f.get("impact") or "none", follows.get(f["key"], 0)]
+            f["key"]: [f.get("urgency") or "none", follows.get(f["key"], 0)]
             for f in snapshot.get("findings", [])
-            if not f.get("ignored") and RANK.get(f.get("impact") or "none", 0) >= MIN_RANK
+            if not f.get("ignored") and not f.get("watching")
         }
         visit = {"at": now.isoformat(), "state": dict(list(state.items())[:STATE_LIMIT])}
         key = user or ""

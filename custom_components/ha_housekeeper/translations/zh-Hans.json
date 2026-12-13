@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "HA Housekeeper 选项",
-        "description": "故障在达到第一个阈值后成为发现项，并随持续时间升级：信息、低、中、高。阈值必须递增。关闭或超过指定天数未运行的自动化会被报告为未使用。定期扫描会让历史记录和修复提示保持最新；出现故障后会追加扫描。",
+        "description": "故障在超过第一个阈值后成为发现项。Housekeeper 随后会观察一段时间，若有已启用的自动化使用它则更短；超过最后一个阈值后视为长期关闭。时间不会让发现项更紧急。阈值必须递增。已停用或在指定天数内从未运行的自动化会被报告为未使用。定期扫描使历史记录和修复提示保持最新；故障后会进行额外扫描。",
         "data": {
           "show_in_sidebar": "在侧边栏显示入口",
-          "outage_info_minutes": "故障多久后报告为信息（分钟）",
-          "outage_low_hours": "故障多久后报告为低（小时）",
-          "outage_medium_hours": "故障多久后报告为中（小时）",
-          "outage_high_hours": "故障多久后报告为高（小时）",
+          "outage_info_minutes": "故障报告延迟（分钟）",
+          "outage_low_hours": "被启用内容使用时的等待时间（小时）",
+          "outage_medium_hours": "其他情况的等待时间（小时）",
+          "outage_high_hours": "长期关闭判定（小时）",
           "unused_automation_days": "未使用的自动化在多少天后报告（天，0 = 关闭）",
           "low_battery_percent": "电池低于或等于此电量时报告为低（百分比）",
           "scan_interval_hours": "每隔多少小时自动扫描（小时，0 = 关闭）",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "孤立统计在多少天后计入（天，0 = 立即）",
           "watch_hours": "更新后观察多久（小时，0 = 关闭）",
           "refresh_recorder_views": "在后台刷新较慢的视图",
+          "hide_comes_and_goes": "不报告时有时无的传感器",
           "outage_scan_mode": "故障后扫描"
         },
         "data_description": {
           "show_in_sidebar": "在侧边栏显示 Housekeeper。关闭后，仍可从集成页面和 /ha-housekeeper 访问面板。",
-          "outage_info_minutes": "实体或集成中断达到此时长后成为信息级发现项。",
-          "outage_low_hours": "从此时长起，故障成为低级发现项。",
-          "outage_medium_hours": "从此时长起，故障成为中级发现项，并计入传感器。",
-          "outage_high_hours": "从此时长起，故障成为高级发现项；影响自动化的故障会更早成为高级。",
+          "outage_info_minutes": "无状态持续这么久后，故障成为发现项。",
+          "outage_low_hours": "对于被已启用的自动化或脚本使用的故障，Housekeeper 会观察这么久，然后才归入“立即查看”。",
+          "outage_medium_hours": "对于其他所有故障，Housekeeper 会观察这么久后再分级。",
+          "outage_high_hours": "持续这么久后，故障被视为长期的；Housekeeper 会建议将其记为有意为之。它不会因此变得更紧急。",
           "unused_automation_days": "自动化处于关闭状态或超过这么多天未运行时，会被报告为未使用。",
           "low_battery_percent": "电池电量低于或等于此值时报告为低电量。",
           "scan_interval_hours": "Housekeeper 按此间隔自行扫描；故障和更新会追加额外扫描。",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "没有实体的统计在这么多天后才算孤立。它从一开始就在列表中，并标为“仍在等待”。",
           "watch_hours": "更新后额外扫描的持续时间，用于显示更新导致哪些功能失效。",
           "refresh_recorder_views": "在可靠性、风暴、数据库健康和成本视图被打开过一次之后，通过在后台查询数据库（每 30 分钟到每天一次）使其保持最新。关闭：打开视图时才刷新，在小型设备上可能需要几秒钟。",
+          "hide_comes_and_goes": "没有值但已多次重新有值的传感器（例如交替出现的“在线时间”和“上次在线”）不算发现项，而是列在“已知”下。关闭：它与其他无值传感器一样被报告。",
           "outage_scan_mode": "故障可以多频繁地触发额外扫描。自动：在达到第一级后不久，扫描较慢时间隔更大。每个扫描间隔最多一次：适用于较慢的设备；故障会在下一次扫描时显示为发现项。关闭：故障不会触发单独的扫描。"
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} 个孤立实体",
-      "description": "Housekeeper 发现 {count} 个实体的设备、集成或状态已不存在。[在 Housekeeper 中查看]({link})。不会自动更改任何内容。"
+      "description": "Housekeeper 发现 {count} 个实体的设备、集成或状态已不存在。其中也包括其集成不再提供的实体。[在 Housekeeper 中查看]({link})。不会自动更改任何内容。"
     },
     "unavailable_entities": {
       "title": "{count} 个实体长期不可用",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "发现项"
+      },
+      "look_now": {
+        "name": "立即查看"
       },
       "orphaned_entities": {
         "name": "孤立实体"
@@ -382,11 +387,11 @@
         },
         "action": {
           "name": "操作",
-          "description": "decide 表示标记为“误报”、“有意为之”或“稍后”，restore 表示重新显示。"
+          "description": "decide 表示标记为“误报”、“这样就好”或“稍后”，restore 表示重新显示。"
         },
         "kind": {
           "name": "决定",
-          "description": "ignore 表示“误报”，keep 表示“有意为之”（需要原因），snooze 表示“稍后”（需要天数）。"
+          "description": "ignore 表示“误报”，keep 表示“这样就好”（需要原因），snooze 表示“稍后”（需要天数）。"
         },
         "reason": {
           "name": "原因",
@@ -583,7 +588,7 @@
       "message": "“稍后”需要填写天数。"
     },
     "days_required_critical": {
-      "message": "此对象很关键：“有意为之”需要填写天数，到期后会重新显示。"
+      "message": "此对象很关键：“这样就好”需要填写天数，到期后会重新显示。"
     },
     "finding_not_found": {
       "message": "该发现项不在最新扫描中。请从“findings”获取键。"

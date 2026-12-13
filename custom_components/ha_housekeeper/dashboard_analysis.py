@@ -278,7 +278,9 @@ def annotate_findings(
     broken = Counter(
         place["card_path"]
         for finding in findings
-        if "card_path" in (place := place_of(finding["evidence"][0]["location"]))
+        # A missing action is placed on its card too, but only references say whether a card is abandoned.
+        if finding["evidence"][0].get("kind") != "missing_service"
+        and "card_path" in (place := place_of(finding["evidence"][0]["location"]))
     )
     for finding in findings:
         evidence = finding["evidence"][0]

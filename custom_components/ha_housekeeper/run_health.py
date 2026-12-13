@@ -402,14 +402,26 @@ RUN_CONFIDENCE = {"never_ok": 0.9, "failing": 0.75}  # reported by the run count
 
 
 def run_findings(
-    items: dict[str, dict[str, Any]], objects: list[dict[str, Any]], now: datetime
+    items: dict[str, dict[str, Any]],
+    objects: list[dict[str, Any]],
+    now: datetime,
+    changed: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """The two judgements of the run counts that are a finding: failing again and again, never ending well.
 
     Computed from the numbers the daily collection kept, without any query. The action trees of
     ``objects`` let a run that ended on a condition count as such, as in the runs view. ``run_level`` is the colour of
-    the judgement: red becomes a high impact, yellow a medium one.
+    the judgement: red becomes a high impact, yellow a medium one. ``changed`` names the day an
+    automation or script was last changed: only the runs after that day are judged, as the runs
+    before it, and those of the day itself, belong to the old version.
     """
+    if changed:
+        items = dict(items)
+        for obj in objects:
+            day = changed.get(obj["object_id"])
+            if day and (stored := items.get(run_key(obj))):
+                later = {d: v for d, v in (stored.get("days") or {}).items() if d > day}
+                items[run_key(obj)] = {**stored, "days": later}
     actions = {
         obj["object_id"]: obj.get("actions")
         for obj in objects
@@ -453,10 +465,15 @@ async def report(
     if snapshot is None:
         await scanner.runs.async_collect()
         snapshot = await scanner.async_get_snapshot()
-    ignored = {f["object_id"] for f in snapshot.get("findings", []) if f.get("ignored")} | {
+    # Only the label takes an automation out of the run statistics; ignoring or keeping a finding
+    # hides that finding, not the runs.
+    labelled = {
         item["object_id"]
         for item in snapshot["objects"]
         if item["object_type"] == "entity" and IGNORE_LABEL in (item.get("labels") or [])
+    }
+    hidden = {
+        (f["rule_id"], f["object_id"]) for f in snapshot.get("findings", []) if f.get("ignored")
     }
     actions = {}
     autos = []
@@ -464,7 +481,7 @@ async def report(
         if obj["object_type"] in ("automation", "script"):
             details = scanner.get_details(obj["object_type"], obj["object_id"]) or {}
             actions[obj["object_id"]] = details.get("actions")
-            if obj["object_type"] == "automation" and obj["object_id"] not in ignored:
+            if obj["object_type"] == "automation" and obj["object_id"] not in labelled:
                 autos.append(
                     {
                         **{k: obj.get(k) for k in ("name", "status", "source")},
@@ -480,13 +497,20 @@ async def report(
         scanner.runs.items,
         snapshot["objects"],
         actions,
-        ignored,
+        labelled,
         updates,
         datetime.now(UTC),
         scanner.runs.since,
         scanner.config_changes.items,
         limit,
     )
+    for row in result["items"]:
+        row["findings"] = [
+            f
+            for f in row["findings"]
+            if f["kind"] not in RUN_RULES
+            or (f"{row['object_type']}.{RUN_RULES[f['kind']]}", row["entity_id"]) not in hidden
+        ]
     found = conflicts.find(
         [a for a in autos if a["source"] != "state_fallback"],
         snapshot["edges"],

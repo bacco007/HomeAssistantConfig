@@ -99,6 +99,24 @@ def start(
     }
 
 
+def after_undo(plan: dict[str, Any]) -> None:
+    """After an undo the steps that still stand are watched on; with none left the watch ends.
+
+    What was put back leaves the scope, so its return is not taken for a consequence of the plan.
+    """
+    followup = plan.get("followup")
+    if not followup or followup["state"] != "watching":
+        return
+    left = [a for a in plan.get("actions", []) if (a.get("result") or {}).get("state") == "done"]
+    if not left:
+        stop(plan)
+        return
+    baseline = followup["baseline"]
+    baseline["scope"] = sorted(_scope({"actions": left}))
+    standing = {a["object_id"] for a in left}
+    baseline["runs"] = {k: v for k, v in (baseline.get("runs") or {}).items() if k in standing}
+
+
 def stop(plan: dict[str, Any]) -> None:
     """A plan that was undone is not watched any more."""
     followup = plan.get("followup")

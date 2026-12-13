@@ -36,7 +36,12 @@ METER_STATISTICS_MODES = frozenset({"both", "statistics", "replace_statistics"})
 METER_REFERENCE_MODE = "replace_statistics"
 PURGE_KINDS = frozenset({"purge_statistics"})
 DELETE_CANDIDATE_RULES = frozenset(
-    {"automation.never_triggered", "automation.stale", "automation.disabled_long"}
+    {
+        "automation.never_triggered",
+        "automation.stale",
+        "automation.disabled_long",
+        "automation.missing_service",
+    }
 )
 TRIM_KINDS = frozenset({"trim_history"})  # deletes old state rows of one entity; statistics stay
 TRIM_DAYS = (1, 3650)
@@ -391,6 +396,9 @@ BLOCKING_REASONS = frozenset(
         "target_replaced",
         "same_entity",
         "different_domain",
+        "action_missing",
+        "action_same",
+        "action_domain",
         "target_not_working",
         "nothing_to_replace",
         "stats_missing_old",
@@ -651,6 +659,40 @@ def judge_id_replace_action(
     return action
 
 
+def judge_call_replace_action(
+    object_id: str, target: str | None, target_exists: bool, sources: list[dict[str, Any]] | None
+) -> dict[str, Any]:
+    """Judge replacing one called action (``notify.old_phone``) by another one that exists.
+
+    Only the name of the call is rewritten; what the call sends stays as it is, and another action may
+    expect other fields. So it is always at least ``review``.
+    """
+    action: dict[str, Any] = {
+        "kind": "replace_references",
+        "object_id": object_id,
+        "object_type": "action",
+        "target_kind": "action",
+        "target": target,
+        "name": object_id,
+        "verdict": "blocked",
+        "reasons": [],
+        "used_by": [],
+        "has_statistics": False,
+        "sources": sources or [],
+    }
+    reasons = action["reasons"]
+    if not target or not target_exists:
+        reasons.append("action_missing")
+    elif target == object_id:
+        reasons.append("action_same")
+    elif target.split(".", 1)[0] != object_id.split(".", 1)[0]:
+        reasons.append("action_domain")
+    _source_reasons(action["sources"], reasons)
+    reasons.extend(("action_data", "config_rewrite"))
+    _verdict(action)
+    return action
+
+
 def judge_rename_action(
     object_id: str,
     target: str | None,
@@ -907,7 +949,7 @@ def judge_automation_deletion(
 ) -> dict[str, Any]:
     """Judge removing one automation from its YAML file.
 
-    Only an automation with a finding that calls it unused or switched off for long, defined in
+    Only an automation with a finding that calls it unused, switched off for long or calling an action that is gone, defined in
     ``automations.yaml``, qualifies. Mentions elsewhere (scripts, scenes, dashboards) do not block,
     but they are listed and the plan is always ``review``. Undo puts the whole file back.
     """
@@ -1410,7 +1452,11 @@ def judge_entity_action(
         reasons.append("already_disabled")
     elif item["status"] not in allowed and not (
         kind == "disable_entity"
-        and (item.get("blocked_automation") or item.get("unused_automation"))
+        and (
+            item.get("blocked_automation")
+            or item.get("unused_automation")
+            or item.get("broken_automation")
+        )
     ):
         reasons.append("entity_working")
     if any(use["confidence"] == "certain" for use in used_by):
@@ -1436,6 +1482,8 @@ def judge_entity_action(
             action["skips_quarantine"] = True
             if not item.get("not_provided_settled"):
                 reasons.append("not_provided_recent")
+            if len(item.get("start_back") or []) >= 2:
+                reasons.append("not_provided_returns")
         else:
             _quarantine_reasons(action, reasons, (quarantine or {}).get(object_id), now)
         action["restorable"] = restorable
@@ -1498,7 +1546,8 @@ def _judge_delete_old(
     only be disabled. What is no longer provided is removed from the registry; the entity of a
     helper goes with the helper. Either way the person confirms the warning (a ``review``).
     """
-    if not (request.get("delete_old") and possible):
+    delete = bool(request.get("delete_old"))
+    if not (possible and (delete or action.get("disable_old"))):
         return
     item = objects.get(action["object_id"]) or {}
     helper = bool(item.get("config_entry_id")) and item.get("platform") in HELPER_DOMAINS
@@ -1506,6 +1555,9 @@ def _judge_delete_old(
     for reason, field in (("marked_keep", "marked_keep"), ("critical_object", "critical")):
         if item.get(field) and reason not in action["reasons"]:
             action["reasons"].append(reason)
+    if not delete:
+        _verdict(action)
+        return
     if helper:
         action["delete_old"] = "helper"
         action["reasons"].append("delete_old_helper")
@@ -1535,7 +1587,8 @@ def _mark_target_clashes(actions: list[dict[str, Any]]) -> None:
         if not target:
             continue
         found = []
-        if targets.count(target) > 1:
+        # Two old phones may well call the same new action; two old entities cannot become one.
+        if targets.count(target) > 1 and action.get("target_kind") != "action":
             found.append("target_duplicate")
         if target in sources or action["object_id"] in targets:
             found.append("target_replaced")
@@ -1572,6 +1625,7 @@ def build_plan(
     helper_import_data: dict[str, list[str]] | None = None,
     exposure_data: dict[tuple[str, str], dict[str, Any]] | None = None,
     expose_new_data: dict[str, dict[str, Any]] | None = None,
+    action_exists: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Create a dry-run plan for ``requested`` actions from the latest snapshot.
 
@@ -1770,6 +1824,13 @@ def build_plan(
                     target=target,
                     sources=sources,
                 )
+            elif target_kind == "action":
+                action = judge_call_replace_action(
+                    object_id,
+                    target,
+                    bool(action_exists and action_exists(target)),
+                    sources,
+                )
             else:
                 action = judge_id_replace_action(
                     object_id,
@@ -1862,6 +1923,8 @@ def merge_requests(
             request = {"kind": action["kind"], "object_id": action["object_id"]}
             if action.get("target"):
                 request["target"] = action["target"]
+            if action["kind"] in REFERENCE_KINDS and action.get("target_kind"):
+                request["target_kind"] = action["target_kind"]  # an action or an area is no entity
             if action["kind"] in METER_KINDS | REPAIR_KINDS and action.get("mode"):
                 request["mode"] = action["mode"]
             if action.get("range"):

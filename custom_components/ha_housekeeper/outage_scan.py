@@ -200,7 +200,17 @@ class OutageScans:
 
     def after_scan(self, snapshot: dict[str, Any]) -> None:
         """A scan ended: plan the next one for the next level of an outage that is still open."""
-        due = next_due(snapshot["objects"], dt_util.utcnow(), self._info(), self._low())
+        now = dt_util.utcnow()
+        due = next_due(snapshot["objects"], now, self._info(), self._low())
+        # When a watched outage stops being watched, it is rated: a scan then, not only with the next regular one.
+        parsed = [
+            dt_util.parse_datetime(f["watch_until"])
+            for f in snapshot.get("findings", [])
+            if f.get("watching") and f.get("watch_until") and not f.get("ignored")
+        ]
+        ends: list[datetime] = [e for e in parsed if e is not None and e > now]
+        if ends and (due is None or min(ends) < due):
+            due = min(ends)
         if due is not None:
             self._plan(due)
 

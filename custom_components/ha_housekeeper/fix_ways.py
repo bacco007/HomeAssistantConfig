@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
+from .cleanup import USAGE_RELATIONS
 from .finding_topics import BROKEN_REFERENCES, DOWN, FAILING_AUTOMATIONS, UNNEEDED
 
 WAIT_STATES = ("setup_retry", "setup_in_progress", "paused")
@@ -59,6 +60,23 @@ def mark_quiet_outages(snapshot: dict[str, Any]) -> None:
             finding.pop("quiet_outage", None)
 
 
+def mark_deletions(snapshot: dict[str, Any]) -> None:
+    """Flag the automations whose lost call is all they do (``lone_call``), where deleting is advised, and why not.
+
+    The card of the first cleanup reads both flags before the ways of the finding have come in.
+    """
+    for finding in snapshot.get("findings", []):
+        finding.pop("lone_call", None)
+        finding.pop("delete_advised", None)
+        finding.pop("delete_held", None)
+        if lone_call(finding):
+            finding["lone_call"] = True
+            if deletion_advised(finding, snapshot):
+                finding["delete_advised"] = True
+            else:  # why not: something uses it, or a plan cannot delete it from where it is
+                finding["delete_held"] = "used" if _used(finding, snapshot) else "file"
+
+
 def _way(way: str, kind: str, recommended: bool = False, **fields: Any) -> dict[str, Any]:
     return {"way": way, "kind": kind, "recommended": recommended, **fields}
 
@@ -72,8 +90,38 @@ ID_TARGETS = (
 REWRITABLE_OWNERS = ("automation", "script", "scene", "dashboard")
 
 
-def _broken_ways(finding: dict[str, Any], refactor_enabled: bool) -> list[dict[str, Any]]:
+def lone_call(finding: dict[str, Any]) -> bool:
+    """Whether the call that is gone is all the automation does (see ``service_check._lone_call``)."""
+    return finding.get("rule_id") == "automation.missing_service" and bool(
+        (finding.get("evidence") or [{}])[0].get("only_step")
+    )
+
+
+def _used(finding: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    key = f"entity:{finding['object_id']}"
+    return any(
+        edge["target"] == key and edge["relation"] in USAGE_RELATIONS
+        for edge in snapshot.get("edges", [])
+    )
+
+
+def deletion_advised(finding: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    """Deleting is the best way: the call that is gone is all the automation does, nothing uses it, and a plan can delete it.
+
+    A plan deletes only from ``automations.yaml`` (``in_yaml``, said by the scan).
+    """
+    return (
+        lone_call(finding)
+        and bool((finding.get("evidence") or [{}])[0].get("in_yaml"))
+        and not _used(finding, snapshot)
+    )
+
+
+def _broken_ways(
+    finding: dict[str, Any], refactor_enabled: bool, snapshot: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """The ways for a reference whose target is gone: replace the target (an entity), or open the editor."""
+    snapshot = snapshot or {}
     domain, _, kind = finding["rule_id"].partition(".missing_")
     ways: list[dict[str, Any]] = []
     if kind == "entity" and finding.get("affected_object"):
@@ -97,6 +145,24 @@ def _broken_ways(finding: dict[str, Any], refactor_enabled: bool) -> list[dict[s
                 target_kind=kind,
             )
         )
+    elif (
+        kind == "service"
+        and finding.get("affected_object")
+        # A dashboard only where there is a call Housekeeper can rewrite: not a YAML file, not a popup's data.
+        and (
+            domain in ("automation", "script", "config_entry")
+            or (domain == "dashboard" and (finding.get("evidence") or [{}])[0].get("rewritable"))
+        )
+    ):
+        ways.append(
+            _way(
+                "replace_target",
+                "panel",
+                True,
+                target=finding["affected_object"],
+                target_kind="action",
+            )
+        )
     if (
         finding["rule_id"].startswith("automation.")
         and kind in REMOVABLE_TARGETS
@@ -110,7 +176,25 @@ def _broken_ways(finding: dict[str, Any], refactor_enabled: bool) -> list[dict[s
                 enabled=refactor_enabled,
             )
         )
-    ways.append(_way("open_editor", "panel", not ways))
+    if finding["rule_id"] == "automation.missing_service" and kind == "service":
+        # Switching it off or deleting it: both with a preview. Only where the call is all it does, and nothing
+        # uses it, is deleting the recommended way; else the editor is.
+        advised = deletion_advised(finding, snapshot)
+        if advised:
+            for way in ways:
+                way["recommended"] = False
+        automation: dict[str, Any] = next(
+            (
+                o
+                for o in snapshot.get("objects", [])
+                if o["object_type"] == "automation" and o["object_id"] == finding["object_id"]
+            ),
+            {},
+        )
+        if automation.get("status") != "disabled":
+            ways.append(_way("disable_automation", "panel"))
+        ways.append(_way("delete_automation", "panel", advised))
+    ways.append(_way("open_editor", "panel", not any(w["recommended"] for w in ways)))
     return ways
 
 
@@ -142,12 +226,54 @@ def _unneeded_ways(finding: dict[str, Any]) -> list[dict[str, Any]]:
     return ways
 
 
+# What is dead because of dead entities with one common cause (see ``causes.py``): it goes with the outage, so its
+# ways are those of an automation or script, not of an entity.
+DEAD_FOLLOW_RULES = frozenset(
+    {
+        "automation.blocked",
+        "automation.dead_condition",
+        "automation.dead_actions",
+        "script.dead_condition",
+        "script.dead_actions",
+    }
+)
+# A cause that is off on purpose, quiet, only watched or hidden is no one to send the person to.
+NOT_A_START = ("switch_off", "quiet_outage", "long_off", "watching", "ignored")
+
+
+def _dead_ways(finding: dict[str, Any], snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ways for an automation or script that is dead because of an outage: the cause first, or the editor.
+
+    The cause comes first where it has a finding to go to that is not off on purpose, quiet, watched or hidden;
+    otherwise the editor is the way. Only an automation that is blocked has the actions of its object.
+    """
+    cause: dict[str, Any] = next(
+        (c for c in snapshot.get("causes", []) if c.get("id") == finding.get("cause_id")), {}
+    )
+    head = next(
+        (
+            f
+            for f in snapshot.get("findings", [])
+            if cause.get("finding_key") and f.get("key") == cause["finding_key"]
+        ),
+        None,
+    )
+    cause_first = head is not None and not any(head.get(flag) for flag in NOT_A_START)
+    ways = [_way("fix_cause", "panel", True)] if cause_first else []
+    ways.append(_way("open_editor", "panel", not cause_first))
+    if finding["rule_id"] == "automation.blocked":
+        ways.append(_way("object_actions", "panel"))
+    return ways
+
+
 def ways_for(
     finding: dict[str, Any], snapshot: dict[str, Any], *, refactor_enabled: bool = False
 ) -> list[dict[str, Any]]:
     """The ways for one finding of the topics "down" and "broken references"; others have none yet."""
+    if finding.get("cause_id") and finding["rule_id"] in DEAD_FOLLOW_RULES:
+        return _dead_ways(finding, snapshot)
     if finding.get("topic") == BROKEN_REFERENCES:
-        return _broken_ways(finding, refactor_enabled)
+        return _broken_ways(finding, refactor_enabled, snapshot)
     if finding.get("topic") == FAILING_AUTOMATIONS:
         caused = bool(finding.get("cause_id"))
         ways: list[dict[str, Any]] = [_way("fix_cause", "panel", True)] if caused else []
@@ -164,17 +290,20 @@ def ways_for(
     rule = finding["rule_id"]
     ways = []
     if rule == "config_entry.not_loaded":
-        state = ((finding.get("evidence") or [{}])[0]).get("kind")
+        evidence = (finding.get("evidence") or [{}])[0]
+        state = evidence.get("kind")
+        # Waiting is no advice once a retry has gone on for days, or auto-pause has given up.
+        over = bool(finding.get("long_off") or evidence.get("exhausted"))
         domain = _domain(snapshot, finding["object_id"])
         page = f"/config/integrations/integration/{domain}" if domain else "/config/integrations"
-        if state in WAIT_STATES:
+        if state in WAIT_STATES and not over:
             ways.append(_way("wait", "info", True))
         elif state in RESTART_STATES:
             ways.append(_way("restart_or_update", "info", True))
         reloadable = state not in (*WAIT_STATES, *RESTART_STATES)
         if reloadable:
             ways.append(_way("reload", "panel", True))
-        ways.append(_way("open_integration", "link", False, path=page))
+        ways.append(_way("open_integration", "link", state in WAIT_STATES and over, path=page))
         ways.append(_way("mark", "panel"))
     elif rule == "config_entry.reauth":
         domain = _domain(snapshot, finding["object_id"])
@@ -197,6 +326,16 @@ def ways_for(
         ways.extend(
             [
                 _way("mark", "panel", quiet or not single),
+                _way("exchange", "panel"),
+                _way("object_actions", "panel"),
+            ]
+        )
+    elif rule == "device.not_seen":
+        # The note is there already: wait longer, or take it away; a device that is gone for good is swapped or tidied.
+        ways.extend(
+            [
+                _way("wait_more", "panel", True),
+                _way("mark_clear", "panel"),
                 _way("exchange", "panel"),
                 _way("object_actions", "panel"),
             ]

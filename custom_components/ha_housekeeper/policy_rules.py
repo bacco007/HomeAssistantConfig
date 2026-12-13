@@ -85,6 +85,11 @@ def _config_automations(automations: list[dict[str, Any]]) -> list[dict[str, Any
     return [item for item in automations if item.get("source") != "state_fallback"]
 
 
+def _own_automations(automations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Without blueprint automations: how one is built is the blueprint's business."""
+    return [item for item in _config_automations(automations) if not item.get("blueprint")]
+
+
 def has_address(object_id: str) -> bool:
     """Whether the id (without its domain) carries a device address."""
     return bool(ADDRESS.search(object_id.split(".", 1)[-1]))
@@ -203,7 +208,12 @@ def helper_cycle(
     follows: dict[str, set[str]] = {}
     for edge in edges:
         source, target = str(edge.get("source", "")), str(edge.get("target", ""))
-        if source.startswith("config_entry:") and target.startswith("entity:"):
+        # Only what an entry reads: every entry also "provides" its own entities.
+        if (
+            source.startswith("config_entry:")
+            and target.startswith("entity:")
+            and edge.get("relation") in READ_RELATIONS
+        ):
             other = owner.get(target.split(":", 1)[1])
             if other:
                 follows.setdefault(source.split(":", 1)[1], set()).add(other)
@@ -332,13 +342,18 @@ def helper_duplicate(helpers: list[dict[str, Any]]):
                 }
 
 
-def group_members(helpers: list[dict[str, Any]], entities: dict[str, dict[str, Any]]):
+def group_members(
+    helpers: list[dict[str, Any]],
+    entities: dict[str, dict[str, Any]],
+    states: set[str] | frozenset[str] = frozenset(),
+):
     """Groups with a single member or with members that no longer exist (a hint)."""
     for helper in helpers:
         if helper.get("domain") != "group":
             continue
         members = _ids((helper.get("options") or {}).get("entities"))
-        missing = [m for m in members if m not in entities]
+        # An entity from YAML without a unique id is in no registry but has a state.
+        missing = [m for m in members if m not in entities and m not in states]
         if len(members) == 1 or missing:
             yield {
                 **{k: v for k, v in helper.items() if k != "options"},
@@ -466,7 +481,7 @@ def template_no_unique_id(entities: list[dict[str, Any]]):
 
 def automation_error_handling(automations: list[dict[str, Any]]):
     """Two or more actions, no condition and nothing that handles a failing step (a hint)."""
-    for item in _config_automations(automations):
+    for item in _own_automations(automations):
         actions = item.get("actions") or []
         keys = {key for key, _ in _walk(actions)}
         if (
@@ -478,15 +493,15 @@ def automation_error_handling(automations: list[dict[str, Any]]):
             yield item
 
 
-def automation_triggers(automations: list[dict[str, Any]]):
-    for item in _config_automations(automations):
-        if (item.get("trigger_count") or 0) > TRIGGER_LIMIT:
+def automation_triggers(automations: list[dict[str, Any]], limit: int = TRIGGER_LIMIT):
+    for item in _own_automations(automations):
+        if (item.get("trigger_count") or 0) > limit:
             yield {**item, "count": item["trigger_count"]}
 
 
 def automation_literal_ids(automations: list[dict[str, Any]]):
     """Templates that name an entity id as text; a rename breaks them without a warning."""
-    for item in _config_automations(automations):
+    for item in _own_automations(automations):
         ids = sorted(
             {
                 found
@@ -500,18 +515,49 @@ def automation_literal_ids(automations: list[dict[str, Any]]):
             yield {**item, "also": ids[:3]}
 
 
+SERVICE_STATES = {"turn_on": "on", "turn_off": "off"}
+
+
+def _calls(actions: Any) -> Iterable[tuple[str, set[str]]]:
+    """Every service call or device action anywhere in the actions, with the entities it changes.
+
+    Conditions and waits inside the actions only read, so they are no call.
+    """
+    for node in _nodes(actions):
+        service = node.get("action") or node.get("service")
+        if not isinstance(service, str):
+            if not (node.get("device_id") and node.get("type")) or node.get("condition"):
+                continue
+            if node.get("platform") or node.get("trigger"):
+                continue
+            service = f"device.{node['type']}"
+        yield service, _entity_ids(node)
+
+
 def automation_self_trigger(automations: list[dict[str, Any]]):
-    """A state trigger on an entity the same automation changes (a possible loop)."""
-    for item in _config_automations(automations):
-        triggered = set()
+    """A state trigger on an entity the same automation changes (a possible loop).
+
+    A trigger that waits for one state ("to: on") is left alone when the automation only ever
+    sets the other one ("turn_off" after ten minutes).
+    """
+    for item in _own_automations(automations):
+        wanted: dict[str, list[set[str]]] = {}
         for trigger in item.get("triggers") or []:
             if (
                 isinstance(trigger, dict)
                 and (trigger.get("platform") or trigger.get("trigger")) == "state"
             ):
-                triggered |= _entity_ids(trigger)
-        changed = _entity_ids(item.get("actions") or [])
-        both = sorted(triggered & changed)
+                for entity_id in _entity_ids(trigger):
+                    wanted.setdefault(entity_id, []).append(set(_values(trigger.get("to"))))
+        made: dict[str, set[str | None]] = {}
+        for service, ids in _calls(item.get("actions") or []):
+            for entity_id in ids:
+                made.setdefault(entity_id, set()).add(SERVICE_STATES.get(service.split(".")[-1]))
+        both = sorted(
+            entity_id
+            for entity_id, states in made.items()
+            if any(not to or None in states or to & states for to in wanted.get(entity_id, []))
+        )
         if both:
             yield {**item, "also": both[:3]}
 
@@ -525,11 +571,8 @@ def turn_on_only(
     on: set[str] = set()
     off: set[str] = set()
     for item in [*_config_automations(automations), *scripts]:
-        for block in item.get("actions") or []:
-            if not isinstance(block, dict):
-                continue
-            service = str(block.get("action") or block.get("service") or "")
-            ids = _entity_ids(block)
+        # Also what sits inside "choose", "if", "repeat" and "parallel".
+        for service, ids in _calls(item.get("actions") or []):
             if service.endswith(".turn_on"):
                 on |= ids
             elif service.endswith((".turn_off", ".toggle")) or service.startswith("scene."):
@@ -540,22 +583,19 @@ def turn_on_only(
             yield found
 
 
-def referenced(edges: list[dict[str, Any]]) -> set[str]:
-    """Entity ids that something refers to."""
+# Edges that only say where an entity belongs; they are no use of it.
+STRUCTURE_RELATIONS = frozenset({"PROVIDES", "OWNS", "CONTAINS", "VIA_DEVICE"})
+
+
+def referenced(edges: list[dict[str, Any]], sources: tuple[str, ...] = ()) -> set[str]:
+    """Entity ids that something refers to; with ``sources`` only what those types refer to."""
     return {
         e["target"].split(":", 1)[1]
         for e in edges
         if str(e.get("target", "")).startswith("entity:")
+        and e.get("relation") not in STRUCTURE_RELATIONS
+        and (not sources or str(e.get("source", "")).split(":", 1)[0] in sources)
     }
-
-
-def exposure_unused(
-    exposed: dict[str, list[str]], entities: dict[str, dict[str, Any]], used: set[str]
-):
-    for entity_id in sorted(exposed):
-        item = entities.get(entity_id)
-        if item is not None and entity_id not in used:
-            yield {**item, "also": exposed[entity_id][:3]}
 
 
 def exposure_sensitive(exposed: dict[str, list[str]], entities: dict[str, dict[str, Any]]):
@@ -584,27 +624,29 @@ def battery_no_automation(
             yield entities[entity_id]
 
 
-def recorder_unused(entities: dict[str, dict[str, Any]], rates: dict[str, int], used: set[str]):
+def recorder_unused(
+    entities: dict[str, dict[str, Any]],
+    rates: dict[str, int],
+    used: set[str],
+    limit: int = RECORDER_MIN_PER_DAY,
+):
     for entity_id, per_day in sorted(rates.items()):
         item = entities.get(entity_id)
         if (
             item is not None
-            and per_day >= RECORDER_MIN_PER_DAY
+            and per_day >= limit
             and entity_id not in used
             and not item.get("disabled_by")
         ):
             yield {**item, "rate": per_day}
 
 
-def recorder_retention(db: dict[str, Any]):
+def recorder_retention(
+    db: dict[str, Any], keep: int = RETENTION_DAYS, size_bytes: int = RETENTION_BYTES
+):
     """One item for the recorder when it keeps long and the database is big."""
     days, size = db.get("keep_days"), db.get("db_bytes")
-    if (
-        isinstance(days, int)
-        and isinstance(size, int)
-        and days > RETENTION_DAYS
-        and size > RETENTION_BYTES
-    ):
+    if isinstance(days, int) and isinstance(size, int) and days > keep and size > size_bytes:
         yield {
             "object_type": "recorder",
             "object_id": "recorder",
@@ -653,10 +695,10 @@ def dashboard_duplicate_cards(dashboards: list[dict[str, Any]]):
             yield {**item, "also": [str(doubles)]}
 
 
-def dashboard_size(dashboards: list[dict[str, Any]]):
+def dashboard_size(dashboards: list[dict[str, Any]], limit: int = DASHBOARD_CARDS):
     for item in dashboards:
         cards = (item.get("health") or {}).get("cards") or 0
-        if cards > DASHBOARD_CARDS:
+        if cards > limit:
             yield {**item, "also": [str(cards)]}
 
 
@@ -733,7 +775,7 @@ def _days_since(moment: datetime | None, now: datetime) -> int | None:
     return None if moment is None else max(0, (now - moment).days)
 
 
-def user_inactive(auth: dict[str, Any], now: datetime):
+def user_inactive(auth: dict[str, Any], now: datetime, limit: int = ACCOUNT_DAYS):
     """Active people who never logged in or have not for a long time.
 
     Only tokens a person logs in with count. An account that holds nothing but long-lived tokens
@@ -743,19 +785,19 @@ def user_inactive(auth: dict[str, Any], now: datetime):
         if not user["active"] or (user["tokens"] and not user["logins"]):
             continue
         days = _days_since(user["last_login"], now)
-        if days is None or days >= ACCOUNT_DAYS:
+        if days is None or days >= limit:
             item = {"object_type": "user", "object_id": user["id"], "name": user["name"]}
             yield item if days is None else {**item, "days": days}
 
 
-def user_old_tokens(auth: dict[str, Any], now: datetime):
+def user_old_tokens(auth: dict[str, Any], now: datetime, limit: int = ACCOUNT_DAYS):
     """Active accounts with long-lived tokens that are old. Home Assistant does not record when
     such a token is used, so this is the age, never a statement about use."""
     for user in auth.get("users") or []:
         old = [
             f"{token['name']}: {_days_since(token['created'], now)}"
             for token in user["tokens"]
-            if (_days_since(token["created"], now) or 0) >= ACCOUNT_DAYS
+            if (_days_since(token["created"], now) or 0) >= limit
         ]
         if user["active"] and old:
             yield {
@@ -782,7 +824,10 @@ COMPANION_DAYS = 30
 
 
 def companion_silent(
-    devices: dict[str, dict[str, Any]], entities: dict[str, dict[str, Any]], now: datetime
+    devices: dict[str, dict[str, Any]],
+    entities: dict[str, dict[str, Any]],
+    now: datetime,
+    limit: int = COMPANION_DAYS,
 ):
     """Companion app devices none of whose watched sensors has reported for a long time.
 
@@ -809,7 +854,7 @@ def companion_silent(
             continue
         last = seen.get(device["object_id"])
         days = None if last is None else _days_since(last, now)
-        if days is not None and days >= COMPANION_DAYS:
+        if days is not None and days >= limit:
             also = [str(v) for v in (device.get("model"), device.get("sw_version")) if v]
             yield {**device, "idle_days": days, "also": also}
 

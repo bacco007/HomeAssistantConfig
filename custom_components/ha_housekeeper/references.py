@@ -23,6 +23,7 @@ from homeassistant.util.yaml import dump, load_yaml
 from .cleanup import USAGE_RELATIONS, registry_fingerprint
 from .const import MAX_FILE_BACKUP, MAX_PLAN_SNAPSHOTS
 from .dashboard_analysis import HELPER_DOMAINS
+from .service_check import SERVICE_KEYS, SERVICE_SHAPE, SKIPPED_KEYS
 
 MAX_LISTED = 50  # changes and mentions kept per source in a plan; totals stay exact
 YAML_FILES = {"automation": "automations.yaml", "script": "scripts.yaml", "scene": "scenes.yaml"}
@@ -84,6 +85,51 @@ def rewrite_id(
     return walk(value, ""), changes, []
 
 
+def rewrite_action(value: Any, old: str, new: str) -> tuple[Any, list[dict[str, str]], list[str]]:
+    """Return ``value`` with the called action ``old`` replaced by ``new``.
+
+    Only the key that calls an action is rewritten; content (``data``, ``target``, ``variables``) never is.
+    A call inside content (a popup keeps whole cards there), a template that names the old action and a
+    blueprint input that is it are reported for the person.
+    """
+    changes: list[dict[str, str]] = []
+    manual: list[str] = []
+
+    def walk(node: Any, path: str, content: bool, blueprint: bool) -> Any:
+        if isinstance(node, str):
+            template = any(mark in node for mark in ("{{", "{%", "[[[")) and mentions(node, old)
+            if template or (blueprint and node == old):
+                manual.append(path)
+            return node
+        if isinstance(node, Mapping):
+            result: dict[Any, Any] = {}
+            for key, child in node.items():
+                child_path = f"{path}/{key}" if path else str(key)
+                if key in SERVICE_KEYS and child == old:
+                    if content:
+                        manual.append(child_path)
+                        result[key] = child
+                    else:
+                        changes.append({"location": child_path, "from": old, "to": new})
+                        result[key] = new
+                    continue
+                result[key] = walk(
+                    child,
+                    child_path,
+                    content or key in SKIPPED_KEYS,
+                    blueprint or key == "use_blueprint",
+                )
+            return result
+        if isinstance(node, list):
+            return [
+                walk(child, f"{path}/{index}" if path else str(index), content, blueprint)
+                for index, child in enumerate(node)
+            ]
+        return node
+
+    return walk(value, "", False, False), changes, manual
+
+
 def rewrite(
     value: Any, old: str, new: str, target_kind: str = "entity"
 ) -> tuple[Any, list[dict[str, str]], list[str]]:
@@ -94,6 +140,8 @@ def rewrite(
     """
     if target_kind in ID_KEYS:
         return rewrite_id(value, old, new, ID_KEYS[target_kind])
+    if target_kind == "action":
+        return rewrite_action(value, old, new)
     changes: list[dict[str, str]] = []
     manual: list[str] = []
 
@@ -268,11 +316,27 @@ def target_exists(snapshot: dict[str, Any], target_kind: str, ident: str) -> boo
     )
 
 
+def action_exists(hass: HomeAssistant, ident: str) -> bool:
+    """Whether Home Assistant has this action registered now."""
+    return bool(SERVICE_SHAPE.match(ident)) and hass.services.has_service(*ident.split(".", 1))
+
+
 def source_keys(snapshot: dict[str, Any], entity_id: str, target_kind: str = "entity") -> list[str]:
     """Objects that use ``entity_id``, in a stable order.
 
     A missing area, floor or label has no object to hang edges on: its users are the findings about it.
+    A called action is not an object either: its users are those the scan saw calling it, and the findings.
     """
+    if target_kind == "action":
+        return sorted(
+            set(snapshot.get("action_calls", {}).get(entity_id, ()))
+            | {
+                f"{finding['rule_id'].partition('.')[0]}:{finding['object_id']}"
+                for finding in snapshot.get("findings", [])
+                if finding["rule_id"].endswith(".missing_service")
+                and finding.get("affected_object") == entity_id
+            }
+        )
     if target_kind in ID_KEYS:
         return sorted(
             {
@@ -359,12 +423,18 @@ async def collect_sources(
             )
             continue
         _, changes, manual = rewrite(loaded["item"], old, new, target_kind)
+        # The scan saw this source call the action, but it holds no call to rewrite: it comes from a blueprint,
+        # or the source changed since the scan. Named for adjusting by hand, so nothing looks complete.
+        elsewhere = None
+        if target_kind == "action" and not changes and not manual:
+            blueprint = isinstance(loaded["item"], dict) and "use_blueprint" in loaded["item"]
+            elsewhere = "call_elsewhere" if blueprint else "call_not_found"
         sources.append(
             {
                 **entry,
                 "name": loaded["name"],
-                "writable": True,
-                "reason": None,
+                "writable": not elsewhere,
+                "reason": elsewhere,
                 "hash": loaded["hash"],
                 "changes": changes[:MAX_LISTED],
                 "change_count": len(changes),
@@ -402,6 +472,8 @@ async def preview_replacement(
     sources_print, sources = await collect_sources(hass, snapshot, old, new, lineage, target_kind)
     if target_kind in ID_KEYS:
         both = f"{target_exists(snapshot, target_kind, old)}|{target_exists(snapshot, target_kind, new)}"
+    elif target_kind == "action":
+        both = f"{action_exists(hass, old)}|{action_exists(hass, new)}"
     else:
         both = f"{entity_print(hass, old)}|{entity_print(hass, new)}"
     return text_hash(f"{sources_print}|{both}"), sources

@@ -11,6 +11,7 @@ sensors for smoke, gas, carbon monoxide, water leaks and safety.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from .const import CRITICAL_LABEL
@@ -25,6 +26,9 @@ FACT_LIMIT = 5
 RANK = {"none": 0, "info": 1, "low": 2, "medium": 3, "high": 4}
 OUTAGE_RULE = "config_entry.not_loaded"
 REAUTH_RULE = "config_entry.reauth"
+DEVICE_RULE = "device.down"
+APP_RULE = "app.stopped_in_use"
+ENTITY_OUTAGE_RULES = ("entity.state_unavailable", "entity.state_unknown")
 # An automation that does not fire is not broken: guarding something critical (an alarm, a leak
 # warning) is a reason for it to stay quiet, so criticality and many dependents do not raise these.
 IDLE_RULES = ("automation.never_triggered", "automation.stale")
@@ -74,7 +78,10 @@ def apply_impact(
             o["critical"] = critical[o["object_id"]]
     users: dict[str, list[str]] = {}
     controls: dict[str, list[str]] = {}
+    provided: dict[str, list[str]] = {}
     for edge in edges:
+        if edge["relation"] == "PROVIDES":
+            provided.setdefault(edge["source"], []).append(edge["target"])
         if edge["relation"] not in USAGE:
             continue
         users.setdefault(edge["target"], []).append(edge["source"])
@@ -92,7 +99,12 @@ def apply_impact(
             key = (o["object_type"], path)
             sharing[key] = sharing.get(key, 0) + 1
     for finding in findings:
-        level, facts = _judge(finding, by_key, users, controls, critical)
+        used = users
+        if finding["rule_id"] == "config_entry.missing_service":
+            # Nothing uses a helper itself: a dead action matters as much as the use of its entities.
+            helper = f"config_entry:{finding['object_id']}"
+            used = {helper: [s for e in provided.get(helper, []) for s in users.get(e, [])]}
+        level, facts = _judge(finding, by_key, used, controls, critical)
         if finding["rule_id"].endswith(".missing_blueprint"):
             level = _blueprint_shared(finding, by_key, sharing, level, facts)
         steady = level  # what it is without the age of an outage: only age made it grow, no change of the finding
@@ -114,6 +126,55 @@ def apply_impact(
         finding["impact"], finding["impact_facts"] = level, facts[:FACT_LIMIT]
         # A "later" is lifted when a finding gets worse, not when an outage merely lasts longer.
         finding["impact_steady"] = steady
+
+    # An outage matters at least as much as the outages it causes: what uses the entities counts for
+    # them, not for the device, integration or app above, which could otherwise stay "not urgent"
+    # while one of its own follow-ups is open. Upwards in order: entities, devices, integrations, apps.
+    def owner_of(field: str) -> Callable[[dict[str, Any]], str | None]:
+        return lambda f: (by_key.get(f"entity:{f['object_id']}") or {}).get(field)
+
+    integration_rules = (OUTAGE_RULE, REAUTH_RULE)
+    _lift(findings, ENTITY_OUTAGE_RULES, owner_of("device_id"), (DEVICE_RULE,), _own_id)
+    _lift(findings, ENTITY_OUTAGE_RULES, owner_of("config_entry_id"), integration_rules, _own_id)
+    _lift(findings, integration_rules, _own_id, (APP_RULE,), lambda f: f.get("affected_object"))
+
+
+def _own_id(finding: dict[str, Any]) -> str | None:
+    return finding["object_id"]
+
+
+def _lift(
+    findings: list[dict[str, Any]],
+    below_rules: tuple[str, ...],
+    below_owner: Callable[[dict[str, Any]], str | None],
+    above_rules: tuple[str, ...],
+    above_owner: Callable[[dict[str, Any]], str | None],
+) -> None:
+    """Raise each finding of ``above_rules`` to the worst level of the findings below it."""
+    worst: dict[str, tuple[str, str]] = {}
+    for finding in findings:
+        if finding["rule_id"] not in below_rules:
+            continue
+        owner = below_owner(finding)
+        if not owner:
+            continue
+        level, steady = worst.get(owner, ("none", "none"))
+        worst[owner] = (
+            max(level, finding["impact"], key=RANK.__getitem__),
+            max(steady, finding["impact_steady"], key=RANK.__getitem__),
+        )
+    for finding in findings:
+        owner = above_owner(finding) if finding["rule_id"] in above_rules else None
+        if not owner or owner not in worst:
+            continue
+        level, steady = worst[owner]
+        if RANK[level] > RANK[finding["impact"]]:
+            finding["impact"] = level
+            finding["impact_facts"] = [
+                {"fact": "followers", "level": level},
+                *finding["impact_facts"],
+            ][:FACT_LIMIT]
+        finding["impact_steady"] = max(finding["impact_steady"], steady, key=RANK.__getitem__)
 
 
 def _blueprint_shared(
@@ -141,7 +202,7 @@ def _judge(
     controls: dict[str, list[str]],
     critical: dict[str, str],
 ) -> tuple[str, list[dict[str, Any]]]:
-    if finding["rule_id"] == "config_entry.missing_attribute":
+    if finding["rule_id"] in ("config_entry.missing_attribute", "device.not_seen"):
         return "low", []  # an observation, not a proof: never more than a hint
     kind = finding["rule_id"].split(".", 1)[0]
     key = f"{kind}:{finding['object_id']}"
@@ -152,7 +213,11 @@ def _judge(
         facts.append({"fact": "critical", "why": critical[finding["object_id"]]})
         high = True
     target = finding.get("affected_object")
-    if target and (target in critical or _kind_critical(target, None)):  # a missing one too
+    # A card that calls a lock's action which is gone locks nothing: the kind of the target counts for what acts.
+    acts = finding["rule_id"] != "dashboard.missing_service"
+    if (
+        acts and target and (target in critical or _kind_critical(target, None))
+    ):  # a missing one too
         facts.append({"fact": "target_critical", "id": target})
         high = True
     controlled = {t[7:] for t in controls.get(key, []) if t.startswith("entity:")} & critical.keys()
@@ -170,6 +235,10 @@ def _judge(
         facts.append({"fact": "used_by_active", "n": len(active)})
     if boards:
         facts.append({"fact": "on_dashboards", "n": len(boards)})
+    # A voice assistant that may use it: seen like a dashboard, not more (exposed is not yet spoken to).
+    voice = (item or {}).get("exposed_to") or []
+    if voice:
+        facts.append({"fact": "voice", "n": len(voice)})
     own_active = kind in CONSUMERS and item is not None and item.get("status") == "active"
     if own_active:
         facts.append({"fact": "runs_active"})
@@ -183,6 +252,6 @@ def _judge(
         return "high", facts
     if active or own_active:
         return "medium", facts
-    if sources or kind in CONSUMERS:
+    if sources or voice or kind in CONSUMERS:
         return "low", facts
     return "info", facts

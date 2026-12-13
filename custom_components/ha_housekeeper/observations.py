@@ -13,7 +13,11 @@ from .const import STORAGE_KEY, STORAGE_VERSION
 SAVE_DELAY = 10  # seconds; coalesces writes and is flushed when Home Assistant stops
 # Keys of groups that are followed on their own (see ``async_track_group``): the update of the
 # classifications leaves them alone.
-GROUP_PREFIXES = ("orphan_stat:", "attrs:")
+GROUP_PREFIXES = ("orphan_stat:", "attrs:", "battery:")
+BATTERY_KEY = (
+    "battery:"  # per battery entity: its last level in percent or "low" flag, kept while it is gone
+)
+START_BACK_KEPT = 3  # how many returns after a restart are remembered per object
 ATTRS_KEY = (
     "attrs:"  # per entity a template helper reads an attribute of: the names it has shown so far
 )
@@ -32,8 +36,17 @@ class ObservationStore:
         if isinstance(data, dict) and isinstance(data.get("items"), dict):
             self._items = data["items"]
 
-    async def async_update(self, classifications: dict[str, str], observed_at: datetime) -> None:
-        """Update classification periods and persist changed data."""
+    async def async_update(
+        self,
+        classifications: dict[str, str],
+        observed_at: datetime,
+        at_start: frozenset[str] = frozenset(),
+    ) -> None:
+        """Update classification periods and persist changed data.
+
+        ``at_start`` holds what is down at the first full scan after Home Assistant started. One that
+        had a value before then went down with the restart; how long it takes to come back is kept.
+        """
         timestamp = observed_at.isoformat()
         changed = False
         active_ids = set(classifications)
@@ -49,6 +62,34 @@ class ObservationStore:
                     and (previous.get("classification") == "active" or previous.get("had_value"))
                 ):
                     item["had_value"] = True
+                # How often it came back with a value after it had none: an entity that follows its device does.
+                returns = (previous or {}).get("returns", 0)
+                if (
+                    classification == "active"
+                    and previous is not None
+                    and previous.get("classification") in ("unknown", "unavailable")
+                ):
+                    returns += 1
+                if returns:
+                    item["returns"] = returns
+                back = list((previous or {}).get("start_back") or [])
+                start = (previous or {}).get("start")
+                if classification in ("unknown", "unavailable"):
+                    # "unknown" and "unavailable" in turns are one outage: its start stays.
+                    if (
+                        not start
+                        and object_id in at_start
+                        and previous is not None
+                        and previous.get("classification") == "active"
+                    ):
+                        start = timestamp
+                    if start:
+                        item["start"] = start
+                elif classification == "active" and start:
+                    seconds = (observed_at - datetime.fromisoformat(start)).total_seconds()
+                    back = [*back, round(seconds)][-START_BACK_KEPT:]
+                if back:
+                    item["start_back"] = back
                 self._items[object_id] = item
                 changed = True
 
@@ -111,6 +152,50 @@ class ObservationStore:
         if changed:
             self._store.async_delay_save(lambda: {"items": self._items}, SAVE_DELAY)
 
+    def remember_batteries(
+        self, levels: dict[str, float | bool], present: set[str], observed_at: datetime
+    ) -> None:
+        """Keep the last reading of each battery entity, so it is known once the device is silent.
+
+        ``levels`` holds the entities that report now: a level in percent, or for a binary sensor
+        "battery low" whether it is on. ``present`` is every battery entity there is; one that is gone
+        from the registry is forgotten.
+        """
+        timestamp = observed_at.isoformat()
+        changed = False
+        for entity_id, level in levels.items():
+            key = f"{BATTERY_KEY}{entity_id}"
+            item = self._items.get(key)
+            # A flag is kept as "low", apart from "level": True would otherwise read as 1 %.
+            field = "low" if isinstance(level, bool) else "level"
+            if item is None or field not in item or item[field] != level:
+                self._items[key] = {
+                    "classification": "seen",
+                    "since": timestamp,
+                    field: level,
+                    "at": timestamp,
+                }
+                changed = True
+        for key in [k for k in self._items if k.startswith(BATTERY_KEY)]:
+            if key[len(BATTERY_KEY) :] not in present:
+                del self._items[key]
+                changed = True
+        if changed:
+            self._store.async_delay_save(lambda: {"items": self._items}, SAVE_DELAY)
+
+    def last_battery(self, entity_id: str) -> tuple[float | bool, str] | None:
+        """The last reading of a battery entity (level or "low" flag) and when; None if never seen."""
+        item = self._items.get(f"{BATTERY_KEY}{entity_id}")
+        if not item:
+            return None
+        at = str(item.get("at") or item.get("since") or "")
+        if isinstance(item.get("low"), bool):
+            return item["low"], at
+        level = item.get("level")
+        if isinstance(level, bool) or not isinstance(level, int | float):
+            return None
+        return float(level), at
+
     def attributes_seen(self, entity_id: str) -> tuple[set[str], str | None]:
         """The attribute names the entity has shown, and since when it is watched (None: not yet)."""
         item = self._items.get(f"{ATTRS_KEY}{entity_id}")
@@ -122,6 +207,19 @@ class ObservationStore:
         """Whether the object had a value before it lost it; false for one never seen working."""
         item = self._items.get(object_id)
         return bool(item and item.get("had_value"))
+
+    def returns(self, object_id: str) -> int:
+        """How often the object came back with a value after it had none, since it is watched."""
+        item = self._items.get(object_id)
+        return int((item or {}).get("returns") or 0)
+
+    def began_at_start(self, object_id: str) -> bool:
+        """Whether the object is down since a start of Home Assistant."""
+        return bool((self._items.get(object_id) or {}).get("start"))
+
+    def start_back(self, object_id: str) -> list[int]:
+        """Seconds the object took to come back after its last restarts, the latest last."""
+        return list((self._items.get(object_id) or {}).get("start_back") or [])
 
     def since(self, object_id: str, classification: str) -> str | None:
         """Return the start of the current continuously observed classification."""

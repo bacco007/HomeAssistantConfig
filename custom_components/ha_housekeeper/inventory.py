@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigEntryState
 from homeassistant.const import __version__ as HA_VERSION
@@ -38,15 +38,21 @@ from .automation_analysis import (
     summarize_automation_config,
     summarize_script_config,
 )
-from .automation_blocked import blocked_automation_findings, dead_effect_findings
+from .automation_blocked import (
+    blocked_automation_findings,
+    dead_effect_findings,
+    stuck_by_outage,
+)
+from .automation_delete import deletable_ids
 from .backup_auto import BackupAutoStore
 from .backup_health import AttestStore, backup_health
 from .battery_care import BatteryStore
 from .battery_forecast import battery_forecast
+from .battery_hint import apply_battery_hints, battery_levels
 from .battery_kind import apply_battery_kinds
 from .battery_kind import excluded as battery_excluded
 from .blueprints import async_available, blueprint_path, missing_blueprint_findings
-from .causes import apply_causes, device_down_findings
+from .causes import apply_causes, counts, device_down_findings
 from .certainty import DEFAULT_WAIT, apply_certainty
 from .cleanup import (
     JournalStore,
@@ -59,6 +65,7 @@ from .cleanup_exec import CleanupRunner
 from .config_changes import ChangeStore, fingerprint
 from .conflicts import KEY_PREFIX as CONFLICT_KEY_PREFIX
 from .const import (
+    DEFAULT_COMES_GOES,
     DEFAULT_LOW_BATTERY_PERCENT,
     DEFAULT_OUTAGE_HIGH_HOURS,
     DEFAULT_OUTAGE_INFO_MINUTES,
@@ -102,9 +109,10 @@ from .entry_states import EntryStateHistory
 from .events import EventLog
 from .exceptions import ExceptionStore, entry_traits, traits, verdict
 from .exceptions import matches as _hits
+from .exposure import voice_reach
 from .finding_topics import apply_topics
 from .first_cleanup import FirstCleanupStore
-from .fix_ways import mark_quiet_outages
+from .fix_ways import mark_deletions, mark_quiet_outages
 from .goals import GoalStore
 from .goals import evaluate as evaluate_goals
 from .goals import measure as measure_goals
@@ -120,7 +128,7 @@ from .hygiene import (
     orphan_statistics,
     statistic_continuity,
 )
-from .ignored import IgnoreStore
+from .ignored import KEEP_REVIEW_DAYS, IgnoreStore, due
 from .impact import apply_impact
 from .issues import (
     async_sync_backup_issue,
@@ -137,11 +145,14 @@ from .marks import (
     HIDING_KINDS,
     KINDS,
     KINDS_OF,
+    NOT_SEEN_RULE,
     MarkStore,
     apply_marks,
     clean_window,
     counts_from,
     mark_key,
+    not_seen_findings,
+    watched,
     window_active,
 )
 from .mcp_access import McpStore
@@ -173,13 +184,15 @@ from .scan_health import ScanHealth
 from .scan_trigger import ScanRefused, scan_request
 from .seen import FirstSeenStore
 from .sensitive_fields import reauth_entry_ids
-from .service_check import missing_service_findings
+from .service_check import action_callers, missing_dashboard_findings, missing_service_findings
 from .signals import SignalStore, situations
 from .signals import fire as signal_fire
 from .stale import StaleStore
 from .start_times import StartStore
+from .state_returns import read_returns
 from .system_checks import goal_checks, service_checks
 from .system_usage import has_supervisor, supervisor_get
+from .urgency import apply_urgency, chain_keys, linked_devices
 from .view_counts import view_counts
 from .visits import VisitStore
 from .watch import WATCH_KINDS, WatchStore, evaluate, make_before, next_due
@@ -373,6 +386,7 @@ def _entity_item(
         "unique_id": entry.unique_id,
         "platform": entry.platform,
         "original_name": entry.original_name,
+        "translation_key": getattr(entry, "translation_key", None),
         "icon": entry.icon or entry.original_icon,
         "aliases": alias_texts(
             entry.aliases,
@@ -524,7 +538,8 @@ def _config_entry_item(
     return {
         "object_type": "config_entry",
         "object_id": entry.entry_id,
-        "name": entry.title,
+        # An entry may have an empty title; lists and its page still need a name.
+        "name": entry.title or getattr(integration, "name", None) or entry.domain,
         "domain": entry.domain,
         "integration_name": getattr(integration, "name", None),
         "custom": custom,
@@ -631,7 +646,7 @@ def _runtime_references(entity: Any, attr: str) -> Any:
 
 
 def _age(item: dict[str, Any], now: datetime) -> timedelta | None:
-    since = item.get("status_since")
+    since = item.get("counts_since") or item.get("status_since")
     return max(now - datetime.fromisoformat(since), timedelta(0)) if since else None
 
 
@@ -642,6 +657,21 @@ def _observed_as(item: dict[str, Any]) -> str:
     on, so "observed since" does not start again with the new classification.
     """
     return "unavailable" if item.get("reason") == "not_provided" else item["status"]
+
+
+def _count_from_windows(entities: list[dict[str, Any]], windows: dict[str, datetime]) -> None:
+    """An outage inside a mark window is expected: its age starts where the window ended."""
+    for item in entities:
+        item.pop("counts_since", None)
+        keys = (
+            f"entity:{item['object_id']}",
+            f"device:{item.get('device_id')}",
+            f"config_entry:{item.get('config_entry_id')}",
+        )
+        ends = [windows[key] for key in keys if key in windows]
+        since = item.get("status_since")
+        if ends and since and max(ends) > datetime.fromisoformat(since):
+            item["counts_since"] = max(ends).isoformat()
 
 
 def _not_provided_settled(since: str | None, now: datetime) -> bool:
@@ -672,6 +702,32 @@ def _reaches_info(item: dict[str, Any], now: datetime, levels: Levels | None) ->
     return age is not None and outage_level(age, levels) is not None
 
 
+# An entity that came back by itself after this many restarts is given more time after the next one.
+START_RETURNS: Final = 2
+
+
+def _down_at_start(entities: list[dict[str, Any]], loaded: set[str]) -> frozenset[str]:
+    """The entities without a value although their integration runs; one still retrying is left out."""
+    return frozenset(
+        f"entity:{item['object_id']}"
+        for item in entities
+        if _observed_as(item) in ("unavailable", "unknown")
+        and (not item.get("config_entry_id") or item["config_entry_id"] in loaded)
+    )
+
+
+# An entity that came back with a value this often after it had none is one that comes and goes: normal without one.
+FOLLOW_RETURNS: Final = 2
+# Unavailable while the rest of its device delivers: a restart leaves that state behind too, so it takes more returns
+# (the program sensors of a washing machine, unavailable between two programs).
+FOLLOW_RETURNS_UNAVAILABLE: Final = 3
+# A measurement is expected to have a value, so it takes more returns to pass for one that has one only at times
+# (the wind gusts of a weather service: no gusts, no value).
+MEASUREMENT_RETURNS: Final = 4
+HISTORY_RETURNS_WINDOW: Final = timedelta(days=14)
+HISTORY_RETURNS_TTL: Final = timedelta(hours=24)
+
+
 def _entity_findings(
     entities: list[dict[str, Any]],
     now: datetime | None = None,
@@ -679,6 +735,22 @@ def _entity_findings(
 ) -> list[dict[str, Any]]:
     """Create findings for entities that need attention; an outage is graded by how long it lasts."""
     now = now or datetime.now(UTC)
+    # Devices on which something works right now.
+    alive = {
+        e["device_id"]
+        for e in entities
+        if e.get("device_id") and e["status"] == "active" and counts(e)
+    }
+    # Devices that are away: the router tracker of the device does not see it. A GPS tracker says where something
+    # is, not that it is off: a car on the road keeps reporting.
+    away = {
+        e["device_id"]
+        for e in entities
+        if e.get("device_id")
+        and e["object_id"].startswith("device_tracker.")
+        and (e.get("attributes") or {}).get("source_type") == "router"
+        and e.get("state") == "not_home"
+    }
     findings = []
     for item in entities:
         # No value any more is a problem only for an entity that had one: some never report.
@@ -695,13 +767,49 @@ def _entity_findings(
             "confidence": 0.98
             if item["reason"] in ("config_entry_missing", "not_provided")
             else 0.75,
-            "first_detected_at": item["status_since"],
+            "first_detected_at": item.get("counts_since") or item["status_since"],
             "evidence": [{"kind": item["reason"], "source": "entity_registry"}],
         }
         if levels is not None and item["status"] in ("unavailable", "unknown"):
             age = _age(item, now)
             if age is not None:
                 finding["outage_level"] = outage_level(age, levels)
+        # Unknown while the rest of the device delivers is mostly the normal state of that entity
+        # ("last online" while online), so its age alone does not make it loud. A measurement is expected to have a
+        # value, unless it came back with one often enough.
+        if (
+            item["status"] == "unknown"
+            and item.get("device_id") in alive
+            and (not item.get("state_class") or item.get("returns", 0) >= MEASUREMENT_RETURNS)
+        ):
+            finding["value_at_times"] = True
+            if finding.get("outage_level") in ("medium", "high"):
+                finding["outage_level"] = "low"
+        # Without a value as it was every time before: "online since" and "last online" take turns, a sensor of a
+        # device that is away has none. Unknown is "nothing to say" and counts always; unavailable while the
+        # device is away, or while the rest of the device delivers and it came back often enough. A measurement is
+        # expected to have a value, so it is never taken for one of these.
+        returns = item.get("returns", 0)
+        if (
+            item.get("device_id")
+            and not item.get("state_class")
+            and item.get("had_value")
+            and returns >= FOLLOW_RETURNS
+            and (
+                item["status"] == "unknown"
+                or (
+                    item["status"] == "unavailable"
+                    and (
+                        item["device_id"] in away
+                        or (item["device_id"] in alive and returns >= FOLLOW_RETURNS_UNAVAILABLE)
+                    )
+                )
+            )
+        ):
+            finding["follows_device"] = {"returns": item["returns"]}
+        back = item.get("start_back") or []
+        if item.get("down_since_start") and len(back) >= START_RETURNS:
+            finding["after_start"] = {"returns": len(back), "longest": max(back), "last": back[-1]}
         findings.append(finding)
     return findings
 
@@ -867,6 +975,7 @@ def _missing_findings(
                     "kind": "missing_reference",
                     "source": f"{domain}_runtime_config",
                     "location": reference["location"],
+                    **({"probable": True} if reference.get("confidence") == "probable" else {}),
                 }
             ],
         }
@@ -999,6 +1108,7 @@ class InventoryScanner:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self.observations = ObservationStore(hass)
+        self._history_returns: dict[str, tuple[datetime, int]] = {}
         self.first_seen = FirstSeenStore(hass)
         self.access_state = AccessState(hass)
         self.visits = VisitStore(hass)
@@ -1059,6 +1169,7 @@ class InventoryScanner:
         self.paused = False
         self.retry_runs = 0  # Rescans after a gap in a row; set by the scheduler in __init__.py
         self._booting = False
+        self._after_boot = False  # until the first full scan after Home Assistant started
         self.boot_anchor: float | None = (
             None  # epoch seconds the start counts from; set in __init__.py
         )
@@ -1102,6 +1213,8 @@ class InventoryScanner:
         self.show_in_sidebar = True
         self.outage_scan_mode = DEFAULT_OUTAGE_SCANS  # auto, interval or off: scans after outages
         self.refresh_recorder_views = DEFAULT_REFRESH_VIEWS
+        self.hide_comes_and_goes = DEFAULT_COMES_GOES  # a sensor that comes and goes is no finding
+        self._links: dict[str, list[str]] = {}  # per device the others of the same hardware
         self.version: str | None = None
         self.load_failures: list[str] = []  # stores whose saved data could not be read
         self.status: dict[str, Any] = {
@@ -1165,6 +1278,7 @@ class InventoryScanner:
     def begin_boot(self) -> None:
         """Home Assistant is still booting: scans are preliminary until the warm-up is over."""
         self._booting = True
+        self._after_boot = True
 
     def begin_warmup(self, seconds: float) -> None:
         """Home Assistant just started: scans stay preliminary for the next ``seconds``."""
@@ -1428,7 +1542,7 @@ class InventoryScanner:
             active = [f for f in snapshot["findings"] if not f.get("ignored")]
             result.update(
                 findings=len(active),
-                high=sum(1 for f in active if f.get("impact") == "high"),
+                high=sum(1 for f in active if f.get("urgency") == "now" and not f.get("watching")),
                 scanned_at=snapshot["meta"]["scanned_at"],
                 preliminary=bool(snapshot["meta"].get("preliminary")),
             )
@@ -1737,6 +1851,25 @@ class InventoryScanner:
         )
         return {} if known else None
 
+    async def _mark_yaml_homes(
+        self, findings: list[dict[str, Any]], automations: list[dict[str, Any]]
+    ) -> None:
+        """Say on each finding of a lone missing call whether its automation sits where a plan can delete it."""
+        lone = [
+            f
+            for f in findings
+            if f.get("rule_id") == "automation.missing_service"
+            and (f.get("evidence") or [{}])[0].get("only_step")
+        ]
+        if not lone:
+            return
+        refs = {
+            a["object_id"]: str(a["automation_id"]) for a in automations if a.get("automation_id")
+        }
+        found = await deletable_ids(self.hass, set(refs.values()))
+        for finding in lone:
+            finding["evidence"][0]["in_yaml"] = refs.get(finding["object_id"]) in found
+
     async def _async_build_snapshot(self, preliminary: bool = False) -> dict[str, Any]:
         # Seconds per phase, in the snapshot and the debug log: the scan runs in the event loop,
         # so a slow phase on a large installation shows here first.
@@ -1854,6 +1987,7 @@ class InventoryScanner:
             existing_objects
         )
         lap("automations")
+        self._dashboard_configs: dict[str, Any] = {}
         dashboards, dashboard_edges, dashboard_findings = await self._dashboard_inventory(
             existing_objects
         )
@@ -1895,6 +2029,16 @@ class InventoryScanner:
             + [("config_entry", item) for item in integrations]
         )
         if not preliminary:
+            at_start: frozenset[str] = frozenset()
+            if self._after_boot:
+                at_start = _down_at_start(
+                    entities,
+                    {
+                        entry.entry_id
+                        for entry in self.hass.config_entries.async_entries()
+                        if entry.state is ConfigEntryState.LOADED
+                    },
+                )
             # An extra period per entity not provided: it survives restarts, which renew the
             # placeholder, and ends as soon as the integration provides the entity again.
             await self.observations.async_update(
@@ -1905,7 +2049,9 @@ class InventoryScanner:
                     if item["reason"] == "not_provided"
                 },
                 observed_at,
+                at_start,
             )
+            self._after_boot = False
         step("observations_update")
         for kind, item in tracked:
             item["status_since"] = self.observations.since(
@@ -1920,6 +2066,11 @@ class InventoryScanner:
                     item["status_since"], item.get("last_changed")
                 )
                 item["had_value"] = self.observations.had_value(f"{kind}:{item['object_id']}")
+                item["returns"] = self.observations.returns(f"{kind}:{item['object_id']}")
+            if kind == "entity" and _observed_as(item) in ("unavailable", "unknown"):
+                key = f"{kind}:{item['object_id']}"
+                item["down_since_start"] = self.observations.began_at_start(key)
+                item["start_back"] = self.observations.start_back(key)
             if kind == "entity" and item["reason"] == "not_provided":
                 item["not_provided_settled"] = _not_provided_settled(
                     self.observations.since(
@@ -1927,6 +2078,8 @@ class InventoryScanner:
                     ),
                     observed_at,
                 )
+        await self._add_history_returns(entities)
+        step("history_returns")
         if not preliminary:
             self.stale.observe(
                 entities,
@@ -1982,6 +2135,21 @@ class InventoryScanner:
                 item["platform"] = twin["platform"]
                 item["entity_status"] = twin["status"]
                 item["entity_reason"] = twin["reason"]
+        # An integration that is not loaded takes its actions with it: that outage is the cause.
+        unloaded_domains = {
+            entry.domain
+            for entry in config_entries
+            if entry.disabled_by is None
+            and entry.source != "ignore"
+            and _enum(entry.state) != "loaded"
+        }
+        action_findings = (
+            []
+            if preliminary
+            else self._dashboard_action_findings(dashboards, dashboard_findings, unloaded_domains)
+        )
+        windows = self._counts_from()
+        _count_from_windows(entities, windows)
         findings = (
             _entity_findings(entities, observed_at, self.outage_levels)
             + duplicate_findings(
@@ -1995,10 +2163,21 @@ class InventoryScanner:
                 []
                 if preliminary
                 else self.criteria.findings(
-                    observed_at.date(), {a["object_id"] for a in automations}
+                    observed_at.date(),
+                    {a["object_id"] for a in automations},
+                    self.config_changes.changed_days(),
                 )
             )
-            + ([] if preliminary else run_findings(self.runs.items, automations, observed_at))
+            + (
+                []
+                if preliminary
+                else run_findings(
+                    self.runs.items,
+                    automations,
+                    observed_at,
+                    self.config_changes.changed_days(),
+                )
+            )
             + dashboard_findings
             + helper_findings
             + group_findings
@@ -2010,26 +2189,37 @@ class InventoryScanner:
                 else missing_service_findings(
                     automations,
                     self.hass.services.has_service,
-                    {
-                        entry.domain
-                        for entry in config_entries
-                        if entry.disabled_by is None
-                        and entry.source != "ignore"
-                        and _enum(entry.state) != "loaded"
-                    },
+                    unloaded_domains,
+                    self._template_options(),
                 )
             )
+            + action_findings
             + _config_entry_findings(
                 integrations,
                 observed_at,
                 self.outage_levels,
-                self._counts_from(),
+                {
+                    key.split(":", 1)[1]: counted
+                    for key, counted in windows.items()
+                    if key.startswith("config_entry:")
+                },
                 self.auto_pause.outage_starts(),
             )
         )
         findings += device_down_findings(
             entities, devices, findings, observed_at, self.outage_levels
         )
+        for finding in findings:
+            evidence = (finding.get("evidence") or [{}])[0]
+            if evidence.get("kind") == "paused" and (
+                self.auto_pause.paused.get(finding["object_id"]) or {}
+            ).get("exhausted"):
+                evidence["exhausted"] = True
+        self._links = linked_devices(devices)
+        for device in devices:
+            device["linked"] = self._links.get(device["object_id"], [])
+        self._note_present_devices()
+        findings += not_seen_findings(devices, self.marks.items, observed_at)
         step("findings")
 
         quarantine = quarantine_entries(self.journal.plans, [*entities, *devices])
@@ -2057,6 +2247,7 @@ class InventoryScanner:
         entity_registry_entries = er.async_get(self.hass)
         for finding in findings:
             finding["key"] = finding_key(finding)
+            self.ignored.carry_over(finding["key"])
             self._mark_ignored(finding, entity_registry_entries)
         step("mark_ignored")
         covered = self._apply_marks(objects, findings)
@@ -2070,8 +2261,16 @@ class InventoryScanner:
                 self.activity.record("mark", "auto_cleared", datetime.now(UTC), key=key)
             self._apply_marks(objects, findings)
         step("marks_settle")
+        await self._mark_yaml_homes(findings, automations)
         blocked = blocked_automation_findings(automations, findings)
         blocked += dead_effect_findings(automations, findings)
+        idle = stuck_by_outage(automations, findings)
+        findings[:] = [
+            f
+            for f in findings
+            if f["rule_id"] not in ("automation.never_triggered", "automation.stale")
+            or f["object_id"] not in idle
+        ]
         step("blocked_dead_effect")
         for finding in blocked:
             finding["key"] = finding_key(finding)
@@ -2080,12 +2279,16 @@ class InventoryScanner:
         step("mark_ignored_blocked")
         # A preliminary scan misses findings: it says nothing about what is away.
         if not preliminary:
-            self.ignored.note_seen({f["key"] for f in findings}, datetime.now(UTC))
-        # A blocked automation may be switched off by a plan, though its entity is "working".
+            found, seen_at = {f["key"] for f in findings}, datetime.now(UTC)
+            self.ignored.note_seen(found, seen_at)
+            self.ignored.drop_spent(found, seen_at)
+        # A blocked or dead automation may be switched off by a plan, though its entity is "working".
         stuck = {
             f["object_id"]
             for f in blocked
-            if f["rule_id"] == "automation.blocked" and not f.get("ignored")
+            if f["rule_id"]
+            in ("automation.blocked", "automation.dead_condition", "automation.dead_actions")
+            and not f.get("ignored")
         }
         # An automation nothing has triggered for long can be switched off by a plan too: the careful step before deleting it.
         unused = {
@@ -2094,15 +2297,36 @@ class InventoryScanner:
             if f["rule_id"] in ("automation.never_triggered", "automation.stale")
             and not f.get("ignored")
         }
+        # So can an automation that calls an action that is gone: the careful step beside deleting it.
+        broken = {
+            f["object_id"]
+            for f in findings
+            if f["rule_id"] == "automation.missing_service" and not f.get("ignored")
+        }
         for item in entities:
             if item["object_id"] in stuck:
                 item["blocked_automation"] = True
             if item["object_id"] in unused:
                 item["unused_automation"] = True
+            if item["object_id"] in broken:
+                item["broken_automation"] = True
         step("note_seen_stuck")
         apply_battery_kinds(objects, self.batteries.kinds)
         apply_topics(findings)
+        # A voice assistant that may use an entity is a use of it: it counts as seen, like a dashboard.
+        reach = voice_reach(self.hass, [o["object_id"] for o in entities])
+        for item in entities:
+            item.pop("exposed_to", None)
+            if item["object_id"] in reach:
+                item["exposed_to"] = reach[item["object_id"]]
         apply_impact(objects, edges, findings)
+        apply_urgency(objects, findings, observed_at, self.outage_levels)
+        levels, present = battery_levels(objects)
+        if not preliminary:
+            self.observations.remember_batteries(levels, present, observed_at)
+        apply_battery_hints(
+            objects, findings, self.observations.last_battery, self.low_battery_percent
+        )
         step("impact")
         # When each finding was first seen; a preliminary scan misses findings and forgets none.
         # A source that could not be read leaves its findings out: what is missing then is not gone.
@@ -2129,11 +2353,6 @@ class InventoryScanner:
             findings,
             causes,
             now=observed_at,
-            waits={
-                "outage_info_minutes": self.outage_info_minutes,
-                "stale_hours": self.stale_hours,
-                "unused_automation_days": self.unused_automation_days,
-            },
             patterns=self._outage_patterns(),
         )
         step("decisions_certainty")
@@ -2240,6 +2459,7 @@ class InventoryScanner:
                 "show_in_sidebar": self.show_in_sidebar,
                 "outage_scan_mode": self.outage_scan_mode,
                 "refresh_recorder_views": self.refresh_recorder_views,
+                "hide_comes_and_goes": self.hide_comes_and_goes,
                 "watch": self.watch_summary(),
                 **self._low_batteries(entities),
                 "object_count": len(listed_objects(objects)),
@@ -2254,6 +2474,9 @@ class InventoryScanner:
             },
             "objects": objects,
             "edges": edges,
+            "action_calls": action_callers(
+                automations, self._dashboard_configs, self._template_options()
+            ),
             "findings": findings,
             "causes": causes,
             "reminders": self.reminders.view(
@@ -2278,6 +2501,58 @@ class InventoryScanner:
         device = dr.async_get(self.hass).async_get(device_id) if device_id else None
         return device is not None and IGNORE_LABEL in device.labels
 
+    async def _add_history_returns(self, entities: list[dict[str, Any]]) -> None:
+        """Count from the recorder how often a sensor without a value had one again, so the answer is there at once.
+
+        Only an unknown or unavailable entity that is a finding already (it had a value) is looked at, and a day-old
+        answer is kept, so the history is read once a day per entity at most. The counts only add to what
+        Housekeeper saw itself. For an unavailable one a stretch of unavailable counts as well.
+        """
+        if not self.hide_comes_and_goes:
+            return
+        now = datetime.now(UTC)
+        for status, enough in (
+            ("unknown", FOLLOW_RETURNS),
+            ("unavailable", FOLLOW_RETURNS_UNAVAILABLE),
+        ):
+            # A measurement is read only for "unknown", where it can pass for one that has a value only at times.
+            wanted = [
+                e
+                for e in entities
+                if e["status"] == status
+                and e.get("device_id")
+                and e.get("had_value")
+                and (not e.get("state_class") or status == "unknown")
+                and e.get("returns", 0) < (MEASUREMENT_RETURNS if e.get("state_class") else enough)
+            ]
+            # The two answers count different things, so each keeps its own.
+            key = (lambda oid: oid) if status == "unknown" else (lambda oid: f"unavailable:{oid}")
+            stale = [
+                e["object_id"]
+                for e in wanted
+                if (cached := self._history_returns.get(key(e["object_id"]))) is None
+                or now - cached[0] >= HISTORY_RETURNS_TTL
+            ]
+            if stale:
+                args = (
+                    self.hass,
+                    stale,
+                    (now - HISTORY_RETURNS_WINDOW).timestamp(),
+                    self.outage_info_minutes * 60,
+                )
+                found = await (
+                    read_returns(*args)
+                    if status == "unknown"
+                    else read_returns(*args, unavailable=True)
+                )
+                if found is not None:
+                    for entity_id in stale:
+                        self._history_returns[key(entity_id)] = (now, found.get(entity_id, 0))
+            for e in wanted:
+                cached = self._history_returns.get(key(e["object_id"]))
+                if cached:
+                    e["returns"] = max(e.get("returns", 0), cached[1])
+
     def _ignored_by(self, finding: dict[str, Any], registry: Any) -> str | None:
         """Return why a finding is hidden: by the user, or by the ignore label."""
         if self.ignored.is_ignored(finding["key"]):
@@ -2293,6 +2568,12 @@ class InventoryScanner:
         finding["also"] = []
         if finding["ignored_by"] == "user" and self._label_hides(finding, registry):
             finding["also"].append({"by": "label"})
+        if (
+            finding["ignored_by"] is None
+            and finding.get("follows_device")
+            and self.hide_comes_and_goes
+        ):
+            finding["ignored_by"] = "pattern"
         if finding["ignored_by"] is None:
             self._apply_exception(finding)
         elif (result := self._exception_result(finding)) and result["state"] != "due":
@@ -2354,6 +2635,9 @@ class InventoryScanner:
         registry = er.async_get(self.hass)
         now = datetime.now(UTC)
         for key in lifted:
+            # A follow-up can be gone right now: its decision is lifted all the same, there is nothing to mark.
+            if key not in held:
+                continue
             self._mark_ignored(held[key], registry)
             self.activity.record(
                 "auto",
@@ -2369,7 +2653,7 @@ class InventoryScanner:
         """What the exception rules say about a finding, or None if none applies."""
         if not self.exceptions.rules:
             return None
-        if finding["rule_id"] == "config_entry.not_loaded":
+        if finding["rule_id"].startswith("config_entry."):
             found = entry_traits(self.hass, finding["object_id"])
         else:
             kind = "entity" if "." in finding["object_id"] else "device"
@@ -2401,7 +2685,9 @@ class InventoryScanner:
         hiding = [
             r
             for r in self.exceptions.rules
-            if r["action"] == "hide" and (r["scope"] == "always" or vacation)
+            if r["action"] == "hide"
+            and (r["scope"] == "always" or vacation)
+            and not r.get("only")  # only silences "unknown": the object stays like any other
         ]
         for item in objects:
             found = traits(self.hass, item["object_type"], item["object_id"]) if hiding else None
@@ -2470,6 +2756,7 @@ class InventoryScanner:
         by: str | None = None,
         via: str | None = None,
         source: str | None = None,
+        followers_before: list[dict[str, Any]] | None = None,
     ) -> bool:
         """Hide or show one finding in the stored state and the cached snapshot.
 
@@ -2498,6 +2785,7 @@ class InventoryScanner:
                 impact=(finding.get("impact_steady") or finding.get("impact")) if finding else None,
                 followers=self._followers_of(key),
                 critical=self.finding_is_critical(key),
+                along=self._kept_along(previous, kind, now),
             )
 
         # A decision whose finding is away right now (it rests) can be changed or taken away as well.
@@ -2508,7 +2796,17 @@ class InventoryScanner:
             if not store():
                 return False
             self._record_decision(
-                key, ignored, kind, reason, days, now, by, via or source, finding, previous
+                key,
+                ignored,
+                kind,
+                reason,
+                days,
+                now,
+                by,
+                via or source,
+                finding,
+                previous,
+                followers_before,
             )
             return True
         if finding is None:
@@ -2516,7 +2814,17 @@ class InventoryScanner:
         if not store():
             return False
         self._record_decision(
-            key, ignored, kind, reason, days, now, by, via or source, finding, previous
+            key,
+            ignored,
+            kind,
+            reason,
+            days,
+            now,
+            by,
+            via or source,
+            finding,
+            previous,
+            followers_before,
         )
         self._refresh_finding(finding)
         return True
@@ -2533,6 +2841,7 @@ class InventoryScanner:
         source: str | None,
         finding: dict[str, Any] | None,
         previous: dict[str, Any] | None,
+        followers_before: list[dict[str, Any]] | None = None,
     ) -> None:
         """Write a decision on a finding (or taking it back) into the activity."""
         self.activity.record(
@@ -2545,10 +2854,23 @@ class InventoryScanner:
             until=(now + timedelta(days=days)).isoformat() if ignored and days else None,
             by=by,
             source=source,
-            undo={"type": "ignore", "key": key, "previous": previous, "after": now.isoformat()}
+            undo={
+                "type": "ignore",
+                "key": key,
+                "previous": previous,
+                "after": now.isoformat(),
+                "followers": followers_before or [],
+            }
             if ignored
             else None,
         )
+
+    def _kept_along(self, previous: dict[str, Any] | None, kind: str, now: datetime) -> str | None:
+        """The outage a follow-up stays with when it is decided again: only while that one is decided alike."""
+        if not (key := (previous or {}).get("along")):
+            return None
+        cause = self.ignored.entry(key)
+        return key if cause and cause["kind"] == kind and not due(cause, now) else None
 
     def _followers_of(self, key: str) -> int:
         """How many follow-ups hang on the finding right now; 0 for something that is no cause."""
@@ -2602,13 +2924,24 @@ class InventoryScanner:
         self._mark_ignored(finding, er.async_get(self.hass))
         self._after_decisions()
 
+    def _rerate(self, snapshot: dict[str, Any]) -> None:
+        """Rate the levels again after a decision: what is put aside lifts nothing; the time stays the scan's."""
+        apply_urgency(
+            snapshot["objects"],
+            snapshot["findings"],
+            datetime.fromisoformat(snapshot["meta"]["scanned_at"]),
+            self.outage_levels,
+        )
+
     def _after_decisions(self) -> None:
         """Count the causes anew and tell the others, once the findings carry their decisions."""
         assert self._snapshot is not None
+        self._rerate(self._snapshot)
         self._snapshot["causes"] = apply_causes(
             self._snapshot["objects"], self._snapshot["edges"], self._snapshot["findings"]
         )
         mark_quiet_outages(self._snapshot)
+        mark_deletions(self._snapshot)
         self._sync_issues(self._snapshot)
         self.announce_changes()
 
@@ -2616,41 +2949,59 @@ class InventoryScanner:
         self, keys: list[str], days: int, reason: str, by: str | None, source: str | None = None
     ) -> int:
         """Put several findings off together, with one recount at the end; how many were put off."""
+        return len(self.decide_many(keys, "snooze", days, reason, by, source))
+
+    def decide_many(
+        self,
+        keys: list[str],
+        kind: str,
+        days: int | None,
+        reason: str,
+        by: str | None,
+        source: str | None = None,
+        along: dict[str, str] | None = None,
+    ) -> list[str]:
+        """The same decision ("snooze" or "keep") for several findings, with one recount at the end.
+
+        Returns the keys decided; a finding that is gone is left. A critical one kept without a time
+        gets the review date, also when it only comes along with an outage.
+        """
         now = datetime.now(UTC)
+        until = now + timedelta(days=days) if days else None
         found = {f["key"]: f for f in (self._snapshot or {}).get("findings", [])}
         registry = er.async_get(self.hass)
-        put_off: list[tuple[str, dict[str, Any], dict[str, Any] | None]] = []
-        done = 0
+        put_off: list[tuple[str, dict[str, Any], dict[str, Any] | None, int | None]] = []
         for key in keys:
             finding = found.get(key)
             previous = self.ignored.entry(key)
+            critical = self.finding_is_critical(key)
+            span = KEEP_REVIEW_DAYS if kind == "keep" and not days and critical else days
             if finding is None or not self.ignored.decide(
                 key,
-                "snooze",
+                kind,
                 now,
                 reason=reason,
-                until=now + timedelta(days=days),
+                until=now + timedelta(days=span) if span else None,
                 by=by,
                 impact=finding.get("impact_steady") or finding.get("impact"),
                 followers=self._followers_of(key),
+                critical=critical,
+                along=(along or {}).get(key),
             ):
                 continue
             self._mark_ignored(finding, registry)
-            put_off.append((key, finding, previous))
-            done += 1
+            put_off.append((key, finding, previous, span))
         if len(put_off) == 1:
-            key, finding, previous = put_off[0]
-            self._record_decision(
-                key, True, "snooze", reason, days, now, by, source, finding, previous
-            )
+            key, finding, previous, span = put_off[0]
+            self._record_decision(key, True, kind, reason, span, now, by, source, finding, previous)
         elif put_off:
             # One line for the whole action, so a bulk does not push the rest of the history out.
             self.activity.record(
                 "decision",
-                "snooze",
+                kind,
                 now,
                 reason=reason or None,
-                until=(now + timedelta(days=days)).isoformat(),
+                until=until.isoformat() if until else None,
                 by=by,
                 source=source,
                 count=len(put_off),
@@ -2660,13 +3011,88 @@ class InventoryScanner:
                     "previous": None,
                     "items": [
                         {"key": key, "previous": previous, "after": now.isoformat()}
-                        for key, _, previous in put_off
+                        for key, _, previous, _ in put_off
                     ],
                 },
             )
-        if done:
+        if put_off:
             self._after_decisions()
-        return done
+        return [entry[0] for entry in put_off]
+
+    def follower_keys(self, key: str) -> list[str]:
+        """The follow-ups of the outage behind this finding, and those that were given its decision before."""
+        causes = (self._snapshot or {}).get("causes", [])
+        by_id = {c["id"]: c for c in causes if "id" in c}
+        keys = [k for c in causes if c.get("finding_key") == key for k in chain_keys(c, by_id)]
+        return list(dict.fromkeys([*keys, *self.ignored.linked(key)]))
+
+    def follow_decision(
+        self,
+        key: str,
+        followers: list[str],
+        ignored: bool,
+        kind: str,
+        reason: str,
+        days: int | None,
+        by: str | None,
+        source: str | None = None,
+    ) -> list[str]:
+        """Give the follow-ups of an outage its decision, or take it back from them; the keys changed.
+
+        "Later" and "intended" hold for what hangs on the outage, else it would come up on its own.
+        "False alarm" and showing the outage again end what was given along with it.
+        """
+        if ignored and kind in ("snooze", "keep"):
+            if not followers:
+                return []
+            return self.decide_many(
+                followers, kind, days, reason, by, source, dict.fromkeys(followers, key)
+            )
+        return self.release_followers(key)
+
+    def release_followers(self, key: str) -> list[str]:
+        """Show the follow-ups again that were given the decision of this finding."""
+        linked = self.ignored.linked(key)
+        if not linked:
+            return []
+        now = datetime.now(UTC)
+        found = {f["key"]: f for f in (self._snapshot or {}).get("findings", [])}
+        registry = er.async_get(self.hass)
+        for other in linked:
+            self.ignored.set_ignored(other, False, now)
+            if (finding := found.get(other)) is not None:
+                self._mark_ignored(finding, registry)
+        self._after_decisions()
+        return linked
+
+    def restore_followers(self, key: str, items: list[dict[str, Any]]) -> None:
+        """After the decision on an outage was undone: its follow-ups as they were before it.
+
+        One that was decided on its own since stays. Where the outage is no longer hidden by the
+        decision its follow-ups were given, those still holding it are shown again.
+        """
+        now = datetime.now(UTC)
+        changed: set[str] = set()
+        for item in items:
+            current = self.ignored.entry(item["key"])
+            if current is None or current.get("along") == key:
+                self.ignored.restore(item["key"], item["previous"])
+                changed.add(item["key"])
+        cause = self.ignored.entry(key)
+        if cause is None or cause["kind"] == "ignore" or due(cause, now):
+            for other in self.ignored.linked(key):
+                # With an outage that ran out, what ran out with it stays due and says so.
+                if cause is not None and cause["kind"] != "ignore" and self.ignored.is_due(other):
+                    continue
+                self.ignored.set_ignored(other, False, now)
+                changed.add(other)
+        if not changed:
+            return
+        registry = er.async_get(self.hass)
+        for finding in (self._snapshot or {}).get("findings", []):
+            if finding["key"] in changed:
+                self._mark_ignored(finding, registry)
+        self._after_decisions()
 
     def restore_decisions(self, items: list[dict[str, Any]], by: str | None = None) -> int:
         """Take back the decisions of a bulk action that are still as it left them; how many were."""
@@ -2701,6 +3127,8 @@ class InventoryScanner:
         auto_clear: bool = False,
         via: str | None = None,
         source: str | None = None,
+        restart: bool = False,
+        unseen_days: int | None = None,
     ) -> str | None:
         """Mark an entity, device, integration or app; the reason it failed, or None."""
         if kind not in KINDS_OF.get(object_type, KINDS):
@@ -2730,6 +3158,8 @@ class InventoryScanner:
             grace=grace,
             auto_clear=auto_clear,
             via=via,
+            restart=restart,
+            unseen_days=unseen_days,
         ):
             return "too_many"
         self.activity.record(
@@ -2764,15 +3194,20 @@ class InventoryScanner:
 
     async def set_stale_limit(self, entity_id: str, hours: int | None) -> str | None:
         """Set the "no new report" limit of one sensor (0 = off, ``None`` = default); the failure, or None."""
+        return await self.set_stale_limits([entity_id], hours)
+
+    async def set_stale_limits(self, entity_ids: list[str], hours: int | None) -> str | None:
+        """Set the limit of several sensors, then scan once; the failure, or None."""
         known = {
             item["object_id"]
             for item in (self._snapshot or {}).get("objects", [])
             if item["object_type"] == "entity"
         }
-        if entity_id not in known:
+        if not entity_ids or any(entity_id not in known for entity_id in entity_ids):
             return "not_found"
-        if not self.stale.set_limit(entity_id, hours):
-            return "too_many"
+        for entity_id in entity_ids:
+            if not self.stale.set_limit(entity_id, hours):
+                return "too_many"
         await self.async_scan(reason="stale_limit")
         return None
 
@@ -2819,14 +3254,12 @@ class InventoryScanner:
         return state.state == "below_horizon", state.last_changed
 
     def _counts_from(self) -> dict[str, datetime]:
-        """Per integration with a mark window: when its outage starts to count (see ``counts_from``)."""
+        """Per mark with a time window: when an outage it covers starts to count (see ``counts_from``)."""
         sun, local = self._sun(), dt_util.now()
         result = {}
         for key, mark in self.marks.items.items():
-            if not key.startswith("config_entry:") or mark["kind"] not in HIDING_KINDS:
-                continue
-            if counted := counts_from(mark, local, sun):
-                result[key.split(":", 1)[1]] = counted
+            if mark["kind"] in HIDING_KINDS and (counted := counts_from(mark, local, sun)):
+                result[key] = counted
         return result
 
     def _window_states(self, sun: tuple[bool, datetime] | None) -> dict[str, bool]:
@@ -2854,6 +3287,60 @@ class InventoryScanner:
             time.monotonic() - excepted,
         )
         return covered
+
+    def _states_of(self, device_id: str) -> list[tuple[Any, Any]]:
+        return [
+            (entry, state)
+            for entry in er.async_entries_for_device(er.async_get(self.hass), device_id)
+            if (state := self.hass.states.get(entry.entity_id)) is not None
+        ]
+
+    def _device_present(self, device_id: str) -> bool:
+        """Whether a device is there now: the router sees it or a linked device of it, else an entity of it answers.
+
+        A device with a router tracker of its own that sees nothing is gone: its other entities keep what the router
+        remembers. A button or the like shows a value whether the device is there or not; diagnostic entities count
+        only when there is nothing else.
+        """
+        states = self._states_of(device_id)
+
+        def trackers(found: list[tuple[Any, Any]]) -> list[Any]:
+            return [
+                state
+                for entry, state in found
+                if entry.domain == "device_tracker"
+                and state.attributes.get("source_type") == "router"
+            ]
+
+        own = trackers(states)
+        linked = [s for twin in self._links.get(device_id, []) for s in self._states_of(twin)]
+        if any(state.state == "home" for state in [*own, *trackers(linked)]):
+            return True
+        if own:
+            return False
+        telling = [(e, s) for e, s in states if e.domain not in NO_VALUE_DOMAINS]
+        main = [(e, s) for e, s in telling if e.entity_category is None] or telling
+        return any(state.state not in ("unavailable", "unknown") for _, state in main)
+
+    def _note_present_devices(self) -> bool:
+        """Write down which devices with a note "only on at times" are there; True when a day changed."""
+        if not self.hass.is_running or self.warming_up:
+            return False  # restored states say nothing yet
+        now = datetime.now(UTC)
+        present = {
+            key
+            for key, mark in self.marks.items.items()
+            if watched(key, mark, now) and self._device_present(key.partition(":")[2])
+        }
+        return self.marks.see(present, now)
+
+    @callback
+    def check_noted_devices(self) -> None:
+        """The five-minute look: a device that is back loses its "not seen" finding at once."""
+        if self._note_present_devices() and any(
+            f["rule_id"] == NOT_SEEN_RULE for f in (self._snapshot or {}).get("findings", [])
+        ):
+            self._refresh_marks()
 
     @callback
     def refresh_marks_on_window_change(self) -> bool:
@@ -2914,15 +3401,31 @@ class InventoryScanner:
         if not snapshot:
             return
         registry = er.async_get(self.hass)
+        # A note that was changed or removed, or a device that is back, takes its "not seen" finding along.
+        still = {
+            f["object_id"]
+            for f in not_seen_findings(
+                [o for o in snapshot["objects"] if o["object_type"] == "device"],
+                self.marks.items,
+                datetime.now(UTC),
+            )
+        }
+        snapshot["findings"] = [
+            f
+            for f in snapshot["findings"]
+            if f["rule_id"] != NOT_SEEN_RULE or f["object_id"] in still
+        ]
         for finding in snapshot["findings"]:
             self._mark_ignored(finding, registry)
         self._apply_marks(snapshot["objects"], snapshot["findings"])
         snapshot["meta"]["vacation"] = self.vacation_meta(snapshot["findings"])
         snapshot["meta"]["marked_status_counts"] = marked_status_counts(snapshot["objects"])
+        self._rerate(snapshot)
         snapshot["causes"] = apply_causes(
             snapshot["objects"], snapshot["edges"], snapshot["findings"]
         )
         mark_quiet_outages(snapshot)
+        mark_deletions(snapshot)
         self._sync_issues(snapshot)
         self.announce_changes()
 
@@ -3104,6 +3607,11 @@ class InventoryScanner:
                     if subentry_id:
                         found.setdefault((entry_id, subentry_id), []).append(device.id)
         return found
+
+    def _template_options(self) -> dict[str, dict[str, Any]]:
+        """The settings of the template helpers, which hold the actions they call."""
+        entries = self.hass.config_entries.async_entries("template")
+        return {entry.entry_id: dict(entry.options) for entry in entries}
 
     def _helper_inventory(
         self, existing: dict[str, set[str]]
@@ -3352,6 +3860,28 @@ class InventoryScanner:
         }
         return [dashboard], edges
 
+    def _dashboard_action_findings(
+        self,
+        dashboards: list[dict[str, Any]],
+        broken: list[dict[str, Any]],
+        unloaded_domains: set[str],
+    ) -> list[dict[str, Any]]:
+        """The actions dashboards call that do not exist, each placed on its card."""
+        known = {item["object_id"]: item for item in dashboards}
+        found = missing_dashboard_findings(
+            {
+                ident: (config, known[ident].get("mode"))
+                for ident, config in self._dashboard_configs.items()
+            },
+            self.hass.services.has_service,
+            unloaded_domains,
+        )
+        for ident in {finding["object_id"] for finding in found}:
+            # Together with the broken references of the dashboard, so that a card counts the same for all.
+            same = [f for f in (*broken, *found) if f["object_id"] == ident]
+            annotate_findings(same, self._dashboard_configs[ident], known[ident]["references"])
+        return found
+
     async def _dashboard_inventory(
         self, existing: dict[str, set[str]]
     ) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]]]:
@@ -3372,6 +3902,7 @@ class InventoryScanner:
         edges: list[dict[str, str]] = []
         findings: list[dict[str, Any]] = []
         configs: dict[str, Any] = {}
+        self._dashboard_configs = configs
         unreadable: list[dict[str, str]] = []
         for url_path, dashboard in lovelace.dashboards.items():
             try:

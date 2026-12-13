@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "HA Housekeeper options",
-        "description": "An outage becomes a finding after the first threshold and rises with its duration: info, low, medium, high. The thresholds must rise. Automations that are switched off or never run for the given number of days are reported as unused. Regular scans keep the history and the repair hints current; outages are followed by extra scans.",
+        "description": "An outage becomes a finding after the first threshold. Housekeeper then watches it for a while, shorter when an automation that is on uses it; from the last threshold it counts as off for good. Time does not make a finding more urgent. The thresholds must rise. Automations that are switched off or never run for the given number of days are reported as unused. Regular scans keep the history and the repair hints current; outages are followed by extra scans.",
         "data": {
           "show_in_sidebar": "Show sidebar entry",
-          "outage_info_minutes": "Report an outage as info after (minutes)",
-          "outage_low_hours": "Report an outage as low after (hours)",
-          "outage_medium_hours": "Report an outage as medium after (hours)",
-          "outage_high_hours": "Report an outage as high after (hours)",
+          "outage_info_minutes": "Report an outage after (minutes)",
+          "outage_low_hours": "Wait when in active use (hours)",
+          "outage_medium_hours": "Wait otherwise (hours)",
+          "outage_high_hours": "Off for good after (hours)",
           "unused_automation_days": "Report unused automations after (days, 0 = off)",
           "low_battery_percent": "Report batteries as low at or below (percent)",
           "scan_interval_hours": "Scan automatically every (hours, 0 = off)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Count orphaned statistics after (days, 0 = at once)",
           "watch_hours": "Watch after updates (hours, 0 = off)",
           "refresh_recorder_views": "Refresh slow views in the background",
+          "hide_comes_and_goes": "Do not report sensors that come and go",
           "outage_scan_mode": "Scan after outages"
         },
         "data_description": {
           "show_in_sidebar": "Shows Housekeeper in the sidebar. Off: the panel stays reachable from the integration page and at /ha-housekeeper.",
-          "outage_info_minutes": "An entity or integration that is down this long becomes an info finding.",
-          "outage_low_hours": "From this duration the outage is a low finding.",
-          "outage_medium_hours": "From this duration the outage is a medium finding and counts in the sensors.",
-          "outage_high_hours": "From this duration the outage is a high finding; an outage that affects automations is high earlier.",
+          "outage_info_minutes": "After this long without a state an outage becomes a finding.",
+          "outage_low_hours": "For this long Housekeeper watches an outage that an automation or script that is on uses, before it goes under “Look now”.",
+          "outage_medium_hours": "For this long Housekeeper watches every other outage before rating it.",
+          "outage_high_hours": "From this duration an outage counts as lasting; Housekeeper then suggests noting it as intended. It does not become more urgent.",
           "unused_automation_days": "An automation that is switched off or has not run for this many days is reported as unused.",
           "low_battery_percent": "A battery at or below this level is reported as low.",
           "scan_interval_hours": "Housekeeper scans by itself at this interval; outages and updates add extra scans.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "A statistic without an entity counts as orphaned after this many days. It is in the list from the start, marked “Still waiting”.",
           "watch_hours": "How long extra scans run after an update, to show what stopped working with it.",
           "refresh_recorder_views": "Keeps the views of reliability, storms, database health and costs current by querying the database in the background (every 30 minutes to once a day), once they have been opened. Off: they refresh when you open them, which can take a few seconds on a small device.",
+          "hide_comes_and_goes": "A sensor without a value that has had one again several times (such as “online since” and “last online”, which take turns) is no finding but is listed under “Known”. Off: it is reported like any other sensor without a value.",
           "outage_scan_mode": "How often an outage may start an extra scan. Automatic: soon after the first level is reached, spaced further apart where a scan is slow. At most once per scan interval: for slow devices; outages show up as findings with the next scan. Off: outages start no scan of their own."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} orphaned entities",
-      "description": "Housekeeper found {count} entities whose device, integration or state no longer exists. [Show in Housekeeper]({link}). Nothing is changed automatically."
+      "description": "Housekeeper found {count} entities whose device, integration or state no longer exists, or which their integration no longer provides. [Show in Housekeeper]({link}). Nothing is changed automatically."
     },
     "unavailable_entities": {
       "title": "{count} entities unavailable for a long time",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Findings"
+      },
+      "look_now": {
+        "name": "Look now"
       },
       "orphaned_entities": {
         "name": "Orphaned entities"
@@ -384,11 +389,11 @@
         },
         "action": {
           "name": "Action",
-          "description": "decide to mark as “False alarm”, “Intended” or “Later”, restore to show it again."
+          "description": "decide to mark as “False alarm”, “Fine as is” or “Later”, restore to show it again."
         },
         "kind": {
           "name": "Decision",
-          "description": "ignore says “False alarm”, keep says “Intended” (needs a reason), snooze says “Later” (needs days)."
+          "description": "ignore says “False alarm”, keep says “Fine as is” (needs a reason), snooze says “Later” (needs days)."
         },
         "reason": {
           "name": "Reason",
@@ -585,7 +590,7 @@
       "message": "“Later” needs a number of days."
     },
     "days_required_critical": {
-      "message": "This object is critical: “Intended” needs a number of days after which it is shown again."
+      "message": "This object is critical: “Fine as is” needs a number of days after which it is shown again."
     },
     "finding_not_found": {
       "message": "The finding is not in the latest scan. Take the key from \"findings\"."

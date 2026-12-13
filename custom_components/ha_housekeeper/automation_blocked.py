@@ -33,6 +33,19 @@ def dead_entities(findings: list[dict[str, Any]]) -> set[str]:
     }
 
 
+def stuck_by_outage(automations: list[dict[str, Any]], findings: list[dict[str, Any]]) -> set[str]:
+    """Automations that do nothing because of an outage, a noted or put aside one included.
+
+    That nothing has triggered them for long follows from it and is no sign that they are unused.
+    """
+    every = [{**f, "ignored": False} for f in findings]
+    return {
+        f["object_id"]
+        for f in blocked_automation_findings(automations, every)
+        + dead_effect_findings(automations, every)
+    }
+
+
 def blocked_automation_findings(
     automations: list[dict[str, Any]], findings: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -62,6 +75,7 @@ def blocked_automation_findings(
                 "classification": "problem",
                 "confidence": 0.8,
                 "first_detected_at": None,
+                "needs": entities,  # all of them: it waits while one of their outages is watched
                 "evidence": [
                     {
                         "kind": "dead_triggers",
@@ -88,6 +102,7 @@ def _finding(item: dict[str, Any], rule: str, kind: str, entities: list[str]) ->
         "classification": "problem",
         "confidence": 0.75,
         "first_detected_at": None,
+        "needs": entities,
         "evidence": [
             {
                 "kind": kind,

@@ -39,13 +39,14 @@ from .const import (
 from .database_card import database_view
 from .house_health import STATES as HOUSE_STATES
 from .house_health import house_health
-from .outage_levels import is_quiet
 from .runtime import HousekeeperConfigEntry
 from .scan_coverage import gaps
 from .scan_health import STATES
 from .start_card import start_view
 from .update_card import STATES as UPDATE_STATES
 from .update_card import update_view
+from .urgency import counts as asks_attention
+from .urgency import follows_cause, is_now
 from .vacation_card import STATES as VACATION_STATES
 from .vacation_card import vacation_view
 
@@ -53,6 +54,7 @@ NEW_HOURS = 24  # how long a finding counts as new for the sensor
 
 COUNT_KEYS = (
     "findings",
+    "look_now",
     "orphaned_entities",
     "unavailable_entities",
     "broken_references",
@@ -68,19 +70,23 @@ def compute_values(snapshot: dict[str, Any] | None) -> dict[str, Any]:
     # Counts taken while Home Assistant is still starting would be wrong; stay "unknown".
     if snapshot is None or snapshot["meta"].get("preliminary"):
         return {}
-    # A quiet outage (info, low) is on the findings page only; the sensors count from medium on.
-    active = [f for f in snapshot["findings"] if not f.get("ignored") and not is_quiet(f)]
-    by_class = Counter(f["classification"] for f in active)
+    # "findings" counts what asks for attention ("look now" and "when you get to it"); the counts per kind
+    # take everything that is shown and no longer watched, also what can wait.
+    shown = [f for f in snapshot["findings"] if not f.get("ignored") and not f.get("watching")]
+    # A chain counts once, at its cause, as the panel's tabs and menu number do.
+    causes = {c["id"]: c for c in snapshot.get("causes", [])}
+    active = [f for f in shown if asks_attention(f) and not follows_cause(f, causes)]
+    by_class = Counter(f["classification"] for f in shown if not f.get("runtime_created"))
     scanned = datetime.fromisoformat(snapshot["meta"]["scanned_at"])
     fresh = [
         f
         for f in active
-        if f.get("impact") in ("high", "medium")
-        and f.get("first_seen_at")
+        if f.get("first_seen_at")
         and scanned - datetime.fromisoformat(f["first_seen_at"]) <= timedelta(hours=NEW_HOURS)
     ]
     return {
         "findings": len(active),
+        "look_now": sum(1 for f in active if is_now(f)),
         "new_findings": len(fresh),
         "orphaned_entities": by_class["orphaned"],
         "unavailable_entities": by_class["unavailable"],

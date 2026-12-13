@@ -32,6 +32,7 @@ from .backup_auto import async_auto_clean
 from .central_log import log_tick
 from .const import (
     CARDS_URL,
+    CONF_COMES_GOES,
     CONF_HISTORY_DAYS,
     CONF_LOW_BATTERY_PERCENT,
     CONF_ORPHAN_STAT_DAYS,
@@ -46,6 +47,7 @@ from .const import (
     CONF_STALE_HOURS,
     CONF_UNUSED_AUTOMATION_DAYS,
     CONF_WATCH_HOURS,
+    DEFAULT_COMES_GOES,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_LOW_BATTERY_PERCENT,
     DEFAULT_ORPHAN_STAT_DAYS,
@@ -146,6 +148,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HousekeeperConfigEntry) 
     scanner.show_in_sidebar = entry.options.get(CONF_SHOW_IN_SIDEBAR, DEFAULT_SHOW_IN_SIDEBAR)
     scanner.outage_scan_mode = entry.options.get(CONF_OUTAGE_SCANS, DEFAULT_OUTAGE_SCANS)
     scanner.refresh_recorder_views = entry.options.get(CONF_REFRESH_VIEWS, DEFAULT_REFRESH_VIEWS)
+    scanner.hide_comes_and_goes = entry.options.get(CONF_COMES_GOES, DEFAULT_COMES_GOES)
     scanner.monitor.retention_days = scanner.history.retention_days
     await scanner.async_initialize()
     entry.runtime_data = scanner
@@ -335,6 +338,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: HousekeeperConfigEntry) 
 
     # A request for a new login is a finding as soon as it opens, not at the next scheduled scan.
     entry.async_on_unload(async_track_time_interval(hass, _check_reauth, timedelta(minutes=1)))
+
+    async def _noted_devices(_: Any) -> None:
+        scanner.check_noted_devices()
+
+    # Whether a device noted "only on at times" is there: only current states are read.
+    entry.async_on_unload(async_track_time_interval(hass, _noted_devices, timedelta(minutes=5)))
 
     async def _mark_windows(_: Any) -> None:
         if scanner.refresh_marks_on_window_change():

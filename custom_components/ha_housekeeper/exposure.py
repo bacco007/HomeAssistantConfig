@@ -21,6 +21,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .const import IGNORE_LABEL
+from .entry_name import entry_name
 from .payloads import ExposureResult
 
 ASSISTANTS = ("conversation", "cloud.alexa", "cloud.google_assistant")
@@ -120,6 +121,17 @@ def _assistant_exposure(hass: HomeAssistant, entity_ids: list[str]) -> dict[str,
     return result
 
 
+def voice_reach(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, list[str]]:
+    """Per entity: the voice assistants that are set up and may use it. One that cannot be read counts for none."""
+    reach: dict[str, list[str]] = {}
+    for name, info in _assistant_exposure(hass, entity_ids).items():
+        if info["status"] != "ok":
+            continue
+        for entity_id in info["exposed"]:
+            reach.setdefault(entity_id, []).append(name)
+    return reach
+
+
 def _expose_new(hass: HomeAssistant, assistants: dict[str, dict[str, Any]]) -> dict[str, bool]:
     """Per working cloud assistant: whether new entities are exposed by themselves. Unreadable is
     left out. Assist is not asked: Home Assistant exposes new entities to it by default."""
@@ -183,7 +195,7 @@ def _llm_agents(hass: HomeAssistant) -> list[dict[str, str]]:
                 {
                     "entry_id": entry.entry_id,
                     "domain": entry.domain,
-                    "title": entry.title,
+                    "title": entry_name(hass, entry),
                     "target": target,
                 }
             )
@@ -199,7 +211,7 @@ def _bridges(hass: HomeAssistant) -> list[dict[str, Any]]:
         bridges.append(
             {
                 "kind": entry.domain,
-                "title": entry.title,
+                "title": entry_name(hass, entry),
                 "filter": _clean_filter(options.get("filter")),
             }
         )

@@ -18,6 +18,7 @@ from typing import Any, cast
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .entry_name import entry_name
 from .policy_rules import ACCOUNT_DAYS, user_inactive
 
 SOURCES = ("data", "options")
@@ -182,7 +183,7 @@ async def sensitive_fields(hass: HomeAssistant) -> dict[str, Any]:
                 {
                     "entry_id": entry.entry_id,
                     "domain": entry.domain,
-                    "title": entry.title,
+                    "title": entry_name(hass, entry),
                     "disabled": bool(entry.disabled_by),
                     "reauth": entry.entry_id in reauth,
                     "fields": fields,

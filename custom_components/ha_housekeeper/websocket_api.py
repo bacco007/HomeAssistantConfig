@@ -73,6 +73,7 @@ from .cleanup_exec import (
 )
 from .cleanup_round import ROUND_LIMIT, duplicate_rows, needs_first_step, removal_requests, sort_row
 from .const import (
+    CONF_COMES_GOES,
     CONF_OUTAGE_SCANS,
     CONF_REFRESH_VIEWS,
     CONF_SHOW_IN_SIDEBAR,
@@ -82,7 +83,7 @@ from .const import (
 )
 from .device_pairs import pair_devices, suggest_entities
 from .failure_info import error_hint, item_id_of, last_failure
-from .first_cleanup import BULK_LIMIT, LATER_DAYS, STAGES, stage_keys
+from .first_cleanup import BULK_LIMIT, LATER_DAYS, REST_STAGES, STAGES, stage_keys
 from .fix_ways import ways_for
 from .helper_backup import check_note, export_file, taken_ids
 from .history import PinError
@@ -95,8 +96,9 @@ from .meter import prepare_meter
 from .monitor import MonitorError, MonitorStore, evaluate
 from .outage_levels import OUTAGE_KEYS, thresholds_from_options, thresholds_rise
 from .recorder_purge import TRIM_MAX_DAYS, TRIM_TABLES, count_history, count_older, count_trim
-from .references import preview_replacement
+from .references import action_exists, preview_replacement
 from .texts import LANGUAGE_CODES
+from .urgency import chain_keys
 from .writelock import write_holder
 from .ws_common import (
     _scanner,
@@ -509,6 +511,12 @@ def websocket_visit_leave(
     connection.send_result(msg["id"], scanner.visits.leave(user, snapshot, datetime.now(UTC)))
 
 
+def _complete_scan(scanner: InventoryScanner) -> bool:
+    """Whether there is a scan whose findings can be counted: none yet, or a preliminary one, lacks some."""
+    snapshot = scanner.snapshot
+    return snapshot is not None and not snapshot.get("meta", {}).get("preliminary")
+
+
 def _first_cleanup_reply(scanner: InventoryScanner) -> dict[str, Any]:
     snapshot = scanner.snapshot or {}
     stages = stage_keys(snapshot)
@@ -516,7 +524,7 @@ def _first_cleanup_reply(scanner: InventoryScanner) -> dict[str, Any]:
     return _versioned(
         {
             "state": scanner.first_cleanup.state(),
-            "offered": scanner.first_cleanup.offered(open_count),
+            "offered": scanner.first_cleanup.offered(open_count, _complete_scan(scanner)),
             "open": open_count,
             "stages": {str(n): keys for n, keys in stages.items()},
             "later_days": LATER_DAYS,
@@ -543,12 +551,30 @@ def websocket_first_cleanup(
     {
         vol.Required("type"): f"{DOMAIN}/first_cleanup_set",
         vol.Required("action"): vol.In(
-            ("begin", "dismiss", "reset", "stage", "log_add", "log_remove", "log_unskip")
+            (
+                "begin",
+                "short",
+                "dismiss",
+                "reset",
+                "close",
+                "archive",
+                "stage",
+                "log_add",
+                "log_remove",
+                "log_unskip",
+                "released",
+            )
         ),
         vol.Optional("stage"): vol.In(STAGES),
         vol.Optional("done"): bool,
+        vol.Optional("short", default=False): bool,
         vol.Optional("entry"): dict,
         vol.Optional("entry_id"): vol.All(str, vol.Length(min=1, max=40)),
+        vol.Optional("open"): vol.All(int, vol.Range(min=0, max=100000)),
+        vol.Optional("figures"): {
+            vol.Optional(k): vol.All(int, vol.Range(min=0, max=1000000))
+            for k in ("cards_done", "cards_left", "findings")
+        },
     }
 )
 @callback
@@ -563,11 +589,20 @@ def websocket_first_cleanup_set(
     store = scanner.first_cleanup
     now = datetime.now(UTC)
     if msg["action"] == "begin":
-        store.begin(_first_cleanup_reply(scanner)["open"], now)
+        store.begin(_first_cleanup_reply(scanner)["open"], now, msg["short"])
+    elif msg["action"] == "short":
+        store.set_short(msg["short"])
     elif msg["action"] == "dismiss":
-        store.dismiss()
+        open_count = _first_cleanup_reply(scanner)["open"]
+        store.dismiss(open_count if _complete_scan(scanner) else None)
+    elif msg["action"] == "released":
+        store.released_seen()
     elif msg["action"] == "reset":
         store.reset()
+    elif msg["action"] == "close":
+        store.close(now, msg.get("open", 0))
+    elif msg["action"] == "archive":
+        store.archive(now, msg.get("figures"))
     elif msg["action"] == "log_add":
         store.log_add(msg.get("entry"))
     elif msg["action"] == "log_remove" and "entry_id" in msg:
@@ -591,6 +626,7 @@ def websocket_first_cleanup_set(
         vol.Required("type"): f"{DOMAIN}/first_cleanup_later",
         vol.Optional("days", default=LATER_DAYS): vol.All(int, vol.Range(min=1, max=3650)),
         vol.Optional("reason", default=""): vol.All(str, vol.Length(max=IGNORE_REASON_LIMIT)),
+        vol.Optional("stages", default=[5]): vol.All([vol.In(REST_STAGES)], vol.Length(min=1)),
     }
 )
 @callback
@@ -601,21 +637,88 @@ def websocket_first_cleanup_later(
     msg: dict[str, Any],
     scanner: InventoryScanner,
 ) -> None:
-    """Stage 5: put the rest off together ("Later"); it comes back as due. Housekeeper's own list only."""
+    """Put the rest off together ("Later"): stage 5, or stages 4 and 5 after the important ones.
+
+    It comes back as due. Housekeeper's own list only.
+    """
+    if panel_session_only(hass, connection, msg):
+        return
     if not scanner.first_cleanup.started:
         connection.send_error(msg["id"], "not_running", "The cleanup has not begun")
         return
-    keys = stage_keys(scanner.snapshot or {})[5][:BULK_LIMIT]
-    done = scanner.snooze_many(
-        keys,
-        msg["days"],
-        msg["reason"],
-        connection.user.id if connection.user else None,
-        "cleanup",
+    snapshot = scanner.snapshot or {}
+    stages = stage_keys(snapshot)
+    keys = [key for stage in sorted(set(msg["stages"])) for key in stages[stage]]
+    # An outage put off takes its follow-ups along, else they would come up on their own.
+    chosen, along = set(keys), {}
+    by_id = {cause["id"]: cause for cause in snapshot.get("causes", []) if "id" in cause}
+    for cause in snapshot.get("causes", []):
+        if cause.get("finding_key") in chosen:
+            extra = [k for k in chain_keys(cause, by_id) if k not in chosen]
+            along.update(dict.fromkeys(extra, cause["finding_key"]))
+            keys += extra
+    keys = keys[:BULK_LIMIT]
+    done = len(
+        scanner.decide_many(
+            keys,
+            "snooze",
+            msg["days"],
+            msg["reason"],
+            connection.user.id if connection.user else None,
+            "cleanup",
+            along,
+        )
     )
     connection.send_result(
         msg["id"], {"put_off": done, "put_off_keys": keys, **_first_cleanup_reply(scanner)}
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/first_cleanup_follow",
+        vol.Required("kind"): vol.In(("snooze", "keep")),
+        vol.Required("keys"): vol.All([str], vol.Length(min=1, max=BULK_LIMIT)),
+        vol.Optional("days"): vol.All(int, vol.Range(min=1, max=3650)),
+        vol.Optional("reason", default=""): vol.All(str, vol.Length(max=IGNORE_REASON_LIMIT)),
+        # The key of the outage they follow, so that its decision and theirs end together.
+        vol.Optional("along"): vol.All(str, vol.Length(min=1, max=400)),
+    }
+)
+@callback
+@with_scanner
+def websocket_first_cleanup_follow(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    scanner: InventoryScanner,
+) -> None:
+    """Give the follow-ups of an outage the decision of the outage, with one recount.
+
+    Housekeeper's own list only.
+    """
+    if panel_session_only(hass, connection, msg):
+        return
+    if not scanner.first_cleanup.started:
+        connection.send_error(msg["id"], "not_running", "The cleanup has not begun")
+        return
+    if msg["kind"] == "snooze" and "days" not in msg:
+        connection.send_error(msg["id"], "days_required", "Putting a finding off needs days")
+        return
+    if msg["kind"] == "keep" and not msg["reason"].strip():
+        connection.send_error(msg["id"], "reason_required", "Keeping a finding needs a reason")
+        return
+    done = scanner.decide_many(
+        msg["keys"],
+        msg["kind"],
+        msg.get("days"),
+        msg["reason"],
+        connection.user.id if connection.user else None,
+        "cleanup",
+        dict.fromkeys(msg["keys"], msg["along"]) if "along" in msg else None,
+    )
+    connection.send_result(msg["id"], {"decided_keys": done, **_first_cleanup_reply(scanner)})
 
 
 @websocket_api.require_admin
@@ -666,6 +769,8 @@ def websocket_activity_undo(
     scanner: InventoryScanner,
 ) -> None:
     """Put a decision or a mark back as it was before the entry; the entry offers no undo after."""
+    if panel_session_only(hass, connection, msg):
+        return
     entry = scanner.activity.get(msg["entry_id"])
     undo = entry["undo"] if entry else None
     by = connection.user.id if connection.user else None
@@ -694,6 +799,7 @@ def websocket_activity_undo(
         return
     if undo["type"] == "ignore":
         scanner.restore_decision(undo["key"], undo["previous"], by)
+        scanner.restore_followers(undo["key"], undo.get("followers") or [])
     elif undo["type"] == "mark":
         object_type, _, object_id = undo["key"].partition(":")
         scanner.restore_mark(object_type, object_id, undo["previous"], by)
@@ -796,6 +902,8 @@ def websocket_ignore(
     scanner: InventoryScanner,
 ) -> None:
     """Hide, keep or put off one finding, or show it again. Only Housekeeper's own list changes."""
+    if panel_session_only(hass, connection, msg):
+        return
     if msg["ignored"]:
         if msg["kind"] == "keep" and not msg["reason"].strip():
             connection.send_error(msg["id"], "reason_required", "Keeping a finding needs a reason")
@@ -810,6 +918,9 @@ def websocket_ignore(
                 else "Putting a finding off needs days",
             )
             return
+    # Asked before the decision: a decided outage has no follow-ups any more.
+    followers = scanner.follower_keys(msg["finding_key"])
+    before = [{"key": k, "previous": scanner.ignored.entry(k)} for k in followers]
     if not scanner.set_finding_ignored(
         msg["finding_key"],
         msg["ignored"],
@@ -818,10 +929,29 @@ def websocket_ignore(
         days=msg.get("days"),
         by=connection.user.id if connection.user else None,
         source=msg.get("source"),
+        followers_before=before,
     ):
         connection.send_error(msg["id"], "not_found", "Finding not found in the latest scan")
         return
-    connection.send_result(msg["id"], {"ignored": msg["ignored"]})
+    undo = scanner.activity.latest_undo(msg["finding_key"])
+    taken = scanner.follow_decision(
+        msg["finding_key"],
+        followers,
+        msg["ignored"],
+        msg["kind"],
+        msg["reason"],
+        msg.get("days"),
+        connection.user.id if connection.user else None,
+        msg.get("source"),
+    )
+    connection.send_result(
+        msg["id"],
+        {
+            "ignored": msg["ignored"],
+            **({"followers": taken} if taken else {}),
+            **({"undo": undo} if undo else {}),
+        },
+    )
 
 
 @websocket_api.require_admin
@@ -835,6 +965,7 @@ def websocket_ignore(
         vol.Optional(CONF_SHOW_IN_SIDEBAR): bool,
         vol.Optional(CONF_OUTAGE_SCANS): vol.In(OUTAGE_SCAN_MODES),
         vol.Optional(CONF_REFRESH_VIEWS): bool,
+        vol.Optional(CONF_COMES_GOES): bool,
     }
 )
 @callback
@@ -852,7 +983,13 @@ def websocket_set_options(
     entries = hass.config_entries.async_entries(DOMAIN)
     changes = {
         key: msg[key]
-        for key in (*OPTION_LIMITS, CONF_SHOW_IN_SIDEBAR, CONF_OUTAGE_SCANS, CONF_REFRESH_VIEWS)
+        for key in (
+            *OPTION_LIMITS,
+            CONF_SHOW_IN_SIDEBAR,
+            CONF_OUTAGE_SCANS,
+            CONF_REFRESH_VIEWS,
+            CONF_COMES_GOES,
+        )
         if key in msg
     }
     if not entries or not changes:
@@ -1076,6 +1213,7 @@ async def _plan_from_requests(
         helper_import_data=helper_import_data,
         exposure_data=exposure_data,
         expose_new_data=expose_new_data,
+        action_exists=lambda ident: action_exists(hass, ident),
     )
     if with_history:
         await _add_history(hass, snapshot, plan)
@@ -1114,7 +1252,9 @@ async def websocket_helper_export(
                     vol.Optional("assistants"): vol.All(
                         [vol.In(exposure_edit.ASSISTANTS)], vol.Length(min=1)
                     ),
-                    vol.Optional("target_kind"): vol.In(("entity", "area", "floor", "label")),
+                    vol.Optional("target_kind"): vol.In(
+                        ("entity", "area", "floor", "label", "action")
+                    ),
                     vol.Optional("mode"): vol.In((*METER_MODES, *counter_repair.RANGE_MODES)),
                     vol.Optional("disable_old"): bool,
                     vol.Optional("delete_old"): bool,
@@ -1895,6 +2035,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_work_set)
     websocket_api.async_register_command(hass, websocket_first_cleanup)
     websocket_api.async_register_command(hass, websocket_first_cleanup_set)
+    websocket_api.async_register_command(hass, websocket_first_cleanup_follow)
     websocket_api.async_register_command(hass, websocket_first_cleanup_later)
     websocket_api.async_register_command(hass, websocket_activity)
     websocket_api.async_register_command(hass, websocket_activity_undo)

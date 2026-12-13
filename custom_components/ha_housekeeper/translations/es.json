@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "Opciones de HA Housekeeper",
-        "description": "Una caída se convierte en hallazgo tras el primer umbral y sube de nivel con su duración: info, bajo, medio, alto. Los umbrales deben ser crecientes. Las automatizaciones desactivadas o que no se ejecutan durante el número de días indicado se notifican como sin uso. Los análisis periódicos mantienen actualizados el historial y las sugerencias de reparación; tras las caídas se hacen análisis adicionales.",
+        "description": "Una caída se convierte en hallazgo tras el primer umbral. Housekeeper la observa entonces un tiempo, menos si una automatización activada la usa; a partir del último umbral cuenta como apagada de forma duradera. El tiempo no hace un hallazgo más urgente. Los umbrales deben ser crecientes. Las automatizaciones desactivadas o que nunca se ejecutan durante el número de días indicado se notifican como sin uso. Los análisis periódicos mantienen al día el historial y los avisos de reparación; las caídas provocan análisis adicionales.",
         "data": {
           "show_in_sidebar": "Mostrar entrada en la barra lateral",
-          "outage_info_minutes": "Notificar una caída como info tras (minutos)",
-          "outage_low_hours": "Notificar una caída como baja tras (horas)",
-          "outage_medium_hours": "Notificar una caída como media tras (horas)",
-          "outage_high_hours": "Notificar una caída como alta tras (horas)",
+          "outage_info_minutes": "Informar de una caída tras (minutos)",
+          "outage_low_hours": "Esperar si hay uso activo (horas)",
+          "outage_medium_hours": "Esperar en otros casos (horas)",
+          "outage_high_hours": "Apagado de forma duradera tras (horas)",
           "unused_automation_days": "Notificar automatizaciones sin uso tras (días, 0 = desactivado)",
           "low_battery_percent": "Notificar baterías bajas con o por debajo de (porcentaje)",
           "scan_interval_hours": "Analizar automáticamente cada (horas, 0 = desactivado)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Estadísticas huérfanas tras (días, 0 = al instante)",
           "watch_hours": "Vigilar tras las actualizaciones (horas, 0 = desactivado)",
           "refresh_recorder_views": "Actualizar las vistas lentas en segundo plano",
+          "hide_comes_and_goes": "No avisar de los sensores que van y vienen",
           "outage_scan_mode": "Análisis tras fallos"
         },
         "data_description": {
           "show_in_sidebar": "Muestra Housekeeper en la barra lateral. Desactivado: el panel sigue accesible desde la página de la integración y en /ha-housekeeper.",
-          "outage_info_minutes": "Una entidad o integración que lleva caída este tiempo se convierte en un hallazgo de nivel info.",
-          "outage_low_hours": "A partir de esta duración, la caída es un hallazgo de nivel bajo.",
-          "outage_medium_hours": "A partir de esta duración, la caída es un hallazgo de nivel medio y cuenta en los sensores.",
-          "outage_high_hours": "A partir de esta duración, la caída es un hallazgo de nivel alto; una caída que afecta a automatizaciones es alta antes.",
+          "outage_info_minutes": "Tras este tiempo sin estado, una caída se convierte en hallazgo.",
+          "outage_low_hours": "Durante este tiempo Housekeeper observa una caída que usa una automatización o un script activado antes de que pase a «Revisar ahora».",
+          "outage_medium_hours": "Durante este tiempo Housekeeper observa todas las demás caídas antes de clasificarlas.",
+          "outage_high_hours": "A partir de este tiempo una caída cuenta como duradera; Housekeeper sugiere entonces anotarla como intencionada. No por eso es más urgente.",
           "unused_automation_days": "Una automatización desactivada o que no se ha ejecutado en este número de días se notifica como sin uso.",
           "low_battery_percent": "Una batería con este nivel o por debajo se notifica como baja.",
           "scan_interval_hours": "Housekeeper analiza por sí mismo con este intervalo; las caídas y las actualizaciones añaden análisis adicionales.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "Una estadística sin entidad cuenta como huérfana tras este número de días. Aparece en la lista desde el principio, marcada «Aún en espera».",
           "watch_hours": "Cuánto tiempo se hacen análisis adicionales tras una actualización, para mostrar qué ha dejado de funcionar con ella.",
           "refresh_recorder_views": "Mantiene al día las vistas de fiabilidad, tormentas, estado de la base de datos y costes consultando la base de datos en segundo plano (cada 30 minutos hasta una vez al día), una vez que se han abierto. Desactivado: se actualizan al abrirlas, lo que en un dispositivo pequeño puede tardar unos segundos.",
+          "hide_comes_and_goes": "Un sensor sin valor que ya ha vuelto a tener uno varias veces (por ejemplo «En línea desde» y «Última vez en línea», que se alternan) no es un hallazgo y figura en «Conocido». Desactivado: se avisa como cualquier otro sensor sin valor.",
           "outage_scan_mode": "Con qué frecuencia un fallo puede iniciar un análisis adicional. Automático: poco después de alcanzar el primer nivel, con más separación si un análisis es lento. Como máximo una vez por intervalo de análisis: para dispositivos lentos; los fallos aparecen como hallazgos con el siguiente análisis. Desactivado: los fallos no inician ningún análisis propio."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} entidades huérfanas",
-      "description": "Housekeeper ha encontrado {count} entidades cuyo dispositivo, integración o estado ya no existe. [Mostrar en Housekeeper]({link}). No se cambia nada automáticamente."
+      "description": "Housekeeper ha encontrado {count} entidades cuyo dispositivo, integración o estado ya no existe. Esto incluye las entidades que su integración ya no proporciona. [Mostrar en Housekeeper]({link}). No se cambia nada automáticamente."
     },
     "unavailable_entities": {
       "title": "{count} entidades no disponibles desde hace tiempo",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Hallazgos"
+      },
+      "look_now": {
+        "name": "Revisar ahora"
       },
       "orphaned_entities": {
         "name": "Entidades huérfanas"
@@ -382,11 +387,11 @@
         },
         "action": {
           "name": "Acción",
-          "description": "decide para marcar como “Falsa alarma”, “Intencionado” o “Más tarde”, restore para volver a mostrarlo."
+          "description": "decide para marcar como “Falsa alarma”, “Está bien así” o “Más tarde”, restore para volver a mostrarlo."
         },
         "kind": {
           "name": "Decisión",
-          "description": "ignore indica “Falsa alarma”, keep indica “Intencionado” (requiere un motivo), snooze indica “Más tarde” (requiere días)."
+          "description": "ignore indica “Falsa alarma”, keep indica “Está bien así” (requiere un motivo), snooze indica “Más tarde” (requiere días)."
         },
         "reason": {
           "name": "Motivo",
@@ -583,7 +588,7 @@
       "message": "“Más tarde” necesita un número de días."
     },
     "days_required_critical": {
-      "message": "Este objeto es crítico: “Intencionado” necesita un número de días tras los cuales se vuelve a mostrar."
+      "message": "Este objeto es crítico: “Está bien así” necesita un número de días tras los cuales se vuelve a mostrar."
     },
     "finding_not_found": {
       "message": "El hallazgo no está en el último análisis. Toma la clave de \"findings\"."

@@ -15,13 +15,13 @@
     "step": {
       "init": {
         "title": "HA-Housekeeper-Optionen",
-        "description": "Ein Ausfall wird nach der ersten Schwelle ein Befund und steigt mit der Dauer: Info, niedrig, mittel, hoch. Die Schwellen müssen aufsteigen. Automationen, die ausgeschaltet sind oder die angegebene Zahl an Tagen nie laufen, werden als ungenutzt gemeldet. Regelmäßige Scans halten Verlauf und Reparaturhinweise aktuell; bei Ausfällen folgen zusätzliche Scans.",
+        "description": "Ein Ausfall wird nach der ersten Schwelle ein Befund. Housekeeper beobachtet ihn dann eine Weile, kürzer, wenn eine eingeschaltete Automation ihn verwendet; ab der letzten Schwelle gilt er als dauerhaft aus. Die Dauer macht einen Befund nicht dringender. Die Schwellen müssen aufsteigen. Automationen, die ausgeschaltet sind oder die angegebene Zahl an Tagen nie laufen, werden als ungenutzt gemeldet. Regelmäßige Scans halten Verlauf und Reparaturhinweise aktuell; bei Ausfällen folgen zusätzliche Scans.",
         "data": {
           "show_in_sidebar": "Seitenleisten-Eintrag anzeigen",
-          "outage_info_minutes": "Ausfall als Info melden nach (Minuten)",
-          "outage_low_hours": "Ausfall als niedrig melden nach (Stunden)",
-          "outage_medium_hours": "Ausfall als mittel melden nach (Stunden)",
-          "outage_high_hours": "Ausfall als hoch melden nach (Stunden)",
+          "outage_info_minutes": "Ausfall melden nach (Minuten)",
+          "outage_low_hours": "Abwarten bei aktiver Nutzung (Stunden)",
+          "outage_medium_hours": "Abwarten sonst (Stunden)",
+          "outage_high_hours": "Dauerhaft aus nach (Stunden)",
           "unused_automation_days": "Ungenutzte Automationen melden nach (Tage, 0 = aus)",
           "low_battery_percent": "Batterie als schwach melden ab (Prozent)",
           "scan_interval_hours": "Automatisch scannen alle (Stunden, 0 = aus)",
@@ -30,14 +30,15 @@
           "orphan_stat_days": "Verwaiste Statistiken zählen nach (Tage, 0 = sofort)",
           "watch_hours": "Nach Updates beobachten (Stunden, 0 = aus)",
           "refresh_recorder_views": "Langsame Ansichten im Hintergrund erneuern",
+          "hide_comes_and_goes": "Sensoren, die von selbst kommen und gehen, nicht melden",
           "outage_scan_mode": "Scan nach Ausfällen"
         },
         "data_description": {
           "show_in_sidebar": "Zeigt Housekeeper in der Seitenleiste. Aus: das Panel bleibt über die Integrationsseite und /ha-housekeeper erreichbar.",
-          "outage_info_minutes": "Eine Entität oder Integration, die so lange ausgefallen ist, wird ein Befund der Stufe Info.",
-          "outage_low_hours": "Ab dieser Dauer ist der Ausfall ein niedriger Befund.",
-          "outage_medium_hours": "Ab dieser Dauer ist der Ausfall ein mittlerer Befund und zählt in den Sensoren.",
-          "outage_high_hours": "Ab dieser Dauer ist der Ausfall ein hoher Befund; ein Ausfall, der Automationen trifft, ist früher hoch.",
+          "outage_info_minutes": "Ab dieser Dauer ohne Zustand wird ein Ausfall ein Befund.",
+          "outage_low_hours": "So lange beobachtet Housekeeper einen Ausfall, den eine eingeschaltete Automation oder ein Skript verwendet, bevor er unter „Jetzt ansehen“ kommt.",
+          "outage_medium_hours": "So lange beobachtet Housekeeper alle anderen Ausfälle, bevor er sie einordnet.",
+          "outage_high_hours": "Ab dieser Dauer gilt ein Ausfall als dauerhaft; Housekeeper rät dann, ihn als gewollt zu vermerken. Dringender wird er dadurch nicht.",
           "unused_automation_days": "Eine Automation, die ausgeschaltet ist oder so viele Tage nicht gelaufen ist, wird als ungenutzt gemeldet.",
           "low_battery_percent": "Eine Batterie mit diesem Stand oder weniger wird als schwach gemeldet.",
           "scan_interval_hours": "Housekeeper scannt in diesem Abstand von selbst; Ausfälle und Updates bringen zusätzliche Scans.",
@@ -46,6 +47,7 @@
           "orphan_stat_days": "Eine Statistik ohne Entität zählt nach dieser Anzahl Tage als verwaist. In der Liste steht sie von Anfang an, mit „Wartet noch“ markiert.",
           "watch_hours": "Wie lange nach einem Update zusätzliche Scans laufen, um zu zeigen, was danach nicht mehr geht.",
           "refresh_recorder_views": "Hält die Ansichten Zuverlässigkeit, Störungen, Datenbank-Gesundheit und Kosten aktuell, indem sie die Datenbank im Hintergrund abfragt (alle 30 Minuten bis einmal am Tag), sobald sie einmal geöffnet wurden. Aus: Sie werden beim Öffnen erneuert, was auf einem kleinen Gerät einige Sekunden dauern kann.",
+          "hide_comes_and_goes": "Ein Sensor ohne Wert, der schon mehrfach wieder einen Wert hatte (etwa „Online seit“ und „Zuletzt online“, die sich abwechseln), ist kein Befund, sondern steht unter „Bekannt“. Aus: Er wird wie jeder andere Sensor ohne Wert gemeldet.",
           "outage_scan_mode": "Wie oft ein Ausfall einen zusätzlichen Scan auslösen darf. Automatisch: bald nach Erreichen der ersten Stufe, bei langsamen Scans mit größerem Abstand. Höchstens einmal je Scan-Intervall: für langsame Geräte; Ausfälle erscheinen erst mit dem nächsten Scan als Befund. Aus: Ausfälle lösen keinen eigenen Scan aus."
         }
       }
@@ -60,7 +62,7 @@
   "issues": {
     "orphaned_entities": {
       "title": "{count} verwaiste Entitäten",
-      "description": "Housekeeper hat {count} Entitäten gefunden, deren Gerät, Integration oder Zustand nicht mehr existiert. [In Housekeeper anzeigen]({link}). Es wird nichts automatisch geändert."
+      "description": "Housekeeper hat {count} Entitäten gefunden, deren Gerät, Integration oder Zustand nicht mehr existiert oder die ihre Integration nicht mehr liefert. [In Housekeeper anzeigen]({link}). Es wird nichts automatisch geändert."
     },
     "unavailable_entities": {
       "title": "{count} Entitäten lange nicht verfügbar",
@@ -103,6 +105,9 @@
     "sensor": {
       "findings": {
         "name": "Befunde"
+      },
+      "look_now": {
+        "name": "Jetzt ansehen"
       },
       "orphaned_entities": {
         "name": "Verwaiste Entitäten"
@@ -384,11 +389,11 @@
         },
         "action": {
           "name": "Aktion",
-          "description": "decide für „Fehlalarm“, „Ist so gewollt“ oder „Später“, restore zum Wiedereinblenden."
+          "description": "decide für „Fehlalarm“, „Passt so“ oder „Später“, restore zum Wiedereinblenden."
         },
         "kind": {
           "name": "Entscheidung",
-          "description": "ignore sagt „Fehlalarm“, keep sagt „Ist so gewollt“ (braucht einen Grund), snooze sagt „Später“ (braucht Tage)."
+          "description": "ignore sagt „Fehlalarm“, keep sagt „Passt so“ (braucht einen Grund), snooze sagt „Später“ (braucht Tage)."
         },
         "reason": {
           "name": "Grund",
@@ -585,7 +590,7 @@
       "message": "„Später“ braucht eine Zahl von Tagen."
     },
     "days_required_critical": {
-      "message": "Dieses Objekt ist kritisch: „Ist so gewollt“ braucht eine Zahl von Tagen, nach denen es wieder vorgelegt wird."
+      "message": "Dieses Objekt ist kritisch: „Passt so“ braucht eine Zahl von Tagen, nach denen es wieder vorgelegt wird."
     },
     "finding_not_found": {
       "message": "Der Befund ist nicht im letzten Scan. Den Schlüssel aus „findings“ nehmen."
