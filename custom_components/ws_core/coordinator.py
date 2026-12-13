@@ -6,7 +6,7 @@ The _compute() method is broken into focused sub-methods:
   _compute_derived_pressure()      MSLP, pressure trend, Zambretti
   _compute_derived_wind()          Beaufort, quadrant, smoothing
   _compute_derived_precipitation() Rain rate, Kalman filter, rain display
-  _compute_condition()             36-condition classifier
+  _compute_condition()             Current weather classifier
   _compute_rain_probability()      Local + API probability
   _compute_et0()                   ET₀ Hargreaves-Samani
   _compute_health()                Staleness, package status, alerts
@@ -36,10 +36,11 @@ from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE, UnitOfTemperature
+from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE, SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET, UnitOfTemperature
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.sun import get_astral_event_next
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -2513,6 +2514,20 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return rain_rate
 
+    def _solar_condition(self, now: datetime) -> str | None:
+        """Return the closest sunrise or sunset within its daylight window."""
+        window = timedelta(minutes=30)
+        distances: dict[str, timedelta] = {}
+        for event, after in ((SUN_EVENT_SUNRISE, now - window), (SUN_EVENT_SUNSET, now)):
+            try:
+                event_time = get_astral_event_next(self.hass, event, after)
+            except ValueError:
+                continue  # An event may be absent at polar latitudes.
+            distance = now - event_time if event == SUN_EVENT_SUNRISE else event_time - now
+            if timedelta(0) <= distance < window:
+                distances[event] = distance
+        return min(distances, key=distances.__getitem__, default=None)
+
     def _compute_condition(
         self,
         data: dict,
@@ -2525,18 +2540,15 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         lux: float | None,
         uv: float | None,
     ) -> str:
-        """Determine current weather condition (36-condition classifier)."""
+        """Determine current weather condition."""
         sun_state = self.hass.states.get("sun.sun")
-        sun_elev = 0.0
-        sun_azimuth = 180.0
-        is_day = True
-        if sun_state:
-            sun_elev = float(sun_state.attributes.get("elevation", 0))
-            sun_azimuth = float(sun_state.attributes.get("azimuth", 180))
-            is_day = sun_state.state == "above_horizon"
+        is_day = sun_state is None or sun_state.state == "above_horizon"
 
         if tc is None or rh is None:
             return "sunny" if is_day else "clear-night"
+
+        now = dt_util.utcnow()
+        solar_condition = self._solar_condition(now) if sun_state is not None and is_day else None
 
         # Use measured accumulation so the filtered rate cannot turn counter noise
         # into evidence of rain. Allow for roundoff when subtracting gauge totals.
@@ -2557,14 +2569,17 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             uv_index=float(uv or 0),
             zambretti=str(data.get(KEY_ZAMBRETTI_FORECAST, "")),
             pressure_trend=float(data.get(KEY_PRESSURE_TREND_3H, 0)),
-            sun_elevation=sun_elev,
-            sun_azimuth=sun_azimuth,
             is_day=is_day,
-            current_hour=dt_util.now().hour,
+            current_hour=dt_util.as_local(now).hour,
             rained_recently=bool(rained_recently),
             illuminance_known=lux is not None,
+            solar_condition=solar_condition,
         )
-        condition = self.runtime.condition_hold.update(condition, time.monotonic())
+        hold = self.runtime.condition_hold
+        solar_condition_expired = (
+            hold.current in (SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET) and hold.current != solar_condition
+        )
+        condition = hold.update(condition, time.monotonic(), current_expired=solar_condition_expired)
         data[KEY_CURRENT_CONDITION] = condition
         data["_condition_icon"] = CONDITION_ICONS.get(condition, "mdi:weather-partly-cloudy")
         data["_condition_color"] = CONDITION_COLORS.get(condition, "#FCD34D")

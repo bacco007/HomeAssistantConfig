@@ -894,7 +894,7 @@ class KalmanFilter:
 
 
 # ---------------------------------------------------------------------------
-# Current condition classifier (36 conditions)
+# Current condition classifier
 # ---------------------------------------------------------------------------
 
 
@@ -909,16 +909,15 @@ def determine_current_condition(
     uv_index,
     zambretti,
     pressure_trend,
-    sun_elevation,
-    sun_azimuth,
     is_day,
     pm10=0.0,
     is_wet=False,
     current_hour=None,
     rained_recently=False,
     illuminance_known=True,
+    solar_condition: str | None = None,
 ) -> str:
-    """Classify current weather into one of 36 conditions.
+    """Classify current weather using station readings and solar event timing.
 
     Priority order: severe > precipitation > temperature extremes >
     visibility > wind > astronomical > cloud cover.
@@ -935,12 +934,10 @@ def determine_current_condition(
     weather alone is not evidence that rain just ended. ``illuminance_known``
     is False when no light reading exists (callers then substitute a default
     lux value), so brightness cannot support that label either.
-    """
-    is_rising = sun_azimuth < 180
-    is_golden_hour = -4 < sun_elevation < 10 and is_day
-    is_sunrise = is_golden_hour and is_rising
-    is_sunset = is_golden_hour and not is_rising
 
+    ``solar_condition`` is "sunrise" or "sunset" during the daylight window
+    for that event, and None at other times.
+    """
     # Zambretti is a 6-12 h barometric outlook ("stormy" just means low and
     # falling pressure), not an observation, so it never decides a severe
     # state on its own; measured wind and rain do.
@@ -979,7 +976,7 @@ def determine_current_condition(
     # Visibility
     if humidity > 95 and dew_point_c is not None and temp_c - dew_point_c < 1 and wind_speed_ms < 1.5:
         now_h = current_hour if current_hour is not None else datetime.now().hour
-        return "misty-morning" if (is_sunrise or 5 <= now_h < 9) else "fog"
+        return "misty-morning" if (solar_condition == "sunrise" or 5 <= now_h < 9) else "fog"
 
     # Air quality
     if pm10 > 150 and illuminance_lx < 50000:
@@ -998,12 +995,8 @@ def determine_current_condition(
         return "cold"
 
     # Astronomical
-    if is_sunrise:
-        return "sunrise"
-    if is_sunset:
-        return "sunset"
-    if is_golden_hour:
-        return "golden-hour"
+    if solar_condition is not None:
+        return solar_condition
 
     # Post-rain: only after rain actually fell recently, with a real light reading
     if (
@@ -1152,7 +1145,8 @@ class ConditionHold:
     threshold (humidity near 95 %, a lux band edge, a gust near a limit) made
     the condition flip every few seconds. A new condition is reported only
     once it has been the classifier's answer on every update for
-    ``dwell_s`` seconds. Critical conditions are reported at once.
+    ``dwell_s`` seconds. Critical conditions and replacements for expired
+    conditions are reported at once.
     """
 
     def __init__(self, dwell_s: float = CONDITION_DWELL_S) -> None:
@@ -1161,9 +1155,14 @@ class ConditionHold:
         self._pending: str | None = None
         self._pending_since: float = 0.0
 
-    def update(self, candidate: str, now_s: float) -> str:
+    def update(self, candidate: str, now_s: float, *, current_expired: bool = False) -> str:
         """Feed the classifier's answer at time ``now_s`` (seconds); return the condition to report."""
-        if self.current is None or candidate == self.current or get_condition_severity(candidate) == "critical":
+        if (
+            self.current is None
+            or current_expired
+            or candidate == self.current
+            or get_condition_severity(candidate) == "critical"
+        ):
             self.current = candidate
             self._pending = None
             return candidate
