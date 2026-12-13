@@ -59,6 +59,9 @@ LEARN_ITERS = 150
 LEARN_LR = 0.3
 TUNE_MIN_NIGHTS = 5         # nights needed before the switch points move
 TUNE_MIN_GAIN = 0.005       # required accuracy gain to change switch points
+SCORE_MARGIN_S = 2 * 3600   # accuracy window: Apple's night plus 2 h either side
+SCORE_KEEP_NIGHTS = 30
+TRANSITIONS_KEEP_S = 4 * 24 * 3600
 
 # Logistic regression fitted 2026-11-29 on 30 nights (2,925 sync samples) against
 # Apple Watch sleep. "phone" uses Phone Assistant usage; "no_phone" does not.
@@ -116,6 +119,9 @@ class SleepEstimator:
         self.pool: dict[str, list[list]] = {}                    # night -> [[model, bed_empty, y, x]]
         self.learn_info: dict[str, Any] = {}
         self.needs_learning = False
+        self.transitions: list[list] = []                       # [[t, 'asleep'|'awake']]
+        self.tracking_since: float | None = None                 # transitions known from here
+        self.scores: dict[str, dict[str, Any]] = {}              # night -> accuracy vs Apple
         self.hr: list[tuple[float, float, float]] = []          # (sample_t, bpm, arrival)
         self.counters: dict[str, dict[float, float]] = {m: {} for m in MOVEMENT_METRICS}
         self.phone: dict[str, list[tuple[float, float]]] = {}    # item -> [(t, minutes_today)]
@@ -297,6 +303,12 @@ class SleepEstimator:
             self.since = now
             rec = self.nights.setdefault(self._night_key(now), [None, None])
             rec[1] = (now - self._night_start(now)) / 60
+        if self.tracking_since is None:
+            self.tracking_since = now
+            self.transitions.append([now, prev])
+        if self.state != prev:
+            self.transitions.append([now, self.state])
+        self._score_nights(now)
         self.last_eval = {
             "confidence": round(p * 100, 1),
             "state": self.state,
@@ -315,9 +327,10 @@ class SleepEstimator:
             rows.append([now, model, int(bed_empty), [round(v, 4) for v in x]])
         self.needs_learning = self._label_nights(now) or getattr(self, "needs_learning", False)
 
-    def _episodes(self) -> list[tuple[float, float, list[tuple[float, float]]]]:
+    def _episodes(self, points: dict[float, float] | None = None
+                  ) -> list[tuple[float, float, list[tuple[float, float]]]]:
         """Apple sleep episodes as (start, end, points); points are stage starts."""
-        pts = sorted(self.sleep_pts.items())
+        pts = sorted((self.sleep_pts if points is None else points).items())
         episodes, cur = [], []
         for t, c in pts:
             if cur and t - cur[-1][0] > 3 * 3600:
@@ -381,6 +394,102 @@ class SleepEstimator:
         for key in sorted(self.log)[:-3]:
             del self.log[key]
         return added
+
+    # ------------------------------------------------------------- accuracy
+    @staticmethod
+    def score_night(start: float, end: float, ep: list[tuple[float, float]],
+                    transitions: list[list], margin: float = SCORE_MARGIN_S) -> dict[str, Any]:
+        """Minute-by-minute agreement with Apple's record for one night.
+
+        The window is Apple's night (first sleep to final wake) plus ``margin``
+        either side, so early and late calls count against it. Read-only: it
+        compares what the estimate said with what Apple recorded.
+        """
+        w0, w1 = int((start - margin) // 60), int((end + margin) // 60)
+        pts = sorted(ep)
+        trs = sorted(transitions, key=lambda tr: tr[0])
+        pi = ti = 0
+        code, est = 3.0, "awake"
+        match = total = 0
+        est_first = est_last = None
+        for m in range(w0, w1):
+            t = m * 60 + 30
+            while pi < len(pts) and pts[pi][0] <= t:
+                code = pts[pi][1]
+                pi += 1
+            while ti < len(trs) and trs[ti][0] <= t:
+                est = trs[ti][1]
+                ti += 1
+            apple = start <= t < end and code in SLEEP_CODES_ASLEEP
+            mine = est == "asleep"
+            match += apple == mine
+            total += 1
+            if mine:
+                est_first = m if est_first is None else est_first
+                est_last = m + 1
+        return {
+            "accuracy": round(100 * match / total, 1) if total else None,
+            "apple_asleep": start, "apple_woke": end,
+            "estimate_asleep": None if est_first is None else est_first * 60,
+            "estimate_woke": None if est_last is None else est_last * 60,
+        }
+
+    def _score_nights(self, now: float, points: dict[float, float] | None = None) -> bool:
+        if self.tracking_since is None:
+            return False
+        added = False
+        for start, end, ep in self._episodes(points):
+            key = self._night_key(start)
+            if key in self.scores or now < end + SCORE_MARGIN_S:
+                continue
+            if start - SCORE_MARGIN_S < self.tracking_since:
+                continue                      # the estimate wasn't running for all of it
+            self.scores[key] = self.score_night(start, end, ep, self.transitions)
+            added = True
+        for key in sorted(self.scores)[:-SCORE_KEEP_NIGHTS]:
+            del self.scores[key]
+        cutoff = now - TRANSITIONS_KEEP_S
+        old = [tr for tr in self.transitions if tr[0] < cutoff]
+        if old:
+            self.transitions = [old[-1]] + [tr for tr in self.transitions if tr[0] >= cutoff]
+        return added
+
+    def seed_history(self, transitions: list[list], stages: list[tuple[float, float]],
+                     since: float, now: float) -> None:
+        """Fill in past nights from Home Assistant's recorded history (read only)."""
+        known = {round(t) for t, _ in self.transitions}
+        self.transitions = sorted(
+            [list(tr) for tr in transitions if round(tr[0]) not in known] + self.transitions,
+            key=lambda tr: tr[0],
+        )
+        self.tracking_since = min(since, self.tracking_since or since)
+        points = {float(t): float(c) for t, c in stages}
+        points.update(self.sleep_pts)
+        self._score_nights(now, points)
+
+    def accuracy_status(self) -> dict[str, Any]:
+        if not self.scores:
+            return {}
+        keys = sorted(self.scores)
+        last = self.scores[keys[-1]]
+        recent = [self.scores[k]["accuracy"] for k in keys[-7:] if self.scores[k].get("accuracy") is not None]
+
+        def lag(a, b):
+            return None if a is None or b is None else round((a - b) / 60)
+
+        return {
+            "night": keys[-1],
+            "accuracy": last.get("accuracy"),
+            "apple_asleep": last.get("apple_asleep"),
+            "apple_woke": last.get("apple_woke"),
+            "estimate_asleep": last.get("estimate_asleep"),
+            "estimate_woke": last.get("estimate_woke"),
+            "asleep_call_minutes_late": lag(last.get("estimate_asleep"), last.get("apple_asleep")),
+            "wake_call_minutes_late": lag(last.get("estimate_woke"), last.get("apple_woke")),
+            "average_7_nights": round(sum(recent) / len(recent), 1) if recent else None,
+            "nights_scored": len(keys),
+            "recent_nights": {k: self.scores[k].get("accuracy") for k in keys[-7:]},
+        }
 
     def learning_snapshot(self) -> dict[str, Any]:
         """Copy of what learn needs, safe to hand to a worker thread."""
@@ -518,6 +627,8 @@ class SleepEstimator:
             "learned": self.learned, "on_threshold": self.on_threshold,
             "off_threshold": self.off_threshold, "log": self.log,
             "sleep_pts": list(self.sleep_pts.items()), "learn_info": self.learn_info,
+            "transitions": self.transitions, "tracking_since": self.tracking_since,
+            "scores": self.scores,
         }
 
     @classmethod
@@ -545,4 +656,7 @@ class SleepEstimator:
         est.log = {k: [list(r) for r in v] for k, v in (data.get("log") or {}).items()}
         est.sleep_pts = {float(t): float(c) for t, c in data.get("sleep_pts", [])}
         est.learn_info = data.get("learn_info") or {}
+        est.transitions = [list(tr) for tr in data.get("transitions") or []]
+        est.tracking_since = data.get("tracking_since")
+        est.scores = dict(data.get("scores") or {})
         return est

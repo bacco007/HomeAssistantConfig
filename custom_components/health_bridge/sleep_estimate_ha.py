@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -21,6 +21,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
@@ -40,6 +41,7 @@ NO_PHONE_USER = "__none__"
 MANAGERS_KEY = "sleep_estimate_managers"
 STORE_VERSION = 1
 SAVE_DELAY_S = 30
+SEED_DAYS = 8
 
 SLEEP_INPUT_METRICS = frozenset({"heart_rate", "resting_heart_rate", "sleep_details", *MOVEMENT_METRICS})
 _ON_STATES = {"on", "true", "occupied", "detected", "home"}
@@ -170,6 +172,10 @@ class SleepEstimateManager:
             _LOGGER.exception("Health Bridge: could not restore sleep estimate state; starting fresh")
             self.estimator = SleepEstimator(self.tz)
         self.result = {**self.estimator.last_eval, **self.estimator.learning_status()}
+        if not self.estimator.scores:
+            self.entry.async_create_background_task(
+                self.hass, self._async_seed_history(), "health_bridge_sleep_estimate_seed"
+            )
         if self.bed_entity:
             self._set_bed(self.hass.states.get(self.bed_entity))
             self._unsubs.append(
@@ -288,6 +294,67 @@ class SleepEstimateManager:
         finally:
             self._learning = False
 
+    async def _async_seed_history(self) -> None:
+        """Score past nights from recorded history. Only reads the recorder."""
+        try:
+            from homeassistant.components.recorder import get_instance, history
+
+            reg = er.async_get(self.hass)
+            asleep_id = reg.async_get_entity_id(
+                "binary_sensor", DOMAIN, f"{DOMAIN}_sleep_estimate_asleep_{self.health_user}")
+            details_id = reg.async_get_entity_id(
+                "sensor", DOMAIN, f"{DOMAIN}_sleep_details_{self.health_user}")
+            if not asleep_id or not details_id:
+                return
+            end = datetime.now(timezone.utc)
+            start = end - timedelta(days=SEED_DAYS)
+
+            def _read() -> dict[str, list[State]]:
+                return {
+                    eid: history.state_changes_during_period(
+                        self.hass, start, end, eid, no_attributes=True,
+                        include_start_time_state=False,
+                    ).get(eid, [])
+                    for eid in (asleep_id, details_id)
+                }
+
+            found = await get_instance(self.hass).async_add_executor_job(_read)
+            transitions, prev = [], None
+            for st in found.get(asleep_id, []):
+                if st.state not in ("on", "off"):
+                    continue
+                state = "asleep" if st.state == "on" else "awake"
+                if state != prev:
+                    transitions.append([st.last_changed.timestamp(), state])
+                    prev = state
+            # Backfilled stage points carry whole-second sample times; live
+            # updates of the same sensor (the latest value repeated) do not.
+            stages = []
+            for st in found.get(details_id, []):
+                if st.last_updated.microsecond:
+                    continue
+                try:
+                    stages.append((st.last_updated.timestamp(), float(st.state)))
+                except (TypeError, ValueError):
+                    continue
+            if not transitions:
+                return
+            self.estimator.seed_history(transitions, stages, transitions[0][0], time.time())
+            _LOGGER.info("Health Bridge: sleep estimate scored %s past nights against Apple Health",
+                         len(self.estimator.scores))
+            self.store.async_delay_save(self.estimator.to_dict, SAVE_DELAY_S)
+            self._notify()
+        except Exception:
+            _LOGGER.exception("Health Bridge: could not read sleep estimate history")
+
+    @property
+    def accuracy(self) -> dict[str, Any]:
+        status = self.estimator.accuracy_status()
+        for key in ("apple_asleep", "apple_woke", "estimate_asleep", "estimate_woke"):
+            if key in status:
+                status[key] = self._iso(status[key])
+        return status
+
     async def async_reset_learning(self) -> None:
         """Forget everything learned; back to the shipped settings."""
         self.estimator.reset_learning()
@@ -367,6 +434,28 @@ class AsleepBinarySensor(_SleepEntity, BinarySensorEntity):
         }
 
 
+class SleepAccuracySensor(_SleepEntity, SensorEntity):
+    """How closely last night's estimate matched Apple Health's sleep record."""
+
+    _attr_name = "Accuracy vs Apple Health"
+    _attr_icon = "mdi:bullseye-arrow"
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, manager: SleepEstimateManager) -> None:
+        super().__init__(manager)
+        self._attr_unique_id = f"{DOMAIN}_sleep_estimate_accuracy_{manager.health_user}"
+
+    @property
+    def native_value(self) -> float | None:
+        return self.manager.accuracy.get("accuracy")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {k: v for k, v in self.manager.accuracy.items() if k != "accuracy"}
+
+
 class ResetLearningButton(_SleepEntity, ButtonEntity):
     _attr_name = "Reset sleep learning"
     _attr_icon = "mdi:restore"
@@ -387,7 +476,8 @@ def _manager_for(hass: HomeAssistant, entry: ConfigEntry) -> SleepEstimateManage
 async def async_setup_sleep_sensors(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    async_add_entities([SleepConfidenceSensor(_manager_for(hass, entry))])
+    manager = _manager_for(hass, entry)
+    async_add_entities([SleepConfidenceSensor(manager), SleepAccuracySensor(manager)])
 
 
 async def async_setup_sleep_buttons(
