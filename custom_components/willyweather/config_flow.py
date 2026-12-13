@@ -41,6 +41,7 @@ from .const import (
     DEFAULT_NIGHT_START_HOUR,
     DEFAULT_NIGHT_END_HOUR,
     DOMAIN,
+    FORECAST_SENSOR_REQUIRES,
     FORECAST_SENSOR_TYPES,
     WARNING_BINARY_SENSOR_TYPES,
 )
@@ -50,6 +51,17 @@ _LOGGER = logging.getLogger(__name__)
 
 # Default forecast sensors for Platinum Weather card compatibility
 DEFAULT_FORECAST_SENSORS = ["icon", "precis", "temp_min", "temp_max", "rain_probability", "rain_amount_range"]
+
+
+def _forecast_sensor_options(enabled: dict) -> list[selector.SelectOptionDict]:
+    """Build step-6 options, hiding sensors whose optional forecast is off."""
+    options = []
+    for k, v in FORECAST_SENSOR_TYPES.items():
+        req = FORECAST_SENSOR_REQUIRES.get(k)
+        if req and not enabled.get(req[0], req[1]):
+            continue
+        options.append(selector.SelectOptionDict(value=k, label=v["name"]))
+    return options
 
 
 class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -246,12 +258,13 @@ class WillyWeatherConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._forecast_sensor_options = user_input
             return await self.async_step_update_intervals()
 
-        # Build selector options
-        forecast_options = []
-        for k, v in FORECAST_SENSOR_TYPES.items():
-            forecast_options.append(
-                selector.SelectOptionDict(value=k, label=v["name"])
-            )
+        # Offer only sensors whose optional forecast was enabled. UV lives in the
+        # observational step, wind in the forecast step.
+        enabled = {
+            **getattr(self, '_observational_options', {}),
+            **getattr(self, '_forecast_options', {}),
+        }
+        forecast_options = _forecast_sensor_options(enabled)
 
         # Build the schema
         forecast_selector = selector.SelectSelector(
@@ -570,17 +583,31 @@ class WillyWeatherOptionsFlow(config_entries.OptionsFlow):
         stored_days = self.config_entry.options.get(CONF_FORECAST_DAYS, [0, 1, 2, 3, 4])
         default_max_days = len(stored_days) if isinstance(stored_days, list) else 5
 
+        # Offer only sensors whose optional forecast is enabled; in-flight choices
+        # override the stored options. Also drop any stored selection that is no
+        # longer offered, so the form cannot reject a stale default on submit.
+        enabled = {
+            **self.config_entry.options,
+            **getattr(self, '_observational_options', {}),
+            **getattr(self, '_forecast_options', {}),
+        }
+        monitored_default = [
+            k
+            for k in self.config_entry.options.get(
+                CONF_FORECAST_MONITORED, DEFAULT_FORECAST_SENSORS
+            )
+            if (req := FORECAST_SENSOR_REQUIRES.get(k)) is None
+            or enabled.get(req[0], req[1])
+        ]
+
         data_schema = vol.Schema(
             {
                 vol.Optional(
                     CONF_FORECAST_MONITORED,
-                    default=self.config_entry.options.get(CONF_FORECAST_MONITORED, DEFAULT_FORECAST_SENSORS)
+                    default=monitored_default
                 ): selector.SelectSelector(
                     selector.SelectSelectorConfig(
-                        options=[
-                            selector.SelectOptionDict(value=k, label=v["name"])
-                            for k, v in FORECAST_SENSOR_TYPES.items()
-                        ],
+                        options=_forecast_sensor_options(enabled),
                         multiple=True,
                         mode=selector.SelectSelectorMode.LIST,
                     )

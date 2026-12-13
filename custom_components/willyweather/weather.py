@@ -33,6 +33,7 @@ from .const import (
     CONF_INCLUDE_UV,
     CONF_INCLUDE_TIDES,
     CONF_INCLUDE_SWELL,
+    CONF_INCLUDE_WIND,
     CONF_SENSOR_PREFIX,
     CONF_STATION_ID,
     CONF_STATION_NAME,
@@ -48,6 +49,14 @@ from .coordinator import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _peak_wind(entries: list[dict]) -> dict | None:
+    """Return the wind entry with the highest speed (the day's peak)."""
+    candidates = [e for e in entries if e.get("speed") is not None]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda e: e["speed"])
 
 
 async def async_setup_entry(
@@ -279,7 +288,10 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
             
             tides_enabled = self._entry.options.get(CONF_INCLUDE_TIDES, False)
             tides_days = forecasts.get("tides", {}).get("days", []) if tides_enabled else []
-            
+
+            wind_enabled = self._entry.options.get(CONF_INCLUDE_WIND, True)
+            wind_days = forecasts.get("wind", {}).get("days", []) if wind_enabled else []
+
             sunrisesunset_days = forecasts.get("sunrisesunset", {}).get("days", [])
             moonphases_days = forecasts.get("moonphases", {}).get("days", [])
             rainfall_days = forecasts.get("rainfall", {}).get("days", [])
@@ -400,6 +412,13 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
                         if prob is not None:
                             forecast_dict["precipitation_probability"] = prob
 
+                # Wind is sub-daily; report the day's peak as the daily value.
+                if idx < len(wind_days):
+                    peak = _peak_wind(wind_days[idx].get("entries", []))
+                    if peak is not None:
+                        forecast_dict["wind_speed"] = peak.get("speed")
+                        forecast_dict["wind_bearing"] = peak.get("direction")
+
                 forecast_data.append(forecast_dict)
 
             return forecast_data if forecast_data else None
@@ -420,7 +439,8 @@ class WillyWeatherEntity(SingleCoordinatorWeatherEntity):
             # Get all available days
             temperature_data = forecasts.get("temperature", {})
             precis_data = forecasts.get("precis", {})  # Changed from weather to precis
-            wind_data = forecasts.get("wind", {})
+            wind_enabled = self._entry.options.get(CONF_INCLUDE_WIND, True)
+            wind_data = forecasts.get("wind", {}) if wind_enabled else {}
             # Hourly rain uses the sub-daily rainfallprobability forecast. The plain
             # rainfall forecast is a once-a-day summary, so it only lines up with the
             # midnight hour and leaves every other hour without a probability.

@@ -23,7 +23,7 @@ MANUFACTURER: Final = "WillyWeather"
 # Reported as sw_version on the device pages. The release workflow bumps this in
 # lockstep with manifest.json, so the version shown in HA always matches the one
 # HACS installed. Keep the `VERSION = "X.Y.Z"` form -- the workflow greps for it.
-VERSION: Final = "2.4.4"
+VERSION: Final = "2.5.0"
 
 # Device models. The device list picks its subtitle as
 # `model || sw_version || manufacturer`, so without a model the station device
@@ -353,21 +353,6 @@ UV_SENSOR_TYPES: Final = {
     },
 }
 
-# Wind forecast sensor types (if wind enabled)
-WIND_FORECAST_TYPES: Final = {
-    "wind_speed_forecast": {
-        "name": "Wind Speed Forecast",
-        "unit": UnitOfSpeed.KILOMETERS_PER_HOUR,
-        "icon": "mdi:weather-windy",
-        "device_class": SensorDeviceClass.WIND_SPEED,
-    },
-    "wind_direction_forecast": {
-        "name": "Wind Direction Forecast",
-        "unit": "°",
-        "icon": "mdi:compass",
-    },
-}
-
 # Warning binary sensor types (created when enabled)
 WARNING_BINARY_SENSOR_TYPES: Final = {
     "storm_warning": {
@@ -514,4 +499,31 @@ FORECAST_SENSOR_TYPES: Final = {
         "device_class": SensorDeviceClass.TIMESTAMP,
         "state_class": None,
     },
+    "wind_speed": {
+        "name": "Wind Speed",
+        "unit": UnitOfSpeed.KILOMETERS_PER_HOUR,
+        "icon": "mdi:weather-windy",
+        "device_class": SensorDeviceClass.WIND_SPEED,
+        "state_class": SensorStateClass.MEASUREMENT,
+    },
+    "wind_direction": {
+        "name": "Wind Direction",
+        "unit": "°",
+        "icon": "mdi:compass",
+        "device_class": None,
+        "state_class": None,
+    },
+}
+
+# Forecast sensor keys that read from the sub-daily wind forecast.
+FORECAST_WIND_SENSOR_KEYS: Final = ("wind_speed", "wind_direction")
+
+# Forecast sensor keys whose data is fetched only when an optional feature is on.
+# Maps the key to (option, default) mirroring the coordinator's fetch defaults, so
+# a sensor is offered and built only when its forecast is actually requested.
+FORECAST_SENSOR_REQUIRES: Final = {
+    "wind_speed": (CONF_INCLUDE_WIND, True),
+    "wind_direction": (CONF_INCLUDE_WIND, True),
+    "uv_index": (CONF_INCLUDE_UV, False),
+    "uv_alert": (CONF_INCLUDE_UV, False),
 }

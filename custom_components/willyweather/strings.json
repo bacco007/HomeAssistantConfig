@@ -24,7 +24,7 @@
           "include_uv": "Include UV index sensors",
           "include_tides": "Include tide information",
           "include_swell": "Include swell data",
-          "include_extended_forecast": "Include extended forecast text"
+          "include_extended_forecast": "Include extended forecast text (extra API call, adds cost)"
         }
       },
       "forecast_options": {
@@ -93,7 +93,7 @@
           "include_uv": "Include UV index sensors",
           "include_tides": "Include tide information",
           "include_swell": "Include swell data",
-          "include_extended_forecast": "Include extended forecast text"
+          "include_extended_forecast": "Include extended forecast text (extra API call, adds cost)"
         }
       },
       "forecast_options": {

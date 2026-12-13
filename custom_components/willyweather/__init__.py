@@ -105,6 +105,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: WillyWeatherConfigEntry)
         sw_version=VERSION,
     )
 
+    # Tidy up entities retired in past versions before the platforms register
+    # their current ones, so an upgrade does not leave orphans behind.
+    async_remove_retired_entities(hass, entry)
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Register update listener for options changes
@@ -126,6 +130,22 @@ async def async_reload_entry(hass: HomeAssistant, entry: WillyWeatherConfigEntry
     await async_cleanup_disabled_entities(hass, entry)
     
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def async_remove_retired_entities(
+    hass: HomeAssistant, entry: WillyWeatherConfigEntry
+) -> None:
+    """Remove entities for sensor types retired in past versions."""
+    station_id = entry.data.get(CONF_STATION_ID)
+    retired = {
+        f"{station_id}_wind_speed_forecast",
+        f"{station_id}_wind_direction_forecast",
+    }
+    entity_registry = async_get_entity_registry(hass)
+    for entity in list(entity_registry.entities.values()):
+        if entity.config_entry_id == entry.entry_id and entity.unique_id in retired:
+            _LOGGER.info("Removing retired entity: %s", entity.entity_id)
+            entity_registry.async_remove(entity.entity_id)
 
 
 async def async_cleanup_disabled_entities(
@@ -152,7 +172,6 @@ async def async_cleanup_disabled_entities(
         CONF_INCLUDE_TIDES,
         CONF_INCLUDE_UV,
         CONF_INCLUDE_WARNINGS,
-        CONF_INCLUDE_WIND,
         FORECAST_SENSOR_TYPES,
         SENSOR_TYPES,
         SWELL_SENSOR_TYPES,
@@ -160,7 +179,6 @@ async def async_cleanup_disabled_entities(
         TIDES_SENSOR_TYPES,
         UV_SENSOR_TYPES,
         WARNING_BINARY_SENSOR_TYPES,
-        WIND_FORECAST_TYPES,
     )
     
     # Build list of entity unique_ids that should be removed
@@ -186,11 +204,6 @@ async def async_cleanup_disabled_entities(
     # Check UV sensors
     if not entry.options.get(CONF_INCLUDE_UV, True):
         for sensor_type in UV_SENSOR_TYPES:
-            entities_to_remove.append(f"{station_id}_{sensor_type}")
-    
-    # Check wind forecast sensors
-    if not entry.options.get(CONF_INCLUDE_WIND, True):
-        for sensor_type in WIND_FORECAST_TYPES:
             entities_to_remove.append(f"{station_id}_{sensor_type}")
     
     # Check warning sensors
