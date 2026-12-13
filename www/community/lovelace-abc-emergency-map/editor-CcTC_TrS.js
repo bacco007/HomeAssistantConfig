@@ -1,4 +1,4 @@
-import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g as d,_ as p,n as g,r as h,t as u}from"./abc-emergency-map-card-W3_WqKCy.js";const v=[{value:"none",label:"No basemap (default)"},{value:"osm",label:"OpenStreetMap (explicit; usage policy applies)"},{value:"cartodb",label:"CartoDB"},{value:"mapbox",label:"Mapbox (requires API key)"},{value:"custom",label:"Custom URL"}],_=[{value:"auto",label:"Auto (from Home Assistant)"},{value:"light",label:"Always Light"},{value:"dark",label:"Always Dark"}],f=[{value:"australian",label:"Australian Warning System (Default)"},{value:"us_nws",label:"US National Weather Service"},{value:"eu_meteo",label:"European Meteorological"},{value:"high_contrast",label:"High Contrast (Accessibility)"},{value:"custom",label:"Custom Colors"}],m=[{level:"extreme",label:"Emergency Warning"},{level:"severe",label:"Watch and Act"},{level:"moderate",label:"Advice"},{level:"minor",label:"Information"}];let b=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t}static{this.styles=i`
+import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g as d,_ as p,n as g,r as h,t as u}from"./abc-emergency-map-card-1prDgKLq.js";const v=[{value:"none",label:"No basemap (default)"},{value:"osm",label:"OpenStreetMap (explicit; usage policy applies)"},{value:"cartodb",label:"CartoDB"},{value:"mapbox",label:"Mapbox (requires API key)"},{value:"custom",label:"Custom URL"}],_=[{value:"auto",label:"Auto (from Home Assistant)"},{value:"light",label:"Always Light"},{value:"dark",label:"Always Dark"}],f=[{value:"australian",label:"Australian Warning System (Default)"},{value:"us_nws",label:"US National Weather Service"},{value:"eu_meteo",label:"European Meteorological"},{value:"high_contrast",label:"High Contrast (Accessibility)"},{value:"custom",label:"Custom Colors"}],m=[{level:"extreme",label:"Emergency Warning"},{level:"severe",label:"Watch and Act"},{level:"moderate",label:"Advice"},{level:"minor",label:"Information"}];let b=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t}static{this.styles=i`
     .editor-container {
       padding: 16px;
     }
@@ -430,8 +430,8 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
           </div>
 
           <div class="form-row">
-            <div class="help-text" id="native-source-help">Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear.</div>
-            <div class="source-options" role="group" aria-label="Native Home Assistant geolocation sources">
+            <div class="help-text" id="native-source-help">${a(this.hass?.locale)?"Sources natives Home Assistant : valeurs d’attribut geo_location attributes.source. Si deux intégrations utilisent la même valeur, toutes les entités correspondantes apparaissent.":"Native Home Assistant source values from geo_location attributes.source. If two integrations use the same value, all matching entities appear."}</div>
+            <div class="source-options" role="group" aria-label=${a(this.hass?.locale)?"Sources de géolocalisation Home Assistant":"Native Home Assistant geolocation sources"}>
               ${0===this._getNativeSourceOptions().length&&0===(this._config?.native_geo_location_sources??[]).length?o`<div class="help-text">${a(this.hass?.locale)?"Aucune source native disponible pour le moment.":"No native source values are available yet."}</div>`:s}
               ${this._getMissingNativeSources().map(e=>o`
                     <label class="source-option">
@@ -452,7 +452,7 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
                         .checked=${(this._config?.native_geo_location_sources??[]).includes(e)}
                         @change=${t=>this._nativeGeoLocationSourceChanged(t,e)}
                       />
-                      <span>${e} (${r(t,this.hass?.locale)} ${a(this.hass?.locale)?1===t?"entité":"entités":"entities"})</span>
+                      <span>${e} (${r(t,this.hass?.locale)} ${a(this.hass?.locale)?1===t?"entité":"entités":1===t?"entity":"entities"})</span>
                     </label>
                   `)}
             </div>
@@ -579,4 +579,4 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
           `})}
       </div>
     `}_customColorChanged(e,t){this._updateAlertColor(t,e.target.value)}_customColorTextChanged(e,t){const i=e.target.value.trim();/^#[0-9A-Fa-f]{6}$/.test(i)&&this._updateAlertColor(t,i)}_updateAlertColor(e,t){this._updateConfig({alert_colors:{...this._config?.alert_colors||{},[e]:t}})}_updateConfig(e){if(!this._config)return;const t={...this._config,...e};this._config=t;const i=new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0});this.dispatchEvent(i)}};p([g({attribute:!1})],b.prototype,"hass",void 0),p([h()],b.prototype,"_config",void 0),b=p([u("abc-emergency-map-card-editor")],b);export{b as ABCEmergencyMapCardEditor};
-//# sourceMappingURL=editor-B9eP6HKv.js.map
+//# sourceMappingURL=editor-CcTC_TrS.js.map
