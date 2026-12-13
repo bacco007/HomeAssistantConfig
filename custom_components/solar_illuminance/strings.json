@@ -8,7 +8,11 @@
         "data": {
           "entity_id": "Weather data source",
           "scan_interval": "Update period in minutes",
-          "fallback": "Illuminance divider when no weather data"
+          "fallback": "Illuminance divider when no weather data",
+          "weather_adjustment": "Weather adjustment"
+        },
+        "data_description": {
+          "weather_adjustment": "For weather entities only. When both values are used, the darker estimate wins. A dedicated cloud coverage sensor always uses its percentage."
         }
       },
       "name": {
@@ -32,7 +36,11 @@
         "data": {
           "entity_id": "[%key:component::solar_illuminance::config::step::options::data::entity_id%]",
           "scan_interval": "[%key:component::solar_illuminance::config::step::options::data::scan_interval%]",
-          "fallback": "[%key:component::solar_illuminance::config::step::options::data::fallback%]"
+          "fallback": "[%key:component::solar_illuminance::config::step::options::data::fallback%]",
+          "weather_adjustment": "[%key:component::solar_illuminance::config::step::options::data::weather_adjustment%]"
+        },
+        "data_description": {
+          "weather_adjustment": "[%key:component::solar_illuminance::config::step::options::data_description::weather_adjustment%]"
         }
       }
     }
@@ -45,6 +53,14 @@
     "weather_source_unavailable": {
       "title": "{name} has no weather data",
       "description": "**{name}** hasn't had weather data from `{entity_id}` since {since}, so it's using its illuminance divider instead of the weather.\n\nCheck that the integration providing `{entity_id}` is working, or choose another source with **Configure** on the Solar Illuminance integration's page. This repair goes away once there's weather data again."
+    }
+  },
+  "selector": {
+    "weather_adjustment": {
+      "options": {
+        "conditions_and_cloud_coverage": "Weather conditions and cloud coverage",
+        "conditions_only": "Weather conditions only"
+      }
     }
   }
 }

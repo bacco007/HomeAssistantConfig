@@ -8,7 +8,11 @@
                 "data": {
                     "entity_id": "Zdroj údajov o počasí",
                     "scan_interval": "Perióda aktualizácie v minútach",
-                    "fallback": "Delič osvetlenia keď nie sú údaje o počasí"
+                    "fallback": "Delič osvetlenia keď nie sú údaje o počasí",
+                    "weather_adjustment": "Úprava podľa počasia"
+                },
+                "data_description": {
+                    "weather_adjustment": "Platí len pre entity počasia. Pri použití oboch hodnôt sa vyberie nižší odhad intenzity osvetlenia. Samostatný senzor oblačnosti vždy používa svoju percentuálnu hodnotu."
                 }
             },
             "name": {
@@ -32,8 +36,20 @@
                 "data": {
                     "entity_id": "Zdroj údajov o počasí",
                     "scan_interval": "Perióda aktualizácie v minútach",
-                    "fallback": "Delič osvetlenia keď nie sú údaje o počasí"
+                    "fallback": "Delič osvetlenia keď nie sú údaje o počasí",
+                    "weather_adjustment": "Úprava podľa počasia"
+                },
+                "data_description": {
+                    "weather_adjustment": "Platí len pre entity počasia. Pri použití oboch hodnôt sa vyberie nižší odhad intenzity osvetlenia. Samostatný senzor oblačnosti vždy používa svoju percentuálnu hodnotu."
                 }
+            }
+        }
+    },
+    "selector": {
+        "weather_adjustment": {
+            "options": {
+                "conditions_and_cloud_coverage": "Poveternostné podmienky a oblačnosť",
+                "conditions_only": "Iba poveternostné podmienky"
             }
         }
     }

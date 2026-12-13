@@ -17,16 +17,22 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
 )
 import probatio as vol
 
 from .const import (
     CONF_FALLBACK,
+    CONF_WEATHER_ADJUSTMENT,
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL_MIN,
+    DEFAULT_WEATHER_ADJUSTMENT,
     DOMAIN,
     MIN_SCAN_INTERVAL_MIN,
+    WeatherAdjustment,
 )
 
 OPTIONS_SCHEMA = vol.Schema(
@@ -39,6 +45,13 @@ OPTIONS_SCHEMA = vol.Schema(
         vol.Optional(CONF_ENTITY_ID): EntitySelector(
             EntitySelectorConfig(domain=["sensor", "weather"])
         ),
+        vol.Required(CONF_WEATHER_ADJUSTMENT): SelectSelector(
+            SelectSelectorConfig(
+                options=list(WeatherAdjustment),
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key=CONF_WEATHER_ADJUSTMENT,
+            )
+        ),
         vol.Optional(CONF_FALLBACK): NumberSelector(
             NumberSelectorConfig(min=1, max=10, step="any", mode=NumberSelectorMode.BOX)
         ),
@@ -50,6 +63,9 @@ def _suggested_options(options: Mapping[str, Any]) -> dict[str, Any]:
     """Return the values to show in the options form: the current ones, or defaults."""
     suggested = {
         CONF_SCAN_INTERVAL: options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL_MIN),
+        CONF_WEATHER_ADJUSTMENT: options.get(
+            CONF_WEATHER_ADJUSTMENT, DEFAULT_WEATHER_ADJUSTMENT
+        ),
     }
     for key in (CONF_ENTITY_ID, CONF_FALLBACK):
         if (value := options.get(key)) is not None:

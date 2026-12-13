@@ -7,7 +7,11 @@
                 "data": {
                     "entity_id": "Źródło danych pogodowych",
                     "scan_interval": "Okres aktualizacji w minutach",
-                    "fallback": "Dzielnik natężenia oświetlenia w przypadku braku danych pogodowych"
+                    "fallback": "Dzielnik natężenia oświetlenia w przypadku braku danych pogodowych",
+                    "weather_adjustment": "Korekta pogodowa"
+                },
+                "data_description": {
+                    "weather_adjustment": "Dotyczy tylko encji pogodowych. Gdy używane są obie wartości, wybierane jest niższe oszacowanie natężenia oświetlenia. Osobny czujnik zachmurzenia zawsze korzysta ze swojej wartości procentowej."
                 }
             },
             "name": {
@@ -30,8 +34,20 @@
                 "data": {
                     "entity_id": "Źródło danych pogodowych",
                     "scan_interval": "Okres aktualizacji w minutach",
-                    "fallback": "Dzielnik natężenia oświetlenia w przypadku braku danych pogodowych"
+                    "fallback": "Dzielnik natężenia oświetlenia w przypadku braku danych pogodowych",
+                    "weather_adjustment": "Korekta pogodowa"
+                },
+                "data_description": {
+                    "weather_adjustment": "Dotyczy tylko encji pogodowych. Gdy używane są obie wartości, wybierane jest niższe oszacowanie natężenia oświetlenia. Osobny czujnik zachmurzenia zawsze korzysta ze swojej wartości procentowej."
                 }
+            }
+        }
+    },
+    "selector": {
+        "weather_adjustment": {
+            "options": {
+                "conditions_and_cloud_coverage": "Warunki pogodowe i zachmurzenie",
+                "conditions_only": "Tylko warunki pogodowe"
             }
         }
     }

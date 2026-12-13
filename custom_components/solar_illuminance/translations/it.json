@@ -7,7 +7,11 @@
                 "data": {
                     "entity_id": "Sorgente dati meteorologici",
                     "scan_interval": "Periodo di aggiornamento in minuti",
-                    "fallback": "Divisore illuminazione in assenza di dati meteorologici"
+                    "fallback": "Divisore illuminazione in assenza di dati meteorologici",
+                    "weather_adjustment": "Correzione in base al meteo"
+                },
+                "data_description": {
+                    "weather_adjustment": "Solo per le entità meteo. Se si usano entrambi i valori, si applica la stima di illuminamento più bassa. Un sensore di copertura nuvolosa usa sempre la propria percentuale."
                 }
             },
             "name": {
@@ -30,8 +34,20 @@
                 "data": {
                     "entity_id": "Sorgente dati meteorologici",
                     "scan_interval": "Periodo di aggiornamento in minuti",
-                    "fallback": "Divisore illuminazione in assenza di dati meteorologici"
+                    "fallback": "Divisore illuminazione in assenza di dati meteorologici",
+                    "weather_adjustment": "Correzione in base al meteo"
+                },
+                "data_description": {
+                    "weather_adjustment": "Solo per le entità meteo. Se si usano entrambi i valori, si applica la stima di illuminamento più bassa. Un sensore di copertura nuvolosa usa sempre la propria percentuale."
                 }
+            }
+        }
+    },
+    "selector": {
+        "weather_adjustment": {
+            "options": {
+                "conditions_and_cloud_coverage": "Condizioni meteorologiche e copertura nuvolosa",
+                "conditions_only": "Solo condizioni meteorologiche"
             }
         }
     }

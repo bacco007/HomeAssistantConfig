@@ -7,7 +7,11 @@
                 "data": {
                     "entity_id": "Bron weergegevens",
                     "scan_interval": "Updateperiode in minuten",
-                    "fallback": "Verlichtingssterktedeler bij geen weergegevens"
+                    "fallback": "Verlichtingssterktedeler bij geen weergegevens",
+                    "weather_adjustment": "Weerscorrectie"
+                },
+                "data_description": {
+                    "weather_adjustment": "Alleen voor weerentiteiten. Bij gebruik van beide waarden geldt de laagste schatting van de verlichtingssterkte. Een aparte sensor voor de bewolkingsgraad gebruikt altijd zijn percentage."
                 }
             },
             "name": {
@@ -30,8 +34,20 @@
                 "data": {
                     "entity_id": "Bron weergegevens",
                     "scan_interval": "Updateperiode in minuten",
-                    "fallback": "Verlichtingssterktedeler bij geen weergegevens"
+                    "fallback": "Verlichtingssterktedeler bij geen weergegevens",
+                    "weather_adjustment": "Weerscorrectie"
+                },
+                "data_description": {
+                    "weather_adjustment": "Alleen voor weerentiteiten. Bij gebruik van beide waarden geldt de laagste schatting van de verlichtingssterkte. Een aparte sensor voor de bewolkingsgraad gebruikt altijd zijn percentage."
                 }
+            }
+        }
+    },
+    "selector": {
+        "weather_adjustment": {
+            "options": {
+                "conditions_and_cloud_coverage": "Weersomstandigheden en bewolkingsgraad",
+                "conditions_only": "Alleen weersomstandigheden"
             }
         }
     }

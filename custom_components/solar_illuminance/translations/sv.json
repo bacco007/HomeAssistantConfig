@@ -7,7 +7,11 @@
                 "data": {
                     "entity_id": "Väderdata Källa",
                     "scan_interval": "Uppdateringsperiod i minuter",
-                    "fallback": "Solar Illuminance delning när väderdata inte är tillgänglig"
+                    "fallback": "Solar Illuminance delning när väderdata inte är tillgänglig",
+                    "weather_adjustment": "Väderjustering"
+                },
+                "data_description": {
+                    "weather_adjustment": "Gäller endast väderentiteter. När båda värdena används väljs den lägre uppskattningen av belysningsstyrkan. En separat sensor för molntäcke använder alltid sitt procentvärde."
                 }
             },
             "name": {
@@ -30,8 +34,20 @@
                 "data": {
                     "entity_id": "Väderdata Källa",
                     "scan_interval": "Uppdateringsperiod i minuter",
-                    "fallback": "Solar Illuminance delning när väderdata inte är tillgänglig"
+                    "fallback": "Solar Illuminance delning när väderdata inte är tillgänglig",
+                    "weather_adjustment": "Väderjustering"
+                },
+                "data_description": {
+                    "weather_adjustment": "Gäller endast väderentiteter. När båda värdena används väljs den lägre uppskattningen av belysningsstyrkan. En separat sensor för molntäcke använder alltid sitt procentvärde."
                 }
+            }
+        }
+    },
+    "selector": {
+        "weather_adjustment": {
+            "options": {
+                "conditions_and_cloud_coverage": "Väderförhållanden och molntäcke",
+                "conditions_only": "Endast väderförhållanden"
             }
         }
     }

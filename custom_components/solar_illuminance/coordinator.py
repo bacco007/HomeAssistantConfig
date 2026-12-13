@@ -45,7 +45,14 @@ from homeassistant.helpers.sun import get_astral_observer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 import homeassistant.util.dt as dt_util
 
-from .const import CONF_FALLBACK, DEFAULT_FALLBACK, ISSUE_AFTER
+from .const import (
+    CONF_FALLBACK,
+    CONF_WEATHER_ADJUSTMENT,
+    DEFAULT_FALLBACK,
+    DEFAULT_WEATHER_ADJUSTMENT,
+    ISSUE_AFTER,
+    WeatherAdjustment,
+)
 from .issues import (
     WEATHER_SOURCE_MISSING,
     WEATHER_SOURCE_UNAVAILABLE,
@@ -143,6 +150,10 @@ class SolarIlluminanceCoordinator(DataUpdateCoordinator[Illuminance]):
         options = entry.options
         self._entry = entry
         self._weather_entity: str | None = options.get(CONF_ENTITY_ID)
+        self._use_cloud_attribute = (
+            options.get(CONF_WEATHER_ADJUSTMENT, DEFAULT_WEATHER_ADJUSTMENT)
+            != WeatherAdjustment.CONDITIONS_ONLY
+        )
         self._fallback: float = options.get(
             CONF_FALLBACK, DEFAULT_FALLBACK if self._weather_entity else 1
         )
@@ -186,8 +197,7 @@ class SolarIlluminanceCoordinator(DataUpdateCoordinator[Illuminance]):
                 not old_state
                 or not new_state
                 or new_state.state != old_state.state
-                or new_state.attributes.get(ATTR_WEATHER_CLOUD_COVERAGE)
-                != old_state.attributes.get(ATTR_WEATHER_CLOUD_COVERAGE)
+                or self._cloud_attribute(new_state) != self._cloud_attribute(old_state)
             ):
                 self._get_divisor_from_weather_data(new_state)
                 self.async_set_updated_data(self._calculate())
@@ -268,19 +278,23 @@ class SolarIlluminanceCoordinator(DataUpdateCoordinator[Illuminance]):
         problem = self._get_divisor_from_condition(condition)
         self._log_problem(problem)
 
-        # A weather entity's cloud coverage is more precise than its condition,
-        # but the condition also reflects fog, rain and storms: use whichever is
-        # darker.
+        # If the options use it, a weather entity's cloud coverage is more precise
+        # than its condition, but the condition also reflects fog, rain and storms:
+        # use whichever is darker.
         assert entity_state
-        cloud = _cloud_coverage(
-            entity_state.attributes.get(ATTR_WEATHER_CLOUD_COVERAGE)
-        )
+        cloud = _cloud_coverage(self._cloud_attribute(entity_state))
         if cloud is None:
             return
         cloud_divisor = 10 ** (cloud / 100)
         if problem or cloud_divisor > self._divisor:
             self._weather = f"({condition}, {round(cloud)}%)"
             self._divisor = cloud_divisor
+
+    def _cloud_attribute(self, state: State) -> Any:
+        """Return a weather entity's cloud coverage, if the options use it."""
+        if not self._use_cloud_attribute:
+            return None
+        return state.attributes.get(ATTR_WEATHER_CLOUD_COVERAGE)
 
     def _log_problem(self, problem: str | None) -> None:
         """Log a problem with the weather data once, until it changes or is fixed."""
