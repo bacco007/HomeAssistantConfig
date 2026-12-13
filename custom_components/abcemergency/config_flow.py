@@ -105,10 +105,307 @@ else:  # Runtime: the exact backend Core's flow expects (voluptuous or probatio)
     vol = _core_schema_backend(_core_flow)
 
 
-class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
+# Stored radius key and default for each incident category, in display order.
+_RADII: dict[str, tuple[str, int]] = {
+    "bushfire": (CONF_RADIUS_BUSHFIRE, DEFAULT_RADIUS_BUSHFIRE),
+    "earthquake": (CONF_RADIUS_EARTHQUAKE, DEFAULT_RADIUS_EARTHQUAKE),
+    "storm": (CONF_RADIUS_STORM, DEFAULT_RADIUS_STORM),
+    "flood": (CONF_RADIUS_FLOOD, DEFAULT_RADIUS_FLOOD),
+    "fire": (CONF_RADIUS_FIRE, DEFAULT_RADIUS_FIRE),
+    "heat": (CONF_RADIUS_HEAT, DEFAULT_RADIUS_HEAT),
+    "other": (CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER),
+}
+_DEFAULT_SHARED_RADIUS = 50
+# Field names of the review action. Each conflict takes the next name and no
+# earlier name comes back, so the schema rejects a late duplicate of any
+# confirm that hit a conflict (the frontend can send one Enter press twice).
+# Each name needs a translated label, so the list is finite; then the flow aborts.
+_ACTION_FIELDS = ("radius_action", *(f"radius_action_{number}" for number in range(2, 11)))
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from homeassistant.config_entries import ConfigFlowContext
+    from homeassistant.data_entry_flow import FlowHandler
+
+    _FlowBase = FlowHandler[ConfigFlowContext, ConfigFlowResult, str]
+else:
+    _FlowBase = object
+
+
+def _number_selector() -> NumberSelector:
+    """Return the radius input.
+
+    It has no min/max and accepts any step, so that the flow validates the
+    value itself and shows the same translated error in setup and options.
+    """
+    return NumberSelector(
+        NumberSelectorConfig(unit_of_measurement="km", mode=NumberSelectorMode.BOX, step="any")
+    )
+
+
+def _is_valid_radius(value: float) -> bool:
+    """Return True for a whole number of kilometres from 1 to 500."""
+    return float(value).is_integer() and 1 <= value <= 500
+
+
+def _km(values: Mapping[str, float], suffix: str = "") -> dict[str, str]:
+    """Return description placeholders for the radii of all categories."""
+    return {name + suffix: f"{values[name]:g} km" for name in _RADII}
+
+
+class _RadiusSteps(_FlowBase):
+    """Radius steps shared by zone setup, person setup and options.
+
+    All edits stay in a draft held by the flow. Nothing is written until the
+    user confirms the review, or submits the separate seven-field form.
+
+    A save writes all seven values, so before each review and save the draft is
+    compared with what is stored now. If another flow saved in the meantime the
+    draft is rebased and shown on the review: typed values stay, everything the
+    user did not choose follows the newer values.
+    """
+
+    # Step id prefix: "zone_", "person_" or "" for options.
+    _radius_prefix = ""
+    _radius_cancel_reason: str
+    _radius_current: dict[str, float]
+    _radius_draft: dict[str, float]
+    _radius_edited: dict[str, float]
+    _radius_keep: set[str]
+    # Types whose draft value was typed by the user.
+    _radius_typed: set[str]
+    _radius_shared: int | None
+    # Number of conflicts shown; selects the review action field name.
+    _radius_conflicts: int
+
+    def _radius_save(self, values: Mapping[str, float]) -> ConfigFlowResult:
+        """Store the radii and finish the flow."""
+        raise NotImplementedError
+
+    def _radius_stored(self) -> Mapping[str, float]:
+        """Return the radii stored now. Setup has nothing stored to change."""
+        return self._radius_current
+
+    async def _radius_start(self, current: Mapping[str, float]) -> ConfigFlowResult:
+        """Begin a draft from the current (or default) radii."""
+        self._radius_current = dict(current)
+        self._radius_draft = dict(current)
+        self._radius_edited = {}
+        self._radius_keep = set()
+        self._radius_typed = set()
+        self._radius_shared = None
+        self._radius_conflicts = 0
+        return await self._radius_mode()
+
+    def _radius_list(self, options: list[str], key: str, multiple: bool = False) -> SelectSelector:
+        """Return a translated list selector."""
+        return SelectSelector(
+            SelectSelectorConfig(
+                options=options,
+                multiple=multiple,
+                mode=SelectSelectorMode.LIST,
+                translation_key=key,
+            )
+        )
+
+    async def _radius_mode(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose between one radius for all types and separate radii."""
+        if user_input is not None:
+            if user_input["radius_mode"] == "all":
+                return await self._radius_all()
+            return await self._radius_separate()
+        return self.async_show_form(
+            step_id=f"{self._radius_prefix}radius_mode",
+            data_schema=vol.Schema(
+                {vol.Required("radius_mode"): self._radius_list(["all", "separate"], "radius_mode")}
+            ),
+            description_placeholders=_km(self._radius_current),
+            last_step=False,
+        )
+
+    def _radius_fields(
+        self, step: str, user_input: dict[str, Any] | None
+    ) -> tuple[ConfigFlowResult | None, dict[str, float]]:
+        """Show the seven-field form, or return the validated values."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = {
+                key: "whole_km"
+                for key, _ in _RADII.values()
+                if not _is_valid_radius(user_input[key])
+            }
+            if not errors:
+                return None, {name: int(user_input[key]) for name, (key, _) in _RADII.items()}
+        schema = vol.Schema(
+            {
+                vol.Required(key, default=self._radius_draft[name]): _number_selector()
+                for name, (key, _) in _RADII.items()
+            }
+        )
+        form = self.async_show_form(
+            step_id=f"{self._radius_prefix}{step}",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
+            errors=errors,
+            last_step=step == "radius",
+        )
+        return form, {}
+
+    async def _radius_separate(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Set each radius separately; submit saves."""
+        form, values = self._radius_fields("radius", user_input)
+        if form is not None:
+            return form
+        if self._radius_stored() == self._radius_current:
+            return self._radius_save(values)
+        # Only the fields the user changed are theirs; the rest follow the store.
+        self._radius_edited = {
+            name: value for name, value in values.items() if value != self._radius_current[name]
+        }
+        self._radius_typed = set(self._radius_edited)
+        self._radius_keep = set(_RADII)
+        self._radius_draft = values
+        return self._radius_review()
+
+    async def _radius_edit(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Edit individual values of the draft, then return to the review."""
+        form, values = self._radius_fields("radius_edit", user_input)
+        if form is not None:
+            return form
+        changed = {
+            name: value for name, value in values.items() if value != self._radius_draft[name]
+        }
+        self._radius_edited.update(changed)
+        self._radius_typed.update(changed)
+        self._radius_draft = values
+        return self._radius_review()
+
+    async def _radius_all(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Take one radius and the types that keep their own value."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if _is_valid_radius(user_input["radius_all"]):
+                shared = int(user_input["radius_all"])
+                keep = user_input.get("keep_types", [])
+                own = {**self._radius_current, **self._radius_edited}
+                self._radius_shared = shared
+                self._radius_keep = set(keep)
+                self._radius_typed = self._radius_keep & set(self._radius_edited)
+                self._radius_draft = {
+                    name: own[name] if name in keep else shared for name in _RADII
+                }
+                return self._radius_review()
+            errors["radius_all"] = "whole_km"
+
+        shown = user_input or self._radius_suggestion()
+        schema = vol.Schema(
+            {
+                vol.Required("radius_all"): _number_selector(),
+                vol.Optional("keep_types"): self._radius_list(
+                    list(_RADII), "radius_type", multiple=True
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id=f"{self._radius_prefix}radius_all",
+            data_schema=self.add_suggested_values_to_schema(schema, shown),
+            errors=errors,
+            description_placeholders=_km(self._radius_current),
+            last_step=False,
+        )
+
+    def _radius_suggestion(self) -> dict[str, Any]:
+        """Suggest a shared radius and the types to keep.
+
+        This is a heuristic for prefilling the form only. No "override" flag is
+        stored, so the user's intent is unknown and the review shows the result.
+        A value held by four or more types is taken as a shared radius; a value
+        that differs from it and from the default is offered as one to keep.
+        """
+        if self._radius_shared is not None:
+            return {
+                "radius_all": self._radius_shared,
+                "keep_types": [
+                    name
+                    for name in _RADII
+                    if name in self._radius_keep or self._radius_draft[name] != self._radius_shared
+                ],
+            }
+        values = list(self._radius_current.values())
+        common = next((value for value in values if values.count(value) >= 4), None)
+        return {
+            "radius_all": common or _DEFAULT_SHARED_RADIUS,
+            "keep_types": [
+                name
+                for name, (_, default) in _RADII.items()
+                if self._radius_current[name] not in (default, common) or name in self._radius_typed
+            ],
+        }
+
+    def _radius_rebase(self) -> bool:
+        """Move the draft onto newer stored radii. Return True if they had changed."""
+        stored = self._radius_stored()
+        if stored == self._radius_current:
+            return False
+        self._radius_current = dict(stored)
+        for name in self._radius_keep - self._radius_typed:
+            self._radius_draft[name] = stored[name]
+        self._radius_conflicts += 1
+        return True
+
+    def _radius_review(self) -> ConfigFlowResult:
+        """Show current, own and final values for every type."""
+        errors = {"base": "radius_conflict"} if self._radius_rebase() else {}
+        if self._radius_conflicts >= len(_ACTION_FIELDS):
+            return self.async_abort(reason="radius_changed_too_often")
+        own = [name for name in _RADII if self._radius_draft[name] != self._radius_shared]
+        scope = "setup" if self._radius_prefix else "options"
+        return self.async_show_form(
+            step_id=f"{self._radius_prefix}radius_review",
+            errors=errors,
+            # The frontend preselects the first option, so it must not save.
+            data_schema=vol.Schema(
+                {
+                    vol.Required(_ACTION_FIELDS[self._radius_conflicts]): self._radius_list(
+                        ["edit", "shared", "confirm", "cancel"], f"review_{scope}"
+                    )
+                }
+            ),
+            description_placeholders={
+                "shared": "—" if self._radius_shared is None else f"{self._radius_shared} km",
+                "count": str(len(own)),
+                **_km(self._radius_current, "_now"),
+                **{
+                    f"{name}_own": f"{self._radius_draft[name]:g} km" if name in own else "—"
+                    for name in _RADII
+                },
+                **_km(self._radius_draft, "_new"),
+            },
+            last_step=True,
+        )
+
+    async def _radius_act(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Run the action chosen on the review."""
+        if user_input is None:
+            return self._radius_review()
+        action = user_input[_ACTION_FIELDS[self._radius_conflicts]]
+        # Newer stored radii must be seen on the review before anything else.
+        if action != "cancel" and self._radius_stored() != self._radius_current:
+            return self._radius_review()
+        if action == "confirm":
+            return self._radius_save(self._radius_draft)
+        if action == "edit":
+            return await self._radius_edit()
+        if action == "shared":
+            return await self._radius_all()
+        return self.async_abort(reason=self._radius_cancel_reason)
+
+
+class ABCEmergencyConfigFlow(_RadiusSteps, ConfigFlow, domain=DOMAIN):
     """Config flow for ABC Emergency."""
 
     VERSION = 3
+    _radius_cancel_reason = "radius_setup_cancelled"
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -183,8 +480,11 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except ABCEmergencyAPIError:
                 errors["base"] = "api_error"
-            except Exception:
-                _LOGGER.exception("Unexpected error during API test")
+            except Exception as err:
+                _LOGGER.error(
+                    "Unexpected error during ABC Emergency API test (%s)",
+                    type(err).__name__,
+                )
                 errors["base"] = "unknown"
 
             if not errors:
@@ -256,7 +556,10 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
                     self._data[CONF_LATITUDE] = latitude
                     self._data[CONF_LONGITUDE] = longitude
 
-                    return await self.async_step_zone_radius()
+                    self._radius_prefix = "zone_"
+                    return await self._radius_start(
+                        {name: default for name, (_, default) in _RADII.items()}
+                    )
 
         # Default location to the rejected point so it stays editable, else home
         default_location: dict[str, float] = {
@@ -285,68 +588,22 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_zone_radius(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> ConfigFlowResult:
-        """Handle per-incident-type radius configuration for zone."""
-        if user_input is not None:
-            self._data[CONF_RADIUS_BUSHFIRE] = user_input.get(
-                CONF_RADIUS_BUSHFIRE, DEFAULT_RADIUS_BUSHFIRE
-            )
-            self._data[CONF_RADIUS_EARTHQUAKE] = user_input.get(
-                CONF_RADIUS_EARTHQUAKE, DEFAULT_RADIUS_EARTHQUAKE
-            )
-            self._data[CONF_RADIUS_STORM] = user_input.get(CONF_RADIUS_STORM, DEFAULT_RADIUS_STORM)
-            self._data[CONF_RADIUS_FLOOD] = user_input.get(CONF_RADIUS_FLOOD, DEFAULT_RADIUS_FLOOD)
-            self._data[CONF_RADIUS_FIRE] = user_input.get(CONF_RADIUS_FIRE, DEFAULT_RADIUS_FIRE)
-            self._data[CONF_RADIUS_HEAT] = user_input.get(CONF_RADIUS_HEAT, DEFAULT_RADIUS_HEAT)
-            self._data[CONF_RADIUS_OTHER] = user_input.get(CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER)
+    def _radius_save(self, values: Mapping[str, float]) -> ConfigFlowResult:
+        """Create the zone or person entry with the chosen radii."""
+        self._data.update({key: values[name] for name, (key, _) in _RADII.items()})
+        if self._data[CONF_INSTANCE_TYPE] == INSTANCE_TYPE_PERSON:
+            name = self._data.get(CONF_PERSON_NAME, "Person")
+        else:
+            name = self._data.get(CONF_ZONE_NAME, "Zone")
+        title = f"ABC Emergency ({name})"
+        self._data[CONF_ENTITY_SOURCE] = title
+        return self.async_create_entry(title=title, data=self._data)
 
-            zone_name = self._data.get(CONF_ZONE_NAME, "Zone")
-            title = f"ABC Emergency ({zone_name})"
-            self._data[CONF_ENTITY_SOURCE] = title
-            return self.async_create_entry(
-                title=title,
-                data=self._data,
-            )
-
-        radius_config = NumberSelectorConfig(
-            min=1,
-            max=500,
-            step=1,
-            unit_of_measurement="km",
-            mode=NumberSelectorMode.BOX,
-        )
-
-        return self.async_show_form(
-            step_id="zone_radius",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_RADIUS_BUSHFIRE, default=DEFAULT_RADIUS_BUSHFIRE
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_EARTHQUAKE, default=DEFAULT_RADIUS_EARTHQUAKE
-                    ): NumberSelector(radius_config),
-                    vol.Required(CONF_RADIUS_STORM, default=DEFAULT_RADIUS_STORM): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_FLOOD, default=DEFAULT_RADIUS_FLOOD): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_FIRE, default=DEFAULT_RADIUS_FIRE): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_HEAT, default=DEFAULT_RADIUS_HEAT): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_OTHER, default=DEFAULT_RADIUS_OTHER): NumberSelector(
-                        radius_config
-                    ),
-                }
-            ),
-        )
+    async_step_zone_radius_mode = _RadiusSteps._radius_mode
+    async_step_zone_radius = _RadiusSteps._radius_separate
+    async_step_zone_radius_all = _RadiusSteps._radius_all
+    async_step_zone_radius_review = _RadiusSteps._radius_act
+    async_step_zone_radius_edit = _RadiusSteps._radius_edit
 
     async def async_step_person(
         self,
@@ -383,7 +640,10 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
                         person_name = person_entity_id.split(".")[-1].replace("_", " ").title()
 
                 self._data[CONF_PERSON_NAME] = person_name
-                return await self.async_step_person_radius()
+                self._radius_prefix = "person_"
+                return await self._radius_start(
+                    {name: default for name, (_, default) in _RADII.items()}
+                )
 
         return self.async_show_form(
             step_id="person",
@@ -397,68 +657,11 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_person_radius(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> ConfigFlowResult:
-        """Handle per-incident-type radius configuration for person."""
-        if user_input is not None:
-            self._data[CONF_RADIUS_BUSHFIRE] = user_input.get(
-                CONF_RADIUS_BUSHFIRE, DEFAULT_RADIUS_BUSHFIRE
-            )
-            self._data[CONF_RADIUS_EARTHQUAKE] = user_input.get(
-                CONF_RADIUS_EARTHQUAKE, DEFAULT_RADIUS_EARTHQUAKE
-            )
-            self._data[CONF_RADIUS_STORM] = user_input.get(CONF_RADIUS_STORM, DEFAULT_RADIUS_STORM)
-            self._data[CONF_RADIUS_FLOOD] = user_input.get(CONF_RADIUS_FLOOD, DEFAULT_RADIUS_FLOOD)
-            self._data[CONF_RADIUS_FIRE] = user_input.get(CONF_RADIUS_FIRE, DEFAULT_RADIUS_FIRE)
-            self._data[CONF_RADIUS_HEAT] = user_input.get(CONF_RADIUS_HEAT, DEFAULT_RADIUS_HEAT)
-            self._data[CONF_RADIUS_OTHER] = user_input.get(CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER)
-
-            person_name = self._data.get(CONF_PERSON_NAME, "Person")
-            title = f"ABC Emergency ({person_name})"
-            self._data[CONF_ENTITY_SOURCE] = title
-            return self.async_create_entry(
-                title=title,
-                data=self._data,
-            )
-
-        radius_config = NumberSelectorConfig(
-            min=1,
-            max=500,
-            step=1,
-            unit_of_measurement="km",
-            mode=NumberSelectorMode.BOX,
-        )
-
-        return self.async_show_form(
-            step_id="person_radius",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_RADIUS_BUSHFIRE, default=DEFAULT_RADIUS_BUSHFIRE
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_EARTHQUAKE, default=DEFAULT_RADIUS_EARTHQUAKE
-                    ): NumberSelector(radius_config),
-                    vol.Required(CONF_RADIUS_STORM, default=DEFAULT_RADIUS_STORM): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_FLOOD, default=DEFAULT_RADIUS_FLOOD): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_FIRE, default=DEFAULT_RADIUS_FIRE): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_HEAT, default=DEFAULT_RADIUS_HEAT): NumberSelector(
-                        radius_config
-                    ),
-                    vol.Required(CONF_RADIUS_OTHER, default=DEFAULT_RADIUS_OTHER): NumberSelector(
-                        radius_config
-                    ),
-                }
-            ),
-        )
+    async_step_person_radius_mode = _RadiusSteps._radius_mode
+    async_step_person_radius = _RadiusSteps._radius_separate
+    async_step_person_radius_all = _RadiusSteps._radius_all
+    async_step_person_radius_review = _RadiusSteps._radius_act
+    async_step_person_radius_edit = _RadiusSteps._radius_edit
 
     async def async_step_reconfigure(
         self,
@@ -504,8 +707,11 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             except ABCEmergencyAPIError:
                 errors["base"] = "api_error"
-            except Exception:
-                _LOGGER.exception("Unexpected error during API test")
+            except Exception as err:
+                _LOGGER.error(
+                    "Unexpected error during ABC Emergency API test (%s)",
+                    type(err).__name__,
+                )
                 errors["base"] = "unknown"
 
             if not errors:
@@ -693,8 +899,10 @@ class ABCEmergencyConfigFlow(ConfigFlow, domain=DOMAIN):
         return ABCEmergencyOptionsFlow()
 
 
-class ABCEmergencyOptionsFlow(OptionsFlow):
+class ABCEmergencyOptionsFlow(_RadiusSteps, OptionsFlow):
     """Options flow for ABC Emergency."""
+
+    _radius_cancel_reason = "radius_discarded"
 
     async def async_step_init(
         self,
@@ -708,75 +916,26 @@ class ABCEmergencyOptionsFlow(OptionsFlow):
             return self.async_abort(reason="no_options_state")
 
         # Zone and person instances can modify radii
-        return await self.async_step_radius()
+        return await self._radius_start(self._radius_stored())
 
-    async def async_step_radius(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> ConfigFlowResult:
-        """Handle radius options for zone/person instances."""
-        if user_input is not None:
-            return self.async_create_entry(
-                title="",
-                data={
-                    CONF_RADIUS_BUSHFIRE: user_input.get(
-                        CONF_RADIUS_BUSHFIRE, DEFAULT_RADIUS_BUSHFIRE
-                    ),
-                    CONF_RADIUS_EARTHQUAKE: user_input.get(
-                        CONF_RADIUS_EARTHQUAKE, DEFAULT_RADIUS_EARTHQUAKE
-                    ),
-                    CONF_RADIUS_STORM: user_input.get(CONF_RADIUS_STORM, DEFAULT_RADIUS_STORM),
-                    CONF_RADIUS_FLOOD: user_input.get(CONF_RADIUS_FLOOD, DEFAULT_RADIUS_FLOOD),
-                    CONF_RADIUS_FIRE: user_input.get(CONF_RADIUS_FIRE, DEFAULT_RADIUS_FIRE),
-                    CONF_RADIUS_HEAT: user_input.get(CONF_RADIUS_HEAT, DEFAULT_RADIUS_HEAT),
-                    CONF_RADIUS_OTHER: user_input.get(CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER),
-                },
-            )
+    def _radius_stored(self) -> dict[str, float]:
+        """Return the radii in force: options first, then data, then defaults."""
+        entry = self.config_entry
 
-        def get_radius(key: str, default: int) -> int:
-            value = self.config_entry.options.get(key, self.config_entry.data.get(key, default))
-            return int(value) if value is not None else default
+        def get_radius(key: str, default: int) -> float:
+            value = entry.options.get(key, entry.data.get(key, default))
+            return float(value) if value is not None else default
 
-        radius_config = NumberSelectorConfig(
-            min=1,
-            max=500,
-            step=1,
-            unit_of_measurement="km",
-            mode=NumberSelectorMode.BOX,
-        )
+        return {name: get_radius(key, default) for name, (key, default) in _RADII.items()}
 
-        return self.async_show_form(
-            step_id="radius",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_RADIUS_BUSHFIRE,
-                        default=get_radius(CONF_RADIUS_BUSHFIRE, DEFAULT_RADIUS_BUSHFIRE),
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_EARTHQUAKE,
-                        default=get_radius(CONF_RADIUS_EARTHQUAKE, DEFAULT_RADIUS_EARTHQUAKE),
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_STORM,
-                        default=get_radius(CONF_RADIUS_STORM, DEFAULT_RADIUS_STORM),
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_FLOOD,
-                        default=get_radius(CONF_RADIUS_FLOOD, DEFAULT_RADIUS_FLOOD),
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_FIRE,
-                        default=get_radius(CONF_RADIUS_FIRE, DEFAULT_RADIUS_FIRE),
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_HEAT,
-                        default=get_radius(CONF_RADIUS_HEAT, DEFAULT_RADIUS_HEAT),
-                    ): NumberSelector(radius_config),
-                    vol.Required(
-                        CONF_RADIUS_OTHER,
-                        default=get_radius(CONF_RADIUS_OTHER, DEFAULT_RADIUS_OTHER),
-                    ): NumberSelector(radius_config),
-                }
-            ),
-        )
+    def _radius_save(self, values: Mapping[str, float]) -> ConfigFlowResult:
+        """Store the radii as options under the existing per-type keys."""
+        # Home Assistant replaces all options, so carry the latest other keys.
+        radii = {key: values[name] for name, (key, _) in _RADII.items()}
+        return self.async_create_entry(title="", data={**self.config_entry.options, **radii})
+
+    async_step_radius_mode = _RadiusSteps._radius_mode
+    async_step_radius = _RadiusSteps._radius_separate
+    async_step_radius_all = _RadiusSteps._radius_all
+    async_step_radius_review = _RadiusSteps._radius_act
+    async_step_radius_edit = _RadiusSteps._radius_edit

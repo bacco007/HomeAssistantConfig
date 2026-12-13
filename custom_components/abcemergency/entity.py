@@ -7,8 +7,10 @@ and coordinator data access.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -100,6 +102,44 @@ class ABCEmergencyEntity(CoordinatorEntity[ABCEmergencyCoordinator]):
             entry_type=DeviceEntryType.SERVICE,
             configuration_url="https://www.abc.net.au/emergency",
         )
+
+    async def async_added_to_hass(self) -> None:
+        """Republish marker references when live markers change (issue #255)."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self.coordinator.marker_ids.async_listen(self._async_markers_changed))
+
+    @callback
+    def _async_markers_changed(self) -> None:
+        """Write state only if the published marker references are now stale."""
+        state = self.hass.states.get(self.entity_id)
+        # An unavailable state publishes no references; recovery writes them.
+        if state is None or state.state == STATE_UNAVAILABLE:
+            return
+        attrs = self.extra_state_attributes or {}
+        if any(
+            attrs.get(key) != state.attributes.get(key)
+            for key in ("entity_ids", "containing_entity_ids")
+        ):
+            self.async_write_ha_state()
+
+    def _marker_entity_ids(self, incidents: list[dict[str, Any]]) -> list[str]:
+        """Return the entity IDs of the live markers for the listed incidents.
+
+        An incident without a live marker is omitted, so the result can be
+        shorter than the incident list.
+
+        Args:
+            incidents: Incident attribute dicts, each with an ``id``.
+
+        Returns:
+            Marker entity IDs in incident order.
+        """
+        marker_ids = self.coordinator.marker_ids
+        return [
+            entity_id
+            for incident in incidents
+            if (entity_id := marker_ids.resolve(incident["id"])) is not None
+        ]
 
     @property
     def available(self) -> bool:

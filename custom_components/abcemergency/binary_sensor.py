@@ -24,12 +24,11 @@ from homeassistant.components.binary_sensor import (  # type: ignore[attr-define
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
 
 from .const import DOMAIN, INSTANCE_TYPE_PERSON, INSTANCE_TYPE_STATE, INSTANCE_TYPE_ZONE, AlertLevel
 from .coordinator import ABCEmergencyCoordinator
 from .entity import ABCEmergencyEntity, entity_source_for_entry
-from .models import CoordinatorData
+from .models import CoordinatorData, EmergencyIncident
 from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
@@ -45,18 +44,112 @@ class ABCEmergencyBinarySensorEntityDescription(BinarySensorEntityDescription):
     location_only: bool = False  # Only for zone/person instances
 
 
+@dataclass(frozen=True)
+class _BinaryIncidentGroups:
+    """Per-snapshot ordered incident lists and serializations."""
+
+    by_level: dict[str, tuple[EmergencyIncident, ...]]
+    nearby_by_level: dict[str, tuple[EmergencyIncident, ...]]
+    combined_by_level: dict[str, tuple[EmergencyIncident, ...]]
+    containing_by_level: dict[str, tuple[EmergencyIncident, ...]]
+    containing_ordered: tuple[EmergencyIncident, ...]
+    nearby_ordered: tuple[EmergencyIncident, ...]
+    nearby_rank: dict[str, int]
+    combined_rank: dict[str, int]
+    combined_ordered: tuple[EmergencyIncident, ...]
+    filtered_by_levels: dict[tuple[str, ...], tuple[EmergencyIncident, ...]]
+    containing_attrs_by_incident: tuple[tuple[str, dict[str, Any]], ...]
+    inside_polygon_attrs: tuple[dict[str, Any], ...]
+
+
+def _binary_incident_groups(data: CoordinatorData) -> _BinaryIncidentGroups:
+    """Index the unique incident feed for repeated warning-level reads."""
+    cached = data._binary_projection
+    if isinstance(cached, _BinaryIncidentGroups):
+        return cached
+    unique: dict[str, EmergencyIncident] = {}
+    for incident in [*data.incidents, *data.containing_incidents]:
+        unique[incident.id] = incident
+    by_level: dict[str, list[EmergencyIncident]] = {}
+    for incident in unique.values():
+        by_level.setdefault(incident.alert_level, []).append(incident)
+    nearby_by_level: dict[str, list[EmergencyIncident]] = {}
+    for incident in data.incidents:
+        nearby_by_level.setdefault(incident.alert_level, []).append(incident)
+    combined_by_level: dict[str, list[EmergencyIncident]] = {}
+    for incident in unique.values():
+        combined_by_level.setdefault(incident.alert_level, []).append(incident)
+    containing_by_level: dict[str, list[EmergencyIncident]] = {}
+    containing_attrs_by_incident: list[tuple[str, dict[str, Any]]] = []
+    inside_polygon_attrs: list[dict[str, Any]] = []
+    for incident in data.containing_incidents:
+        containing_by_level.setdefault(incident.alert_level, []).append(incident)
+        containing_attrs_by_incident.append(
+            (
+                incident.id,
+                {
+                    "id": incident.id,
+                    "headline": incident.headline,
+                    "event_type": incident.event_type,
+                    "instructions": incident.instructions,
+                    "warning_url": incident.warning_url,
+                },
+            )
+        )
+        inside_polygon_attrs.append(
+            {
+                "id": incident.id,
+                "headline": incident.headline,
+                "alert_level": incident.alert_level,
+                "alert_text": incident.alert_text,
+                "hazard_severity": incident.hazard_severity,
+                "official_warning_tier": incident.official_warning_tier,
+                "event_type": incident.event_type,
+                "source": incident.source,
+                "warning_freshness": incident.warning_freshness,
+                "warning_age_text": format_warning_age(incident.warning_age_seconds)
+                if isinstance(incident.warning_age_seconds, int)
+                else None,
+                "warning_status": warning_status_label(incident.warning_freshness),
+                "instructions": incident.instructions,
+                "warning_url": incident.warning_url,
+            }
+        )
+    combined_ordered = (*data.incidents, *data.containing_incidents)
+    groups = _BinaryIncidentGroups(
+        by_level={key: tuple(items) for key, items in by_level.items()},
+        nearby_by_level={key: tuple(items) for key, items in nearby_by_level.items()},
+        combined_by_level={key: tuple(items) for key, items in combined_by_level.items()},
+        containing_by_level={key: tuple(items) for key, items in containing_by_level.items()},
+        combined_ordered=combined_ordered,
+        containing_ordered=tuple(data.containing_incidents),
+        nearby_ordered=tuple(data.incidents),
+        nearby_rank={incident.id: index for index, incident in enumerate(data.incidents)},
+        combined_rank={incident.id: index for index, incident in enumerate(unique.values())},
+        filtered_by_levels={},
+        containing_attrs_by_incident=tuple(containing_attrs_by_incident),
+        inside_polygon_attrs=tuple(inside_polygon_attrs),
+    )
+    data._binary_projection = groups
+    return groups
+
+
 def _get_location_emergency_attrs(
     data: CoordinatorData, levels: str | tuple[str, ...]
 ) -> dict[str, Any]:
     """Get warning attributes from nearby and containing incidents."""
     if isinstance(levels, str):
         levels = (levels,)
-    matching_by_id = {
-        incident.id: incident
-        for incident in [*data.incidents, *data.containing_incidents]
-        if incident.alert_level in levels
-    }
-    matching = list(matching_by_id.values())
+    groups = _binary_incident_groups(data)
+    selected_levels = tuple(levels)
+    matching = groups.filtered_by_levels.get(selected_levels)
+    if matching is None:
+        matching_by_id: dict[str, EmergencyIncident] = {}
+        for incident in groups.combined_ordered:
+            if incident.alert_level in selected_levels:
+                matching_by_id[incident.id] = incident
+        matching = tuple(matching_by_id.values())
+        groups.filtered_by_levels[selected_levels] = matching
     if not matching:
         return {}
     nearest = min(
@@ -92,13 +185,18 @@ def _get_emergency_attrs(
         levels = (levels,)
 
     # For location-based instances, filter by distance
-    if data.instance_type != INSTANCE_TYPE_STATE:
-        matching = [
-            i for i in data.incidents if i.alert_level in levels and i.distance_km is not None
-        ]
+    groups = _binary_incident_groups(data)
+    if data.instance_type == INSTANCE_TYPE_STATE:
+        matching = sorted(
+            (incident for level in levels for incident in groups.nearby_by_level.get(level, ())),
+            key=lambda incident: groups.nearby_rank[incident.id],
+        )
     else:
-        # For state instances, show all matching
-        matching = [i for i in data.incidents if i.alert_level in levels]
+        matching = [
+            incident for level in levels for incident in groups.nearby_by_level.get(level, ())
+        ]
+    if data.instance_type != INSTANCE_TYPE_STATE:
+        matching = [incident for incident in matching if incident.distance_km is not None]
 
     if not matching:
         return {}
@@ -236,20 +334,15 @@ def _get_containment_attributes_for_level(
     Returns:
         Dictionary with count and filtered incidents list.
     """
-    matching = [inc for inc in data.containing_incidents if inc.alert_level in levels]
-    return {
-        "count": len(matching),
-        "incidents": [
-            {
-                "id": inc.id,
-                "headline": inc.headline,
-                "event_type": inc.event_type,
-                "instructions": inc.instructions,
-                "warning_url": inc.warning_url,
-            }
-            for inc in matching
-        ],
-    }
+    groups = _binary_incident_groups(data)
+    matching = [
+        dict(attributes)
+        for incident, (_, attributes) in zip(
+            groups.containing_ordered, groups.containing_attrs_by_incident, strict=True
+        )
+        if incident.alert_level in levels
+    ]
+    return {"count": len(matching), "incidents": matching}
 
 
 def _get_inside_polygon_attributes(data: CoordinatorData) -> dict[str, Any]:
@@ -261,30 +354,12 @@ def _get_inside_polygon_attributes(data: CoordinatorData) -> dict[str, Any]:
     Returns:
         Dictionary with containing_count, highest_alert_level, and incidents.
     """
+    groups = _binary_incident_groups(data)
     return {
-        "containing_count": len(data.containing_incidents),
+        "containing_count": len(groups.containing_ordered),
         "highest_alert_level": data.highest_containing_alert_level,
         "highest_official_warning_tier": data.highest_containing_official_warning_tier,
-        "incidents": [
-            {
-                "id": inc.id,
-                "headline": inc.headline,
-                "alert_level": inc.alert_level,
-                "alert_text": inc.alert_text,
-                "hazard_severity": inc.hazard_severity,
-                "official_warning_tier": inc.official_warning_tier,
-                "event_type": inc.event_type,
-                "source": inc.source,
-                "warning_freshness": inc.warning_freshness,
-                "warning_age_text": format_warning_age(inc.warning_age_seconds)
-                if inc.warning_age_seconds is not None
-                else None,
-                "warning_status": warning_status_label(inc.warning_freshness),
-                "instructions": inc.instructions,
-                "warning_url": inc.warning_url,
-            }
-            for inc in data.containing_incidents
-        ],
+        "incidents": [dict(attributes) for attributes in groups.inside_polygon_attrs],
     }
 
 
@@ -332,6 +407,8 @@ CONTAINMENT_BINARY_SENSOR_DESCRIPTIONS: tuple[ABCEmergencyBinarySensorEntityDesc
 class ABCEmergencyBinarySensor(ABCEmergencyEntity, BinarySensorEntity):
     """Binary sensor entity for ABC Emergency."""
 
+    _unrecorded_attributes = frozenset({"incidents"})
+
     entity_description: ABCEmergencyBinarySensorEntityDescription
 
     def __init__(
@@ -352,20 +429,18 @@ class ABCEmergencyBinarySensor(ABCEmergencyEntity, BinarySensorEntity):
         self._attr_unique_id = f"{config_entry.entry_id}_{description.key}"
         self._instance_source = entity_source_for_entry(config_entry)
 
-    def _get_geo_location_entity_id(self, incident_id: str) -> str:
-        """Generate geo_location entity ID for a given incident.
-
-        This must match the unique_id format used in geo_location.py to ensure
-        map cards can correctly reference geo_location entities.
-
-        Args:
-            incident_id: The incident ID (e.g., "AUREMER-12345").
-
-        Returns:
-            The full entity ID (e.g., "geo_location.abc_emergency_home_auremer_12345").
-        """
-        unique_id = f"{self._instance_source}_{incident_id}"
-        return f"geo_location.{slugify(unique_id)}"
+    @property
+    def available(self) -> bool:
+        """Unknown incomplete coverage is unavailable, never a false safe state."""
+        if not super().available:
+            return False
+        if self.data.feed_incomplete:
+            # A positive individual binary remains useful; otherwise do not
+            # infer off because missing Advice/unclassified coverage can hide a
+            # higher tier. Only that same binary's positive result is decisive.
+            positive = self.entity_description.is_on_fn(self.data)
+            return bool(positive)
+        return True
 
     @property
     def is_on(self) -> bool:
@@ -383,9 +458,7 @@ class ABCEmergencyBinarySensor(ABCEmergencyEntity, BinarySensorEntity):
             attrs = self.entity_description.attr_fn(self.data)
             # Add containing_entity_ids for any sensor with an incidents list
             if "incidents" in attrs:
-                attrs["containing_entity_ids"] = [
-                    self._get_geo_location_entity_id(inc["id"]) for inc in attrs["incidents"]
-                ]
+                attrs["containing_entity_ids"] = self._marker_entity_ids(attrs["incidents"])
             return attrs
         return None
 

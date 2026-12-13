@@ -24,7 +24,6 @@ from homeassistant.components.sensor import (
 from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import slugify
 
 from .const import (
     CONF_INSTANCE_TYPE,
@@ -165,6 +164,48 @@ def _incident_to_dict(incident: EmergencyIncident) -> dict[str, Any]:
     return result
 
 
+@dataclass(frozen=True)
+class _SensorProjection:
+    """Serialized and grouped incident data for one coordinator snapshot."""
+
+    all_incidents: tuple[dict[str, Any], ...]
+    by_type: dict[str, tuple[dict[str, Any], ...]]
+    by_level: dict[str, tuple[dict[str, Any], ...]]
+    containing_by_type: dict[str, int]
+    containing_by_level: dict[str, int]
+
+
+def _projection_incidents(data: CoordinatorData) -> _SensorProjection:
+    """Build or retrieve incident groups cached on this snapshot."""
+    cached = data._sensor_projection
+    if isinstance(cached, _SensorProjection):
+        return cached
+    by_type: dict[str, list[dict[str, Any]]] = {}
+    by_level: dict[str, list[dict[str, Any]]] = {}
+    containing_by_type: dict[str, int] = {}
+    containing_by_level: dict[str, int] = {}
+    serialized = tuple(_incident_to_dict(incident) for incident in data.incidents)
+    for incident, attributes in zip(data.incidents, serialized, strict=True):
+        by_type.setdefault(incident.event_type, []).append(attributes)
+        by_level.setdefault(incident.alert_level, []).append(attributes)
+        if incident.contains_point:
+            containing_by_type[incident.event_type] = (
+                containing_by_type.get(incident.event_type, 0) + 1
+            )
+            containing_by_level[incident.alert_level] = (
+                containing_by_level.get(incident.alert_level, 0) + 1
+            )
+    projection = _SensorProjection(
+        serialized,
+        {key: tuple(values) for key, values in by_type.items()},
+        {key: tuple(values) for key, values in by_level.items()},
+        containing_by_type,
+        containing_by_level,
+    )
+    data._sensor_projection = projection
+    return projection
+
+
 def _get_incidents_list_attrs(data: CoordinatorData) -> dict[str, Any]:
     """Get incidents list attribute for count sensors.
 
@@ -175,8 +216,9 @@ def _get_incidents_list_attrs(data: CoordinatorData) -> dict[str, Any]:
         Dictionary with 'incidents' key containing list of incident details,
         plus containment summary fields for zone/person modes.
     """
+    projection = _projection_incidents(data)
     result: dict[str, Any] = {
-        "incidents": [_incident_to_dict(i) for i in data.incidents] if data.incidents else []
+        "incidents": [dict(attributes) for attributes in projection.all_incidents]
     }
 
     # Add containment summary for zone/person modes (not state mode)
@@ -210,14 +252,14 @@ def _get_incidents_list_by_type_attrs(data: CoordinatorData, event_type: str) ->
         Dictionary with 'incidents' key containing list of matching incident details,
         plus containing_count for zone/person modes.
     """
-    matching = [i for i in data.incidents if i.event_type == event_type] if data.incidents else []
-    containing = [i for i in matching if i.contains_point]
+    projection = _projection_incidents(data)
+    matching = projection.by_type.get(event_type, ())
 
-    result: dict[str, Any] = {"incidents": [_incident_to_dict(i) for i in matching]}
+    result: dict[str, Any] = {"incidents": [dict(attributes) for attributes in matching]}
 
     # Add containing_count for zone/person modes
     if data.instance_type != INSTANCE_TYPE_STATE:
-        result["containing_count"] = len(containing)
+        result["containing_count"] = projection.containing_by_type.get(event_type, 0)
     else:
         result["containing_count"] = None
 
@@ -238,14 +280,14 @@ def _get_incidents_list_by_alert_level_attrs(
         Dictionary with 'incidents' key containing list of matching incident details,
         plus containing_count for zone/person modes.
     """
-    matching = [i for i in data.incidents if i.alert_level == alert_level] if data.incidents else []
-    containing = [i for i in matching if i.contains_point]
+    projection = _projection_incidents(data)
+    matching = projection.by_level.get(alert_level, ())
 
-    result: dict[str, Any] = {"incidents": [_incident_to_dict(i) for i in matching]}
+    result: dict[str, Any] = {"incidents": [dict(attributes) for attributes in matching]}
 
     # Add containing_count for zone/person modes
     if data.instance_type != INSTANCE_TYPE_STATE:
-        result["containing_count"] = len(containing)
+        result["containing_count"] = projection.containing_by_level.get(alert_level, 0)
     else:
         result["containing_count"] = None
 
@@ -291,7 +333,8 @@ def _highest_alert_level_value(data: CoordinatorData) -> str:
         AlertLevel.WATCH_AND_ACT: 2,
         AlertLevel.EMERGENCY: 3,
     }
-    # A person without a location cannot prove any cached tier is still current.
+    # Incomplete coverage cannot establish a current warning state, even when
+    # retaining the last known positive tier to prevent a false clearance.
     if not data.location_available:
         return "unknown"
     known_levels = [
@@ -301,16 +344,16 @@ def _highest_alert_level_value(data: CoordinatorData) -> str:
     ]
     if known_levels:
         highest = max(known_levels, key=priorities.__getitem__)
-        if data.alert_unclassified and highest in (AlertLevel.INFORMATION, AlertLevel.ADVICE):
-            return "unknown"
         if data.feed_incomplete and highest in (AlertLevel.INFORMATION, AlertLevel.ADVICE):
+            return "unknown"
+        if data.alert_unclassified and highest in (AlertLevel.INFORMATION, AlertLevel.ADVICE):
             return "unknown"
         return _highest_alert_level_state(highest)
     if data.alert_unclassified or (
         data.inside_polygon and data.highest_containing_alert_level not in _KNOWN_ALERT_STATES
     ):
         return "unknown"
-    if data.feed_incomplete or not data.location_available:
+    if data.feed_incomplete:
         return "unknown"
     return _highest_alert_level_state(data.highest_alert_level)
 
@@ -375,7 +418,7 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
         translation_key="emergency_warnings",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: len(
-            [i for i in data.incidents if i.alert_level == AlertLevel.EMERGENCY]
+            _projection_incidents(data).by_level.get(AlertLevel.EMERGENCY, ())
         ),
         attr_fn=lambda data: _get_incidents_list_by_alert_level_attrs(data, AlertLevel.EMERGENCY),
     ),
@@ -384,7 +427,7 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
         translation_key="watch_and_acts",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: len(
-            [i for i in data.incidents if i.alert_level == AlertLevel.WATCH_AND_ACT]
+            _projection_incidents(data).by_level.get(AlertLevel.WATCH_AND_ACT, ())
         ),
         attr_fn=lambda data: _get_incidents_list_by_alert_level_attrs(
             data, AlertLevel.WATCH_AND_ACT
@@ -400,9 +443,7 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
         key="advices",
         translation_key="advices",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: len(
-            [i for i in data.incidents if i.alert_level == AlertLevel.ADVICE]
-        ),
+        value_fn=lambda data: len(_projection_incidents(data).by_level.get(AlertLevel.ADVICE, ())),
         attr_fn=lambda data: _get_incidents_list_by_alert_level_attrs(data, AlertLevel.ADVICE),
     ),
 )
@@ -449,6 +490,10 @@ LOCATION_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = 
 class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
     """Sensor entity for ABC Emergency."""
 
+    _unrecorded_attributes = frozenset(
+        {"incidents", "notification_incident", "warning_age_seconds", "warning_age_text"}
+    )
+
     entity_description: ABCEmergencySensorEntityDescription
 
     def __init__(
@@ -468,21 +513,6 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         self.entity_description = description
         self._attr_unique_id = f"{config_entry.entry_id}_{description.key}"
         self._instance_source = entity_source_for_entry(config_entry)
-
-    def _get_geo_location_entity_id(self, incident_id: str) -> str:
-        """Generate geo_location entity ID for a given incident.
-
-        This must match the unique_id format used in geo_location.py to ensure
-        map cards can correctly reference geo_location entities.
-
-        Args:
-            incident_id: The incident ID (e.g., "AUREMER-12345").
-
-        Returns:
-            The full entity ID (e.g., "geo_location.abc_emergency_home_auremer_12345").
-        """
-        unique_id = f"{self._instance_source}_{incident_id}"
-        return f"geo_location.{slugify(unique_id)}"
 
     @property
     def available(self) -> bool:
@@ -523,7 +553,11 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         data = self.data
         reports_own_unknown = self.entity_description.reports_own_unknown
         if reports_own_unknown and not self.coordinator.last_update_success:
-            return replace(data, location_available=False, nearby_count=None)
+            return replace(
+                data,
+                location_available=False,
+                nearby_count=None,
+            )
         return data
 
     @property
@@ -542,9 +576,7 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
             attrs = self.entity_description.attr_fn(self.data)
             # Add entity_ids for any sensor that has an incidents list
             if "incidents" in attrs:
-                attrs["entity_ids"] = [
-                    self._get_geo_location_entity_id(inc["id"]) for inc in attrs["incidents"]
-                ]
+                attrs["entity_ids"] = self._marker_entity_ids(attrs["incidents"])
             return attrs
         return None
 

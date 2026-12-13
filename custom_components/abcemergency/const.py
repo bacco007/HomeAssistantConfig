@@ -573,3 +573,8 @@ class GeoJSONMultiPolygon(TypedDict):
 
     type: Literal["MultiPolygon"]
     coordinates: list[list[list[list[float]]]]
+
+
+# Coordinator listener context of the marker manager, which must run before the
+# entities that reference its markers (#255)
+MARKER_MANAGER_CONTEXT: Final = "marker_manager"

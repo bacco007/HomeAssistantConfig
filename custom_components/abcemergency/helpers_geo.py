@@ -72,17 +72,16 @@ def get_prepared_polygons(incident: EmergencyIncident) -> list[Any]:
     Returns:
         List of prepared Shapely geometries. Empty list if no valid polygons.
     """
-    # Return cached if available
-    if incident._prepared_polygons is not None:
-        return incident._prepared_polygons
+    # A cached result is valid only while the current ring coordinates match.
+    prepared = incident._prepared_polygons
+    polygons = incident.polygons or []
+    if prepared is not None and incident._prepared_polygon_source == polygons:
+        return prepared
 
-    # Build and cache prepared polygons
-    if incident.polygons:
-        incident._prepared_polygons = _build_prepared_polygons(incident.polygons)
-    else:
-        incident._prepared_polygons = []
-
-    return incident._prepared_polygons
+    prepared = _build_prepared_polygons(polygons)
+    incident._prepared_polygons = prepared
+    incident._prepared_polygon_source = polygons
+    return prepared
 
 
 def point_in_polygons(
@@ -119,6 +118,11 @@ def point_in_polygons(
             continue
 
     return False
+
+
+def prepare_incident_geometry(incident: EmergencyIncident) -> list[Any]:
+    """Build or retrieve prepared geometry for one incident."""
+    return get_prepared_polygons(incident)
 
 
 def point_in_incident(

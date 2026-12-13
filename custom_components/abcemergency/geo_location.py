@@ -16,7 +16,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
-from .const import DOMAIN, GeoJSONMultiPolygon, GeoJSONPolygon
+from .const import (
+    DOMAIN,
+    MARKER_MANAGER_CONTEXT,
+    GeoJSONMultiPolygon,
+    GeoJSONPolygon,
+)
 from .coordinator import ABCEmergencyCoordinator
 from .entity import entity_source_for_entry
 from .models import CoordinatorData, EmergencyIncident
@@ -109,6 +114,8 @@ class ABCEmergencyGeolocationEvent(
 
     _attr_should_poll = False
     _attr_unit_of_measurement = UnitOfLength.KILOMETERS
+    # Keep geometry and derived time-varying age live, but not in Recorder history.
+    _unrecorded_attributes = frozenset({"geojson", "warning_age_seconds", "warning_age_text"})
 
     def __init__(
         self,
@@ -270,6 +277,16 @@ class ABCEmergencyGeolocationEvent(
                 multi_coords.append(coords)
             return GeoJSONMultiPolygon(type="MultiPolygon", coordinates=multi_coords)
 
+    async def async_added_to_hass(self) -> None:
+        """Publish the entity ID HA assigned (issue #255).
+
+        HA removes and re-adds an entity on rename, so this also covers renames.
+        """
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            self.coordinator.marker_ids.async_add(self._incident.id, self.entity_id)
+        )
+
     @callback
     def _handle_coordinator_update(self) -> None:
         """Handle updated data from the coordinator."""
@@ -367,4 +384,6 @@ async def async_setup_entry(
     manager.async_update()
 
     # Subscribe to updates
-    entry.async_on_unload(coordinator.async_add_listener(manager.async_update))
+    entry.async_on_unload(
+        coordinator.async_add_listener(manager.async_update, MARKER_MANAGER_CONTEXT)
+    )
