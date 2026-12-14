@@ -61,6 +61,9 @@
       "port_rx_bytes": {
         "default": "mdi:download"
       },
+      "active_wan": {
+        "default": "mdi:wan"
+      },
       "wan_ip": {
         "default": "mdi:ip-network"
       },

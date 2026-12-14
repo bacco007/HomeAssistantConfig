@@ -559,6 +559,9 @@
       "radio_channel_width": {
         "name": "Wi-Fi {band} channel width"
       },
+      "active_wan": {
+        "name": "Active WAN"
+      },
       "wan_ip": {
         "name": "WAN IP Address"
       },

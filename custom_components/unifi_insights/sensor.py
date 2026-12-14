@@ -93,9 +93,13 @@ from .data_transforms import (
     THREAD_DEVICE_TYPES,
     NetworkDeviceFacts,
     _field,
+    active_wan_attributes,
+    active_wan_value,
     always_true,
     count_active_vouchers,
     device_facts,
+    drive_disks_at_risk,
+    drive_disks_at_risk_attributes,
     drive_fan_profile_attributes,
     drive_mapping,
     drive_memory_usage,
@@ -203,6 +207,8 @@ class UnifiInsightsSensorEntityDescription(SensorEntityDescription):
     # Device feature required for this sensor (e.g., 'switching', 'accessPoint')
     # If None, sensor applies to all devices
     required_feature: str | None = None
+    # Optional extra state attributes derived from the device record.
+    attributes_fn: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -776,6 +782,14 @@ SFP_SENSOR_TYPES: tuple[UnifiInsightsSensorEntityDescription, ...] = (
 
 # WAN sensor descriptions for UniFi gateways
 WAN_SENSOR_TYPES: tuple[UnifiInsightsSensorEntityDescription, ...] = (
+    # Active WAN (resolved from merged Classic API gateway WAN/uplink data)
+    UnifiInsightsSensorEntityDescription(
+        key="active_wan",
+        translation_key="active_wan",
+        device_class=None,
+        value_fn=active_wan_value,
+        attributes_fn=active_wan_attributes,
+    ),
     # WAN IP Address
     UnifiInsightsSensorEntityDescription(
         key="wan_ip",
@@ -1789,6 +1803,7 @@ class UnifiInsightsSensor(UnifiInsightsEntity, SensorEntity):
         # Special handling for sensors that come from device data (not stats)
         if self.entity_description.key in [
             "firmware_version",
+            "active_wan",
             "wan_ip",
             "general_temperature",
             "ac_power_consumption",
@@ -1832,6 +1847,16 @@ class UnifiInsightsSensor(UnifiInsightsEntity, SensorEntity):
         )
 
         return value
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return optional extra state attributes derived from the device record."""
+        if self.entity_description.attributes_fn is None:
+            return None
+        device = network_device(self.coordinator.data, self._site_id, self._device_id)
+        if not device or not isinstance(device, dict):
+            return None
+        return self.entity_description.attributes_fn(device)
 
 
 class UnifiPortSensor(UnifiInsightsEntity, SensorEntity):
@@ -4248,9 +4273,8 @@ DRIVE_HUB_SENSORS: tuple[UnifiDriveSensorEntityDescription, ...] = (
         key="drive_disks_at_risk",
         translation_key="drive_disks_at_risk",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: (
-            counts[3] if (counts := drive_storage_counts(data)) is not None else None
-        ),
+        value_fn=drive_disks_at_risk,
+        attributes_fn=drive_disks_at_risk_attributes,
     ),
     UnifiDriveSensorEntityDescription(
         key="drive_cpu_usage",

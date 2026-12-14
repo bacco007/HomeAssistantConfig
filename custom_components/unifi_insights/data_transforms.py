@@ -1098,6 +1098,245 @@ def _is_unspecified_address(value: str) -> bool:
         return False
 
 
+_WAN_KEY_RE: Final = re.compile(r"wan(\d*)", re.IGNORECASE)
+_EXPLICIT_ACTIVE_WAN_KEYS: Final = (
+    "active_wan",
+    "active_wan_interface",
+    "active_uplink",
+)
+_EXPLICIT_UPLINK_WAN_KEYS: Final = ("wan_name", "wan", "active_wan")
+
+
+@dataclass(slots=True)
+class _ActiveWanCandidate:
+    """Normalized candidate WAN collected from a Classic API gateway record."""
+
+    canonical_id: str
+    display_name: str
+    ips: set[str] = field(default_factory=set)
+    uplink_ifnames: set[str] = field(default_factory=set)
+    ifnames: set[str] = field(default_factory=set)
+
+
+def _canonical_wan_id(raw: object) -> str | None:
+    """Map a WAN label ('WAN', 'wan1', 'WAN3') to a canonical ID ('WAN1', 'WAN3')."""
+    text = _clean_text(raw)
+    if text is None:
+        return None
+    match = _WAN_KEY_RE.fullmatch(text)
+    if match is None:
+        return None
+    digits = match.group(1)
+    if not digits:
+        return "WAN1"
+    number = int(digits)
+    return f"WAN{number}" if number >= 1 else None
+
+
+def _add_candidate_details(
+    candidate: _ActiveWanCandidate, block: Mapping[str, Any]
+) -> None:
+    """Record usable IP and interface identifiers from one WAN mapping."""
+    ip = _clean_text(block.get("ip"))
+    if ip is not None and not _is_unspecified_address(ip):
+        candidate.ips.add(ip)
+    uplink_ifname = _clean_text(block.get("uplink_ifname"))
+    if uplink_ifname is not None:
+        candidate.uplink_ifnames.add(uplink_ifname.lower())
+    for key in ("ifname", "name"):
+        iface = _clean_text(block.get(key))
+        if iface is not None:
+            candidate.ifnames.add(iface.lower())
+
+
+def _collect_wan_candidates(
+    legacy_device: Mapping[str, Any],
+) -> dict[str, _ActiveWanCandidate]:
+    """Collect canonical WAN candidates from Classic API status and wanN blocks."""
+    candidates: dict[str, _ActiveWanCandidate] = {}
+
+    def _get_or_create(canonical_id: str, display_name: str) -> _ActiveWanCandidate:
+        existing = candidates.get(canonical_id)
+        if existing is None:
+            existing = _ActiveWanCandidate(
+                canonical_id=canonical_id,
+                display_name=display_name,
+            )
+            candidates[canonical_id] = existing
+        return existing
+
+    statuses = legacy_device.get("last_wan_status")
+    interfaces = legacy_device.get("last_wan_interfaces")
+    statuses_map = statuses if isinstance(statuses, Mapping) else {}
+    interfaces_map = interfaces if isinstance(interfaces, Mapping) else {}
+
+    for raw_name in dict.fromkeys((*statuses_map, *interfaces_map)):
+        if not isinstance(raw_name, str):
+            continue
+        canonical_id = _canonical_wan_id(raw_name)
+        if canonical_id is None:
+            continue
+        candidate = _get_or_create(canonical_id, raw_name.strip())
+        iface_block = interfaces_map.get(raw_name)
+        if isinstance(iface_block, Mapping):
+            _add_candidate_details(candidate, iface_block)
+
+    for key, value in legacy_device.items():
+        if not isinstance(value, Mapping):
+            continue
+        canonical_id = _canonical_wan_id(key)
+        if canonical_id is None:
+            continue
+        candidate = _get_or_create(canonical_id, canonical_id)
+        _add_candidate_details(candidate, value)
+
+    return candidates
+
+
+def _unique_candidate(
+    matches: list[_ActiveWanCandidate],
+) -> _ActiveWanCandidate | None:
+    """Return the sole matching candidate, or None when empty or ambiguous."""
+    return matches[0] if len(matches) == 1 else None
+
+
+def _match_explicit_active_wan(
+    legacy_device: Mapping[str, Any],
+    candidates: Mapping[str, _ActiveWanCandidate],
+) -> tuple[bool, _ActiveWanCandidate | None]:
+    """
+    Resolve an explicit active WAN / interface field when present.
+
+    Returns ``(True, candidate)`` on a unique match, ``(True, None)`` when an
+    explicit field tied across multiple WANs (ambiguous), and ``(False, None)``
+    when no explicit field matched any candidate.
+    """
+    raw_values: list[str] = [
+        val
+        for key in _EXPLICIT_ACTIVE_WAN_KEYS
+        if (val := _clean_text(legacy_device.get(key))) is not None
+    ]
+    uplink = legacy_device.get("uplink")
+    if isinstance(uplink, Mapping):
+        raw_values.extend(
+            val
+            for key in _EXPLICIT_UPLINK_WAN_KEYS
+            if (val := _clean_text(uplink.get(key))) is not None
+        )
+
+    for raw_value in raw_values:
+        canonical_id = _canonical_wan_id(raw_value)
+        if canonical_id is not None and canonical_id in candidates:
+            return True, candidates[canonical_id]
+        lowered = raw_value.lower()
+        for matched in (
+            [cand for cand in candidates.values() if lowered in cand.uplink_ifnames],
+            [cand for cand in candidates.values() if lowered in cand.ifnames],
+            [
+                cand
+                for cand in candidates.values()
+                if cand.display_name.lower() == lowered
+            ],
+        ):
+            if matched:
+                return True, _unique_candidate(matched)
+    return False, None
+
+
+def _active_wan_result(
+    candidate: _ActiveWanCandidate, match_source: str
+) -> dict[str, str]:
+    """Build the normalized active_wan payload attached to a gateway record."""
+    return {
+        "id": candidate.canonical_id,
+        "display_name": candidate.display_name,
+        "match_source": match_source,
+    }
+
+
+def normalize_legacy_active_wan(
+    legacy_device: Mapping[str, Any],
+) -> dict[str, str] | None:
+    """
+    Resolve the active local WAN from a Classic API gateway record.
+
+    Resolution precedence:
+    1. Explicit active WAN / interface indicator on the gateway or uplink block.
+    2. Unique match of ``uplink.ip`` (excluding unspecified addresses) against
+       each WAN's reported IP.
+    3. Unique match of ``uplink.name`` / ``uplink.ifname`` against each WAN's
+       ``uplink_ifname`` first, then ``ifname`` / ``name``.
+
+    Returns ``None`` whenever uplink evidence is missing or multiple WANs tie
+    (for example under load balancing or shared IPs); port link state and WAN
+    ordering are never used as fallbacks.
+    """
+    candidates = _collect_wan_candidates(legacy_device)
+    if not candidates:
+        return None
+
+    explicit_matched, explicit = _match_explicit_active_wan(legacy_device, candidates)
+    if explicit_matched:
+        return (
+            _active_wan_result(explicit, "explicit") if explicit is not None else None
+        )
+
+    uplink = legacy_device.get("uplink")
+    if not isinstance(uplink, Mapping):
+        return None
+
+    uplink_ip = _clean_text(uplink.get("ip"))
+    if uplink_ip is not None and not _is_unspecified_address(uplink_ip):
+        ip_matches = [cand for cand in candidates.values() if uplink_ip in cand.ips]
+        if ip_matches:
+            winner = _unique_candidate(ip_matches)
+            return (
+                _active_wan_result(winner, "uplink_ip") if winner is not None else None
+            )
+
+    uplink_ifaces = {
+        val.lower()
+        for key in ("name", "ifname")
+        if (val := _clean_text(uplink.get(key))) is not None
+    }
+    if not uplink_ifaces:
+        return None
+
+    for iface_matches in (
+        [cand for cand in candidates.values() if uplink_ifaces & cand.uplink_ifnames],
+        [cand for cand in candidates.values() if uplink_ifaces & cand.ifnames],
+    ):
+        if iface_matches:
+            winner = _unique_candidate(iface_matches)
+            return (
+                _active_wan_result(winner, "uplink_interface")
+                if winner is not None
+                else None
+            )
+
+    return None
+
+
+def active_wan_value(device: Mapping[str, Any]) -> str | None:
+    """Return the canonical active WAN identifier for a gateway device."""
+    active_wan = device.get("active_wan")
+    if not isinstance(active_wan, Mapping):
+        return None
+    return _clean_text(active_wan.get("id"))
+
+
+def active_wan_attributes(device: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Return display_name and match_source attributes for the Active WAN sensor."""
+    active_wan = device.get("active_wan")
+    if not isinstance(active_wan, Mapping):
+        return None
+    attrs = present_attributes(
+        display_name=_clean_text(active_wan.get("display_name")),
+        match_source=_clean_text(active_wan.get("match_source")),
+    )
+    return attrs or None
+
+
 def normalize_legacy_wans(legacy_device: dict[str, Any]) -> list[dict[str, Any]]:
     """
     Return per-WAN connection state from a legacy gateway record.
@@ -1455,12 +1694,15 @@ __all__ = [
     "UPTIME_STAT_KEYS",
     "AvailabilityOwner",
     "ClientConnectionType",
+    "DriveStorageHealth",
     "NetworkDeviceFacts",
     "NetworkDeviceKind",
     "NetworkPortFacts",
     "OnlineState",
     "SiteNetworkFacts",
     "_normalize_innerspace_mac",
+    "active_wan_attributes",
+    "active_wan_value",
     "as_bits_per_second",
     "build_innerspace_view",
     "build_site_network_facts",
@@ -1476,6 +1718,8 @@ __all__ = [
     "device_serviceable",
     "drive_disk_problem",
     "drive_disk_problem_attributes",
+    "drive_disks_at_risk",
+    "drive_disks_at_risk_attributes",
     "drive_fan_profile_attributes",
     "drive_hub_online",
     "drive_mapping",
@@ -1492,6 +1736,7 @@ __all__ = [
     "drive_status_is_problem",
     "drive_storage_capacity",
     "drive_storage_counts",
+    "drive_storage_health",
     "drive_storage_problem",
     "drive_storage_problem_attributes",
     "first_not_none",
@@ -1508,6 +1753,7 @@ __all__ = [
     "network_radio_details",
     "network_radio_stats",
     "normalize_innerspace_snapshot",
+    "normalize_legacy_active_wan",
     "normalize_legacy_storage",
     "normalize_legacy_wans",
     "normalize_mac",
@@ -2293,10 +2539,21 @@ def drive_status_is_problem(status: object) -> bool:
     return isinstance(status, str) and status.strip().lower() in DRIVE_PROBLEM_STATUSES
 
 
-def drive_storage_counts(
-    data: Mapping[str, Any],
-) -> tuple[int, int, int, int] | None:
-    """Return (pool_count, disk_count, degraded_pools, unhealthy_disks) or None."""
+@dataclass(frozen=True, slots=True)
+class DriveStorageHealth:
+    """Aggregated pool and physical-disk health counts for UniFi Drive."""
+
+    pool_count: int
+    disk_count: int
+    degraded_pools: int
+    unhealthy_disks: int
+    unknown_health_disks: int
+    evaluated_pools: int
+    evaluated_disks: int
+
+
+def drive_storage_health(data: Mapping[str, Any]) -> DriveStorageHealth | None:
+    """Return aggregated pool and disk health counts, or None when storage is absent."""
     storage = data.get("storage")
     if not isinstance(storage, Mapping):
         return None
@@ -2304,21 +2561,75 @@ def drive_storage_counts(
     raw_disks = storage.get("disks")
     pools = raw_pools if isinstance(raw_pools, list) else []
     disks = raw_disks if isinstance(raw_disks, list) else []
-    degraded_pools = sum(
-        1
-        for pool in pools
-        if isinstance(pool, Mapping) and drive_status_is_problem(pool.get("status"))
+    degraded_pools = 0
+    evaluated_pools = 0
+    for pool in pools:
+        if not isinstance(pool, Mapping):
+            continue
+        verdict = drive_pool_problem(pool)
+        if verdict is not None:
+            evaluated_pools += 1
+            if verdict:
+                degraded_pools += 1
+    unhealthy_disks = 0
+    unknown_health_disks = 0
+    evaluated_disks = 0
+    for disk in disks:
+        if not isinstance(disk, Mapping):
+            continue
+        verdict = drive_disk_problem(disk)
+        if verdict is None:
+            unknown_health_disks += 1
+        else:
+            evaluated_disks += 1
+            if verdict:
+                unhealthy_disks += 1
+    return DriveStorageHealth(
+        pool_count=len(pools),
+        disk_count=len(disks),
+        degraded_pools=degraded_pools,
+        unhealthy_disks=unhealthy_disks,
+        unknown_health_disks=unknown_health_disks,
+        evaluated_pools=evaluated_pools,
+        evaluated_disks=evaluated_disks,
     )
-    unhealthy_disks = sum(
-        1
-        for disk in disks
-        if isinstance(disk, Mapping)
-        and (
-            drive_status_is_problem(disk.get("status"))
-            or drive_status_is_problem(disk.get("smart_status"))
-        )
+
+
+def drive_storage_counts(
+    data: Mapping[str, Any],
+) -> tuple[int, int, int, int] | None:
+    """Return (pool_count, disk_count, degraded_pools, unhealthy_disks) or None."""
+    health = drive_storage_health(data)
+    if health is None:
+        return None
+    return (
+        health.pool_count,
+        health.disk_count,
+        health.degraded_pools,
+        health.unhealthy_disks,
     )
-    return len(pools), len(disks), degraded_pools, unhealthy_disks
+
+
+def drive_disks_at_risk(data: Mapping[str, Any]) -> int | None:
+    """Return unhealthy disk count, or None when no disk reports health telemetry."""
+    health = drive_storage_health(data)
+    if health is None:
+        return None
+    if health.disk_count == 0:
+        return 0
+    if health.evaluated_disks == 0:
+        return None
+    return health.unhealthy_disks
+
+
+def drive_disks_at_risk_attributes(
+    data: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Return safe coverage attributes for the Drive disks-at-risk sensor."""
+    health = drive_storage_health(data)
+    if health is None:
+        return None
+    return {"unknown_health_disks": health.unknown_health_disks}
 
 
 def drive_storage_capacity(
@@ -2473,26 +2784,33 @@ def drive_hub_online(data: Mapping[str, Any]) -> bool:
 
 def drive_storage_problem(data: Mapping[str, Any]) -> bool | None:
     """Return True when any Drive pool or disk reports a degraded/failing state."""
-    counts = drive_storage_counts(data)
-    if counts is None:
+    health = drive_storage_health(data)
+    if health is None:
         return None
-    _, _, degraded_pools, unhealthy_disks = counts
-    return degraded_pools > 0 or unhealthy_disks > 0
+    if health.degraded_pools > 0 or health.unhealthy_disks > 0:
+        return True
+    if (
+        health.evaluated_pools == 0
+        and health.evaluated_disks == 0
+        and (health.pool_count > 0 or health.disk_count > 0)
+    ):
+        return None
+    return False
 
 
 def drive_storage_problem_attributes(
     data: Mapping[str, Any],
 ) -> dict[str, Any] | None:
     """Return safe summary counts for the Drive storage problem sensor."""
-    counts = drive_storage_counts(data)
-    if counts is None:
+    health = drive_storage_health(data)
+    if health is None:
         return None
-    pool_count, disk_count, degraded_pools, unhealthy_disks = counts
     return {
-        "pool_count": pool_count,
-        "disk_count": disk_count,
-        "degraded_pools": degraded_pools,
-        "unhealthy_disks": unhealthy_disks,
+        "pool_count": health.pool_count,
+        "disk_count": health.disk_count,
+        "degraded_pools": health.degraded_pools,
+        "unhealthy_disks": health.unhealthy_disks,
+        "unknown_health_disks": health.unknown_health_disks,
     }
 
 
