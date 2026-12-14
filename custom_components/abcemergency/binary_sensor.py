@@ -463,6 +463,14 @@ class ABCEmergencyBinarySensor(ABCEmergencyEntity, BinarySensorEntity):
         return None
 
 
+class ABCEmergencyPersonBinarySensor(ABCEmergencyBinarySensor):
+    """Person-mode binary sensor with distance attributes excluded from Recorder."""
+
+    _unrecorded_attributes = ABCEmergencyBinarySensor._unrecorded_attributes | frozenset(
+        {"nearest_distance_km", "nearest_direction"}
+    )
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -477,16 +485,20 @@ async def async_setup_entry(
     """
     coordinator: ABCEmergencyCoordinator = hass.data[DOMAIN][entry.entry_id]
 
+    entity_class = (
+        ABCEmergencyPersonBinarySensor
+        if coordinator.instance_type == INSTANCE_TYPE_PERSON
+        else ABCEmergencyBinarySensor
+    )
     entities: list[ABCEmergencyBinarySensor] = [
-        ABCEmergencyBinarySensor(coordinator, entry, description)
-        for description in BINARY_SENSOR_DESCRIPTIONS
+        entity_class(coordinator, entry, description) for description in BINARY_SENSOR_DESCRIPTIONS
     ]
 
     # Add containment sensors only for zone/person instances
     # State mode doesn't have a monitored point for containment detection
     if coordinator.instance_type in (INSTANCE_TYPE_ZONE, INSTANCE_TYPE_PERSON):
         entities.extend(
-            ABCEmergencyBinarySensor(coordinator, entry, description)
+            entity_class(coordinator, entry, description)
             for description in CONTAINMENT_BINARY_SENSOR_DESCRIPTIONS
         )
 

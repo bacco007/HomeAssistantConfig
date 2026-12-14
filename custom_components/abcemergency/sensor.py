@@ -28,6 +28,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import (
     CONF_INSTANCE_TYPE,
     DOMAIN,
+    INSTANCE_TYPE_PERSON,
     INSTANCE_TYPE_STATE,
     AlertLevel,
 )
@@ -491,7 +492,12 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
     """Sensor entity for ABC Emergency."""
 
     _unrecorded_attributes = frozenset(
-        {"incidents", "notification_incident", "warning_age_seconds", "warning_age_text"}
+        {
+            "incidents",
+            "notification_incident",
+            "warning_age_seconds",
+            "warning_age_text",
+        }
     )
 
     entity_description: ABCEmergencySensorEntityDescription
@@ -581,6 +587,14 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         return None
 
 
+class ABCEmergencyPersonSensor(ABCEmergencySensor):
+    """Person-mode sensor that excludes location-derived attributes from Recorder."""
+
+    _unrecorded_attributes = ABCEmergencySensor._unrecorded_attributes | frozenset(
+        {"direction", "nearest_distance_km", "distance_km", "nearest_direction"}
+    )
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -603,6 +617,9 @@ async def async_setup_entry(
     if instance_type != INSTANCE_TYPE_STATE:
         descriptions.extend(LOCATION_SENSOR_DESCRIPTIONS)
 
+    entity_class = (
+        ABCEmergencyPersonSensor if instance_type == INSTANCE_TYPE_PERSON else ABCEmergencySensor
+    )
     async_add_entities(
-        ABCEmergencySensor(coordinator, entry, description) for description in descriptions
+        entity_class(coordinator, entry, description) for description in descriptions
     )

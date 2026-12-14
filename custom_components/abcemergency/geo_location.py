@@ -17,7 +17,9 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import slugify
 
 from .const import (
+    CONF_INSTANCE_TYPE,
     DOMAIN,
+    INSTANCE_TYPE_PERSON,
     MARKER_MANAGER_CONTEXT,
     GeoJSONMultiPolygon,
     GeoJSONPolygon,
@@ -114,7 +116,7 @@ class ABCEmergencyGeolocationEvent(
 
     _attr_should_poll = False
     _attr_unit_of_measurement = UnitOfLength.KILOMETERS
-    # Keep geometry and derived time-varying age live, but not in Recorder history.
+    # Keep geometry and derived warning age live, but not in Recorder history.
     _unrecorded_attributes = frozenset({"geojson", "warning_age_seconds", "warning_age_text"})
 
     def __init__(
@@ -300,6 +302,14 @@ class ABCEmergencyGeolocationEvent(
         self.async_write_ha_state()
 
 
+class ABCEmergencyPersonGeolocationEvent(ABCEmergencyGeolocationEvent):
+    """Person-mode marker with direction excluded from Recorder history."""
+
+    _unrecorded_attributes = ABCEmergencyGeolocationEvent._unrecorded_attributes | frozenset(
+        {"direction"}
+    )
+
+
 class ABCEmergencyGeoLocationManager:
     """Manager for geo location entities.
 
@@ -313,6 +323,7 @@ class ABCEmergencyGeoLocationManager:
         coordinator: ABCEmergencyCoordinator,
         async_add_entities: AddEntitiesCallback,
         instance_source: str = "abc_emergency",
+        person_mode: bool = False,
     ) -> None:
         """Initialize the manager.
 
@@ -326,6 +337,9 @@ class ABCEmergencyGeoLocationManager:
         self._coordinator = coordinator
         self._async_add_entities = async_add_entities
         self._instance_source = instance_source
+        self._entity_class = (
+            ABCEmergencyPersonGeolocationEvent if person_mode else ABCEmergencyGeolocationEvent
+        )
         self._entities: dict[str, ABCEmergencyGeolocationEvent] = {}
         self._index = _MarkerIndex()
 
@@ -343,7 +357,7 @@ class ABCEmergencyGeoLocationManager:
         new_ids = current_ids - existing_ids
         if new_ids:
             new_entities = [
-                ABCEmergencyGeolocationEvent(
+                self._entity_class(
                     self._coordinator,
                     by_id[incident_id],
                     instance_source=self._instance_source,
@@ -377,7 +391,11 @@ async def async_setup_entry(
     instance_source = _get_instance_source(entry)
 
     manager = ABCEmergencyGeoLocationManager(
-        hass, coordinator, async_add_entities, instance_source=instance_source
+        hass,
+        coordinator,
+        async_add_entities,
+        instance_source=instance_source,
+        person_mode=entry.data.get(CONF_INSTANCE_TYPE) == INSTANCE_TYPE_PERSON,
     )
 
     # Initial population

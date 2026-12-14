@@ -25,6 +25,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
+from .activity_anchor import async_setup_warning_activity_anchor
 from .api import ABCEmergencyClient
 from .const import (
     CONF_ENTITY_SOURCE,
@@ -102,6 +103,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Determine instance type (default to state for v1/v2 entries)
     instance_type = entry.data.get(CONF_INSTANCE_TYPE, INSTANCE_TYPE_STATE)
+
+    # Before the first refresh, so a delayed setup cannot leave the anchor
+    # "unavailable" at startup and later add an Activity row for it
+    if instance_type in (INSTANCE_TYPE_ZONE, INSTANCE_TYPE_PERSON):
+        async_setup_warning_activity_anchor(hass, entry)
 
     # Create coordinator based on instance type
     if instance_type == INSTANCE_TYPE_STATE:
