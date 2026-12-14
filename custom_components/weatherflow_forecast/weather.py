@@ -117,7 +117,7 @@ class WeatherFlowWeather(
         self._attr_device_info = DeviceInfo(
             name="Forecast",
             entry_type=DeviceEntryType.SERVICE,
-            identifiers={(DOMAIN,)},  # type: ignore[arg-type]
+            identifiers={(DOMAIN, f"{self._config[CONF_STATION_ID]}_forecast")},
             manufacturer=MANUFACTURER,
             model=MODEL,
             configuration_url=f"https://tempestwx.com/station/{self._config[CONF_STATION_ID]}/grid",

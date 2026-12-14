@@ -24,7 +24,7 @@ from pyweatherflow_forecast import (
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import (
     HomeAssistantError,
     ConfigEntryNotReady,
@@ -96,6 +96,11 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
 
     config_entry.async_on_unload(config_entry.add_update_listener(async_update_entry))
 
+    # Repair the malformed legacy Forecast device identifier before the
+    # platforms are set up, so the weather entities register against the
+    # corrected identifier and keep the existing device.
+    async_migrate_legacy_forecast_identifier(hass, config_entry)
+
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
     if not add_sensors:
@@ -137,6 +142,44 @@ async def cleanup_old_device(
             device_reg.async_remove_device(device.id)
 
 
+@callback
+def async_migrate_legacy_forecast_identifier(
+    hass: HomeAssistant, config_entry: ConfigEntry
+) -> None:
+    """Repair the malformed single-element Forecast device identifier.
+
+    Up to and including 1.1.2 the weather device was created with
+    ``identifiers={(DOMAIN,)}``, a one-element tuple. Device identifiers are
+    ``(domain, id)`` pairs, and consumers that unpack them as
+    ``domain, identifier, *_`` (e.g. Spook 6.0.0) fail on it. The identifier
+    is rewritten in place to ``(DOMAIN, f"{station_id}_forecast")`` so the
+    device keeps its ID, area and entities. Idempotent and scoped to the
+    current config entry.
+    """
+    malformed = (DOMAIN,)
+    corrected = (DOMAIN, f"{config_entry.data[CONF_STATION_ID]}_forecast")
+
+    device_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(device_reg, config_entry.entry_id):
+        if malformed not in device.identifiers:
+            continue
+        new_identifiers = (set(device.identifiers) - {malformed}) | {corrected}
+        try:
+            device_reg.async_update_device(device.id, new_identifiers=new_identifiers)
+        except HomeAssistantError as err:
+            _LOGGER.warning(
+                "Could not migrate the legacy WeatherFlow Forecast device "
+                "identifier for %s: %s",
+                device.name,
+                err,
+            )
+            continue
+        _LOGGER.info(
+            "Migrated the legacy WeatherFlow Forecast device identifier for %s",
+            device.name,
+        )
+
+
 async def async_migrate_station_id(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -176,6 +219,9 @@ async def async_migrate_station_id(
                 changed = True
             elif ident == f"{old_station_id}_binary":
                 new_identifiers.add((DOMAIN, f"{new_station_id}_binary"))
+                changed = True
+            elif ident == f"{old_station_id}_forecast":
+                new_identifiers.add((DOMAIN, f"{new_station_id}_forecast"))
                 changed = True
             else:
                 new_identifiers.add(identifier)
