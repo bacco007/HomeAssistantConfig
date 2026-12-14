@@ -561,12 +561,8 @@ class Collector:
                 "astro",
             )
 
-            if daily_raw is not None:
-                self.daily_forecasts_data = build_daily(
-                    daily_raw, texts_raw, astro_raw, response_timestamp
-                )
-
-            # Hourly forecast: 1-hourly joined with 3-hourly.
+            # Hourly forecast: 1-hourly joined with 3-hourly. Built before the
+            # daily forecast, which derives its peak daytime wind from it.
             hourly_raw = None
             three_hourly_raw = None
             if has_grid:
@@ -583,6 +579,21 @@ class Collector:
             if hourly_raw is not None:
                 self.hourly_forecasts_data = build_hourly(
                     hourly_raw, three_hourly_raw, astro_raw, response_timestamp
+                )
+
+            if daily_raw is not None:
+                hourly_entries = (
+                    self.hourly_forecasts_data.get("data")
+                    if self.hourly_forecasts_data
+                    else None
+                )
+                self.daily_forecasts_data = build_daily(
+                    daily_raw,
+                    texts_raw,
+                    astro_raw,
+                    response_timestamp,
+                    hourly_entries,
+                    tz_param,
                 )
 
             # Warnings for the coordinate. The endpoint rejects more than two

@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .const import (
     FIRE_DANGER_COLOURS,
@@ -262,6 +263,9 @@ def build_observations(
         "cloud_base": _number(cloud_block.get("base_ht_s1_m")),
         "visibility": visibility,
         "rain_since_9am": _number(precip_block.get("since_0900lct_total_mm")),
+        "rain_since_midnight": _number(precip_block.get("since_0000lct_total_mm")),
+        "rain_last_hour": _number(precip_block.get("1h_total_mm")),
+        "rain_last_10min": _number(precip_block.get("10min_total_mm")),
         "max_temp": {
             "value": _number(temp_block.get("dry_bulb_max_cel")),
             "time": temp_block.get("dry_bulb_max_time_utc"),
@@ -319,11 +323,57 @@ def _by_date(payload: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     }
 
 
+def _peak_daytime_wind(
+    hourly_data: list[dict[str, Any]] | None, tz: ZoneInfo | None
+) -> dict[str, dict[str, float | None]]:
+    """Map local ISO date to its peak daytime wind: 10 m speed, gust and bearing.
+
+    Speed and gust (km/h) are each the day's daylight maximum; bearing is the
+    direction at the peak-speed hour. Daytime reuses the hourly ``is_night``
+    flag; a day with no daylight hour (beyond the astro horizon) gets no entry.
+    """
+    if not hourly_data or tz is None:
+        return {}
+
+    peaks: dict[str, dict[str, float | None]] = {}
+    for entry in hourly_data:
+        if entry.get("is_night") is not False:
+            continue
+        moment = _parse_or_none(entry.get("time"))
+        if moment is None:
+            continue
+        key = moment.astimezone(tz).date().isoformat()
+        day = peaks.setdefault(
+            key,
+            {
+                "wind_speed_kilometre": None,
+                "wind_gust_speed_kilometre": None,
+                "wind_direction": None,
+            },
+        )
+        speed = _number(entry.get("wind_speed_kilometre"))
+        if speed is not None and (
+            day["wind_speed_kilometre"] is None or speed > day["wind_speed_kilometre"]
+        ):
+            day["wind_speed_kilometre"] = speed
+            direction = _number(entry.get("wind_direction"))
+            day["wind_direction"] = round(direction) if direction is not None else None
+        gust = _number(entry.get("wind_gust_speed_kilometre"))
+        if gust is not None and (
+            day["wind_gust_speed_kilometre"] is None
+            or gust > day["wind_gust_speed_kilometre"]
+        ):
+            day["wind_gust_speed_kilometre"] = gust
+    return peaks
+
+
 def build_daily(
     daily_payload: dict[str, Any] | None,
     texts_payload: dict[str, Any] | None,
     astro_payload: dict[str, Any] | None,
     response_timestamp: str,
+    hourly_data: list[dict[str, Any]] | None = None,
+    tzname: str | None = None,
 ) -> dict[str, Any] | None:
     """Merge the grid daily forecast, worded texts and sun times by date.
 
@@ -332,12 +382,23 @@ def build_daily(
     extended text plus the fire-danger rating (one fewer day); ``/forecasts/astro``
     carries sunrise and sunset. They are joined on ``date_utc`` rather than by
     position because the day counts differ.
+
+    With ``hourly_data`` and ``tzname``, each day also gets the peak daytime
+    wind derived from the hourly forecast, which the daily grid forecast lacks.
     """
     if not isinstance(daily_payload, dict):
         return None
     daily = ((daily_payload.get("fcst") or {}).get("daily")) or []
     texts = _by_date(texts_payload)
     astro = _by_date(astro_payload)
+
+    tz: ZoneInfo | None = None
+    if tzname:
+        try:
+            tz = ZoneInfo(tzname)
+        except (KeyError, ValueError):
+            tz = None
+    wind_by_date = _peak_daytime_wind(hourly_data, tz)
 
     days: list[dict[str, Any]] = []
     for entry in daily:
@@ -373,6 +434,9 @@ def build_daily(
             "uv_category": uv_category(uv_index),
             "uv_start_time": radiation.get("uv_period_start"),
             "uv_end_time": radiation.get("uv_period_end"),
+            "wind_speed_kilometre": None,
+            "wind_gust_speed_kilometre": None,
+            "wind_direction": None,
             "short_text": None,
             "extended_text": None,
             "fire_danger": None,
@@ -415,6 +479,15 @@ def build_daily(
             sun = astro_entry.get("astro") or {}
             day["astronomical_sunrise_time"] = sun.get("sunrise_utc")
             day["astronomical_sunset_time"] = sun.get("sunset_utc")
+
+        if tz is not None:
+            local = _parse_or_none(date)
+            if local is not None:
+                wind = wind_by_date.get(local.astimezone(tz).date().isoformat())
+                if wind:
+                    day["wind_speed_kilometre"] = wind["wind_speed_kilometre"]
+                    day["wind_gust_speed_kilometre"] = wind["wind_gust_speed_kilometre"]
+                    day["wind_direction"] = wind["wind_direction"]
 
         days.append(day)
 

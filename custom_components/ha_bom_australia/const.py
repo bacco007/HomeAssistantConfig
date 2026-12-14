@@ -121,6 +121,9 @@ ATTR_API_TEMP_FEELS_LIKE: Final = "temp_feels_like"
 ATTR_API_MAX_TEMP: Final = "max_temp"
 ATTR_API_MIN_TEMP: Final = "min_temp"
 ATTR_API_RAIN_SINCE_9AM: Final = "rain_since_9am"
+ATTR_API_RAIN_SINCE_MIDNIGHT: Final = "rain_since_midnight"
+ATTR_API_RAIN_LAST_HOUR: Final = "rain_last_hour"
+ATTR_API_RAIN_LAST_10MIN: Final = "rain_last_10min"
 ATTR_API_HUMIDITY: Final = "humidity"
 ATTR_API_PRESSURE: Final = "pressure"
 ATTR_API_PRESSURE_QNH: Final = "pressure_qnh"
@@ -131,6 +134,9 @@ ATTR_API_WIND_SPEED_KNOT: Final = "wind_speed_knot"
 ATTR_API_WIND_DIRECTION: Final = "wind_direction"
 ATTR_API_GUST_SPEED_KILOMETRE: Final = "gust_speed_kilometre"
 ATTR_API_GUST_SPEED_KNOT: Final = "gust_speed_knot"
+# Forecast gust key: the daily/hourly builds name it differently from the
+# observation gust above.
+ATTR_API_WIND_GUST_SPEED_KILOMETRE: Final = "wind_gust_speed_kilometre"
 ATTR_API_DELTA_T: Final = "delta_t"
 ATTR_API_CONDITION: Final = "condition"
 # Chosen among the observations, but derived from the hourly forecast's
@@ -220,6 +226,13 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         name="Condition",
         icon="mdi:weather-partly-cloudy",
     ),
+    # Today's (day 0) forecast rating as a single entity, like the condition
+    # sensor; the per-day fire_danger_0..3 forecast sensors are separate.
+    SensorEntityDescription(
+        key=ATTR_API_FIRE_DANGER,
+        name="Fire Danger",
+        icon="mdi:fire",
+    ),
     SensorEntityDescription(
         key=ATTR_API_DELTA_T,
         name="Delta T",
@@ -270,22 +283,6 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key=ATTR_API_CLOUD_BASE,
-        name="Cloud Base",
-        native_unit_of_measurement=UnitOfLength.METERS,
-        device_class=SensorDeviceClass.DISTANCE,
-        state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:weather-cloudy",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_VISIBILITY,
-        name="Visibility",
-        native_unit_of_measurement=UnitOfLength.KILOMETERS,
-        device_class=SensorDeviceClass.DISTANCE,
-        state_class=SensorStateClass.MEASUREMENT,
-        icon="mdi:eye",
-    ),
-    SensorEntityDescription(
         key=ATTR_API_MAX_TEMP,
         name="Todays Observed Maximum Temperature",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
@@ -305,6 +302,33 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfLength.MILLIMETERS,
         device_class=SensorDeviceClass.PRECIPITATION,
         state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_RAIN_SINCE_MIDNIGHT,
+        name="Rain Since Midnight",
+        native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        device_class=SensorDeviceClass.PRECIPITATION,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+    ),
+    # Rolling-window totals: they fall back to 0 when rain stops, so MEASUREMENT
+    # (not TOTAL_INCREASING, which would read each reset as a meter rollover).
+    SensorEntityDescription(
+        key=ATTR_API_RAIN_LAST_HOUR,
+        name="Rain Last Hour",
+        native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        device_class=SensorDeviceClass.PRECIPITATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_RAIN_LAST_10MIN,
+        name="Rain Last 10 Minutes",
+        native_unit_of_measurement=UnitOfLength.MILLIMETERS,
+        device_class=SensorDeviceClass.PRECIPITATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
     ),
     SensorEntityDescription(
         key=ATTR_API_HOURS_UNTIL_RAIN,
@@ -319,6 +343,7 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         name="Next Rain Amount",
         native_unit_of_measurement=UnitOfLength.MILLIMETERS,
         device_class=SensorDeviceClass.PRECIPITATION,
+        suggested_display_precision=1,
         icon="mdi:weather-pouring",
     ),
     SensorEntityDescription(
@@ -354,64 +379,61 @@ OBSERVATION_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         device_class=SensorDeviceClass.WIND_SPEED,
         state_class=SensorStateClass.MEASUREMENT,
     ),
+    # Instrument-gated (see OBSERVATION_DEFAULT_OFF_SENSORS): listed last, off by default.
+    SensorEntityDescription(
+        key=ATTR_API_CLOUD_BASE,
+        name="Cloud Base",
+        native_unit_of_measurement=UnitOfLength.METERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:weather-cloudy",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_VISIBILITY,
+        name="Visibility",
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        device_class=SensorDeviceClass.DISTANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:eye",
+    ),
+)
+
+# Offered but unticked by default. Cloud base and visibility are instrument-gated
+# (only a few, mostly airport, stations report them). Rain since 9am is superseded:
+# BOM now leads with the since-midnight total, so new installs get that instead.
+OBSERVATION_DEFAULT_OFF_SENSORS: Final = frozenset(
+    {ATTR_API_CLOUD_BASE, ATTR_API_VISIBILITY, ATTR_API_RAIN_SINCE_9AM}
+)
+
+# Default-on forecast sensors: the fields the weather entity's daily forecast
+# can't express, plus rain max kept with its min/range. The remainder is off.
+FORECAST_DEFAULT_SENSORS: Final = frozenset(
+    {
+        ATTR_API_SHORT_TEXT,
+        ATTR_API_EXTENDED_TEXT,
+        ATTR_API_FIRE_DANGER,
+        ATTR_API_RAIN_AMOUNT_MIN,
+        ATTR_API_RAIN_AMOUNT_MAX,
+        ATTR_API_RAIN_AMOUNT_RANGE,
+        ATTR_API_UV_CATEGORY,
+        ATTR_API_UV_FORECAST,
+    }
 )
 
 FORECAST_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
+    # Created by default (see FORECAST_DEFAULT_SENSORS).
     SensorEntityDescription(
-        key=ATTR_API_TEMP_MAX,
-        name="Forecast Maximum Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        icon="mdi:thermometer-high",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_TEMP_MIN,
-        name="Forecast Minimum Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        icon="mdi:thermometer-low",
+        key=ATTR_API_SHORT_TEXT,
+        name="Short Summary Forecast",
     ),
     SensorEntityDescription(
         key=ATTR_API_EXTENDED_TEXT,
         name="Extended Forecast",
     ),
     SensorEntityDescription(
-        key=ATTR_API_ICON_DESCRIPTOR,
-        name="Icon Descriptor",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_MDI_ICON,
-        name="MDI Icon",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_SHORT_TEXT,
-        name="Short Summary Forecast",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_UV_CATEGORY,
-        name="UV Category",
-        icon="mdi:weather-sunny-alert",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_UV_MAX_INDEX,
-        name="UV Maximum Index",
-        icon="mdi:weather-sunny",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_UV_START_TIME,
-        name="UV Protection Start Time",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        icon="mdi:clock-start",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_UV_END_TIME,
-        name="UV Protection End Time",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        icon="mdi:clock-end",
-    ),
-    SensorEntityDescription(
-        key=ATTR_API_UV_FORECAST,
-        name="UV Forecast Summary",
+        key=ATTR_API_FIRE_DANGER,
+        name="Fire Danger",
+        icon="mdi:fire",
     ),
     SensorEntityDescription(
         key=ATTR_API_RAIN_AMOUNT_MIN,
@@ -433,15 +455,26 @@ FORECAST_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         icon="mdi:weather-rainy",
     ),
     SensorEntityDescription(
-        key=ATTR_API_RAIN_CHANCE,
-        name="Rain Probability",
-        native_unit_of_measurement=PERCENTAGE,
-        icon="mdi:water-percent",
+        key=ATTR_API_UV_CATEGORY,
+        name="UV Category",
+        icon="mdi:weather-sunny-alert",
     ),
     SensorEntityDescription(
-        key=ATTR_API_FIRE_DANGER,
-        name="Fire Danger",
-        icon="mdi:fire",
+        key=ATTR_API_UV_FORECAST,
+        name="UV Forecast Summary",
+    ),
+    # Offered but off by default: covered by the weather or sun entity, or niche.
+    SensorEntityDescription(
+        key=ATTR_API_UV_START_TIME,
+        name="UV Protection Start Time",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        icon="mdi:clock-start",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_UV_END_TIME,
+        name="UV Protection End Time",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        icon="mdi:clock-end",
     ),
     SensorEntityDescription(
         key=ATTR_API_ASTRONOMICAL_SUNRISE_TIME,
@@ -454,6 +487,61 @@ FORECAST_SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
         name="Sunset Time",
         device_class=SensorDeviceClass.TIMESTAMP,
         icon="mdi:weather-sunset-down",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_TEMP_MAX,
+        name="Forecast Maximum Temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        icon="mdi:thermometer-high",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_TEMP_MIN,
+        name="Forecast Minimum Temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        icon="mdi:thermometer-low",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_RAIN_CHANCE,
+        name="Rain Probability",
+        native_unit_of_measurement=PERCENTAGE,
+        icon="mdi:water-percent",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_WIND_SPEED_KILOMETRE,
+        name="Forecast Wind Speed",
+        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        device_class=SensorDeviceClass.WIND_SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:weather-windy",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_WIND_GUST_SPEED_KILOMETRE,
+        name="Forecast Wind Gust",
+        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        device_class=SensorDeviceClass.WIND_SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:weather-windy",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_WIND_DIRECTION,
+        name="Forecast Wind Direction",
+        native_unit_of_measurement=DEGREE,
+        icon="mdi:compass",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_UV_MAX_INDEX,
+        name="UV Maximum Index",
+        icon="mdi:weather-sunny",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_ICON_DESCRIPTOR,
+        name="Icon Descriptor",
+    ),
+    SensorEntityDescription(
+        key=ATTR_API_MDI_ICON,
+        name="MDI Icon",
     ),
 )
 

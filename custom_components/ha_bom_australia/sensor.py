@@ -43,6 +43,7 @@ from .const import (
     OBSERVATION_SENSOR_TYPES,
     FORECAST_SENSOR_TYPES,
     ATTR_API_CONDITION,
+    ATTR_API_FIRE_DANGER,
     ATTR_API_HOURS_UNTIL_RAIN,
     ATTR_API_NEXT_RAIN_AMOUNT,
     LAST_UPDATED_SENSOR,
@@ -65,6 +66,19 @@ from .PyBoM.helpers import (
 _LOGGER = logging.getLogger(__name__)
 
 MAX_STATE_LENGTH: Final[int] = 251  # Maximum length for sensor state before truncation
+
+
+def _fire_danger_colour_attrs(day_data: dict[str, Any]) -> dict[str, str]:
+    """AFDRS card-accent colours for a day's fire danger rating, or {}."""
+    if day_data.get("fire_danger") is None:
+        return {}
+    category = day_data.get("fire_danger_category")
+    if not category or not category.get("default_colour"):
+        return {}
+    return {
+        "color_fill": category["default_colour"],
+        "color_text": "#ffffff" if category.get("text") == "Catastrophic" else "#000000",
+    }
 
 
 def format_short_time(value: datetime) -> str:
@@ -282,6 +296,9 @@ class ObservationSensor(SensorBase):
             if extended_text:
                 attr["forecast_text"] = extended_text
 
+        if self.sensor_name == ATTR_API_FIRE_DANGER:
+            attr.update(_fire_danger_colour_attrs(self._today_forecast()))
+
         if self.sensor_name not in ("max_temp", "min_temp"):
             return attr
 
@@ -307,6 +324,9 @@ class ObservationSensor(SensorBase):
             if not short_text:
                 return None
             return short_text.rstrip(".!,;:")
+
+        if self.sensor_name == ATTR_API_FIRE_DANGER:
+            return self._today_forecast().get("fire_danger")
 
         value = self._observations().get(self.sensor_name)
         if value is None:
@@ -368,12 +388,8 @@ class ForecastSensor(SensorBase):
         except ValueError:
             attr[ATTR_DATE] = date
 
-        if self.sensor_name == "fire_danger" and day_data.get("fire_danger") is not None:
-            # Safely get fire_danger_category (may be null after ~4pm, but restored by coordinator)
-            fire_danger_category = day_data.get("fire_danger_category")
-            if fire_danger_category and fire_danger_category.get("default_colour"):
-                attr["color_fill"] = fire_danger_category["default_colour"]
-                attr["color_text"] = "#ffffff" if (fire_danger_category.get("text") == "Catastrophic") else "#000000"
+        if self.sensor_name == ATTR_API_FIRE_DANGER:
+            attr.update(_fire_danger_colour_attrs(day_data))
         if self.sensor_name.startswith("extended"):
             attr[ATTR_STATE] = day_data.get("extended_text")
         return attr

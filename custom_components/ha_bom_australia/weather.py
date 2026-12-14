@@ -112,6 +112,9 @@ class WeatherBase(WeatherEntity):
                 templow=data.get("temp_min"),
                 native_precipitation=data.get("rain_amount_max"),
                 precipitation_probability=data.get("rain_chance"),
+                wind_bearing=data.get("wind_direction"),
+                native_wind_speed=data.get("wind_speed_kilometre"),
+                native_wind_gust_speed=data.get("wind_gust_speed_kilometre"),
                 # BOM only issues the UV max for days 0-3; null thereafter.
                 uv_index=data.get("uv_max_index"),
             )
