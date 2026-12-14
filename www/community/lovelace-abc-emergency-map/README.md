@@ -184,7 +184,7 @@ When the map is focused:
 | `Home` | Reset view to fit all content |
 | `Escape` | Close an open incident popup and return focus to its row or marker. On a list row, `Escape` closes only the popup that row opened |
 
-Person, device and incident markers open with `Enter` or `Space`. Each warning polygon has a named keyboard opener that shows a severity label only while it has focus. `Enter` or `Space` on the popup close control, and `Escape`, return focus to the opener you used.
+Person, device and incident markers open with `Enter` or `Space`. Each warning polygon has a named keyboard opener that shows a severity label only while it has focus. `Enter` or `Space` on the popup close control, and `Escape`, return focus to the opener you used. A marker never leaves its geographic place. When the focused marker is hidden, for example under an open popup, a separate `Keyboard selection: <name>` button (`Sélection au clavier : <name>` in French) shows the selection; it opens the same popup, and keyboard focus stays on the marker.
 
 ---
 
