@@ -204,6 +204,7 @@
     },
     "abort": {
       "already_configured": "This configuration is already set up",
+      "already_in_progress": "Setup for this person or location is still active, even if you cannot see its dialog. Look in other browser tabs and devices. If you find the dialog, finish setup there, or cancel it with the X button and then start again. If you cannot find it, this message cannot cancel it. Closing this message or trying again does not clear it.",
       "reconfigure_successful": "The monitored target was updated successfully.",
       "reconfigure_unsupported": "This entry type does not support reconfiguration.",
       "radius_setup_cancelled": "Setup cancelled. No entry was created."
