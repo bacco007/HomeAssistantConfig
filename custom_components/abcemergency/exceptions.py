@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+
+class PersonEntityNotFoundError(UpdateFailed):
+    """The configured person entity does not exist at this refresh."""
 
 
 class ABCEmergencyError(HomeAssistantError):

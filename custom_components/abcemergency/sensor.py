@@ -74,6 +74,7 @@ def _notification_incident_attr(data: CoordinatorData) -> dict[str, Any] | None:
         "event_type": record.event_type,
         "hazard_severity": record.hazard_severity,
         "warning_url": record.warning_url,
+        "notice_id": record.notice_id,
     }
 
 

@@ -130,6 +130,10 @@ class NotificationIncident:
         warning_url: Validated absolute ABC warning link copied from the
             selected incident, or None when the source path was empty or
             unsafe (issue #140). Never a synthesized or guessed link.
+        notice_id: Selection number of this feed record (issue #286),
+            constant while it stays selected. A new number means a tiered record,
+            level or covering area newly selected here, not a newly issued
+            warning. None when untiered, or selected again after it had one.
     """
 
     id: str
@@ -140,6 +144,7 @@ class NotificationIncident:
     event_type: str
     hazard_severity: str
     warning_url: str | None = None
+    notice_id: int | None = None
 
 
 @dataclass

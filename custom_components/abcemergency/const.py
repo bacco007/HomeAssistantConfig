@@ -12,6 +12,9 @@ from typing import Final, Literal, NotRequired, TypedDict
 # Integration Domain
 DOMAIN: Final = "abcemergency"
 
+# hass.data key: entry ID to failure reason code, for entries that never loaded
+SETUP_FAILURES: Final = f"{DOMAIN}_setup_failures"
+
 # Geo-location source identifier
 SOURCE: Final = "abc_emergency"
 

@@ -21,6 +21,7 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
@@ -44,8 +45,10 @@ from .const import (
     INSTANCE_TYPE_PERSON,
     INSTANCE_TYPE_STATE,
     INSTANCE_TYPE_ZONE,
+    SETUP_FAILURES,
 )
 from .coordinator import ABCEmergencyCoordinator
+from .coverage_status import failure_reason
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -85,6 +88,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         True if setup was successful.
     """
     hass.data.setdefault(DOMAIN, {})
+    # The code of an earlier attempt does not describe this one
+    failures: dict[str, str] = hass.data.setdefault(SETUP_FAILURES, {})
+    failures.pop(entry.entry_id, None)
 
     # Freeze the entity-identity source for an entry created before #143
     # added CONF_ENTITY_SOURCE, using its current title. This runs once per
@@ -142,7 +148,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Restore incident history before the first refresh so that incidents
     # already announced before a restart are not announced again.
     await coordinator.async_load_seen_incidents()
-    await coordinator.async_config_entry_first_refresh()
+    # A failed first check leaves no coordinator, so keep its code for diagnostics
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        failures[entry.entry_id] = failure_reason(coordinator)
+        raise
 
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
@@ -187,6 +198,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         hass: Home Assistant instance.
         entry: Config entry being removed.
     """
+    hass.data.get(SETUP_FAILURES, {}).pop(entry.entry_id, None)
     await ABCEmergencyCoordinator.async_remove_entry_storage(hass, entry.entry_id)
 
 
