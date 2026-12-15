@@ -1,4 +1,4 @@
-import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g as d,_ as p,n as g,r as h,t as u}from"./abc-emergency-map-card-xFIJGnLp.js";const v=[{value:"none",label:"No basemap (default)"},{value:"osm",label:"OpenStreetMap (explicit; usage policy applies)"},{value:"cartodb",label:"CartoDB"},{value:"mapbox",label:"Mapbox (requires API key)"},{value:"custom",label:"Custom URL"}],_=[{value:"auto",label:"Auto (from Home Assistant)"},{value:"light",label:"Always Light"},{value:"dark",label:"Always Dark"}],f=[{value:"australian",label:"Australian Warning System (Default)"},{value:"us_nws",label:"US National Weather Service"},{value:"eu_meteo",label:"European Meteorological"},{value:"high_contrast",label:"High Contrast (Accessibility)"},{value:"custom",label:"Custom Colors"}],m=[{level:"extreme",label:"Emergency Warning"},{level:"severe",label:"Watch and Act"},{level:"moderate",label:"Advice"},{level:"minor",label:"Information"}];let b=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t}static{this.styles=i`
+import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g as d,_ as p,n as g,r as h,t as u}from"./abc-emergency-map-card-DchmNOUF.js";const v=[{value:"none",label:"No basemap (default)"},{value:"osm",label:"OpenStreetMap (explicit; usage policy applies)"},{value:"cartodb",label:"CartoDB"},{value:"mapbox",label:"Mapbox (requires API key)"},{value:"custom",label:"Custom URL"}],_=[{value:"auto",label:"Auto (from Home Assistant)"},{value:"light",label:"Always Light"},{value:"dark",label:"Always Dark"}],f=[{value:"australian",label:"Australian Warning System (Default)"},{value:"us_nws",label:"US National Weather Service"},{value:"eu_meteo",label:"European Meteorological"},{value:"high_contrast",label:"High Contrast (Accessibility)"},{value:"custom",label:"Custom Colors"}],m=[{level:"extreme",label:"Emergency Warning"},{level:"severe",label:"Watch and Act"},{level:"moderate",label:"Advice"},{level:"minor",label:"Information"}];let b=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t}static{this.styles=i`
     .editor-container {
       padding: 16px;
     }
@@ -373,6 +373,8 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
 
           ${this._renderConfigWarnings()}
 
+          ${this._renderToggle("Group Markers","Keep warnings at the same place reachable with linked controls below and above the map","group_markers",this._config.group_markers??!1)}
+
           ${this._renderToggle("Show History Trails","Display movement history for entities","show_history",this._config.show_history??!1)}
 
           ${this._config.show_history?this._renderSlider("History Hours","hours_to_show",this._config.hours_to_show??24,1,168):s}
@@ -579,4 +581,4 @@ import{i as e,N as t,a as i,b as o,A as s,f as a,c as r,v as n,d as l,e as c,g a
           `})}
       </div>
     `}_customColorChanged(e,t){this._updateAlertColor(t,e.target.value)}_customColorTextChanged(e,t){const i=e.target.value.trim();/^#[0-9A-Fa-f]{6}$/.test(i)&&this._updateAlertColor(t,i)}_updateAlertColor(e,t){this._updateConfig({alert_colors:{...this._config?.alert_colors||{},[e]:t}})}_updateConfig(e){if(!this._config)return;const t={...this._config,...e};this._config=t;const i=new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0});this.dispatchEvent(i)}};p([g({attribute:!1})],b.prototype,"hass",void 0),p([h()],b.prototype,"_config",void 0),b=p([u("abc-emergency-map-card-editor")],b);export{b as ABCEmergencyMapCardEditor};
-//# sourceMappingURL=editor-DOK8yFvs.js.map
+//# sourceMappingURL=editor-BGqBZRzS.js.map

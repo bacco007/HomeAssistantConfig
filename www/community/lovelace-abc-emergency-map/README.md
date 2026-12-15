@@ -26,11 +26,61 @@ The visual editor uses a native provider selector for broad Home Assistant front
 
 ---
 
-![ABC Emergency Map Card Examples](docs/images/maps_example.png)
-
-*Card showing various configurations: All Incidents, Watch & Act filtering, Bushfires only, Incidents Affecting Home, Emergency Warnings, and Zones overlay*
-
 </div>
+
+## Screenshots
+
+These images show release v1.2.52 in Home Assistant 2026.12.1. **All data is synthetic. These are not real warnings.** The cards use `tile_provider: none` (the default), so they show no basemap.
+
+### Native source selection
+
+**Native source:** `native_geo_location_sources` selects `geo_location` entities by their exact `source` value.
+
+<img src="docs/images/screenshot-native-source.webp" alt="Synthetic card with a native source: two warning areas, two markers and an incident list" width="400">
+
+### Legacy sensor list selection
+
+**Legacy sensor list:** `geo_location_sources` selects the incidents that a sensor lists.
+
+<img src="docs/images/screenshot-sensor-list.webp" alt="Synthetic card with a sensor list: two warning areas, two markers and an incident list" width="400">
+
+### Grouped markers
+
+With `group_markers: true`, warnings at the same point share one control. The control opens a list. These examples use different synthetic data from the other images, and include one synthetic device.
+
+#### Grouped, wide card
+
+**Grouped, wide:** the list for location A is open below the map.
+
+<img src="docs/images/screenshot-grouped.webp" alt="Synthetic grouped card with an open list of two warnings at one location" width="600">
+
+#### Grouped, narrow screen
+
+**Grouped, narrow:** the same configuration and data as the wide card, on a narrow screen.
+
+<img src="docs/images/screenshot-grouped-narrow.webp" alt="The same grouped card on a narrow screen" width="300">
+
+### Narrow screen without grouping
+
+**Not grouped, narrow:** the native source card with its incident list below the map.
+
+<img src="docs/images/screenshot-native-source-narrow.webp" alt="Synthetic native source card on a narrow screen with the incident list below the map" width="300">
+
+### Source states
+
+**Safety note:** neither state below shows that an area is safe.
+
+#### Empty list
+
+**Empty:** the sensor list has no incidents, and the card reports "No incidents".
+
+<img src="docs/images/screenshot-empty.webp" alt="Synthetic card that reports No incidents" width="360">
+
+#### Unavailable list
+
+**Unavailable:** the sensor is unavailable, so incident coverage may be incomplete.
+
+<img src="docs/images/screenshot-unavailable.webp" alt="Synthetic card that reports an unavailable source and possibly incomplete coverage" width="360">
 
 ---
 
@@ -141,6 +191,7 @@ Replace `YOUR_INSTANCE` with your ABC Emergency integration instance name (e.g.,
 | `show_warning_levels` | boolean | true | Show ABC Emergency polygons |
 | `show_history` | boolean | false | Show entity movement trails |
 | `show_badge` | boolean | true | Show incident count badge |
+| `group_markers` | boolean | false | Keep warnings and people at the same place reachable ([details](docs/configuration.md#grouped-markers)) |
 | `auto_fit` | boolean | true | Auto-zoom to show all entities |
 
 ### Dynamic Entity Discovery
