@@ -64,11 +64,101 @@
       "active_wan": {
         "default": "mdi:wan"
       },
+      "active_wan_name": {
+        "default": "mdi:wan"
+      },
       "wan_ip": {
+        "default": "mdi:ip-network"
+      },
+      "wan_ipv6": {
+        "default": "mdi:ip-network"
+      },
+      "wan_interface_ipv4": {
+        "default": "mdi:ip-network"
+      },
+      "wan_interface_ipv6": {
         "default": "mdi:ip-network"
       },
       "wan_uptime": {
         "default": "mdi:clock-start"
+      },
+      "speedtest_download": {
+        "default": "mdi:download-network"
+      },
+      "speedtest_upload": {
+        "default": "mdi:upload-network"
+      },
+      "speedtest_ping": {
+        "default": "mdi:timer-outline"
+      },
+      "speedtest_last_run": {
+        "default": "mdi:clock-outline"
+      },
+      "speedtest_server_provider": {
+        "default": "mdi:server-network"
+      },
+      "speedtest_server_provider_url": {
+        "default": "mdi:web"
+      },
+      "speedtest_server_city": {
+        "default": "mdi:city"
+      },
+      "speedtest_server_country": {
+        "default": "mdi:earth"
+      },
+      "per_wan_speedtest_download": {
+        "default": "mdi:download-network"
+      },
+      "per_wan_speedtest_upload": {
+        "default": "mdi:upload-network"
+      },
+      "per_wan_speedtest_ping": {
+        "default": "mdi:timer-outline"
+      },
+      "per_wan_speedtest_last_run": {
+        "default": "mdi:clock-outline"
+      },
+      "per_wan_speedtest_server_provider": {
+        "default": "mdi:server-network"
+      },
+      "per_wan_speedtest_server_provider_url": {
+        "default": "mdi:web"
+      },
+      "per_wan_speedtest_server_city": {
+        "default": "mdi:city"
+      },
+      "per_wan_speedtest_server_country": {
+        "default": "mdi:earth"
+      },
+      "wan_isp": {
+        "default": "mdi:web"
+      },
+      "wan_isp_organization": {
+        "default": "mdi:domain"
+      },
+      "wan_asn": {
+        "default": "mdi:identifier"
+      },
+      "wan_city": {
+        "default": "mdi:city"
+      },
+      "wan_country": {
+        "default": "mdi:earth"
+      },
+      "per_wan_isp": {
+        "default": "mdi:web"
+      },
+      "per_wan_isp_organization": {
+        "default": "mdi:domain"
+      },
+      "per_wan_asn": {
+        "default": "mdi:identifier"
+      },
+      "per_wan_city": {
+        "default": "mdi:city"
+      },
+      "per_wan_country": {
+        "default": "mdi:earth"
       },
       "temperature": {
         "default": "mdi:thermometer"
@@ -81,6 +171,16 @@
       },
       "battery": {
         "default": "mdi:battery"
+      },
+      "lcd_message": {
+        "default": "mdi:message-text-outline",
+        "state": {
+          "none": "mdi:message-off-outline",
+          "do_not_disturb": "mdi:minus-circle-outline",
+          "leave_package_at_door": "mdi:package-variant-closed",
+          "custom_message": "mdi:message-text",
+          "image": "mdi:image-outline"
+        }
       },
       "ac_power_consumption": {
         "default": "mdi:flash"
@@ -418,6 +518,25 @@
           "off": "mdi:wan"
         }
       },
+      "active_wan_link": {
+        "default": "mdi:wan",
+        "state": {
+          "off": "mdi:wan"
+        }
+      },
+      "speedtest_in_progress": {
+        "default": "mdi:speedometer",
+        "state": {
+          "on": "mdi:speedometer",
+          "off": "mdi:speedometer-slow"
+        }
+      },
+      "wan_physical_link": {
+        "default": "mdi:ethernet-cable",
+        "state": {
+          "off": "mdi:ethernet-cable-off"
+        }
+      },
       "camera_motion": {
         "default": "mdi:motion-sensor",
         "state": {
@@ -557,6 +676,12 @@
       },
       "device_restart": {
         "default": "mdi:restart"
+      },
+      "run_speedtest": {
+        "default": "mdi:speedometer"
+      },
+      "wan_run_speedtest": {
+        "default": "mdi:speedometer"
       },
       "play": {
         "default": "mdi:bell-ring-outline"
@@ -754,6 +879,8 @@
     "refresh_data": "mdi:refresh",
     "restart_device": "mdi:restart",
     "set_hdr_mode": "mdi:hdr",
+    "set_lcd_message": "mdi:message-text",
+    "list_lcd_images": "mdi:image-multiple",
     "set_video_mode": "mdi:video",
     "set_mic_volume": "mdi:microphone",
     "set_light_mode": "mdi:lightbulb",
@@ -774,6 +901,7 @@
     "set_liveview": "mdi:view-grid-plus",
     "carrier_suspend_subscriber": "mdi:account-cancel",
     "carrier_resume_subscriber": "mdi:account-check",
-    "power_cycle_port": "mdi:power-cycle"
+    "power_cycle_port": "mdi:power-cycle",
+    "run_speedtest": "mdi:speedometer"
   }
 }

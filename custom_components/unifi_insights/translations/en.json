@@ -271,6 +271,20 @@
         }
       }
     },
+    "run_speedtest": {
+      "name": "Run Speedtest",
+      "description": "Trigger an on-demand speedtest on a UniFi gateway, optionally targeting a specific WAN interface on multi-WAN gateways.",
+      "fields": {
+        "device_id": {
+          "name": "Gateway",
+          "description": "The UniFi gateway device to run the speedtest on."
+        },
+        "wan": {
+          "name": "WAN",
+          "description": "Optional WAN interface to target on a multi-WAN gateway (wan1 through wan4). Omit to run a whole-gateway speedtest."
+        }
+      }
+    },
     "reconnect_client": {
       "name": "Reconnect Client",
       "description": "Reconnect a connected wireless client to Wi-Fi. Accepts only clients that are currently connected and wireless.",
@@ -316,6 +330,50 @@
         "device_id": {
           "name": "Device",
           "description": "The chime device to target. Use this or the chime ID."
+        }
+      }
+    },
+    "set_lcd_message": {
+      "name": "Set doorbell LCD message",
+      "description": "Display a built-in preset, custom text (up to 40 characters), or Protect animation image on a supported UniFi Protect doorbell LCD screen.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity",
+          "description": "A camera entity of the doorbell to target. Use this, device_id, or camera_id."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "The doorbell camera device to target. Use this, entity_id, or camera_id."
+        },
+        "camera_id": {
+          "name": "Camera ID",
+          "description": "The Protect camera ID of the doorbell."
+        },
+        "message_type": {
+          "name": "Message type",
+          "description": "The LCD message type to display (do_not_disturb, leave_package_at_door, custom_message, or image)."
+        },
+        "text": {
+          "name": "Text or image ID",
+          "description": "Message text for custom_message (1-40 characters) or an animation asset ID returned by list_lcd_images for image. Omit for presets."
+        },
+        "reset_mode": {
+          "name": "Expiration mode",
+          "description": "Use the console default timeout (default), display indefinitely (never), or clear at a specific timestamp (timed)."
+        },
+        "reset_at": {
+          "name": "Reset at",
+          "description": "Expiration timestamp when reset_mode is timed (ISO 8601 datetime or Unix milliseconds)."
+        }
+      }
+    },
+    "list_lcd_images": {
+      "name": "List doorbell LCD images",
+      "description": "Return the Protect animation assets available on a UniFi Protect console for use with set_lcd_message.",
+      "fields": {
+        "console_id": {
+          "name": "Console",
+          "description": "Entry title or entry ID of the Protect console. Required only when more than one Protect console is configured."
         }
       }
     },
@@ -460,6 +518,17 @@
       "battery": {
         "name": "Battery"
       },
+      "lcd_message": {
+        "name": "LCD message",
+        "state": {
+          "none": "None",
+          "do_not_disturb": "Do not disturb",
+          "leave_package_at_door": "Leave package at door",
+          "custom_message": "Custom message",
+          "image": "Image",
+          "unknown": "Unknown"
+        }
+      },
       "storage_used": {
         "name": "Storage Used"
       },
@@ -559,11 +628,101 @@
       "active_wan": {
         "name": "Active WAN"
       },
+      "active_wan_name": {
+        "name": "Active WAN name"
+      },
       "wan_ip": {
         "name": "WAN IP Address"
       },
+      "wan_ipv6": {
+        "name": "WAN IPv6 address"
+      },
+      "wan_interface_ipv4": {
+        "name": "{wan_name} IPv4"
+      },
+      "wan_interface_ipv6": {
+        "name": "{wan_name} IPv6"
+      },
       "wan_uptime": {
         "name": "WAN Uptime"
+      },
+      "speedtest_download": {
+        "name": "Speedtest download"
+      },
+      "speedtest_upload": {
+        "name": "Speedtest upload"
+      },
+      "speedtest_ping": {
+        "name": "Speedtest ping"
+      },
+      "speedtest_last_run": {
+        "name": "Speedtest last run"
+      },
+      "speedtest_server_provider": {
+        "name": "Speedtest server provider"
+      },
+      "speedtest_server_provider_url": {
+        "name": "Speedtest server provider URL"
+      },
+      "speedtest_server_city": {
+        "name": "Speedtest server city"
+      },
+      "speedtest_server_country": {
+        "name": "Speedtest server country"
+      },
+      "per_wan_speedtest_download": {
+        "name": "{wan_name} speedtest download"
+      },
+      "per_wan_speedtest_upload": {
+        "name": "{wan_name} speedtest upload"
+      },
+      "per_wan_speedtest_ping": {
+        "name": "{wan_name} speedtest ping"
+      },
+      "per_wan_speedtest_last_run": {
+        "name": "{wan_name} speedtest last run"
+      },
+      "per_wan_speedtest_server_provider": {
+        "name": "{wan_name} speedtest server provider"
+      },
+      "per_wan_speedtest_server_provider_url": {
+        "name": "{wan_name} speedtest server provider URL"
+      },
+      "per_wan_speedtest_server_city": {
+        "name": "{wan_name} speedtest server city"
+      },
+      "per_wan_speedtest_server_country": {
+        "name": "{wan_name} speedtest server country"
+      },
+      "wan_isp": {
+        "name": "WAN ISP"
+      },
+      "wan_isp_organization": {
+        "name": "WAN ISP organization"
+      },
+      "wan_asn": {
+        "name": "WAN ASN"
+      },
+      "wan_city": {
+        "name": "WAN city"
+      },
+      "wan_country": {
+        "name": "WAN country"
+      },
+      "per_wan_isp": {
+        "name": "{wan_name} ISP"
+      },
+      "per_wan_isp_organization": {
+        "name": "{wan_name} ISP organization"
+      },
+      "per_wan_asn": {
+        "name": "{wan_name} ASN"
+      },
+      "per_wan_city": {
+        "name": "{wan_name} city"
+      },
+      "per_wan_country": {
+        "name": "{wan_name} country"
       },
       "site_total_clients": {
         "name": "Total clients"
@@ -899,6 +1058,9 @@
       "wan_link": {
         "name": "{wan_name} Connection"
       },
+      "wan_physical_link": {
+        "name": "{wan_name} physical link"
+      },
       "site_to_site_vpn": {
         "name": "{tunnel_name} Site-to-Site VPN"
       },
@@ -968,6 +1130,12 @@
       "wan_status": {
         "name": "WAN status"
       },
+      "active_wan_link": {
+        "name": "Active WAN link"
+      },
+      "speedtest_in_progress": {
+        "name": "Speedtest in progress"
+      },
       "drive_online": {
         "name": "Online"
       },
@@ -984,6 +1152,12 @@
     "button": {
       "device_restart": {
         "name": "Device restart"
+      },
+      "run_speedtest": {
+        "name": "Run speedtest"
+      },
+      "wan_run_speedtest": {
+        "name": "Run speedtest {wan_name}"
       },
       "poe_power_cycle": {
         "name": "{port_label} PoE Power Cycle"
@@ -1234,6 +1408,36 @@
   "exceptions": {
     "media_not_audio": {
       "message": "Only audio media is supported for camera talkback."
+    },
+    "protect_camera_not_found": {
+      "message": "Protect camera {camera_id} is not available in the current coordinator cache."
+    },
+    "lcd_message_unsupported": {
+      "message": "Protect camera {camera_id} does not support doorbell LCD messages."
+    },
+    "lcd_message_invalid_type": {
+      "message": "Unsupported doorbell LCD message type: {message_type}."
+    },
+    "lcd_message_invalid_text": {
+      "message": "Custom doorbell LCD messages require non-empty text."
+    },
+    "lcd_message_text_too_long": {
+      "message": "Custom doorbell LCD message text must be at most {max_length} characters."
+    },
+    "lcd_message_text_not_allowed": {
+      "message": "Built-in doorbell LCD presets do not accept custom text."
+    },
+    "lcd_message_invalid_reset_at": {
+      "message": "Timed doorbell LCD messages require a valid expiration timestamp."
+    },
+    "lcd_image_not_found": {
+      "message": "Doorbell LCD animation image {image_id} was not found on the selected Protect console."
+    },
+    "lcd_message_set_failed": {
+      "message": "Failed to set the doorbell LCD message on Protect camera {camera_id}."
+    },
+    "lcd_images_list_failed": {
+      "message": "Failed to list doorbell LCD animation images from the Protect console."
     },
     "talkback_session_invalid": {
       "message": "Failed to create a talkback session for the camera."
@@ -1576,6 +1780,24 @@
     },
     "power_cycle_site_required": {
       "message": "Site ID is required to power-cycle a port on device {device_id}."
+    },
+    "speedtest_site_required": {
+      "message": "Site ID is required to run a speedtest on gateway {device_id}."
+    },
+    "speedtest_device_not_gateway": {
+      "message": "Device {device_id} is not a UniFi gateway."
+    },
+    "speedtest_invalid_wan": {
+      "message": "Invalid WAN {wan}. Expected one of wan1, wan2, wan3, or wan4."
+    },
+    "speedtest_wan_not_found": {
+      "message": "WAN {wan} was not found on gateway {device_id}."
+    },
+    "speedtest_in_progress": {
+      "message": "A speedtest is already in progress on gateway {device_id}."
+    },
+    "speedtest_failed": {
+      "message": "Unable to run speedtest on gateway {device_id}."
     },
     "refresh_site_not_found": {
       "message": "No UniFi Insights console is configured for site {site_id}."

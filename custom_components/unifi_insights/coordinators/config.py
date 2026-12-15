@@ -40,7 +40,12 @@ from custom_components.unifi_insights.data_transforms import (
 )
 from custom_components.unifi_insights.probe import is_malformed_response
 
-from .base import CommandFailure, UnifiInsightsBaseCoordinator, async_execute_command
+from .base import (
+    CommandFailure,
+    UnifiInsightsBaseCoordinator,
+    async_create_entry_issue,
+    async_execute_command,
+)
 from .config_sections import (
     SECTION_OUTCOME_FAILED,
     SECTION_OUTCOME_OK,
@@ -347,12 +352,10 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         if not affected_sections:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
             return
-        ir.async_create_issue(
+        async_create_entry_issue(
             self.hass,
-            DOMAIN,
+            self.config_entry.entry_id,
             issue_id,
-            is_fixable=False,
-            is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key="config_section_stale",
             translation_placeholders={

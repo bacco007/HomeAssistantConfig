@@ -72,6 +72,37 @@ power_cycle_port:
           min: 1
           mode: box
 
+run_speedtest:
+  name: Run Speedtest
+  description: >-
+    Trigger an on-demand speedtest on a UniFi gateway, optionally targeting a
+    specific WAN interface on multi-WAN gateways.
+  fields:
+    device_id:
+      name: Gateway
+      description: The UniFi gateway device to run the speedtest on.
+      required: true
+      selector:
+        device:
+          integration: unifi_insights
+    wan:
+      name: WAN
+      description: >-
+        Optional WAN interface to target on a multi-WAN gateway (wan1 through
+        wan4). Omit to run a whole-gateway speedtest.
+      required: false
+      selector:
+        select:
+          options:
+            - label: WAN1
+              value: "wan1"
+            - label: WAN2
+              value: "wan2"
+            - label: WAN3
+              value: "wan3"
+            - label: WAN4
+              value: "wan4"
+
 # UniFi Protect Camera services
 set_hdr_mode:
   name: Set HDR Mode
@@ -198,6 +229,65 @@ set_mic_volume:
           min: 1
           max: 100
           step: 1
+
+set_lcd_message:
+  fields:
+    entity_id:
+      required: false
+      selector:
+        entity:
+          integration: unifi_insights
+          domain: camera
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: unifi_insights
+    camera_id:
+      required: false
+      selector:
+        text:
+    message_type:
+      required: true
+      selector:
+        select:
+          options:
+            - label: Do not disturb
+              value: "do_not_disturb"
+            - label: Leave package at door
+              value: "leave_package_at_door"
+            - label: Custom message
+              value: "custom_message"
+            - label: Image
+              value: "image"
+    text:
+      required: false
+      selector:
+        text:
+          multiline: true
+    reset_mode:
+      required: false
+      default: "default"
+      selector:
+        select:
+          options:
+            - label: Console default timeout
+              value: "default"
+            - label: Never expire
+              value: "never"
+            - label: Specific expiration time
+              value: "timed"
+    reset_at:
+      required: false
+      selector:
+        datetime:
+
+list_lcd_images:
+  fields:
+    console_id:
+      required: false
+      selector:
+        text:
 
 ptz_move:
   name: PTZ Move

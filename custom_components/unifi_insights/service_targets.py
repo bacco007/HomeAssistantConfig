@@ -39,10 +39,14 @@ from .const import (
     MOBILITY_DEVICE_PREFIX,
 )
 from .data_transforms import (
+    canonical_wan_id,
+    device_facts,
     is_doorbell_camera_model,
+    network_device,
     protect_collection,
     section_by_site,
     site_section,
+    valid_wan_entries,
 )
 
 # CarrierFabricData is imported inside functions: __init__.py imports this
@@ -87,6 +91,18 @@ class NetworkDeviceTarget:
     device_commands: UnifiInsightsDeviceCoordinator
     device_id: str
     site_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class GatewaySpeedtestTarget:
+    """A UniFi gateway (and optional WAN key) a ``run_speedtest`` call targets."""
+
+    entry: UnifiInsightsConfigEntry
+    cache: UnifiInsightsFacadeCoordinator
+    device_commands: UnifiInsightsDeviceCoordinator
+    device_id: str
+    site_id: str
+    wan_key: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1492,10 +1508,10 @@ def resolve_network_device_call(
     hass: HomeAssistant,
     call: ServiceCall,
     *,
-    action: Literal["restart", "power_cycle"],
+    action: Literal["restart", "power_cycle", "speedtest"],
 ) -> NetworkDeviceTarget:
     """
-    Resolve a restart or power-cycle call to its device, console and site.
+    Resolve a restart, power-cycle, or speedtest call to its device, console and site.
 
     The site is the call's ``site_id`` when set, else the first cached site of
     the selected console that holds the device.
@@ -1518,17 +1534,12 @@ def resolve_network_device_call(
     if not site_id:
         if action == "restart":
             msg = f"Site ID is required to restart device '{device_id}'"
-        else:
+            raise _invalid(msg, "restart_site_required", device_id=device_id)
+        if action == "power_cycle":
             msg = f"Site ID is required to power-cycle port on device '{device_id}'"
-        raise _invalid(
-            msg,
-            (
-                "restart_site_required"
-                if action == "restart"
-                else "power_cycle_site_required"
-            ),
-            device_id=device_id,
-        )
+            raise _invalid(msg, "power_cycle_site_required", device_id=device_id)
+        msg = f"Site ID is required to run speedtest on gateway '{device_id}'"
+        raise _invalid(msg, "speedtest_site_required", device_id=device_id)
 
     return NetworkDeviceTarget(
         entry=entry,
@@ -1536,6 +1547,77 @@ def resolve_network_device_call(
         device_commands=cache.device_coordinator,
         device_id=device_id,
         site_id=site_id,
+    )
+
+
+_SPEEDTEST_ALLOWED_WANS: Final = frozenset({"WAN1", "WAN2", "WAN3", "WAN4"})
+
+
+def resolve_speedtest_call(
+    hass: HomeAssistant,
+    call: ServiceCall,
+) -> GatewaySpeedtestTarget:
+    """
+    Resolve a ``run_speedtest`` service call to its gateway, console, and optional WAN.
+
+    Validates that the resolved device is a UniFi gateway and, when ``wan`` is
+    provided, that it is a valid canonical WAN (``wan1``..``wan4``) present on
+    that gateway.
+    """
+    target = resolve_network_device_call(hass, call, action="speedtest")
+    device = network_device(target.cache.data, target.site_id, target.device_id)
+    if device is None:
+        msg = f"Device {target.device_id} was not found in site {target.site_id}"
+        raise _invalid(
+            msg,
+            "device_not_found",
+            device_id=target.device_id,
+            site_id=target.site_id,
+        )
+
+    facts = device_facts(target.cache.data, target.site_id, target.device_id)
+    valid_wans = valid_wan_entries(device)
+    is_gateway = (facts is not None and facts.kind == "gateway") or bool(valid_wans)
+    if not is_gateway:
+        msg = f"Device '{target.device_id}' is not a UniFi gateway"
+        raise _invalid(
+            msg,
+            "speedtest_device_not_gateway",
+            device_id=target.device_id,
+        )
+
+    wan_key: str | None = None
+    raw_wan = call.data.get("wan")
+    if raw_wan is not None:
+        canonical = canonical_wan_id(raw_wan)
+        if canonical is None or canonical not in _SPEEDTEST_ALLOWED_WANS:
+            msg = f"Invalid WAN '{raw_wan}'; expected one of wan1, wan2, wan3, wan4"
+            raise _invalid(msg, "speedtest_invalid_wan", wan=str(raw_wan))
+        matched_wan = next(
+            (
+                wan
+                for wan in valid_wans
+                if canonical_wan_id(wan.get("name") or wan.get("key")) == canonical
+            ),
+            None,
+        )
+        if matched_wan is None:
+            msg = f"WAN '{raw_wan}' was not found on gateway '{target.device_id}'"
+            raise _invalid(
+                msg,
+                "speedtest_wan_not_found",
+                wan=str(raw_wan),
+                device_id=target.device_id,
+            )
+        wan_key = str(matched_wan["key"])
+
+    return GatewaySpeedtestTarget(
+        entry=target.entry,
+        cache=target.cache,
+        device_commands=target.device_commands,
+        device_id=target.device_id,
+        site_id=target.site_id,
+        wan_key=wan_key,
     )
 
 

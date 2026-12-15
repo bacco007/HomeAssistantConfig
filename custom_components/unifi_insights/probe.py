@@ -19,6 +19,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final, TypeGuard
 
 from unifi_official_api import (
+    UniFiAPIError,
     UniFiAuthenticationError,
     UniFiConnectionError,
     UniFiNotFoundError,
@@ -110,7 +111,9 @@ def _is_malformed_json_response(err: object) -> TypeGuard[UniFiResponseError]:
     cause on a non-HTML body (including clients like Access that strip the
     raw body from the exception while retaining ``__cause__.doc``).
     """
-    if not isinstance(err, UniFiResponseError) or isinstance(err, UniFiNotFoundError):
+    if not isinstance(err, UniFiResponseError) or isinstance(
+        err, (UniFiNotFoundError, UniFiAPIError)
+    ):
         return False
     if not (HTTPStatus.OK <= err.status_code < HTTPStatus.MULTIPLE_CHOICES):
         return False
@@ -142,7 +145,7 @@ def is_malformed_response(err: object) -> TypeGuard[UniFiResponseError]:
         return True
     return (
         isinstance(err, UniFiResponseError)
-        and not isinstance(err, UniFiNotFoundError)
+        and not isinstance(err, (UniFiNotFoundError, UniFiAPIError))
         and err.status_code == HTTPStatus.OK
         and err.response_body is None
     )

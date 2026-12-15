@@ -6,9 +6,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Final
 
+from homeassistant.components import siren as ha_siren
 from homeassistant.components.siren import (
-    ATTR_DURATION,
-    ATTR_VOLUME_LEVEL,
     SirenEntity,
     SirenEntityFeature,
 )
@@ -39,6 +38,15 @@ _LOGGER = logging.getLogger(__name__)
 
 # Sirens are action-based: run one action at a time
 PARALLEL_UPDATES = 1
+
+# HA 2026.11+ provides SirenServiceArgument and deprecates ATTR_DURATION /
+# ATTR_VOLUME_LEVEL. Resolve via getattr so HA 2026.9-2026.10 still works
+# without importing the deprecated constants.
+_SIREN_SERVICE_ARG: Any = getattr(ha_siren, "SirenServiceArgument", None)
+_ATTR_DURATION: Final[str] = str(getattr(_SIREN_SERVICE_ARG, "DURATION", "duration"))
+_ATTR_VOLUME_LEVEL: Final[str] = str(
+    getattr(_SIREN_SERVICE_ARG, "VOLUME_LEVEL", "volume_level")
+)
 
 
 async def async_setup_entry(
@@ -239,8 +247,8 @@ class UnifiProtectSiren(UnifiProtectEntity, SirenEntity):
         call leaves the siren's volume untouched. The volume is a separate
         PATCH that has to land before the play request.
         """
-        duration: int | None = kwargs.get(ATTR_DURATION)
-        volume_level: float | None = kwargs.get(ATTR_VOLUME_LEVEL)
+        duration: int | None = kwargs.get(_ATTR_DURATION)
+        volume_level: float | None = kwargs.get(_ATTR_VOLUME_LEVEL)
 
         if duration is not None and duration not in SIREN_PLAY_DURATIONS:
             raise ServiceValidationError(

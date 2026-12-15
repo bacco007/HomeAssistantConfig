@@ -290,6 +290,9 @@ def pick_field(containers: list[dict[str, Any]], *keys: str) -> Any:
     return None
 
 
+_WHOLE_OBJECT_KEYS: Final = frozenset({"lcdMessage"})
+
+
 def deep_merge(
     old: Mapping[str, Any], new: Mapping[str, Any], *, into_lists: bool = False
 ) -> dict[str, Any]:
@@ -315,7 +318,11 @@ def deep_merge(
     merged = dict(old)
     for key, value in new.items():
         existing = merged.get(key)
-        if isinstance(value, dict) and isinstance(existing, dict):
+        if (
+            key not in _WHOLE_OBJECT_KEYS
+            and isinstance(value, dict)
+            and isinstance(existing, dict)
+        ):
             merged[key] = deep_merge(existing, value, into_lists=into_lists)
         elif into_lists and isinstance(value, dict) and isinstance(existing, list):
             merged[key] = [

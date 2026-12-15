@@ -19,9 +19,11 @@ from homeassistant.util.hass_dict import HassKey
 from unifi_official_api import (
     ApiKeyAuth,
     UniFiAuthenticationError,
+    UniFiConnectionError,
     UniFiError,
     UniFiRateLimitError,
     UniFiResponseError,
+    UniFiTimeoutError,
 )
 from unifi_official_api.mobility import (
     UniFiMobilityClient,
@@ -35,6 +37,8 @@ from custom_components.unifi_insights.const import (
     SCAN_INTERVAL_MOBILITY,
     SCAN_INTERVAL_MOBILITY_IDLE,
 )
+
+from .base import UNREACHABLE_UPDATE_ERROR
 
 if TYPE_CHECKING:
     from aiohttp import ClientSession
@@ -100,6 +104,10 @@ class UnifiInsightsMobilityCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch Mobility data, keeping the last snapshot when a poll fails."""
         try:
             snapshot = await self._async_fetch()
+        except (UniFiConnectionError, UniFiTimeoutError) as err:
+            self.last_error_type = type(err).__name__
+            msg = f"Error fetching UniFi Mobility data ({type(err).__name__})"
+            raise UNREACHABLE_UPDATE_ERROR(msg) from err
         except UniFiError as err:
             self.last_error_type = type(err).__name__
             msg = f"Error fetching UniFi Mobility data ({type(err).__name__})"

@@ -3,14 +3,17 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from dataclasses import dataclass, field
 from datetime import timedelta  # noqa: TC003
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import update_coordinator as ha_update_coordinator
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -27,6 +30,8 @@ from custom_components.unifi_insights.console_identity import async_get_device_e
 from custom_components.unifi_insights.const import DOMAIN
 from custom_components.unifi_insights.probe import is_malformed_response
 
+from .polling import AdaptivePollBackoff
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping
 
@@ -36,6 +41,48 @@ if TYPE_CHECKING:
     from unifi_official_api.protect import UniFiProtectClient
 
 _LOGGER = logging.getLogger(__name__)
+
+# Home Assistant 2026.11+ links repair issues to a config entry via
+# ``config_entry_id`` so they hide while disabled and clean up on removal.
+_ISSUE_SUPPORTS_CONFIG_ENTRY_ID: Final[bool] = (
+    "config_entry_id" in inspect.signature(ir.async_create_issue).parameters
+)
+
+# Home Assistant 2026.12+ adds UpdateFailedUnreachable (a subclass of
+# UpdateFailed) which logs unreachable coordinators once at INFO level instead
+# of ERROR (Silver Quality Scale: log-when-unavailable).
+UNREACHABLE_UPDATE_ERROR: Final[type[UpdateFailed]] = getattr(
+    ha_update_coordinator, "UpdateFailedUnreachable", UpdateFailed
+)
+
+
+def async_create_entry_issue(
+    hass: HomeAssistant,
+    config_entry_id: str,
+    issue_id: str,
+    *,
+    severity: ir.IssueSeverity,
+    translation_key: str,
+    translation_placeholders: dict[str, str] | None = None,
+) -> None:
+    """Create a non-persistent repair issue linked to a config entry when supported."""
+    kwargs: dict[str, Any] = {}
+    if (
+        _ISSUE_SUPPORTS_CONFIG_ENTRY_ID
+        and hass.config_entries.async_get_entry(config_entry_id) is not None
+    ):
+        kwargs["config_entry_id"] = config_entry_id
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=False,
+        severity=severity,
+        translation_key=translation_key,
+        translation_placeholders=translation_placeholders,
+        **kwargs,
+    )
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -157,6 +204,7 @@ class UnifiInsightsBaseCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         name: str,
         *,
         update_interval: timedelta,
+        adaptive_backoff: bool = False,
     ) -> None:
         """Initialize the base coordinator."""
         super().__init__(
@@ -169,7 +217,43 @@ class UnifiInsightsBaseCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.network_client = network_client
         self.protect_client = protect_client
         self._available = True
+        self._poll_backoff: AdaptivePollBackoff | None = (
+            AdaptivePollBackoff(update_interval) if adaptive_backoff else None
+        )
         self.data: dict[str, Any] = {}
+
+    def _on_poll_interval_changed(self, new_interval: timedelta) -> None:
+        """Apply an updated poll interval to the coordinator."""
+        self.update_interval = new_interval
+
+    def _record_poll_success(self) -> None:
+        """Update adaptive backoff state after a successful poll."""
+        if self._poll_backoff is None:
+            return
+        restored = self._poll_backoff.record_success()
+        if restored is not None:
+            _LOGGER.info(
+                "%s: restored poll interval to %ss after consecutive successes",
+                self.name,
+                int(restored.total_seconds()),
+            )
+            self._on_poll_interval_changed(restored)
+
+    def _record_poll_failure(self, err: Exception) -> None:
+        """Update adaptive backoff state after a poll failure."""
+        if self._poll_backoff is None:
+            return
+        was_backed_off = self._poll_backoff.is_backed_off
+        new_interval = self._poll_backoff.record_failure(err)
+        if new_interval is not None:
+            log = _LOGGER.debug if was_backed_off else _LOGGER.info
+            log(
+                "%s: lengthening poll interval to %ss after repeated "
+                "timeout/rate-limit errors",
+                self.name,
+                int(new_interval.total_seconds()),
+            )
+            self._on_poll_interval_changed(new_interval)
 
     @property
     def available(self) -> bool:
@@ -269,18 +353,21 @@ class UnifiInsightsBaseCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _handle_connection_error(self, err: UniFiConnectionError) -> None:
         """Handle connection error."""
         self._available = False
+        self._record_poll_failure(err)
         msg = f"Error communicating with API: {err}"
-        raise UpdateFailed(msg) from err
+        raise UNREACHABLE_UPDATE_ERROR(msg) from err
 
     def _handle_timeout_error(self, err: UniFiTimeoutError) -> None:
         """Handle timeout error."""
         self._available = False
+        self._record_poll_failure(err)
         msg = f"Timeout: {err}"
-        raise UpdateFailed(msg) from err
+        raise UNREACHABLE_UPDATE_ERROR(msg) from err
 
     def _handle_response_error(self, err: UniFiResponseError) -> None:
         """Handle API response error."""
         self._available = False
+        self._record_poll_failure(err)
         status_code = getattr(err, "status_code", None)
         if not (
             isinstance(status_code, int)
@@ -293,6 +380,7 @@ class UnifiInsightsBaseCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _handle_generic_error(self, err: Exception) -> None:
         """Handle generic error."""
         self._available = False
+        self._record_poll_failure(err)
         _LOGGER.debug("Unexpected error updating data", exc_info=err)
         msg = f"Error updating data: {type(err).__name__}: {err}"
         raise UpdateFailed(msg) from err

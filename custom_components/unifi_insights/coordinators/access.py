@@ -41,6 +41,8 @@ from custom_components.unifi_insights.const import (
     SCAN_INTERVAL_ACCESS,
 )
 
+from .base import UNREACHABLE_UPDATE_ERROR
+
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
@@ -204,12 +206,10 @@ class UnifiInsightsAccessCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except UniFiAuthenticationError as err:
             await self._async_expire(err.status_code)
             return self._empty_snapshot()
-        except (
-            UniFiRateLimitError,
-            UniFiConnectionError,
-            UniFiTimeoutError,
-            UniFiError,
-        ) as err:
+        except (UniFiConnectionError, UniFiTimeoutError) as err:
+            msg = f"Error fetching UniFi Access data ({type(err).__name__})"
+            raise UNREACHABLE_UPDATE_ERROR(msg) from err
+        except (UniFiRateLimitError, UniFiError) as err:
             msg = f"Error fetching UniFi Access data ({type(err).__name__})"
             raise UpdateFailed(msg) from err
 

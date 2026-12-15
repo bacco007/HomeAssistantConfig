@@ -144,8 +144,15 @@ INNERSPACE_DEVICE_PREFIX: Final = "innerspace_"
 INNERSPACE_FLOOR_PLAN_PREFIX: Final = "innerspace_floor_plan_"
 
 # Scan intervals for multi-coordinator architecture (Platinum compliance)
-# Device coordinator - fast updates for status, stats (30 seconds)
+# Device coordinator - fast updates (30s local, 60s remote)
 SCAN_INTERVAL_DEVICE = timedelta(seconds=30)
+SCAN_INTERVAL_DEVICE_REMOTE = timedelta(seconds=60)
+# Local-only gateway WAN traffic fast poll (5 seconds, #597)
+SCAN_INTERVAL_GATEWAY_WAN = timedelta(seconds=5)
+# Adaptive poll backoff for repeated HTTP 408 / timeout / HTTP 429 failures (#558)
+POLL_BACKOFF_FAILURE_THRESHOLD: Final = 2
+POLL_BACKOFF_RECOVERY_THRESHOLD: Final = 3
+POLL_BACKOFF_MAX_INTERVAL: Final = timedelta(seconds=300)
 # Access point radio settings (a per-device details call) change rarely, so
 # they are fetched far less often than the statistics they accompany. A failed
 # attempt waits the same interval before it retries, so rate limiting or an
@@ -206,9 +213,10 @@ ISP_WAN_NUMBERS: Final = (
     "upload_kbps",
     "uptime",
 )
-# Protect coordinator - moderate updates for cameras, sensors (30 seconds)
-# Real-time updates via WebSocket when available
+# Protect coordinator - moderate updates (30s local, 60s remote)
+# Real-time updates via WebSocket; SCAN_INTERVAL_PROTECT stays 30s for siren guard
 SCAN_INTERVAL_PROTECT = timedelta(seconds=30)
+SCAN_INTERVAL_PROTECT_REMOTE = timedelta(seconds=60)
 
 # Consecutive missing polls threshold for stale device registry removal.
 # For Network, a device is removed on the 3rd consecutive eligible poll in which
@@ -298,6 +306,8 @@ ATTR_LIGHT_DARK: Final = "light_dark"
 SERVICE_SET_HDR_MODE: Final = "set_hdr_mode"
 SERVICE_SET_VIDEO_MODE: Final = "set_video_mode"
 SERVICE_SET_MIC_VOLUME: Final = "set_mic_volume"
+SERVICE_SET_LCD_MESSAGE: Final = "set_lcd_message"
+SERVICE_LIST_LCD_IMAGES: Final = "list_lcd_images"
 SERVICE_SET_LIGHT_MODE: Final = "set_light_mode"
 SERVICE_SET_LIGHT_LEVEL: Final = "set_light_level"
 SERVICE_PTZ_MOVE: Final = "ptz_move"
@@ -414,6 +424,7 @@ LIGHT_MODE_OFF: Final = "off"
 
 # UniFi Network Services
 SERVICE_POWER_CYCLE_PORT: Final = "power_cycle_port"
+SERVICE_RUN_SPEEDTEST: Final = "run_speedtest"
 SERVICE_AUTHORIZE_GUEST: Final = "authorize_guest"
 SERVICE_RECONNECT_CLIENT: Final = "reconnect_client"
 SERVICE_REMOVE_CLIENTS: Final = "remove_clients"

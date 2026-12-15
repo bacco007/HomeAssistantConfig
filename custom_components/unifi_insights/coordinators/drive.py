@@ -17,7 +17,11 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-from unifi_official_api import UniFiAuthenticationError
+from unifi_official_api import (
+    UniFiAuthenticationError,
+    UniFiConnectionError,
+    UniFiTimeoutError,
+)
 from unifi_official_api.drive import (
     DriveDeviceInfo,
     DriveFanControl,
@@ -40,6 +44,8 @@ from custom_components.unifi_insights.data_transforms import (
     drive_non_empty_str,
     drive_status_is_problem,
 )
+
+from .base import UNREACHABLE_UPDATE_ERROR, async_create_entry_issue
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -455,12 +461,21 @@ class UnifiInsightsDriveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         for result in (storage_result, device_result):
             if isinstance(result, BaseException):
+                is_unreachable = isinstance(
+                    result, (UniFiConnectionError, UniFiTimeoutError)
+                )
+                ha_logs_unreachable = (
+                    is_unreachable and UNREACHABLE_UPDATE_ERROR is not UpdateFailed
+                )
                 if not self._unavailable_logged:
                     self._unavailable_logged = True
-                    _LOGGER.info(
-                        "UniFi Drive is unavailable (%s)", type(result).__name__
-                    )
+                    if not ha_logs_unreachable:
+                        _LOGGER.info(
+                            "UniFi Drive is unavailable (%s)", type(result).__name__
+                        )
                 msg = f"Error fetching UniFi Drive data ({type(result).__name__})"
+                if is_unreachable:
+                    raise UNREACHABLE_UPDATE_ERROR(msg) from result
                 raise UpdateFailed(msg) from result
 
         if isinstance(system_info_result, DriveSystemInfo):
@@ -636,12 +651,10 @@ class UnifiInsightsDriveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ir.async_delete_issue(self.hass, DOMAIN, stale_issue_id)
 
         for issue_id, (translation_key, severity, placeholders) in desired.items():
-            ir.async_create_issue(
+            async_create_entry_issue(
                 self.hass,
-                DOMAIN,
+                entry_id,
                 issue_id,
-                is_fixable=False,
-                is_persistent=False,
                 severity=severity,
                 translation_key=translation_key,
                 translation_placeholders=placeholders,

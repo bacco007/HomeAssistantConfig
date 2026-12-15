@@ -25,7 +25,6 @@ Home Assistant, so the dashboard snapshot builders can use it.
 
 from __future__ import annotations
 
-import ipaddress
 import logging
 import math
 import re
@@ -61,6 +60,60 @@ from .innerspace_transforms import (
     transform_innerspace_device,
     transform_innerspace_floor_plan,
     transform_innerspace_project,
+)
+from .wan_transforms import (
+    SPEEDTEST_ATTRIBUTION_VERSION,
+    SPEEDTEST_SERVER_ATTRIBUTIONS,
+    SPEEDTEST_THROUGHPUT_ATTRIBUTIONS,
+    active_wan_attributes,
+    active_wan_link_value,
+    active_wan_name_value,
+    active_wan_value,
+    canonical_wan_id,
+    clean_wan_interface_name,
+    extract_routable_ipv6,
+    normalize_legacy_active_wan,
+    normalize_legacy_active_wan_link,
+    normalize_legacy_speedtest,
+    normalize_legacy_uplink_rates,
+    normalize_legacy_wan_geo,
+    normalize_legacy_wan_interfaces,
+    normalize_legacy_wan_ip,
+    normalize_legacy_wan_ipv6,
+    normalize_legacy_wans,
+    normalize_speedtest_interface,
+    normalize_v2_speedtest_records,
+    reconcile_gateway_speedtest,
+    speedtest_download_value,
+    speedtest_in_progress_value,
+    speedtest_last_run_value,
+    speedtest_ping_value,
+    speedtest_server_city_value,
+    speedtest_server_country_value,
+    speedtest_server_provider_url_value,
+    speedtest_server_provider_value,
+    speedtest_timestamp_advanced,
+    speedtest_timestamp_snapshot,
+    speedtest_upload_value,
+    valid_wan_entries,
+    validate_restored_speedtest_state,
+    wan_asn_value,
+    wan_city_value,
+    wan_country_value,
+    wan_display_label,
+    wan_entry_ipv4_value,
+    wan_entry_ipv6_value,
+    wan_entry_reachable,
+    wan_geo_entry_field,
+    wan_geo_field_for_wan,
+    wan_internet_reachable,
+    wan_ip_value,
+    wan_ipv6_value,
+    wan_isp_organization_value,
+    wan_isp_value,
+    wan_speedtest_attribution,
+    wan_speedtest_record,
+    wan_speedtest_value,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -1090,297 +1143,18 @@ def current_chime_ringtone_id(chime_data: Any) -> str | None:
     return current
 
 
-def _is_unspecified_address(value: str) -> bool:
-    """Return True for 0.0.0.0 / ::, the placeholder a down link reports."""
-    try:
-        return ipaddress.ip_address(value).is_unspecified
-    except ValueError:
-        return False
-
-
-_WAN_KEY_RE: Final = re.compile(r"wan(\d*)", re.IGNORECASE)
-_EXPLICIT_ACTIVE_WAN_KEYS: Final = (
-    "active_wan",
-    "active_wan_interface",
-    "active_uplink",
-)
-_EXPLICIT_UPLINK_WAN_KEYS: Final = ("wan_name", "wan", "active_wan")
-
-
-@dataclass(slots=True)
-class _ActiveWanCandidate:
-    """Normalized candidate WAN collected from a Classic API gateway record."""
-
-    canonical_id: str
-    display_name: str
-    ips: set[str] = field(default_factory=set)
-    uplink_ifnames: set[str] = field(default_factory=set)
-    ifnames: set[str] = field(default_factory=set)
-
-
-def _canonical_wan_id(raw: object) -> str | None:
-    """Map a WAN label ('WAN', 'wan1', 'WAN3') to a canonical ID ('WAN1', 'WAN3')."""
-    text = _clean_text(raw)
-    if text is None:
-        return None
-    match = _WAN_KEY_RE.fullmatch(text)
-    if match is None:
-        return None
-    digits = match.group(1)
-    if not digits:
-        return "WAN1"
-    number = int(digits)
-    return f"WAN{number}" if number >= 1 else None
-
-
-def _add_candidate_details(
-    candidate: _ActiveWanCandidate, block: Mapping[str, Any]
-) -> None:
-    """Record usable IP and interface identifiers from one WAN mapping."""
-    ip = _clean_text(block.get("ip"))
-    if ip is not None and not _is_unspecified_address(ip):
-        candidate.ips.add(ip)
-    uplink_ifname = _clean_text(block.get("uplink_ifname"))
-    if uplink_ifname is not None:
-        candidate.uplink_ifnames.add(uplink_ifname.lower())
-    for key in ("ifname", "name"):
-        iface = _clean_text(block.get(key))
-        if iface is not None:
-            candidate.ifnames.add(iface.lower())
-
-
-def _collect_wan_candidates(
-    legacy_device: Mapping[str, Any],
-) -> dict[str, _ActiveWanCandidate]:
-    """Collect canonical WAN candidates from Classic API status and wanN blocks."""
-    candidates: dict[str, _ActiveWanCandidate] = {}
-
-    def _get_or_create(canonical_id: str, display_name: str) -> _ActiveWanCandidate:
-        existing = candidates.get(canonical_id)
-        if existing is None:
-            existing = _ActiveWanCandidate(
-                canonical_id=canonical_id,
-                display_name=display_name,
-            )
-            candidates[canonical_id] = existing
-        return existing
-
-    statuses = legacy_device.get("last_wan_status")
-    interfaces = legacy_device.get("last_wan_interfaces")
-    statuses_map = statuses if isinstance(statuses, Mapping) else {}
-    interfaces_map = interfaces if isinstance(interfaces, Mapping) else {}
-
-    for raw_name in dict.fromkeys((*statuses_map, *interfaces_map)):
-        if not isinstance(raw_name, str):
-            continue
-        canonical_id = _canonical_wan_id(raw_name)
-        if canonical_id is None:
-            continue
-        candidate = _get_or_create(canonical_id, raw_name.strip())
-        iface_block = interfaces_map.get(raw_name)
-        if isinstance(iface_block, Mapping):
-            _add_candidate_details(candidate, iface_block)
-
-    for key, value in legacy_device.items():
-        if not isinstance(value, Mapping):
-            continue
-        canonical_id = _canonical_wan_id(key)
-        if canonical_id is None:
-            continue
-        candidate = _get_or_create(canonical_id, canonical_id)
-        _add_candidate_details(candidate, value)
-
-    return candidates
-
-
-def _unique_candidate(
-    matches: list[_ActiveWanCandidate],
-) -> _ActiveWanCandidate | None:
-    """Return the sole matching candidate, or None when empty or ambiguous."""
-    return matches[0] if len(matches) == 1 else None
-
-
-def _match_explicit_active_wan(
-    legacy_device: Mapping[str, Any],
-    candidates: Mapping[str, _ActiveWanCandidate],
-) -> tuple[bool, _ActiveWanCandidate | None]:
+def wan_status_value(device: Mapping[str, Any]) -> bool | None:
     """
-    Resolve an explicit active WAN / interface field when present.
+    Return gateway WAN internet reachability, falling back to gateway online state.
 
-    Returns ``(True, candidate)`` on a unique match, ``(True, None)`` when an
-    explicit field tied across multiple WANs (ambiguous), and ``(False, None)``
-    when no explicit field matched any candidate.
+    Uses cross-checked WAN reachability when merged WAN data is present; only
+    falls back to the gateway's own online state when WAN data is absent.
     """
-    raw_values: list[str] = [
-        val
-        for key in _EXPLICIT_ACTIVE_WAN_KEYS
-        if (val := _clean_text(legacy_device.get(key))) is not None
-    ]
-    uplink = legacy_device.get("uplink")
-    if isinstance(uplink, Mapping):
-        raw_values.extend(
-            val
-            for key in _EXPLICIT_UPLINK_WAN_KEYS
-            if (val := _clean_text(uplink.get(key))) is not None
-        )
-
-    for raw_value in raw_values:
-        canonical_id = _canonical_wan_id(raw_value)
-        if canonical_id is not None and canonical_id in candidates:
-            return True, candidates[canonical_id]
-        lowered = raw_value.lower()
-        for matched in (
-            [cand for cand in candidates.values() if lowered in cand.uplink_ifnames],
-            [cand for cand in candidates.values() if lowered in cand.ifnames],
-            [
-                cand
-                for cand in candidates.values()
-                if cand.display_name.lower() == lowered
-            ],
-        ):
-            if matched:
-                return True, _unique_candidate(matched)
-    return False, None
-
-
-def _active_wan_result(
-    candidate: _ActiveWanCandidate, match_source: str
-) -> dict[str, str]:
-    """Build the normalized active_wan payload attached to a gateway record."""
-    return {
-        "id": candidate.canonical_id,
-        "display_name": candidate.display_name,
-        "match_source": match_source,
-    }
-
-
-def normalize_legacy_active_wan(
-    legacy_device: Mapping[str, Any],
-) -> dict[str, str] | None:
-    """
-    Resolve the active local WAN from a Classic API gateway record.
-
-    Resolution precedence:
-    1. Explicit active WAN / interface indicator on the gateway or uplink block.
-    2. Unique match of ``uplink.ip`` (excluding unspecified addresses) against
-       each WAN's reported IP.
-    3. Unique match of ``uplink.name`` / ``uplink.ifname`` against each WAN's
-       ``uplink_ifname`` first, then ``ifname`` / ``name``.
-
-    Returns ``None`` whenever uplink evidence is missing or multiple WANs tie
-    (for example under load balancing or shared IPs); port link state and WAN
-    ordering are never used as fallbacks.
-    """
-    candidates = _collect_wan_candidates(legacy_device)
-    if not candidates:
-        return None
-
-    explicit_matched, explicit = _match_explicit_active_wan(legacy_device, candidates)
-    if explicit_matched:
-        return (
-            _active_wan_result(explicit, "explicit") if explicit is not None else None
-        )
-
-    uplink = legacy_device.get("uplink")
-    if not isinstance(uplink, Mapping):
-        return None
-
-    uplink_ip = _clean_text(uplink.get("ip"))
-    if uplink_ip is not None and not _is_unspecified_address(uplink_ip):
-        ip_matches = [cand for cand in candidates.values() if uplink_ip in cand.ips]
-        if ip_matches:
-            winner = _unique_candidate(ip_matches)
-            return (
-                _active_wan_result(winner, "uplink_ip") if winner is not None else None
-            )
-
-    uplink_ifaces = {
-        val.lower()
-        for key in ("name", "ifname")
-        if (val := _clean_text(uplink.get(key))) is not None
-    }
-    if not uplink_ifaces:
-        return None
-
-    for iface_matches in (
-        [cand for cand in candidates.values() if uplink_ifaces & cand.uplink_ifnames],
-        [cand for cand in candidates.values() if uplink_ifaces & cand.ifnames],
-    ):
-        if iface_matches:
-            winner = _unique_candidate(iface_matches)
-            return (
-                _active_wan_result(winner, "uplink_interface")
-                if winner is not None
-                else None
-            )
-
-    return None
-
-
-def active_wan_value(device: Mapping[str, Any]) -> str | None:
-    """Return the canonical active WAN identifier for a gateway device."""
-    active_wan = device.get("active_wan")
-    if not isinstance(active_wan, Mapping):
-        return None
-    return _clean_text(active_wan.get("id"))
-
-
-def active_wan_attributes(device: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Return display_name and match_source attributes for the Active WAN sensor."""
-    active_wan = device.get("active_wan")
-    if not isinstance(active_wan, Mapping):
-        return None
-    attrs = present_attributes(
-        display_name=_clean_text(active_wan.get("display_name")),
-        match_source=_clean_text(active_wan.get("match_source")),
-    )
-    return attrs or None
-
-
-def normalize_legacy_wans(legacy_device: dict[str, Any]) -> list[dict[str, Any]]:
-    """
-    Return per-WAN connection state from a legacy gateway record.
-
-    The gateway's ``wan1..wanN`` blocks describe the physical ports (type
-    "ethernet", name "eth8"), not the internet connection, so they cannot
-    tell a dropped PPPoE session from a connected one. The controller's own
-    per-WAN verdict lives in ``last_wan_status`` ({"WAN": "online"}) and
-    ``last_wan_interfaces`` ({"WAN": {"ip": ..., "alive": true}}), keyed by
-    the same WAN names the UniFi UI shows. A WAN that is configured but not
-    in use does not appear in either.
-    """
-    statuses = legacy_device.get("last_wan_status")
-    interfaces = legacy_device.get("last_wan_interfaces")
-    statuses = statuses if isinstance(statuses, dict) else {}
-    interfaces = interfaces if isinstance(interfaces, dict) else {}
-
-    wans: list[dict[str, Any]] = []
-    for name in dict.fromkeys((*statuses, *interfaces)):
-        if not isinstance(name, str) or not name:
-            continue
-        status = statuses.get(name)
-        status = status if isinstance(status, str) else None
-        interface = interfaces.get(name)
-        interface = interface if isinstance(interface, dict) else {}
-        alive = interface.get("alive")
-        alive = alive if isinstance(alive, bool) else None
-        ip = interface.get("ip")
-        has_ip = isinstance(ip, str) and bool(ip) and not _is_unspecified_address(ip)
-        wans.append(
-            {
-                "key": name.lower(),
-                "name": name,
-                "status": status,
-                "alive": alive,
-                "ip": ip if has_ip else None,
-                # The controller's status is authoritative; "alive" (its
-                # reachability probe) only decides when no status is given.
-                "connected": (
-                    status.lower() == "online" if status is not None else alive is True
-                ),
-            }
-        )
-    return wans
+    reachable = wan_internet_reachable(device)
+    if reachable is not None:
+        return reachable
+    online_state = device_online_state(device)
+    return None if online_state == "unknown" else online_state == "online"
 
 
 # Filesystems that live in RAM or are recreated at boot. They fill and empty
@@ -1690,6 +1464,9 @@ __all__ = [
     "RADIO_BAND_LABELS",
     "RADIO_TX_POWER_MODE_OPTIONS",
     "RADIO_WLAN_STANDARD_OPTIONS",
+    "SPEEDTEST_ATTRIBUTION_VERSION",
+    "SPEEDTEST_SERVER_ATTRIBUTIONS",
+    "SPEEDTEST_THROUGHPUT_ATTRIBUTIONS",
     "TRANSIENT_SERVICEABLE_STATES",
     "UPTIME_STAT_KEYS",
     "AvailabilityOwner",
@@ -1702,11 +1479,15 @@ __all__ = [
     "SiteNetworkFacts",
     "_normalize_innerspace_mac",
     "active_wan_attributes",
+    "active_wan_link_value",
+    "active_wan_name_value",
     "active_wan_value",
     "as_bits_per_second",
     "build_innerspace_view",
     "build_site_network_facts",
     "bytes_to_bits_per_second",
+    "canonical_wan_id",
+    "clean_wan_interface_name",
     "client_connection_type",
     "client_is_connected",
     "correlate_innerspace_devices",
@@ -1739,6 +1520,7 @@ __all__ = [
     "drive_storage_health",
     "drive_storage_problem",
     "drive_storage_problem_attributes",
+    "extract_routable_ipv6",
     "first_not_none",
     "get_field",
     "get_site_gateway_id",
@@ -1754,9 +1536,18 @@ __all__ = [
     "network_radio_stats",
     "normalize_innerspace_snapshot",
     "normalize_legacy_active_wan",
+    "normalize_legacy_active_wan_link",
+    "normalize_legacy_speedtest",
     "normalize_legacy_storage",
+    "normalize_legacy_uplink_rates",
+    "normalize_legacy_wan_geo",
+    "normalize_legacy_wan_interfaces",
+    "normalize_legacy_wan_ip",
+    "normalize_legacy_wan_ipv6",
     "normalize_legacy_wans",
     "normalize_mac",
+    "normalize_speedtest_interface",
+    "normalize_v2_speedtest_records",
     "outlet_index",
     "owner_available",
     "parse_floor_plan_asset_path",
@@ -1771,6 +1562,7 @@ __all__ = [
     "radio_tx_power_mode",
     "radio_tx_retries",
     "radio_wlan_standard",
+    "reconcile_gateway_speedtest",
     "rule_record",
     "section_by_site",
     "site_device_facts",
@@ -1778,12 +1570,43 @@ __all__ = [
     "site_record",
     "site_section",
     "site_section_available",
+    "speedtest_download_value",
+    "speedtest_in_progress_value",
+    "speedtest_last_run_value",
+    "speedtest_ping_value",
+    "speedtest_server_city_value",
+    "speedtest_server_country_value",
+    "speedtest_server_provider_url_value",
+    "speedtest_server_provider_value",
+    "speedtest_timestamp_advanced",
+    "speedtest_timestamp_snapshot",
+    "speedtest_upload_value",
     "storage_used_percent",
     "transform_innerspace_device",
     "transform_innerspace_floor_plan",
     "transform_innerspace_project",
     "tx_power_mode_slug",
     "uplink_rate_bps",
+    "valid_wan_entries",
+    "validate_restored_speedtest_state",
+    "wan_asn_value",
+    "wan_city_value",
+    "wan_country_value",
+    "wan_display_label",
+    "wan_entry_ipv4_value",
+    "wan_entry_ipv6_value",
+    "wan_entry_reachable",
+    "wan_geo_entry_field",
+    "wan_geo_field_for_wan",
+    "wan_internet_reachable",
+    "wan_ip_value",
+    "wan_ipv6_value",
+    "wan_isp_organization_value",
+    "wan_isp_value",
+    "wan_speedtest_attribution",
+    "wan_speedtest_record",
+    "wan_speedtest_value",
+    "wan_status_value",
     "wlan_standard_slug",
 ]
 

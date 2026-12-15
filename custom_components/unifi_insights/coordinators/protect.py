@@ -34,7 +34,11 @@ from unifi_official_api.protect.talkback import (
     TalkbackStream,
 )
 
-from custom_components.unifi_insights.const import DOMAIN, SCAN_INTERVAL_PROTECT
+from custom_components.unifi_insights.const import (
+    DOMAIN,
+    SCAN_INTERVAL_PROTECT,
+    SCAN_INTERVAL_PROTECT_REMOTE,
+)
 from custom_components.unifi_insights.data_transforms import (
     any_nvr_has_local_arm_mode,
     any_nvr_uses_external_alarm_manager,
@@ -42,6 +46,7 @@ from custom_components.unifi_insights.data_transforms import (
 from custom_components.unifi_insights.probe import is_malformed_response
 
 from .base import CommandFailure, UnifiInsightsBaseCoordinator, async_execute_command
+from .polling import ACTIVE_POLL_OUTCOME, PollOutcome, base_poll_interval
 from .protect_events import (
     MAX_CONSECUTIVE_EMPTY_FETCHES,
     MAX_CONSECUTIVE_MISSING_POLLS,
@@ -73,6 +78,7 @@ from .protect_events import (
     normalize_camera,
     reconcile,
 )
+from .protect_lcd import async_list_protect_lcd_images, async_set_protect_lcd_message
 from .protect_ws import ProtectStreams, RateLimited, WebSocketConnectionStateCallback
 
 if TYPE_CHECKING:
@@ -218,13 +224,19 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         site_id: str = "default",
     ) -> None:
         """Initialize the Protect coordinator."""
+        base_interval = base_poll_interval(
+            entry,
+            local_interval=SCAN_INTERVAL_PROTECT,
+            remote_interval=SCAN_INTERVAL_PROTECT_REMOTE,
+        )
         super().__init__(
             hass=hass,
             network_client=network_client,
             protect_client=protect_client,
             entry=entry,
             name="protect",
-            update_interval=SCAN_INTERVAL_PROTECT,
+            update_interval=base_interval,
+            adaptive_backoff=True,
         )
         # Latches, sensor recency, tamper records, siren stop guards,
         # WebSocket generations and per-family counters, owned by the pure
@@ -234,8 +246,8 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         # once. A 404 from one of these is a transient/removed-device signal
         # for the reconciler, not "this Protect is too old".
         self._answered_families: set[str] = set()
-        # These failures are swallowed, so DataUpdateCoordinator cannot coalesce them.
         self._failed_families: set[str] = set()
+        self._full_poll_in_flight: bool = False
         # family -> monotonic time before which it is not polled again,
         # after a 404 from a Protect version that predates the endpoint.
         # See UNSUPPORTED_RESOURCE_RETRY.
@@ -316,7 +328,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         # update interval via async_set_updated_data, postponing the 30s full
         # poll indefinitely. An independent timer guarantees sensor state
         # reconciliation every 30 seconds regardless of camera activity.
-        self._sensor_reconcile_interval: timedelta = SCAN_INTERVAL_PROTECT
+        self._sensor_reconcile_interval: timedelta = base_interval
         self._unsub_sensor_reconcile: Callable[[], None] | None = None
         self._sensor_refresh_task: asyncio.Task[None] | None = None
         self._sensor_reconcile_task: asyncio.Task[None] | None = None
@@ -496,6 +508,14 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         setattr(self, attr, None)
 
     @callback
+    def _on_poll_interval_changed(self, new_interval: timedelta) -> None:
+        """Update the Protect poll interval and keep the reconcile timer in sync."""
+        super()._on_poll_interval_changed(new_interval)
+        self._sensor_reconcile_interval = new_interval
+        if self._unsub_sensor_reconcile is not None:
+            self._stop_sensor_reconcile_timer()
+            self._start_sensor_reconcile_timer()
+
     def _start_sensor_reconcile_timer(self) -> None:
         """Start independent sensor reconciliation timer."""
         if self._unsub_sensor_reconcile is not None or not self.protect_client:
@@ -679,37 +699,27 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         self.async_update_listeners()
 
     async def _reconcile_sensor_refresh(self) -> None:
-        """
-        Run the periodic reconcile-timer refresh, routing auth failures to reauth.
-
-        `async_refresh_sensors` re-raises `ConfigEntryAuthFailed` rather
-        than swallowing it (see that method), which is correct for the
-        `_async_update_data` poll path where the coordinator's own
-        exception handling converts it into a reauth flow. But this
-        coroutine only ever runs detached inside a background task (see
-        `_handle_sensor_reconcile_interval`) - nothing above it will ever
-        catch that exception, so without this wrapper it becomes an
-        unhandled background-task traceback and reauth never fires.
-        """
-        await self._reconcile_nvr_arm_mode()
+        """Run periodic reconcile-timer refresh, routing auth failures to reauth."""
+        outcome = None if self._full_poll_in_flight else PollOutcome()
+        token = ACTIVE_POLL_OUTCOME.set(outcome) if outcome is not None else None
+        auth_failed = False
         try:
-            await self.async_refresh_sensors()
-        except ConfigEntryAuthFailed:
-            self.config_entry.async_start_reauth(self.hass)
-        await self._reconcile_sirens()
-        await self._reconcile_external_arm_profiles()
+            await self._reconcile_nvr_arm_mode()
+            try:
+                await self.async_refresh_sensors()
+            except ConfigEntryAuthFailed:
+                auth_failed = True
+                self.config_entry.async_start_reauth(self.hass)
+            await self._reconcile_sirens()
+            await self._reconcile_external_arm_profiles()
+        finally:
+            if token is not None:
+                ACTIVE_POLL_OUTCOME.reset(token)
+        if outcome is not None and not auth_failed and not self._full_poll_in_flight:
+            self._finish_poll_outcome(outcome)
 
     async def _reconcile_sirens(self) -> None:
-        """
-        Re-read the sirens on the reconcile timer, outside the main poll.
-
-        WebSocket frames from the whole console keep pushing the main poll
-        back, so a siren whose state changed without a frame of its own (a
-        run that ended, or one started from the UniFi app) would otherwise
-        stay stale for as long as the console is busy. Listeners are only
-        notified when something changed, so this adds no entity updates on a
-        quiet console.
-        """
+        """Re-read sirens on the reconcile timer, notifying listeners on change."""
         before = self.data["sirens"]
         await self._fetch_sirens()
         if self.data["sirens"] != before:
@@ -990,6 +1000,9 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             _LOGGER.debug("Protect coordinator: No Protect client available")
             return self.data
 
+        outcome = PollOutcome()
+        token = ACTIVE_POLL_OUTCOME.set(outcome)
+        self._full_poll_in_flight = True
         try:
             _LOGGER.debug("Protect coordinator: Fetching Protect data")
 
@@ -997,34 +1010,15 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             # `_fetch_cameras` rebuilds the cameras from REST.
             self._apply(PollStarted())
 
-            # Fetch cameras
             await self._fetch_cameras()
-
-            # Fetch lights
             await self._fetch_lights()
-
             # Fetch sensors (coordinated through async_refresh_sensors).
-            # raise_on_error=True: `_fetch_sensors` already bounds its own
-            # transient-error absorption (MAX_CONSECUTIVE_EMPTY_FETCHES),
-            # but async_refresh_sensors's own coalescing wrapper otherwise
-            # only logs a swallowed error at debug - without this flag a
-            # sustained /sensors outage never fails the scheduled poll
-            # (finding 4). Cameras/lights/etc. are unaffected: they call
-            # their `_fetch_*` methods directly, so their escalated errors
-            # already propagate here.
+            # raise_on_error=True ensures sustained /sensors outages fail the poll.
             await self.async_refresh_sensors(notify=False, raise_on_error=True)
-
-            # Fetch NVR
             await self._fetch_nvr()
             await self._probe_global_alarm_manager()
-
-            # Fetch chimes
             await self._fetch_chimes()
-
-            # Fetch viewers
             await self._fetch_viewers()
-
-            # Fetch liveviews
             await self._fetch_liveviews()
 
             # Fetch Protect 7.3.70 security devices
@@ -1063,6 +1057,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 len(self.data["speakers"]),
             )
 
+            self._finish_poll_outcome(outcome)
             return self.data
 
         except ConfigEntryAuthFailed:
@@ -1084,6 +1079,9 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             self._handle_response_error(err)
         except Exception as err:
             self._handle_generic_error(err)
+        finally:
+            self._full_poll_in_flight = False
+            ACTIVE_POLL_OUTCOME.reset(token)
 
         # Should never reach here due to raises above
         return self.data  # pragma: no cover
@@ -1116,9 +1114,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         except UniFiNotFoundError:
             outcome = NotFound()
         except (UniFiConnectionError, UniFiTimeoutError, UniFiResponseError) as err:
-            # Auth and unexpected errors deliberately stay uncaught: reauth must
-            # still trigger, and an unknown failure should not be papered over.
-            # The reconciler absorbs a bounded number of these.
+            self._note_poll_backoff_error(err)
             if _escalated(self._apply(RestBatch(stamp, TransientError(err)))):
                 raise
             return
@@ -1144,7 +1140,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         except UniFiNotFoundError:
             outcome = NotFound()
         except (UniFiConnectionError, UniFiTimeoutError, UniFiResponseError) as err:
-            # See `_fetch_cameras` for why this is bounded rather than swallowed.
+            self._note_poll_backoff_error(err)
             if _escalated(self._apply(RestBatch(stamp, TransientError(err)))):
                 raise
             return
@@ -1179,6 +1175,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             self._handle_auth_error(err)
             return  # pragma: no cover - the handler raises
         except (UniFiConnectionError, UniFiTimeoutError, UniFiResponseError) as err:
+            self._note_poll_backoff_error(err)
             if _escalated(self._apply(RestBatch(stamp, TransientError(err)))):
                 raise
             return
@@ -1224,6 +1221,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             except UniFiNotFoundError:
                 outcome = NotFound()
             except Exception as err:
+                self._note_poll_backoff_error(err)
                 _LOGGER.debug("Protect coordinator: Error fetching NVR: %s", err)
                 return False
             step = self._apply_reporting_errors(
@@ -1708,6 +1706,37 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             volume,
         )
         self._publish_overlay("cameras", camera_id, {"micVolume": volume})
+
+    def _note_poll_backoff_error(self, err: Exception) -> None:
+        """Record an absorbed error on the active poll or reconcile cycle."""
+        outcome = ACTIVE_POLL_OUTCOME.get()
+        if outcome is not None:
+            outcome.note_error(err)
+
+    def _finish_poll_outcome(self, outcome: PollOutcome) -> None:
+        """Apply backoff or clean-recovery tracking for one completed cycle."""
+        if outcome.backoff_error is not None:
+            self._record_poll_failure(outcome.backoff_error)
+        elif not outcome.had_error:
+            self._record_poll_success()
+
+    async def async_set_lcd_message(
+        self, camera_id: str, message_type: str, **kwargs: Any
+    ) -> None:
+        """Validate and set a doorbell LCD message on this Protect console."""
+        cameras = self.data.get("cameras", {})
+        await async_set_protect_lcd_message(
+            self._client,
+            cameras,
+            self._publish_overlay,
+            camera_id,
+            message_type,
+            **kwargs,
+        )
+
+    async def async_list_lcd_images(self) -> list[dict[str, Any]]:
+        """List available Protect animation assets for doorbell LCD images."""
+        return await async_list_protect_lcd_images(self._client)
 
     async def async_move_ptz_to_preset(self, camera_id: str, preset: int) -> None:
         """Move a PTZ camera to a preset slot."""

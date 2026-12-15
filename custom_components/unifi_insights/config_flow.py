@@ -977,6 +977,38 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
             return await self.async_step_reauth_carrier_fabric()
         return await self.async_step_reauth_confirm()
 
+    def _async_update_entry_and_abort(
+        self,
+        entry: ConfigEntry,
+        *,
+        data: Mapping[str, Any],
+        unique_id: str | None = None,
+        reason: str | None = None,
+    ) -> ConfigFlowResult:
+        """
+        Update entry, schedule a single reload, and abort the flow.
+
+        Home Assistant 2026.6+ deprecates calling ``async_update_reload_and_abort``
+        when the config entry has an active update listener (the integration
+        registers ``async_reload_entry`` during setup). When a listener is
+        registered, delegate to ``async_update_and_abort`` so the listener
+        reloads once on change, and schedule a reload explicitly only when
+        ``entry.data`` is unchanged (the listener does not fire on no-op writes,
+        and in-place grouping updates only inspect ``entry.options``).
+        """
+        kwargs: dict[str, Any] = {"data": data}
+        if unique_id is not None:
+            kwargs["unique_id"] = unique_id
+        if reason is not None:
+            kwargs["reason"] = reason
+        if not entry.update_listeners:
+            return self.async_update_reload_and_abort(entry, **kwargs)
+        data_changed = entry.data != data
+        result = self.async_update_and_abort(entry, **kwargs)
+        if not data_changed:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
+
     async def async_step_reauth_carrier_fabric(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -993,7 +1025,7 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 if new_data is None:
                     return self.async_abort(reason="carrier_org_mismatch")
-                return self.async_update_reload_and_abort(reauth_entry, data=new_data)
+                return self._async_update_entry_and_abort(reauth_entry, data=new_data)
 
         return self.async_show_form(
             step_id="reauth_carrier_fabric",
@@ -1029,13 +1061,10 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
         except Exception:
             async_restore_site_entity_identities(self.hass, entry, updates)
             raise
-        kwargs: dict[str, Any] = {"data": data}
-        if unique_id is not None:
-            kwargs["unique_id"] = unique_id
-        if reason is not None:
-            kwargs["reason"] = reason
         try:
-            return self.async_update_reload_and_abort(entry, **kwargs)
+            return self._async_update_entry_and_abort(
+                entry, data=data, unique_id=unique_id, reason=reason
+            )
         except Exception:
             try:
                 if entry.data != previous_data or entry.unique_id != previous_unique_id:
@@ -1337,7 +1366,7 @@ class UnifiInsightsConfigFlow(ConfigFlow, domain=DOMAIN):
                 new_data = self._carrier_data_for_new_key(entry, api_key, probe_res)
                 if new_data is None:
                     return self.async_abort(reason="carrier_org_mismatch")
-                return self.async_update_reload_and_abort(
+                return self._async_update_entry_and_abort(
                     entry, data=new_data, reason="reconfigure_successful"
                 )
 

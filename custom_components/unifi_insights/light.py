@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
+from homeassistant.components import light as ha_light
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
     ColorMode,
     LightEntity,
     LightEntityDescription,
@@ -52,6 +52,17 @@ _LOGGER = logging.getLogger(__name__)
 
 # Lights are action-based, allow parallel execution
 PARALLEL_UPDATES = 1
+
+# HA 2026.11+ provides LightServiceArgument and deprecates ATTR_BRIGHTNESS.
+# Resolve via getattr so HA 2026.9-2026.10 still works without importing the
+# deprecated constant.
+_ATTR_BRIGHTNESS: Final[str] = str(
+    getattr(
+        getattr(ha_light, "LightServiceArgument", None),
+        "BRIGHTNESS",
+        "brightness",
+    )
+)
 
 NETWORK_LED = LightEntityDescription(
     key="led", translation_key="led", entity_category=EntityCategory.CONFIG
@@ -213,11 +224,11 @@ class UnifiNetworkLedLight(UnifiInsightsEntity, LightEntity):
         written.
         """
         owner = self.coordinator.device_coordinator
-        if ATTR_BRIGHTNESS in kwargs and self._snapshot_brightness() is not None:
+        if _ATTR_BRIGHTNESS in kwargs and self._snapshot_brightness() is not None:
             await owner.async_set_led_brightness(
                 self._site_id,
                 self._device_id,
-                ha_brightness_to_network_led(kwargs[ATTR_BRIGHTNESS]),
+                ha_brightness_to_network_led(kwargs[_ATTR_BRIGHTNESS]),
             )
             return
         await owner.async_set_led_override(self._site_id, self._device_id, mode="on")
@@ -299,8 +310,8 @@ class UnifiProtectLight(UnifiProtectEntity, LightEntity):
         protect = self.coordinator.require_protect_coordinator()
 
         # Set brightness if provided
-        if ATTR_BRIGHTNESS in kwargs:
-            brightness = kwargs[ATTR_BRIGHTNESS]
+        if _ATTR_BRIGHTNESS in kwargs:
+            brightness = kwargs[_ATTR_BRIGHTNESS]
             led_level = max(
                 MIN_LED_LEVEL,
                 min(MAX_LED_LEVEL, round(brightness * MAX_LED_LEVEL / 255)),

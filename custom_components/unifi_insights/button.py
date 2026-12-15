@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -47,6 +48,7 @@ from .coordinators.device import (
 )
 from .data_transforms import (
     current_chime_ringtone_id,
+    device_facts,
     get_port_label,
     network_client,
     owner_available,
@@ -55,8 +57,10 @@ from .data_transforms import (
     section_by_site,
     site_record,
     site_section_available,
+    valid_wan_entries,
     voucher_request_kwargs,
     voucher_site_ids,
+    wan_display_label,
 )
 from .entity import (
     UnifiAccessDoorEntity,
@@ -75,8 +79,6 @@ from .entity import (
 from .topology import normalize_mac
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -129,6 +131,12 @@ BUTTON_TYPES: tuple[UnifiInsightsButtonEntityDescription, ...] = (
         key="device_restart",
         translation_key="device_restart",
     ),
+)
+
+GATEWAY_SPEEDTEST_BUTTON_DESCRIPTION = UnifiInsightsButtonEntityDescription(
+    key="run_speedtest",
+    translation_key="run_speedtest",
+    entity_category=EntityCategory.DIAGNOSTIC,
 )
 
 
@@ -342,7 +350,7 @@ async def async_setup_entry(
                 len(devices),
             )
 
-            for device_id in devices:
+            for device_id, device_data in devices.items():
                 for description in BUTTON_TYPES:
                     btn_key = (site_id, device_id, description.key)
                     if btn_key in known_button_keys:
@@ -356,6 +364,41 @@ async def async_setup_entry(
                             device_id=device_id,
                         )
                     )
+
+                # Gateway manual speedtest button and multi-WAN per-WAN buttons
+                facts = device_facts(coordinator.data, site_id, device_id)
+                if facts is not None and facts.kind == "gateway":
+                    gw_st_key = (site_id, device_id, "run_speedtest")
+                    if gw_st_key not in known_button_keys:
+                        known_button_keys.add(gw_st_key)
+                        entities.append(
+                            UnifiInsightsSpeedtestButton(
+                                coordinator=coordinator,
+                                site_id=site_id,
+                                device_id=device_id,
+                            )
+                        )
+                    valid_wans = valid_wan_entries(device_data)
+                    if len(valid_wans) > 1:
+                        for wan in valid_wans:
+                            wan_id: str = wan["key"]
+                            wan_st_key = (
+                                site_id,
+                                device_id,
+                                f"wan_run_speedtest_{wan_id}",
+                            )
+                            if wan_st_key in known_button_keys:
+                                continue
+                            known_button_keys.add(wan_st_key)
+                            entities.append(
+                                UnifiInsightsWanSpeedtestButton(
+                                    coordinator=coordinator,
+                                    site_id=site_id,
+                                    device_id=device_id,
+                                    wan_key=wan_id,
+                                    wan_name=wan_display_label(wan),
+                                )
+                            )
 
                 # Discover PoE power-cycle buttons for PoE-enabled ports
                 for port_facts in power_cyclable_ports(
@@ -514,6 +557,80 @@ class UnifiInsightsButton(UnifiInsightsEntity, ButtonEntity):
             "Successfully initiated restart for device %s in site %s",
             self._device_id,
             self._site_id,
+        )
+
+
+class UnifiInsightsSpeedtestButton(UnifiInsightsEntity, ButtonEntity):
+    """Button to trigger a whole-gateway speedtest on a UniFi gateway."""
+
+    entity_description: UnifiInsightsButtonEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        site_id: str,
+        device_id: str,
+    ) -> None:
+        """Initialize the gateway speedtest button."""
+        super().__init__(
+            coordinator, GATEWAY_SPEEDTEST_BUTTON_DESCRIPTION, site_id, device_id
+        )
+
+    async def async_press(self) -> None:
+        """Trigger a whole-gateway speedtest."""
+        _LOGGER.debug(
+            "Triggering speedtest on gateway %s in site %s",
+            self._device_id,
+            self._site_id,
+        )
+        await self.coordinator.device_coordinator.async_run_speedtest(
+            self._site_id, self._device_id
+        )
+
+
+class UnifiInsightsWanSpeedtestButton(UnifiInsightsEntity, ButtonEntity):
+    """Button to trigger a targeted speedtest on one WAN of a multi-WAN gateway."""
+
+    entity_description: UnifiInsightsButtonEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        site_id: str,
+        device_id: str,
+        wan_key: str,
+        wan_name: str,
+    ) -> None:
+        """Initialize the per-WAN speedtest button."""
+        description = UnifiInsightsButtonEntityDescription(
+            key=f"wan_run_speedtest_{wan_key}",
+            translation_key="wan_run_speedtest",
+            entity_category=EntityCategory.DIAGNOSTIC,
+        )
+        super().__init__(coordinator, description, site_id, device_id)
+        self._wan_key = wan_key
+        self._attr_translation_placeholders = {"wan_name": wan_name}
+
+    @property
+    def available(self) -> bool:
+        """Return True while the gateway is available and still reports this WAN."""
+        if not super().available:
+            return False
+        device = self.device_data
+        if not isinstance(device, Mapping):
+            return False
+        return any(wan["key"] == self._wan_key for wan in valid_wan_entries(device))
+
+    async def async_press(self) -> None:
+        """Trigger a targeted per-WAN speedtest."""
+        _LOGGER.debug(
+            "Triggering %s speedtest on gateway %s in site %s",
+            self._wan_key,
+            self._device_id,
+            self._site_id,
+        )
+        await self.coordinator.device_coordinator.async_run_speedtest(
+            self._site_id, self._device_id, wan_key=self._wan_key
         )
 
 

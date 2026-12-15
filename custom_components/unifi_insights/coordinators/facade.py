@@ -120,6 +120,8 @@ class FacadeData(TypedDict):
     # Access point radio settings: site ID -> device ID -> {radios, available}
     radio_details: ReadOnly[SiteSection]
     port_details: ReadOnly[SiteSection]
+    # Gateway speedtest in-progress flags: site ID -> device ID -> bool
+    speedtest_in_progress: ReadOnly[Mapping[str, Mapping[str, bool]]]
     # None until the device coordinator publishes it; readers then build the
     # facts from the raw devices and stats.
     network_facts: ReadOnly[Mapping[str, SiteNetworkFacts] | None]
@@ -161,6 +163,7 @@ _DEVICE_SECTIONS: Final = (
     "vpn_connections",
     "radio_details",
     "port_details",
+    "speedtest_in_progress",
 )
 
 # The Protect data of a console without a Protect coordinator. Built once, so

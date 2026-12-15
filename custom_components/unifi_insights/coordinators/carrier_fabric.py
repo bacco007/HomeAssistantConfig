@@ -25,6 +25,8 @@ from custom_components.unifi_insights.const import (
     DOMAIN,
 )
 
+from .base import UNREACHABLE_UPDATE_ERROR
+
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
@@ -130,10 +132,10 @@ class UnifiInsightsCarrierFabricCoordinator(DataUpdateCoordinator[dict[str, Any]
             raise UpdateFailed(msg) from err
         except UniFiConnectionError as err:
             msg = f"Error connecting to Carrier Fabric API: {err}"
-            raise UpdateFailed(msg) from err
+            raise UNREACHABLE_UPDATE_ERROR(msg) from err
         except UniFiTimeoutError as err:
             msg = f"Timeout connecting to Carrier Fabric API: {err}"
-            raise UpdateFailed(msg) from err
+            raise UNREACHABLE_UPDATE_ERROR(msg) from err
         except UniFiError as err:
             # Every transport failure reaches here as a UniFiError subclass, so
             # anything else is a bug and is left to surface.
