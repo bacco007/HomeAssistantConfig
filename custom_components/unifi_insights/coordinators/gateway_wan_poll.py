@@ -62,6 +62,22 @@ class GatewayTarget(NamedTuple):
     mac: str
 
 
+def record_legacy_wan_seqs(
+    site_id: str,
+    devices: list[dict[str, Any]],
+    legacy_device_for: Callable[[dict[str, Any]], dict[str, Any] | None],
+    legacy_seq: int,
+    target: dict[tuple[str, str], int] | None,
+) -> None:
+    """Record the legacy-read sequence for every device matched in a site fetch."""
+    if target is None or legacy_seq <= 0:
+        return
+    for device in devices:
+        dev_id = device.get("id")
+        if dev_id and legacy_device_for(device) is not None:
+            target[(site_id, str(dev_id))] = legacy_seq
+
+
 def merge_legacy_wan_fields(
     device_dict: dict[str, Any],
     legacy_device: dict[str, Any],
@@ -319,7 +335,18 @@ class GatewayWanFastPoller:
         self._task: asyncio.Task[None] | None = None
         self._consecutive_failures: int = 0
         self._backoff_until: float = 0.0
-        self._latest_samples: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+        self._wan_seq: int = 0
+        self._published_wan_seq: dict[tuple[str, str], int] = {}
+        self._latest_samples: dict[tuple[str, str], tuple[int, dict[str, Any]]] = {}
+
+    def published_seqs_snapshot(self) -> dict[tuple[str, str], int]:
+        """Return a snapshot of the latest committed WAN sequence per gateway."""
+        return dict(self._published_wan_seq)
+
+    def next_wan_seq(self) -> int:
+        """Return a strictly increasing sequence number for a WAN read."""
+        self._wan_seq += 1
+        return self._wan_seq
 
     @property
     def is_running(self) -> bool:
@@ -346,33 +373,74 @@ class GatewayWanFastPoller:
             for key, value in self._latest_samples.items()
             if key in active_keys
         }
+        self._published_wan_seq = {
+            key: seq
+            for key, seq in self._published_wan_seq.items()
+            if key in active_keys
+        }
         if self._targets:
             self._start_timer()
         else:
             self._stop_timer()
 
-    def reapply_newer_samples(
+    def reconcile_full_refresh(
         self,
         snapshot: dict[str, Any],
         *,
-        since: float,
+        device_legacy_seqs: Mapping[tuple[str, str], int],
+        fallback_published_seqs: Mapping[tuple[str, str], int] | None = None,
     ) -> dict[str, Any]:
-        """Reapply any fast-poll WAN sample started after ``since``."""
+        """
+        Reconcile a full DeviceCoordinator refresh against fast-poll WAN samples.
+
+        Every gateway WAN read (full refresh or fast poll) takes a strictly
+        increasing sequence from ``next_wan_seq()`` before its ``await``:
+        - When a gateway's full legacy read succeeded (``full_seq > 0``) and a
+          fast-poll sample has a higher sequence, re-apply the newer fast-poll
+          sample so the full refresh never reverts a failover or link drop.
+        - When a gateway's full legacy read failed or omitted it
+          (``full_seq == 0``), compare against ``fallback_published_seqs`` (the
+          published WAN sequence captured when the full refresh started, before
+          ``_reuse_previous_wans`` copied fallback state): re-apply a fast-poll
+          sample when it was published *during* this refresh
+          (``latest_seq > fallback_seq``) even if the request started just
+          before the full refresh began, while retiring pre-existing samples so
+          failed legacy reads never resurrect superseded state or hold stale
+          WAN state past ``DeviceCoordinator``'s bounded reuse window.
+        - Whenever a full refresh supersedes or retires a fast-poll sample,
+          remove it from ``_latest_samples`` and advance ``_published_wan_seq``
+          (when ``full_seq > 0``) so late-arriving older fast polls are dropped.
+        """
         current = snapshot
-        for (site_id, device_id), (
-            sampled_at,
-            legacy_device,
-        ) in self._latest_samples.items():
-            if sampled_at < since:
-                continue
-            updated = apply_gateway_wan_sample(
-                current,
-                site_id=site_id,
-                device_id=device_id,
-                legacy_device=legacy_device,
+        all_keys = set(device_legacy_seqs) | set(self._latest_samples)
+        for key in all_keys:
+            site_id, device_id = key
+            full_seq = device_legacy_seqs.get(key, 0)
+            fallback_seq = (
+                fallback_published_seqs.get(key, 0)
+                if fallback_published_seqs is not None
+                else 0
             )
-            if updated is not None:
-                current = updated
+            effective_seq = full_seq if full_seq > 0 else fallback_seq
+            latest = self._latest_samples.get(key)
+            if latest is not None and latest[0] > effective_seq:
+                updated = apply_gateway_wan_sample(
+                    current,
+                    site_id=site_id,
+                    device_id=device_id,
+                    legacy_device=latest[1],
+                )
+                if updated is not None:
+                    current = updated
+                self._published_wan_seq[key] = max(
+                    self._published_wan_seq.get(key, 0), latest[0]
+                )
+            else:
+                if full_seq > 0:
+                    self._published_wan_seq[key] = max(
+                        self._published_wan_seq.get(key, 0), full_seq
+                    )
+                self._latest_samples.pop(key, None)
         return current
 
     def _start_timer(self) -> None:
@@ -412,9 +480,9 @@ class GatewayWanFastPoller:
         if self._disabled or not self._targets:
             return
 
-        samples: list[tuple[GatewayTarget, float, dict[str, Any]]] = []
+        samples: list[tuple[GatewayTarget, int, dict[str, Any]]] = []
         for target in self._targets:
-            sampled_at = time.monotonic()
+            sample_seq = self.next_wan_seq()
             try:
                 legacy_device = (
                     await self._network_client.devices.get_legacy_device_stats(
@@ -449,7 +517,7 @@ class GatewayWanFastPoller:
                 return
 
             if isinstance(legacy_device, dict) and legacy_device:
-                samples.append((target, sampled_at, legacy_device))
+                samples.append((target, sample_seq, legacy_device))
 
         self._consecutive_failures = 0
         self._backoff_until = 0.0
@@ -457,14 +525,16 @@ class GatewayWanFastPoller:
             return
 
         # Read the latest published snapshot only after the last await so a
-        # concurrent DeviceCoordinator refresh or overlay is never clobbered (ADR-013).
+        # concurrent DeviceCoordinator refresh or overlay is never clobbered (ADR-013),
+        # and drop any slow sample superseded by a newer committed read.
         current_snapshot = self._get_data()
         updated = False
-        for target, sampled_at, legacy_device in samples:
-            self._latest_samples[(target.site_id, target.device_id)] = (
-                sampled_at,
-                legacy_device,
-            )
+        for target, sample_seq, legacy_device in samples:
+            key = (target.site_id, target.device_id)
+            if sample_seq < self._published_wan_seq.get(key, 0):
+                continue
+            self._latest_samples[key] = (sample_seq, legacy_device)
+            self._published_wan_seq[key] = sample_seq
             next_snapshot = apply_gateway_wan_sample(
                 current_snapshot,
                 site_id=target.site_id,

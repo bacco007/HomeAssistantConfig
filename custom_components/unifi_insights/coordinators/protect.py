@@ -46,7 +46,13 @@ from custom_components.unifi_insights.data_transforms import (
 from custom_components.unifi_insights.probe import is_malformed_response
 
 from .base import CommandFailure, UnifiInsightsBaseCoordinator, async_execute_command
-from .polling import ACTIVE_POLL_OUTCOME, PollOutcome, base_poll_interval
+from .polling import (
+    ACTIVE_POLL_OUTCOME,
+    PollCycleTracker,
+    PollOutcome,
+    base_poll_interval,
+    is_backoff_eligible_error,
+)
 from .protect_events import (
     MAX_CONSECUTIVE_EMPTY_FETCHES,
     MAX_CONSECUTIVE_MISSING_POLLS,
@@ -247,7 +253,8 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         # for the reconciler, not "this Protect is too old".
         self._answered_families: set[str] = set()
         self._failed_families: set[str] = set()
-        self._full_poll_in_flight: bool = False
+        self._poll_cycles = PollCycleTracker()
+        self._sensor_task_outcomes: dict[asyncio.Task[None], PollOutcome] = {}
         # family -> monotonic time before which it is not polled again,
         # after a 404 from a Protect version that predates the endpoint.
         # See UNSUPPORTED_RESOURCE_RETRY.
@@ -489,19 +496,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         await super().async_shutdown()
 
     def _cancel_sensor_background_task(self, attr: str) -> None:
-        """
-        Cancel and null a tracked sensor background task attribute.
-
-        `async_stop_websocket`/`async_shutdown` previously cancelled
-        `_sensor_refresh_task` without clearing the reference, so a later
-        `async_refresh_sensors` call could see a non-None, not-yet-done
-        (cancelling) task and `await` it, taking a `CancelledError` instead
-        of treating the slot as free. Nulling the reference here closes
-        that window for every tracked sensor task, not just the inner fetch
-        task - `_sensor_reconcile_task`/`_sensor_reconnect_task` are the
-        "outer driver" tasks spawned by the reconcile timer and the
-        devices-reconnect handler respectively.
-        """
+        """Cancel and clear a tracked sensor background task attribute."""
         task: asyncio.Task[None] | None = getattr(self, attr)
         if task is not None and not task.done():
             task.cancel()
@@ -564,17 +559,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         return any_nvr_has_local_arm_mode(self.data["nvrs"])
 
     async def _reconcile_nvr_arm_mode(self) -> None:
-        """
-        Re-read the NVR's arm mode on the reconcile timer, outside the main poll.
-
-        Protect changes it on its own: arming turns into armed when its
-        countdown ends, and a breach is raised by an alarm. WebSocket frames
-        from the whole console keep pushing the main poll back, so without
-        this the alarm control panel could read stale for as long as the
-        console is busy. The same read discovers external management when
-        the flag first appears or is re-enabled, including on NVRs without
-        a local arm mode.
-        """
+        """Re-read the NVR arm mode and global alarm manager on the reconcile timer."""
         before_nvr = self.data["nvrs"]
         before_global_manager = self.data["global_alarm_manager"]
         published = await self._fetch_nvr()
@@ -700,8 +685,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
 
     async def _reconcile_sensor_refresh(self) -> None:
         """Run periodic reconcile-timer refresh, routing auth failures to reauth."""
-        outcome = None if self._full_poll_in_flight else PollOutcome()
-        token = ACTIVE_POLL_OUTCOME.set(outcome) if outcome is not None else None
+        outcome, token = self._poll_cycles.begin_cycle()
         auth_failed = False
         try:
             await self._reconcile_nvr_arm_mode()
@@ -713,10 +697,13 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             await self._reconcile_sirens()
             await self._reconcile_external_arm_profiles()
         finally:
-            if token is not None:
-                ACTIVE_POLL_OUTCOME.reset(token)
-        if outcome is not None and not auth_failed and not self._full_poll_in_flight:
-            self._finish_poll_outcome(outcome)
+            self._poll_cycles.finish_cycle(
+                outcome,
+                token,
+                auth_failed=auth_failed,
+                record_failure=self._record_poll_failure,
+                record_success=self._record_poll_success,
+            )
 
     async def _reconcile_sirens(self) -> None:
         """Re-read sirens on the reconcile timer, notifying listeners on change."""
@@ -774,9 +761,11 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             and not self._sensor_refresh_task.done()
         ):
             self._sensor_refresh_pending = True
+            awaited_task = self._sensor_refresh_task
+            task_outcome = self._sensor_task_outcomes.get(awaited_task)
             error: Exception | None = None
             try:
-                await self._sensor_refresh_task
+                await awaited_task
             except ConfigEntryAuthFailed:
                 raise
             except Exception as err:
@@ -785,6 +774,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                     "Protect coordinator: Awaited sensor refresh failed: %s",
                     err,
                 )
+            self._poll_cycles.merge_task_outcome(task_outcome, error)
             if notify:
                 self.async_update_listeners()
             if raise_on_error and error is not None:
@@ -796,17 +786,14 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         while True:
             iterations += 1
             self._sensor_refresh_pending = False
-            # Entry-scoped (not `self.hass.async_create_background_task`),
-            # matching both outer driver tasks (`_sensor_reconcile_task`/
-            # `_sensor_reconnect_task`) - keeps this inner fetch task
-            # consistent with the rest of the sensor-refresh machinery and
-            # auto-cancelled on unload rather than only hass-scoped.
+            task_outcome = PollOutcome()
             task = self.config_entry.async_create_background_task(
                 self.hass,
-                self._fetch_sensors(),
+                self._run_sensor_fetch(task_outcome),
                 name=f"{DOMAIN}_protect_fetch_sensors",
             )
             self._sensor_refresh_task = task
+            self._sensor_task_outcomes[task] = task_outcome
             try:
                 await task
                 error = None
@@ -816,8 +803,10 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 error = err
                 _LOGGER.debug("Protect coordinator: Sensor refresh failed: %s", err)
             finally:
+                self._sensor_task_outcomes.pop(task, None)
                 if self._sensor_refresh_task is task:
                     self._sensor_refresh_task = None
+            self._poll_cycles.merge_task_outcome(task_outcome, error)
 
             if notify:
                 self.async_update_listeners()
@@ -1000,9 +989,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             _LOGGER.debug("Protect coordinator: No Protect client available")
             return self.data
 
-        outcome = PollOutcome()
-        token = ACTIVE_POLL_OUTCOME.set(outcome)
-        self._full_poll_in_flight = True
+        outcome, token = self._poll_cycles.begin_cycle()
         try:
             _LOGGER.debug("Protect coordinator: Fetching Protect data")
 
@@ -1057,31 +1044,35 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 len(self.data["speakers"]),
             )
 
-            self._finish_poll_outcome(outcome)
             return self.data
 
-        except ConfigEntryAuthFailed:
-            # `_fetch_sensors` converts UniFiAuthenticationError to
-            # ConfigEntryAuthFailed itself (via `_handle_auth_error`) before
-            # `async_refresh_sensors(raise_on_error=True)` re-raises it
-            # here - it does NOT arrive as a UniFiAuthenticationError like
-            # the other fetchers' errors do. Without this explicit clause
-            # it falls into the generic `except Exception` below and gets
-            # relabeled as UpdateFailed, losing the reauth flow entirely.
+        except ConfigEntryAuthFailed as err:
+            self._poll_cycles.record_cycle_exception(err, auth_failed=True)
             raise
         except UniFiAuthenticationError as err:
+            self._poll_cycles.record_cycle_exception(err, auth_failed=True)
             self._handle_auth_error(err)
         except UniFiConnectionError as err:
+            self._poll_cycles.record_cycle_exception(err)
             self._handle_connection_error(err)
         except UniFiTimeoutError as err:
+            self._poll_cycles.record_cycle_exception(err, recorded_backoff=True)
             self._handle_timeout_error(err)
         except UniFiResponseError as err:
+            self._poll_cycles.record_cycle_exception(
+                err, recorded_backoff=is_backoff_eligible_error(err)
+            )
             self._handle_response_error(err)
         except Exception as err:
+            self._poll_cycles.record_cycle_exception(err)
             self._handle_generic_error(err)
         finally:
-            self._full_poll_in_flight = False
-            ACTIVE_POLL_OUTCOME.reset(token)
+            self._poll_cycles.finish_cycle(
+                outcome,
+                token,
+                record_failure=self._record_poll_failure,
+                record_success=self._record_poll_success,
+            )
 
         # Should never reach here due to raises above
         return self.data  # pragma: no cover
@@ -1254,6 +1245,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         except UniFiNotFoundError:
             outcome = NotFound()
         except Exception as err:
+            self._note_poll_backoff_error(err, optional=True)
             self._log_family_fetch_error("chimes", err)
             return
         applied = self._apply_reporting_errors(
@@ -1289,6 +1281,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         except UniFiNotFoundError:
             outcome = NotFound()
         except Exception as err:
+            self._note_poll_backoff_error(err, optional=True)
             _LOGGER.debug("Protect coordinator: Error fetching viewers: %s", err)
             return
         self._apply(RestBatch(stamp, outcome))
@@ -1319,6 +1312,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                     len(liveviews_models),
                 )
         except Exception as err:
+            self._note_poll_backoff_error(err, optional=True)
             _LOGGER.debug("Protect coordinator: Error fetching liveviews: %s", err)
 
     async def _fetch_fobs(self) -> None:
@@ -1422,6 +1416,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 self._mark_family_unsupported("external_arm_profiles", "HTTP 404")
             return
         except UniFiResponseError as err:
+            self._note_poll_backoff_error(err, optional=True)
             if is_stale_profile_read(self._events, stamp):
                 return
             if (
@@ -1435,6 +1430,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 )
             return
         except Exception as err:
+            self._note_poll_backoff_error(err, optional=True)
             if not is_stale_profile_read(self._events, stamp):
                 self._log_family_fetch_error("external_arm_profiles", err)
             return
@@ -1522,15 +1518,18 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             self._mark_family_unsupported(collection, "HTTP 404")
             return NoAnswer()
         except UniFiRateLimitError as err:
+            self._note_poll_backoff_error(err, optional=True)
             self._mark_family_rate_limited(collection, err, rate_limit_streak + 1)
             return NoAnswer()
         except UniFiResponseError as err:
+            self._note_poll_backoff_error(err, optional=True)
             if answered or err.status_code >= HTTPStatus.MULTIPLE_CHOICES:
                 self._log_family_fetch_error(collection, err)
                 return NoAnswer()
             self._mark_family_unsupported(collection, "non-JSON response")
             return NoAnswer()
         except Exception as err:
+            self._note_poll_backoff_error(err, optional=True)
             self._log_family_fetch_error(collection, err)
             return NoAnswer()
 
@@ -1707,18 +1706,19 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         )
         self._publish_overlay("cameras", camera_id, {"micVolume": volume})
 
-    def _note_poll_backoff_error(self, err: Exception) -> None:
-        """Record an absorbed error on the active poll or reconcile cycle."""
-        outcome = ACTIVE_POLL_OUTCOME.get()
-        if outcome is not None:
-            outcome.note_error(err)
+    async def _run_sensor_fetch(self, outcome: PollOutcome) -> None:
+        """Run ``_fetch_sensors`` under its own isolated ``PollOutcome``."""
+        token = ACTIVE_POLL_OUTCOME.set(outcome)
+        try:
+            await self._fetch_sensors()
+        finally:
+            ACTIVE_POLL_OUTCOME.reset(token)
 
-    def _finish_poll_outcome(self, outcome: PollOutcome) -> None:
-        """Apply backoff or clean-recovery tracking for one completed cycle."""
-        if outcome.backoff_error is not None:
-            self._record_poll_failure(outcome.backoff_error)
-        elif not outcome.had_error:
-            self._record_poll_success()
+    def _note_poll_backoff_error(
+        self, err: Exception, *, optional: bool = False
+    ) -> None:
+        """Record an absorbed error on the active poll or reconcile cycle."""
+        self._poll_cycles.note_error(err, optional=optional)
 
     async def async_set_lcd_message(
         self, camera_id: str, message_type: str, **kwargs: Any

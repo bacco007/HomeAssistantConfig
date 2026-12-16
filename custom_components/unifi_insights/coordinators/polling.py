@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import math
-from contextvars import ContextVar
+from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from datetime import timedelta
 from http import HTTPStatus
@@ -26,6 +26,8 @@ from custom_components.unifi_insights.const import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from homeassistant.config_entries import ConfigEntry
 
 
@@ -75,17 +77,135 @@ class PollOutcome:
     backoff_error: Exception | None = None
     had_error: bool = False
 
-    def note_error(self, err: Exception) -> None:
-        """Record an absorbed error, capturing the first backoff-eligible one."""
-        self.had_error = True
-        if self.backoff_error is None and is_backoff_eligible_error(err):
-            self.backoff_error = err
+    def note_error(self, err: Exception, *, optional: bool = False) -> None:
+        """
+        Record an absorbed fetch error.
+
+        Core collection errors always mark ``had_error`` so failed reads never
+        count as clean backoff recovery. Optional/version-gated families pass
+        ``optional=True`` so only backoff-eligible errors (408/429/timeout)
+        affect backoff state without blocking recovery on unsupported endpoints.
+        """
+        if is_backoff_eligible_error(err):
+            self.had_error = True
+            if self.backoff_error is None:
+                self.backoff_error = err
+        elif not optional:
+            self.had_error = True
+
+    def merge(self, other: PollOutcome) -> None:
+        """Merge another cycle or shared task's absorbed error state into this one."""
+        if other.had_error:
+            self.had_error = True
+        if self.backoff_error is None and other.backoff_error is not None:
+            self.backoff_error = other.backoff_error
 
 
 ACTIVE_POLL_OUTCOME: ContextVar[PollOutcome | None] = ContextVar(
     "unifi_insights_active_poll_outcome",
     default=None,
 )
+
+
+class PollCycleTracker:
+    """
+    Settle overlapping coordinator poll and reconcile cycles as a single epoch.
+
+    Full coordinator polls and independent reconcile-timer ticks routinely
+    overlap and share an in-flight sensor-refresh task (whose owner may also
+    run a pending follow-up fetch after the full poll finishes). Settling an
+    epoch only when the last active cycle finishes guarantees:
+    - A clean full poll cannot reset ``consecutive_failures`` before an
+      overlapping reconcile follow-up fetch finishes or times out.
+    - Overlapping cycles never double-count failures or clean recovery ticks.
+    - Backoff-eligible errors in any shared or unshared fetch are never lost.
+    """
+
+    def __init__(self) -> None:
+        """Initialize epoch tracking state."""
+        self._active_cycles: int = 0
+        self._epoch_outcome: PollOutcome = PollOutcome()
+        self._epoch_recorded_backoff: bool = False
+        self._epoch_aborted_for_auth: bool = False
+
+    def begin_cycle(self) -> tuple[PollOutcome, Token[PollOutcome | None]]:
+        """Join or open an overlap epoch and bind this cycle's ContextVar."""
+        if self._active_cycles == 0:
+            self._epoch_outcome = PollOutcome()
+            self._epoch_recorded_backoff = False
+            self._epoch_aborted_for_auth = False
+        self._active_cycles += 1
+        outcome = PollOutcome()
+        token = ACTIVE_POLL_OUTCOME.set(outcome)
+        return outcome, token
+
+    def record_cycle_exception(
+        self,
+        err: Exception,
+        *,
+        recorded_backoff: bool = False,
+        auth_failed: bool = False,
+    ) -> None:
+        """Record an escaping cycle exception on the active epoch."""
+        if auth_failed:
+            self._epoch_aborted_for_auth = True
+            return
+        self._epoch_outcome.note_error(err)
+        if recorded_backoff:
+            self._epoch_recorded_backoff = True
+
+    def finish_cycle(
+        self,
+        outcome: PollOutcome,
+        token: Token[PollOutcome | None],
+        *,
+        auth_failed: bool = False,
+        record_failure: Callable[[Exception], None],
+        record_success: Callable[[], None],
+    ) -> None:
+        """Close one cycle and settle backoff/recovery when the epoch drains."""
+        ACTIVE_POLL_OUTCOME.reset(token)
+        self._epoch_outcome.merge(outcome)
+        if auth_failed:
+            self._epoch_aborted_for_auth = True
+        self._active_cycles = max(0, self._active_cycles - 1)
+        if self._active_cycles > 0:
+            return
+
+        epoch = self._epoch_outcome
+        recorded_backoff = self._epoch_recorded_backoff
+        aborted_for_auth = self._epoch_aborted_for_auth
+        self._epoch_outcome = PollOutcome()
+        self._epoch_recorded_backoff = False
+        self._epoch_aborted_for_auth = False
+
+        if aborted_for_auth:
+            return
+        if epoch.backoff_error is not None:
+            if not recorded_backoff:
+                record_failure(epoch.backoff_error)
+        elif not epoch.had_error:
+            record_success()
+
+    @staticmethod
+    def note_error(err: Exception, *, optional: bool = False) -> None:
+        """Record an absorbed error on the active poll or reconcile cycle."""
+        outcome = ACTIVE_POLL_OUTCOME.get()
+        if outcome is not None:
+            outcome.note_error(err, optional=optional)
+
+    @staticmethod
+    def merge_task_outcome(
+        task_outcome: PollOutcome | None, error: Exception | None
+    ) -> None:
+        """Merge a shared task's absorbed/raised error into the caller's cycle."""
+        caller = ACTIVE_POLL_OUTCOME.get()
+        if caller is None:
+            return
+        if task_outcome is not None:
+            caller.merge(task_outcome)
+        if error is not None:
+            caller.note_error(error)
 
 
 class AdaptivePollBackoff:

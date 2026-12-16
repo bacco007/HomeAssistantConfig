@@ -78,7 +78,11 @@ from .device_inventory import (
     reconcile_inventory,
 )
 from .device_speedtest import DeviceSpeedtestHelper, gateway_log_label
-from .gateway_wan_poll import GatewayWanFastPoller, merge_legacy_wan_fields
+from .gateway_wan_poll import (
+    GatewayWanFastPoller,
+    merge_legacy_wan_fields,
+    record_legacy_wan_seqs,
+)
 from .polling import base_poll_interval
 
 if TYPE_CHECKING:
@@ -1483,14 +1487,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
     def _vpn_connections_or_previous(
         self, site_id: str, connections: dict[str, dict[str, Any]] | None
     ) -> dict[str, dict[str, Any]] | None:
-        """
-        Return fresh VPN connections, or reuse the last good set for a few polls.
-
-        A single failed call would otherwise flip every site-to-site VPN sensor
-        on -> unknown -> on and fire automations. The reuse is bounded so a call
-        that keeps failing cannot hold a stale "connected" forever; after that
-        the site's entry is dropped and the sensors read unknown.
-        """
+        """Return fresh VPN connections or reuse the last good set for bounded polls."""
         if connections is not None:
             self._vpn_connection_failures.pop(site_id, None)
             return connections
@@ -1502,14 +1499,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         return None
 
     def _reuse_previous_wans(self, site_id: str, devices: list[dict[str, Any]]) -> None:
-        """
-        Carry each device's last WAN and storage data over a failed legacy fetch.
-
-        WAN links and storage mounts both only come from the legacy device call,
-        so one failed call would otherwise drop them until the next poll.
-        Like VPN connections, the reuse is bounded so a call that keeps
-        failing cannot hold a stale state forever.
-        """
+        """Carry each device's last WAN and storage data over a failed legacy fetch."""
         failures = self._legacy_wan_failures.get(site_id, 0) + 1
         self._legacy_wan_failures[site_id] = failures
         if failures > MAX_STATS_REUSE_POLLS:
@@ -1857,20 +1847,13 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         return record if isinstance(record, dict) else None
 
     async def _process_site(
-        self, site_id: str, legacy_site_name: str | None = None
+        self,
+        site_id: str,
+        legacy_site_name: str | None = None,
+        *,
+        device_legacy_seqs: dict[tuple[str, str], int] | None = None,
     ) -> SiteProcessResult:
-        """
-        Process a single site's devices and clients.
-
-        Errors propagate: a site whose devices or clients cannot be fetched
-        fails the whole refresh (see ``_async_update_data``).
-
-        The v1 devices endpoint can return HTTP 500 on controllers with device
-        models the API cannot serialize (e.g. USW Pro XG family). When that
-        happens and the site's legacy (classic) name is known, fall back to
-        the legacy ``/stat/device`` endpoint, which serves every device, and
-        map its payload into v1-shaped dicts so downstream code is unchanged.
-        """
+        """Process a single site's devices and clients (v1 with legacy fallback)."""
         # Get devices and clients in parallel using new API. Results are
         # inspected individually so a clients.get_all() failure cannot trigger
         # the device fallback when devices.get_all() succeeded.
@@ -1922,7 +1905,9 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         legacy_devices: list[dict[str, Any]] = []
         legacy_as_primary = False
         legacy_failed = False
+        legacy_seq = 0
         if legacy_site_name is not None:
+            legacy_seq = self._gateway_wan_poller.next_wan_seq()
             try:
                 legacy_devices = (
                     await self.network_client.devices.get_legacy_site_devices(
@@ -2050,6 +2035,13 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                 # are merged whichever source is primary.
                 self._merge_legacy_wan_data(device, legacy_devices_by_mac)
                 self._merge_legacy_storage_data(device, legacy_devices_by_mac)
+            record_legacy_wan_seqs(
+                site_id,
+                devices,
+                lambda dev: self._legacy_device_for(dev, legacy_devices_by_mac),
+                legacy_seq,
+                device_legacy_seqs,
+            )
 
         wan_interfaces: dict[str, dict[str, str]] = {}
         if legacy_devices_by_mac:
@@ -2255,9 +2247,14 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             legacy_site_names = self.config_coordinator.legacy_site_names
 
             # Process all sites in parallel
-            poll_started_at = time.monotonic()
+            fallback_published_seqs = self._gateway_wan_poller.published_seqs_snapshot()
+            device_legacy_seqs: dict[tuple[str, str], int] = {}
             tasks = [
-                self._process_site(site_id, legacy_site_names.get(site_id))
+                self._process_site(
+                    site_id,
+                    legacy_site_names.get(site_id),
+                    device_legacy_seqs=device_legacy_seqs,
+                )
                 for site_id in site_ids
             ]
             vpn_tasks = [
@@ -2393,10 +2390,12 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             # Compute per-port byte rates from deltas
             sections["stats"] = self._compute_port_rates(sections["stats"])
 
-            # Preserve any gateway fast-poll WAN sample fetched after this poll
-            # started so an older full refresh never reverts a failover or drop.
-            preserved = self._gateway_wan_poller.reapply_newer_samples(
-                sections, since=poll_started_at
+            # Reconcile gateway WAN state by request sequence so neither an
+            # older full refresh nor a slow fast poll overwrites a newer reading.
+            preserved = self._gateway_wan_poller.reconcile_full_refresh(
+                sections,
+                device_legacy_seqs=device_legacy_seqs,
+                fallback_published_seqs=fallback_published_seqs,
             )
             sections["devices"] = preserved["devices"]
             sections["stats"] = preserved["stats"]
