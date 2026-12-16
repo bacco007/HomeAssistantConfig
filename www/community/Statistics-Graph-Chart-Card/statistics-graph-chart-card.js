@@ -1,4 +1,4 @@
-const VERSION = "2026.12.2";
+const VERSION = "2026.12.3";
 const INTERVAL_PICKER_OPTIONS = Object.freeze([
   { hours: 0.25, label: "15m" },
   { hours: 0.5,  label: "30m" },
@@ -118,6 +118,7 @@ const CARD_DEFAULTS = Object.freeze({
   update_interval: null,
   cache: true,
   graph_start: null,
+  graph_span: null,
   graph_start_hour: null,
   graph_end_hour: null,
   year_start_month: null,
@@ -174,6 +175,7 @@ const CARD_DEFAULTS = Object.freeze({
   y_grid_opacity: 0.15,
   bar_spacing: 4,
   bar_corner_radius: null,
+  period_bars: true,
   period_highlight: false,
   period_highlight_color: null,
   state_timeline_corner_radius: 3,
@@ -485,6 +487,7 @@ const EDITOR_MODE_MATRIX = (() => {
       graph_start_hour: S.CHART,
       graph_end_hour: S.CHART,
       graph_start: S.CHART,
+      graph_span: S.CHART,
       show_full_period: S.CHART,
       show_date_picker: S.CHART,
       show_interval_picker: S.CHART,
@@ -1600,6 +1603,30 @@ function formatDateTime(date, cardConfig, hass, opts) {
   if (dtf) return dtf.format(date);
   return date.toLocaleString();
 }
+function patternHas(pattern, time) {
+  return String(pattern || "").split(/(dddd|ddd|YYYY|YY|MMMM|MMM|MM|DD|HH|hh|mm|ss|A|a)/).some((x, i) => i % 2 === 1 && /^(HH|hh|mm|ss|A|a)$/.test(x) === time);
+}
+function formatPeriod(a, b, sub, cardConfig, hass) {
+  const fmt = effDatetimeFormat(cardConfig);
+  const tz = resolveDisplayTimeZone(hass, cardConfig);
+  const lang = resolveCardLanguage(hass, cardConfig);
+  const join = (x, y) => (x === y ? x : `${x} – ${y}`);
+  if (fmt && fmt !== "system") {
+    const pat = sub ? fmt : datePartOfPattern(fmt);
+    const at = (t) => applyDatetimePattern(new Date(t), pat, lang, tz);
+    if (!sub && !patternHas(fmt, false)) return at(a);
+    return join(at(a), at(sub && patternHas(fmt, true) ? b : b - 1));
+  }
+  if (!sub) {
+    const pr = { precision: b - a > 8 * 86400000 ? "year" : "day" };
+    return join(formatDateTime(new Date(a), cardConfig, hass, pr), formatDateTime(new Date(b - 1), cardConfig, hass, pr));
+  }
+  const clock = getCachedDateTimeFormatter(lang, _localeTimeOpts(hass, tz ? { hour: "2-digit", minute: "2-digit", timeZone: tz } : { hour: "2-digit", minute: "2-digit" }));
+  return `${formatDateTime(new Date(a), cardConfig, hass)} – ${clock ? clock.format(new Date(b)) : new Date(b).toLocaleTimeString()}`;
+}
+function finerPeriod(x, y) {
+  return !y || x[0] < y[0] || (x[0] === y[0] && (x[1] < y[1] || (x[1] === y[1] && x[2] < y[2])));
+}
 function resolveYearStart(config) {
   const mo = Math.floor(toNum(config?.year_start_month) ?? 1);
   const d = Math.floor(toNum(config?.year_start_day) ?? 1);
@@ -1641,6 +1668,9 @@ function calendarCellStartMs(tMs, gby, tz, firstWd = 1) {
     default:      return NaN;
   }
 }
+function dayShiftSlack(offsetMs) {
+  return Math.abs(offsetMs - Math.round(offsetMs / 86400000) * 86400000) <= 7200000 ? 10800000 : 0;
+}
 function calendarCellEndMs(tMs, gby, tz, firstWd = 1) {
   const s = calendarCellStartMs(tMs, gby, tz, firstWd);
   if (!isNum(s)) return NaN;
@@ -1666,6 +1696,29 @@ function endOfPeriodFromGraphStart(spec, refDate, tz, firstWd = 1, ys = resolveY
     case "year":     return new Date(yearStartMs(yearOfPeriod(p, ys) + 1, ys, tz));
     default:         return wall(p.y, p.mo, p.d + 1);
   }
+}
+function parseGraphSpan(raw) {
+  if (raw === null || raw === undefined) return null;
+  let s = String(raw).replace(/\s+/g, "");
+  let m = /^(\d+)M$/.exec(s);
+  if (m) s = m[1] + "mo";
+  m = /^(\d+)(months?|weeks?|days?|hours?|minutes?|y|years?)$/i.exec(s);
+  if (m) {
+    const u = m[2].toLowerCase();
+    const n = parseInt(m[1], 10);
+    s = u[0] === "y" ? n * 12 + "mo" : n + { mo: "mo", we: "w", da: "d", ho: "h", mi: "min" }[u.slice(0, 2)];
+  } else if (/^years?$/i.test(s)) s = "12mo";
+  return parseStlBucket(s);
+}
+function graphSpanEndMs(b, startMs, tz) {
+  if (!b || !isNum(startMs)) return null;
+  if (b.unit === "m" || b.unit === "h") return startMs + b.ms;
+  const p = tzParts(startMs, tz);
+  if (b.unit === "mo") {
+    const mo = p.mo + b.n;
+    return zonedWallToMs(p.y, mo, Math.min(p.d, new Date(p.y, mo + 1, 0).getDate()), 0, 0, 0, tz);
+  }
+  return zonedWallToMs(p.y, p.mo, p.d + b.n * (b.unit === "w" ? 7 : 1), 0, 0, 0, tz);
 }
 function resolveAnchorWindow(config, overrideHoursToShow, hass) {
   const now = new Date();
@@ -3264,6 +3317,7 @@ class DataProcessor {
       }
       const entry = { t: p.t, v };
       if (isNum(p.cell)) entry.cell = p.cell;
+      if (p._pad) entry._pad = true;
       if (origV !== v) entry.rawV = origV;
       if (isNum(p.rw)) entry.rw = p.rw;
       const txOne = (val) => {
@@ -3370,7 +3424,7 @@ class DataProcessor {
   }
   static seriesStats(points) {
     if (!points?.length) return { min: null, max: null, avg: null, sum: null, first: null, last: null, minT: null, maxT: null, firstT: null, lastT: null };
-    let min = Infinity, max = -Infinity, sum = 0, count = 0;
+    let min = Infinity, max = -Infinity, sum = 0, count = 0, pads = 0;
     let minT = null, maxT = null;
     let firstT = null, firstV = null;
     let lastT = null, lastV = null;
@@ -3380,13 +3434,14 @@ class DataProcessor {
       if (p.v > max) { max = p.v; maxT = p.t; }
       sum += p.v;
       count++;
+      if (p._pad) pads++;
       if (firstV === null) { firstV = p.v; firstT = p.t; }
       lastV = p.v; lastT = p.t;
     }
     return {
       min: count ? min : null,
       max: count ? max : null,
-      avg: count ? sum / count : null,
+      avg: count ? sum / Math.max(1, count - pads) : null,
       sum: count ? sum : null,
       first: firstV,
       last: lastV,
@@ -4091,7 +4146,7 @@ function resolveDataVars(dataVars, hass) {
   }
   return scope;
 }
-function synthesizeForecastSeries(state, ent, windowStart, hass) {
+function synthesizeForecastSeries(state, ent, windowStart, hass, config) {
   if (!state || !ent.data_attribute) return [];
   let arrRef = getAttributePath(state.attributes, ent.data_attribute);
   if (typeof arrRef === "string") {
@@ -4133,9 +4188,10 @@ function synthesizeForecastSeries(state, ent, windowStart, hass) {
     } else {
       v = toNum(getAttributePath(item, valueField));
     }
-    const t = parseForecastTime(timeRaw, unit, windowStart, refYear);
-    if (t === null || v === null) continue;
-    points.push({ t, v });
+    const day = unit === "iso" && typeof timeRaw === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(timeRaw.trim()) : null;
+    const t = day ? zonedWallToMs(+day[1], +day[2] - 1, +day[3], 0, 0, 0, resolveDisplayTimeZone(hass, config)) : parseForecastTime(timeRaw, unit, windowStart, refYear);
+    if (!isNum(t) || v === null) continue;
+    points.push(day ? { t, v, _day: true } : { t, v });
   }
   points.sort((a, b) => a.t - b.t);
   return points;
@@ -4167,9 +4223,30 @@ class TimelineRenderer {
       const shiftMs = (toNum(s.entity.offset) || 0) * 3600000;
       if (shiftMs <= 0) return s;
       if (shiftMs > this._seqMaxMs) this._seqMaxMs = shiftMs;
+      const seqWin = this.card?._window, seqTz = resolveDisplayTimeZone(hass, config), seqFw = resolveFirstWeekday(hass);
+      const seqG = seqWin && this._periodOn(config) ? resolveGroupBy(config, (seqWin.end.getTime() - seqWin.start.getTime()) / 3600000, s.entity) : null;
+      const wholeRows = s._isStat && { hour: "hour", day: "date", week: "week", month: "month" }[s._statPeriod] === seqG;
+      const slack = dayShiftSlack(shiftMs), seqS = seqWin?.start?.getTime?.();
+      const back = (t) => {
+        const to = t - shiftMs;
+        if (!["hour", "date", "week", "month", "year"].includes(seqG)) return to;
+        const a = calendarCellStartMs(to, seqG, seqTz, seqFw);
+        if (a === to) return a;
+        let b;
+        if (seqG === "hour") {
+          if (!wholeRows) return to;
+          const row = Math.ceil(to / 3600000) * 3600000;
+          b = row - tzParts(row, seqTz).mi * 60000;
+        } else {
+          b = calendarCellEndMs(a, seqG, seqTz, seqFw);
+          if (to - a <= slack) return a;
+          if (!(wholeRows && seqG === "date") && b - to > slack) return to;
+        }
+        return to < seqS && b >= seqS ? a : b;
+      };
       const till = (s.entity.graph_type || s.entity.type) === "bar" ? this.card?._window?.start?.getTime?.() : null;
       const cell = isNum(till) ? this.card._yearCell(till, this.card._window.end.getTime(), s.entity) : null;
-      let points = (s.points || []).filter((p) => !isNum(till) || p.t - shiftMs < till).map((p) => ({ ...p, t: p.t - shiftMs === cell ? till : p.t - shiftMs, ...(isNum(p.cell) ? { cell: p.cell - shiftMs } : {}) }));
+      let points = (s.points || []).filter((p) => !isNum(till) || p.t - shiftMs < till).map((p) => ({ ...p, t: p.t - shiftMs === cell ? till : back(p.t), ...(isNum(p.cell) ? { cell: back(p.cell) } : {}) })).filter((p, i, all) => !seqG || !i || p.t !== all[i - 1].t);
       const stop = isStripEntity(s.entity) ? (this.card?._window?.end?.getTime?.() ?? NaN) - shiftMs : NaN;
       if (isNum(stop)) {
         points = points.filter((p) => p.t < stop);
@@ -4338,6 +4415,10 @@ class TimelineRenderer {
       });
     }
     series = this._stepsOnBars(series, config, hass);
+    const periodHidden = [];
+    const periodRows = this._periodOn(config) ? this._periodCells(series, config, hass, periodHidden) : null;
+    const periodOn = !!periodRows;
+    if (periodOn) series = periodRows;
     const containerWidth = root.clientWidth || 400;
 
     const rawH = config.height;
@@ -4426,7 +4507,15 @@ class TimelineRenderer {
     const zrFilter = (list) => {
       if (!zrVw) return list;
       const zrFrom = (s) => (["bar", "candlestick"].includes(s.entity?.graph_type || s.entity?.type) ? zrS : zrCell);
-      const out = list.map((s) => ({ ...s, points: (s.points || []).filter((p) => p.t >= zrFrom(s) && p.t <= zrE) }));
+      const winS = this.card._window.start.getTime() - (this._seqMaxMs || 0);
+      const slots = zrGrid === "year" && config.chart_mode !== "state_timeline" && visible.every((sr) => !isSyntheticSource(sr.entity || {}) && !sr.entity?.state_map);
+      const cutBar = (s, p) => {
+        if (slots) return false;
+        const a = p.cell ?? p.t, e = s._periodEnd ? s._periodEnd(a) : null;
+        const own = resolveGroupBy(config, (zrE - zrS) / 3600000, s.entity);
+        return isNum(e) && (a >= winS || (own !== zrGrid && ["date", "week", "month", "year"].includes(own))) && (["bar", "candlestick", "step"].includes(s.entity?.graph_type || s.entity?.type) ? e : (a + e) / 2) > zrS;
+      };
+      const out = list.map((s) => ({ ...s, points: (s.points || []).filter((p) => (p.t >= zrFrom(s) || cutBar(s, p)) && p.t <= zrE) }));
       return out.some((s) => s.points.some((p) => isNum(p?.v))) ? out : list;
     };
     const zrStack = zrVw ? this._buildStackState(zrFilter(visible), config) : stackState;
@@ -4640,6 +4729,60 @@ class TimelineRenderer {
         return !isSyntheticSource(e) && !e.state_map;
       });
     this._yearEqualSpace = yearEqualSpace;
+    const periodAxis = periodOn && effGroupBy !== "month" && !yearEqualSpace && (visible.some((s) => s._periodEnd) || periodHidden.length > 0);
+    const rowGby = periodAxis && this._seqMaxMs ? resolveGroupBy(config, Math.min(tRange, this.card._window.end.getTime() - this.card._window.start.getTime()) / 3600000) : effGroupBy;
+    const periodHours = periodAxis ? Number((/^([0-9]+)h$/i.exec(String(rowGby)) || [])[1]) || 0 : 0;
+    const dayGrid = periodHours === 24 ? "date" : rowGby;
+    this._periodGrid = periodAxis && ["date", "week", "year"].includes(dayGrid) ? dayGrid : null;
+    this._periodHours = periodHours < 24 && 24 % periodHours === 0 ? periodHours : 0;
+    this._barsFrom = null;
+    this._barsTo = null;
+    this._axisEnd = null;
+    this._periodAxisOn = periodAxis;
+    if (periodAxis) {
+      const winE = this.card._window.end.getTime();
+      let other = false, last = -Infinity, to = winE;
+      for (const s of visible.concat(periodHidden)) {
+        if (s._periodCoarse) continue;
+        const gt = s.entity?.graph_type || s.entity?.type;
+        for (const p of s.points || []) {
+          if (!isNum(p?.v) || p._tail || p._seam) continue;
+          const k = p.cell ?? p.t;
+          const e = s._periodEnd ? s._periodEnd(k) : null;
+          if (isNum(e) && k < winE) to = Math.max(to, e);
+          if (k < tStart || k >= tEnd) continue;
+          if (isNum(e)) last = Math.max(last, e);
+          else if (gt === "bar" || gt === "candlestick") other = true;
+        }
+      }
+      const vw = this.card._viewWindow;
+      const nowMs = Date.now(), fw = resolveFirstWeekday(hass);
+      const today = this._periodGrid && visible.concat(periodHidden).some((s) => s._periodGby === rowGby) ? calendarCellStartMs(nowMs, dayGrid, tz, fw) : NaN;
+      const todayTo = winE > today && winE <= nowMs + 1000 ? this._periodStop(winE - 1, dayGrid, tz, fw) : -Infinity;
+      if (today >= tStart && tEnd > today) last = Math.max(last, todayTo);
+      if (today >= this.card._window.start.getTime()) to = Math.max(to, todayTo);
+      this._barsTo = to > winE ? to - 1 : to;
+      if (!other) xStart = tStart;
+      const barRow = (s) => ["bar", "candlestick"].includes(s.entity?.graph_type || s.entity?.type);
+      const onChart = (s) => s.entity?.show_graph !== false && s.points?.length && resolveEntityEnabled(s.entity, hass) && this.card._onActivePage(s.entity);
+      if (!other && !visible.concat(periodHidden).some((s) => s._periodCoarse) && (this.card._graphData?.series || []).every((s) => !onChart(s) || s.entity.fixed_value || barRow(s))) {
+        const from = this.card._window.start.getTime() - (this._seqMaxMs || 0);
+        const grids = new Set([vw ? resolveGroupBy(config, (winE - from) / 3600000) : effGroupBy, ...visible.concat(periodHidden).map((s) => s._periodGby).filter(Boolean)]);
+        const first = Math.min(...[...grids].map((g) => this._periodStop(from - 1, g, tz, fw)));
+        if (first > from && first < (vw ? winE : last)) this._barsFrom = first;
+        if (!vw) xStart = this._barsFrom ?? xStart;
+      }
+      if (vw && vw._whole == null && Math.abs(tEnd - winE) <= 1000) vw._whole = true;
+      if (vw?._whole && vw._grid !== effGroupBy) { vw._grid = effGroupBy; vw._to = Math.max(tEnd, last); }
+      xEnd = Math.max(other ? xEnd : tEnd, vw ? (vw._whole ? vw._to : -Infinity) : last);
+      xRange = Math.max(1, xEnd - xStart);
+      this._axisEnd = xEnd;
+      visible.forEach((s, i) => {
+        const n = s.points.length - 1;
+        if (!s.entity?.fixed_value || n < 1 || barRow(s) || stackState?.stackMembersByIdx?.get(s.idx)?.length > 1) return;
+        visible[i] = { ...s, points: s.points.map((p, k) => (k === 0 ? { ...p, t: Math.max(p.t, xStart) } : k === n && p.t >= tEnd - 1 ? { ...p, t: xEnd } : p)) };
+      });
+    }
     this._stretchSlots = false;
     if (effGroupBy === "month") {
       const refP = tzParts(tStart, tz);
@@ -4711,6 +4854,7 @@ class TimelineRenderer {
     for (const s of visible) {
       if (s._barCell) s._stepShift = (mapX(s._barCell[1]) - mapX(s._barCell[0])) / 2;
     }
+    if (periodAxis) this._periodMarks(visible, stackState, mapX, this.card._window.start.getTime(), xStart, xEnd);
     const isLog = !!config.logarithmic;
     const mapY = (v, bounds) => {
       if (!bounds) return padT + plotH / 2;
@@ -4828,6 +4972,9 @@ class TimelineRenderer {
       });
     }
     const effectiveAnns = this.card._effectiveAnnotations();
+    const underHosts = this._spanHosts(effectiveAnns, visible, hass);
+    const spansUnder = this._spansByHost(underHosts);
+    const underBoxes = new Map();
     const seriesLayer = svgEl("g", {
       class: "sgc-plot-clip",
       "clip-path": `url(#${clipId})`,
@@ -4842,7 +4989,7 @@ class TimelineRenderer {
       if (!s.entity?.show_range_band) continue;
       const bounds = boundsFor(s);
       if (!bounds) continue;
-      this._drawRangeBand(seriesLayer, s._stepShift ? { ...s, points: s.points.filter((p) => !p._tail) } : s, bounds, mapX, mapY);
+      this._drawRangeBand(seriesLayer, s._stepShift || (periodAxis && s._barCell) ? { ...s, points: s.points.filter((p) => !p._tail) } : s, bounds, (periodAxis && s._midX) || mapX, mapY);
     }
     const barVisible = visible.filter(s => { const gt = (s.entity?.graph_type || s.entity?.type); return (gt === "bar" || gt === "candlestick") && s.entity?.show_graph !== false; });
     const barSlotInfo = new Map();
@@ -4878,7 +5025,7 @@ class TimelineRenderer {
       const stackOuter = { pos: stackState?.outerPosByIdx?.get(s.idx) || null, neg: stackState?.outerNegByIdx?.get(s.idx) || null, solo: !!stackState?.soloByIdx?.has(s.idx), stack: stackState };
       this._drawSeries(
         seriesHost, defs, s, bounds, mapX, mapY,
-        { padL, padT, plotW, plotH, tStart, tEnd, xStart, xEnd, xRange, yearEqualSpace, yearTotal: yearEqualSpace ? this._yearSlotSpan(tStart, tEnd, tz).totalYears : 1 }, config, stackBaseline, barSlot, stackOwner, stackOuter
+        { padL, padT, plotW, plotH, tStart, tEnd, xStart, xEnd, xRange, spansUnder, underBoxes, yearEqualSpace, yearTotal: yearEqualSpace ? this._yearSlotSpan(tStart, tEnd, tz).totalYears : 1, periodAxis }, config, stackBaseline, barSlot, stackOwner, stackOuter
       );
     }
     const overlayLayer = isScroll
@@ -4889,7 +5036,7 @@ class TimelineRenderer {
         })()
       : svg;
     this._drawAnnotationsBackground(overlayLayer, effectiveAnns, {
-      padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor,
+      padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, underHosts, underBoxes,
     }, hass);
     this._drawAnnotationsForeground(overlayLayer, effectiveAnns, {
       padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor,
@@ -4903,10 +5050,13 @@ class TimelineRenderer {
     {
       if (config.show_now_line !== false) {
       const nowMs = Date.now();
-      if (nowMs > tStart && nowMs < tEnd - (tEnd - tStart) * 0.01) {
+      const nowEnd = periodAxis ? xEnd : tEnd;
+      if (nowMs > Math.max(tStart, xStart) && nowMs < nowEnd - (periodAxis ? 0 : (nowEnd - tStart) * 0.01)) {
         let nx;
         const gby = effGroupBy;
-        if (gby === "month") {
+        if (periodAxis) {
+          nx = mapX(nowMs);
+        } else if (gby === "month") {
           const np = tzParts(nowMs, tz);
           const refP = tzParts(tStart, tz);
           const refY = refP.y;
@@ -5014,7 +5164,15 @@ class TimelineRenderer {
           style: "pointer-events:none;font-weight:500;letter-spacing:.03em",
         });
         nowLabel.textContent = cardT(this.card?._hass, this.card?._config, "now");
-        overlayLayer.appendChild(nowLabel);
+        if (periodAxis) {
+          const half = measureTextWidth(nowLabel.textContent, "500 8px sans-serif") / 2 + 1;
+          nowLabel.setAttribute("x", String(Math.min(Math.max(nx, padL - 6 + half), (y2AxisGroup ? padL + plotW + (isScroll ? 0 : 6) : width) - half)));
+        }
+        if (isScroll) {
+          const nowClip = svgEl("g", { "clip-path": `url(#${chromeClipId})` });
+          nowClip.appendChild(nowLabel);
+          svg.appendChild(nowClip);
+        } else overlayLayer.appendChild(nowLabel);
       }
       }
     }
@@ -5085,7 +5243,8 @@ class TimelineRenderer {
       else {
         const anchorMs = toNum(config.__sgcExtAnchorMs);
         if (isNum(anchorMs) && anchorMs > xStart && anchorMs < tEnd) {
-          const target = Math.max(0, Math.round(mapX(anchorMs)) - root.clientWidth);
+          const openTo = periodAxis ? Math.min(xEnd, this._periodStop(anchorMs - 1, effGroupBy, tz, resolveFirstWeekday(hass))) : anchorMs;
+          const target = Math.max(0, Math.round(mapX(openTo)) - root.clientWidth + (y2AxisGroup ? Math.max(0, width - padL - plotW) : 0));
           if (target > 0) card._suppressScrollDispatch = true;
           root.scrollLeft = target;
         } else {
@@ -5153,13 +5312,206 @@ class TimelineRenderer {
     }
     if (config.tooltip_match_axis && !config.show_x_axis && !config.show_grid) this._xAxisTicks(plotW, xStart, xEnd, config, hass, xRoom);
     if (config.show_tooltip || config.period_highlight) {
-      this._attachTooltip(svg, strips.length ? visible.concat(strips) : visible, { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear, stripBox: stripsDrawn && xIsLinear && stripBlockH > 0 ? { top: padT + plotH + padB + stripGap, step: stripRowH + 2 + stripTitleH, rowH: stripRowH, titleH: stripTitleH } : null }, config, hass, root, stackState);
+      this._attachTooltip(svg, strips.length ? visible.concat(strips) : visible, { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear, periodAxis, xStart, xEnd, stripBox: stripsDrawn && xIsLinear && stripBlockH > 0 ? { top: padT + plotH + padB + stripGap, step: stripRowH + 2 + stripTitleH, rowH: stripRowH, titleH: stripTitleH } : null }, config, hass, root, stackState);
     }
     const plotWrap = root.parentElement;
     const brushCarry = this._brushLive && !this.card._pinchActive && !this.card._brushArmed ? this._brushLive() : null;
     if (this._zoomAbort) { this._zoomAbort.abort(); this._zoomAbort = null; }
     if (config.brush_zoom !== false) {
-      this._attachZoomHandlers(plotWrap, root, { padL, padT, plotW, plotH, tStart, tEnd, isScroll, width, svgViewWidth: width, series: visible, carry: brushCarry, dragBars });
+      this._attachZoomHandlers(plotWrap, root, { padL, padT, plotW, plotH, tStart, tEnd, isScroll, width, svgViewWidth: width, series: visible, carry: brushCarry, dragBars, periodAxis, xStart, xEnd });
+    }
+  }
+  _periodGridOk(g, spanMs) {
+    if (["hour", "date", "week", "year"].includes(g)) return true;
+    const m = /^([0-9]+)h$/i.exec(String(g || ""));
+    const n = m ? Number(m[1]) : 0;
+    return n >= 1 && n <= 24 && Math.ceil(spanMs / (n * 3600000)) <= 2000;
+  }
+  _periodStop(t, gby, tz, fw) {
+    const m = /^([0-9]+)h$/i.exec(String(gby));
+    if (m && Number(m[1]) < 24) {
+      const n = Number(m[1]);
+      return wallBucketEdges(t, t + n * 3600000, n, tz).find((e) => e > t) ?? NaN;
+    }
+    if (gby === "hour") return t - tzParts(t, tz).mi * 60000 - t % 60000 + 3600000;
+    return calendarCellEndMs(t, m ? "date" : gby, tz, fw);
+  }
+  _periodOn(config) {
+    const win = this.card?._window;
+    const hass = this.card?._hass;
+    const drawn = (e) => (e?.graph_type || e?.type) === "bar" && e.show_graph !== false && resolveEntityEnabled(e, hass) && this.card._onActivePage(e);
+    if (config.period_bars === false || !win || !(config.entities || []).some(drawn)) return false;
+    const spanMs = win.end.getTime() - win.start.getTime();
+    return this._periodGridOk(resolveGroupBy(config, spanMs / 3600000), spanMs);
+  }
+  _periodCells(series, config, hass, hidden) {
+    const win = this.card._window;
+    const winS = win.start.getTime(), winE = win.end.getTime();
+    const tz = resolveDisplayTimeZone(hass, config);
+    const fw = resolveFirstWeekday(hass);
+    const ends = new Map();
+    const endOf = (g) => {
+      if (ends.has(g)) return ends.get(g);
+      let fn = null;
+      if (this._periodGridOk(g, winE - winS)) {
+        const m = /^([0-9]+)h$/i.exec(String(g));
+        let next = null;
+        if (m) {
+          const n = Number(m[1]);
+          const edges = wallBucketEdges(winS - (this._seqMaxMs || 0) - n * 3600000, winE + n * 3600000, n, tz);
+          next = new Map();
+          for (let i = 0; i + 1 < edges.length; i++) next.set(edges[i], edges[i + 1]);
+        }
+        const memo = new Map();
+        fn = (t) => {
+          if (memo.has(t)) return memo.get(t);
+          const e = next ? (next.get(t) ?? null) : fn.from(t) !== t ? null : g === "hour" ? t + 3600000 : calendarCellEndMs(t, g, tz, fw);
+          memo.set(t, e);
+          return e;
+        };
+        const keys = next ? [...next.keys()] : null;
+        fn.from = next ? (t) => {
+          let lo = 0, hi = keys.length - 1, k = -1;
+          while (lo <= hi) { const m = (lo + hi) >> 1; if (keys[m] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+          return k < 0 ? NaN : keys[k];
+        }
+          : g === "hour" ? (t) => t - tzParts(t, tz).mi * 60000 - t % 60000
+          : (t) => calendarCellStartMs(t, g, tz, fw);
+      }
+      ends.set(g, fn);
+      return fn;
+    };
+    const cellH = (g) => {
+      const m = /^([0-9]+)h$/i.exec(String(g));
+      return g === "hour" ? 1 : m ? Number(m[1]) : g === "date" ? 24 : g === "week" ? 168 : g === "month" ? 744 : g === "year" ? 8784 : Infinity;
+    };
+    const spanH = (winE - winS) / 3600000;
+    const own = cellH(resolveGroupBy(config, spanH, {}));
+    const cardH = isFinite(own) ? own : cellH(resolveGroupBy(config, spanH));
+    const periodOf = (row) => {
+      let s = row;
+      const ent = s.entity || {};
+      if (isStripEntity(ent) || ent.fixed_value) return s;
+      const g = resolveGroupBy(config, spanH, ent);
+      const coarse = cellH(g) > cardH;
+      const bars = ["bar", "candlestick"].includes(ent.graph_type || ent.type);
+      if (coarse && !s._barCell && !bars) return { ...s, _periodCoarse: true };
+      const end = endOf(g);
+      if (!end) return coarse && bars && g === "month" ? { ...s, _periodCoarse: true } : s;
+      if (s._isStat || ent.statistic_id || isSyntheticSource(ent)) {
+        const nh = /^([0-9]+)h$/i.exec(String(g));
+        const cellMs = g === "hour" ? 3600000 : nh ? Number(nh[1]) * 3600000 : g === "date" ? 86400000 : g === "week" ? 604800000 : Infinity;
+        if (bucketPrecisionToMs(s.bucketPrecision) > cellMs) return s;
+        const step = (ent.graph_type || ent.type) === "step";
+        const gaps = [];
+        let prev = null;
+        for (const p of s.points || []) {
+          if (!p || p._tail || p._seam) continue;
+          const k = p.cell ?? p.t;
+          if (isNum(prev) && k > prev && !(step && calendarCellEndMs(prev, g, tz, fw) === k)) gaps.push(k - prev);
+          prev = k;
+        }
+        gaps.sort((a, b) => a - b);
+        const oneDay = bars && cellMs >= 86400000;
+        if (!oneDay && gaps[step ? gaps.length - 1 : bars ? 0 : gaps.length >> 1] > cellMs * (bars || step ? 1.5 : 1.4)) return s;
+      }
+      const starts = (s.points || []).filter((p) => isNum(p?.v) && !p._tail && !p._seam).map((p) => p.cell ?? p.t);
+      if (starts.some((t) => !isNum(end(t)))) {
+        const half = ent.data_attribute || !["date", "week"].includes(g) ? 0 : cellH(g) * 1800000;
+        const start = (t) => end.from(t + half);
+        const cells = new Set(starts.map(start));
+        if (this.card._yearCell(winS, winE, ent) !== null || (ent.graph_type || ent.type) === "step" || !(ent.data_attribute || ent.statistic_id) || cells.size < starts.length || [...cells].some((t) => !isNum(end(t)))) return s;
+        const onGrid = (list) => list.map((p) => (!p || p._tail || p._seam ? p : p.cell != null ? { ...p, cell: start(p.cell) } : { ...p, t: start(p.t), _rowT: p.t }));
+        s = { ...s, points: onGrid(s.points), maSeries: s.maSeries?.map((ma) => ({ ...ma, points: onGrid(ma.points || []) })) };
+      }
+      const any = starts.length > 0;
+      const m = /^([0-9]+)h$/i.exec(String(g));
+      return any ? { ...s, _periodEnd: end, _periodGby: g, _periodSub: g === "hour" || (!!m && Number(m[1]) < 24), _periodCoarse: coarse } : s;
+    };
+    const beside = (s) => {
+      const ent = s.entity || {};
+      if (s._periodEnd || s._periodCoarse || ent.show_graph === false || ent._compareOf != null || !["bar", "candlestick"].includes(ent.graph_type || ent.type)) return false;
+      const at = (s.points || []).filter((p) => isNum(p?.v) && p.t >= winS && p.t < winE).map((p) => p.t);
+      return at.some((t, i) => i > 0 && t - at[i - 1] <= cardH * 5400000);
+    };
+    let mixed = false;
+    const ids = new Set(series.map((s) => s.id));
+    for (const s of this.card._graphData?.series || []) {
+      if (ids.has(s.id) || s.entity?.show_graph === false || !s.points?.length || !resolveEntityEnabled(s.entity, hass) || !this.card._onActivePage(s.entity)) continue;
+      const c = periodOf(s);
+      if (c._periodEnd) hidden.push(c);
+      mixed = mixed || beside(c);
+    }
+    const out = series.map(periodOf);
+    const withBars = (s) => {
+      const g = resolveGroupBy(config, spanH, s.entity);
+      const host = s._barCell && !s._periodEnd ? out.find((v) => v._periodGby === g && (v.entity.data_attribute || v.entity.statistic_id) && ["bar", "candlestick"].includes(v.entity.graph_type || v.entity.type)) : null;
+      if (!host) return s;
+      const end = host._periodEnd;
+      const start = (t) => end.from(t + (s._isStat && ["date", "week"].includes(g) ? cellH(g) * 1800000 : 0));
+      if (s.entity._compareOf != null && s.entity._compareCfg?.layout === "sequential" && !s.entity.data_attribute) {
+        const cell = start(s._barCell[0]);
+        const points = s.points.map((p, i) => (p._tail && i ? { ...p, t: Math.min(p.t, (end(start(s.points[i - 1].t)) ?? Infinity) - STEP_END_MS) } : p));
+        return isNum(end(cell)) ? { ...s, points, _barCell: [cell, end(cell)] } : s;
+      }
+      const rows = s.points.filter((p) => isNum(p.v) && !p._tail && !p._seam);
+      const own = rows.map((p) => start(p.t));
+      if (own.every((t, i) => t === rows[i].t) || new Set(own).size < own.length || own.some((t) => !isNum(end(t)))) return s;
+      const points = s.points.map((p, i) => {
+        const from = p._tail && i ? s.points[i - 1].t : p.t, a = start(from);
+        return { ...p, t: p._tail ? Math.max(end(a) - STEP_END_MS, a + p.t - from) : a };
+      });
+      const cell = start(s._barCell[0]);
+      return { ...s, points, _barCell: [cell, end(cell)], _midEnd: end };
+    };
+    return mixed || out.some(beside) ? null : out.map(withBars);
+  }
+  _periodMarks(visible, stackState, mapX, winS, ax0, ax1) {
+    const typeOf = (s) => s.entity?.graph_type || s.entity?.type || "line";
+    for (const s of visible) {
+      const end = s._periodEnd;
+      if (!end) {
+        if (s._barCell && visible.some((v) => v._periodEnd && ["bar", "candlestick"].includes(typeOf(v)) && isNum(v._periodEnd(s._barCell[0])) && Math.abs(v._periodEnd(s._barCell[0]) - s._barCell[1]) < 1000)) { s._stepShift = 0; s._stepFrom = true; }
+        if (s._midEnd) s._midX = (t) => mapX((t + (s._midEnd(t) ?? t)) / 2);
+        continue;
+      }
+      if (s._barCell) s._stepShift = 0;
+      const group = ["bar", "candlestick"].includes(typeOf(s)) ? null : stackState?.stackMembersByIdx?.get(s.idx);
+      const stepsOnly = !!group && group.every((m) => typeOf(m) === "step" && m._periodEnd && m._periodGby === s._periodGby);
+      if (group && !stepsOnly && group.some((m) => typeOf(m) === "step" || !m._periodEnd || m._periodGby !== s._periodGby)) continue;
+      const cells = new Map();
+      if (typeOf(s) !== "step" && visible.some((v) => v._periodEnd && v._periodGby === s._periodGby && ["bar", "candlestick"].includes(typeOf(v)))) {
+        for (const p of s.points || []) if (isNum(p?.v) && !p._tail && !p._seam && isNum(p.cell) && p.cell !== p.t && p.cell >= winS) cells.set(p.t, p.cell);
+      }
+      const mid = (t) => {
+        const c = cells.get(t) ?? t;
+        const e = end(c);
+        if (!isNum(e)) return t;
+        const lo = Math.max(c, ax0), hi = Math.min(e, ax1);
+        return s._periodCoarse && lo < hi ? (lo + hi) / 2 : (c + e) / 2;
+      };
+      const main = s.entity?._compareOf != null && s.entity?._compareCfg?.layout === "sequential" ? visible.find((v) => v.idx === s.entity._compareOf && v.entity?._compareOf == null) : null;
+      const head = main ? (main.points || []).find((q) => isNum(q?.v) && !q._tail && !q._seam) : null;
+      const seamT = head ? (head.cell ?? head.t) : null;
+      const pts = s.points || [];
+      const tails = new Map();
+      for (let i = 0; i < pts.length; i++) {
+        if (!pts[i]?._tail || pts[i].t === seamT) continue;
+        let j = i - 1;
+        while (j >= 0 && (!isNum(pts[j]?.v) || pts[j]._tail || pts[j]._seam)) j--;
+        tails.set(pts[i].t, j >= 0 ? Math.max(pts[i].t, mid(pts[j].t)) : pts[i].t);
+      }
+      s._midX = (t) => mapX(tails.has(t) ? tails.get(t) : mid(t));
+      s._midXma = (t) => mapX(mid(t));
+    }
+    for (const g of visible) {
+      if (g._periodEnd || g.entity?._compareOf == null || g.entity?._compareCfg?.layout !== "sequential" || ["bar", "candlestick", "step"].includes(typeOf(g))) continue;
+      const m = visible.find((v) => v.idx === g.entity._compareOf && v.entity?._compareOf == null);
+      const hp = m?._midX ? (m.points || []).find((q) => isNum(q?.v) && !q._tail && !q._seam) : null;
+      const jp = hp ? [...(g.points || [])].reverse().find((q) => isNum(q?.v)) : null;
+      if (!jp || !(jp._seam || jp.t === (hp.cell ?? hp.t))) continue;
+      const jt = jp.t, jx = m._midX(hp.t);
+      g._midX = (t) => (t === jt ? jx : mapX(t));
     }
   }
   _stepsOnBars(series, config, hass) {
@@ -5167,6 +5519,7 @@ class TimelineRenderer {
     const typeOf = (s) => s.entity?.graph_type || s.entity?.type;
     const shown = series.filter((s) => s.entity?.show_graph !== false && s.points?.length && !isStripEntity(s.entity));
     if (!win || !["bar", "step"].every((type) => shown.some((s) => typeOf(s) === type))) return series;
+    const periodOn = this._periodOn(config);
     const zoom = this.card._viewWindow;
     const winMs = win.end.getTime() - win.start.getTime();
     const viewMs = zoom ? zoom.end.getTime() - zoom.start.getTime() : winMs + this._seqMaxMs;
@@ -5189,7 +5542,7 @@ class TimelineRenderer {
     };
     const bars = shown
       .filter((s) => typeOf(s) === "bar" && !isWide(s) && s.points.some((p) => isNum(p.v)))
-      .map((s) => ({ points: s.points, group: groupOf(s), gap: spacing(s.points) }));
+      .map((s) => ({ points: s.points, group: groupOf(s), gap: spacing(s.points), own: s.entity._compareOf == null }));
     const gridOf = (group, gap) => {
       const calendar = ["hour", "date", "week", "month", "year"].includes(group);
       const all = group === "raw" ? [] : bars.filter((b) => b.group === group);
@@ -5204,10 +5557,12 @@ class TimelineRenderer {
         const k = (t - bar) / ms;
         return Math.abs(k - Math.round(k)) * ms < 1;
       };
+      const onPeriods = !calendar && periodOn && /^[0-9]+h$/i.test(group) && used.every((b) => !b.own || b.points.every((p) => !isNum(p.v) || this._periodStop(startOf(p) - 1, group, tz, fw) === startOf(p)));
+      const stop = onPeriods ? (t) => this._periodStop(t, group, tz, fw) : null;
       return {
         on: (t) => starts.has(Math.round(t)) || fits(t),
-        end: calendar ? (t) => calendarCellEndMs(t, group, tz, fw) : (t) => t + (isFinite(gap) ? gap : ms),
-        cell: calendar ? [calendarCellStartMs(bar, group, tz, fw), calendarCellEndMs(bar, group, tz, fw)] : [bar, bar + ms],
+        end: calendar ? (t) => calendarCellEndMs(t, group, tz, fw) : stop && !(isFinite(gap) && gap > ms * 1.1) ? stop : (t) => t + (isFinite(gap) ? gap : ms),
+        cell: calendar ? [calendarCellStartMs(bar, group, tz, fw), calendarCellEndMs(bar, group, tz, fw)] : [bar, stop ? stop(bar) : bar + ms],
       };
     };
     const inHours = this.card._shownHours?.();
@@ -5257,8 +5612,8 @@ class TimelineRenderer {
     if (this._zoomAbort) this._zoomAbort.abort();
     this._zoomAbort = new AbortController();
     const signal = this._zoomAbort.signal;
-    const { padL, padT, plotW, plotH, tStart, tEnd, isScroll, svgViewWidth } = box;
-    this._zoomGeom = { padL, plotW, tStart, tEnd, isScroll, svgViewWidth };
+    const { padL, padT, plotW, plotH, tStart, tEnd, isScroll, svgViewWidth, periodAxis, xStart, xEnd } = box;
+    this._zoomGeom = periodAxis ? { padL, plotW, tStart, tEnd, isScroll, svgViewWidth, periodAxis, xStart, xEnd } : { padL, plotW, tStart, tEnd, isScroll, svgViewWidth };
     this._ensurePinchHandlers(plotWrap, plotRoot);
     const tRange = Math.max(1, tEnd - tStart);
     const brushEl = plotWrap.querySelector(".sgc-zoom-brush");
@@ -5279,8 +5634,41 @@ class TimelineRenderer {
       const xv = Math.max(padL, Math.min(padL + plotW, realPx));
       return (xv - padL) / plotW;
     };
-    const containerToTime = (localX) => tStart + relAt(localX) * tRange;
-    const dragRange = (a, b) => (box.dragBars ? box.dragBars(relAt(a), relAt(b)) : [containerToTime(a), containerToTime(b)]);
+    const containerToTime = (localX) => (periodAxis ? clamp(xStart + relAt(localX) * (xEnd - xStart), tStart, tEnd) : tStart + relAt(localX) * tRange);
+    const periodAt = (t, barsOnly = false) => {
+      let best = null;
+      for (const s of box.series || []) {
+        if (!s._periodEnd) continue;
+        const bar = ["bar", "candlestick"].includes(s.entity?.graph_type || s.entity?.type);
+        if (barsOnly && !bar) continue;
+        let a = null;
+        for (const p of s.points || []) {
+          if (!isNum(p?.v) || p._tail || p._seam || (bar && !s._barCenters?.has(p.t))) continue;
+          if ((p.cell ?? p.t) > t) break;
+          a = p.cell ?? p.t;
+        }
+        const b = isNum(a) ? s._periodEnd(a) : null;
+        if (!isNum(b) || t >= b) continue;
+        const r = [hiddenOnTooltip(s.entity) ? 1 : 0, b - a, bar ? 0 : 1];
+        if (finerPeriod(r, best?.r)) best = { a, b, r, coarse: s._periodCoarse };
+      }
+      if (!best?.coarse) return best;
+      const fine = (box.series || []).filter((s) => s._periodEnd && !s._periodCoarse);
+      const end = (fine.find((s) => ["bar", "candlestick"].includes(s.entity?.graph_type || s.entity?.type)) || (barsOnly ? null : fine[0]))?._periodEnd;
+      const a = end ? end.from(t) : best.a;
+      return { a, b: Math.min(end ? end(a) : best.b, xEnd) };
+    };
+    const dragRange = (a, b) => {
+      if (box.dragBars) return box.dragBars(relAt(a), relAt(b));
+      const t1 = containerToTime(a), t2 = containerToTime(b);
+      if (!periodAxis) return [t1, t2];
+      const b1 = periodAt(t1, true) || periodAt(t1), b2 = periodAt(t2 - 1, true) || periodAt(t2 - 1);
+      const inside = !!b1 && !!b2 && (b1.a === b2.a || (b1.a <= Math.max(tStart, xStart) && b2.b >= tEnd));
+      const p1 = inside ? periodAt(t1) : b1, p2 = inside ? periodAt(t2 - 1) : b2;
+      const tol = p2 ? Math.min((p2.b - p2.a) / 4, ((xEnd - xStart) * 3) / Math.max(1, plotW)) : 0;
+      const end = !p2 ? t2 : t2 < tEnd && t2 - p2.a <= tol ? p2.a - 1 : p2.b - 1;
+      return [p1 ? Math.max(Math.min(tStart, card._window.start.getTime()), p1.a) : t1, end];
+    };
     const barBucketAt = (localX) => {
       const wrapRect = plotWrap.getBoundingClientRect();
       const visibleWidth = wrapRect.width || 1;
@@ -5288,7 +5676,7 @@ class TimelineRenderer {
         ? plotRoot.scrollLeft + (localX / visibleWidth) * plotRoot.clientWidth
         : (localX / visibleWidth) * svgViewWidth;
       const xv = Math.max(padL, Math.min(padL + plotW, realPx));
-      const view = card._viewWindow || card._window;
+      const view = card._window;
       const winEnd = view?.end instanceof Date ? view.end.getTime() : null;
       let best = null, bestRank = Infinity, bestW = Infinity;
       for (const b of plotRoot.querySelectorAll(".sgc-bar")) {
@@ -5303,7 +5691,13 @@ class TimelineRenderer {
           const pts = s.points || [];
           const i = pts.findIndex((p) => p.t === t);
           if (i < 0 || !isNum(pts[i].v) || pts[i].v === 0) continue;
-          let end = i + 1 < pts.length ? pts[i + 1].t : winEnd;
+          const gby = resolveGroupBy(card._config, (winEnd - view.start.getTime()) / 3600000, s.entity);
+          const cellEnd = (g) => calendarCellEndMs(t, g, resolveDisplayTimeZone(card._hass, card._config), resolveFirstWeekday(card._hass));
+          const drawn = !s._periodEnd && i > 0 && isSyntheticSource(s.entity) ? this._barEndOf(s, card._config)(t) : NaN;
+          const own = s._periodEnd ? s._periodEnd(t)
+            : isNum(drawn) ? ["date", "week", "month", "year"].map(cellEnd).find((c) => Math.abs((c - t) / (drawn - t) - 1) < 0.12) ?? drawn
+            : isSyntheticSource(s.entity) || gby === "year" ? NaN : cellEnd(gby);
+          let end = i + 1 < pts.length ? pts[i + 1].t : isNum(own) && isNum(winEnd) ? Math.min(own, winEnd) : winEnd;
           if (i + 1 >= pts.length) {
             for (const o of (box.series || [])) {
               const op = o._barCenters?.has(t) ? (o.points || []) : [];
@@ -5318,11 +5712,11 @@ class TimelineRenderer {
       return best;
     };
     const formatLabel = (ms) => {
-      const d = new Date(ms);
-      const hh = String(d.getHours()).padStart(2, "0");
-      const mm = String(d.getMinutes()).padStart(2, "0");
-      const dd = String(d.getDate()).padStart(2, "0");
-      const mo = String(d.getMonth() + 1).padStart(2, "0");
+      const d = tzParts(ms, resolveDisplayTimeZone(card._hass, card._config));
+      const hh = String(d.h).padStart(2, "0");
+      const mm = String(d.mi).padStart(2, "0");
+      const dd = String(d.d).padStart(2, "0");
+      const mo = String(d.mo + 1).padStart(2, "0");
       return `${dd}/${mo} ${hh}:${mm}`;
     };
     const updateBrush = (startLocal, currentLocal) => {
@@ -5339,7 +5733,7 @@ class TimelineRenderer {
       if (width > 20 && lblL && lblR) {
         const [t1, t2] = dragRange(left, left + width);
         lblL.textContent = formatLabel(t1);
-        lblR.textContent = formatLabel(t2);
+        lblR.textContent = formatLabel(periodAxis ? t2 + 1 : t2);
         lblL.style.display = "";
         lblR.style.display = "";
       } else if (lblL && lblR) {
@@ -5396,7 +5790,7 @@ class TimelineRenderer {
         return;
       }
       const [t1, t2] = dragRange(Math.min(startLocal, endLocal), Math.max(startLocal, endLocal));
-      if (t2 - t1 < 60_000 || (box.dragBars && t1 <= tStart && t2 >= tEnd - 1)) return;
+      if (t2 - t1 < 60_000 || ((box.dragBars || periodAxis) && t1 <= Math.max(tStart, xStart) && t2 >= tEnd - 1)) { card._dragIdleT = Date.now(); return; }
       card._pushViewWindow(t1, t2);
     };
     const onCancel = () => {
@@ -5517,7 +5911,7 @@ class TimelineRenderer {
         : (localX / visibleWidth) * g.svgViewWidth;
       const xv = Math.max(g.padL, Math.min(g.padL + g.plotW, realPx));
       const rel = (xv - g.padL) / g.plotW;
-      return win.s + rel * (win.e - win.s);
+      return g.periodAxis ? clamp(g.xStart + rel * (g.xEnd - g.xStart), g.tStart, g.tEnd) : win.s + rel * (win.e - win.s);
     };
     const PINCH_ZOOM_GAIN = 10;
     const applyPinch = () => {
@@ -5536,8 +5930,8 @@ class TimelineRenderer {
       }
       const full = card._window;
       if (full) {
-        const fs = full.start.getTime(), fe = full.end.getTime();
-        if (ns < fs) ns = fs;
+        const lim = Math.max(full.start.getTime() - (this._seqMaxMs || 0), this._barsFrom ?? -Infinity), fs = scale > 1 ? lim : Math.min(lim, s), fe = Math.max(full.end.getTime(), this._barsTo ?? -Infinity, e);
+        if (ns < fs) { ns = fs; ne = Math.max(ne, fs + e - s); }
         if (ne > fe) ne = fe;
         if (ne - ns >= (fe - fs) - 1000) {
           if (!pinch.pushed) { pushHistory(); pinch.pushed = true; }
@@ -5575,15 +5969,16 @@ class TimelineRenderer {
       let ns = pan.s0 + dt;
       const full = card._window;
       if (full) {
-        const fs = full.start.getTime(), fe = full.end.getTime();
-        if (dur >= fe - fs) return;
+        const fs = Math.min(Math.max(full.start.getTime() - (this._seqMaxMs || 0), this._barsFrom ?? -Infinity), pan.s0), fe = full.end.getTime();
+        const lim = Math.max(fe, pan.e0, this._barsTo ?? -Infinity);
+        if (dur >= lim - fs) return;
         if (ns < fs) ns = fs;
-        if (ns + dur > fe) ns = fe - dur;
+        if (ns + dur > lim) ns = lim - dur;
       }
       const ne = ns + dur;
       const cur = card._viewWindow;
       if (cur && cur.start.getTime() === ns && cur.end.getTime() === ne) return;
-      card._viewWindow = { start: new Date(ns), end: new Date(ne) };
+      card._viewWindow = { start: new Date(ns), end: new Date(ne), _whole: false };
       card._graphFingerprint = "";
       card._render();
     };
@@ -5620,7 +6015,7 @@ class TimelineRenderer {
       if (card._pinchActive || card._isZooming || card._pinDrag != null) return;
       const g = this._zoomGeom;
       if (!g || g.isScroll) return;
-      pan = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(), s0: card._viewWindow.start.getTime(), e0: card._viewWindow.end.getTime(), locked: false, shift: shiftPan };
+      pan = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: Date.now(), s0: card._viewWindow.start.getTime(), e0: Math.max(card._viewWindow.end.getTime(), card._viewWindow._whole ? (this._axisEnd ?? -Infinity) - 1 : -Infinity), locked: false, shift: shiftPan };
     });
     plotWrap.addEventListener("pointermove", (e) => {
       if (!pan || e.pointerId !== pan.id) return;
@@ -5655,7 +6050,8 @@ class TimelineRenderer {
       const [a, b] = [e.touches[0], e.touches[1]];
       const wrapRect = plotWrap.getBoundingClientRect();
       const midLocal = (a.clientX + b.clientX) / 2 - wrapRect.left;
-      const win = { s: view.start.getTime(), e: view.end.getTime() };
+      const win = card._viewWindow ? { s: view.start.getTime(), e: Math.max(view.end.getTime(), view._whole ? (this._axisEnd ?? -Infinity) - 1 : -Infinity) }
+        : { s: Math.max(view.start.getTime() - (this._seqMaxMs || 0), this._barsFrom ?? -Infinity), e: Math.max(view.end.getTime(), this._barsTo ?? -Infinity) };
       pinch = {
         startDist: Math.max(20, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
         startWin: win,
@@ -6107,7 +6503,7 @@ class TimelineRenderer {
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i];
           if (!p || p.v == null || !isNum(p.v)) { pen = false; continue; }
-          const x = mapX(p.t);
+          const x = (s._midXma || mapX)(p.t);
           if (!isNum(x) || x < xMin || x > xMax) { pen = false; continue; }
           const y = mapY(p.v, bounds);
           if (!isNum(y)) { pen = false; continue; }
@@ -6197,9 +6593,10 @@ class TimelineRenderer {
       const autoFit = barW > 0 && !(fsOpt > 0);
       for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
-        if (p == null || p.v == null || !isNum(p.v) || p._tail || p._seam) continue;
+        if (p == null || p.v == null || !isNum(p.v) || p._tail || p._seam || p._pad) continue;
         const renderedCx = isBar ? s._barCenters?.get(p.t) : null;
-        const cx = renderedCx ?? mapX(p.t);
+        if (this._periodAxisOn && s._periodEnd && (isBar || ent.graph_type === "candlestick") && !s._barCenters?.has(p.t)) continue;
+        const cx = renderedCx ?? (s._midX || mapX)(p.t);
         if (!isNum(cx) || cx < xMin || cx > xMax) continue;
         const base = stackMap ? (stackMap.get(p.t) ?? 0) : 0;
         const py = mapY(stackMap ? base + p.v : p.v, bounds);
@@ -6213,6 +6610,8 @@ class TimelineRenderer {
           const em = fitW > 2 * chars && fitW < 10 * chars ? emWidth(labelText, segLabels) : chars;
           if (defaultFs * em > fitW) fs = Math.max(7, Math.floor(fitW / em));
         }
+
+        if (s._barCut?.has(p.t) && labelText && fs * emWidth(labelText, segLabels) > s._barWidths.get(p.t) + 2) continue;
 
         let ly = Math.max(yTop + fs, Math.min(py, padT + plotH) - 4);
         let ink = null;
@@ -6268,6 +6667,14 @@ class TimelineRenderer {
     const vwE = vw ? vw.end.getTime() : Infinity;
     const { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor } = geom;
     const g = svgEl("g", { class: "sgc-extrema" });
+    const inView = (s, p) => {
+      const onPeriod = this._periodAxisOn && s._periodEnd && (s._barCenters || s._midX);
+      if (p.v == null || !isNum(p.v) || p._tail || p._seam || (!onPeriod && (p.t < vwS || p.t > vwE))) return false;
+      if (this._periodAxisOn && s._periodEnd && ["bar", "candlestick"].includes(s.entity.graph_type) && !s._barCenters?.has(p.t)) return false;
+      const ex = this._periodAxisOn && s._midX && !s._barCenters ? s._midX(p.t) : padL;
+      return ex >= padL - 1 && ex <= padL + plotW + 1;
+    };
+    this._seenVals = vw && this._periodAxisOn ? new Map(visible.filter((s) => s._periodEnd).map((s) => [s.id, (s.points || []).filter((p) => inView(s, p))])) : null;
     let any = false;
     for (const s of visible) {
       const mode = s.entity.show_extrema || "never";
@@ -6279,7 +6686,7 @@ class TimelineRenderer {
       let minIdx = -1, maxIdx = -1;
       for (let i = 0; i < s.points.length; i++) {
         const p = s.points[i];
-        if (p.v == null || !isNum(p.v) || p._tail || p._seam || p.t < vwS || p.t > vwE) continue;
+        if (!inView(s, p)) continue;
         if (minIdx < 0 || p.v < s.points[minIdx].v) minIdx = i;
         if (maxIdx < 0 || p.v > s.points[maxIdx].v) maxIdx = i;
       }
@@ -6290,9 +6697,9 @@ class TimelineRenderer {
       const isBarEntity = (s.entity.graph_type || "line") === "bar";
       const renderedMaxCx = isBarEntity ? s._barCenters?.get(maxPt.t) : null;
       const renderedMinCx = isBarEntity ? s._barCenters?.get(minPt.t) : null;
-      const minX = renderedMinCx ?? mapX(minPt.t);
+      const minX = renderedMinCx ?? (s._midX || mapX)(minPt.t);
       const minY = clamp(mapY(minPt.v, bounds), padT, padT + plotH);
-      const maxX = renderedMaxCx ?? mapX(maxPt.t);
+      const maxX = renderedMaxCx ?? (s._midX || mapX)(maxPt.t);
       const maxY = clamp(mapY(maxPt.v, bounds), padT, padT + plotH);
       const valFmt = (v) => formatNumber(v, s.entity, hass);
       const tFmt = (t) => {
@@ -6627,14 +7034,26 @@ class TimelineRenderer {
     const fmtYear = (yv, ms) => xPat
       ? axisPatternText(new Date(ms), xPat, lang, tz)
       : String(yv);
+    const pg = this._periodGrid;
+    const pgFw = pg ? resolveFirstWeekday(hass) : 1;
+    const pgRank = { date: 1, week: 2, month: 3, year: 4 };
+    let posUnit = null;
+    const posT = (t) => {
+      if (!posUnit) return t;
+      const u = pgRank[posUnit] <= pgRank[pg] ? posUnit : pg;
+      return calendarCellStartMs(t, u, tz, pgFw) === t ? (t + calendarCellEndMs(t, u, tz, pgFw)) / 2 : t;
+    };
+    const cutFrom = pg && this.card?._viewWindow ? this.card._window.start.getTime() - (this._seqMaxMs || 0) : Infinity;
+    const gone = (t) => t < tStart && !(t >= cutFrom && posT(t) >= tStart && calendarCellEndMs(t, pgRank[posUnit] <= pgRank[pg] ? posUnit : pg, tz, pgFw) < tEnd);
     const ticks = [];
     const widths = [];
     const mids = [];
     let prevX = -Infinity;
     const minSpacing = xFontSize * 3.5 + 10;
     const clash = (c, w, x) => ticks.length > 0 && c - mids[mids.length - 1] < (widths[widths.length - 1] + w) / 2 + (gap || (c !== x || mids[mids.length - 1] !== ticks[ticks.length - 1].x ? 2 : 0));
-    const yieldFirst = (x, c, w) => {
+    const yieldFirst = (x, c, w, isDate = true) => {
       if (ticks.length !== 1 || !(ticks[0].dx > 0) || x - ticks[0].x < minSpacing || !clash(c, w, x) || c - ticks[0].x < (widths[0] + w) / 2 + (gap || (c !== x ? 2 : 0))) return;
+      if (this._periodAxisOn && ticks[0].isDate && !isDate) { prevX = x; return; }
       ticks.pop();
       widths.pop();
       mids.pop();
@@ -6647,12 +7066,13 @@ class TimelineRenderer {
       mids.push(c);
     };
     const addTick = (t, label, isDate, priority) => {
-      const x = ((t - tStart) / (tEnd - tStart)) * graphWidth;
+      if (pg && gone(t)) return;
+      const x = (((pg ? posT(t) : t) - tStart) / (tEnd - tStart)) * graphWidth;
       if (x < -2 || x > graphWidth + 2) return;
       const w = labelW(label, isDate);
       const c = fit(x, w, graphWidth);
       if (c === null) return;
-      yieldFirst(x, c, w);
+      yieldFirst(x, c, w, isDate);
       if (x - prevX < minSpacing || clash(c, w, x)) {
         if (priority && ticks.length > 0) {
           const prioRoom = (measureTextWidth(ticks[ticks.length - 1].label, dateFont) + measureTextWidth(label, dateFont)) / 2 + 4;
@@ -6679,7 +7099,7 @@ class TimelineRenderer {
     const labelsFit = (list) => list.length > 1 && list.every((k, i) => {
       if (i === 0) return true;
       const prev = list[i - 1];
-      const space = ((k.t - tStart) / (tEnd - tStart)) * graphWidth - ((prev.t - tStart) / (tEnd - tStart)) * graphWidth;
+      const space = (((pg ? posT(k.t) : k.t) - tStart) / (tEnd - tStart)) * graphWidth - (((pg ? posT(prev.t) : prev.t) - tStart) / (tEnd - tStart)) * graphWidth;
       return space >= minSpacing && space >= (labelWidth(k) + labelWidth(prev)) / 2 + gap;
     });
     const thinEvenly = (list) => {
@@ -6712,23 +7132,24 @@ class TimelineRenderer {
         }
       }
     }
+    const span = this.card?._viewWindow || this.card?._window;
+    const spanHours = (span ? span.end.getTime() - span.start.getTime() + (this.card._viewWindow ? 0 : this._seqMaxMs || 0) : tEnd - tStart) / 3600000;
     if (!mode) {
-      const effectiveHours = (tEnd - tStart) / 3600000;
-      const effGroupBy = resolveGroupBy(config, effectiveHours);
+      const effGroupBy = resolveGroupBy(config, spanHours);
       if (effGroupBy === "month") mode = "month";
       else if (effGroupBy === "year") mode = "year";
       else if (effGroupBy === "week") mode = "week";
-      else if (effGroupBy === "date") mode = "day";
+      else if (effGroupBy === "date" || pg === "date") mode = "day";
       else if (effGroupBy === "hour") mode = "hour";
     }
     if (!mode) return null;
     const view = this.card?._viewWindow || this.card?._window;
-    const unpaddedEnd = view ? view.end.getTime() : tEnd;
+    const unpaddedEnd = view ? (this._periodAxisOn ? Math.max(view.end.getTime(), tEnd) : view.end.getTime()) : tEnd;
     const startDate = new Date(tStart);
     const endDate = new Date(tEnd);
     if (mode === "month") {
       const monthStep = (xai && stepMs) ? stepMs : 1;
-      const barsAreEqualSpace = resolveGroupBy(config, (tEnd - tStart) / 3600000) === "month";
+      const barsAreEqualSpace = resolveGroupBy(config, spanHours) === "month";
       if (barsAreEqualSpace) {
         const view = this.card?._viewWindow || this.card?._window;
         const uStart = view ? view.start.getTime() - (this.card?._viewWindow ? 0 : this._seqMaxMs || 0) : tStart;
@@ -6754,6 +7175,7 @@ class TimelineRenderer {
           pushTick(x, c, label, true, w);
         }
       } else {
+        posUnit = "month";
         const sp = tzParts(tStart, tz);
         const spanYears = tzParts(tEnd, tz).y !== sp.y;
         this._xAxisSpanYears = spanYears;
@@ -6783,16 +7205,18 @@ class TimelineRenderer {
           pushTick(x, c, label, true, w);
         }
       } else {
+        posUnit = "year";
         const endYear = tzParts(unpaddedEnd - 1, tz).y;
         for (let y = tzParts(tStart, tz).y; y <= endYear; y++) {
           addTick(zonedWallToMs(y, 0, 1, 0, 0, 0, tz), fmtYear(y, zonedWallToMs(y, 0, 1, 0, 0, 0, tz)), true);
         }
       }
     } else if (mode === "week") {
+      posUnit = "week";
       const weekStepN = stepMs ? Math.round(stepMs / 604800000) * 7 : 7;
       const sp = tzParts(tStart, tz);
       let curMs = zonedWallToMs(sp.y, sp.mo, sp.d - weekStartOffsetDays(sp.wd, resolveFirstWeekday(hass)), 0, 0, 0, tz);
-      if (curMs < tStart) {
+      if (gone(curMs)) {
         const cp = tzParts(curMs, tz);
         curMs = zonedWallToMs(cp.y, cp.mo, cp.d + 7, 0, 0, 0, tz);
       }
@@ -6802,9 +7226,10 @@ class TimelineRenderer {
         curMs = zonedWallToMs(cp.y, cp.mo, cp.d + weekStepN, 0, 0, 0, tz);
       }
     } else if (mode === "day") {
+      posUnit = "date";
       const dayMs = 86400000;
       let firstDayMs = tzStartOfDayMs(tStart, tz);
-      if (firstDayMs < tStart) {
+      if (gone(firstDayMs)) {
         const fp = tzParts(firstDayMs, tz);
         firstDayMs = zonedWallToMs(fp.y, fp.mo, fp.d + 1, 0, 0, 0, tz);
       }
@@ -6822,7 +7247,7 @@ class TimelineRenderer {
       const decHTick = toNum(config?.__sgcDecisionHours);
       const rangeDays = (isNum(decHTick) && decHTick > 0)
         ? decHTick / 24
-        : (tEnd - tStart) / dayMs;
+        : Math.max(tEnd - tStart, this._barsFrom != null && !this.card._viewWindow ? this.card._window.end.getTime() - this.card._window.start.getTime() : 0) / dayMs;
       const fmtWdDayF = getCachedDateTimeFormatter(lang,
         tz ? { weekday: "short", day: "numeric", timeZone: tz } : { weekday: "short", day: "numeric" });
       const fmtDayMoF = getCachedDateTimeFormatter(lang,
@@ -6882,7 +7307,7 @@ class TimelineRenderer {
     if (mode === "year" && !this._yearEqualSpace && ticks.length < 2) return null;
     return ticks.length > 0 ? ticks : null;
   }
-  _computeXAxisTicksAuto(graphWidth, tStart, tEnd, config, hass, pat, room) {
+  _computeXAxisTicksAuto(graphWidth, tStart, tEnd, config, hass, pat, room, step) {
     const totalHours = (tEnd - tStart) / 3600000;
     const { tz, xFontSize, fmtTimeF, fmtDate, fmtTime, xPat, labelW, gap, fit } = this._xAxisLabelFormatters(config, hass, pat, room);
     const niceIntervals = [
@@ -6900,9 +7325,9 @@ class TimelineRenderer {
       { hours: 24,   align: "day"    },
       { hours: 48,   align: "day"    },
       { hours: 168,  align: "day"    },
-    ];
+    ].filter((ni) => !this._periodHours || ni.align !== "hour" || ni.hours % this._periodHours === 0 || this._periodHours % ni.hours === 0);
     const view = this.card?._viewWindow || this.card?._window;
-    const unpaddedEnd = view ? view.end.getTime() : tEnd;
+    const unpaddedEnd = view ? (this._periodAxisOn ? Math.max(view.end.getTime(), tEnd) : view.end.getTime()) : tEnd;
     const timesFor = (chosen) => {
       const intervalMs = chosen.hours * 3600000;
       const startDate = new Date(tStart);
@@ -6992,20 +7417,23 @@ class TimelineRenderer {
         if (totalHours / ni.hours <= maxTicks) { chosen = ni; break; }
       }
     }
+    if (step) chosen = niceIntervals.find((ni) => ni.hours === step) || chosen;
     const minLabelSpacingPx = estLabelWidth + 6;
     const ticks = [];
     const widths = [];
     const mids = [];
     let prevX = -Infinity;
     const clash = (c, w, x) => ticks.length > 0 && c - mids[mids.length - 1] < (widths[widths.length - 1] + w) / 2 + (gap || (c !== x || mids[mids.length - 1] !== ticks[ticks.length - 1].x ? 2 : 0));
+    const pgDay = !!this._periodGrid && chosen.align === "day";
     for (const t of timesFor(chosen)) {
       if (t < tStart) continue;
-      const x = ((t - tStart) / (tEnd - tStart)) * graphWidth;
+      const x = (((pgDay ? (t + calendarCellEndMs(t, "date", tz)) / 2 : t) - tStart) / (tEnd - tStart)) * graphWidth;
+      if (pgDay && x > graphWidth + 2) continue;
       const { label, isDate } = labelOf(t);
       const w = labelW(label, isDate);
       const c = fit(x, w, graphWidth);
       if (c === null) continue;
-      if (ticks.length === 1 && ticks[0].dx > 0 && x - ticks[0].x >= minLabelSpacingPx && clash(c, w, x) && c - ticks[0].x >= (widths[0] + w) / 2 + (gap || (c !== x ? 2 : 0))) {
+      if (ticks.length === 1 && ticks[0].dx > 0 && !(this._periodAxisOn && ticks[0].isDate && !isDate) && x - ticks[0].x >= minLabelSpacingPx && clash(c, w, x) && c - ticks[0].x >= (widths[0] + w) / 2 + (gap || (c !== x ? 2 : 0))) {
         ticks.pop();
         widths.pop();
         mids.pop();
@@ -7032,6 +7460,7 @@ class TimelineRenderer {
       widths.push(w);
       mids.push(c);
     }
+    if (ticks.length < 2 && !step && this._periodHours && chosen.hours > this._periodHours) return this._computeXAxisTicksAuto(graphWidth, tStart, tEnd, config, hass, pat, room, this._periodHours);
     return ticks;
   }
   _xAxisTicks(w, tStart, tEnd, config, hass, room) {
@@ -7579,17 +8008,24 @@ class TimelineRenderer {
       const downColor = this.card._resolveColor(downRaw) || downRaw || "#ef5350";
       s._candleColors = { up: upColor, down: downColor };
       const wickW = Math.max(1, Math.min(2, bw * 0.14));
+      const loadedFrom = this.card._viewWindow ? this.card._window.start.getTime() - (this._seqMaxMs || 0) : Infinity;
       pts.forEach((p) => {
         if (!isNum(p.v)) return;
-        if (p.t < tStart || p.t >= tEnd) return;
+        const pe = box.periodAxis && s._periodEnd ? s._periodEnd(p.t) : null;
+        if ((isNum(pe) && p.t >= loadedFrom ? pe <= tStart : p.t < tStart) || p.t >= tEnd) return;
 
         const o = isNum(p.o) ? p.o : p.v;
         const c = isNum(p.c) ? p.c : p.v;
         const hiV = isNum(p.h) ? p.h : Math.max(o, c);
         const loV = isNum(p.l) ? p.l : Math.min(o, c);
-        const cx = cMapX(p.t);
-        const x = cx - netSlot / 2 + slotIdx * bw;
-        const center = x + bw / 2;
+        const pl = isNum(pe) ? Math.max(p.t, box.xStart) : null;
+        const pr = isNum(pe) ? Math.min(pe, box.xEnd) : null;
+        if (isNum(pe) && (cMapX(pl) - cMapX(p.t) > 1 || cMapX(pe) - cMapX(pr) > 1) && cMapX(pr) - cMapX(pl) - effSpacing < numSlots) return;
+        const net = isNum(pe) && (pl > p.t || pr < pe) ? Math.max(1, Math.min(netSlot, cMapX(pr) - cMapX(pl) - effSpacing)) : netSlot;
+        const cw = Math.max(1, net / numSlots);
+        const cx = isNum(pe) ? cMapX((pl + pr) / 2) : cMapX(p.t);
+        const x = cx - net / 2 + slotIdx * cw;
+        const center = x + cw / 2;
         s._barCenters.set(p.t, center);
         const up = c >= o;
         const col = up ? upColor : downColor;
@@ -7604,9 +8040,9 @@ class TimelineRenderer {
         let bodyH = Math.abs(yO - yC);
         if (bodyH < 1) { bodyH = 1; bodyY -= 0.5; }
         g.appendChild(svgEl("rect", {
-          x, y: bodyY, width: bw, height: bodyH,
+          x, y: bodyY, width: cw, height: bodyH,
           fill: col, stroke: col, "stroke-width": "1",
-          "data-t": String(p.t), "data-x": String(x), "data-w": String(bw),
+          "data-t": String(p.t), "data-x": String(x), "data-w": String(cw),
           class: `sgc-candle ${up ? "up" : "down"}`,
         }));
       });
@@ -7662,7 +8098,7 @@ class TimelineRenderer {
 
       s._barCenters = new Map();
       s._barHalfWidth = bw / 2;
-      s._barWidths = spanCells ? new Map() : null;
+      s._barWidths = spanCells || (box.periodAxis && s._periodEnd) ? new Map() : null;
       s._barFills = new Map();
       const zeroY = mapY(clamp(0, bounds.lo, bounds.hi), bounds);
       const barGradient = ent.gradient !== false;
@@ -7673,13 +8109,25 @@ class TimelineRenderer {
       if (barGradient) {
         barGradId = `sgc-bargrad-${s.idx}-${this.card._instanceId}`;
       }
+      const spansHere = box.spansUnder?.get(s.idx);
+      const spanCellsOf = [], spanShapes = [];
+      const loadedFrom = this.card._viewWindow ? this.card._window.start.getTime() - (this._seqMaxMs || 0) : Infinity;
+      s._barCut = new Set();
+      const barEnd = spansHere ? this._barEndOf(s, config) : null;
       pts.forEach((p, i) => {
         if (!isNum(p.v)) return;
         if (p.t >= tEnd) return;
-        if (spanCells ? calendarCellEndMs(p.t, sGby, spanTz, spanFw) <= tStart : p.t < tStart) return;
+        const pe = !spanCells && box.periodAxis && s._periodEnd ? s._periodEnd(p.t) : null;
+        if (spanCells ? calendarCellEndMs(p.t, sGby, spanTz, spanFw) <= tStart : isNum(pe) && p.t >= loadedFrom ? pe <= tStart : p.t < tStart) return;
 
+        const psX = isNum(pe) ? Math.max(padL, barMapX(p.t)) : null;
+        const peX = isNum(pe) ? Math.min(padL + plotW, barMapX(pe)) : null;
+        if (isNum(pe) && (barMapX(p.t) < psX - 1 || barMapX(pe) > peX + 1)) {
+          if (peX - psX - effSpacing < numSlots) return;
+          s._barCut.add(p.t);
+        }
         let cx = barMapX(p.t);
-        if (!isFinite(minDx) && netSlot <= plotW) {
+        if (!isFinite(minDx) && netSlot <= plotW && !isNum(pe)) {
           const half = netSlot / 2;
           if (cx - half < padL) cx = padL + half;
           else if (cx + half > padL + plotW) cx = padL + plotW - half;
@@ -7692,6 +8140,10 @@ class TimelineRenderer {
           const span = Math.max(1, x1 - x0 - effSpacing);
           bwPt = Math.max(1, span / numSlots);
           x = x0 + effSpacing / 2 + slotIdx * bwPt;
+          s._barWidths.set(p.t, bwPt);
+        } else if (isNum(pe)) {
+          bwPt = Math.max(1, Math.max(1, peX - psX - effSpacing) / numSlots);
+          x = psX + effSpacing / 2 + slotIdx * bwPt;
           s._barWidths.set(p.t, bwPt);
         }
 
@@ -7743,22 +8195,35 @@ class TimelineRenderer {
           "data-t": String(p.t),
           "data-x": String(x),
           "data-w": String(bwPt),
-          "data-band-x": String(spanCells ? x - slotIdx * bwPt - effSpacing / 2 : cx - slot / 2),
-          "data-band-w": String(spanCells ? bwPt * numSlots + effSpacing : slot),
+          "data-band-x": String(spanCells ? x - slotIdx * bwPt - effSpacing / 2 : isNum(pe) ? psX : cx - slot / 2),
+          "data-band-w": String(spanCells ? bwPt * numSlots + effSpacing : isNum(pe) ? peX - psX : slot),
           class: config.animate_graph ? "sgc-bar sgc-bar-animated" : "sgc-bar",
+          ...(isNum(fillOpaRaw) ? { "fill-opacity": String(fillOpa), style: "opacity:1" } : null),
         };
-        if (r > 0 && (rSide === "top" || rSide === "bottom")) {
-          g.appendChild(svgEl("path", { d: roundedBarPath(x, barY, bwPt, barH, r, rSide), ...barAttrs }));
-        } else {
-          const rr = rSide === "none" ? 0 : r;
-          g.appendChild(svgEl("rect", { x, y: barY, width: bwPt, height: barH, rx: rr, ry: rr, ...barAttrs }));
+        const oneSide = r > 0 && (rSide === "top" || rSide === "bottom");
+        const rr = rSide === "none" ? 0 : r;
+        const shape = oneSide ? { d: roundedBarPath(x, barY, bwPt, barH, r, rSide) } : { x, y: barY, width: bwPt, height: barH, rx: rr, ry: rr };
+        g.appendChild(svgEl(oneSide ? "path" : "rect", { ...shape, ...barAttrs }));
+        if (spansHere) {
+          const b = isNum(pe) ? pe : spanCells ? calendarCellEndMs(p.t, sGby, spanTz, spanFw) : barEnd(p.t);
+          const cut = spanCells || isNum(pe);
+          spanShapes.push(svgEl(oneSide ? "path" : "rect", shape));
+          spanCellsOf.push([cut ? Math.max(p.t, box.xStart ?? tStart) : p.t, cut ? Math.min(b, box.xEnd ?? tEnd) : b, x, bwPt, barY, barH]);
         }
       });
+      if (spansHere) {
+        this._drawSpansUnder(g, defs, s, spansHere, spanShapes, (a, b) => spanCellsOf.filter((c) => c[1] > a && c[0] < b && c[1] > c[0]).map(([ca, cb, x, w, y, bh]) => {
+          const f1 = Math.max(0, (a - ca) / (cb - ca)), f2 = Math.min(1, (b - ca) / (cb - ca));
+          return [x + f1 * w, y, Math.max(1, (f2 - f1) * w), bh];
+        }), box.underBoxes, config.animate_graph ? " sgc-bar-animated" : "");
+      }
       svg.appendChild(g);
       return;
     }
     const pointX = mapX;
+    const markX = (box.periodAxis && s._midX) || pointX;
     if (s._stepShift) mapX = (t) => pointX(t + STEP_END_MS) - s._stepShift;
+    else if (box.periodAxis && s._midX && type !== "step") mapX = s._midX;
     const wantFill = type === "area" || ent.show_fill;
     const fillTop = String(fillOpa);
     const fillBot = String(fillOpa / 8);
@@ -7791,8 +8256,7 @@ class TimelineRenderer {
     const ownMode = topEdgeMode(s);
     const zx = isStacked ? this._stackZeroEdges(s, stackOuter?.stack, mapX, mapY, bounds) : null;
     const buildRunTopD = (run) => buildShapePath(ownMode, run, mapX, yOf);
-    const buildRunFillD = (run) => {
-      const topD = buildRunTopD(run);
+    const buildRunFillD = (run, topD = buildRunTopD(run)) => {
       if (!topD) return "";
       if (isStacked) {
         const baseMode = stackOwner ? topEdgeMode(stackOwner) : "linear";
@@ -7953,6 +8417,21 @@ class TimelineRenderer {
         }
       }
     }
+    const spansHere = box.spansUnder?.get(s.idx);
+    if (spansHere) {
+      const drawnTop = (run) => {
+        if (isStep) return buildStepPath(run, mapX, yOf);
+        if (strategy !== "segments-thr" || !smooth || run.length < 3) return buildRunTopD(run);
+        return buildSegments(run, mapX, yOf, false, true).reduce((d, { from, to, cp }) => d + (thresholdCrossings(thrSegV(from), thrSegV(to), thresholds).length
+          ? ` L ${mapX(to.t)} ${yOf(to)}`
+          : ` C ${cp.c1x} ${cp.c1y} ${cp.c2x} ${cp.c2y} ${mapX(to.t)} ${yOf(to)}`), `M ${mapX(run[0].t)} ${yOf(run[0])}`);
+      };
+      const d = runs.map((run) => (zx && zx.fill(run)) ?? buildRunFillD(run, drawnTop(run))).filter(Boolean).join(" ");
+      this._drawSpansUnder(g, defs, s, spansHere, d ? [svgEl("path", { d })] : [], (a, b) => {
+        const x1 = pointX(a), x2 = Math.min(pointX(b), padL + plotW);
+        return [[x1, padT, Math.max(1, x2 - x1), plotH]];
+      });
+    }
     if (wantLine) {
       const strokeWidth = String(toNum(ent.line_width) || 2.5);
       const animate = !!config.animate_graph;
@@ -8047,7 +8526,7 @@ class TimelineRenderer {
           if (p._seam || p._tail) continue;
           const i = idxOf.get(p) ?? 0;
           g.appendChild(svgEl("circle", {
-            cx: pointX(p.t),
+            cx: markX(p.t),
             cy: yOf(p),
             r: ptR,
             fill: colorForPoint(p, i),
@@ -8244,23 +8723,108 @@ class TimelineRenderer {
       }, `${lo}–${hi}`);
     }
   }
-  _drawSpanAnnotation(g, ann, geom) {
+  _spanTimes(ann, whole) {
     const ts = isNum(ann.start) ? ann.start : parseAnnotationTime(ann.start);
     const teRaw = isNum(ann.end)   ? ann.end   : parseAnnotationTime(ann.end);
     const te = ann._open && isNum(teRaw) ? Math.max(teRaw, Date.now()) : teRaw;
-    if (!isNum(ts) || !isNum(te)) return;
-    const view = this.card._viewWindow || this.card._window;
-    const wStart = view.start.getTime();
-    const wEnd = view.end.getTime();
-    const { padL, padT, plotW, plotH, mapX } = geom;
+    if (!isNum(ts) || !isNum(te)) return null;
+    const view = !whole && this.card._viewWindow || this.card._window;
+    const wStart = whole || this.card._viewWindow ? view.start.getTime() : Math.max(view.start.getTime(), this._barsFrom ?? -Infinity);
+    const wEnd = Math.max(view.end.getTime(), !ann.under && !ann._open && !ann.entity ? this._axisEnd ?? -Infinity : -Infinity);
     const cStart = clamp(Math.min(ts, te), wStart, wEnd);
     const cEnd = clamp(Math.max(ts, te), wStart, wEnd);
-    if (cEnd <= cStart) return;
+    return cEnd > cStart ? [cStart, cEnd] : null;
+  }
+  _spanHosts(annotations, visible, hass) {
+    const hosts = new Map();
+    const card = this.card;
+    const text = (v) => String(v ?? "").trim();
+    const usable = (e) => e && e._compareOf == null && !isStripEntity(e) && (e.graph_type || e.type) !== "candlestick";
+    const rows = (card?._graphData?.series || []).filter((s) => usable(s.entity));
+    const known = [...(card?._entities || []), ...(card?._offRows || [])].filter(usable);
+    for (const ann of annotations) {
+      const want = ann?.type === "span" && ann.under !== false ? text(ann.under) : "";
+      if (!want) continue;
+      const ways = ann.under === true ? [() => true] : [
+        (e) => e.entity === want,
+        (e) => !!e.attribute && e.entity + "." + e.attribute === want,
+        (e) => e.statistic_id === want,
+        (e, s) => text(e.name) === want || text(pickName(e.name, s ? card._resolveTemplateText(e.name, e.entity) ?? s.meta?.resolved_name : null, s ? s.meta : hass?.states?.[e.entity || e.statistic_id]?.attributes)) === want,
+      ];
+      let hits = [];
+      for (const way of ways) if (!hits.length) hits = rows.filter((s) => way(s.entity, s));
+      if (!hits.length && !known.some((e) => ways.some((way) => way(e)))) continue;
+      const hit = hits.find((s) => s.entity.show_graph !== false && resolveEntityEnabled(s.entity, hass) && card._onActivePage(s.entity));
+      hosts.set(ann, (hit && visible.find((s) => s.idx === hit.idx)) || null);
+    }
+    return hosts;
+  }
+  _spansByHost(hosts) {
+    const out = new Map();
+    for (const [ann, s] of hosts) {
+      const times = s && this._spanTimes(ann, (s.entity.graph_type || s.entity.type) === "bar");
+      if (!times) continue;
+      const o = toNum(ann.opacity);
+      const fill = ann.color || "#888", opacity = String(isNum(o) ? o : 0.5);
+      const key = ann.entity ? [ann.entity, ann.attribute, ann.state, fill, opacity].join("|") : ann;
+      if (!out.has(s.idx)) out.set(s.idx, new Map());
+      const jobs = out.get(s.idx);
+      if (!jobs.has(key)) jobs.set(key, { fill, opacity, spans: [] });
+      jobs.get(key).spans.push([ann, ...times]);
+    }
+    return out;
+  }
+  _barEndOf(s, config) {
+    const win = this.card._window;
+    const winEnd = win.end.getTime();
+    const hours = (winEnd - win.start.getTime()) / 3600000;
+    const gby = resolveGroupBy(config, hours, s.entity);
+    const tz = resolveDisplayTimeZone(this.card?._hass, config);
+    const fw = resolveFirstWeekday(this.card?._hass);
+    const ts = s.points.filter((p) => !p._tail && !p._seam).map((p) => p.t);
+    const next = new Map(ts.map((t, i) => [t, ts[i + 1]]));
+    if (gby === "raw" && !isSyntheticSource(s.entity)) return (t) => next.get(t) ?? Math.max(t, Math.min(Date.now(), winEnd));
+    let step = Infinity;
+    for (let i = 1; i < ts.length; i++) if (ts[i] > ts[i - 1]) step = Math.min(step, ts[i] - ts[i - 1]);
+    const some = isFinite(step) ? step : groupBucketMs(gby, hours, resolvePointsPerHour(config, s.entity, hours));
+    return (t) => {
+      const n = next.get(t);
+      if (isNum(n) && n - t <= some * 1.6) return n;
+      const cell = calendarCellEndMs(t, gby, tz, fw);
+      return isNum(cell) && cell - t <= some * 1.6 && cell - t >= some / 1.6 ? cell : t + some;
+    };
+  }
+  _drawSpansUnder(g, defs, s, jobs, shapes, boxesOf, boxAt, cls = "") {
+    if (!shapes.length) return;
+    const id = `sgc-under-${s.idx}-${this.card._instanceId}`;
+    const clip = svgEl("clipPath", { id });
+    for (const el of shapes) clip.appendChild(el);
+    defs.appendChild(clip);
+    for (const job of jobs.values()) {
+      let d = "";
+      for (const [ann, a, b] of job.spans) {
+        const boxes = boxesOf(a, b);
+        if (boxes.length) boxAt?.set(ann, [Math.min(...boxes.map((q) => q[0])), Math.max(...boxes.map((q) => q[0] + q[2]))]);
+        for (const [x, y, w, bh] of boxes) d += `M ${x} ${y} h ${w} v ${bh} h ${-w} Z `;
+      }
+      if (d) g.appendChild(svgEl("path", { d: d.trim(), fill: job.fill, "fill-opacity": job.opacity, "clip-path": `url(#${id})`, class: "sgc-ann-span sgc-ann-under" + cls }));
+    }
+  }
+  _drawSpanAnnotation(g, ann, geom) {
+    const under = geom.underHosts?.has(ann);
+    const host = under ? geom.underHosts.get(ann) : null;
+    if (under && !host) return;
+    const bars = host && (host.entity.graph_type || host.entity.type) === "bar";
+    const times = bars ? geom.underBoxes?.get(ann) : this._spanTimes(ann);
+    if (!times) return;
+    const { padL, padT, plotW, plotH } = geom;
+    const mapX = bars ? (x) => x : geom.mapX;
+    const [cStart, cEnd] = times;
     const x1 = mapX(cStart);
     const x2 = Math.min(mapX(cEnd), padL + plotW);
     const color = ann.color || "#888";
     const opacity = toNum(ann.opacity);
-    g.appendChild(svgEl("rect", {
+    if (!under) g.appendChild(svgEl("rect", {
       x: String(x1),
       y: String(padT),
       width: String(Math.max(1, x2 - x1)),
@@ -8285,8 +8849,8 @@ class TimelineRenderer {
     const t = isNum(ann.time) ? ann.time : parseAnnotationTime(ann.time);
     if (!isNum(t)) return;
     const view = this.card._viewWindow || this.card._window;
-    const wStart = view.start.getTime();
-    const wEnd = view.end.getTime();
+    const wStart = this.card._viewWindow ? view.start.getTime() : Math.max(view.start.getTime(), this._barsFrom ?? -Infinity);
+    const wEnd = Math.max(view.end.getTime(), ann.entity ? -Infinity : (this._axisEnd ?? -Infinity) - 1);
     if (t < wStart || t > wEnd) return;
     const { padL, padT, plotW, plotH, mapX } = geom;
     const x = Math.min(mapX(t), padL + plotW);
@@ -8307,10 +8871,11 @@ class TimelineRenderer {
     if (ann.label) {
       const labelPos = ann.label_position || "top";
       const y = labelPos === "bottom" ? padT + plotH - 4 : padT + 12;
+      const ahead = t > view.end.getTime();
       this._appendText(g, {
-        x: String(x + 4),
+        x: String(ahead ? x - 4 : x + 4),
         y: String(y),
-        "text-anchor": "start",
+        "text-anchor": ahead ? "end" : "start",
         class: "sgc-ann-label sgc-ann-event-label",
         fill: ann.label_color || color,
         "font-size": String(toNum(ann.label_font_size) || 10),
@@ -8319,11 +8884,17 @@ class TimelineRenderer {
     }
   }
 
-  _axisDateLabel(t, config, hass, tStart, tEnd) {
+  _axisDateLabel(t, config, hass, tStart, tEnd, endT) {
     const lang = resolveCardLanguage(hass, this.card?._config);
     const tz = resolveDisplayTimeZone(hass, config);
     const d = new Date(t);
-    if (this._xAxisPat) return axisPatternText(d, this._xAxisPat, lang, tz);
+    const upTo = (f) => {
+      const x = f(d);
+      if (!isNum(endT)) return x;
+      const y = f(new Date(endT));
+      return x === y ? x : `${x} – ${y}`;
+    };
+    if (this._xAxisPat) return upTo((q) => axisPatternText(q, this._xAxisPat, lang, tz));
     let gran = null;
     const xai = effXAxisInterval(config);
     if (xai) {
@@ -8348,9 +8919,9 @@ class TimelineRenderer {
     if (!gran && isNum(spanMs)) {
       gran = spanMs < 2 * 86400000 ? "hour" : "day";
     }
-    const fmt = (opts) => {
+    const fmt = (opts, q = d) => {
       const f = getCachedDateTimeFormatter(lang, tz ? { ...opts, timeZone: tz } : opts);
-      return f ? f.format(d) : d.toLocaleString();
+      return f ? f.format(q) : q.toLocaleString();
     };
     if (gran === "year") return fmt({ year: "numeric" });
     if (gran === "month") {
@@ -8361,7 +8932,7 @@ class TimelineRenderer {
 
     if ((gran === "hour" || gran === "minute")
         && isNum(spanMs) && spanMs < 2 * 86400000) {
-      return fmt(_localeTimeOpts(hass, { hour: "2-digit", minute: "2-digit" }));
+      return upTo((q) => fmt(_localeTimeOpts(hass, { hour: "2-digit", minute: "2-digit" }), q));
     }
     const decHLbl = toNum(config?.__sgcDecisionHours);
     const spanDays = (isNum(decHLbl) && decHLbl > 0)
@@ -8372,15 +8943,23 @@ class TimelineRenderer {
     }
     return fmt({ month: "short", day: "numeric" });
   }
+  _periodLabel(a, b, sub, config, hass, tStart, tEnd) {
+    if (!config.tooltip_match_axis) return formatPeriod(a, b, sub, config, hass);
+    if (sub) return this._axisDateLabel(a, config, hass, tStart, tEnd, this._xAxisPat && !patternHas(this._xAxisPat, true) ? b - 1 : b);
+    const x = this._axisDateLabel(a, config, hass, tStart, tEnd);
+    const y = this._axisDateLabel(tzStartOfDayMs(b - 1, resolveDisplayTimeZone(hass, config)), config, hass, tStart, tEnd);
+    return x === y ? x : `${x} – ${y}`;
+  }
   _attachTooltip(svg, series, geom, config, hass, root, stackState) {
-    const { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear, stripBox } = geom;
+    const { padL, padT, plotW, plotH, mapX, mapY, yBounds, y2Bounds, boundsFor, tStart, tEnd, xIsLinear, periodAxis, xStart, xEnd, stripBox } = geom;
     const card = this.card;
     const showTipBox = config.show_tooltip !== false;
     const pinsOn = config.crosshair === true && showTipBox;
     const maxPins = Math.max(1, Math.min(2, Math.round(toNum(config.crosshair_pins)) || 1));
-    const xOfT = (t) => padL + ((t - tStart) / (tEnd - tStart)) * plotW;
-    const tOfX = (xLocal) => tStart + ((xLocal - padL) / plotW) * (tEnd - tStart);
-    let lastRows = [];
+    const ax0 = periodAxis ? xStart : tStart, ax1 = periodAxis ? xEnd : tEnd;
+    const xOfT = (t) => padL + ((t - ax0) / (ax1 - ax0)) * plotW;
+    const tOfX = (xLocal) => ax0 + ((xLocal - padL) / plotW) * (ax1 - ax0);
+    let lastRows = [], stripAt = null;
     card._pinDrag = null;
     if (Array.isArray(card._pins) && card._pins.length > maxPins) card._pins = card._pins.slice(0, maxPins);
     let tip = root.querySelector(".sgc-tooltip");
@@ -8465,6 +9044,64 @@ class TimelineRenderer {
       }));
     })();
     const cellOf = (pt) => pt.cell ?? pt.t;
+    const periodIdx = new Map();
+    const periodPoint = (s, t) => {
+      let ix = periodIdx.get(s);
+      if (!ix) {
+        const drawnOnly = isBarSeries(s);
+        ix = (s.points || []).filter((pt) => isNum(pt?.v) && !pt._tail && !pt._seam && (!drawnOnly || !!s._barCenters?.has(pt.t)));
+        periodIdx.set(s, ix);
+      }
+      let lo = 0, hi = ix.length - 1, k = -1;
+      while (lo <= hi) {
+        const m = (lo + hi) >> 1;
+        if (cellOf(ix[m]) <= t) { k = m; lo = m + 1; } else hi = m - 1;
+      }
+      if (k < 0) return null;
+      const a = cellOf(ix[k]), b = s._periodEnd(a);
+      return isNum(b) && t < b ? { p: ix[k], a, b } : null;
+    };
+    const listed = series.some((s) => s._periodEnd && !hiddenOnTooltip(s.entity));
+    const bucketAt = (t) => {
+      let best = null, band = null;
+      for (const s of series) {
+        if (!s._periodEnd || (listed && hiddenOnTooltip(s.entity) && !isBarSeries(s))) continue;
+        const hit = periodPoint(s, t);
+        if (!hit) continue;
+        const len = hit.b - hit.a, r = [hiddenOnTooltip(s.entity) ? 1 : 0, len, isBarSeries(s) ? 0 : 1];
+        if (finerPeriod(r, best?.r)) best = { a: hit.a, b: hit.b, sub: !!s._periodSub, r };
+        if ((s.entity?.graph_type || s.entity?.type) === "bar" && (!band || len < band.b - band.a)) band = { a: hit.a, b: hit.b };
+      }
+      if (best) best.band = band;
+      return best;
+    };
+    const nearPeriod = (t) => {
+      let at = null, best = Infinity;
+      for (const s of series) {
+        if (!s._periodEnd || hiddenOnTooltip(s.entity)) continue;
+        for (const pt of s.points || []) {
+          if (!isNum(pt?.v) || pt._tail || pt._seam || (isBarSeries(s) && !s._barCenters?.has(pt.t))) continue;
+          const a = cellOf(pt), b = s._periodEnd(a);
+          const d = !isNum(b) ? Infinity : t < a ? a - t : t - b;
+          if (d < best) { best = d; at = t < a ? a : b - 1; }
+        }
+      }
+      return at;
+    };
+    const headBucket = (rows, ht) => {
+      let best = null, rank = Infinity;
+      for (const r of rows) {
+        if (!r?.s?._periodEnd || !r.p || cellOf(r.p) !== ht) continue;
+        const b = r.s._periodEnd(ht);
+        if (!isNum(b)) continue;
+        const k = isBarSeries(r.s) ? 0 : 1;
+        if (k < rank || (k === rank && b - ht < best.b - best.a)) {
+          rank = k;
+          best = { a: ht, b, sub: !!r.s._periodSub };
+        }
+      }
+      return best;
+    };
     const stripSeries = stripBox ? series.filter((s) => isStripEntity(s.entity)) : [];
     const stripRuns = new Map(stripSeries.map((s) => [s, stateBands(s.points, s.entity, tEnd)]));
     const stripUnder = (ev) => {
@@ -8502,12 +9139,17 @@ class TimelineRenderer {
       return own > barGap - 1 ? pts[i] : null;
     };
     const coarseOnly = !series.some((s) => s.entity?._compareOf == null && !isStripEntity(s.entity) && !s._spanBars && !hiddenOnTooltip(s.entity));
-    const collectRows = (xLocal, t, pick = null) => {
+    const isNumRow = (r) => !isStripEntity(r.s.entity) && !fmtValX(r.s, r.p, "").mapped;
+    const stackKeyOf = (r) => { const g = r.s.entity.stack_group; return g === undefined || g === null || g === "" ? "__default" : String(g); };
+    const collectRows = (xLocal, t, pick = null, near = false) => {
       const rows = [];
       const shown = [];
       let snapDx = Infinity;
       let snapX = xLocal;
       let tHover = null;
+      const hb = periodAxis ? bucketAt(t) : null;
+      const at = hb ? t : near ? nearPeriod(t) : null;
+      const plain = periodAxis && !hb && !near;
       if (calBar) {
         let bestDx = Infinity;
         for (const s of hoverBars) {
@@ -8547,20 +9189,23 @@ class TimelineRenderer {
       }
       for (const s of series) {
         let p;
+        if (plain && s._periodEnd) continue;
         const isBar = isBarSeries(s);
         if (isStripEntity(s.entity)) {
           p = null;
           for (const pt of s.points) {
-            if (pt.t > t) break;
+            if (pt.t > (stripAt ?? t)) break;
             if (pt.v !== null && pt.v !== undefined) p = pt;
           }
           if (pick && pick.s === s && p?.v !== pick.band.v) p = pick.band.p;
+        } else if (at !== null && s._periodEnd) {
+          p = periodPoint(s, hiddenOnTooltip(s.entity) ? t : at)?.p || null;
         } else if (isBar && s._spanBars) {
           p = s.points.find((pt) => pt.v !== null && pt.t <= t && t < calendarCellEndMs(pt.t, s._spanGby, spanTz, spanFw)) || null;
         } else if (isBar) {
           if (tHover === null) continue;
           p = s.points.find(pt => pt.t === tHover && pt.v !== null) || null;
-        } else if (s._stepShift) {
+        } else if (s._stepShift || s._stepFrom) {
           const pts = s.points.filter((pt) => !pt._tail && !pt._seam);
           p = pointOfBar(pts, tHover, xLocal);
           if (!p) {
@@ -8574,7 +9219,8 @@ class TimelineRenderer {
           }
         } else {
           const hoverPts = s.points.some((pt) => pt._tail) ? s.points.filter((pt) => !pt._tail) : s.points;
-          p = xIsLinear ? pointOfBar(hoverPts, tHover, xLocal) || findClosestPoint(hoverPts, t)
+          const inBar = hb ? hoverPts.filter((pt) => isNum(pt?.v) && pt.t >= hb.a && pt.t < hb.b) : [];
+          p = xIsLinear ? pointOfBar(hoverPts, tHover, xLocal) || findClosestPoint(inBar.length ? inBar : hoverPts, t)
             : hoverPts.reduce((m, q) => (m && Math.abs(mapX(m.t) - xLocal) <= Math.abs(mapX(q.t) - xLocal) ? m : q), null);
           if (p && p._seam) p = null;
           if (p && s.points.length > 1) {
@@ -8582,6 +9228,7 @@ class TimelineRenderer {
             const gap = (l - f) / (s.points.length - 1);
             if (t < f - gap || t > l + gap) p = null;
           }
+          if (p && periodAxis && xIsLinear && (s.entity.graph_type || s.entity.type) === "step" && cellOf(p) > t) p = hoverPts.filter((pt) => cellOf(pt) <= t && !pt._seam).pop() || p;
         }
         if (!p || p.v === null) continue;
         const row = { s, p };
@@ -8597,10 +9244,11 @@ class TimelineRenderer {
           }
         }
       }
-      const mains = shown.filter((r) => r.s.entity?._compareOf == null && !isStripEntity(r.s.entity));
+      if (plain && !shown.some(({ s }) => !isStripEntity(s.entity) && !s.entity.fixed_value && !s._spanBars && !s._periodCoarse)) return collectRows(xLocal, t, pick, true);
+      const mains = shown.filter((r) => r.s.entity?._compareOf == null && isNumRow(r));
       const counted = coarseOnly && mains.every((r) => r.s._spanGby === mains[0].s._spanGby) ? mains : mains.filter((r) => !r.s._spanBars);
       const total = counted.length ? counted.reduce((sum, r) => sum + r.p.v, 0) : null;
-      return { rows, shown, total, snapX };
+      return { rows, shown, total, counted, snapX, hb };
     };
     const placeDots = (rowSets) => {
       let n = 0;
@@ -8614,7 +9262,7 @@ class TimelineRenderer {
           if (ent.show_graph === false || isStripEntity(ent)) { dotIdx++; continue; }
           const bounds = boundsFor ? boundsFor(s) : (ent.y_axis === "secondary" ? y2Bounds : yBounds);
           if (!bounds) { dotIdx++; continue; }
-          const cx = s._stepShift ? clamp(mapX(p.t), padL, padL + plotW) : barPosOf(p.t);
+          const cx = s._midX ? clamp(s._midX(p.t), padL, padL + plotW) : s._stepShift ? clamp(mapX(p.t), padL, padL + plotW) : barPosOf(p.t);
           const stackBaseline = stackState?.baselineByIdx?.get(s.idx) || null;
           const yVal = stackBaseline
             ? (stackBaseline.get(p.t) ?? 0) + p.v
@@ -8629,7 +9277,7 @@ class TimelineRenderer {
       }
     };
     const GRAIN_RANK = { day: 1, week: 2, month: 3, year: 4 };
-    const headerOf = (rows, t) => {
+    const headerOf = (rows, t, hb) => {
       const grainRows = rows.filter((r) => !isStripEntity(r.s.entity) && !r.s.entity.fixed_value);
       let headerGrain = null;
       for (const { s } of (grainRows.length ? grainRows : rows)) {
@@ -8646,11 +9294,13 @@ class TimelineRenderer {
       }
       const headCell = headRow?.p.cell;
       const headT = !headRow ? t : rows.some((r) => isBarSeries(r.s) && r.p.t === headCell) ? headCell : headRow.p.t;
-      const dateStr = config.tooltip_match_axis
+      const hd = hb || (periodAxis && headRow ? headBucket(rows, headT) : null);
+      const dateStr = hd ? this._periodLabel(hd.a, hd.b, hd.sub, config, hass, tStart, tEnd)
+        : config.tooltip_match_axis
         ? this._axisDateLabel(headT, config, hass, tStart, tEnd)
         : formatDateTime(new Date(headT), config, hass,
             headerGrain ? { precision: headerGrain } : undefined);
-      return { headerGrain, dateStr };
+      return { headerGrain, dateStr, hd };
     };
     const rowMeta = (s) => {
       const ent = s.entity;
@@ -8754,10 +9404,11 @@ class TimelineRenderer {
           <span class="sgc-tt-val">${valHtml}${u ? " " + escapeHtml(u) : ""}${extraHtml || ""}</span>
         </div>`;
     };
-    const placeTip = (html, snapX, anchorEv, xLocal) => {
+    const placeTip = (html, snapX, anchorEv, xLocal, hb) => {
       tip.innerHTML = html;
       tip.style.display = "";
       const rootRect = root.getBoundingClientRect();
+      tip.style.setProperty("--sgc-tt-w", `${Math.max(120, Math.floor(rootRect.width) - 18)}px`);
       const tipRect = tip.getBoundingClientRect();
       let relX, relY;
       if (anchorEv) {
@@ -8780,27 +9431,27 @@ class TimelineRenderer {
       const scrollX = root.scrollLeft || 0;
       tip.style.left = `${tx + scrollX}px`;
       tip.style.top = `${ty}px`;
-      highlightBarsAt(xLocal);
+      highlightBarsAt(xLocal, hb);
     };
     const renderAt = (xLocal, t, anchorEv) => {
       if (xLocal < padL || xLocal > padL + plotW) return hideOnly();
       const hs = stripUnder(anchorEv);
       const band = hs ? bandAt(hs, xLocal) : null;
-      const { rows, shown, total, snapX } = collectRows(xLocal, t, band && { s: hs, band });
+      const { rows, shown, total, counted, snapX, hb } = collectRows(xLocal, t, band && { s: hs, band });
       lastRows = rows;
       if (!rows.length) return hideOnly();
       if (!showTipBox || !shown.length) {
         tip.style.display = "none";
         crosshair.style.display = "none";
         hideDots();
-        highlightBarsAt(xLocal);
+        highlightBarsAt(xLocal, hb);
         return;
       }
       crosshair.setAttribute("x1", String(snapX));
       crosshair.setAttribute("x2", String(snapX));
       crosshair.style.display = "";
       placeDots([shown]);
-      const { headerGrain, dateStr } = headerOf(shown, t);
+      const { headerGrain, dateStr, hd } = headerOf(shown, t, hb);
       let html = `<div class="sgc-tt-time">${escapeHtml(dateStr)}</div>`;
 
       const orderedRows = orderRows(shown);
@@ -8810,10 +9461,22 @@ class TimelineRenderer {
         let deltaHtml = "";
         const asText = () => isStripEntity(ent) || fmtValX(s, p, unit).mapped;
         if (ent._compareOf != null) {
-          const offH = toNum(ent.offset);
-          if (isNum(offH) && offH !== 0) {
-            const realT = p.t - offH * 3600000;
-            const realStr = formatDateTime(new Date(realT), config, hass,
+          const offH = Math.floor((toNum(ent.offset) || 0) * 60 + 0.01) / 60;
+          if (offH !== 0) {
+            const realEnd = hd && s._periodEnd ? s._periodEnd(cellOf(p)) : null;
+            const rowOf = s._isStat ? { day: "date", week: "week", month: "month" }[s._statPeriod] : null;
+            const hourRow = isNum(realEnd) && s._periodSub && s._isStat && s._statPeriod === "hour";
+            const cellMs = hourRow ? realEnd - cellOf(p) : 0;
+            const lastRow = hourRow ? toNum(s.raw?.[s.raw.length - 1]?.t) : null;
+            const lag = isNum(lastRow) && lastRow < cellOf(p) ? Math.ceil((cellOf(p) - lastRow) / cellMs) * cellMs : 0;
+            const rowHour = (c) => calendarCellStartMs(Math.ceil((c - lag - (toNum(ent.offset) || 0) * 3600000 - 1000) / 3600000) * 3600000, "hour", spanTz);
+            const dayOf = (x) => (s._periodSub ? x : rowOf ? calendarCellEndMs(x - Math.max(60000, dayShiftSlack(toNum(ent.offset) * 3600000)) - 1, rowOf, spanTz, 1) : tzStartOfDayMs(x + 43200000, spanTz));
+            const own = rowOf && isNum(p._rowT);
+            const first = own ? tzStartOfDayMs(p._rowT - offH * 3600000 + 43200000, spanTz) : hourRow ? rowHour(cellOf(p)) : dayOf(cellOf(p) - offH * 3600000);
+            const realT = !["day", "week"].includes(headerGrain) ? p.t - offH * 3600000 : rowOf ? first : tzStartOfDayMs(cellOf(p) - offH * 3600000 + 43200000, spanTz);
+            const realStr = isNum(realEnd)
+              ? formatPeriod(first, own ? calendarCellEndMs(first, rowOf, spanTz, 1) : hourRow ? rowHour(realEnd) : dayOf(realEnd - offH * 3600000), !!s._periodSub, config, hass)
+              : formatDateTime(new Date(realT), config, hass,
               headerGrain ? { precision: headerGrain } : undefined);
             if (realStr !== lastGhostDateStr) {
               html += `<div class="sgc-tt-row" style="opacity:0.6;font-size:0.85em;margin-top:2px">
@@ -8904,13 +9567,16 @@ class TimelineRenderer {
       }
       const numRows = shown.filter((r) => !isStripEntity(r.s.entity));
       if (numRows.length > 1) {
-        const stackedRows = numRows.filter((r) => entStacked(r.s.entity, config));
+        let paired = false;
+        const grids = new Map();
+        const inStacks = numRows.filter((r) => entStacked(r.s.entity, config) && isNumRow(r));
+        for (const r of inStacks) grids.set(stackKeyOf(r), (grids.get(stackKeyOf(r)) || new Set()).add(r.s._spanGby || ""));
+        const stackedRows = inStacks.filter((r) => !r.s._spanBars || grids.get(stackKeyOf(r)).size === 1);
         if (stackedRows.length > 1 && config.tooltip_stacked_total !== false) {
           const CMP_MARK = "\u0000cmp:";
           const groups = new Map();
           for (const r of stackedRows) {
-            const raw = r.s.entity.stack_group;
-            const key = (raw === undefined || raw === null || raw === "") ? "__default" : String(raw);
+            const key = stackKeyOf(r);
             let g = groups.get(key);
             if (!g) { g = { sum: 0, units: [], ents: [], of: [], cmpEnt: null }; groups.set(key, g); }
             if (isNum(r.p.v)) g.sum += r.p.v;
@@ -8920,15 +9586,18 @@ class TimelineRenderer {
             if (r.s.entity._compareOf != null && !g.cmpEnt) g.cmpEnt = r.s.entity;
           }
           if (groups.size > 1) {
+            const summed = new Set();
+            for (const [key, g] of groups) if (g.ents.length > 1) summed.add(key.split(CMP_MARK)[0]);
             for (const [key, g] of groups) {
               const mIdx = key.indexOf(CMP_MARK);
               const isCmp = mIdx >= 0;
               const base = isCmp ? key.slice(0, mIdx) : key;
               const baseName = base === "__default" ? "" : base;
-              if (!baseName && !isCmp) continue;
+              if (!summed.has(base) || (!baseName && (!isCmp || config.show_tooltip_total === false))) continue;
               let label = (baseName ? baseName + " " : "") + cardT(hass, config, "Total");
               let extra = "";
               if (isCmp) {
+                if (!baseName && groups.has(base)) paired = true;
                 const cfgC = g.cmpEnt?._compareCfg;
                 const nBack = Math.max(1, Math.floor(toNum(cfgC?.periods_back) || 1));
                 const own = cfgC?.label && g.ents.every((e) => e._compareCfg?.label === cfgC.label) ? cfgC.label : null;
@@ -8952,11 +9621,11 @@ class TimelineRenderer {
           }
         }
 
-        if (total !== null && config.show_tooltip_total !== false) {
-          html += totalRow(cardT(hass, config, "Total"), total, numRows.map(unitOf), numRows.map((r) => r.s.entity));
+        if (total !== null && (counted.length > 1 || paired) && config.show_tooltip_total !== false) {
+          html += totalRow(cardT(hass, config, "Total"), total, counted.map(unitOf), counted.map((r) => r.s.entity));
         }
       }
-      placeTip(html, snapX, anchorEv, xLocal);
+      placeTip(html, snapX, anchorEv, xLocal, hb);
     };
     const spanText = (ms) => {
       const sec = Math.round(Math.abs(ms) / 1000);
@@ -8969,12 +9638,12 @@ class TimelineRenderer {
       if (mi || !parts.length) parts.push(mi + "m");
       return parts.join(" ");
     };
-    const pinsVisible = () => (card._pins || []).some((pn) => pn.t >= tStart && pn.t <= tEnd);
+    const pinsVisible = () => (card._pins || []).some((pn) => pn.t >= ax0 && pn.t <= ax1);
     const drawPinLines = () => {
       while (pinLayer.firstChild) pinLayer.removeChild(pinLayer.firstChild);
       const pins = card._pins || [];
       pins.forEach((pn, i) => {
-        if (pn.t < tStart || pn.t > tEnd) return;
+        if (pn.t < ax0 || pn.t > ax1) return;
         const x = String(xOfT(pn.t));
         pinLayer.appendChild(svgEl("line", { class: "sgc-pin-line", x1: x, x2: x, y1: String(padT), y2: String(padT + plotH) }));
         pinLayer.appendChild(svgEl("line", { class: "sgc-pin-hit", "data-pin": String(i), x1: x, x2: x, y1: String(padT), y2: String(padT + plotH) }));
@@ -8994,7 +9663,7 @@ class TimelineRenderer {
       drawPinLines();
       if (!pins.length) { finishReadout(null); return; }
       const readout = new Map();
-      const vis = pins.filter((pn) => pn.t >= tStart && pn.t <= tEnd);
+      const vis = pins.filter((pn) => pn.t >= ax0 && pn.t <= ax1);
       if (pins.length === 1) {
         if (!vis.length) { hideOnly(); finishReadout(null); return; }
         renderAt(xOfT(pins[0].t), pins[0].t, null);
@@ -9006,15 +9675,18 @@ class TimelineRenderer {
         return;
       }
       const tA = pins[0].t, tB = pins[1].t;
-      const inView = (t) => t >= tStart && t <= tEnd;
+      const inView = (t) => t >= ax0 && t <= ax1;
       const A = inView(tA) ? collectRows(xOfT(tA), tA) : { rows: [], shown: [] };
       const B = inView(tB) ? collectRows(xOfT(tB), tB) : { rows: [], shown: [] };
       crosshair.style.display = "none";
+      lastRows = A.rows;
       if (!showTipBox || (!A.rows.length && !B.rows.length)) { hideOnly(); finishReadout(null); return; }
       placeDots([A.shown, B.shown]);
-      const hA = headerOf(A.shown, tA).dateStr;
-      const hB = headerOf(B.shown, tB).dateStr;
-      let html = `<div class="sgc-tt-time">${escapeHtml(hA)} → ${escapeHtml(hB)}<span class="sgc-tt-span">${escapeHtml(spanText(tB - tA))}</span></div>`;
+      const hA = headerOf(A.shown, tA, A.hb).dateStr;
+      const hB = headerOf(B.shown, tB, B.hb).dateStr;
+      const named = !!(A.hb && B.hb);
+      const pinHead = [`${escapeHtml(hA)} →`, `${escapeHtml(hB)}<span class="sgc-tt-span">${escapeHtml(spanText(named ? B.hb.a - A.hb.a : tB - tA))}</span>`];
+      let html = `<div class="sgc-tt-time">${(named ? pinHead.map((x) => `<span style="display:inline-block">${x}</span>`) : pinHead).join(" ")}</div>`;
       const showDelta = config.crosshair_delta !== false;
       let sumA = 0, sumB = 0, numN = 0;
       const units = [], ents = [];
@@ -9058,10 +9730,10 @@ class TimelineRenderer {
       }
       const anchorX = inView(tB) ? xOfT(tB) : xOfT(tA);
       if (A.shown.length || B.shown.length) {
-        placeTip(html, anchorX, null, anchorX);
+        placeTip(html, anchorX, null, anchorX, inView(tB) ? B.hb : A.hb);
       } else {
         tip.style.display = "none";
-        highlightBarsAt(anchorX);
+        highlightBarsAt(anchorX, inView(tB) ? B.hb : A.hb);
       }
       finishReadout(readout);
     };
@@ -9072,13 +9744,17 @@ class TimelineRenderer {
       activeBars = [];
       if (periodHL) periodHL.style.display = "none";
     };
-    const highlightBarsAt = (xLocal) => {
+    const highlightBarsAt = (xLocal, hb) => {
       clearBarHighlight();
       if (xLocal == null) return;
       const allBars = _cachedBars || (_cachedBars = svg.querySelectorAll(".sgc-bar"));
       const hitTimestamps = new Set();
       let bandX = null, bandW = null;
-      for (const bar of allBars) {
+      if (hb && hb.band) {
+        hitTimestamps.add(String(hb.band.a));
+        bandX = mapX(hb.band.a);
+        bandW = mapX(hb.band.b) - bandX;
+      } else for (const bar of allBars) {
         const bx = parseFloat(bar.getAttribute("data-x"));
         const bw = parseFloat(bar.getAttribute("data-w"));
         if (!isFinite(bx) || !isFinite(bw)) continue;
@@ -9114,15 +9790,33 @@ class TimelineRenderer {
       clearBarHighlight();
     };
     const slotTime = (t) => {
+      if (periodAxis && isNum(t)) {
+        const hb = bucketAt(t);
+        if (!hb) return t;
+        const nw = card._nowStampMs || Date.now(), lo = hb.b > tStart ? Math.max(hb.a, tStart) : hb.a, hi = Math.min(nw, tEnd);
+        return hb.a <= nw && nw < hb.b && lo < hi ? Math.round((lo + hi) / 2) : lo + 1;
+      }
       if (xIsLinear || !isNum(t) || !lastRows.length) return t;
       const x = xOfT(t);
       const near = lastRows.reduce((m, r) => (Math.abs(mapX(r.p.t) - x) < Math.abs(mapX(m.p.t) - x) ? r : m));
       return mapX(near.p.t) === mapX(t) ? t : near.p.t;
     };
+    const syncCell = (t) => {
+      if (!xIsLinear || !isNum(t)) return null;
+      const hb = periodAxis ? bucketAt(t) : null;
+      if (hb) return { at: t, from: hb.a, span: hb.b - hb.a };
+      const gby = resolveGroupBy(config, (tEnd - tStart) / 3600000);
+      const near = periodAxis || !/^(hour|[0-9]+h|date|week|year)$/i.test(String(gby)) ? null
+        : lastRows.reduce((m, r) => (isStripEntity(r.s.entity) || r.s.entity.fixed_value || (m && Math.abs(m.p.t - t) <= Math.abs(r.p.t - t)) ? m : r), null);
+      if (!near) return null;
+      const cell = cellOf(near.p);
+      return { cell, span: this._periodStop(cell, gby, spanTz, spanFw) - cell };
+    };
     const syncTime = (t) => {
       if (!config.tooltip_sync) return;
       window.dispatchEvent(new CustomEvent("sgc-tooltip-sync", {
         detail: {
+          ...syncCell(t),
           time: slotTime(t),
           group: config.tooltip_sync_group || null,
           sourceId: card._instanceId,
@@ -9274,10 +9968,20 @@ class TimelineRenderer {
       root.removeEventListener("scroll", invalidateGeom);
     });
     card._tooltipAbort = ctrl;
-    card._showTooltipAtTime = (t) => {
+    card._showTooltipAtTime = (t, from = t) => {
       if (card._pins?.length && pinsVisible()) return;
-      if (t < tStart || t > tEnd) return hideOnly();
-      renderAt(xIsLinear ? xOfT(t) : clamp(mapX(t), padL, padL + plotW), t, null);
+      const now = card._nowStampMs || Date.now();
+      const live = t > now && from <= now && now <= ax1 + 60000 ? [Math.min(now, ax1)] : [];
+      for (const at of new Set(from === t ? [t] : [t, ...live])) {
+        lastRows = [];
+        if (at < ax0 || at > ax1) hideOnly();
+        else {
+          stripAt = card._syncedTipAt ?? null;
+          renderAt(xIsLinear ? xOfT(at) : clamp(mapX(at), padL, padL + plotW), at, null);
+          stripAt = null;
+        }
+        if (lastRows.length) return;
+      }
     };
     card._hideSyncedTooltip = () => { if (!(card._pins?.length && pinsVisible())) hideOnly(); };
     if (!pinsOn) {
@@ -9288,7 +9992,7 @@ class TimelineRenderer {
     } else {
       finishReadout(null);
     }
-    if (!(card._pins?.length && pinsVisible()) && card._syncedTipT != null) card._showTooltipAtTime(card._syncedTipT);
+    if (!(card._pins?.length && pinsVisible()) && card._syncedTipT != null) card._showTooltipAtTime(card._syncedTipT, card._syncedTipFrom);
   }
 }
 class BaseCanvasRenderer {
@@ -13831,8 +14535,11 @@ const STYLES = `
     box-shadow: 0 2px 8px rgba(0,0,0,0.15);
     z-index: 10;
     white-space: nowrap;
+    width: max-content;
   }
   .sgc-tt-time {
+    white-space: normal;
+    max-width: var(--sgc-tt-w, none);
     font-weight: 600;
     margin-bottom: 4px;
     color: var(--primary-text-color);
@@ -13848,6 +14555,7 @@ const STYLES = `
     display: inline-block;
   }
   .sgc-tt-name { flex: 1; }
+  .sgc-tt-name:last-child { white-space: normal; max-width: calc(var(--sgc-tt-w, 100vw) - 14px); }
   .sgc-tt-val { font-weight: 500; margin-left: 8px; }
   .sgc-tt-total {
     border-top: 1px solid var(--divider-color, rgba(0,0,0,0.1));
@@ -14589,6 +15297,7 @@ class StatisticsGraphChartCard extends HTMLElement {
     });
     this._config = merged;
     this._entities = merged.entities;
+    this._offRows = (config.entities || []).filter((e) => e && typeof e === "object" && e.enabled === false);
     this._applyTemplatedBools();
     this._graphFingerprint = "";
     this._savedScrollLeft = null;
@@ -14806,7 +15515,10 @@ class StatisticsGraphChartCard extends HTMLElement {
       const wide = own !== grid && ["date", "week", "month", "year"].includes(own);
       const first = !bar && ["month", "year"].includes(grid) ? calendarCellStartMs(a, grid, tz, fw) : a;
       const open = bar || (ent.graph_type === "step" && z > (this._nowStampMs || Date.now()));
-      return all.filter((p) => (wide ? calendarCellEndMs(p.t, own, tz, fw) > a : p.t >= first) && (open ? p.t < z : p.t <= z));
+      const tl = bar && this._viewWindow && a === this._viewWindow.start.getTime() ? this._renderers?.get?.("timeline") : null;
+      const loaded = tl?._periodAxisOn ? this._window.start.getTime() - (tl._seqMaxMs || 0) : Infinity;
+      const unit = isFinite(loaded) ? resolveGroupBy(config, (this._window.end.getTime() - this._window.start.getTime()) / 3600000, ent) : null;
+      return all.filter((p) => (wide ? calendarCellEndMs(p.t, own, tz, fw) > a : p.t >= first || (p.t >= loaded && tl._periodStop(p.t, unit, tz, fw) > a)) && (open ? p.t < z : p.t <= z));
     };
     const seen = within(from, to);
     if (seen.some((p) => !flatRange(p.v, seen[0].v))) return seen;
@@ -15145,6 +15857,12 @@ class StatisticsGraphChartCard extends HTMLElement {
           const step = dpActive ? Math.max(1, parseInt(this._config?.date_picker_step, 10) || 1) : 1;
           return dayShift(n * step * (mode === "week" ? 7 : 1));
         }
+        const gs = this._graphSpan;
+        if (gs) {
+          if (gs.unit === "mo") return (startMs - wallShift(0, -n * gs.n)) / 3600000;
+          if (gs.unit === "d" || gs.unit === "w") return dayShift(n * gs.n * (gs.unit === "w" ? 7 : 1));
+          return gs.ms / 3600000 * n;
+        }
         return (endMs - startMs) / 3600000 * n;
       }
     }
@@ -15465,6 +16183,7 @@ class StatisticsGraphChartCard extends HTMLElement {
   }
   _computeEffectiveWindow() {
     const cfg = this._config;
+    this._graphSpan = null;
     if (this._drillWindow) {
       Object.defineProperty(cfg, "__sgcDecisionHours", {
         value: (this._drillWindow.end - this._drillWindow.start) / 3600000,
@@ -15497,6 +16216,7 @@ class StatisticsGraphChartCard extends HTMLElement {
     };
     stampExtAnchor(null);
     const dispTz = resolveDisplayTimeZone(this._hass, cfg);
+    let spanWin = null;
     let maxForecastH = 0;
     for (const e of (this._entities || [])) {
       const fwd = toNum(e?.forecast_horizon);
@@ -15594,12 +16314,17 @@ class StatisticsGraphChartCard extends HTMLElement {
         if (!(isNum(nomH) && nomH > 0) && cfg.graph_start
             && !dpControls && !energyControls) {
           try {
-            const fw = resolveFirstWeekday(this._hass);
-            const ys = resolveYearStart(cfg);
-            const ps = parseGraphStart(cfg.graph_start, new Date(), dispTz, fw, ys);
-            const pe = endOfPeriodFromGraphStart(cfg.graph_start, ps, dispTz, fw, ys);
-            const h = (pe.getTime() - ps.getTime()) / 3600000;
-            if (h > 0) { nomH = h; gsPeriodEndMs = pe.getTime(); }
+            if (spanWin) {
+              nomH = (spanWin.e - spanWin.s) / 3600000;
+              gsPeriodEndMs = spanWin.e;
+            } else {
+              const fw = resolveFirstWeekday(this._hass);
+              const ys = resolveYearStart(cfg);
+              const ps = parseGraphStart(cfg.graph_start, now, dispTz, fw, ys);
+              const pe = endOfPeriodFromGraphStart(cfg.graph_start, now, dispTz, fw, ys);
+              const h = (pe.getTime() - ps.getTime()) / 3600000;
+              if (h > 0) { nomH = h; gsPeriodEndMs = pe.getTime(); }
+            }
           } catch (e) {}
         }
         const selMs = (isNum(nomH) && nomH > 0)
@@ -15660,6 +16385,16 @@ class StatisticsGraphChartCard extends HTMLElement {
     const intervalActive = isNum(overrideH);
     let { start } = resolveAnchorWindow(cfg, overrideH, this._hass);
     let end = now;
+    const span = cfg.graph_start && !intervalActive ? this._graphSpanFor(cfg, start.getTime(), dispTz) : null;
+    if (span) {
+      spanWin = { s: start.getTime(), e: span.endMs };
+      this._graphSpan = span;
+      if (cfg.show_full_period || start.getTime() > now.getTime() || span.endMs < now.getTime()) end = new Date(span.endMs);
+      const win = applyHourCaps(start, extendForForecast(end));
+      if (!(toNum(cfg.__sgcExtVisibleH) > 0)) span.capEndMs = applyHourCaps(start, new Date(span.endMs)).end.getTime();
+      return win;
+    }
+    if (!cfg.graph_start && cfg.graph_span != null && String(cfg.graph_span).trim() !== "") this._warnGraphSpan("graph_span works together with graph_start; for a rolling window use hours_to_show.");
     if (cfg.show_full_period && !intervalActive) {
       const refSpec = cfg.graph_start || null;
       const fullEnd = endOfPeriodFromGraphStart(refSpec, now, dispTz, resolveFirstWeekday(this._hass), resolveYearStart(cfg));
@@ -15774,7 +16509,7 @@ class StatisticsGraphChartCard extends HTMLElement {
         if (!hit || hit.st !== st) {
           const arr = getAttributePath(st?.attributes, ent.data_attribute);
           const ok = Array.isArray(arr) || (typeof arr === "string" && arr.trim().startsWith("["));
-          const pts = ok ? synthesizeForecastSeries(st, ent, new Date(), this._hass) : [];
+          const pts = ok ? synthesizeForecastSeries(st, ent, new Date(), this._hass, this._config) : [];
           hit = { st, last: pts.length ? pts[pts.length - 1].t : -Infinity };
           memo.set(ent, hit);
         }
@@ -16027,7 +16762,7 @@ class StatisticsGraphChartCard extends HTMLElement {
     this._config = next;
     this._persistQueryPickers();
     try { this._fetcher?._cache?.clear?.(); } catch (e) {}
-    this._updateHistory().catch((e) => console.error("[sgc] query sync failed", e));
+    this._updateHistory().then(() => this._trimView()).catch((e) => console.error("[sgc] query sync failed", e));
     this._scheduleRender();
   }
   _onQuerySyncRequest(ev) {
@@ -16421,6 +17156,27 @@ class StatisticsGraphChartCard extends HTMLElement {
 
     this._graphFingerprint = "";
   }
+  _syncedTime(d) {
+    if (!(d.span > 0)) return d.time;
+    let gap = Infinity, strip = false;
+    for (const s of this._graphData?.series || []) {
+      if (s.entity?.show_graph === false || s.entity?.fixed_value || hiddenOnTooltip(s.entity) || this._hiddenEntities.has(s.id) || !resolveEntityEnabled(s.entity, this._hass) || !this._onActivePage(s.entity)) continue;
+      if (isStripEntity(s.entity)) { strip = true; continue; }
+      let prev = null;
+      for (const p of s.points || []) {
+        if (!isNum(p?.v) || p._tail) continue;
+        const k = p.cell ?? p.t;
+        if (isNum(prev) && k > prev) gap = Math.min(gap, k - prev);
+        prev = k;
+      }
+    }
+    const onAxis = this._renderers?.get?.("timeline")?._periodAxisOn;
+    if (gap * 1.5 < d.span) return isNum(d.from) ? Math.min(Math.max(d.at, d.from + 1), d.from + d.span - gap / 2 - 1) : d.at ?? d.time;
+    if (strip && gap === Infinity) return d.at ?? d.time;
+    const t = isNum(d.cell) && onAxis ? d.cell + 1 : d.time, a = d.from ?? d.cell;
+    const s = onAxis ? this._viewWindow?.start?.getTime?.() : null, e = this._viewWindow?.end?.getTime?.();
+    return isNum(s) && (t < s || t > e) && a < e && a + d.span > s && this.shadowRoot.querySelector(`.sgc-bar[data-t="${a}"]`) ? Math.min(Math.max(t, s + 1), e - 1) : t;
+  }
   _onTooltipSyncEvent(ev) {
     const cfg = this._config;
     if (!cfg?.tooltip_sync) return;
@@ -16433,8 +17189,10 @@ class StatisticsGraphChartCard extends HTMLElement {
       this._syncedTipT = null;
       this._hideSyncedTooltip?.();
     } else {
-      this._syncedTipT = d.time;
-      this._showTooltipAtTime?.(d.time);
+      this._syncedTipT = this._syncedTime(d);
+      this._syncedTipFrom = d.time;
+      this._syncedTipAt = d.at ?? d.time;
+      this._showTooltipAtTime?.(this._syncedTipT, d.time);
     }
   }
 
@@ -16472,7 +17230,10 @@ class StatisticsGraphChartCard extends HTMLElement {
     if (this._drillTimer) { clearTimeout(this._drillTimer); this._drillTimer = null; }
     const cur = this._viewWindow || this._window;
     if (!(cur?.start instanceof Date) || !(cur?.end instanceof Date)) return;
-    const s = cur.start.getTime(), e = cur.end.getTime();
+    const tl = this._renderers?.get?.("timeline");
+    const seq = tl?._seqMaxMs || 0, barsFrom = tl?._barsFrom ?? -Infinity, barsTo = tl?._barsTo ?? -Infinity;
+    const s = this._viewWindow ? cur.start.getTime() : Math.max(cur.start.getTime() - seq, barsFrom);
+    const e = this._viewWindow ? Math.max(cur.end.getTime(), cur._whole ? (tl?._axisEnd ?? -Infinity) - 1 : -Infinity) : Math.max(cur.end.getTime(), barsTo);
     if (!isNum(s) || !isNum(e) || e <= s) return;
     if (f < 1 && e - s <= 60000) return;
     const aT = (s + e) / 2;
@@ -16481,8 +17242,8 @@ class StatisticsGraphChartCard extends HTMLElement {
     if (ne - ns < 60000) { ns = aT - 30000; ne = aT + 30000; }
     const full = this._window;
     if (full?.start instanceof Date && full?.end instanceof Date) {
-      const fs = full.start.getTime(), fe = full.end.getTime();
-      if (ns < fs) ns = fs;
+      const lim = Math.max(full.start.getTime() - seq, barsFrom), fs = f > 1 ? lim : Math.min(lim, s), fe = Math.max(full.end.getTime(), barsTo, e);
+      if (ns < fs) { ns = fs; ne = Math.max(ne, fs + e - s); }
       if (ne > fe) ne = fe;
       if (ne - ns >= (fe - fs) - 1000) {
         if (!this._viewWindow) return;
@@ -16936,6 +17697,10 @@ class StatisticsGraphChartCard extends HTMLElement {
     const w = this._fs ? window.innerWidth : this.offsetWidth;
     return Math.min(3000, Math.max(400, (w > 0 ? w : 800) * 2));
   }
+  _thinAt() {
+    const bars = (this._config?.chart_mode || "timeline") === "timeline" && (this._entities || []).some((e) => (e?.graph_type || e?.type) === "bar" && e.show_graph !== false);
+    return bars ? 3000 : this._lttbThreshold();
+  }
   _shouldAlignToClock(ent) {
     const gt = ent?.graph_type || ent?.type;
     if (gt === "candlestick" || gt === "bar") return true;
@@ -17126,12 +17891,52 @@ class StatisticsGraphChartCard extends HTMLElement {
     }
     this._colorTemplateUnsubs = [];
   }
+  _warnGraphSpan(msg) {
+    const warned = this._graphSpanWarned || (this._graphSpanWarned = new Set());
+    if (warned.has(msg)) return;
+    warned.add(msg);
+    console.warn("[sgc] " + msg);
+  }
+  _graphSpanFor(cfg, startMs, tz) {
+    const raw = cfg.graph_span;
+    if (raw === null || raw === undefined || String(raw).trim() === "") return null;
+    const b = parseGraphSpan(raw);
+    if (b && b.ms > 3660 * 86400000) {
+      this._warnGraphSpan(`graph_span "${raw}" is longer than 10 years; showing the period of graph_start.`);
+      return null;
+    }
+    const endMs = graphSpanEndMs(b, startMs, tz);
+    if (!b || !isNum(endMs) || endMs <= startMs) {
+      this._warnGraphSpan(`graph_span "${raw}" is not a length — use e.g. 48h, 2d, 1w, 1mo or 1y; showing the period of graph_start.`);
+      return null;
+    }
+    return { n: b.n, unit: b.unit, ms: b.ms, endMs };
+  }
   _extendWindowForForecastData(win) {
 
     if (!win || !this._hass || !this._config || this._drillWindow) return win;
     const cfg = this._config;
     const extOn = toNum(cfg.__sgcExtVisibleH) > 0;
-    if (cfg.show_full_period || (cfg.graph_start && !extOn)) return win;
+    const span = this._graphSpan;
+    if (cfg.show_full_period || (cfg.graph_start && !extOn && !span)) return win;
+    if (span) {
+      let reach = 0;
+      for (const ent of (this._entities || [])) {
+        if (!ent?.data_attribute || !["iso", "epoch_seconds", "epoch_ms"].includes(ent.data_time_unit || "iso")) continue;
+        const st = this._hass.states[ent.entity];
+        if (!st) continue;
+        const pts = synthesizeForecastSeries(st, ent, win.start, this._hass, this._config);
+        if (!pts.length) continue;
+        const last = pts[pts.length - 1].t;
+        const step = pts.length > 1 ? last - pts[pts.length - 2].t : 0;
+        reach = Math.max(reach, last + (toNum(ent.forecast_horizon) || 0) * 3600000 + (step > 0 ? step : 3600000));
+      }
+      const sfLast = toNum(this._sfLastT);
+      if (isNum(sfLast)) for (const e of (this._entities || [])) if (e?.solar_forecast) reach = Math.max(reach, sfLast + (toNum(e.forecast_horizon) || 0) * 3600000 + 3600000);
+      const to = Math.min(span.endMs, isNum(span.capEndMs) ? span.capEndMs : Infinity, reach);
+      if (to > win.end.getTime()) win.end = new Date(to);
+      return win;
+    }
     if ((this._dpOffset || 0) > 0 && (cfg.show_date_picker || (cfg.date_picker_group && this._dpSynced)) && DATE_PICKER_VALID_MODES.includes(this._dpMode)) return win;
 
     if (win.end.getTime() < Date.now() - 60000) return win;
@@ -17141,7 +17946,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       if (!ent?.data_attribute) continue;
       const st = this._hass.states[ent.entity];
       if (!st) continue;
-      const pts = synthesizeForecastSeries(st, ent, startRef, this._hass);
+      const pts = synthesizeForecastSeries(st, ent, startRef, this._hass, this._config);
       if (!pts.length) continue;
       const lastT = pts[pts.length - 1].t;
       if (lastT > forecastExtensionMs) forecastExtensionMs = lastT;
@@ -17347,7 +18152,7 @@ class StatisticsGraphChartCard extends HTMLElement {
         }
         for (const id in data) {
           const arr = offsetMs !== 0
-            ? data[id].map((s) => ({ ...s, t: s.t + offsetMs }))
+            ? data[id].map((s) => ({ ...s, t: this._shiftedRow(s.t, offsetMs, grpPeriod) }))
             : data[id];
           statData[`${id}__${offH}__${grpPeriod}`] = arr;
         }
@@ -17499,7 +18304,7 @@ class StatisticsGraphChartCard extends HTMLElement {
                 : (isNum(r.mean) ? r.mean : (isNum(r.state) ? r.state : null));
             }
             if (v !== null && isNum(v)) {
-              const sm = { t: r.t + offsetMs, v };
+              const sm = { t: this._shiftedRow(r.t, offsetMs, refPeriod), v };
               if (job.deltaAgg === "delta" && isNum(r.min) && isNum(r.max)) { sm.bMin = r.min; sm.bMax = r.max; }
               samples.push(sm);
             }
@@ -17566,7 +18371,7 @@ class StatisticsGraphChartCard extends HTMLElement {
         }
       } else if (ent.data_attribute) {
         const st = this._hass.states[ent.entity];
-        raw = synthesizeForecastSeries(st, ent, this._window.start, this._hass);
+        raw = synthesizeForecastSeries(st, ent, this._window.start, this._hass, this._config);
       } else if (ent.solar_forecast) {
         const sfKey = sfKeyOf(ent);
         const sfRes = sfOut.get(sfKey) || null;
@@ -17708,12 +18513,12 @@ class StatisticsGraphChartCard extends HTMLElement {
       if (ent.data_attribute || ent.solar_forecast) {
         const fwdH = toNum(ent.forecast_horizon) || 0;
         const effEnd = fwdH < 0 ? endMs - fwdH * 3600000 : endMs;
-        raw = raw.filter((p) => p.t >= startMs && p.t <= effEnd);
+        raw = raw.filter((p) => p.t >= startMs && (p._day ? p.t < effEnd : p.t <= effEnd));
       }
       const fwdH = toNum(ent.forecast_horizon);
       if (fwdH && fwdH !== 0 && Array.isArray(raw) && raw.length) {
         const fwdMs = fwdH * 3600000;
-        raw = raw.map((p) => ({ ...p, t: p.t + fwdMs }));
+        raw = raw.map((p) => ({ ...p, t: entityIsStat[idx] && fwdH % 24 === 0 ? this._shiftedRow(p.t, fwdMs, entityPeriod[idx]) : p.t + fwdMs }));
       }
       if (maxHorizonMs > 0 && Array.isArray(raw) && raw.length) {
         const edgeMs = (ent.data_attribute || ent.solar_forecast) ? startMs : startMs - maLeadMs;
@@ -17722,7 +18527,7 @@ class StatisticsGraphChartCard extends HTMLElement {
         const carry = dropL > 0 && !ent.data_attribute && !ent.solar_forecast && !entityIsStat[idx]
           && !(dropL < raw.length && raw[dropL].t === edgeMs)
           ? [{ ...raw[dropL - 1], t: edgeMs }] : [];
-        raw = carry.concat(raw.slice(dropL)).filter((p) => isNum(p.t) && p.t >= edgeMs && p.t <= endMs);
+        raw = carry.concat(raw.slice(dropL)).filter((p) => isNum(p.t) && p.t >= edgeMs && (p._day ? p.t < endMs : p.t <= endMs));
       }
 
       const rawForBucket = this._liveStateRaw(raw, ent, idx, startMs, endMs, entityIsStat[idx] ? entityPeriod[idx] : null);
@@ -17733,7 +18538,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       const areaSfx = areaDisambig
         ? (areaDisambig.get(ent._compareOf != null ? ent._compareOf : idx) || "")
         : "";
-      let _baseFn = state.attributes?.friendly_name || sm?.name;
+      let _baseFn = state.attributes?.friendly_name || sm?.name || (ent.entity ? undefined : ent.statistic_id);
       _baseFn = this._applyAttributeName(_baseFn, ent, idx);
       if (ent.ref_entity && !ent.name && !isSyntheticSource(ent)) {
         const refFn = applyAttributeName(
@@ -17782,7 +18587,7 @@ class StatisticsGraphChartCard extends HTMLElement {
         tailToMs,
       };
     });
-    const LTTB_THRESHOLD = this._lttbThreshold();
+    const LTTB_THRESHOLD = this._thinAt();
     for (const s of series) {
       if (s.points && s.points.length > LTTB_THRESHOLD && !isStripEntity(s.entity) && !stlKeepsPoints(this._config)) {
         s.points = DataProcessor.lttbGapAware(s.points, LTTB_THRESHOLD);
@@ -18640,14 +19445,14 @@ class StatisticsGraphChartCard extends HTMLElement {
       }
       if (ent.data_attribute) {
         const st = this._hass?.states?.[ent.entity];
-        let pts = synthesizeForecastSeries(st, ent, this._window.start, this._hass);
+        let pts = synthesizeForecastSeries(st, ent, this._window.start, this._hass, this._config);
         const fwdH = toNum(ent.forecast_horizon) || 0;
         const effEnd = fwdH < 0 ? endMs - fwdH * 3600000 : endMs;
-        pts = pts.filter((p) => p.t >= startMs && p.t <= effEnd);
+        pts = pts.filter((p) => p.t >= startMs && (p._day ? p.t < effEnd : p.t <= effEnd));
         if (fwdH !== 0 && pts.length) {
           const fwdMs = fwdH * 3600000;
           pts = pts.map((p) => ({ ...p, t: p.t + fwdMs }));
-          if (fwdH > 0) pts = pts.filter((p) => p.t >= startMs && p.t <= endMs);
+          if (fwdH > 0) pts = pts.filter((p) => p.t >= startMs && (p._day ? p.t < endMs : p.t <= endMs));
         }
         s.raw = pts;
         this._rebuildPoints(s);
@@ -18792,6 +19597,16 @@ class StatisticsGraphChartCard extends HTMLElement {
     if (isNum(t) && t > last.t) samples.push({ t, v });
     return samples;
   }
+  _shiftedRow(t, offsetMs, period) {
+    const to = t + offsetMs;
+    const slack = dayShiftSlack(offsetMs);
+    if (!slack || !["day", "week", "month"].includes(period) || Math.abs(offsetMs) < 43200000) return to;
+    const day = tzStartOfDayMs(to + slack, this._hass?.config?.time_zone || resolveDisplayTimeZone(this._hass, this._config));
+    return Math.abs(day - to) <= slack ? day : to;
+  }
+  _statRowStart(t, offsetMs, period) {
+    return offsetMs ? calendarCellStartMs(t - offsetMs + 10800000, period === "week" ? "week" : "date", this._hass?.config?.time_zone || null, 1) + offsetMs : t;
+  }
   _statRowEnd(t, period) {
     return calendarCellEndMs(t, period === "week" ? "week" : "date", this._hass?.config?.time_zone || null, 1);
   }
@@ -18804,8 +19619,9 @@ class StatisticsGraphChartCard extends HTMLElement {
     if (!at || !(spanMs > (samples.hourly ? 3600000 : 0))) return at;
     const offMs = offH * 3600000;
     const untilMs = Date.now() + offMs;
-    const endOf = spanMs > 3600000 ? (t) => this._statRowEnd(t - offMs, period) + offMs : (t) => t + spanMs;
-    return (t) => (offH === 0 && t % 300000 ? at(t) : stepMean(samples, at, t, Math.min(endOf(t), untilMs)));
+    const endOf = spanMs > 3600000 ? (t) => this._statRowEnd(t - offMs + (offMs ? 10800000 : 0), period) + offMs : (t) => t + spanMs;
+    const startOf = spanMs > 3600000 ? (t) => this._statRowStart(t, offMs, period) : (t) => t;
+    return (t) => (offH === 0 && t % 300000 ? at(t) : stepMean(samples, at, startOf(t), Math.min(endOf(t), untilMs)));
   }
   _costRows(rows, ent, period, id) {
     if (!isCostRow(ent) || (period !== "day" && period !== "week")) return null;
@@ -18818,10 +19634,10 @@ class StatisticsGraphChartCard extends HTMLElement {
     return DataProcessor.applyPriceToSeries(rows, rateAt).map((p) => {
       if (!p || !isNum(p.v) || (offH === 0 && p.t % 300000)) return p;
       const rate = rateAt(p.t);
-      const end = this._statRowEnd(p.t - offMs, period) + offMs;
+      const end = this._statRowEnd(p.t - offMs + (offMs ? 10800000 : 0), period) + offMs;
       let v = p.v;
       let gross = Math.abs(v);
-      for (let i = firstFrom(hours, p.t); i < hours.length && hours[i].t < end; i++) {
+      for (let i = firstFrom(hours, this._statRowStart(p.t, offMs, period)); i < hours.length && hours[i].t < end; i++) {
         const d = hours[i].v * (priceAt(hours[i].t) - rate);
         v += d;
         gross += Math.abs(d);
@@ -19130,8 +19946,23 @@ class StatisticsGraphChartCard extends HTMLElement {
       if (!ent.statistic_id && (ent.data_attribute || ent.solar_forecast) && points && points.length > 1 && calModes.includes(gby)) {
         const avgIntervalA = (points[points.length - 1].t - points[0].t) / Math.max(1, points.length - 1);
         const bucketA = groupBucketMs(gby, cfg.hours_to_show, null);
-        if (bucketA > 0 && avgIntervalA > 0 && bucketA > avgIntervalA * 1.5) {
+        const cardGby = resolveGroupBy(cfg, effectiveH);
+        const offHour = cfg.period_bars !== false && ent.solar_forecast && (cfg.chart_mode || "timeline") === "timeline"
+          && (cfg.entities || []).some((e) => (e?.graph_type || e?.type) === "bar" && e.show_graph !== false && pageKeyOf(e) === pageKeyOf(ent))
+          && (["hour", "date", "week", "year"].includes(cardGby) || /^([1-9]|1[0-9]|2[0-4])h$/i.test(String(cardGby)))
+          && points.some((p) => calendarCellStartMs(p.t, gby, dispTz, firstWd) !== p.t);
+        if (bucketA > 0 && avgIntervalA > 0 && (bucketA > avgIntervalA * 1.5 || offHour)) {
+          const lastOf = new Map();
+          if (offHour && gby === "hour") for (const r of points) lastOf.set(calendarCellStartMs(r.t, gby, dispTz, firstWd), r);
           points = DataProcessor.calendarGroup(points, gby, regroupAgg, endMs, dispTz, (ent.graph_type || ent.type) === "candlestick", firstWd);
+          if (lastOf.size) points = points.map((p) => { const r = lastOf.get(p.t); return r && r.v === 0 && r.t > p.t ? { ...p, _endV: 0, _endT: r.t } : p; });
+          if (lastOf.size && (ent.graph_type || ent.type) !== "bar") {
+            points = points.flatMap((p, i) => {
+              const out = [p], until = points[i + 1]?.t ?? Math.min(endMs, p.t + 7200000);
+              if (p._endV === 0) for (let t = p.t + 3600000; t < until; t += 3600000) out.push(t === p.t + 3600000 ? { t, v: 0 } : { t, v: 0, _pad: true });
+              return out;
+            });
+          }
         }
       } else if ((ent.data_attribute || ent.solar_forecast) && ["2h", "3h", "4h", "6h", "12h"].includes(gby)) {
         if (!this._attrGbyWarned) this._attrGbyWarned = new Set();
@@ -19289,7 +20120,7 @@ class StatisticsGraphChartCard extends HTMLElement {
     s.points = points;
     s.stats = DataProcessor.seriesStats(points);
     s.tailToMs = tailToMs;
-    const LTTB_THRESHOLD = this._lttbThreshold();
+    const LTTB_THRESHOLD = this._thinAt();
     s.maSeries = maSeries ?? DataProcessor.computeMovingAverages(s.points, s.entity);
     if (s.points && s.points.length > LTTB_THRESHOLD && !isStripEntity(ent) && !stlKeepsPoints(cfg)) {
       s.points = DataProcessor.lttbGapAware(s.points, LTTB_THRESHOLD);
@@ -19449,6 +20280,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       return;
     }
     this._graphFingerprint = fp;
+    renderer._seenVals = null;
     this._renderLegend();
     try {
       let visible = this._graphData.series.filter((s) => !this._hiddenEntities.has(s.id) && s.entity?.show_graph !== false && resolveEntityEnabled(s.entity, this._hass));
@@ -19458,9 +20290,10 @@ class StatisticsGraphChartCard extends HTMLElement {
       }
       const inHours = this._shownHours();
       if (inHours) {
-        visible = visible.map((s) => ({ ...s, points: s.points.map((p) => (p.v === null || inHours(p.t) ? p : { ...p, v: null, hiddenV: p.v })) }));
+        visible = visible.map((s) => (mode === "timeline" && s.entity?.fixed_value ? s : { ...s, points: s.points.map((p) => (p.v === null || inHours(p.t) ? p : { ...p, v: null, hiddenV: p.v })) }));
       }
       renderer.render(plotRoot, visible, this._plotConfig(mode, plotRoot, visible.length), this._hass);
+      if (mode === "timeline" && renderer._seenVals) this._renderLegend();
     } catch (err) {
       console.error("[sgc] render error", err);
       plotRoot.innerHTML = `<div class="sgc-error">Render error: ${escapeHtml(err.message)}</div>`;
@@ -19471,7 +20304,7 @@ class StatisticsGraphChartCard extends HTMLElement {
       plotWrapEl._sgcExtremaBound = true;
       plotWrapEl.style.cursor = "pointer";
       plotWrapEl.addEventListener("click", (e) => {
-        if (e.target?.closest?.(".sgc-zoom-brush, .sgc-zoom-brush-label")) return;
+        if (e.target?.closest?.(".sgc-zoom-brush, .sgc-zoom-brush-label") || Date.now() - (this._dragIdleT || 0) < 300) return;
         this._showExtremaOnClick = !this._showExtremaOnClick;
         this._graphFingerprint = "";
         this._scheduleRender();
@@ -20176,7 +21009,7 @@ class StatisticsGraphChartCard extends HTMLElement {
 
     try { this._fetcher?._cache?.clear?.(); } catch (e) {}
     if (deferUpdate) { this._scheduleUpdate(); return; }
-    this._updateHistory().catch((e) => console.error("[sgc] query pick failed", e));
+    this._updateHistory().then(() => this._trimView()).catch((e) => console.error("[sgc] query pick failed", e));
   }
   _persistQueryPickers() {
     if (isNum(toNum(this._overridePph))) {
@@ -20817,6 +21650,16 @@ class StatisticsGraphChartCard extends HTMLElement {
       dot.setAttribute("aria-label", txt);
     });
   }
+  _trimView() {
+    const v = this._viewWindow;
+    const to = Math.max(this._window?.end?.getTime?.() ?? NaN, this._renderers?.get?.("timeline")?._barsTo ?? -Infinity);
+    if (!v || !isNum(to) || v.start.getTime() > to - 60000) return;
+    const was = v._was ?? v.end.getTime(), end = Math.min(was, to);
+    if (Math.abs(end - v.end.getTime()) <= 1000) return;
+    this._viewWindow = { start: v.start, end: new Date(end), _was: was };
+    this._graphFingerprint = "";
+    this._render();
+  }
   _setActivePage(i) {
     const keys = this._pageKeys;
     const n = Math.max(0, Math.min(keys.length - 1, i));
@@ -20826,6 +21669,7 @@ class StatisticsGraphChartCard extends HTMLElement {
     this._activePageKey = key;
     this._graphFingerprint = "";
     this._render();
+    this._trimView();
   }
   _renderFullscreenButton() {
     const card = this.shadowRoot?.querySelector("ha-card.sgc-card");
@@ -21045,7 +21889,7 @@ class StatisticsGraphChartCard extends HTMLElement {
     const maps = series.map((s) => {
       const m = new Map();
       for (const p of s.points || []) {
-        if (p && isNum(p.v) && p.t >= loT && p.t <= hiT) m.set(p.t, p.v);
+        if (p && isNum(p.v) && !p._pad && p.t >= loT && p.t <= hiT) m.set(p.t, p.v);
       }
       return m;
     });
@@ -21340,7 +22184,10 @@ class StatisticsGraphChartCard extends HTMLElement {
     const zoom = s?.points?.length ? this._zoomRange(s) : null;
     if (!zoom) return null;
     const pts = s.points.filter((p) => p.t >= zoom[0] && p.t <= zoom[1]);
-    return pts.some((p) => isNum(p?.v)) ? DataProcessor.seriesStats(pts) : null;
+    const st = pts.some((p) => isNum(p?.v)) ? DataProcessor.seriesStats(pts) : null, seen = this._renderers?.get?.("timeline")?._seenVals?.get(s.id);
+    if (!seen?.length) return st;
+    const drawn = DataProcessor.seriesStats(seen);
+    return st && ["bar", "candlestick"].includes(s.entity.graph_type || s.entity.type) ? { ...st, min: Math.min(st.min, drawn.min), max: Math.max(st.max, drawn.max) } : drawn;
   }
   _renderDetailLegend() {
     const wrap = this.shadowRoot.querySelector(".sgc-detail-legend-wrap");
@@ -21812,7 +22659,7 @@ class StatisticsGraphChartCard extends HTMLElement {
             if (p.t > nowMs) { if (!cur) cur = p; break; }
             cur = p;
           }
-          if (cur) chosen = cur;
+          if (cur) chosen = isNum(cur._endV) && nowMs >= cur._endT ? { ...cur, v: cur._endV } : cur;
         } else if (offH !== 0) {
 
           const nowMs = Date.now();
@@ -21946,6 +22793,37 @@ class StatisticsGraphChartCard extends HTMLElement {
 }
 class StatisticsGraphChartCardEditor extends HTMLElement {
   _eT(t) { return cardT(this._hass, this._config, t); }
+  _mountStatPicker(item) {
+    const inp = item.querySelector("input.e-statistic_id");
+    if (!inp || !this._hass || !item.isConnected || !item.classList.contains("open") || inp.closest(".f.sgc-search-miss")) return;
+    if (!customElements.get("ha-selector")) {
+      customElements.whenDefined("ha-selector").then(() => this._mountStatPicker(item));
+      return;
+    }
+    const idx = parseInt(item.dataset.index);
+    const pool = this._statPickers || (this._statPickers = new Map());
+    let sel = pool.get(idx);
+    if (!sel) {
+      sel = document.createElement("ha-selector");
+      sel.className = "e-statistic_sel";
+      sel.selector = { statistic: {} };
+      sel.label = "";
+      sel.required = false;
+      sel.style.cssText = "display:block;width:100%";
+      sel.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        const ent = this._entities[idx], v = ev.detail?.value || "";
+        if (!ent || v === (ent.statistic_id || "")) return;
+        ent.statistic_id = v;
+        this._valueChanged();
+        this._render();
+      });
+      pool.set(idx, sel);
+    }
+    sel.hass = this._hass;
+    sel.value = this._entities[idx]?.statistic_id || "";
+    inp.replaceWith(sel);
+  }
   _applyEditorSearch() {
     const fold = (t) => String(t || "").toLowerCase().replace(/\u0307/g, "").replace(/\u0131/g, "i");
     const q = fold(this._searchQ).trim();
@@ -21981,6 +22859,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
         ec.classList.toggle("sgc-search-miss", !!q && !any);
         if (q) ec.classList.toggle("open", any);
         else ec.classList.toggle("open", this._openPanels.has(`e-${ec.dataset.index}`));
+        this._mountStatPicker(ec);
       }
       for (const fg of p.querySelectorAll(".fg, .fg0")) {
         const any = !q || [...fg.querySelectorAll(".f, .si")].some(el => !el.classList.contains("sgc-search-miss"));
@@ -22131,8 +23010,11 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
     }
   }
   setConfig(config) {
+    const rows = this._entities;
+    const keep = rows.some((e) => e && !e.entity && !e.statistic_id && !e.solar_forecast) && JSON.stringify(config) === JSON.stringify(this._config);
     this._config = structuredClone(config || {});
     this._tmp = structuredClone(config || {});
+    if (keep) this._tmp.entities = rows;
     if (!this._tmp.entities) this._tmp.entities = [];
     if (this._pinnedMode) {
       this._config.chart_mode = this._pinnedMode;
@@ -22248,6 +23130,11 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       return t;
     })();
     const ct = isSpark ? "styling" : ((this._cardTab === "headericon" || this._cardTab === "styling" || this._cardTab === "locale") ? this._cardTab : "headericon");
+    const areaOnlyEd = !!card.use_only_area_name;
+    const areaDisambigEd = (card.include_area_names || areaOnlyEd)
+      ? buildAreaSuffixes(this._hass, this._entities, null,
+          (ent, i, fn) => applyAttributeName(card, this._hass, fn, ent, ent.attribute), areaOnlyEd)
+      : null;
     const mainHTML = `\n      <div class="panel ${this._openPanels.has("main") ? "open" : ""}" data-panel="main">\n        <div class="panel-header" data-toggle="main">\n          <div class="panel-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>\n          <span class="panel-title">${this._eT("Chart Settings")}</span>\n          <span class="panel-subtitle">${this._eT("Chart mode, display and data configuration")}</span>\n          <span class="panel-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></span>\n        </div>\n        <div class="panel-body">\n          <div class="fg">\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Chart Mode")} ${tip("Timeline = time-series graph (line, step, bar per entity). Scatter = X vs Y correlation plot (exactly 2 entities). Pie = donut chart showing shares. Ranking = horizontal bars sorted by value. Heatmap = days × hours grid. Calendar = weekly grid. Box Plot = min / quartile / median distribution per time bucket. Waterfall = each entity as a +/− step of a running total (aggregate defaults to Sum). Histogram = value-frequency distribution over the visible window.")}</label><div class="sw"><select id="chart_mode">${[ "timeline", "state_timeline", "scatter", "pie", "ranking", "radialbar", "gauge", "polararea", "radar", "heatmap", "calendar", "box", "waterfall", "histogram", "controller" ].map(v => mkOpt(v, cm, { timeline: this._eT("Timeline"), state_timeline: this._eT("State Timeline"), scatter: this._eT("Scatter"), pie: this._eT("Pie Chart"), ranking: this._eT("Ranking"), radialbar: this._eT("Radial Bar"), gauge: this._eT("Gauge"), polararea: this._eT("Polar Area"), radar: this._eT("Radar"), heatmap: this._eT("Heatmap"), calendar: this._eT("Calendar"), box: this._eT("Box Plot"), waterfall: this._eT("Waterfall"), histogram: this._eT("Histogram"), controller: this._eT("Controller") }[v])).join("")}</select></div></div><div class="f"></div></div>\n          </div>\n          <div class="tabs main-tabs">\n            <button class="tb main-tb ${mt === "display" ? "active" : ""}" data-mtab="display">${this._eT("Chart")}</button>\n            ${(hasAxes || isGridChart || cm === "state_timeline") && !isSpark ? `<button class="tb main-tb ${mt === "xaxis" ? "active" : ""}" data-mtab="xaxis">${this._eT("X Axis")}</button>` : ""}\n            ${(hasAxes || isGridChart) && !isSpark ? `<button class="tb main-tb ${mt === "yaxis" ? "active" : ""}" data-mtab="yaxis">${this._eT("Y Axis")}</button>` : ""}\n            ${!isSpark ? `<button class="tb main-tb ${mt === "overlay" ? "active" : ""}" data-mtab="overlay">${this._eT("Overlay")}</button>` : ""}\n            ${!isSpark ? `<button class="tb main-tb ${mt === "calendar" ? "active" : ""}" data-mtab="calendar">${this._eT("Calendar")}</button>` : ""}\n          </div>\n          \n          <div class="tc mtc ${mt === "display" ? "active" : ""}" data-mtc="display">\n          \n          \n          <div class="fg">\n            <div class="fgl">${this._eT("Graph Data")}</div>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Hours to Show")} ${tip("How many hours of history to load and display in the default rolling window. Higher values fetch more data but may slow down the card. Ignored when Date Picker, Energy Sync, Interval Picker, Graph Start, or Graph Start Hour overrides the time window.")}</label><div class="iu"><input id="hours_to_show" type="number" min="0.1" step="any" value="${escapeHtml(numOr(card.hours_to_show, 24))}"><span class="u">h</span></div></div><div class="f"><label>${this._eT("Points/Hour")} ${tip("How many data points per hour to fetch. Higher = more detail but heavier on the HA recorder database. A value of 2 means one point every 30 minutes. Individual entities can override this in their own settings.")}</label><div class="sw"><select id="points_per_hour">${pphOpts(numOr(card.points_per_hour, 2), false)}</select></div></div><div class="f"><label>${this._eT("Group By")} ${tip("How to bucket raw history data before aggregation. Interval = equal-width buckets across the full time range (most common). Hour = one bucket per clock hour. Date = one per calendar day. Week = one per calendar week (Mon–Sun). Month = one per calendar month. Raw = no bucketing at all: every recorded sample is drawn at its exact timestamp — ideal for step graphs of binary/state sensors where each transition matters.")}</label><div class="sw"><select id="group_by">${(((this._entities || []).some(en => (en?.graph_type || en?.type) === "step")) || card.group_by === "raw")
       ? mkOpt("raw", card.group_by ?? "interval", this._eT("Raw (no grouping)"))
       : ""}${[ "interval", "hour", "2h", "3h", "4h", "6h", "12h", "date", "week", "month", "year" ].map(v => mkOpt(v, card.group_by ?? "interval", {
@@ -22278,15 +23165,30 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       week: this._eT("Week"),
       month: this._eT("Month"),
       year: this._eT("Year")
-    }[v])).join("")}</select></div></div><div class="f ys-f"><label>${this._eT("Year Starts On")} ${tip("First day of the Year period for the date picker and graph_start: year. 1 January (the default) keeps the calendar year; 1 July makes the Year run from 1 July to 30 June, the header reads 2026/27, the arrows step by that period, and compare: last_year lines up with it. Month and week periods, group_by buckets and the axis are not affected. YAML keys: year_start_month and year_start_day.")}</label><input type="hidden" id="year_start_month" value="${escapeHtml(String(card.year_start_month ?? ""))}"><input type="hidden" class="ys-day" value="${escapeHtml(String(card.year_start_day ?? ""))}"><button type="button" class="ys-btn" aria-haspopup="dialog" aria-expanded="false"><span>${escapeHtml(this._yearStartText(resolveYearStart(card)))}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg></button></div></div>\n            <label class="si mt8"><div class="st"><input id="show_full_period" type="checkbox" ${card.show_full_period ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Full Period")} ${tip('Extends the X-axis end to cover the full period from the graph start, even when "now" is earlier. With Graph Start: tomorrow → end of tomorrow, week → next Monday 00:00, month → 1st of next month, year → the start of the next year. With Graph Start Hour or no anchor: end of today (midnight). Active in Date Picker (current period only) and Energy Sync as well. Bypassed when the Interval Picker is active. Note: graph_start=tomorrow automatically extends the window without this flag.')}</span></div></label>\n          </div>\n          </div>\n          <div class="tc mtc ${mt === "overlay" ? "active" : ""}" data-mtc="overlay">\n          ${!isSpark ? `<div class="fg"><div class="fgl">${this._eT("Card Overlays")}</div>\n            <div class="sg">\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_interval_picker" type="checkbox" ${card.show_interval_picker ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Interval Picker")} ${tip("Shows predefined time interval buttons on the card. Hidden at runtime when Date Picker or Energy Date Sync is active (those take priority for time window control). The Group field next to the position keeps every card sharing that name on the same interval — receiving cards do not need the picker enabled, so one visible picker can drive the whole page.")}</span></div></label>\n                <div class="overlay-opt${card.show_interval_picker ? "" : " off"}"><div class="sw"><select id="interval_picker_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.interval_picker_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="interval_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.interval_picker_group ?? "")}">\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_attribute_list" type="checkbox" ${card.show_attribute_list ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Attribute List")} ${tip("Shows a compact dropdown list of attributes for entities.")}</span></div></label>\n                <div class="overlay-opt${card.show_attribute_list ? "" : " off"}"><div class="sw"><select id="attribute_list_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.attribute_list_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div>\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_pph_picker" type="checkbox" ${card.show_pph_picker ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Points/Hour Picker")} ${tip("Shows a Points/Hour dropdown on the card itself, so the data resolution can be changed without opening the editor. Auto returns to the configured value. The selection persists per card and takes priority over Auto Scale while active. The Group field keeps the Points/Hour selection in sync across every card sharing that name — receivers do not need the picker visible, so one card can drive the page. Independent from the Group By picker's group.")}</span></div></label>\n                <div class="overlay-opt${card.show_pph_picker ? "" : " off"}"><div class="sw"><select id="pph_picker_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.pph_picker_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="pph_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.pph_picker_group ?? "")}">\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_group_by_picker" type="checkbox" ${card.show_group_by_picker ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Group By Picker")} ${tip("Shows a Group By dropdown on the card itself — switch between Interval, Hour, 2H/3H/4H/6H/12H, Date, Week, Month or Year bucketing without opening the editor. Auto returns to the configured value. The selection persists per card and takes priority over Auto Scale while active. The Group field keeps the Group By selection in sync across every card sharing that name — independent from the Points/Hour picker's group. The Group field is shared with the Points/Hour picker — one name keeps BOTH selections in sync across cards.")}</span></div></label>\n                <div class="overlay-opt${card.show_group_by_picker ? "" : " off"}"><div class="sw"><select id="group_by_picker_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.group_by_picker_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="group_by_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.group_by_picker_group ?? "")}">\n              </div>\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="brush_zoom" type="checkbox" ${card.brush_zoom !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Brush Zooming")} ${tip("Click and drag (desktop) or long-press and drag (mobile) on the graph to select a time range and zoom in. Double-click/double-tap resets to the original view.")}</span></div></label>` : ""}\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="drill_down" type="checkbox" ${card.drill_down ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Drill Down")} ${tip("Click a single bucket on the graph to zoom into just that bucket — click a month bar to see its days, a day to see its hours. Double-click steps back out, same as brush zooming, and Zoom Sync carries the new window to grouped cards. Does nothing once the view is already a single bucket.")}</span></div></label>` : ""}\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="show_zoom_buttons" type="checkbox" ${card.show_zoom_buttons ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Zoom Buttons")} ${tip("Adds small zoom in, zoom out and reset buttons to the top right of the chart. Each click halves or doubles the visible range around its centre; the reset button only appears once you have zoomed or drilled in, and returns the chart to its full window. Works alongside drag and double-click zooming, and is handy on touch screens where dragging needs a long press.")}</span></div></label>` : ""}\n              ${isPieLike ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Center Total")} ${tip("Shows total value in the center of the chart. When off, Pie becomes a full pie instead of donut.")}</span></div></label>` : ""}\n              ${cm === "ranking" ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Percentages")} ${tip("Shows percentage next to each bar and Share row in the hover tooltip.")}</span></div></label>` : ""}\n              ${cm === "radar" ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Total")} ${tip("Shows a Total row in the hover tooltip.")}</span></div></label>` : ""}\n              ${isTL && card.brush_zoom !== false ? `<div class="overlay-row">\n                <label class="si"><div class="st"><input id="zoom_sync" type="checkbox" ${card.zoom_sync ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Zoom Sync")} ${tip("When you brush-zoom or double-click to reset on this card, the same time window is applied to all other cards sharing the group name. Group is optional — leave empty to sync with every other ungrouped card.")}</span></div></label>\n                <div class="overlay-opt${card.zoom_sync ? "" : " off"}"><input id="zoom_sync_group" type="text" placeholder="${this._eT("All cards")}" value="${escapeHtml(card.zoom_sync_group ?? "")}"></div>\n              </div>` : ""}\n              ${isTL ? `<div class="overlay-row">\n                <label class="si"><div class="st"><input id="scroll_sync" type="checkbox" ${card.scroll_sync ? "checked" : ""}><span class=\"ss\"></span></div><div class=\"sl\"><span class=\"sn\">${this._eT("Scroll Sync")} ${tip("Mirrors horizontal scrolling across all other cards in the same group. Most useful when Max Visible Interval is set on each card so they're actually scrollable. The scroll position is shared as a proportion (0–100% of the total range), so cards with different hours_to_show still land at the same relative point.")}</span></div></label>\n                <div class="overlay-opt${card.scroll_sync ? "" : " off"}"><input id="scroll_sync_group" type="text" placeholder="${this._eT("All cards")}" value="${escapeHtml(card.scroll_sync_group ?? "")}"></div>\n              </div>` : ""}\n            </div>\n            ${card.show_interval_picker ? `<div class="fg0 mt8"><label>${this._eT("Visible Intervals")} ${tip("Select which time interval buttons to show. Leave all selected for the full set. Deselect intervals to keep the picker compact on mobile.")}</label><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px" id="interval-chips">${[ "15m", "30m", "1H", "2H", "4H", "8H", "12H", "24H", "3D", "7D", "14D", "30D", "90D", "6M", "1Y" ].map(l => {
+    }[v])).join("")}</select></div></div><div class="f ys-f"><label>${this._eT("Year Starts On")} ${tip("First day of the Year period for the date picker and graph_start: year. 1 January (the default) keeps the calendar year; 1 July makes the Year run from 1 July to 30 June, the header reads 2026/27, the arrows step by that period, and compare: last_year lines up with it. Month and week periods, group_by buckets and the axis are not affected. YAML keys: year_start_month and year_start_day.")}</label><input type="hidden" id="year_start_month" value="${escapeHtml(String(card.year_start_month ?? ""))}"><input type="hidden" class="ys-day" value="${escapeHtml(String(card.year_start_day ?? ""))}"><button type="button" class="ys-btn" aria-haspopup="dialog" aria-expanded="false"><span>${escapeHtml(this._yearStartText(resolveYearStart(card)))}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/></svg></button></div></div>\n            <label class="si mt8"><div class="st"><input id="show_full_period" type="checkbox" ${card.show_full_period ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Full Period")} ${tip('Extends the X-axis end to cover the full period from the graph start, even when "now" is earlier. With Graph Start: tomorrow → end of tomorrow, week → next Monday 00:00, month → 1st of next month, year → the start of the next year. With Graph Start Hour or no anchor: end of today (midnight). Active in Date Picker (current period only) and Energy Sync as well. Bypassed when the Interval Picker is active. Note: graph_start=tomorrow automatically extends the window without this flag.')}</span></div></label>${card.graph_start ? `\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Graph Span")} ${tip("How long the window runs from Graph Start: 48h, 2d, 1w, 1mo or 1y. Days, weeks and months follow the calendar, so 2d from Today ends at 00:00 the day after tomorrow. With Show Full Period, and always with Tomorrow, the axis covers the whole span; otherwise it ends at now and runs on as far as forecast values reach, up to the end of the span. Empty = the period of Graph Start. Not used while the Date Picker or Energy Date Sync sets the window: the field is greyed out and keeps its value.")}</label><input id="graph_span" type="text" placeholder="${card.show_date_picker || card.date_picker_group || card.sync_group || card.energy_date_sync ? escapeHtml(this._eT("Disabled")) : card.graph_start === "week" ? "1w" : card.graph_start === "month" ? "1mo" : card.graph_start === "year" ? "1y" : "1d"}" value="${escapeHtml(card.graph_span ?? "")}"${card.show_date_picker || card.date_picker_group || card.sync_group || card.energy_date_sync ? " disabled" : ""}></div></div>` : ""}\n          </div>\n          </div>\n          <div class="tc mtc ${mt === "overlay" ? "active" : ""}" data-mtc="overlay">\n          ${!isSpark ? `<div class="fg"><div class="fgl">${this._eT("Card Overlays")}</div>\n            <div class="sg">\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_interval_picker" type="checkbox" ${card.show_interval_picker ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Interval Picker")} ${tip("Shows predefined time interval buttons on the card. Hidden at runtime when Date Picker or Energy Date Sync is active (those take priority for time window control). The Group field next to the position keeps every card sharing that name on the same interval — receiving cards do not need the picker enabled, so one visible picker can drive the whole page.")}</span></div></label>\n                <div class="overlay-opt${card.show_interval_picker ? "" : " off"}"><div class="sw"><select id="interval_picker_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.interval_picker_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="interval_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.interval_picker_group ?? "")}">\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_attribute_list" type="checkbox" ${card.show_attribute_list ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Attribute List")} ${tip("Shows a compact dropdown list of attributes for entities.")}</span></div></label>\n                <div class="overlay-opt${card.show_attribute_list ? "" : " off"}"><div class="sw"><select id="attribute_list_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.attribute_list_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div>\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_pph_picker" type="checkbox" ${card.show_pph_picker ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Points/Hour Picker")} ${tip("Shows a Points/Hour dropdown on the card itself, so the data resolution can be changed without opening the editor. Auto returns to the configured value. The selection persists per card and takes priority over Auto Scale while active. The Group field keeps the Points/Hour selection in sync across every card sharing that name — receivers do not need the picker visible, so one card can drive the page. Independent from the Group By picker's group.")}</span></div></label>\n                <div class="overlay-opt${card.show_pph_picker ? "" : " off"}"><div class="sw"><select id="pph_picker_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.pph_picker_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="pph_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.pph_picker_group ?? "")}">\n              </div>\n              <div class="overlay-row">\n                <label class="si"><div class="st"><input id="show_group_by_picker" type="checkbox" ${card.show_group_by_picker ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Group By Picker")} ${tip("Shows a Group By dropdown on the card itself — switch between Interval, Hour, 2H/3H/4H/6H/12H, Date, Week, Month or Year bucketing without opening the editor. Auto returns to the configured value. The selection persists per card and takes priority over Auto Scale while active. The Group field keeps the Group By selection in sync across every card sharing that name — independent from the Points/Hour picker's group. The Group field is shared with the Points/Hour picker — one name keeps BOTH selections in sync across cards.")}</span></div></label>\n                <div class="overlay-opt${card.show_group_by_picker ? "" : " off"}"><div class="sw"><select id="group_by_picker_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.group_by_picker_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><input id="group_by_picker_group" class="overlay-group-input" type="text" placeholder="${this._eT("Group")}" value="${escapeHtml(card.group_by_picker_group ?? "")}">\n              </div>\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="brush_zoom" type="checkbox" ${card.brush_zoom !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Brush Zooming")} ${tip("Click and drag (desktop) or long-press and drag (mobile) on the graph to select a time range and zoom in. Double-click/double-tap resets to the original view.")}</span></div></label>` : ""}\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="drill_down" type="checkbox" ${card.drill_down ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Drill Down")} ${tip("Click a single bucket on the graph to zoom into just that bucket — click a month bar to see its days, a day to see its hours. Double-click steps back out, same as brush zooming, and Zoom Sync carries the new window to grouped cards. Does nothing once the view is already a single bucket.")}</span></div></label>` : ""}\n              ${isTL && !isSpark ? `<label class="si"><div class="st"><input id="show_zoom_buttons" type="checkbox" ${card.show_zoom_buttons ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Zoom Buttons")} ${tip("Adds small zoom in, zoom out and reset buttons to the top right of the chart. Each click halves or doubles the visible range around its centre; the reset button only appears once you have zoomed or drilled in, and returns the chart to its full window. Works alongside drag and double-click zooming, and is handy on touch screens where dragging needs a long press.")}</span></div></label>` : ""}\n              ${isPieLike ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Center Total")} ${tip("Shows total value in the center of the chart. When off, Pie becomes a full pie instead of donut.")}</span></div></label>` : ""}\n              ${cm === "ranking" ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Percentages")} ${tip("Shows percentage next to each bar and Share row in the hover tooltip.")}</span></div></label>` : ""}\n              ${cm === "radar" ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Total")} ${tip("Shows a Total row in the hover tooltip.")}</span></div></label>` : ""}\n              ${isTL && card.brush_zoom !== false ? `<div class="overlay-row">\n                <label class="si"><div class="st"><input id="zoom_sync" type="checkbox" ${card.zoom_sync ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Zoom Sync")} ${tip("When you brush-zoom or double-click to reset on this card, the same time window is applied to all other cards sharing the group name. Group is optional — leave empty to sync with every other ungrouped card.")}</span></div></label>\n                <div class="overlay-opt${card.zoom_sync ? "" : " off"}"><input id="zoom_sync_group" type="text" placeholder="${this._eT("All cards")}" value="${escapeHtml(card.zoom_sync_group ?? "")}"></div>\n              </div>` : ""}\n              ${isTL ? `<div class="overlay-row">\n                <label class="si"><div class="st"><input id="scroll_sync" type="checkbox" ${card.scroll_sync ? "checked" : ""}><span class=\"ss\"></span></div><div class=\"sl\"><span class=\"sn\">${this._eT("Scroll Sync")} ${tip("Mirrors horizontal scrolling across all other cards in the same group. Most useful when Max Visible Interval is set on each card so they're actually scrollable. The scroll position is shared as a proportion (0–100% of the total range), so cards with different hours_to_show still land at the same relative point.")}</span></div></label>\n                <div class="overlay-opt${card.scroll_sync ? "" : " off"}"><input id="scroll_sync_group" type="text" placeholder="${this._eT("All cards")}" value="${escapeHtml(card.scroll_sync_group ?? "")}"></div>\n              </div>` : ""}\n            </div>\n            ${card.show_interval_picker ? `<div class="fg0 mt8"><label>${this._eT("Visible Intervals")} ${tip("Select which time interval buttons to show. Leave all selected for the full set. Deselect intervals to keep the picker compact on mobile.")}</label><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px" id="interval-chips">${[ "15m", "30m", "1H", "2H", "4H", "8H", "12H", "24H", "3D", "7D", "14D", "30D", "90D", "6M", "1Y" ].map(l => {
       const opts = card.interval_options;
       const defaultShort = [ "1H", "2H", "4H", "8H", "12H", "24H", "7D" ];
       const on = opts && Array.isArray(opts) && opts.length ? opts.map(canonIntervalLabel).includes(l) : defaultShort.includes(l);
       return '<label class="si" style="min-width:auto"><div class="st"><input type="checkbox" data-intlabel="' + l + '" ' + (on ? "checked" : "") + '><span class="ss"></span></div><div class="sl"><span class="sn" style="font-size:10px">' + l + "</span></div></label>";
-    }).join("")}</div></div><div class="f mt8"><label>${this._eT("Default Interval")} ${tip("Which interval button the picker opens on. Auto = remember the last button the user pressed on this card (persisted across reloads); pick one to always start there and ignore the remembered value. The chart still falls back to Hours To Show when the picker is off.")}</label><div class="sw"><select id="default_interval">${[{ v: "", l: this._eT("Auto") }].concat(INTERVAL_PICKER_OPTIONS.map((o) => ({ v: o.label, l: o.label }))).map(o => mkOpt(o.v, canonIntervalLabel(card.default_interval ?? ""), o.l)).join("")}</select></div></div>` : ""}\n          </div>` : `<div class="fg"><div class="es">${this._eT("Overlays are hidden in sparkline mode")}</div></div>`}\n          ${hasAxes && !isSpark ? `<div class="fg"><div class="fgl">${this._eT("Tooltip")}</div><div class="sg">${hasBarEntity ? `<label class="si"><div class="st"><input id="period_highlight" type="checkbox" ${card.period_highlight ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Period Highlight")} ${tip("On bar charts, faintly shades the background of the period under the cursor so its start and end are easy to see. Triggers on hover over a bar.")}</span></div></label>${card.period_highlight ? `<div class="f"><div class="ci"><input id="period_highlight_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.period_highlight_color ?? "")}"><input id="period_highlight_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.period_highlight_color || "#cccccc"))}"></div></div>` : ""}` : ""}<label class="si"><div class="st"><input id="show_tooltip" type="checkbox" ${card.show_tooltip !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip")} ${tip("Shows a floating info box with exact values when hovering.")}</span></div></label>${card.show_tooltip !== false ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Total")} ${tip("Shows a Total row at the bottom of the tooltip summing all visible entity values. The unit is appended when every visible entity shares it.")}</span></div></label>${(card.stacked || this._entities.some((x) => x?.stacked === true)) ? `<label class="si"><div class="st"><input id="tooltip_stacked_total" type="checkbox" ${card.tooltip_stacked_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Stacked Group Totals")} ${tip("When the chart is stacked with two or more stack groups, adds a per-group total row for each named group (e.g. 'Apples Total'). Independent of Tooltip Total — turn both on to show the group totals AND the grand Total of all entities together.")}</span></div></label>` : ""}` : ""}${isTL && card.show_tooltip !== false ? `<label class="si"><div class="st"><input id="tooltip_match_axis" type="checkbox" ${card.tooltip_match_axis ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Date = Axis")} ${tip("Format the tooltip date header exactly like the X-axis label of that point. When the axis prints the Date Format pattern, the header prints the same pattern. When the axis shows the card's own labels, long-range views show e.g. 'May 26' instead of a full timestamp and a time is never added to a date: Month/Year/day views show the date only, intraday hour views show the clock only.")}</span></div></label>` : ""}${isTL && card.show_tooltip !== false ? `<div class="overlay-row"><label class="si"><div class="st"><input id="tooltip_sync" type="checkbox" ${card.tooltip_sync ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Sync")} ${tip("Hovering broadcasts the timestamp to all synced cards.")}</span></div></label><div class="overlay-opt${card.tooltip_sync ? "" : " off"}"><input id="tooltip_sync_group" type="text" placeholder="${this._eT("All cards")}" value="${escapeHtml(card.tooltip_sync_group ?? "")}"></div></div>` : ""}${isTL && card.show_tooltip !== false ? `<label class="si"><div class="st"><input id="crosshair" type="checkbox" ${card.crosshair ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Crosshair Pins")} ${tip("Tap or click the graph to pin a crosshair there: the tooltip stays on screen and the pin can be dragged. Tap again to remove it. While this is on, a tap places a pin instead of drilling down.")}</span></div></label>${card.crosshair ? `<label class="si"><div class="st"><input id="crosshair_delta" type="checkbox" ${card.crosshair_delta !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Pin Delta")} ${tip("With two pins, add a Δ row per series showing the change from A to B as a value and a percentage.")}</span></div></label><label class="si"><div class="st"><input id="crosshair_legend" type="checkbox" ${card.crosshair_legend ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Pins in Legend")} ${tip("Also show the pinned values next to each legend entry.")}</span></div></label>` : ""}` : ""}</div>${isTL && card.show_tooltip !== false ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Tooltip Order")} ${tip("Order of the entity rows inside the tooltip. Default = configuration order (first entity on top). Reverse = bottom-to-top, matching a stacked chart's visual order so the topmost stacked segment is listed first. Alphabetic = sorted A to Z by display name. Value = by the value at that moment, with the highest (Descending) or the lowest (Ascending) on top. The Total row, when shown, always stays at the bottom.")}</label><div class="sw"><select id="tooltip_order">${[ ["default",this._eT("Default")], ["reverse",this._eT("Reverse")], ["alphabetic",this._eT("Alphabetic")], ["descending",this._eT("Value (Descending)")], ["ascending",this._eT("Value (Ascending)")] ].map(([v,l]) => mkOpt(v, card.tooltip_order ?? "default", l)).join("")}</select></div></div><div class="f">${card.crosshair ? `<label>${this._eT("Pins")} ${tip("How many pins can be placed: one, or two to compare two points in time.")}</label><div class="sw"><select id="crosshair_pins">${[ ["1","1"], ["2","2"] ].map(([v,l]) => mkOpt(v, String(card.crosshair_pins ?? 1), l)).join("")}</select></div>` : ""}</div></div>` : ""}</div>` : ""}\n          ${!isSpark ? `<div class="fg">\n            <div class="fgl">${this._eT("Battery")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Battery Entity")} ${tip("Entity that reports battery level (0–100%). Displays a battery icon with level and percentage in the top-right corner of the card header — or at the top-right of the card when there is no header. Only entities with device_class battery are listed. Leave empty to hide.")}</label><div class="ha-entity-picker-wrap" style="min-height:56px" data-battery="${card.battery_entity || ""}"></div></div><div class="f"><label>${this._eT("Low Threshold")} ${tip("Battery percentage below which the icon turns red. Default is 20%. Accepts a number, entity ID (sensor.x), or entity attribute (sensor.x.attribute).")}</label><input id="battery_low_threshold" type="text" placeholder="20 or sensor.x" value="${escapeHtml(card.battery_low_threshold ?? "")}"></div></div>\n          </div>` : ""}\n          ${isTL && !isSpark ? `<div class="fg">\n            <div class="fgl">${this._eT("Annotations")} ${tip("Add reference lines, event markers, active-period bands, and comfort zone highlights to the graph.")}</div>\n            <div class="ann-row"><div class="ann-row-header" style="margin-bottom:8px"><span class="ann-row-type">${this._eT("Now Line")}</span><label class="ms" style="margin-left:auto" title="${this._eT("Show now line")}"><input id="show_now_line" type="checkbox" ${card.show_now_line !== false ? "checked" : ""}><span class="msl"></span></label></div><div class="r2 mt8" style="gap:6px"><div class="f"><label>${this._eT("Color")} ${tip('Color of the vertical now marker line. Leave empty for theme default (primary text color).')}</label><div class="ci"><input id="now_line_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.now_line_color ?? "")}"><input id="now_line_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.now_line_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Opacity")} ${tip("Opacity of the now line (0-1). Leave empty for default 0.3.")}</label><div class="iu"><input id="now_line_opacity" type="number" min="0" max="1" step="0.05" placeholder="0.3" value="${escapeHtml(card.now_line_opacity ?? "")}"></div></div></div><div class="r2 mt8" style="gap:6px"><div class="f"><label>${this._eT("Width")} ${tip("Stroke thickness of the now line in pixels. Default is 0.5. Accepts decimals like 1.5.")}</label><div class="iu"><input id="now_line_width" type="number" min="0" max="5" step="0.05" placeholder="0.5" value="${escapeHtml(card.now_line_width ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Style")} ${tip("Line pattern of the now line. Solid, Dashed, Dotted, or Long Dash. Default is Dashed.")}</label><div class="sw"><select id="now_line_style">${withCustom([ "", "dashed", "solid", "dotted", "long-dash" ], card.now_line_style).map(v => mkOpt(v, card.now_line_style ?? "", v === "" ? this._eT("Default") : this._eT(v.charAt(0).toUpperCase() + v.slice(1).replace("-", " ")))).join("")}</select></div></div></div></div>\n            <div class="ann-list">${(card.annotations || []).map((a, i) => {
+    }).join("")}</div></div><div class="f mt8"><label>${this._eT("Default Interval")} ${tip("Which interval button the picker opens on. Auto = remember the last button the user pressed on this card (persisted across reloads); pick one to always start there and ignore the remembered value. The chart still falls back to Hours To Show when the picker is off.")}</label><div class="sw"><select id="default_interval">${[{ v: "", l: this._eT("Auto") }].concat(INTERVAL_PICKER_OPTIONS.map((o) => ({ v: o.label, l: o.label }))).map(o => mkOpt(o.v, canonIntervalLabel(card.default_interval ?? ""), o.l)).join("")}</select></div></div>` : ""}\n          </div>` : `<div class="fg"><div class="es">${this._eT("Overlays are hidden in sparkline mode")}</div></div>`}\n          ${hasAxes && !isSpark ? `<div class="fg"><div class="fgl">${this._eT("Tooltip")}</div><div class="sg">${hasBarEntity ? `<label class="si"><div class="st"><input id="period_highlight" type="checkbox" ${card.period_highlight ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Period Highlight")} ${tip("On bar charts, faintly shades the background of the period under the cursor so its start and end are easy to see. Triggers on hover over a bar.")}</span></div></label>${card.period_highlight ? `<div class="f"><div class="ci"><input id="period_highlight_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.period_highlight_color ?? "")}"><input id="period_highlight_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.period_highlight_color || "#cccccc"))}"></div></div>` : ""}` : ""}<label class="si"><div class="st"><input id="show_tooltip" type="checkbox" ${card.show_tooltip !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip")} ${tip("Shows a floating info box with exact values when hovering.")}</span></div></label>${card.show_tooltip !== false ? `<label class="si"><div class="st"><input id="show_tooltip_total" type="checkbox" ${card.show_tooltip_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Total")} ${tip("Shows a Total row at the bottom of the tooltip summing all visible entity values. The unit is appended when every visible entity shares it.")}</span></div></label>${(card.stacked || this._entities.some((x) => x?.stacked === true)) ? `<label class="si"><div class="st"><input id="tooltip_stacked_total" type="checkbox" ${card.tooltip_stacked_total !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Stacked Group Totals")} ${tip("When the chart is stacked with two or more stack groups, adds a total row for each named group that lists at least two values (e.g. 'Apples Total'). Independent of Tooltip Total — turn both on to show the group totals AND the grand Total of all entities together.")}</span></div></label>` : ""}` : ""}${isTL && card.show_tooltip !== false ? `<label class="si"><div class="st"><input id="tooltip_match_axis" type="checkbox" ${card.tooltip_match_axis ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Date = Axis")} ${tip("Format the tooltip date header exactly like the X-axis label of that point. When the axis prints the Date Format pattern, the header prints the same pattern. When the axis shows the card's own labels, long-range views show e.g. 'May 26' instead of a full timestamp and a time is never added to a date: Month/Year/day views show the date only, intraday hour views show the clock only.")}</span></div></label>` : ""}${isTL && card.show_tooltip !== false ? `<div class="overlay-row"><label class="si"><div class="st"><input id="tooltip_sync" type="checkbox" ${card.tooltip_sync ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Tooltip Sync")} ${tip("Hovering broadcasts the timestamp to all synced cards.")}</span></div></label><div class="overlay-opt${card.tooltip_sync ? "" : " off"}"><input id="tooltip_sync_group" type="text" placeholder="${this._eT("All cards")}" value="${escapeHtml(card.tooltip_sync_group ?? "")}"></div></div>` : ""}${isTL && card.show_tooltip !== false ? `<label class="si"><div class="st"><input id="crosshair" type="checkbox" ${card.crosshair ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Crosshair Pins")} ${tip("Tap or click the graph to pin a crosshair there: the tooltip stays on screen and the pin can be dragged. Tap again to remove it. While this is on, a tap places a pin instead of drilling down.")}</span></div></label>${card.crosshair ? `<label class="si"><div class="st"><input id="crosshair_delta" type="checkbox" ${card.crosshair_delta !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Pin Delta")} ${tip("With two pins, add a Δ row per series showing the change from A to B as a value and a percentage.")}</span></div></label><label class="si"><div class="st"><input id="crosshair_legend" type="checkbox" ${card.crosshair_legend ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Pins in Legend")} ${tip("Also show the pinned values next to each legend entry.")}</span></div></label>` : ""}` : ""}</div>${isTL && card.show_tooltip !== false ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Tooltip Order")} ${tip("Order of the entity rows inside the tooltip. Default = configuration order (first entity on top). Reverse = bottom-to-top, matching a stacked chart's visual order so the topmost stacked segment is listed first. Alphabetic = sorted A to Z by display name. Value = by the value at that moment, with the highest (Descending) or the lowest (Ascending) on top. The Total row, when shown, always stays at the bottom.")}</label><div class="sw"><select id="tooltip_order">${[ ["default",this._eT("Default")], ["reverse",this._eT("Reverse")], ["alphabetic",this._eT("Alphabetic")], ["descending",this._eT("Value (Descending)")], ["ascending",this._eT("Value (Ascending)")] ].map(([v,l]) => mkOpt(v, card.tooltip_order ?? "default", l)).join("")}</select></div></div><div class="f">${card.crosshair ? `<label>${this._eT("Pins")} ${tip("How many pins can be placed: one, or two to compare two points in time.")}</label><div class="sw"><select id="crosshair_pins">${[ ["1","1"], ["2","2"] ].map(([v,l]) => mkOpt(v, String(card.crosshair_pins ?? 1), l)).join("")}</select></div>` : ""}</div></div>` : ""}</div>` : ""}\n          ${!isSpark ? `<div class="fg">\n            <div class="fgl">${this._eT("Battery")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Battery Entity")} ${tip("Entity that reports battery level (0–100%). Displays a battery icon with level and percentage in the top-right corner of the card header — or at the top-right of the card when there is no header. Only entities with device_class battery are listed. Leave empty to hide.")}</label><div class="ha-entity-picker-wrap" style="min-height:56px" data-battery="${card.battery_entity || ""}"></div></div><div class="f"><label>${this._eT("Low Threshold")} ${tip("Battery percentage below which the icon turns red. Default is 20%. Accepts a number, entity ID (sensor.x), or entity attribute (sensor.x.attribute).")}</label><input id="battery_low_threshold" type="text" placeholder="20 or sensor.x" value="${escapeHtml(card.battery_low_threshold ?? "")}"></div></div>\n          </div>` : ""}\n          ${isTL && !isSpark ? `<div class="fg">\n            <div class="fgl">${this._eT("Annotations")} ${tip("Add reference lines, event markers, active-period bands, and comfort zone highlights to the graph.")}</div>\n            <div class="ann-row"><div class="ann-row-header" style="margin-bottom:8px"><span class="ann-row-type">${this._eT("Now Line")}</span><label class="ms" style="margin-left:auto" title="${this._eT("Show now line")}"><input id="show_now_line" type="checkbox" ${card.show_now_line !== false ? "checked" : ""}><span class="msl"></span></label></div><div class="r2 mt8" style="gap:6px"><div class="f"><label>${this._eT("Color")} ${tip('Color of the vertical now marker line. Leave empty for theme default (primary text color).')}</label><div class="ci"><input id="now_line_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.now_line_color ?? "")}"><input id="now_line_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.now_line_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Opacity")} ${tip("Opacity of the now line (0-1). Leave empty for default 0.3.")}</label><div class="iu"><input id="now_line_opacity" type="number" min="0" max="1" step="0.05" placeholder="0.3" value="${escapeHtml(card.now_line_opacity ?? "")}"></div></div></div><div class="r2 mt8" style="gap:6px"><div class="f"><label>${this._eT("Width")} ${tip("Stroke thickness of the now line in pixels. Default is 0.5. Accepts decimals like 1.5.")}</label><div class="iu"><input id="now_line_width" type="number" min="0" max="5" step="0.05" placeholder="0.5" value="${escapeHtml(card.now_line_width ?? "")}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Style")} ${tip("Line pattern of the now line. Solid, Dashed, Dotted, or Long Dash. Default is Dashed.")}</label><div class="sw"><select id="now_line_style">${withCustom([ "", "dashed", "solid", "dotted", "long-dash" ], card.now_line_style).map(v => mkOpt(v, card.now_line_style ?? "", v === "" ? this._eT("Default") : this._eT(v.charAt(0).toUpperCase() + v.slice(1).replace("-", " ")))).join("")}</select></div></div></div></div>\n            <div class="ann-list">${(card.annotations || []).map((a, i) => {
       const isSpanEvent = a.type === "event" || a.type === "span";
       const isManual = isSpanEvent && ("start" in a || "end" in a || "time" in a);
       const hideEnd = a.type === "threshold";
+      const underRows = [], underCur = a.under == null || a.under === false ? "" : String(a.under).trim();
+      (a.type === "span" ? this._entities : []).forEach((e, idx) => {
+        if (!e || e.enabled === false || e.show_graph === false || isStripEntity(e) || (e.graph_type || e.type) === "candlestick") return;
+        const id = e.entity || e.statistic_id || "", attr = e.entity && e.attribute ? e.entity + "." + e.attribute : "";
+        const own = e.name == null || isTemplateString(e.name) ? "" : String(e.name).trim();
+        const title = own || this._hass?.states?.[id]?.attributes?.friendly_name || "";
+        const twice = this._entities.filter((x) => x && (x.entity || x.statistic_id) === id).length > 1;
+        const free = (v) => v && !underRows.some((x) => x.v === v || x.title === v);
+        const v = twice && free(attr) ? attr : !underRows.some((x) => x.id === id) && free(id) ? id : free(own) ? own : "";
+        if (!v) return;
+        const area = areaDisambigEd?.get(idx) || "";
+        underRows.push({ id, v, attr, sid: e.statistic_id, title, text: own || (areaOnlyEd && area ? area : applyAttributeName(card, this._hass, title || id, e, e.attribute) + area) });
+      });
+      const underSel = underCur ? (a.under === true ? underRows[0] : null) || underRows.find((x) => x.v === underCur) || underRows.find((x) => x.id === underCur || x.attr === underCur || x.sid === underCur) || underRows.find((x) => x.title === underCur) : null;
+      if (underCur && !underSel) underRows.push({ v: underCur, text: underCur });
       return `<div class="ann-row" data-ann="${i}">\n                <div class="ann-row-header"><span class="ann-row-type">${{
         event: this._eT("Event"),
         span: this._eT("Span"),
@@ -22297,16 +23199,11 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
         span: this._eT("Time span"),
         threshold: this._eT("H-line"),
         band: this._eT("H-band")
-      }[v]}</option>`).join("")}</select></div></div>${isSpanEvent ? `<div class="f"><label>${this._eT("Source")}</label><div class="sw"><select class="ann-source"><option value="entity" ${!isManual ? "selected" : ""}>${this._eT("Entity")}</option><option value="manual" ${isManual ? "selected" : ""}>${this._eT("Manual")}</option></select></div></div><div class="f"></div>` : `<div class="f"><label>${this._eT("Value")}</label><input class="ann-val1" type="text" placeholder="0 or sensor.x" value="${escapeHtml(a.value ?? "")}"></div><div class="f"${hideEnd ? ' style="visibility:hidden"' : ""}><label>${this._eT("End value")}</label><input class="ann-val2" type="text" placeholder="0 or sensor.x" value="${escapeHtml(a.value_end ?? "")}"></div>`}</div>\n                ${isSpanEvent && !isManual ? `<div class="r3 mt8" style="gap:6px"><div class="f"><label>${this._eT("Entity")}</label><input class="ann-val1" type="text" placeholder="binary_sensor.x" value="${escapeHtml(a.entity || "")}"></div><div class="f"><label>${this._eT("Attribute")} ${tip("Optional. Match one of the entity's attributes instead of its state: type the attribute name here (e.g. percentage) and the value to match in State (e.g. 100). Dots reach nested attributes.")}</label><input class="ann-attr" type="text" placeholder="percentage" value="${escapeHtml(a.attribute || "")}"></div><div class="f"><label>${this._eT("State")}</label><input class="ann-val2" type="text" placeholder="${a.attribute ? "100" : "on"}" value="${escapeHtml(a.state ?? "")}"></div></div>` : ""}${isSpanEvent && isManual ? `<div class="${a.type === "span" ? "r2" : "r2"} mt8" style="gap:6px"><div class="f"><label>${a.type === "span" ? this._eT("Start") : this._eT("Time")}</label><input class="ann-val1" type="text" placeholder="2026-01-15T08:00:00" value="${escapeHtml(a.type === "span" ? a.start || "" : a.time || "")}"></div>${a.type === "span" ? `<div class="f"><label>${this._eT("End")}</label><input class="ann-val2" type="text" placeholder="2026-01-15T18:00:00" value="${escapeHtml(a.end || "")}"></div>` : '<div class="f"></div>'}</div>` : ""}\n                <div class="r3 mt8" style="gap:6px"><div class="f"><label>${this._eT("Label")}</label><input class="ann-label" type="text" placeholder="${this._eT("My annotation")}" value="${escapeHtml(a.label || "")}"></div><div class="f"><label>${this._eT("Color")}</label><input class="ann-color" type="color" value="${escapeHtml(this._coerceColor(a.color || "#1D9E75"))}"></div><div class="f"><label>${this._eT("Opacity")}</label><div class="iu"><input class="ann-opacity" type="number" min="0" max="1" step="0.05" placeholder="${(a.type === "band" || a.type === "span") ? "0.15" : "1"}" value="${escapeHtml(a.opacity ?? "")}"><span class="u"></span></div></div></div>\n                ${!isSpanEvent ? `<div class="mt8"><label class="si"><div class="st"><input class="ann-show_values" type="checkbox" ${a.show_values !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Values")}</span></div></label></div>` : ""}\n              </div>`;
+      }[v]}</option>`).join("")}</select></div></div>${isSpanEvent ? `<div class="f"><label>${this._eT("Source")}</label><div class="sw"><select class="ann-source"><option value="entity" ${!isManual ? "selected" : ""}>${this._eT("Entity")}</option><option value="manual" ${isManual ? "selected" : ""}>${this._eT("Manual")}</option></select></div></div><div class="f">${a.type === "span" ? `<label>${this._eT("Fill Under")} ${tip("Choose an entity of this card to color only the area below its line, or its bars, instead of the full height of the chart: for example below the temperature while the thermostat was heating.")}</label><div class="sw"><select class="ann-under"><option value="">${this._eT("Full height")}</option>${underRows.map((x) => `<option value="${escapeHtml(x.v)}" ${x === underSel || (!underSel && x.v === underCur) ? "selected" : ""}>${escapeHtml(x.text)}</option>`).join("")}</select></div>` : ""}</div>` : `<div class="f"><label>${this._eT("Value")}</label><input class="ann-val1" type="text" placeholder="0 or sensor.x" value="${escapeHtml(a.value ?? "")}"></div><div class="f"${hideEnd ? ' style="visibility:hidden"' : ""}><label>${this._eT("End value")}</label><input class="ann-val2" type="text" placeholder="0 or sensor.x" value="${escapeHtml(a.value_end ?? "")}"></div>`}</div>\n                ${isSpanEvent && !isManual ? `<div class="r3 mt8" style="gap:6px"><div class="f"><label>${this._eT("Entity")}</label><input class="ann-val1" type="text" placeholder="binary_sensor.x" value="${escapeHtml(a.entity || "")}"></div><div class="f"><label>${this._eT("Attribute")} ${tip("Optional. Match one of the entity's attributes instead of its state: type the attribute name here (e.g. percentage) and the value to match in State (e.g. 100). Dots reach nested attributes.")}</label><input class="ann-attr" type="text" placeholder="percentage" value="${escapeHtml(a.attribute || "")}"></div><div class="f"><label>${this._eT("State")}</label><input class="ann-val2" type="text" placeholder="${a.attribute ? "100" : "on"}" value="${escapeHtml(a.state ?? "")}"></div></div>` : ""}${isSpanEvent && isManual ? `<div class="${a.type === "span" ? "r2" : "r2"} mt8" style="gap:6px"><div class="f"><label>${a.type === "span" ? this._eT("Start") : this._eT("Time")}</label><input class="ann-val1" type="text" placeholder="2026-01-15T08:00:00" value="${escapeHtml(a.type === "span" ? a.start || "" : a.time || "")}"></div>${a.type === "span" ? `<div class="f"><label>${this._eT("End")}</label><input class="ann-val2" type="text" placeholder="2026-01-15T18:00:00" value="${escapeHtml(a.end || "")}"></div>` : '<div class="f"></div>'}</div>` : ""}\n                <div class="r3 mt8" style="gap:6px"><div class="f"><label>${this._eT("Label")}</label><input class="ann-label" type="text" placeholder="${this._eT("My annotation")}" value="${escapeHtml(a.label || "")}"></div><div class="f"><label>${this._eT("Color")}</label><input class="ann-color" type="color" value="${escapeHtml(this._coerceColor(a.color || "#1D9E75"))}"></div><div class="f"><label>${this._eT("Opacity")}</label><div class="iu"><input class="ann-opacity" type="number" min="0" max="1" step="0.05" placeholder="${a.type === "span" && underCur ? "0.5" : (a.type === "band" || a.type === "span") ? "0.15" : "1"}" value="${escapeHtml(a.opacity ?? "")}"><span class="u"></span></div></div></div>\n                ${!isSpanEvent ? `<div class="mt8"><label class="si"><div class="st"><input class="ann-show_values" type="checkbox" ${a.show_values !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Show Values")}</span></div></label></div>` : ""}\n              </div>`;
     }).join("") || `<div class="es">${this._eT("No annotations yet")}</div>`}\n            </div>\n            <button class="ann-add"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>${this._eT("Add Annotation")}</button>\n          </div>` : ""}\n          </div>\n        </div>\n      </div>`;
-    const areaOnlyEd = !!card.use_only_area_name;
-    const areaDisambigEd = (card.include_area_names || areaOnlyEd)
-      ? buildAreaSuffixes(this._hass, this._entities, null,
-          (ent, i, fn) => applyAttributeName(card, this._hass, fn, ent, ent.attribute), areaOnlyEd)
-      : null;
     const entityItemsHTML = this._entities.map((e, idx) => {
       const st = this._hass?.states?.[e.entity] || null;
-      const dnFriendly = st?.attributes?.friendly_name ?? (e.solar_forecast && !e.name ? this._eT("Solar Forecast") : e.name) ?? e.entity ?? `Entity #${idx + 1}`;
+      const dnFriendly = st?.attributes?.friendly_name ?? (e.solar_forecast && !e.name ? this._eT("Solar Forecast") : e.name) ?? (!e.entity && e.statistic_id ? escapeHtml(e.statistic_id) : e.entity) ?? `Entity #${idx + 1}`;
       const dnBase = (areaDisambigEd && e.name && typeof e.name === "string" && !isTemplateString(e.name))
         ? e.name
         : applyAttributeName(card, this._hass, dnFriendly, e, e.attribute);
@@ -22355,7 +23252,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       const showTrend = e.show_trend_icon !== false;
       const showLgnd = !!e.show_in_legend;
       const dim = ok => ok ? "" : 'style="opacity:.35;pointer-events:none"';
-      return `\n      <div class="ec ${isOpen ? "open" : ""} ${e.enabled === false ? "ent-off" : ""}" data-index="${idx}">\n        <div class="eh">\n          <div class="ed" title="${this._eT("Drag to reorder")}" draggable="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg></div>\n          <div class="ecd" style="background:${ec}"></div>\n          <div class="ei">${cm === "scatter" ? `<span style="font-size:9px;font-weight:700;opacity:0.4;margin-right:6px;letter-spacing:.05em">${idx === 0 ? "X" : "Y"}</span>` : ""}<span class="en">${dn}</span>${sourceBadge}${cv !== null && !isNaN(cv) ? `<span class="ev">${cv.toFixed(e.decimals ?? 1)} ${un}</span>` : ""}</div>\n          <div class="ea">\n            <button class="etb" data-action="toggle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>\n            <button class="edup" data-action="duplicate" title="${this._eT("Duplicate")}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>\n            <button class="edb" data-action="delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>\n          </div>\n        </div>\n        <div class="eb">\n          <div class="tabs">\n            <button class="tb ${at === "general" ? "active" : ""}" data-tab="general"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>${this._eT("General")}</button><button class="tb ${at === "appearance" ? "active" : ""}" data-tab="appearance"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/></svg>${this._eT("Graph")}</button><button class="tb ${at === "data" ? "active" : ""}" data-tab="data"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>${this._eT("Basic")}</button><button class="tb ${at === "state_row" ? "active" : ""}" data-tab="state_row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="4" rx="1"/><line x1="3" y1="10" x2="14" y2="10"/></svg>${this._eT("State Row")}</button><button class="tb ${at === "colors" ? "active" : ""}" data-tab="colors"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>${this._eT("Colors")}</button><button class="tb ${at === "advanced" ? "active" : ""}" data-tab="advanced"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>${this._eT("Advanced")}</button></div>\n          <div class="tc ${at === "general" ? "active" : ""}" data-tc="general">\n            <div class="r2" style="margin-bottom:6px"><div style="display:flex;flex-direction:column;min-width:0"><label style="font-size:11.5px;min-height:14px;margin:5px 0"></label><label class="si"><div class="st"><input class="e-enabled" type="checkbox" ${e.enabled === false ? "" : "checked"}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Enabled")} ${tip("Disable to make the card behave as if this entity was never configured: nothing is fetched or drawn, and no card-wide logic considers it. Handy for shared card templates (e.g. Streamline) where some instances lack a sensor. The row stays here for editing and can be re-enabled anytime.", "To switch it live from a helper, fill Enabled Follows below — the entity is then fetched as usual and only shown or hidden.")}</span></div></label></div><div class="f"><label>${this._eT("Enabled Follows")} ${tip("Entity whose state switches this entity on and off live. input_boolean.x shows the entity while the helper is on (on / true / yes / 1); !input_boolean.x hides it while the helper is on. The entity is still fetched, so the flip is instant and the other entities keep their colours; unknown, unavailable or a missing helper leave it shown. Leave empty to use the fixed switch above.")}</label><input class="e-enabled_ref" type="text" placeholder="input_boolean.x or !input_boolean.x" value="${escapeHtml(enabledRefSpec(e.enabled) ? e.enabled.trim() : "")}" style="font-family:monospace;font-size:11px"></div></div>\n            <div class="fg0"><div class="fgl">${this._eT("Entity")}</div>\n              <div class="ha-entity-picker-wrap" style="display:flex;flex-direction:column;min-height:56px" data-entity="${e.entity || ""}"></div>\n              <div class="mt8"><div class="f"><label>${this._eT("Statistic ID")} ${tip("For imported/external statistics with no regular entity in HA (e.g. gazpar:gazpar_consumption, linky:linky_consumption). These exist only in the statistics database and appear on the Energy dashboard. Leave empty for normal entities — those automatically use long-term statistics if their state_class is measurement, total, or total_increasing.")}</label><input class="e-statistic_id" type="text" placeholder="e.g. gazpar:consumption" value="${escapeHtml(e.statistic_id ?? "")}" style="width:100%;font-family:monospace;font-size:11px"></div></div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Custom Name")} ${tip("Custom display name for this entity. Leave empty to show the entity's Friendly Name in the state row. To hide the name instead, use the State Row tab -> Hide Name toggle.")}</label><input class="e-name" type="text" placeholder="${escapeHtml(st?.attributes?.friendly_name || "name")}" value="${escapeHtml(e.name ?? "")}"></div><div class="f"><label>${this._eT("Unit")} ${tip("Custom unit label (e.g. kWh, °C, %). Overrides the auto-detected unit. Useful for attributes or unitless sensors.")}</label><input class="e-unit" type="text" placeholder="${escapeHtml(st?.attributes?.unit_of_measurement || (e.solar_forecast ? "kWh" : "auto"))}" value="${escapeHtml(e.unit ?? "")}"></div></div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Tooltip Name")} ${tip("Override the name shown in the hover tooltip only. Independent from Custom Name (which controls the state row). If empty, the tooltip falls back to Custom Name → friendly_name → entity id. To leave the entity out of the tooltip altogether, use Hide on Tooltip on the Graph tab.")}</label><input class="e-tooltip_name" type="text" placeholder="${this._eT("Inherit from Custom Name")}" value="${escapeHtml(e.tooltip_name ?? "")}"></div><div class="f"></div></div>\n            </div>\n            <div class="fg0"><div class="fgl">${this._eT("Tap Action")} ${tip("Action triggered when tapping this entity's state row. More Info opens the HA entity detail dialog. Navigate goes to a dashboard path. URL opens an external link. Call Service triggers an HA service directly.")}</div><div class="ha-tap-action-picker-wrap mt8" style="min-height:56px" data-idx="${idx}"></div></div>\n          </div>\n          <div class="tc ${at === "data" ? "active" : ""}" data-tc="data">\n            <div class="fg0"><div class="fgl">${this._eT("Data Settings")}</div>\n              <div class="r3 mt8"><div class="f"><label>${this._eT("Y Axis")} ${tip("Which Y axis this entity is plotted against. Primary = left axis (shared scale). Secondary = right axis (shared scale). Independent = own hidden scale based on entity min/max — ideal for overlaying sensors with very different units (e.g. temperature + illuminance) for trend comparison.")}</label><div class="sw"><select class="e-y_axis">${mkOpt("primary", ya, this._eT("Primary"))}${mkOpt("secondary", ya, this._eT("Secondary"))}${mkOpt("independent", ya, this._eT("Independent"))}</select></div></div><div class="f"><label>${this._eT("Attribute")} ${tip("Read a specific attribute instead of the main state. Use dot notation for nested paths, e.g. current_temperature or forecast.0.temperature. Useful for entities that expose multiple values.")}</label><div class="sw"><select class="e-attribute"><option value="">— ${this._eT("State")} —</option>${(() => {
+      return `\n      <div class="ec ${isOpen ? "open" : ""} ${e.enabled === false ? "ent-off" : ""}" data-index="${idx}">\n        <div class="eh">\n          <div class="ed" title="${this._eT("Drag to reorder")}" draggable="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg></div>\n          <div class="ecd" style="background:${ec}"></div>\n          <div class="ei">${cm === "scatter" ? `<span style="font-size:9px;font-weight:700;opacity:0.4;margin-right:6px;letter-spacing:.05em">${idx === 0 ? "X" : "Y"}</span>` : ""}<span class="en">${dn}</span>${sourceBadge}${cv !== null && !isNaN(cv) ? `<span class="ev">${cv.toFixed(e.decimals ?? 1)} ${un}</span>` : ""}</div>\n          <div class="ea">\n            <button class="etb" data-action="toggle"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>\n            <button class="edup" data-action="duplicate" title="${this._eT("Duplicate")}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>\n            <button class="edb" data-action="delete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>\n          </div>\n        </div>\n        <div class="eb">\n          <div class="tabs">\n            <button class="tb ${at === "general" ? "active" : ""}" data-tab="general"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>${this._eT("General")}</button><button class="tb ${at === "appearance" ? "active" : ""}" data-tab="appearance"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/></svg>${this._eT("Graph")}</button><button class="tb ${at === "data" ? "active" : ""}" data-tab="data"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>${this._eT("Basic")}</button><button class="tb ${at === "state_row" ? "active" : ""}" data-tab="state_row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="4" rx="1"/><line x1="3" y1="10" x2="14" y2="10"/></svg>${this._eT("State Row")}</button><button class="tb ${at === "colors" ? "active" : ""}" data-tab="colors"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>${this._eT("Colors")}</button><button class="tb ${at === "advanced" ? "active" : ""}" data-tab="advanced"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>${this._eT("Advanced")}</button></div>\n          <div class="tc ${at === "general" ? "active" : ""}" data-tc="general">\n            <div class="r2" style="margin-bottom:6px"><div style="display:flex;flex-direction:column;min-width:0"><label style="font-size:11.5px;min-height:14px;margin:5px 0"></label><label class="si"><div class="st"><input class="e-enabled" type="checkbox" ${e.enabled === false ? "" : "checked"}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Enabled")} ${tip("Disable to make the card behave as if this entity was never configured: nothing is fetched or drawn, and no card-wide logic considers it. Handy for shared card templates (e.g. Streamline) where some instances lack a sensor. The row stays here for editing and can be re-enabled anytime.", "To switch it live from a helper, fill Enabled Follows below — the entity is then fetched as usual and only shown or hidden.")}</span></div></label></div><div class="f"><label>${this._eT("Enabled Follows")} ${tip("Entity whose state switches this entity on and off live. input_boolean.x shows the entity while the helper is on (on / true / yes / 1); !input_boolean.x hides it while the helper is on. The entity is still fetched, so the flip is instant and the other entities keep their colours; unknown, unavailable or a missing helper leave it shown. Leave empty to use the fixed switch above.")}</label><input class="e-enabled_ref" type="text" placeholder="input_boolean.x or !input_boolean.x" value="${escapeHtml(enabledRefSpec(e.enabled) ? e.enabled.trim() : "")}" style="font-family:monospace;font-size:11px"></div></div>\n            <div class="fg0"><div class="fgl">${this._eT("Entity")}</div>\n              <div class="ha-entity-picker-wrap" style="display:flex;flex-direction:column;min-height:56px" data-entity="${e.entity || ""}"></div>\n              <div class="mt8"><div class="f"><label>${this._eT("Statistic ID")} ${tip("For statistics without an entity in HA: imported ones (e.g. gazpar:gazpar_consumption, linky:linky_consumption) and those of deleted entities. Leave the entity field above empty when you choose one. Leave this field empty for normal entities — those automatically use long-term statistics if their state_class is measurement, total, or total_increasing.")}</label><input class="e-statistic_id" type="text" placeholder="e.g. gazpar:consumption" value="${escapeHtml(e.statistic_id ?? "")}" style="width:100%;font-family:monospace;font-size:11px"></div></div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Custom Name")} ${tip("Custom display name for this entity. Leave empty to show the entity's Friendly Name in the state row. To hide the name instead, use the State Row tab -> Hide Name toggle.")}</label><input class="e-name" type="text" placeholder="${escapeHtml(st?.attributes?.friendly_name || "name")}" value="${escapeHtml(e.name ?? "")}"></div><div class="f"><label>${this._eT("Unit")} ${tip("Custom unit label (e.g. kWh, °C, %). Overrides the auto-detected unit. Useful for attributes or unitless sensors.")}</label><input class="e-unit" type="text" placeholder="${escapeHtml(st?.attributes?.unit_of_measurement || (e.solar_forecast ? "kWh" : "auto"))}" value="${escapeHtml(e.unit ?? "")}"></div></div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Tooltip Name")} ${tip("Override the name shown in the hover tooltip only. Independent from Custom Name (which controls the state row). If empty, the tooltip falls back to Custom Name → friendly_name → entity id. To leave the entity out of the tooltip altogether, use Hide on Tooltip on the Graph tab.")}</label><input class="e-tooltip_name" type="text" placeholder="${this._eT("Inherit from Custom Name")}" value="${escapeHtml(e.tooltip_name ?? "")}"></div><div class="f"></div></div>\n            </div>\n            <div class="fg0"><div class="fgl">${this._eT("Tap Action")} ${tip("Action triggered when tapping this entity's state row. More Info opens the HA entity detail dialog. Navigate goes to a dashboard path. URL opens an external link. Call Service triggers an HA service directly.")}</div><div class="ha-tap-action-picker-wrap mt8" style="min-height:56px" data-idx="${idx}"></div></div>\n          </div>\n          <div class="tc ${at === "data" ? "active" : ""}" data-tc="data">\n            <div class="fg0"><div class="fgl">${this._eT("Data Settings")}</div>\n              <div class="r3 mt8"><div class="f"><label>${this._eT("Y Axis")} ${tip("Which Y axis this entity is plotted against. Primary = left axis (shared scale). Secondary = right axis (shared scale). Independent = own hidden scale based on entity min/max — ideal for overlaying sensors with very different units (e.g. temperature + illuminance) for trend comparison.")}</label><div class="sw"><select class="e-y_axis">${mkOpt("primary", ya, this._eT("Primary"))}${mkOpt("secondary", ya, this._eT("Secondary"))}${mkOpt("independent", ya, this._eT("Independent"))}</select></div></div><div class="f"><label>${this._eT("Attribute")} ${tip("Read a specific attribute instead of the main state. Use dot notation for nested paths, e.g. current_temperature or forecast.0.temperature. Useful for entities that expose multiple values.")}</label><div class="sw"><select class="e-attribute"><option value="">— ${this._eT("State")} —</option>${(() => {
         const st = this._hass?.states?.[e.entity];
         if (!st) return "";
         const attrs = Object.keys(st.attributes || {}).sort();
@@ -22426,10 +23323,10 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
             })()}
             ${this._isFieldRelevantForMode("moving_averages", cm) ? `<div class="cs"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12 7 12 10 5 14 19 17 12 21 12"/></svg>${this._eT("Moving Averages")} ${tip("One or more simple moving-average lines for this entity. Each averages the last N buckets — the period is in buckets, and the bucket size comes from Points/Hour or Group By. Needs at least N buckets loaded: if a long period (e.g. 26) doesn't draw on a short window, raise Hours to Show (optionally with Max Visible Interval to keep the view narrow). Averages the close for candlesticks, otherwise the bucket value; uses the entity's own Y axis.")}</div></div><div class="ma-list">${maRows || `<div class="es">${this._eT("No moving averages yet")}</div>`}</div><button class="ma-add"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>${this._eT("Add Moving Average")}</button></div>` : ""}${(card.chart_mode || "timeline") === "timeline" ? `<div class="cs ${ex === "never" ? "lk" : ""}"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 9 12 14 7 21 17"/><circle cx="9" cy="12" r="2"/><circle cx="14" cy="7" r="2"/></svg>${this._eT("Extrema")} ${tip("Min/Max value labels overlaid on the graph. Configure when they appear, which extremes to show, whether timestamps are included, and full styling control over font and background.")}</div><div class="sw" style="min-width:90px"><select class="e-show_extrema">${mkOpt("never", ex, this._eT("Never"))}${mkOpt("click", ex, this._eT("On Click"))}${mkOpt("always", ex, this._eT("Always"))}</select></div></div><div class="csb" ${ex === "never" ? 'style="opacity:.35;pointer-events:none"' : ''}><div class="sg mt8"><label class="si"><div class="st"><input class="e-show_extrema_min" type="checkbox" ${e.show_extrema_min !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Min")} ${tip("Show the minimum value label. Disable to hide just the min — useful for sensors where the minimum is always zero (e.g. solar power, rain).")}</span></div></label><label class="si"><div class="st"><input class="e-show_extrema_max" type="checkbox" ${e.show_extrema_max !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Max")} ${tip("Show the maximum value label. Disable to hide just the max.")}</span></div></label><label class="si"><div class="st"><input class="e-extrema_show_timestamp" type="checkbox" ${e.extrema_show_timestamp !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Timestamp")} ${tip("Show the time the extreme value was recorded below each label. Disable for compact display showing only the value.")}</span></div></label></div><div class="r2 mt8"><div class="f"><label>${this._eT("Font Color")} ${tip("Color of the extrema value text. Accepts any CSS color or variable. Leave empty for theme default.")}</label><div class="ci"><input class="e-extrema_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(e.extrema_color ?? '')}"><input class="e-extrema_color-picker" type="color" value="${escapeHtml(this._coerceColor(e.extrema_color || '#888888'))}"></div></div><div class="f"><label>${this._eT("Font Size")} ${tip("Font size of the extrema value in pixels. Default is 13. Timestamp text scales proportionally.")}</label><div class="iu"><input class="e-extrema_font_size" type="number" min="8" max="32" step="1" placeholder="13" value="${escapeHtml(e.extrema_font_size ?? '')}"><span class="u">px</span></div></div></div><div class="r2 mt8"><div class="f"><label>${this._eT("Background")} ${tip("Background color of the extrema label box. Combined with Background Opacity below — set opacity to 0 to show only the text without a background.")}</label><div class="ci"><input class="e-extrema_bg_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(e.extrema_bg_color ?? '')}"><input class="e-extrema_bg_color-picker" type="color" value="${escapeHtml(this._coerceColor(e.extrema_bg_color || '#1c1c1c'))}"></div></div><div class="f"><label>${this._eT("Background Opacity")} ${tip("Opacity of the extrema label background (0 = transparent, 1 = solid). Use 0 to show only the text without any visible box. Default is 1.")}</label><div class="iu"><input class="e-extrema_bg_opacity" type="number" min="0" max="1" step="0.05" placeholder="1" value="${escapeHtml(e.extrema_bg_opacity ?? '')}"></div></div></div></div></div>` : ""}
             ${(card.chart_mode || "timeline") === "timeline" ? `<div class="cs ${!showLine ? "lk" : ""}">\n              <div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/></svg>${this._eT("Line")} ${tip("Toggle the graph line visibility. Disable to show only the fill area without a visible edge — useful for soft area charts.")}</div><label class="ms"><input class="e-show_line" type="checkbox" ${showLine ? "checked" : ""}><span class="msl"></span></label></div>\n              <div class="csb" ${dim(showLine)}>\n                <div class="r2"><div class="f"><label>${this._eT("Line Width")} ${tip("Thickness of the graph line in pixels. 2-3 for standard, 1 for dense multi-entity, 4+ for large displays.")}</label><input class="e-line_width" type="number" min="0" step="0.5" value="${escapeHtml(e.line_width ?? 2.5)}" ${showLine ? "" : "disabled"}></div><div class="f" style="justify-content:flex-end"><label class="si" style="margin-top:auto"><div class="st"><input class="e-smooth" type="checkbox" ${e.smooth !== false ? "checked" : ""} ${showLine ? "" : "disabled"}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Bezier")} ${tip("Smooths the line using cubic Bezier curves between data points. Disable for sharp angular lines that show exact step transitions between values.")}</span></div></label></div></div>\n                <div class="r2 mt8"><div class="f"><label>${this._eT("Line Style")} ${tip("Stroke pattern of the graph line. Solid is the default; Dotted and Dashed help tell overlapping entities apart or mark secondary series.")}</label><select class="e-line_style" ${showLine ? "" : "disabled"}><option value="solid" ${(e.line_style ?? "solid") === "solid" ? "selected" : ""}>${this._eT("Solid")}</option><option value="dotted" ${e.line_style === "dotted" ? "selected" : ""}>${this._eT("Dotted")}</option><option value="dashed" ${e.line_style === "dashed" ? "selected" : ""}>${this._eT("Dashed")}</option></select></div><div class="f"></div></div>\n              </div>\n              <div class="sg mt8"><label class="si"><div class="st"><input class="e-show_range_band" type="checkbox" ${e.show_range_band ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Range Band")} ${tip("Draws a min/max shaded band behind the line showing the value range within each aggregation bucket. The line shows the average while the band shows how much the value fluctuated.")}</span></div></label><label class="si"><div class="st"><input class="e-show_points" type="checkbox" ${showPts ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Data Points")} ${tip("Marks each individual data point with a small circle on the line. Useful for spotting data resolution, gaps in history, and seeing exactly where each measurement was recorded.")}</span></div></label></div>\n              ${showPts ? `<div class="r3 mt8"><div class="f"><label>${this._eT("Point Size")} ${tip("Radius of the data point circles in pixels. Leave empty for automatic sizing based on Line Width. Also sets the dot size in scatter and radar modes.")}</label><div class="iu"><input class="e-point_size" type="number" min="0.5" max="20" step="0.5" placeholder="auto" value="${escapeHtml(e.point_size ?? "")}"><span class="u">px</span></div></div><div class="f"></div><div class="f"></div></div>` : ""}\n            </div>\n            \n            ` : ""}\n            <div class="cs"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>${cm === "gauge" ? this._eT("Gauge Range") : this._eT("Y Axis Range")} ${tip(cm === "gauge" ? "The gauge dial scale — the value at the start (Min) and end (Max) of the arc. Accepts a number, a ~soft bound, or an entity ID. Defaults to 0–100." : "Clamp the Y axis to fixed or dynamic min/max values. Accepts a number or an entity ID for a dynamic bound.")}</div></div>\n              <div class="csb"><div class="r2"><div class="f"><label>${cm === "gauge" ? this._eT("Min") : this._eT("Lower Bound")} ${tip(cm === "gauge" ? "The value at the START of the gauge arc (the 0% end). Accepts a number, a ~soft bound, or an entity ID. Default 0." : "Minimum of the Y axis. 0 = hard: always 0. ~0 = soft: 0, or lower if the data goes lower. !0 = limit: follows the data, but never goes below 0. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input class="e-lower_bound" type="text" placeholder="${cm === "gauge" ? "0, ~0 or sensor.x" : "0, ~0, !0 or sensor.x"}" value="${escapeHtml(e.lower_bound ?? "")}"></div><div class="f"><label>${cm === "gauge" ? this._eT("Max") : this._eT("Upper Bound")} ${tip(cm === "gauge" ? "The value at the END of the gauge arc (the 100% end). Accepts a number, a ~soft bound, or an entity ID. Default 100." : "Maximum of the Y axis. 100 = hard: always 100. ~100 = soft: 100, or higher if the data goes higher. !100 = limit: follows the data, but never goes above 100. An entity ID works too: sensor.x, ~sensor.x or !sensor.x.")}</label><input class="e-upper_bound" type="text" placeholder="${cm === "gauge" ? "100, ~100 or sensor.x" : "100, ~100, !100 or sensor.x"}" value="${escapeHtml(e.upper_bound ?? "")}"></div></div></div>\n            </div>\n            `;
-      })()}\n          </div>\n          <div class="tc ${at === "colors" ? "active" : ""}" data-tc="colors">\n            <div class="fg0"><div class="fgl">${this._eT("Base Colors")}</div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Line / Fill Color")} ${tip("Primary color for this entity's graph line and fill area. Also used as the dot in the state row. Enter threshold to drive color from the threshold bands defined below.")}</label>${colorInput("e-color", e.color || "#ff4757")}</div>${this._isFieldRelevantForMode("point_colors", cm) ? `<div class="f"><label>${this._eT("Point Color")} ${tip("Color of the individual data point dots (requires Points to be enabled). Enter threshold to color each dot based on its value against the thresholds.")}</label>${colorInput("e-point_colors", e.point_colors || e.color || "#ff4757")}</div>` : `<div class="f"></div>`}</div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Icon Color")} ${tip("Color of the MDI icon in the state row. Enter threshold to change the icon color dynamically based on the current value.")}</label>${colorInput("e-icon_color", e.icon_color || e.color || "#ff4757")}</div><div class="f"><label>${this._eT("State Color")} ${tip("Color of the numeric value text in the state row. Enter threshold to change the text color dynamically based on the current value.")}</label>${colorInput("e-state_color", e.state_color || e.color || "#ff4757")}</div></div>${cm === "gauge" ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Needle Color")} ${tip("Colour of the gauge needle. Enter threshold to colour it from the threshold bands. Leave empty to follow the value colour (threshold or base).")}</label>${colorInput("e-needle_color", e.needle_color ?? "")}</div><div class="f"></div></div>` : ""}\n            </div>\n            <div class="cs ${!showFill ? "lk" : ""}">\n              <div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17 9 11 13 15 21 7 21 20 3 20Z"/></svg>${this._eT("Fill")} ${tip("Fills the area below the line with a semi-transparent version of the entity color. Combined with gradient, creates a smooth fade-out effect.")}</div><label class="ms"><input class="e-show_fill" type="checkbox" ${showFill ? "checked" : ""}><span class="msl"></span></label></div>\n              <div class="csb" ${dim(showFill)}>\n                <label class="si"><div class="st"><input class="e-gradient" type="checkbox" ${e.gradient !== false ? "checked" : ""} ${showFill ? "" : "disabled"}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Gradient")} ${tip("Fades the fill area from the entity color at the top down to transparent at the bottom. Disable for a flat solid fill.")}</span></div></label>\n                <div class="r2 mt8"><div class="f"><label>${this._eT("Fill Opacity")} ${tip("How strong the fill under the line is, from 0 (invisible) to 1 (solid). Leave empty for the default 0.4. With Gradient on this is the opacity at the top, fading down to an eighth of it at the bottom; with Gradient off the flat fill uses half of it.")}</label><input class="e-fill_opacity" type="number" min="0" max="1" step="0.05" placeholder="0.4" value="${e.fill_opacity != null ? escapeHtml(String(e.fill_opacity)) : ""}" ${showFill ? "" : "disabled"}></div><div class="f"></div></div>\n              </div>\n            </div>\n            ${this._isFieldRelevantForMode("rise_fall_colors", cm) ? `<div class="cs ${thr?.enabled ? "lk" : ""}"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>${this._eT("Rise/Fall Colors")} ${tip("Colorizes the graph line based on whether each segment is rising, falling, or stable relative to the previous point. Colors are computed using the Trend Period window. If the data source is sparser than the period (e.g. hourly long-term statistics), the last 4 samples are used instead so the icon still shows a direction. Cannot be used at the same time as Color Thresholds.")}</div><label class="ms"><input class="e-risefall_enabled" type="checkbox" ${tc?.enabled ? "checked" : ""} ${thr?.enabled ? "disabled" : ""}><span class="msl"></span></label></div>${thr?.enabled ? `<div class="ln">${this._eT("Disabled when thresholds active")}</div>` : ""}<div class="csb" ${!tc?.enabled || thr?.enabled ? 'style="opacity:.35;pointer-events:none"' : ""}><div class="r3"><div class="f"><label>${this._eT("Rising")} ${tip("Color used when the value is increasing.")}</label><input class="e-risefall_increase" type="color" value="${escapeHtml(this._coerceColor(tc?.increase ?? "#2ecc71"))}"></div><div class="f"><label>${this._eT("Falling")} ${tip("Color used when the value is decreasing.")}</label><input class="e-risefall_decrease" type="color" value="${escapeHtml(this._coerceColor(tc?.decrease ?? "#e74c3c"))}"></div><div class="f"><label>${this._eT("Stable")} ${tip("Color used when the value is not changing significantly.")}</label><input class="e-risefall_stable" type="color" value="${escapeHtml(this._coerceColor(tc?.stable ?? "#95a5a6"))}"></div></div></div></div>\n            ` : ""}${this._isFieldRelevantForMode("color_thresholds", cm) ? `<div class="cs ${tc?.enabled ? "lk" : ""}"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>${this._eT("Color Thresholds")} ${tip("Colorizes the graph line and fill based on the data value at each point. Define value breakpoints and assign a color to each range. Cannot be used at the same time as Rise/Fall Colors.")}</div><label class="ms"><input class="e-thr_enabled" type="checkbox" ${thr?.enabled ? "checked" : ""} ${tc?.enabled ? "disabled" : ""}><span class="msl"></span></label></div>${tc?.enabled ? `<div class="ln">${this._eT("Disabled when trend active")}</div>` : ""}<div class="csb" ${!thr?.enabled || tc?.enabled ? 'style="opacity:.35;pointer-events:none"' : ""}><div class="r2 mt8"><div class="f"><label>${this._eT("Direction")} ${tip("Which axis the threshold colors are painted along. Vertical = Y-axis gradient (colors map to value positions on chart height). Horizontal = per-segment coloring along the time axis.")}</label><div class="sw"><select class="e-thr_direction">${mkOpt("vertical", thr?.direction ?? "vertical", this._eT("Vertical"))}${mkOpt("horizontal", thr?.direction ?? "vertical", this._eT("Horizontal"))}</select></div></div><div class="f"><label>${this._eT("Transition")} ${tip("Smooth = gradual blend between colors. Hard = instant switch at the threshold value.")}</label><div class="sw"><select class="e-thr_transition">${mkOpt("smooth", thr?.transition ?? "smooth", this._eT("Smooth"))}${mkOpt("hard", thr?.transition ?? "smooth", this._eT("Hard"))}</select></div></div></div><div class="r2 mt8"><div class="f"><label class="si"><div class="st"><input class="e-thr_last_color" type="checkbox" ${thr?.last_color ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Last Color")} ${tip("When enabled, the entire line is colored based on the most recent value instead of coloring each segment individually. Useful when you want a single unified color that reflects the current state.")}</span></div></label></div><div class="f"><label class="si"><div class="st"><input class="e-thr_relative" type="checkbox" ${thr?.relative ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Relative (%)")} ${tip("Threshold values are percentages instead of real values: 0 is this entity's lowest value on the chart, 100 its highest. The colors then adapt to every period, to zooming and to new values. Pie, polar area and ranking charts compare the entities with each other; on gauge, radial bar and radar charts 0 and 100 are the lower and upper bound. YAML key: relative.")}</span></div></label></div></div><div class="thr-list">${thrRows || `<div class="es">${this._eT("No thresholds yet")}</div>`}</div><button class="thr-add" ${tc?.enabled ? "disabled" : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>${this._eT("Add Threshold")}</button><div class="hint">${this._eT("Type threshold into Line / Fill Color, State Color or Icon Color to give the dot, the value or the icon of the state row the threshold color.").replace("threshold", "<code>threshold</code>")}</div></div></div>` : ""}\n          </div>\n        </div>\n      </div>`;
+      })()}\n          </div>\n          <div class="tc ${at === "colors" ? "active" : ""}" data-tc="colors">\n            <div class="fg0"><div class="fgl">${this._eT("Base Colors")}</div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Line / Fill Color")} ${tip("Primary color for this entity's graph line and fill area. Also used as the dot in the state row. Enter threshold to drive color from the threshold bands defined below.")}</label>${colorInput("e-color", e.color || "#ff4757")}</div>${this._isFieldRelevantForMode("point_colors", cm) ? `<div class="f"><label>${this._eT("Point Color")} ${tip("Color of the individual data point dots (requires Points to be enabled). Enter threshold to color each dot based on its value against the thresholds.")}</label>${colorInput("e-point_colors", e.point_colors || e.color || "#ff4757")}</div>` : `<div class="f"></div>`}</div>\n              <div class="r2 mt8"><div class="f"><label>${this._eT("Icon Color")} ${tip("Color of the MDI icon in the state row. Enter threshold to change the icon color dynamically based on the current value.")}</label>${colorInput("e-icon_color", e.icon_color || e.color || "#ff4757")}</div><div class="f"><label>${this._eT("State Color")} ${tip("Color of the numeric value text in the state row. Enter threshold to change the text color dynamically based on the current value.")}</label>${colorInput("e-state_color", e.state_color || e.color || "#ff4757")}</div></div>${cm === "gauge" ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Needle Color")} ${tip("Colour of the gauge needle. Enter threshold to colour it from the threshold bands. Leave empty to follow the value colour (threshold or base).")}</label>${colorInput("e-needle_color", e.needle_color ?? "")}</div><div class="f"></div></div>` : ""}\n            </div>\n            <div class="cs ${!showFill ? "lk" : ""}">\n              <div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17 9 11 13 15 21 7 21 20 3 20Z"/></svg>${this._eT("Fill")} ${tip("Fills the area below the line with a semi-transparent version of the entity color. Combined with gradient, creates a smooth fade-out effect.")}</div><label class="ms"><input class="e-show_fill" type="checkbox" ${showFill ? "checked" : ""}><span class="msl"></span></label></div>\n              <div class="csb" ${dim(showFill)}>\n                <label class="si"><div class="st"><input class="e-gradient" type="checkbox" ${e.gradient !== false ? "checked" : ""} ${showFill ? "" : "disabled"}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Gradient")} ${tip("Fades the fill area from the entity color at the top down to transparent at the bottom. Disable for a flat solid fill.")}</span></div></label>\n                <div class="r2 mt8"><div class="f"><label>${this._eT("Fill Opacity")} ${cm === "timeline" && gt === "bar" ? tip("How strong the bars are, from 0 (invisible) to 1 (solid). Leave empty for the default 0.85. With Gradient on this is the opacity at the end of the bar, fading to 40% of it at the axis.") : tip("How strong the fill under the line is, from 0 (invisible) to 1 (solid). Leave empty for the default 0.4. With Gradient on this is the opacity at the top, fading down to an eighth of it at the bottom; with Gradient off the flat fill uses half of it.")}</label><input class="e-fill_opacity" type="number" min="0" max="1" step="0.05" placeholder="${cm === "timeline" && gt === "bar" ? "0.85" : "0.4"}" value="${e.fill_opacity != null ? escapeHtml(String(e.fill_opacity)) : ""}" ${showFill ? "" : "disabled"}></div><div class="f"></div></div>\n              </div>\n            </div>\n            ${this._isFieldRelevantForMode("rise_fall_colors", cm) ? `<div class="cs ${thr?.enabled ? "lk" : ""}"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>${this._eT("Rise/Fall Colors")} ${tip("Colorizes the graph line based on whether each segment is rising, falling, or stable relative to the previous point. Colors are computed using the Trend Period window. If the data source is sparser than the period (e.g. hourly long-term statistics), the last 4 samples are used instead so the icon still shows a direction. Cannot be used at the same time as Color Thresholds.")}</div><label class="ms"><input class="e-risefall_enabled" type="checkbox" ${tc?.enabled ? "checked" : ""} ${thr?.enabled ? "disabled" : ""}><span class="msl"></span></label></div>${thr?.enabled ? `<div class="ln">${this._eT("Disabled when thresholds active")}</div>` : ""}<div class="csb" ${!tc?.enabled || thr?.enabled ? 'style="opacity:.35;pointer-events:none"' : ""}><div class="r3"><div class="f"><label>${this._eT("Rising")} ${tip("Color used when the value is increasing.")}</label><input class="e-risefall_increase" type="color" value="${escapeHtml(this._coerceColor(tc?.increase ?? "#2ecc71"))}"></div><div class="f"><label>${this._eT("Falling")} ${tip("Color used when the value is decreasing.")}</label><input class="e-risefall_decrease" type="color" value="${escapeHtml(this._coerceColor(tc?.decrease ?? "#e74c3c"))}"></div><div class="f"><label>${this._eT("Stable")} ${tip("Color used when the value is not changing significantly.")}</label><input class="e-risefall_stable" type="color" value="${escapeHtml(this._coerceColor(tc?.stable ?? "#95a5a6"))}"></div></div></div></div>\n            ` : ""}${this._isFieldRelevantForMode("color_thresholds", cm) ? `<div class="cs ${tc?.enabled ? "lk" : ""}"><div class="csh"><div class="cst"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>${this._eT("Color Thresholds")} ${tip("Colorizes the graph line and fill based on the data value at each point. Define value breakpoints and assign a color to each range. Cannot be used at the same time as Rise/Fall Colors.")}</div><label class="ms"><input class="e-thr_enabled" type="checkbox" ${thr?.enabled ? "checked" : ""} ${tc?.enabled ? "disabled" : ""}><span class="msl"></span></label></div>${tc?.enabled ? `<div class="ln">${this._eT("Disabled when trend active")}</div>` : ""}<div class="csb" ${!thr?.enabled || tc?.enabled ? 'style="opacity:.35;pointer-events:none"' : ""}><div class="r2 mt8"><div class="f"><label>${this._eT("Direction")} ${tip("Which axis the threshold colors are painted along. Vertical = Y-axis gradient (colors map to value positions on chart height). Horizontal = per-segment coloring along the time axis.")}</label><div class="sw"><select class="e-thr_direction">${mkOpt("vertical", thr?.direction ?? "vertical", this._eT("Vertical"))}${mkOpt("horizontal", thr?.direction ?? "vertical", this._eT("Horizontal"))}</select></div></div><div class="f"><label>${this._eT("Transition")} ${tip("Smooth = gradual blend between colors. Hard = instant switch at the threshold value.")}</label><div class="sw"><select class="e-thr_transition">${mkOpt("smooth", thr?.transition ?? "smooth", this._eT("Smooth"))}${mkOpt("hard", thr?.transition ?? "smooth", this._eT("Hard"))}</select></div></div></div><div class="r2 mt8"><div class="f"><label class="si"><div class="st"><input class="e-thr_last_color" type="checkbox" ${thr?.last_color ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Last Color")} ${tip("When enabled, the entire line is colored based on the most recent value instead of coloring each segment individually. Useful when you want a single unified color that reflects the current state.")}</span></div></label></div><div class="f"><label class="si"><div class="st"><input class="e-thr_relative" type="checkbox" ${thr?.relative ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Relative (%)")} ${tip("Threshold values are percentages instead of real values: 0 is this entity's lowest value on the chart, 100 its highest. The colors then adapt to every period, to zooming and to new values. Pie, polar area and ranking charts compare the entities with each other; on gauge, radial bar and radar charts 0 and 100 are the lower and upper bound. YAML key: relative.")}</span></div></label></div></div><div class="thr-list">${thrRows || `<div class="es">${this._eT("No thresholds yet")}</div>`}</div><button class="thr-add" ${tc?.enabled ? "disabled" : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>${this._eT("Add Threshold")}</button><div class="hint">${this._eT("Type threshold into Line / Fill Color, State Color or Icon Color to give the dot, the value or the icon of the state row the threshold color.").replace("threshold", "<code>threshold</code>")}</div></div></div>` : ""}\n          </div>\n        </div>\n      </div>`;
     }).join("");
     const entHTML = `\n      <div class="panel ${this._openPanels.has("entities") ? "open" : ""}" data-panel="entities">\n        <div class="panel-header" data-toggle="entities">\n          <div class="panel-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>\n          <span class="panel-title">${this._eT("Entities")}</span>\n          <span class="panel-subtitle">${this._entities.length} ${this._eT("configured — add, reorder and customize")}</span>\n          <span class="panel-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></span>\n        </div>\n        <div class="panel-body">\n          <div class="el" id="entity-list">${entityItemsHTML}</div>\n          ${card.chart_mode === "scatter" && this._entities.length >= 2 || card.chart_mode === "heatmap" && this._entities.length >= 1 || card.chart_mode === "calendar" && this._entities.length >= 1 ? "" : `<button id="add-entity" class="add-btn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>${this._eT("Add Entity")}</button>`}\n        </div>\n      </div>`;
-    const CSS = `<style>\n:host{display:block;font-family:${haFont};font-size:13px;color:var(--primary-text-color);--ac:var(--primary-color,#4A90D9);--acr:74,144,217;--bg:var(--card-background-color,var(--ha-card-background,#fff));--sf:var(--mdc-text-field-fill-color,#f5f5f5);--bd:var(--divider-color,#e0e0e0);--tx:var(--primary-text-color,#333);--ts:var(--secondary-text-color,#666);--dg:#e74c3c;--rd:12px}\n*{box-sizing:border-box}\n.panel{background:var(--bg);border:2px solid rgba(128,128,128,0.4);border-radius:var(--rd);margin-bottom:16px;overflow:visible;transition:box-shadow .2s}\n.panel:hover{box-shadow:0 2px 12px rgba(0,0,0,.06)}\n.panel-header{display:grid;grid-template-columns:36px 1fr auto;grid-template-rows:auto auto;align-items:center;gap:0 10px;padding:14px 16px;cursor:pointer;user-select:none;transition:background .15s;border-radius:calc(var(--rd) - 2px) calc(var(--rd) - 2px) 0 0}\n.panel:not(.open) .panel-header{border-radius:calc(var(--rd) - 2px)}\n.panel-header:hover{background:var(--sf)}\n.panel-icon{grid-row:1/3;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:rgba(var(--acr),.1);color:var(--ac)}\n.panel-title{font-weight:600;font-size:15px;line-height:1.2;text-transform:uppercase;letter-spacing:.04em}\n.panel-subtitle{font-size:11px;color:var(--ts);grid-column:2}\n.panel-chevron{grid-row:1/3;grid-column:3;color:var(--ts);transition:transform .3s cubic-bezier(.4,0,.2,1)}\n.panel.open .panel-chevron{transform:rotate(180deg)}\n.panel-body{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.4,0,.2,1),padding .35s;padding:0 16px}\n.fg{margin-bottom:16px}.fg:last-child{margin-bottom:0}\n.fg0{margin-bottom:14px}.fg0:last-child{margin-bottom:0}\n.mt8{margin-top:8px}\n.fgl{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--ts);margin-bottom:10px;padding: 8px 0;border-bottom:1px solid var(--bd)}\n.r2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}\n.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:8px}\n.f{display:flex;flex-direction:column}\n.f label{font-size:11.5px;font-weight:500;color:var(--ts);margin:5px 0;letter-spacing:.02em;overflow-wrap:anywhere;word-break:break-word;min-height:14px}\n.f input,.f select{width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font-size:13.5px;transition:border-color .15s,box-shadow .15s;outline:none}\n.f input:focus,.f select:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.f input[type="color"]{padding:3px;height:40px;cursor:pointer;border-radius:8px}\n.sw{position:relative}.sw select{appearance:none;padding-right:30px;cursor:pointer;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:right 8px center;background-size:14px;width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background-color:var(--sf);color:var(--tx);font-size:13.5px;outline:none;transition:border-color .15s,box-shadow .15s}\n.sw select:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.ys-f{position:relative}\n.ys-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s;outline:none}\n.ys-btn:focus-visible,.ys-btn[aria-expanded=true]{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.ys-btn svg{flex-shrink:0;color:var(--ts)}\n.ys-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;width:250px;max-width:calc(100vw - 40px);padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);box-shadow:0 8px 28px rgba(0,0,0,.35)}\n.ys-pop button{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;outline:none}\n.ys-pop button:focus-visible{box-shadow:0 0 0 2px var(--ac)}\n.ys-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:13.5px;font-weight:600}\n.ys-head button{width:34px;height:34px;border-radius:50%;font-size:19px;line-height:1;color:var(--ts)}\n.ys-grid{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;gap:2px}\n.ys-grid button{width:30px;height:30px;border-radius:50%;font-size:13px}\n.ys-head button:hover,.ys-grid button:hover{background:rgba(var(--acr),.15)}\n.ys-grid button.on{background:var(--ac);color:var(--text-primary-color,#fff);font-weight:600}\n.ys-pop .ys-reset{display:block;width:100%;margin-top:8px;padding:9px 0 1px;border-top:1px solid var(--bd);color:var(--ac);font-size:12.5px}\n.e-entity{font-size:13px!important;font-weight:500!important}\nselect option{background:var(--bg);color:var(--tx)}\n.iu{position:relative;display:flex}.iu input{padding-right:34px}.iu .u{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--ts);pointer-events:none}\n.sg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sg.c{gap:4px}\n.overlay-row{display:flex;align-items:center;gap:6px;grid-column:1/-1}\n.overlay-row .si{flex:1;min-width:0}\n.overlay-opt{display:flex;align-items:center;gap:4px;flex-shrink:0}\n.overlay-opt.off{opacity:.35;pointer-events:none}\n.overlay-opt input[type="text"]{height:auto;box-sizing:border-box;font-size:13.5px;padding:9px 11px;border:1px solid var(--bd,rgba(255,255,255,0.12));border-radius:8px;background:var(--sf,rgba(255,255,255,0.06));color:var(--tx);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;width:100%}\n.overlay-opt input[type="text"]:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.overlay-group-input{height:auto;box-sizing:border-box;font-size:13.5px;padding:9px 11px;border:1px solid var(--bd,rgba(255,255,255,0.12));border-radius:8px;background:var(--sf,rgba(255,255,255,0.06));color:var(--tx);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;width:80px;flex-shrink:0}\n.overlay-group-input.wide{width:152px}\n.overlay-group-input:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.si{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;cursor:pointer;transition:background .15s}\n.si:hover{background:var(--sf)}\n.st{position:relative;width:36px;height:20px;flex-shrink:0}\n.st input{opacity:0;width:0;height:0;position:absolute}\n.ss{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bd);border-radius:20px;transition:background .25s;cursor:pointer}\n.ss::before{content:'';position:absolute;width:16px;height:16px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .25s cubic-bezier(.4,0,.2,1)}\n.st input:checked+.ss{background:var(--ac)}.st input:checked+.ss::before{transform:translateX(16px)}\n.sl{display:flex;flex-direction:column;min-width:0}.sn{font-size:13px;font-weight:500;overflow-wrap:anywhere;word-break:break-word}.sd{font-size:11px;color:var(--ts)}\n.ms{position:relative;width:32px;height:18px;display:inline-block;cursor:pointer}\n.ms input{opacity:0;width:0;height:0;position:absolute}\n.msl{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bd);border-radius:18px;transition:background .25s}\n.msl::before{content:'';position:absolute;width:14px;height:14px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.15);transition:transform .25s cubic-bezier(.4,0,.2,1)}\n.ms input:checked+.msl{background:var(--ac)}.ms input:checked+.msl::before{transform:translateX(14px)}\n.ms input:disabled+.msl{opacity:.4;cursor:not-allowed}\n.es-section{margin-top:8px}\n.es-header{display:flex;align-items:center;gap:8px;margin-bottom:12px}\n.es-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}\n.badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font-size:11px;font-weight:600;background:rgba(var(--acr),.12);color:var(--ac)}\n.el{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}\n.ec{border:1px solid var(--bd);border-radius:var(--rd);background:var(--bg);overflow:hidden;transition:box-shadow .2s,border-color .2s}\n.ec.open{overflow:visible;border-radius:var(--rd)}\n.ec.open .eh{border-radius:calc(var(--rd) - 1px) calc(var(--rd) - 1px) 0 0}\n.ec:not(.open) .eh{border-radius:calc(var(--rd) - 1px)}\n.ec.ent-off>.eh{opacity:.45}\n.ec.ent-off>.eh .en{text-decoration:line-through}\n.ec:hover{box-shadow:0 2px 10px rgba(0,0,0,.06)}\n.ec.drag-over{border-color:var(--ac);border-style:dashed}\n.eh{display:flex;align-items:center;gap:10px;padding:11px 14px;transition:background .15s;cursor:pointer;user-select:none}\n.eh:hover{background:var(--sf)}\n.ed{cursor:grab;opacity:.3;transition:opacity .2s;display:flex;align-items:center}.ed:hover{opacity:.7}\n.ecd{width:10px;height:10px;border-radius:50%;flex-shrink:0;box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--bd)}\n.ei{flex:1;min-width:0;display:flex;align-items:center;gap:8px}\n.en{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.ev{font-size:12px;color:var(--ts);flex-shrink:0}\n.ds-badge{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.04em;padding:2px 5px;border-radius:4px;flex-shrink:0;text-transform:uppercase}\n.ds-lts{background:rgba(39,174,96,.15);color:#27ae60}\n.ds-hist{background:rgba(127,140,141,.15);color:#7f8c8d}\n.ds-other{background:rgba(155,89,182,.15);color:#9b59b6}\n.ea{display:flex;align-items:center;gap:2px}\n.etb,.edb,.edup{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;color:var(--ts);cursor:pointer;transition:background .15s,color .15s}\n.etb:hover{background:var(--sf);color:var(--tx)}.edb:hover{background:rgba(231,76,60,.08);color:var(--dg)}.edup:hover{background:rgba(52,152,219,.08);color:#3498db}\n.ec.open .etb svg{transform:rotate(180deg)}.etb svg{transition:transform .3s cubic-bezier(.4,0,.2,1)}\n.eb{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.4,0,.2,1)}\n.ec.open .eb{max-height:3000px;overflow:visible;position:relative;z-index:1}\n.ha-entity-picker-wrap,.ha-tap-action-picker-wrap,.ha-icon-picker-wrap{position:relative;z-index:50;--ha-color-form-background:var(--sf);--ha-color-form-background-hover:var(--sf);--ha-color-form-background-disabled:var(--sf);--ha-color-neutral-95:var(--sf);--text-field-background-color:var(--sf);--mdc-text-field-fill-color:var(--sf);--mdc-select-fill-color:var(--sf);--mdc-menu-surface-fill-color:var(--bg);--ha-card-background:var(--bg);--input-fill-color:var(--sf);--input-dropdown-icon-color:var(--ts);--mdc-theme-surface:var(--bg)}\n.ha-entity-picker-wrap ha-entity-picker,.ha-tap-action-picker-wrap ha-selector,.ha-icon-picker-wrap ha-selector{display:block;--paper-input-container_-_z-index:51}\n.panel-body{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.4,0,.2,1),padding .35s;padding:0 16px}\n.panel.open .panel-body{max-height:4000px;overflow:visible;padding:0 16px 16px}\n.tabs{display:flex;gap:2px;padding:4px;margin: 6px 6px;background:var(--sf);border-radius:10px}\n.main-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px}\n.main-tabs .main-tb{flex:none}\n.ec .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}\n.ec .tb{flex:none}\n.tb{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;padding:8px 10px;border:none;background:none;border-radius:8px;font-size:11.5px;font-weight:600;color:var(--ts);cursor:pointer;transition:all .2s;text-transform:uppercase;letter-spacing:.04em}\n.tb:hover{color:var(--tx);background:rgba(var(--acr),.05)}\n.tb.active{background:var(--bg);color:var(--ac);box-shadow:0 1px 4px rgba(0,0,0,.08)}\n.tc{display:none;padding:16px 14px}.tc.active{display:block}\n.sgc-mode-off{display:none!important}\n.mtc{padding:4px 0}.main-tabs{margin:8px 0 0}\n.cs{border:1px solid var(--bd);border-radius:10px;padding:12px;margin-top:12px;transition:opacity .2s}\n.cs.lk{opacity:.65;border-style:dashed}\n.csh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}\n.cst{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--tx)}\n.ln{font-size:11px;color:var(--warning-color,#ff9800);padding:6px 10px;margin-bottom:8px;background:rgba(255,152,0,.06);border-radius:6px}\n.ci{display:flex;gap:6px;align-items:stretch}.ci input[type="color"]{width:40px;height:40px;flex-shrink:0;padding:3px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);cursor:pointer}.ci input[type="text"]{flex:1;height:40px;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font-size:13.5px;outline:none;box-sizing:border-box}\n.ci input[type="text"]:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.thr-list{display:flex;flex-direction:column;gap:6px}\n.thr-row{display:grid;grid-template-columns:1fr 1fr 30px;gap:6px;align-items:end}\n.thr-row .f label{font-size:10px}.thr-row .f input{padding:6px 8px;font-size:12px}.thr-row .ci{gap:4px}.thr-row .ci input[type="text"]{height:34px;padding:6px 8px;font-size:12px;flex:1;min-width:0}.thr-row .ci input[type="color"]{width:34px;height:34px;flex-shrink:0;padding:3px}\n.thr-del{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}\n.thr-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}\n.thr-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.ma-list{display:flex;flex-direction:column;gap:6px}.ma-row{display:grid;grid-template-columns:72px 56px minmax(0,1fr) auto 30px;gap:6px;align-items:end}.ma-row .f label{font-size:10px;margin:0 0 5px;line-height:1.2;white-space:nowrap;text-align:center}.ma-row .f:first-child label{text-align:left}.ma-row .f input{padding:6px 8px;font-size:12px;height:34px}.ma-row .f input[type="color"]{padding:3px;height:34px;width:100%}.ma-lbl-f{align-items:center}.ma-lbl-f .ms{margin:8px 0}.ma-del{width:30px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}.ma-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}.ma-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.ma-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}.cmp-list{display:flex;flex-direction:column;gap:8px}.cmp-row{position:relative;padding:10px 40px 10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}.cmp-row .f label{font-size:10px;margin:0 0 5px;line-height:1.2;white-space:nowrap}.cmp-row .f input,.cmp-row .f select{padding:6px 8px;font-size:12px;height:34px}.cmp-row input[type="color"]{padding:3px;height:34px;min-width:34px}.cmp-del{position:absolute;top:8px;right:8px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}.cmp-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}.cmp-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.cmp-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}.cmp-dl-f .ms{margin:6px 0}.asr-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}.asr-row{display:grid;grid-template-columns:0.9fr 1.1fr 0.8fr 30px;gap:6px;align-items:end}.asr-row .f label{font-size:10px;margin:0 0 5px;line-height:1.2;white-space:nowrap}.asr-row .f input,.asr-row .f select{padding:6px 8px;font-size:12px;height:34px}.asr-del{width:30px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}.asr-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}.asr-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.asr-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}\n.ann-list{display:flex;flex-direction:column;gap:8px}\n.ann-row{padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}\n.ann-row-header{display:flex;justify-content:space-between;align-items:center}\n.ann-row-type{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ts)}\n.ann-del{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}\n.ann-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}\n.ann-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin-top:8px;border:2px dashed var(--bd);background:none;border-radius:var(--rd);font-size:13px;font-weight:600;color:var(--ts);cursor:pointer;transition:all .2s}\n.ann-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}.thr-add:hover{border-color:var(--ts);color:var(--tx)}\n.thr-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}\n.es{font-size:12px;color:var(--ts);text-align:center;padding:8px;opacity:.6}\n.hint{font-size:11px;color:var(--ts);margin-top:8px;line-height:1.4}\n.hint code{background:var(--sf);padding:1px 5px;border-radius:4px;font-size:11px;font-family:monospace}\n.add-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border:2px dashed var(--bd);background:none;border-radius:var(--rd);font-size:13px;font-weight:600;color:var(--ts);cursor:pointer;transition:all .2s}\n.add-btn:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}\n.tip-wrap{position:relative;display:inline-flex;align-items:center;vertical-align:middle;margin-left:3px;outline:none}\n.tip-icon{color:var(--ts);opacity:.5;cursor:help;flex-shrink:0;transition:opacity .15s}\n.tip-wrap:hover .tip-icon,.tip-wrap:focus .tip-icon{opacity:1;color:var(--ac)}\n.tip-box{visibility:hidden;opacity:0;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);font-size:11.5px;line-height:1.45;padding:7px 10px;border-radius:8px;white-space:normal;width:200px;pointer-events:none;transition:opacity .15s .1s;z-index:999;box-shadow:0 4px 16px rgba(0,0,0,.25);font-weight:400;letter-spacing:0;text-transform:none}\n.tip-wrap:hover .tip-box,.tip-wrap:focus .tip-box{visibility:visible;opacity:1}\n@media(max-width:500px){.r2{grid-template-columns:1fr}.r3{grid-template-columns:1fr 1fr}.sg{grid-template-columns:1fr}.tabs{flex-wrap:wrap}.main-tabs{grid-template-columns:1fr 1fr 1fr}.tb{font-size:10px;padding:6px 6px}}\n.sgc-ed-search{display:flex;align-items:center;gap:8px;padding:9px 12px;margin-bottom:14px;border:1px solid var(--bd);border-radius:10px;background:var(--sf);color:var(--ts)}\n.sgc-ed-search input{flex:1;border:none;background:none;outline:none;color:var(--tx);font-size:13.5px;font-family:inherit}\n.sgc-ed-search:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:8px;font-size:9.5px;font-weight:700;background:rgba(var(--acr),.15);color:var(--ac)}\n.tb.active .tab-badge{background:rgba(var(--acr),.2)}\n.panel.searching .tabs{display:none}\n.panel.searching .tc{display:block}\n.sgc-search-miss{display:none!important}\n.panel.searching .ec.open .eb{max-height:none;overflow:visible}\n.panel.searching .add-btn{display:none}\n</style>`;
+    const CSS = `<style>\n:host{display:block;font-family:${haFont};font-size:13px;color:var(--primary-text-color);--ac:var(--primary-color,#4A90D9);--acr:74,144,217;--bg:var(--card-background-color,var(--ha-card-background,#fff));--sf:var(--mdc-text-field-fill-color,#f5f5f5);--bd:var(--divider-color,#e0e0e0);--tx:var(--primary-text-color,#333);--ts:var(--secondary-text-color,#666);--dg:#e74c3c;--rd:12px}\n*{box-sizing:border-box}\n.panel{background:var(--bg);border:2px solid rgba(128,128,128,0.4);border-radius:var(--rd);margin-bottom:16px;overflow:visible;transition:box-shadow .2s}\n.panel:hover{box-shadow:0 2px 12px rgba(0,0,0,.06)}\n.panel-header{display:grid;grid-template-columns:36px 1fr auto;grid-template-rows:auto auto;align-items:center;gap:0 10px;padding:14px 16px;cursor:pointer;user-select:none;transition:background .15s;border-radius:calc(var(--rd) - 2px) calc(var(--rd) - 2px) 0 0}\n.panel:not(.open) .panel-header{border-radius:calc(var(--rd) - 2px)}\n.panel-header:hover{background:var(--sf)}\n.panel-icon{grid-row:1/3;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:rgba(var(--acr),.1);color:var(--ac)}\n.panel-title{font-weight:600;font-size:15px;line-height:1.2;text-transform:uppercase;letter-spacing:.04em}\n.panel-subtitle{font-size:11px;color:var(--ts);grid-column:2}\n.panel-chevron{grid-row:1/3;grid-column:3;color:var(--ts);transition:transform .3s cubic-bezier(.4,0,.2,1)}\n.panel.open .panel-chevron{transform:rotate(180deg)}\n.panel-body{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.4,0,.2,1),padding .35s;padding:0 16px}\n.fg{margin-bottom:16px}.fg:last-child{margin-bottom:0}\n.fg0{margin-bottom:14px}.fg0:last-child{margin-bottom:0}\n.mt8{margin-top:8px}\n.fgl{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--ts);margin-bottom:10px;padding: 8px 0;border-bottom:1px solid var(--bd)}\n.r2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}\n.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:8px}\n.f{display:flex;flex-direction:column}\n.f label{font-size:11.5px;font-weight:500;color:var(--ts);margin:5px 0;letter-spacing:.02em;overflow-wrap:anywhere;word-break:break-word;min-height:14px}\n.f input,.f select{width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font-size:13.5px;transition:border-color .15s,box-shadow .15s;outline:none}\n.f input:focus,.f select:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.f input[type="color"]{padding:3px;height:40px;cursor:pointer;border-radius:8px}\n.sw{position:relative}.sw select{appearance:none;padding-right:30px;cursor:pointer;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'><polyline points='6 9 12 15 18 9'/></svg>");background-repeat:no-repeat;background-position:right 8px center;background-size:14px;width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background-color:var(--sf);color:var(--tx);font-size:13.5px;outline:none;transition:border-color .15s,box-shadow .15s}\n.sw .ann-under{padding-right:24px;text-overflow:ellipsis}\n.sw select:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.ys-f{position:relative}\n.ys-btn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s;outline:none}\n.ys-btn:focus-visible,.ys-btn[aria-expanded=true]{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.ys-btn svg{flex-shrink:0;color:var(--ts)}\n.ys-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:60;width:250px;max-width:calc(100vw - 40px);padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);box-shadow:0 8px 28px rgba(0,0,0,.35)}\n.ys-pop button{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;outline:none}\n.ys-pop button:focus-visible{box-shadow:0 0 0 2px var(--ac)}\n.ys-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:13.5px;font-weight:600}\n.ys-head button{width:34px;height:34px;border-radius:50%;font-size:19px;line-height:1;color:var(--ts)}\n.ys-grid{display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;gap:2px}\n.ys-grid button{width:30px;height:30px;border-radius:50%;font-size:13px}\n.ys-head button:hover,.ys-grid button:hover{background:rgba(var(--acr),.15)}\n.ys-grid button.on{background:var(--ac);color:var(--text-primary-color,#fff);font-weight:600}\n.ys-pop .ys-reset{display:block;width:100%;margin-top:8px;padding:9px 0 1px;border-top:1px solid var(--bd);color:var(--ac);font-size:12.5px}\n.e-entity{font-size:13px!important;font-weight:500!important}\nselect option{background:var(--bg);color:var(--tx)}\n.iu{position:relative;display:flex}.iu input{padding-right:34px}.iu .u{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;color:var(--ts);pointer-events:none}\n.sg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sg.c{gap:4px}\n.overlay-row{display:flex;align-items:center;gap:6px;grid-column:1/-1}\n.overlay-row .si{flex:1;min-width:0}\n.overlay-opt{display:flex;align-items:center;gap:4px;flex-shrink:0}\n.overlay-opt.off{opacity:.35;pointer-events:none}\n.overlay-opt input[type="text"]{height:auto;box-sizing:border-box;font-size:13.5px;padding:9px 11px;border:1px solid var(--bd,rgba(255,255,255,0.12));border-radius:8px;background:var(--sf,rgba(255,255,255,0.06));color:var(--tx);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;width:100%}\n.overlay-opt input[type="text"]:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.overlay-group-input{height:auto;box-sizing:border-box;font-size:13.5px;padding:9px 11px;border:1px solid var(--bd,rgba(255,255,255,0.12));border-radius:8px;background:var(--sf,rgba(255,255,255,0.06));color:var(--tx);font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;width:80px;flex-shrink:0}\n.overlay-group-input.wide{width:152px}\n.overlay-group-input:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.si{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;cursor:pointer;transition:background .15s}\n.si:hover{background:var(--sf)}\n.st{position:relative;width:36px;height:20px;flex-shrink:0}\n.st input{opacity:0;width:0;height:0;position:absolute}\n.ss{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bd);border-radius:20px;transition:background .25s;cursor:pointer}\n.ss::before{content:'';position:absolute;width:16px;height:16px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .25s cubic-bezier(.4,0,.2,1)}\n.st input:checked+.ss{background:var(--ac)}.st input:checked+.ss::before{transform:translateX(16px)}\n.sl{display:flex;flex-direction:column;min-width:0}.sn{font-size:13px;font-weight:500;overflow-wrap:anywhere;word-break:break-word}.sd{font-size:11px;color:var(--ts)}\n.ms{position:relative;width:32px;height:18px;display:inline-block;cursor:pointer}\n.ms input{opacity:0;width:0;height:0;position:absolute}\n.msl{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bd);border-radius:18px;transition:background .25s}\n.msl::before{content:'';position:absolute;width:14px;height:14px;left:2px;top:2px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.15);transition:transform .25s cubic-bezier(.4,0,.2,1)}\n.ms input:checked+.msl{background:var(--ac)}.ms input:checked+.msl::before{transform:translateX(14px)}\n.ms input:disabled+.msl{opacity:.4;cursor:not-allowed}\n.es-section{margin-top:8px}\n.es-header{display:flex;align-items:center;gap:8px;margin-bottom:12px}\n.es-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}\n.badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;font-size:11px;font-weight:600;background:rgba(var(--acr),.12);color:var(--ac)}\n.el{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}\n.ec{border:1px solid var(--bd);border-radius:var(--rd);background:var(--bg);overflow:hidden;transition:box-shadow .2s,border-color .2s}\n.ec.open{overflow:visible;border-radius:var(--rd)}\n.ec.open .eh{border-radius:calc(var(--rd) - 1px) calc(var(--rd) - 1px) 0 0}\n.ec:not(.open) .eh{border-radius:calc(var(--rd) - 1px)}\n.ec.ent-off>.eh{opacity:.45}\n.ec.ent-off>.eh .en{text-decoration:line-through}\n.ec:hover{box-shadow:0 2px 10px rgba(0,0,0,.06)}\n.ec.drag-over{border-color:var(--ac);border-style:dashed}\n.eh{display:flex;align-items:center;gap:10px;padding:11px 14px;transition:background .15s;cursor:pointer;user-select:none}\n.eh:hover{background:var(--sf)}\n.ed{cursor:grab;opacity:.3;transition:opacity .2s;display:flex;align-items:center}.ed:hover{opacity:.7}\n.ecd{width:10px;height:10px;border-radius:50%;flex-shrink:0;box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--bd)}\n.ei{flex:1;min-width:0;display:flex;align-items:center;gap:8px}\n.en{font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.ev{font-size:12px;color:var(--ts);flex-shrink:0}\n.ds-badge{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.04em;padding:2px 5px;border-radius:4px;flex-shrink:0;text-transform:uppercase}\n.ds-lts{background:rgba(39,174,96,.15);color:#27ae60}\n.ds-hist{background:rgba(127,140,141,.15);color:#7f8c8d}\n.ds-other{background:rgba(155,89,182,.15);color:#9b59b6}\n.ea{display:flex;align-items:center;gap:2px}\n.etb,.edb,.edup{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:none;background:none;border-radius:8px;color:var(--ts);cursor:pointer;transition:background .15s,color .15s}\n.etb:hover{background:var(--sf);color:var(--tx)}.edb:hover{background:rgba(231,76,60,.08);color:var(--dg)}.edup:hover{background:rgba(52,152,219,.08);color:#3498db}\n.ec.open .etb svg{transform:rotate(180deg)}.etb svg{transition:transform .3s cubic-bezier(.4,0,.2,1)}\n.eb{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.4,0,.2,1)}\n.ec.open .eb{max-height:3000px;overflow:visible;position:relative;z-index:1}\n.ha-entity-picker-wrap,.ha-tap-action-picker-wrap,.ha-icon-picker-wrap{position:relative;z-index:50;--ha-color-form-background:var(--sf);--ha-color-form-background-hover:var(--sf);--ha-color-form-background-disabled:var(--sf);--ha-color-neutral-95:var(--sf);--text-field-background-color:var(--sf);--mdc-text-field-fill-color:var(--sf);--mdc-select-fill-color:var(--sf);--mdc-menu-surface-fill-color:var(--bg);--ha-card-background:var(--bg);--input-fill-color:var(--sf);--input-dropdown-icon-color:var(--ts);--mdc-theme-surface:var(--bg)}\n.ha-entity-picker-wrap ha-entity-picker,.ha-tap-action-picker-wrap ha-selector,.ha-icon-picker-wrap ha-selector{display:block;--paper-input-container_-_z-index:51}\n.panel-body{max-height:0;overflow:hidden;transition:max-height .35s cubic-bezier(.4,0,.2,1),padding .35s;padding:0 16px}\n.panel.open .panel-body{max-height:4000px;overflow:visible;padding:0 16px 16px}\n.tabs{display:flex;gap:2px;padding:4px;margin: 6px 6px;background:var(--sf);border-radius:10px}\n.main-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px}\n.main-tabs .main-tb{flex:none}\n.ec .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}\n.ec .tb{flex:none}\n.tb{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;padding:8px 10px;border:none;background:none;border-radius:8px;font-size:11.5px;font-weight:600;color:var(--ts);cursor:pointer;transition:all .2s;text-transform:uppercase;letter-spacing:.04em}\n.tb:hover{color:var(--tx);background:rgba(var(--acr),.05)}\n.tb.active{background:var(--bg);color:var(--ac);box-shadow:0 1px 4px rgba(0,0,0,.08)}\n.tc{display:none;padding:16px 14px}.tc.active{display:block}\n.sgc-mode-off{display:none!important}\n.mtc{padding:4px 0}.main-tabs{margin:8px 0 0}\n.cs{border:1px solid var(--bd);border-radius:10px;padding:12px;margin-top:12px;transition:opacity .2s}\n.cs.lk{opacity:.65;border-style:dashed}\n.csh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}\n.cst{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--tx)}\n.ln{font-size:11px;color:var(--warning-color,#ff9800);padding:6px 10px;margin-bottom:8px;background:rgba(255,152,0,.06);border-radius:6px}\n.ci{display:flex;gap:6px;align-items:stretch}.ci input[type="color"]{width:40px;height:40px;flex-shrink:0;padding:3px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);cursor:pointer}.ci input[type="text"]{flex:1;height:40px;padding:9px 11px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font-size:13.5px;outline:none;box-sizing:border-box}\n.ci input[type="text"]:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.thr-list{display:flex;flex-direction:column;gap:6px}\n.thr-row{display:grid;grid-template-columns:1fr 1fr 30px;gap:6px;align-items:end}\n.thr-row .f label{font-size:10px}.thr-row .f input{padding:6px 8px;font-size:12px}.thr-row .ci{gap:4px}.thr-row .ci input[type="text"]{height:34px;padding:6px 8px;font-size:12px;flex:1;min-width:0}.thr-row .ci input[type="color"]{width:34px;height:34px;flex-shrink:0;padding:3px}\n.thr-del{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}\n.thr-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}\n.thr-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.ma-list{display:flex;flex-direction:column;gap:6px}.ma-row{display:grid;grid-template-columns:72px 56px minmax(0,1fr) auto 30px;gap:6px;align-items:end}.ma-row .f label{font-size:10px;margin:0 0 5px;line-height:1.2;white-space:nowrap;text-align:center}.ma-row .f:first-child label{text-align:left}.ma-row .f input{padding:6px 8px;font-size:12px;height:34px}.ma-row .f input[type="color"]{padding:3px;height:34px;width:100%}.ma-lbl-f{align-items:center}.ma-lbl-f .ms{margin:8px 0}.ma-del{width:30px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}.ma-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}.ma-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.ma-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}.cmp-list{display:flex;flex-direction:column;gap:8px}.cmp-row{position:relative;padding:10px 40px 10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}.cmp-row .f label{font-size:10px;margin:0 0 5px;line-height:1.2;white-space:nowrap}.cmp-row .f input,.cmp-row .f select{padding:6px 8px;font-size:12px;height:34px}.cmp-row input[type="color"]{padding:3px;height:34px;min-width:34px}.cmp-del{position:absolute;top:8px;right:8px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}.cmp-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}.cmp-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.cmp-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}.cmp-dl-f .ms{margin:6px 0}.asr-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}.asr-row{display:grid;grid-template-columns:0.9fr 1.1fr 0.8fr 30px;gap:6px;align-items:end}.asr-row .f label{font-size:10px;margin:0 0 5px;line-height:1.2;white-space:nowrap}.asr-row .f input,.asr-row .f select{padding:6px 8px;font-size:12px;height:34px}.asr-del{width:30px;height:34px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}.asr-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}.asr-add{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:8px;margin-top:8px;border:1px dashed var(--bd);background:none;border-radius:8px;font-size:12px;font-weight:500;color:var(--ts);cursor:pointer;transition:all .15s}.asr-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}\n.ann-list{display:flex;flex-direction:column;gap:8px}\n.ann-row{padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--sf)}\n.ann-row-header{display:flex;justify-content:space-between;align-items:center}\n.ann-row-type{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ts)}\n.ann-del{width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:1px solid var(--bd);background:none;border-radius:6px;color:var(--ts);cursor:pointer;transition:all .15s}\n.ann-del:hover{border-color:var(--dg);color:var(--dg);background:rgba(231,76,60,.06)}\n.ann-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;margin-top:8px;border:2px dashed var(--bd);background:none;border-radius:var(--rd);font-size:13px;font-weight:600;color:var(--ts);cursor:pointer;transition:all .2s}\n.ann-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}.thr-add:hover{border-color:var(--ts);color:var(--tx)}\n.thr-add:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}\n.es{font-size:12px;color:var(--ts);text-align:center;padding:8px;opacity:.6}\n.hint{font-size:11px;color:var(--ts);margin-top:8px;line-height:1.4}\n.hint code{background:var(--sf);padding:1px 5px;border-radius:4px;font-size:11px;font-family:monospace}\n.add-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px;border:2px dashed var(--bd);background:none;border-radius:var(--rd);font-size:13px;font-weight:600;color:var(--ts);cursor:pointer;transition:all .2s}\n.add-btn:hover{border-color:var(--ac);color:var(--ac);background:rgba(var(--acr),.04)}\n.tip-wrap{position:relative;display:inline-flex;align-items:center;vertical-align:middle;margin-left:3px;outline:none}\n.tip-icon{color:var(--ts);opacity:.5;cursor:help;flex-shrink:0;transition:opacity .15s}\n.tip-wrap:hover .tip-icon,.tip-wrap:focus .tip-icon{opacity:1;color:var(--ac)}\n.tip-box{visibility:hidden;opacity:0;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);font-size:11.5px;line-height:1.45;padding:7px 10px;border-radius:8px;white-space:normal;width:200px;pointer-events:none;transition:opacity .15s .1s;z-index:999;box-shadow:0 4px 16px rgba(0,0,0,.25);font-weight:400;letter-spacing:0;text-transform:none}\n.tip-wrap:hover .tip-box,.tip-wrap:focus .tip-box{visibility:visible;opacity:1}\n@media(max-width:500px){.r2{grid-template-columns:1fr}.r3{grid-template-columns:1fr 1fr}.sg{grid-template-columns:1fr}.tabs{flex-wrap:wrap}.main-tabs{grid-template-columns:1fr 1fr 1fr}.tb{font-size:10px;padding:6px 6px}}\n.sgc-ed-search{display:flex;align-items:center;gap:8px;padding:9px 12px;margin-bottom:14px;border:1px solid var(--bd);border-radius:10px;background:var(--sf);color:var(--ts)}\n.sgc-ed-search input{flex:1;border:none;background:none;outline:none;color:var(--tx);font-size:13.5px;font-family:inherit}\n.sgc-ed-search:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(var(--acr),.12)}\n.tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:4px;border-radius:8px;font-size:9.5px;font-weight:700;background:rgba(var(--acr),.15);color:var(--ac)}\n.tb.active .tab-badge{background:rgba(var(--acr),.2)}\n.panel.searching .tabs{display:none}\n.panel.searching .tc{display:block}\n.sgc-search-miss{display:none!important}\n.panel.searching .ec.open .eb{max-height:none;overflow:visible}\n.panel.searching .add-btn{display:none}\n</style>`;
     this._renderId = (this._renderId || 0) + 1;
     const cardSetHTML = `\n      <div class="panel ${this._openPanels.has("cardset") ? "open" : ""}" data-panel="cardset">\n        <div class="panel-header" data-toggle="cardset">\n          <div class="panel-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/></svg></div>\n          <span class="panel-title">${this._eT("Card Settings")}</span>\n          <span class="panel-subtitle">${this._eT("Header, icon, styling and language")}</span>\n          <span class="panel-chevron"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></span>\n        </div>\n        <div class="panel-body">\n          <div class="tabs cs-tabs">\n            ${!isSpark ? `<button class="tb cs-tb ${ct === "headericon" ? "active" : ""}" data-cstab="headericon">${this._eT("Header & Icon")}</button>` : ""}\n            <button class="tb cs-tb ${ct === "styling" ? "active" : ""}" data-cstab="styling">${this._eT("Card Styling")}</button>\n            <button class="tb cs-tb ${ct === "locale" ? "active" : ""}" data-cstab="locale">${this._eT("Localization")}</button>\n          </div>\n          <div class="tc cstc ${ct === "headericon" ? "active" : ""}" data-cstc="headericon">\n          ${!isSpark ? `<div class="fg">\n            <div class="fgl">${this._eT("Header")}</div>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Card Header")} ${tip("Title text shown at the top of the card. Leave empty to hide the header row entirely.")}</label><input id="card_header" type="text" placeholder="${this._eT("e.g. Statistics")}" value="${escapeHtml(card.card_header ?? "")}"></div><div class="f"><label>${this._eT("Header & Battery")} ${tip("Font size of the card title and battery icon. The battery icon and percentage text scale proportionally with this value. Accepts any CSS value like 16px or 1.2em.")}</label><input id="card_header_size" type="text" placeholder="16px" value="${escapeHtml(card.card_header_size ?? "")}"></div><div class="f"><label>${this._eT("Header Align")} ${tip("Horizontal alignment of the title — left, center, or right. Combined with Icon Position to determine layout zones.")}</label><div class="sw"><select id="align_header">${[ "left", "center", "right" ].map(v => mkOpt(v, card.align_header ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div></div>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("State Layout")} ${tip("Controls how entity state values are arranged above/below the graph. Default = each entity stacks vertically on its own row. Horizontal = entities flow side by side in a single row, wrapping if needed. Useful for compact cards with many entities.")}</label><div class="sw"><select id="state_layout">${[ "default", "horizontal" ].map(v => mkOpt(v, card.state_layout ?? "default", { default: this._eT("Default (Vertical)"), horizontal: this._eT("Horizontal") }[v])).join("")}</select></div></div><div class="f"><label>${this._eT("Header Color")} ${tip("Custom color for the header text. Accepts any CSS color or variable. Leave empty for theme default.")}</label><div class="ci"><input id="card_header_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_header_color ?? "")}"><input id="card_header_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.card_header_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Header Weight")} ${tip("Header text font weight. Accepts CSS keywords (light/normal/bold) or numbers (300, 400, 600, 700). Leave empty for theme default.")}</label><input id="card_header_weight" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_header_weight ?? "")}"></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Letter Spacing")} ${tip("Header letter spacing. Accepts a number (treated as px) or any CSS value like 0.5px, normal, -0.02em. Leave empty for theme default.")}</label><div class="iu"><input id="card_header_letter_spacing" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_header_letter_spacing ?? "")}"></div></div><div class="f"></div></div>\n          </div>\n          <div class="fg">\n            <div class="fgl">${this._eT("Icon")}</div>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Icon Color")} ${tip('Color of the header icon. Set to "threshold" to automatically color the icon based on the first entity value and its color threshold rules.')}</label>${colorInput("card-icon-color", card.card_icon_color ?? "")}</div><div class="f"><label>${this._eT("MDI Icon")} ${tip("Material Design Icon next to the title. Use the mdi: prefix, e.g. mdi:chart-line. Browse all icons at materialdesignicons.com.")}</label><div class="ha-icon-picker-wrap" data-card-icon style="min-height:48px"></div></div><div class="f"><label>${this._eT("Icon Size")} ${tip("Width and height of the icon. Accepts CSS values like 22px or 1.5rem.")}</label><input id="card_icon_size" type="text" placeholder="22px" value="${escapeHtml(card.card_icon_size ?? "")}"></div></div>\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Image URL")} ${tip("Use a custom image instead of an MDI icon. Paste a full URL to any PNG/SVG/WebP. Takes priority over the MDI icon field.")}</label><input id="card_icon_image" type="text" placeholder="https://..." value="${escapeHtml(card.card_icon_image ?? "")}"></div><div class="f"><label>${this._eT("Icon Position")} ${tip("Where to place the header icon — left, center, or right. When the icon position matches the Header Align value, the icon and title sit together (icon first). Otherwise they split: icon goes to its own zone, title to the alignment zone.")}</label><div class="sw"><select id="card_icon_position">${[ "left", "center", "right" ].map(v => mkOpt(v, card.card_icon_position ?? "left", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div></div>\n          </div>` : ""}\n          </div>\n          <div class="tc cstc ${ct === "styling" ? "active" : ""}" data-cstc="styling"><div class="fg">\n            <div class="fgl">${this._eT("Card Styling")}</div>\n            ${isSpark ? "" : `<div class="r3 mt8"><div class="f"><label>${this._eT("Axis Style")} ${tip("Subtle is the card's own look: muted labels and a faint grid. Native uses the same theme colours and sizes as Home Assistant's built-in charts (primary text colour at 12 px for the labels, the theme's divider colour for the grid), so the card switches with light and dark themes. Any axis or grid setting you fill in on the X Axis and Y Axis tabs still wins.", "Native also brings the per-entity legend into line: its names and values use the theme's main text colour at full strength, instead of the card's dimmer, smaller look.")}</label><div class="sw"><select id="axis_style">${[ "subtle", "native" ].map(v => mkOpt(v, card.axis_style ?? "subtle", this._eT(v === "native" ? "Native (Home Assistant)" : "Subtle (card default)"))).join("")}</select></div></div><div class="f"></div><div class="f"></div></div>`}\n            <div class="r3 mt8"><div class="f"><label>${this._eT("Height")} ${tip("Height of the graph area in pixels, or auto to fill the grid cell (size the card via the Layout tab). Clearing the field sets auto.")}</label><div class="iu"><input id="height" type="text" inputmode="numeric" placeholder="auto" value="${escapeHtml((card.height == null || card.height === 'auto' || card.height === '') ? 'auto' : numOr(card.height, 150))}"><span class="u">px</span></div></div><div class="f"><label>${this._eT("Background")} ${tip("Custom background color for the card. Accepts any CSS color (hex, name, rgb, rgba). Use rgba(r,g,b,a) for transparency, e.g. rgba(155,150,150,0.3). Leave empty for theme default.")}</label><div class="ci"><input id="card_background_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_background_color ?? "")}"><input id="card_background_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.card_background_color || "#000000"))}"></div></div><div class="f"><label>${this._eT("Border Radius")} ${tip("Roundness of the card corners. Accepts a number (treated as px) or any CSS value like 12px, 1rem, 0. Leave empty for theme default.")}</label><div class="iu"><input id="card_border_radius" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_border_radius ?? "")}"></div></div></div>\n            <div class="sg mt8"><label class="si"><div class="st"><input id="card_shadow" type="checkbox" ${card.card_shadow !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Card Shadow")} ${tip("Show the default HA card drop shadow. Disable for a flat look or when placing the card on a decorated background.")}</span></div></label><label class="si"><div class="st"><input id="card_border" type="checkbox" ${card.card_border !== false ? "checked" : ""}><span class="ss"></span></div><div class="sl"><span class="sn">${this._eT("Card Border")} ${tip("Show the default HA card border. Disable for a cleaner borderless appearance.")}</span></div></label></div>\n            ${card.card_border !== false ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Border Color")} ${tip("Custom color for the card border. Accepts any CSS color or variable. Leave empty for theme default.")}</label><div class="ci"><input id="card_border_color" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_border_color ?? "")}"><input id="card_border_color_pick" type="color" value="${escapeHtml(this._coerceColor(card.card_border_color || "#888888"))}"></div></div><div class="f"><label>${this._eT("Border Width")} ${tip("Border thickness. Accepts a number (treated as px) or any CSS value like 2px. Leave empty for theme default.")}</label><div class="iu"><input id="card_border_width" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_border_width ?? "")}"></div></div></div>` : ""}\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Padding")} ${tip("Inner spacing of the card. Accepts a single number (px) or any CSS shorthand like 8px 16px or 0. Leave empty for theme default.")}</label><div class="iu"><input id="card_padding" type="text" placeholder="${this._eT("Auto")}" value="${escapeHtml(card.card_padding ?? "")}"></div></div><div class="f"></div></div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Background Image")} ${tip("URL of an image to use as the card background. Local files (in www/) are accessed under /local/ — you can write either /local/sunset.jpg or just sunset.jpg or local/sub/path.jpg. External URLs work too. Image overlays the background color (transparent rgba colors show through).")}</label><input id="card_background_image" type="text" placeholder="/local/photo.jpg or https://..." value="${escapeHtml(card.card_background_image ?? "")}"></div><div class="f"><label>${this._eT("Background Blur")} ${tip("Blur amount in pixels applied to the Background Image only. The chart, header and other content stay sharp. 0 or empty = no blur. Useful for soft, atmospheric backgrounds.")}</label><div class="iu"><input id="card_background_blur" type="number" min="0" max="50" step="1" placeholder="0" value="${escapeHtml(card.card_background_blur ?? "")}"><span class="u">px</span></div></div></div>\n            ${isPieLike || cm === "radar" || cm === "ranking" || isGauge ? `<div class="r2 mt8"><div class="f"><label>${this._eT("Chart Align")} ${tip("Horizontal position of the chart shape within the card. Left pins it to the left edge, Right to the right edge, Center (default) keeps it in the middle. Useful when stacking the chart next to other content or for visual balance.")}</label><div class="sw"><select id="chart_align">${[ "left", "center", "right" ].map(v => mkOpt(v, card.chart_align ?? "center", this._eT(v.charAt(0).toUpperCase() + v.slice(1)))).join("")}</select></div></div><div class="f"></div></div>` : ""}\n          <div class="r2 mt8"><div class="f" style="grid-column:1/-1"><label>${this._eT("Custom CSS")} ${tip("Plain CSS applied inside the card, using the class names from the CSS Styling wiki page (.sgc-card, .sgc-title, .sgc-state-value, .sgc-plot …) and ha-card. No card-mod needed. A rule that collides with a card option set above (background, border, padding, shadow, header colour) needs !important, because those options are applied inline. Leave empty for no change.")}</label><textarea id="styles" rows="5" spellcheck="false" placeholder=".sgc-state-value { font-weight: 500; }" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--sf);color:var(--tx);font-size:12px;font-family:monospace;resize:vertical;outline:none">\n${escapeHtml(typeof card.styles === "string" ? card.styles : "")}</textarea></div></div>\n          </div>\n          </div>\n          <div class="tc cstc ${ct === "locale" ? "active" : ""}" data-cstc="locale"><div class="fg"><div class="fgl">${this._eT("Localization")}</div>\n            <div class="r2 mt8"><div class="f"><label>${this._eT("Language")} ${tip("Language of the on-card texts - date picker presets and range labels, group-by picker options, tooltip and legend words like Total/Min/Max, and empty states. Auto = follow the HA Profile > Language setting per viewer. A fixed language pins the card texts and date formats for every viewer - useful for wall tablets. This editor follows the card&#39;s language as well. Entity names, units and your own labels are never translated. State words (on/off, heating...) come from HA&#39;s own translations and follow the viewer&#39;s profile language. Missing translations fall back to English.")}</label><div class="sw"><select id="language">${[ {v:"auto",l: this._eT("Auto (HA language)")}, ...Object.keys(LANG_NAMES).map(k => ({v: k, l: LANG_NAMES[k] || k})).sort((a, b) => a.l.localeCompare(b.l)), ...((card.language && card.language !== "auto" && !LANG_NAMES[card.language]) ? [{v: card.language, l: card.language}] : []) ].map(o => mkOpt(o.v, card.language ?? "auto", o.l)).join("")}</select></div></div><div class="f"><label>${this._eT("Time Zone")} ${tip("Which time zone the card uses for axis labels, tooltips, window boundaries (D/W/M/Y, Graph Start, hour caps) and calendar bucketing. Auto = follow the HA Profile > Time zone preference, exactly like native HA graphs - fixes time mismatches when your device is in a different zone than the server (e.g. while traveling). Local = always use the device/browser zone. Server = always use the HA server zone. A custom IANA name like Europe/Istanbul or America/New_York can also be set in YAML.")}</label><div class="sw"><select id="time_zone">${[ {v:"auto",l: this._eT("Auto (HA profile)")}, {v:"local",l: this._eT("Local (device)")}, {v:"server",l: this._eT("Server")}, ...((card.time_zone && !["auto","local","server"].includes(card.time_zone)) ? [{v: card.time_zone, l: card.time_zone}] : []) ].map(o => mkOpt(o.v, card.time_zone ?? "auto", o.l)).join("")}</select></div></div></div>\n          </div>\n          </div>\n        </div>\n      </div>`;
     this.shadowRoot.innerHTML = `${CSS}<div class="root"><div class="sgc-ed-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="sgc_ed_search" type="search" placeholder="${this._eT("Search settings")}" value="${escapeHtml(this._searchQ || "")}"></div>${mainHTML}${cardSetHTML}${entHTML}</div>`;
@@ -22578,6 +23475,13 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
     [ "hours_to_show", "points_per_hour", "height", "update_interval", "bar_spacing", "bar_corner_radius", "state_strip_height", "state_strip_title_font_size", "min_bound_range", "min_bound_range_secondary", "max_visible_interval", "extended_window_multiplier", "date_picker_step", "state_timeline_corner_radius", "state_timeline_row_height", "state_timeline_label_font_size", "ranking_min_value", "ranking_max_value", "gauge_columns", "gauge_span", "gauge_value_size" ].forEach(id => this._on(id, "input", debounced));
     this._on("graph_start_hour", "input", debounced);
     this._on("graph_end_hour", "input", debounced);
+    this._on("graph_span", "input", debounced);
+    const spanInp = this.shadowRoot.getElementById("graph_span");
+    if (spanInp) {
+      const spanCheck = () => { const v = spanInp.value.trim(); const b = v ? parseGraphSpan(v) : null; spanInp.style.borderColor = v && (!b || b.ms > 3660 * 86400000) ? "var(--error-color, #db4437)" : ""; };
+      spanInp.addEventListener("input", spanCheck);
+      spanCheck();
+    }
     const ysBtn = this.shadowRoot.querySelector(".ys-btn");
     ysBtn?.addEventListener("click", () => this._openYearStart(ysBtn, instant));
     this._on("state_strip_title_position", "change", instant);
@@ -22746,6 +23650,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
           };
           sel.value = this._config.battery_entity || "";
           sel.label = "";
+          sel.required = false;
           sel.style.cssText = "display:block;width:100%";
           batWrap.appendChild(sel);
           sel.addEventListener("value-changed", ev => {
@@ -22846,6 +23751,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       row.querySelector(".ann-type")?.addEventListener("change", e => {
         const a = getAnns();
         a[i].type = e.target.value;
+        if (a[i].type !== "span") delete a[i].under;
         if (a[i].type === "event" || a[i].type === "span") {
           delete a[i].value;
           delete a[i].value_end;
@@ -22923,6 +23829,13 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
         if (st) st.placeholder = v ? "100" : "on";
         this._valueChanged();
       });
+      row.querySelector(".ann-under")?.addEventListener("change", e => {
+        const a = getAnns();
+        if (e.target.value) a[i].under = e.target.value; else delete a[i].under;
+        const op = row.querySelector(".ann-opacity");
+        if (op) op.placeholder = e.target.value ? "0.5" : "0.15";
+        this._valueChanged();
+      });
       row.querySelector(".ann-label")?.addEventListener("change", () => {
         getAnns()[i].label = row.querySelector(".ann-label").value;
         this._valueChanged();
@@ -22955,6 +23868,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
         const k = `e-${idx}`;
         if (this._openPanels.has(k)) this._openPanels.delete(k); else this._openPanels.add(k);
         item.classList.toggle("open");
+        this._mountStatPicker(item);
       });
       item.querySelector(".edb")?.addEventListener("click", e => {
         e.stopPropagation();
@@ -23030,6 +23944,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
         this._valueChanged();
       }, 400));
       bind(".e-statistic_id", "statistic_id");
+      this._mountStatPicker(item);
       bind(".e-line_width", "line_width", "float");
       bind(".e-line_style", "line_style");
       bind(".e-z_index", "z_index", "int");
@@ -23290,6 +24205,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
             };
             sel.value = this._entities[idx]?.entity || "";
             sel.label = "";
+            sel.required = false;
             sel.style.cssText = "display:block;width:100%";
             epWrap.appendChild(sel);
             sel.addEventListener("value-changed", ev => {
@@ -23836,6 +24752,7 @@ class StatisticsGraphChartCardEditor extends HTMLElement {
       year_start_month: this._numOrNull(gv("year_start_month")),
       year_start_day: this._numOrNull(this.shadowRoot.querySelector(".ys-day")?.value ?? PREV.year_start_day),
       graph_start: gv("graph_start") || void 0,
+      graph_span: (() => { const v = gv("graph_span"); return v != null && String(v).trim() ? String(v).trim() : void 0; })(),
       show_full_period: g("show_full_period")?.checked ?? false,
       bar_spacing: this._numOrNull(gv("bar_spacing")),
       bar_corner_radius: this._numOrNull(gv("bar_corner_radius")),
