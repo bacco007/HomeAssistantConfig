@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
+from functools import partial
 import json
 from typing import Any
 
 from .model import Incident, ParsedFeed
 from .parsers import (
     FeedParseError,
+    parse_cap,
     _centroid,
     _description_fields,
     _descendants,
@@ -90,6 +93,8 @@ def _json(payload: bytes | str) -> Any:
 
 
 def _epoch_datetime(value: object) -> datetime | None:
+    if not isinstance(value, (str, int, float)):
+        return _parse_datetime(value)
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -149,7 +154,7 @@ def parse_vic_geojson(
                 id=f"VIC-{props.get('id') or index}",
                 title=title,
                 incident_type=category_2 or category_1 or "Fire",
-                warning_level=warning,
+                warning_level=warning or "Unknown",
                 control_status=str(props.get("status") or "Unknown"),
                 is_fire=True,
                 latitude=latitude,
@@ -259,7 +264,7 @@ def parse_qld_warning_geojson(
                 id=f"QLD-{props.get('UniqueID') or props.get('OBJECTID') or index}",
                 title=title,
                 incident_type=call_to_action,
-                warning_level=props.get("WarningLevel"),
+                warning_level=props.get("WarningLevel") or "Unknown",
                 control_status="Official warning active",
                 is_fire=True,
                 latitude=latitude,
@@ -320,7 +325,7 @@ def parse_nt_json(
                 id=f"NT-{props.get('_id') or props.get('id') or index}",
                 title=location or incident_type or "Fire incident",
                 incident_type=incident_type or category or "Fire",
-                warning_level=props.get("Alert Level"),
+                warning_level=props.get("Alert Level") or "Unknown",
                 control_status=status,
                 is_fire=True,
                 latitude=latitude,
@@ -387,7 +392,7 @@ def parse_tas_kml(
                 id=f"TAS-{_text(placemark, 'id') or index}-{title}",
                 title=title,
                 incident_type=incident_type,
-                warning_level=fields.get("ALERT LEVEL"),
+                warning_level=fields.get("ALERT LEVEL") or "Unknown",
                 control_status=fields.get("STATUS", "Unknown"),
                 is_fire=True,
                 latitude=latitude,
@@ -465,7 +470,7 @@ def parse_georss(
                 id=f"RSS-{identifier}",
                 title=title,
                 incident_type=fields.get("TYPE", "Fire"),
-                warning_level=warning_level,
+                warning_level=warning_level or "Unknown",
                 control_status=fields.get("STATUS", "Unknown"),
                 is_fire=True,
                 latitude=latitude,
@@ -485,7 +490,8 @@ def parse_georss(
     )
 
 
-PARSER_NAMES = {
+PARSER_NAMES: dict[str, Callable[..., ParsedFeed]] = {
+    "sa_cap": partial(parse_cap, sa_cfs=True),
     "vic_geojson": parse_vic_geojson,
     "qld_geojson": parse_qld_geojson,
     "qld_warning_geojson": parse_qld_warning_geojson,

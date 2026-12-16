@@ -5,11 +5,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 DOMAIN = "australian_fire_watch"
 NAME = "Australian Fire Watch"
-VERSION = "1.4.0"
+VERSION = "1.6.0"
 CONFIG_ENTRY_VERSION = 2
+
+# Construct this once during integration import. Creating a ZoneInfo instance for
+# the first time can read tzdata from disk and must not happen on HA's event loop.
+SYDNEY_TZ = ZoneInfo("Australia/Sydney")
+ADELAIDE_TZ = ZoneInfo("Australia/Adelaide")
 
 PLATFORMS = ["sensor", "binary_sensor", "geo_location"]
 
@@ -19,6 +25,26 @@ CONF_JURISDICTION = "jurisdiction"
 CONF_JURISDICTIONS = "jurisdictions"
 CONF_ZONE = "zone"
 CONF_DISTRICT = "fire_danger_district"
+CONF_QLD_LOOKUP = "qld_location_lookup"
+CONF_SA_DISTRICT = "sa_fire_danger_district"
+SA_DANGER_URL = "https://data.eso.sa.gov.au/prod/cfs/criimson/fireDangerRating.xml"
+SA_DISTRICTS = (
+    "Adelaide Metropolitan",
+    "Eastern Eyre Peninsula",
+    "Flinders",
+    "Kangaroo Island",
+    "Lower Eyre Peninsula",
+    "Lower South East",
+    "Mid North",
+    "Mount Lofty Ranges",
+    "Murraylands",
+    "North East Pastoral",
+    "North West Pastoral",
+    "Riverland",
+    "Upper South East",
+    "West Coast",
+    "Yorke Peninsula",
+)
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_READINESS_ENTITIES = "readiness_entities"
 CONF_NOTIFY_ENTITIES = "notify_entities"
@@ -26,6 +52,8 @@ CONF_NOTIFY_SERVICES = "notify_services"
 CONF_ENABLE_QUIET_HOURS = "enable_quiet_hours"
 CONF_QUIET_START = "quiet_start"
 CONF_QUIET_END = "quiet_end"
+CONF_REDUCE_FOLLOW_UPS = "reduce_routine_updates"
+CONF_FORECAST_TIME = "forecast_delivery_time"
 CONF_MONITOR_RADIUS = "monitor_radius_km"
 CONF_EMERGENCY_RADIUS = "emergency_radius_km"
 CONF_WATCH_RADIUS = "watch_radius_km"
@@ -48,6 +76,7 @@ DEFAULT_ENABLE_BOM = True
 DEFAULT_ENABLE_QUIET_HOURS = False
 DEFAULT_QUIET_START = "22:00:00"
 DEFAULT_QUIET_END = "07:00:00"
+DEFAULT_FORECAST_TIME = "09:00:00"
 
 
 def jurisdiction_codes(data: Mapping[str, Any]) -> tuple[str, ...]:

@@ -5,16 +5,24 @@
       "user": {
         "title": "Monitor an Australian location",
         "description": "Select every state or territory covered by this zone's monitoring radius. Most people need one jurisdiction; border communities may need two or more. Uses anonymous official emergency-service feeds and remains supplementary to official warning channels.",
+        "data_description": {
+          "reduce_routine_updates": "Skip low-level incidents leaving the list or radius, and updates that only change control to Under control. New warnings, escalations and changes to instructions still come through.",
+          "forecast_delivery_time": "Hold overnight High forecasts and unchanged fire ban reminders until this local time. New bans, worsening ratings, Catastrophic danger and incident warnings remain immediate."
+        },
         "data": {
           "name": "Location name",
           "zone": "Home Assistant zone",
           "jurisdictions": "States and territories to monitor",
+          "qld_location_lookup": "QLD ratings and local fire bans (sends zone coordinates to QFD ArcGIS)",
+          "sa_fire_danger_district": "SA fire ban district (optional, NSW takes priority if selected)",
           "fire_danger_district": "NSW fire weather district (NSW only)",
           "weather_entity": "Weather entity (optional context only)",
           "readiness_entities": "Household readiness checkboxes (optional)",
           "notify_entities": "Notification recipients (recommended)",
           "notify_services": "Legacy notify actions (optional, one notify.* action per line)",
-          "enable_quiet_hours": "Defer routine clear and downgrade notifications overnight",
+          "reduce_routine_updates": "Fewer routine incident notifications",
+          "forecast_delivery_time": "NSW morning forecast reminders (00:00 for immediate delivery)",
+          "enable_quiet_hours": "Quiet hours for routine updates and downgrades",
           "quiet_start": "Quiet hours start",
           "quiet_end": "Quiet hours end",
           "monitor_radius_km": "Dashboard monitoring radius",
@@ -30,7 +38,7 @@
       }
     },
     "error": {
-      "invalid_settings": "Use fully-qualified notify.* services and make the monitoring radius at least as large as every alert radius."
+      "invalid_settings": "Select at least one jurisdiction, use fully-qualified notify.* services and make the monitoring radius at least as large as every alert radius."
     },
     "abort": {
       "already_configured": "This jurisdiction selection and zone are already configured."
@@ -41,16 +49,24 @@
       "init": {
         "title": "Australian Fire Watch options",
         "description": "Select every state or territory covered by this zone's monitoring radius. Most people need one jurisdiction; border communities may need two or more. Emergency Warning cannot be snoozed; escalation always overrides acknowledgement or snooze.",
+        "data_description": {
+          "reduce_routine_updates": "Skip low-level incidents leaving the list or radius, and updates that only change control to Under control. New warnings, escalations and changes to instructions still come through.",
+          "forecast_delivery_time": "Hold overnight High forecasts and unchanged fire ban reminders until this local time. New bans, worsening ratings, Catastrophic danger and incident warnings remain immediate."
+        },
         "data": {
           "name": "Location name",
           "zone": "Home Assistant zone",
           "jurisdictions": "States and territories to monitor",
+          "qld_location_lookup": "QLD ratings and local fire bans (sends zone coordinates to QFD ArcGIS)",
+          "sa_fire_danger_district": "SA fire ban district (optional, NSW takes priority if selected)",
           "fire_danger_district": "NSW fire weather district (NSW only)",
           "weather_entity": "Weather entity (optional context only)",
           "readiness_entities": "Household readiness checkboxes (optional)",
           "notify_entities": "Notification recipients (recommended)",
           "notify_services": "Legacy notify actions (optional, one notify.* action per line)",
-          "enable_quiet_hours": "Defer routine clear and downgrade notifications overnight",
+          "reduce_routine_updates": "Fewer routine incident notifications",
+          "forecast_delivery_time": "NSW morning forecast reminders (00:00 for immediate delivery)",
+          "enable_quiet_hours": "Quiet hours for routine updates and downgrades",
           "quiet_start": "Quiet hours start",
           "quiet_end": "Quiet hours end",
           "monitor_radius_km": "Dashboard monitoring radius",
@@ -66,7 +82,7 @@
       }
     },
     "error": {
-      "invalid_settings": "Use fully-qualified notify.* services and make the monitoring radius at least as large as every alert radius.",
+      "invalid_settings": "Select at least one jurisdiction, use fully-qualified notify.* services and make the monitoring radius at least as large as every alert radius.",
       "duplicate_selection": "Another entry already monitors this zone, jurisdiction selection, and NSW district."
     }
   }

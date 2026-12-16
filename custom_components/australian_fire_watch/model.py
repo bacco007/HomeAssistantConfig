@@ -305,6 +305,7 @@ class DangerLifecycleEvent:
     danger: Mapping[str, Any]
     previous: Mapping[str, Any] | None = None
     qualifies_for_alert: bool = False
+    morning_reminder: bool = False
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -571,7 +572,7 @@ def incident_event_summary(event: LifecycleEvent) -> str:
     if event.incident is not None:
         return f"{event.incident.warning_level}: {event.incident.title}"
     title = _safe_text((event.previous or {}).get("title"), 180) or event.incident_id
-    return f"{title} is no longer in current feed after two healthy snapshots"
+    return f"{title} is no longer in current feed"
 
 
 def incident_notification_priority(event: LifecycleEvent, *, test: bool = False) -> str:

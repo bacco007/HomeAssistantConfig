@@ -64,7 +64,18 @@ class NotificationOutbox:
         )
 
     def status(self) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        scheduled = sum(
+            1
+            for item in self.pending.values()
+            if not item.get("attempts")
+            and (due := _datetime(item.get("next_attempt")))
+            and due > now
+            and (expiry := _datetime(item.get("expires_at")))
+            and expiry > now
+        )
         return {
+            "scheduled_count": scheduled,
             "pending_count": len(self.pending),
             "last_error": self.last_error,
             "last_successful_delivery": self.last_success,

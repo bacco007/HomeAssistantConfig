@@ -11,9 +11,8 @@ import re
 from typing import Any, Iterable
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
-from zoneinfo import ZoneInfo
 
-from .const import OFFICIAL_INCIDENTS_URL
+from .const import OFFICIAL_INCIDENTS_URL, SYDNEY_TZ
 from .model import Incident, ParsedFeed, normalize_danger, normalize_warning
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -78,9 +77,7 @@ def _parse_datetime(
             result = datetime.fromisoformat(candidate)
             if result.tzinfo is None:
                 result = result.replace(
-                    tzinfo=ZoneInfo("Australia/Sydney")
-                    if assume_nsw_local
-                    else timezone.utc
+                    tzinfo=SYDNEY_TZ if assume_nsw_local else timezone.utc
                 )
             return result.astimezone(timezone.utc)
         except ValueError:
@@ -89,9 +86,7 @@ def _parse_datetime(
         result = parsedate_to_datetime(text)
         if result.tzinfo is None:
             result = result.replace(
-                tzinfo=ZoneInfo("Australia/Sydney")
-                if assume_nsw_local
-                else timezone.utc
+                tzinfo=SYDNEY_TZ if assume_nsw_local else timezone.utc
             )
         return result.astimezone(timezone.utc)
     except (TypeError, ValueError, OverflowError):
@@ -100,9 +95,7 @@ def _parse_datetime(
         try:
             result = datetime.strptime(text, fmt)
             return result.replace(
-                tzinfo=ZoneInfo("Australia/Sydney")
-                if assume_nsw_local
-                else timezone.utc
+                tzinfo=SYDNEY_TZ if assume_nsw_local else timezone.utc
             ).astimezone(timezone.utc)
         except ValueError:
             continue
@@ -197,6 +190,7 @@ def parse_cap(
     payload: bytes | str,
     *,
     source: str = "NSW RFS CAP",
+    sa_cfs: bool = False,
     official_url: str = OFFICIAL_INCIDENTS_URL,
 ) -> ParsedFeed:
     """Parse CAP-AU alerts, including publisher Atom feed wrappers."""
@@ -208,9 +202,22 @@ def parse_cap(
         _text(root, "updated") if root_kind == "feed" else _text(root, "dateTimeSent")
     )
     alerts = _descendants(root, "alert")
+    if root_kind == "feed":
+        if any(
+            len(_descendants(entry, "alert")) != 1 for entry in _children(root, "entry")
+        ):
+            raise FeedParseError("CAP Atom entry does not contain one alert")
+        if any(
+            _text(node, "title").casefold() == "feed retirement notice"
+            for node in [root, *_children(root, "entry")]
+        ):
+            raise FeedParseError("Publisher has retired this CAP feed")
+    if sa_cfs and (root_kind != "feed" or generated_at is None):
+        raise FeedParseError("Expected a dated SA CFS Atom feed")
     if not alerts and generated_at is None:
         raise FeedParseError("Empty CAP product has no generation timestamp")
     complete = True
+    marker_points: dict[str, tuple[float, float]] = {}
     incidents: list[Incident] = []
     for alert in alerts:
         # CAP explicitly distinguishes live publisher information from Test,
@@ -230,6 +237,8 @@ def parse_cap(
             for node in _children(info, "parameter")
             if _text(node, "valueName")
         }
+        if _text(info, "headline").casefold() == "feed retirement notice":
+            raise FeedParseError("Publisher has retired this CAP feed")
         description = _text(info, "description")
         fields = _description_fields(description)
         areas = _children(info, "area")
@@ -267,6 +276,51 @@ def parse_cap(
             or _text(info, "event")
             or "Unknown"
         )
+        is_fire = _bool(parameters.get("isfire") or fields.get("FIRE"))
+        if sa_cfs:
+            if _text(alert, "msgType").casefold() not in {"alert", "update"}:
+                raise FeedParseError("Unexpected SA CAP message type")
+            # Routine point updates can omit WarningLevel. A warning
+            # polygon without its classification cannot confirm absence.
+            if not _text(info, "event") or (
+                polygons and not parameters.get("warninglevel")
+            ):
+                raise FeedParseError("SA CAP event or WarningLevel missing")
+            for area in areas:
+                for node in _children(area, "polygon"):
+                    raw = "".join(node.itertext()).strip()
+                    ring = _parse_cap_polygon(raw)
+                    if len(set(ring)) < 3 or len(ring) != len(raw.split()):
+                        raise FeedParseError("Malformed SA warning polygon")
+            # A CFS point and a separate warning polygon share the incident
+            # number. The suffix is a description and can change on update.
+            number = re.match(r"^(F-\d{6}-\d+)\b", incident_id)
+            if number:
+                incident_id = number[1]
+            if not polygons and latitude is not None and longitude is not None:
+                marker_points[incident_id] = (latitude, longitude)
+            warning = parameters.get("warninglevel") or warning
+            if (
+                warning
+                and warning.casefold() != "incident"
+                and normalize_warning(warning) == "Unknown"
+            ):
+                complete = False
+            subtype = parameters.get("subcategory", "")
+            if subtype and (
+                incident_type.casefold() == "fire" or "burn off" in subtype.casefold()
+            ):
+                incident_type = subtype
+            if incident_type.casefold() in {
+                "grass fire",
+                "bushfire",
+                "bush fire",
+                "vegetation fire",
+                "scrub fire",
+                "forest fire",
+                "wildfire",
+            }:
+                is_fire = True
         area_description = _text(areas[0], "areaDesc") if areas else ""
         updated = _parse_datetime(_text(alert, "sent")) or _parse_datetime(
             _text(info, "effective")
@@ -278,11 +332,11 @@ def parse_cap(
                 or _text(info, "headline")
                 or area_description,
                 incident_type=incident_type,
-                warning_level=warning,
+                warning_level=warning or "Unknown",
                 control_status=parameters.get("status")
                 or fields.get("STATUS")
                 or "Unknown",
-                is_fire=_bool(parameters.get("isfire") or fields.get("FIRE")),
+                is_fire=is_fire,
                 latitude=latitude,
                 longitude=longitude,
                 location=area_description or fields.get("LOCATION"),
@@ -301,6 +355,19 @@ def parse_cap(
                 sources=(source,),
             )
         )
+    if sa_cfs:
+        # Prefer the warning's instructions, expiry and geometry in either order.
+        incidents.sort(key=lambda item: item.warning_rank, reverse=True)
+        incidents = [
+            replace(
+                item,
+                latitude=marker_points[item.id][0],
+                longitude=marker_points[item.id][1],
+            )
+            if item.id in marker_points and item.polygons
+            else item
+            for item in merge_incidents((), incidents)
+        ]
     return ParsedFeed(
         tuple(incidents),
         generated_at,
@@ -479,7 +546,9 @@ def parse_geojson(payload: bytes | str) -> ParsedFeed:
                 id=_id_from_guid(guid, f"geojson-{index}-{title}"),
                 title=title,
                 incident_type=fields.get("TYPE", "Unknown"),
-                warning_level=properties.get("category") or fields.get("ALERT LEVEL"),
+                warning_level=properties.get("category")
+                or fields.get("ALERT LEVEL")
+                or "Unknown",
                 control_status=fields.get("STATUS", "Unknown"),
                 is_fire=_bool(fields.get("FIRE")),
                 latitude=latitude,
@@ -602,9 +671,7 @@ def parse_rfs_fire_danger(payload: bytes | str) -> dict[str, dict[str, Any]]:
         ):
             raise FeedParseError("Incomplete fire-danger district record")
         districts[name] = {
-            "source_date": source_date.astimezone(ZoneInfo("Australia/Sydney"))
-            .date()
-            .isoformat()
+            "source_date": source_date.astimezone(SYDNEY_TZ).date().isoformat()
             if source_date
             else None,
             "region_number": _text(district, "RegionNumber") or None,

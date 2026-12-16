@@ -94,8 +94,8 @@ JURISDICTIONS: dict[str, Jurisdiction] = {
         feeds=(
             FeedDefinition(
                 "sa_cap",
-                "https://data.eso.sa.gov.au/prod/cfs/criimson/alertsa-fire.xml",
-                "cap",
+                "https://data.eso.sa.gov.au/feeds/prod/cap-au.xml",
+                "sa_cap",
             ),
         ),
     ),

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.components import websocket_api
 from homeassistant.components.frontend import (
     add_extra_js_url,
     async_register_built_in_panel,
@@ -37,6 +38,8 @@ from .const import (
     CONF_MONITOR_RADIUS,
     CONF_NOTIFY_ENTITIES,
     CONF_NOTIFY_SERVICES,
+    CONF_REDUCE_FOLLOW_UPS,
+    CONF_FORECAST_TIME,
     CONF_QUIET_END,
     CONF_QUIET_START,
     CONF_READINESS_ENTITIES,
@@ -54,6 +57,7 @@ from .const import (
     DEFAULT_JURISDICTION,
     DEFAULT_MONITOR_RADIUS_KM,
     DEFAULT_NAME,
+    DEFAULT_FORECAST_TIME,
     DEFAULT_QUIET_END,
     DEFAULT_QUIET_START,
     DEFAULT_STALE_AFTER_MINUTES,
@@ -62,6 +66,9 @@ from .const import (
     DEFAULT_ZONE,
     DOMAIN,
     FIRE_DANGER_DISTRICTS,
+    CONF_QLD_LOOKUP,
+    CONF_SA_DISTRICT,
+    SA_DISTRICTS,
     FRONTEND_URL_PATH,
     PANEL_ELEMENT,
     PANEL_ICON,
@@ -77,6 +84,7 @@ from .const import (
     jurisdiction_codes,
 )
 from .coordinator import FireWatchCoordinator
+from .warning_map import websocket_warning_areas
 
 DATA_ENTRIES = "entries"
 DATA_PANEL = "panel_registered"
@@ -135,6 +143,8 @@ YAML_ENTRY_SCHEMA = vol.Schema(
         vol.Optional(CONF_DISTRICT, default=DEFAULT_DISTRICT): vol.Any(
             "", vol.In(FIRE_DANGER_DISTRICTS)
         ),
+        vol.Optional(CONF_QLD_LOOKUP): cv.boolean,
+        vol.Optional(CONF_SA_DISTRICT): vol.In(SA_DISTRICTS),
         vol.Optional(CONF_WEATHER_ENTITY): cv.entity_id,
         vol.Optional(CONF_READINESS_ENTITIES, default=[]): _readiness_list,
         vol.Optional(CONF_NOTIFY_ENTITIES, default=[]): _notify_entity_list,
@@ -142,6 +152,8 @@ YAML_ENTRY_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_ENABLE_QUIET_HOURS, default=DEFAULT_ENABLE_QUIET_HOURS
         ): cv.boolean,
+        vol.Optional(CONF_REDUCE_FOLLOW_UPS, default=False): cv.boolean,
+        vol.Optional(CONF_FORECAST_TIME, default=DEFAULT_FORECAST_TIME): cv.time,
         vol.Optional(CONF_QUIET_START, default=DEFAULT_QUIET_START): cv.time,
         vol.Optional(CONF_QUIET_END, default=DEFAULT_QUIET_END): cv.time,
         vol.Optional(CONF_MONITOR_RADIUS, default=DEFAULT_MONITOR_RADIUS_KM): vol.All(
@@ -213,6 +225,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             DATA_MOBILE_LISTENER: None,
         },
     )
+    websocket_api.async_register_command(hass, websocket_warning_areas)
     domain_data.setdefault(DATA_PANEL_LOCK, asyncio.Lock())
     # The original card must be loadable even while setup is waiting for an
     # official feed, or when that first refresh has to be retried.
@@ -326,7 +339,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
             return
         frontend_dir = Path(__file__).parent / "frontend"
         panel_file = frontend_dir / PANEL_JS_FILE
-        if not panel_file.is_file():
+        if not await hass.async_add_executor_job(panel_file.is_file):
             # HACS should ship the bundle. Keeping the backend usable makes a
             # missing/corrupt frontend recoverable through entities/services.
             return
@@ -363,7 +376,9 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
         data[DATA_PANEL] = True
 
 
-async def _async_register_lovelace_resource(hass: HomeAssistant, module_url: str) -> None:
+async def _async_register_lovelace_resource(
+    hass: HomeAssistant, module_url: str
+) -> None:
     """Persist the card's module, updating its cache key across HACS releases.
 
     Extra modules in the HTML bootstrap are not sufficient for an already-open
@@ -377,7 +392,8 @@ async def _async_register_lovelace_resource(hass: HomeAssistant, module_url: str
     await resources.async_get_info()  # Load persisted items before inspecting.
     path = f"{FRONTEND_URL_PATH}/{PANEL_JS_FILE}"
     owned = [
-        item for item in resources.async_items()
+        item
+        for item in resources.async_items()
         if str(item.get("url", "")).split("?", 1)[0] == path
     ]
     if not owned:
