@@ -268,6 +268,7 @@ PAPER = WasteType(
         "de": [
             "papier",
             "papiertonne",
+            "papiertonne 1100",  # 1,100 l container, Nürnberg (#8388)
             "altpapiertonne",
             "altpapier, papiertonne",
             "altpapier blaue tonne",
@@ -410,10 +411,12 @@ GARDEN_WASTE = WasteType(
             "laub",
             "laubsäcke",
             "abfuhr laubsäcke",
+            "abfuhr weihnachtsbäume",
             "weihnachtsbäume",
             "weihnachtsbaum",
             "tannenbäume",
             "christbäume",
+            "christbaumsammlung",
             "sammlung tannenbäume",
             "gehölzschnitt",
             "grüngutbündelsammlung",
