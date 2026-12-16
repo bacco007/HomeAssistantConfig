@@ -773,6 +773,28 @@ class ComponentScanner:
 
         return names
 
+    @staticmethod
+    def _exact_card_type_aliases(card_types: list[str]) -> list[str]:
+        """Return extra names a card may be used under, for exact matching only.
+
+        Many cards are published as ``<x>-card`` but register their element as
+        ``<x>``, through a variable the JS scan can't read — Plotly Graph Card
+        ships ``plotly-graph-card.js`` and is used as ``custom:plotly-graph``.
+        Each derived ``<x>-card`` therefore also matches ``<x>``.
+
+        The aliases must never feed the prefix match: ``button-card`` → ``button``
+        would then claim every ``button-*`` card. An alias without a hyphen is
+        dropped, since a custom element name must contain one.
+        """
+        aliases: list[str] = []
+        for ct in card_types:
+            if not ct.endswith("-card"):
+                continue
+            alias = ct[: -len("-card")]
+            if "-" in alias and alias not in card_types and alias not in aliases:
+                aliases.append(alias)
+        return aliases
+
     _CE_DEFINE_RE = re.compile(
         r'customElements\.define\(\s*["\']([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)["\']',
         re.IGNORECASE,
@@ -1088,7 +1110,7 @@ class ComponentScanner:
                         is_used = True
                         break
             else:
-                for ct in card_types:
+                for ct in card_types + self._exact_card_type_aliases(card_types):
                     if ct in used_types:
                         is_used = True
                         break
