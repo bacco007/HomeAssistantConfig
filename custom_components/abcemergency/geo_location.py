@@ -212,7 +212,7 @@ class ABCEmergencyGeolocationEvent(
             "status": self._incident.status,
             "agency": self._incident.source,  # Renamed from 'source' to avoid conflict with geo_location source property
             "direction": self._incident.direction,
-            "updated": self._incident.updated.isoformat(),
+            "updated": self._incident.updated.isoformat() if self._incident.updated else None,
             "warning_url": self._incident.warning_url,
         }
         if self._incident.size:

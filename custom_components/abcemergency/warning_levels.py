@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from .const import AlertLevelInfo, FeatureAlertTypeLiteral
 
@@ -88,6 +88,59 @@ def resolve_warning_levels(
         alert_text=official_tier,
         official_warning_tier=official_tier,
     )
+
+
+# A source clock slightly ahead of ours is normal; beyond this the time cannot
+# be trusted to prove the warning is current.
+MAX_FUTURE_SKEW = timedelta(minutes=5)
+
+# The ABC feed writes RFC 3339 / ISO 8601 date-times with a zone, for example
+# 2025-12-06T05:53:02.97994+00:00. Only that grammar is accepted, ASCII digits
+# only: ``datetime.fromisoformat`` is deliberately lax (separators such as NUL
+# or a lone surrogate, offsets like +00:60) and must not decide what is "current".
+_SOURCE_TIME_RE = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})"
+    r"(?:\.([0-9]{1,9}))?"
+    r"(Z|[+-]([0-9]{2}):([0-9]{2}))"
+)
+
+
+def parse_source_updated(raw: object, now: datetime | None = None) -> datetime | None:
+    """Return a trustworthy zoned source update time, else ``None`` (unknown).
+
+    Never raises and never invents a time: non-strings, unparseable text,
+    date-only or zone-less values (their age would depend on the host time
+    zone), values whose UTC conversion is out of range and times beyond the
+    allowed clock skew in the future are all unknown. A warning with an unknown
+    time is still published with its tier (issue #282).
+    """
+    if not isinstance(raw, str):
+        return None
+    match = _SOURCE_TIME_RE.fullmatch(raw)
+    if match is None:
+        return None
+    year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+    fraction = (match.group(7) or "")[:6].ljust(6, "0")
+    zone = match.group(8)
+    if zone == "Z":
+        tzinfo = UTC
+    else:
+        off_hours, off_minutes = int(match.group(9)), int(match.group(10))
+        if off_hours > 23 or off_minutes > 59:
+            return None
+        delta = timedelta(hours=off_hours, minutes=off_minutes)
+        tzinfo = timezone(-delta if zone.startswith("-") else delta)
+    try:
+        parsed = datetime(year, month, day, hour, minute, second, int(fraction), tzinfo=tzinfo)
+        in_utc = parsed.astimezone(UTC)
+    except (OverflowError, ValueError):
+        return None
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=UTC)
+    if in_utc - current > MAX_FUTURE_SKEW:
+        return None
+    return parsed
 
 
 def warning_freshness(updated: datetime, now: datetime | None = None) -> tuple[str, int]:

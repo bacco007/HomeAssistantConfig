@@ -15,6 +15,7 @@ names only on a Core that reads it. It never removes the entry ID.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Final, get_args
 
 from homeassistant.config_entries import ConfigEntryState
@@ -31,12 +32,14 @@ from .const import (
 )
 from .coverage_status import assess_coverage
 from .entity import entity_source_for_entry
+from .warning_levels import MAX_FUTURE_SKEW, warning_freshness
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
     from .coordinator import ABCEmergencyCoordinator
+    from .models import CoordinatorData
 
 # Public Core hook: Core redacts these placeholders in its copy of each repair
 # that it adds to the file. The stored repair does not change. Core 2026.12.2 and
@@ -52,6 +55,8 @@ _NEGATIVE_UNPROVEN_KEYS = (
     "containing_count",
     "inside_polygon",
     "incidents_by_type",
+    "source_freshness",
+    "source_freshness_population",
 )
 
 # Settings domains where Home Assistant itself stores a "should_expose" flag.
@@ -65,6 +70,31 @@ def _known_types(counts: dict[str, int]) -> dict[str, int]:
         key = label if label in _EVENT_TYPES else "unrecognised"
         known[key] = known.get(key, 0) + count
     return known
+
+
+def _freshness_counts(data: CoordinatorData) -> dict[str, int] | None:
+    """Count the warnings listed for a state by source age at this report.
+
+    Only state entries use this: the feed is public and not tied to a place. A
+    zone or person count of nearby warnings would show which public warnings are
+    near the monitored point, so it is never exported. No time or ID leaves here.
+    Age is read from each validated source time against one UTC time for the
+    report. A missing time, or one later than the allowed skew, is ``unknown``.
+    The counts say nothing about how many warnings exist, and a recent time proves
+    neither complete coverage nor which of several duplicates won (#282).
+    """
+    if data.ambiguous_ids:
+        return None
+    now = datetime.now(UTC)
+    counts: dict[str, int] = {}
+    for incident in data.incidents:
+        updated = incident.updated
+        if updated is None or updated.tzinfo is None or updated - now > MAX_FUTURE_SKEW:
+            key = "unknown"
+        else:
+            key, _ = warning_freshness(updated, now)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
 
 
 def _is_customised(row: er.RegistryEntry) -> bool:
@@ -188,6 +218,8 @@ async def async_get_config_entry_diagnostics(
         "containing_count": None,
         "inside_polygon": None,
         "incidents_by_type": None,
+        "source_freshness": None,
+        "source_freshness_population": None,
         "marker_registry": _marker_registry_report(hass, entry, coordinator),
     }
 
@@ -226,6 +258,17 @@ async def async_get_config_entry_diagnostics(
         diagnostics["containing_count"] = len(data.containing_incidents)
         diagnostics["inside_polygon"] = data.inside_polygon
         diagnostics["incidents_by_type"] = _known_types(data.incidents_by_type)
+        # Only the latest successful check has tracked provenance. A retained,
+        # merged or earlier snapshot, or one with a gap, is withheld.
+        if (
+            coverage.counts_basis == "latest_check"
+            and basis == "latest_check"
+            and coordinator.instance_type == INSTANCE_TYPE_STATE
+        ):
+            counts = _freshness_counts(data)
+            if counts:
+                diagnostics["source_freshness"] = counts
+                diagnostics["source_freshness_population"] = "listed_records_after_state_filter"
         # A zero or "not inside" proves nothing
         for key in _NEGATIVE_UNPROVEN_KEYS:
             diagnostics[key] = diagnostics[key] or None
