@@ -131,9 +131,6 @@
       }
     },
     "button": {
-      "clear_tracked": {
-        "name": "Очистить список отслеживания"
-      },
       "tracked_clear": {
         "name": "Очистить доп. отслеживание"
       }
@@ -141,6 +138,9 @@
     "switch": {
       "scanning": {
         "name": "Получение данных API"
+      },
+      "fetch_area": {
+        "name": "Отслеживание зоны"
       },
       "most_tracked": {
         "name": "Самые отслеживаемые"
@@ -156,6 +156,103 @@
       "airport_track": {
         "name": "Отслеживание аэропорта"
       }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "Укажите сущность",
+      "entity_not_found": "Сущность не найдена: {entity}",
+      "map_failed": "Не удалось загрузить карту: {error}",
+      "no_bounds": "У этой сущности ещё нет допустимого атрибута bounds.",
+      "no_flights": "Нет рейсов в зоне",
+      "no_tracked": "Нет отслеживаемых рейсов",
+      "open_fr24": "Открыть на Flightradar24",
+      "close_details": "Закрыть подробности",
+      "reset_view": "Сбросить вид",
+      "live": "В воздухе",
+      "scheduled": "По расписанию",
+      "aircraft": "Самолёт",
+      "arrived": "Прибыл",
+      "progress_arriving": "{dist}, прибывает",
+      "progress_ago": "{dist}, {clock} назад",
+      "progress_in": "{dist}, через {clock}",
+      "progress_arrived": "{dist}, Прибыл",
+      "meta_dist": "Дист. {distance}",
+      "meta_closest": "Ближ. {distance}",
+      "meta_min": "Мин. {distance}",
+      "count_in_area": "{count} в зоне",
+      "count_tracked": "{count} отслеживается",
+      "count_live": "{count} в воздухе",
+      "count_scheduled": "{count} по расписанию",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "Спутник (Esri)",
+      "map_style_topo": "Топографическая",
+      "theme_auto": "Авто (как в Home Assistant)",
+      "theme_light": "Светлая",
+      "theme_dark": "Тёмная",
+      "detail_full": "Полный (города + самолёт)",
+      "detail_compact": "Компактный (IATA + регистрация)",
+      "zoom_follow": "Следить за самолётом (фикс. масштаб)",
+      "zoom_fit_route": "Вместить вылет и назначение",
+      "altitude_units": "Единицы высоты",
+      "distance_units": "Единицы расстояния",
+      "speed_units": "Единицы скорости",
+      "unit_both_alt": "Метры и футы",
+      "unit_m": "Метры",
+      "unit_ft": "Футы",
+      "unit_km": "Километры",
+      "unit_mi": "Мили",
+      "unit_nmi": "Морские мили",
+      "unit_both_speed": "км/ч и узлы",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "Узлы",
+      "editor_entity": "Сущность",
+      "editor_sensor": "Сенсор",
+      "editor_tracked_sensor": "Сенсор дополнительного отслеживания",
+      "editor_title": "Заголовок (необязательно)",
+      "editor_show_header": "Показывать заголовок",
+      "editor_show_flights": "Показывать список рейсов",
+      "editor_scroll_flights": "Прокрутка списка рейсов",
+      "editor_show_map": "Показывать карту",
+      "editor_show_tracks": "Показывать треки полётов",
+      "editor_show_route": "Показывать маршрут (аэропорты + трек)",
+      "editor_show_area": "Показывать контур зоны",
+      "editor_show_area_center": "Показывать маркер центра зоны",
+      "editor_interactive_map": "Включить перетаскивание и масштабирование карты",
+      "editor_clear_selection": "Сбрасывать выбор при закрытии подробностей",
+      "editor_map_style": "Стиль карты",
+      "editor_map_theme": "Тема карты",
+      "editor_list_detail": "Детализация списка",
+      "editor_zoom_mode": "Режим масштаба",
+      "editor_zoom": "Масштаб (необязательно, 1-19)",
+      "editor_zoom_required": "Масштаб (1-19)",
+      "editor_zoom_fallback": "Масштаб (1-19) - запасной, если аэропорты неизвестны",
+      "editor_zoom_auto": "Авто",
+      "editor_icon_size": "Размер значка самолёта (необязательно, 12-64 px)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "Карта контролируемой зоны с маркерами самолётов, опциональными треками и маркером центра зоны",
+      "picker_description_tracking": "Слежение за дополнительными рейсами: карта центрируется на живом самолёте с опциональным маршрутом и списком live/расписание",
+      "picker_name_most": "Карточка самых отслеживаемых Flightradar24",
+      "picker_description_most": "Рейсы, за которыми сейчас следит больше всего людей на Flightradar24: маршрут, самолёт и число просмотров",
+      "no_most_off": "Включите «Самые отслеживаемые», чтобы загрузить список",
+      "no_most": "Нет самых отслеживаемых рейсов",
+      "count_most": "{count} самых отслеживаемых",
+      "clicks_count": "{count} просмотров",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "Беспилотное воздушное судно потеряло канал управления в соответствии с применимыми процедурами",
+      "squawk_7500": "Незаконное вмешательство или захват воздушного судна",
+      "squawk_7500_detail": "Рейсу может угрожать опасность",
+      "squawk_7600": "Отказ радиосвязи",
+      "squawk_7600_detail": "Обычная двусторонняя радиосвязь нарушена",
+      "squawk_7601": "Особая европейская процедура при отказе радиосвязи",
+      "squawk_7601_detail": "Полёт по приборам (IFR) продолжится в визуальных условиях с посадкой на ближайшем подходящем аэродроме",
+      "squawk_7700": "Общая аварийная ситуация",
+      "squawk_7700_detail": "Воздушному судну требуется экстренная помощь",
+      "on_ground": "На земле",
+      "editor_most_switch": "Переключатель «Самые отслеживаемые»"
     }
   }
 }

@@ -32,7 +32,7 @@
           "scan_interval": "Intervalo de actualización en segundos",
           "min_altitude": "Altitud mínima en pies",
           "max_altitude": "Altitud máxima en pies",
-          "enable_tracker": "Habilitar device_tracker for vuelos adicionales",
+          "enable_tracker": "Habilitar device_tracker para vuelos adicionales",
           "auto_cleanup": "Habilitar la limpieza automática de vuelos rastreados aterrizados",
           "tracker_name_style": "Estilo de nomenclatura del rastreador de mapas",
           "username": "Nombre de usuario (Opcional)",
@@ -131,9 +131,6 @@
       }
     },
     "button": {
-      "clear_tracked": {
-        "name": "Borrar lista de rastreo"
-      },
       "tracked_clear": {
         "name": "Borrar rastreados adicionales"
       }
@@ -141,6 +138,9 @@
     "switch": {
       "scanning": {
         "name": "Obtención de datos API"
+      },
+      "fetch_area": {
+        "name": "Seguimiento del área"
       },
       "most_tracked": {
         "name": "Más rastreados"
@@ -156,6 +156,103 @@
       "airport_track": {
         "name": "Rastreo de aeropuerto"
       }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "Defina una entidad",
+      "entity_not_found": "Entidad no encontrada: {entity}",
+      "map_failed": "Error al cargar el mapa: {error}",
+      "no_bounds": "Esta entidad aún no tiene un atributo bounds válido.",
+      "no_flights": "No hay vuelos en el área",
+      "no_tracked": "No hay vuelos rastreados",
+      "open_fr24": "Abrir en Flightradar24",
+      "close_details": "Cerrar detalles",
+      "reset_view": "Restablecer vista",
+      "live": "En vivo",
+      "scheduled": "Programado",
+      "aircraft": "Aeronave",
+      "arrived": "Llegado",
+      "progress_arriving": "{dist}, llegando",
+      "progress_ago": "{dist}, hace {clock}",
+      "progress_in": "{dist}, en {clock}",
+      "progress_arrived": "{dist}, Llegado",
+      "meta_dist": "Dist {distance}",
+      "meta_closest": "Más cerca {distance}",
+      "meta_min": "Mín {distance}",
+      "count_in_area": "{count} en el área",
+      "count_tracked": "{count} rastreados",
+      "count_live": "{count} en vivo",
+      "count_scheduled": "{count} programados",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "Satélite (Esri)",
+      "map_style_topo": "Topográfico",
+      "theme_auto": "Auto (seguir Home Assistant)",
+      "theme_light": "Claro",
+      "theme_dark": "Oscuro",
+      "detail_full": "Completo (ciudades + aeronave)",
+      "detail_compact": "Compacto (IATA + matrícula)",
+      "zoom_follow": "Seguir aeronave (zoom fijo)",
+      "zoom_fit_route": "Ajustar origen y destino",
+      "altitude_units": "Unidades de altitud",
+      "distance_units": "Unidades de distancia",
+      "speed_units": "Unidades de velocidad",
+      "unit_both_alt": "Metros y pies",
+      "unit_m": "Metros",
+      "unit_ft": "Pies",
+      "unit_km": "Kilómetros",
+      "unit_mi": "Millas",
+      "unit_nmi": "Millas náuticas",
+      "unit_both_speed": "km/h y nudos",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "Nudos",
+      "editor_entity": "Entidad",
+      "editor_sensor": "Sensor",
+      "editor_tracked_sensor": "Sensor de rastreados adicionales",
+      "editor_title": "Título (opcional)",
+      "editor_show_header": "Mostrar encabezado",
+      "editor_show_flights": "Mostrar lista de vuelos",
+      "editor_scroll_flights": "Desplazar lista de vuelos",
+      "editor_show_map": "Mostrar mapa",
+      "editor_show_tracks": "Mostrar trayectorias",
+      "editor_show_route": "Mostrar ruta (aeropuertos + trayectoria)",
+      "editor_show_area": "Mostrar contorno del área vigilada",
+      "editor_show_area_center": "Mostrar marcador del centro del área",
+      "editor_interactive_map": "Permitir arrastrar y pellizcar el mapa",
+      "editor_clear_selection": "Borrar selección al cerrar los detalles",
+      "editor_map_style": "Estilo del mapa",
+      "editor_map_theme": "Tema del mapa",
+      "editor_list_detail": "Detalle de la lista",
+      "editor_zoom_mode": "Modo de zoom",
+      "editor_zoom": "Zoom (opcional, 1-19)",
+      "editor_zoom_required": "Zoom (1-19)",
+      "editor_zoom_fallback": "Zoom (1-19) - reserva si se desconocen los aeropuertos",
+      "editor_zoom_auto": "Auto",
+      "editor_icon_size": "Tamaño del icono de aeronave (opcional, 12-64 px)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "Mapa del área vigilada con marcadores de aeronaves, trayectorias opcionales y marcador de centro opcional",
+      "picker_description_tracking": "Seguir vuelos adicionales: el mapa se centra en una aeronave en vivo con ruta opcional y lista en vivo/programada",
+      "picker_name_most": "Tarjeta Más rastreados de Flightradar24",
+      "picker_description_most": "Vuelos que más personas siguen en Flightradar24: ruta, avión y número de clics",
+      "no_most_off": "Active «Más rastreados» para cargar la lista",
+      "no_most": "No hay vuelos más rastreados",
+      "count_most": "{count} más rastreados",
+      "clicks_count": "{count} clics",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "Aeronave no tripulada ha perdido el enlace de control según los procedimientos aplicables",
+      "squawk_7500": "Interferencia ilícita o secuestro de la aeronave",
+      "squawk_7500_detail": "El vuelo puede estar en peligro",
+      "squawk_7600": "Fallo de radiocomunicaciones",
+      "squawk_7600_detail": "La radiocomunicación bidireccional normal está interrumpida",
+      "squawk_7601": "Procedimiento europeo especial por fallo de radio",
+      "squawk_7601_detail": "El vuelo IFR continuará en condiciones visuales y aterrizará en el aeródromo adecuado más cercano",
+      "squawk_7700": "Emergencia general",
+      "squawk_7700_detail": "La aeronave necesita asistencia de emergencia",
+      "on_ground": "En tierra",
+      "editor_most_switch": "Interruptor Más rastreados"
     }
   }
 }

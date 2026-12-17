@@ -131,9 +131,6 @@
       }
     },
     "button": {
-      "clear_tracked": {
-        "name": "Verfolgungsliste löschen"
-      },
       "tracked_clear": {
         "name": "Zusätzlich verfolgte löschen"
       }
@@ -141,6 +138,9 @@
     "switch": {
       "scanning": {
         "name": "API-Datenabruf"
+      },
+      "fetch_area": {
+        "name": "Bereichsüberwachung"
       },
       "most_tracked": {
         "name": "Meistverfolgt"
@@ -156,6 +156,103 @@
       "airport_track": {
         "name": "Flughafen-Verfolgung"
       }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "Bitte eine Entität angeben",
+      "entity_not_found": "Entität nicht gefunden: {entity}",
+      "map_failed": "Karte konnte nicht geladen werden: {error}",
+      "no_bounds": "Diese Entität hat noch kein gültiges bounds-Attribut.",
+      "no_flights": "Keine Flüge im Bereich",
+      "no_tracked": "Keine verfolgten Flüge",
+      "open_fr24": "Auf Flightradar24 öffnen",
+      "close_details": "Details schließen",
+      "reset_view": "Ansicht zurücksetzen",
+      "live": "Live",
+      "scheduled": "Geplant",
+      "aircraft": "Flugzeug",
+      "arrived": "Angekommen",
+      "progress_arriving": "{dist}, Ankunft",
+      "progress_ago": "{dist}, vor {clock}",
+      "progress_in": "{dist}, in {clock}",
+      "progress_arrived": "{dist}, Angekommen",
+      "meta_dist": "Dist {distance}",
+      "meta_closest": "Nächste {distance}",
+      "meta_min": "Min {distance}",
+      "count_in_area": "{count} im Bereich",
+      "count_tracked": "{count} verfolgt",
+      "count_live": "{count} live",
+      "count_scheduled": "{count} geplant",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "Satellit (Esri)",
+      "map_style_topo": "Topografisch",
+      "theme_auto": "Auto (Home Assistant folgen)",
+      "theme_light": "Hell",
+      "theme_dark": "Dunkel",
+      "detail_full": "Voll (Städte + Flugzeug)",
+      "detail_compact": "Kompakt (IATA + Kennzeichen)",
+      "zoom_follow": "Flugzeug folgen (fester Zoom)",
+      "zoom_fit_route": "Start und Ziel einpassen",
+      "altitude_units": "Höheneinheiten",
+      "distance_units": "Entfernungseinheiten",
+      "speed_units": "Geschwindigkeitseinheiten",
+      "unit_both_alt": "Meter und Fuß",
+      "unit_m": "Meter",
+      "unit_ft": "Fuß",
+      "unit_km": "Kilometer",
+      "unit_mi": "Meilen",
+      "unit_nmi": "Seemeilen",
+      "unit_both_speed": "km/h und Knoten",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "Knoten",
+      "editor_entity": "Entität",
+      "editor_sensor": "Sensor",
+      "editor_tracked_sensor": "Sensor zusätzlich verfolgter Flüge",
+      "editor_title": "Titel (optional)",
+      "editor_show_header": "Kopfzeile anzeigen",
+      "editor_show_flights": "Flugliste anzeigen",
+      "editor_scroll_flights": "Flugliste scrollen",
+      "editor_show_map": "Karte anzeigen",
+      "editor_show_tracks": "Flugspuren anzeigen",
+      "editor_show_route": "Flugroute anzeigen (Flughäfen + Spur)",
+      "editor_show_area": "Umriss des überwachten Bereichs anzeigen",
+      "editor_show_area_center": "Mittelpunkt-Marker anzeigen",
+      "editor_interactive_map": "Kartenverschieben und Pinch-Zoom aktivieren",
+      "editor_clear_selection": "Auswahl beim Schließen der Details löschen",
+      "editor_map_style": "Kartenstil",
+      "editor_map_theme": "Kartenthema",
+      "editor_list_detail": "Listendetail",
+      "editor_zoom_mode": "Zoommodus",
+      "editor_zoom": "Zoom (optional, 1-19)",
+      "editor_zoom_required": "Zoom (1-19)",
+      "editor_zoom_fallback": "Zoom (1-19) - Fallback, wenn Flughäfen unbekannt sind",
+      "editor_zoom_auto": "Auto",
+      "editor_icon_size": "Flugzeugsymbolgröße (optional, 12-64 px)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "Karte des überwachten Bereichs mit Flugzeugmarkern, optionalen Flugspuren und optionalem Mittelpunkt-Marker",
+      "picker_description_tracking": "Zusätzlich verfolgte Flüge: Karte zentriert auf ein Live-Flugzeug mit optionaler Flughafen+Spur-Route und Live/Geplant-Liste",
+      "picker_name_most": "Flightradar24 Meistverfolgt-Karte",
+      "picker_description_most": "Die Flüge, die gerade die meisten Menschen auf Flightradar24 verfolgen: Route, Flugzeug und Klickzahl",
+      "no_most_off": "Schalten Sie „Meistverfolgt“ ein, um die Liste zu laden",
+      "no_most": "Keine meistverfolgten Flüge",
+      "count_most": "{count} meistverfolgt",
+      "clicks_count": "{count} Klicks",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "Unbemanntes Luftfahrzeug hat die Steuerverbindung gemäß den geltenden Verfahren verloren",
+      "squawk_7500": "Widerrechtliche Einwirkung oder Entführung des Luftfahrzeugs",
+      "squawk_7500_detail": "Dem Flug kann Gefahr drohen",
+      "squawk_7600": "Funkausfall",
+      "squawk_7600_detail": "Der normale bidirektionale Funkverkehr ist gestört",
+      "squawk_7601": "Besonderes europäisches Verfahren bei Funkausfall",
+      "squawk_7601_detail": "Der IFR-Flug wird unter Sichtbedingungen fortgesetzt und landet auf dem nächstgelegenen geeigneten Flugplatz",
+      "squawk_7700": "Allgemeiner Notfall",
+      "squawk_7700_detail": "Das Luftfahrzeug benötigt Notfallhilfe",
+      "on_ground": "Am Boden",
+      "editor_most_switch": "Schalter „Meistverfolgt“"
     }
   }
 }

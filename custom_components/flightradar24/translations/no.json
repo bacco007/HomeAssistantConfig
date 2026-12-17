@@ -131,9 +131,6 @@
       }
     },
     "button": {
-      "clear_tracked": {
-        "name": "Tøm sporingsliste"
-      },
       "tracked_clear": {
         "name": "Tøm ekstra sporing"
       }
@@ -141,6 +138,9 @@
     "switch": {
       "scanning": {
         "name": "API-datainnhenting"
+      },
+      "fetch_area": {
+        "name": "Områdeovervåking"
       },
       "most_tracked": {
         "name": "Mest sporet"
@@ -156,6 +156,103 @@
       "airport_track": {
         "name": "Flyplass-sporing"
       }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "Angi en entitet",
+      "entity_not_found": "Entitet ikke funnet: {entity}",
+      "map_failed": "Kunne ikke laste kartet: {error}",
+      "no_bounds": "Denne entiteten har ennå ikke et gyldig bounds-attributt.",
+      "no_flights": "Ingen fly i området",
+      "no_tracked": "Ingen sporede fly",
+      "open_fr24": "Åpne på Flightradar24",
+      "close_details": "Lukk detaljer",
+      "reset_view": "Tilbakestill visning",
+      "live": "Live",
+      "scheduled": "Planlagt",
+      "aircraft": "Fly",
+      "arrived": "Ankommet",
+      "progress_arriving": "{dist}, ankommer",
+      "progress_ago": "{dist}, for {clock} siden",
+      "progress_in": "{dist}, om {clock}",
+      "progress_arrived": "{dist}, Ankommet",
+      "meta_dist": "Avst. {distance}",
+      "meta_closest": "Nærmest {distance}",
+      "meta_min": "Min {distance}",
+      "count_in_area": "{count} i området",
+      "count_tracked": "{count} sporet",
+      "count_live": "{count} live",
+      "count_scheduled": "{count} planlagt",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "Satellitt (Esri)",
+      "map_style_topo": "Topografisk",
+      "theme_auto": "Auto (følg Home Assistant)",
+      "theme_light": "Lys",
+      "theme_dark": "Mørk",
+      "detail_full": "Full (byer + fly)",
+      "detail_compact": "Kompakt (IATA + registrering)",
+      "zoom_follow": "Følg fly (fast zoom)",
+      "zoom_fit_route": "Tilpass avgang og destinasjon",
+      "altitude_units": "Høydeenheter",
+      "distance_units": "Avstandsenheter",
+      "speed_units": "Hastighetsenheter",
+      "unit_both_alt": "Meter og fot",
+      "unit_m": "Meter",
+      "unit_ft": "Fot",
+      "unit_km": "Kilometer",
+      "unit_mi": "Miles",
+      "unit_nmi": "Nautiske mil",
+      "unit_both_speed": "km/h og knop",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "Knop",
+      "editor_entity": "Entitet",
+      "editor_sensor": "Sensor",
+      "editor_tracked_sensor": "Sensor for ekstra sporing",
+      "editor_title": "Tittel (valgfritt)",
+      "editor_show_header": "Vis overskrift",
+      "editor_show_flights": "Vis flyliste",
+      "editor_scroll_flights": "Rull flyliste",
+      "editor_show_map": "Vis kart",
+      "editor_show_tracks": "Vis flyspor",
+      "editor_show_route": "Vis rute (flyplasser + spor)",
+      "editor_show_area": "Vis omriss av overvåket område",
+      "editor_show_area_center": "Vis markør for områdets midtpunkt",
+      "editor_interactive_map": "Aktiver dra og knipezoom på kartet",
+      "editor_clear_selection": "Fjern valg når detaljer lukkes",
+      "editor_map_style": "Kartstil",
+      "editor_map_theme": "Karttema",
+      "editor_list_detail": "Listedetalj",
+      "editor_zoom_mode": "Zoommodus",
+      "editor_zoom": "Zoom (valgfritt, 1-19)",
+      "editor_zoom_required": "Zoom (1-19)",
+      "editor_zoom_fallback": "Zoom (1-19) - reserve når flyplasser er ukjente",
+      "editor_zoom_auto": "Auto",
+      "editor_icon_size": "Flyikonstørrelse (valgfritt, 12-64 px)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "Kart over det overvåkede området med flymarkører, valgfrie spor og valgfri midtpunktsmarkør",
+      "picker_description_tracking": "Følg ekstra sporede fly: kartet sentreres på et live-fly med valgfri rute og live/planlagt liste",
+      "picker_name_most": "Flightradar24 mest sporet-kort",
+      "picker_description_most": "Flygninger som flest personer følger på Flightradar24: rute, fly og antall klikk",
+      "no_most_off": "Slå på Mest sporet for å laste listen",
+      "no_most": "Ingen mest sporede flygninger",
+      "count_most": "{count} mest sporet",
+      "clicks_count": "{count} klikk",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "Ubemannet luftfartøy har mistet styringslenken i henhold til gjeldende prosedyrer",
+      "squawk_7500": "Ulovlig innblanding eller kapring av luftfartøyet",
+      "squawk_7500_detail": "Flygingen kan være i fare",
+      "squawk_7600": "Radiosvikt",
+      "squawk_7600_detail": "Vanlig toveis radiokommunikasjon er brutt",
+      "squawk_7601": "Særskilt europeisk prosedyre ved radiosvikt",
+      "squawk_7601_detail": "IFR-flygingen fortsetter under visuelle forhold og lander på nærmeste egnede flyplass",
+      "squawk_7700": "Generell nødsituasjon",
+      "squawk_7700_detail": "Luftfartøyet trenger nødhjelp",
+      "on_ground": "På bakken",
+      "editor_most_switch": "Bryter Mest sporet"
     }
   }
 }

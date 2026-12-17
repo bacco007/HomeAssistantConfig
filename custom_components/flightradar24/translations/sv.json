@@ -32,12 +32,12 @@
           "scan_interval": "Uppdateringsintervall i sekunder",
           "min_altitude": "Minsta höjd i fot",
           "max_altitude": "Högsta höjd i fot",
-          "enable_tracker": "Aktivera device_tracker for extra flygspårning",
+          "enable_tracker": "Aktivera device_tracker för extra flygspårning",
           "auto_cleanup": "Aktivera automatisk rensning av spårade landade flygningar",
           "tracker_name_style": "Namngivningsstil för kartspårare",
           "username": "Användarnamn (Valfritt)",
           "password": "Lösenord (Valfritt)",
-          "temperature_unit": "Flygplatsens temperatuenhet",
+          "temperature_unit": "Flygplatsens temperaturenhet",
           "distance_unit": "Flygplatsens sikt-/avståndsenhet",
           "speed_unit": "Flygplatsens vindhastighetsenhet"
         },
@@ -131,9 +131,6 @@
       }
     },
     "button": {
-      "clear_tracked": {
-        "name": "Rensa spårningslista"
-      },
       "tracked_clear": {
         "name": "Rensa extra spårade"
       }
@@ -141,6 +138,9 @@
     "switch": {
       "scanning": {
         "name": "API-datahämtning"
+      },
+      "fetch_area": {
+        "name": "Områdesbevakning"
       },
       "most_tracked": {
         "name": "Mest spårade"
@@ -156,6 +156,103 @@
       "airport_track": {
         "name": "Flygplats-spårning"
       }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "Ange en entitet",
+      "entity_not_found": "Entiteten hittades inte: {entity}",
+      "map_failed": "Kunde inte läsa in kartan: {error}",
+      "no_bounds": "Denna entitet har ännu inget giltigt bounds-attribut.",
+      "no_flights": "Inga flyg i området",
+      "no_tracked": "Inga spårade flyg",
+      "open_fr24": "Öppna på Flightradar24",
+      "close_details": "Stäng detaljer",
+      "reset_view": "Återställ vy",
+      "live": "Live",
+      "scheduled": "Schemalagd",
+      "aircraft": "Flygplan",
+      "arrived": "Ankommen",
+      "progress_arriving": "{dist}, ankommer",
+      "progress_ago": "{dist}, för {clock} sedan",
+      "progress_in": "{dist}, om {clock}",
+      "progress_arrived": "{dist}, Ankommen",
+      "meta_dist": "Avst. {distance}",
+      "meta_closest": "Närmast {distance}",
+      "meta_min": "Min {distance}",
+      "count_in_area": "{count} i området",
+      "count_tracked": "{count} spårade",
+      "count_live": "{count} live",
+      "count_scheduled": "{count} schemalagda",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "Satellit (Esri)",
+      "map_style_topo": "Topografisk",
+      "theme_auto": "Auto (följ Home Assistant)",
+      "theme_light": "Ljust",
+      "theme_dark": "Mörkt",
+      "detail_full": "Fullständig (städer + flygplan)",
+      "detail_compact": "Kompakt (IATA + registrering)",
+      "zoom_follow": "Följ flygplan (fast zoom)",
+      "zoom_fit_route": "Anpassa start och destination",
+      "altitude_units": "Höjdenheter",
+      "distance_units": "Avståndsenheter",
+      "speed_units": "Hastighetsenheter",
+      "unit_both_alt": "Meter och fot",
+      "unit_m": "Meter",
+      "unit_ft": "Fot",
+      "unit_km": "Kilometer",
+      "unit_mi": "Miles",
+      "unit_nmi": "Nautiska mil",
+      "unit_both_speed": "km/h och knop",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "Knop",
+      "editor_entity": "Entitet",
+      "editor_sensor": "Sensor",
+      "editor_tracked_sensor": "Sensor för extra spårade",
+      "editor_title": "Titel (valfritt)",
+      "editor_show_header": "Visa rubrik",
+      "editor_show_flights": "Visa flyglista",
+      "editor_scroll_flights": "Scrolla flyglista",
+      "editor_show_map": "Visa karta",
+      "editor_show_tracks": "Visa flygspår",
+      "editor_show_route": "Visa rutt (flygplatser + spår)",
+      "editor_show_area": "Visa övervakade områdets kontur",
+      "editor_show_area_center": "Visa markör för områdets mitt",
+      "editor_interactive_map": "Aktivera dra och nypzoom på kartan",
+      "editor_clear_selection": "Rensa markering när detaljer stängs",
+      "editor_map_style": "Kartstil",
+      "editor_map_theme": "Karttema",
+      "editor_list_detail": "Listdetalj",
+      "editor_zoom_mode": "Zoomläge",
+      "editor_zoom": "Zoom (valfritt, 1-19)",
+      "editor_zoom_required": "Zoom (1-19)",
+      "editor_zoom_fallback": "Zoom (1-19) - reserv när flygplatser är okända",
+      "editor_zoom_auto": "Auto",
+      "editor_icon_size": "Flygplansikonstorlek (valfritt, 12-64 px)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "Karta över det övervakade området med flygplansmarkörer, valfria spår och valfri mittmarkör",
+      "picker_description_tracking": "Följ extra spårade flyg: kartan centreras på ett live-flygplan med valfri rutt och live/schemalagd lista",
+      "picker_name_most": "Flightradar24 mest spårade-kort",
+      "picker_description_most": "Flyg som flest personer följer på Flightradar24: rutt, flygplan och antal klick",
+      "no_most_off": "Slå på Mest spårade för att läsa in listan",
+      "no_most": "Inga mest spårade flyg",
+      "count_most": "{count} mest spårade",
+      "clicks_count": "{count} klick",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "Obemannat luftfartyg har förlorat styrlänken enligt tillämpliga förfaranden",
+      "squawk_7500": "Olaglig störning eller kapning av luftfartyget",
+      "squawk_7500_detail": "Flygningen kan vara i fara",
+      "squawk_7600": "Radiobortfall",
+      "squawk_7600_detail": "Den normala tvåvägsradiokommunikationen är bruten",
+      "squawk_7601": "Särskilt europeiskt förfarande vid radiobortfall",
+      "squawk_7601_detail": "IFR-flygningen fortsätter under visuella förhållanden och landar på närmaste lämpliga flygplats",
+      "squawk_7700": "Allmänt nödläge",
+      "squawk_7700_detail": "Luftfartyget behöver nödhjälp",
+      "on_ground": "På marken",
+      "editor_most_switch": "Brytare Mest spårade"
     }
   }
 }

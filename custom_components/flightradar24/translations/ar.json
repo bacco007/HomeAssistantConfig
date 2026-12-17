@@ -1,0 +1,258 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "أدخل الموقع المراد تتبّعه.",
+        "data": {
+          "radius": "نصف القطر بالأمتار",
+          "latitude": "خط العرض",
+          "longitude": "خط الطول",
+          "scan_interval": "فترة التحديث بالثواني"
+        },
+        "data_description": {
+          "radius": "نصف قطر المنطقة المراقبة بالأمتار وليس بالكيلومترات. على سبيل المثال، أدخل 25000 لنصف قطر 25 كم.",
+          "scan_interval": "مدى تكرار الاستعلام من Flightradar24. الفترات القصيرة تزيد احتمال تقييد طلباتك."
+        }
+      }
+    }
+  },
+  "options": {
+    "error": {
+      "credentials_incomplete": "أدخل اسم المستخدم وكلمة المرور معًا، أو اترك الحقلين فارغين.",
+      "invalid_auth": "اسم المستخدم أو كلمة المرور في Flightradar24 غير صحيحة.",
+      "login_failed": "تعذّر تسجيل الدخول إلى Flightradar24. تحقّق من بيانات الدخول وحاول مرة أخرى."
+    },
+    "step": {
+      "init": {
+        "description": "عدّل إعدادات الموقع المراد تتبّعه.",
+        "data": {
+          "radius": "نصف القطر بالأمتار",
+          "latitude": "خط العرض",
+          "longitude": "خط الطول",
+          "scan_interval": "فترة التحديث بالثواني",
+          "min_altitude": "أدنى ارتفاع بالأقدام",
+          "max_altitude": "أقصى ارتفاع بالأقدام",
+          "enable_tracker": "تفعيل متتبّع الجهاز للرحلات المتتبَّعة الإضافية",
+          "auto_cleanup": "تفعيل الإزالة التلقائية للرحلات المتتبَّعة بعد هبوطها",
+          "tracker_name_style": "نمط تسمية المتتبّعات على الخريطة",
+          "temperature_unit": "وحدة حرارة المطار",
+          "distance_unit": "وحدة الرؤية / المسافة في المطار",
+          "speed_unit": "وحدة سرعة الرياح في المطار",
+          "username": "اسم المستخدم (اختياري)",
+          "password": "كلمة المرور (اختياري)"
+        },
+        "data_description": {
+          "radius": "نصف قطر المنطقة المراقبة بالأمتار وليس بالكيلومترات. على سبيل المثال، أدخل 25000 لنصف قطر 25 كم.",
+          "scan_interval": "مدى تكرار الاستعلام من Flightradar24. الفترات القصيرة تزيد احتمال تقييد طلباتك.",
+          "min_altitude": "يتم تجاهل الطائرات التي تحلّق دون هذا الارتفاع. رفعه يقلّل عدد الطلبات المرسلة إلى Flightradar24.",
+          "temperature_unit": "الوحدة المستخدمة في مستشعرَي حرارة المطار ونقطة الندى.",
+          "distance_unit": "الوحدة المستخدمة في مستشعر الرؤية في المطار.",
+          "speed_unit": "الوحدة المستخدمة في مستشعر سرعة الرياح في المطار."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "in_area": {
+        "name": "داخل المنطقة حاليًا"
+      },
+      "entered": {
+        "name": "دخلت المنطقة"
+      },
+      "exited": {
+        "name": "غادرت المنطقة"
+      },
+      "additional_tracked": {
+        "name": "رحلات متتبَّعة إضافية"
+      },
+      "airport_arrivals": {
+        "name": "رحلات الوصول في المطار"
+      },
+      "airport_departures": {
+        "name": "رحلات المغادرة في المطار"
+      },
+      "airport_arrivals_on_time": {
+        "name": "رحلات الوصول في موعدها"
+      },
+      "airport_arrivals_delayed": {
+        "name": "رحلات الوصول المتأخرة"
+      },
+      "airport_arrivals_delay_average": {
+        "name": "متوسط تأخير الوصول"
+      },
+      "airport_arrivals_delay_index": {
+        "name": "مؤشر تأخير الوصول"
+      },
+      "airport_arrivals_canceled": {
+        "name": "رحلات الوصول الملغاة"
+      },
+      "airport_departures_on_time": {
+        "name": "رحلات المغادرة في موعدها"
+      },
+      "airport_departures_delayed": {
+        "name": "رحلات المغادرة المتأخرة"
+      },
+      "airport_departures_delay_average": {
+        "name": "متوسط تأخير المغادرة"
+      },
+      "airport_departures_delay_index": {
+        "name": "مؤشر تأخير المغادرة"
+      },
+      "airport_departures_canceled": {
+        "name": "رحلات المغادرة الملغاة"
+      },
+      "airport_wind_direction": {
+        "name": "اتجاه الرياح في المطار"
+      },
+      "airport_wind_direction_text": {
+        "name": "اتجاه الرياح في المطار (نص)"
+      },
+      "airport_wind_speed": {
+        "name": "سرعة الرياح في المطار"
+      },
+      "airport_temperature": {
+        "name": "حرارة المطار"
+      },
+      "airport_humidity": {
+        "name": "رطوبة المطار"
+      },
+      "airport_pressure": {
+        "name": "الضغط الجوي في المطار"
+      },
+      "airport_dewpoint": {
+        "name": "نقطة الندى في المطار"
+      },
+      "airport_sky_condition": {
+        "name": "حالة السماء في المطار"
+      },
+      "airport_visibility": {
+        "name": "مدى الرؤية في المطار"
+      }
+    },
+    "button": {
+      "tracked_clear": {
+        "name": "مسح الرحلات المتتبَّعة الإضافية"
+      }
+    },
+    "switch": {
+      "scanning": {
+        "name": "جلب بيانات API"
+      },
+      "fetch_area": {
+        "name": "تتبّع المنطقة"
+      },
+      "most_tracked": {
+        "name": "الأكثر تتبّعًا"
+      }
+    },
+    "text": {
+      "add_track": {
+        "name": "إضافة إلى التتبّع"
+      },
+      "remove_track": {
+        "name": "إزالة من التتبّع"
+      },
+      "airport_track": {
+        "name": "تتبّع مطار"
+      }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "يرجى تحديد كيان",
+      "entity_not_found": "لم يُعثر على الكيان: {entity}",
+      "map_failed": "فشل تحميل الخريطة: {error}",
+      "no_bounds": "لا يملك هذا الكيان بعد سمة bounds صالحة.",
+      "no_flights": "لا رحلات في المنطقة",
+      "no_tracked": "لا رحلات متتبَّعة",
+      "open_fr24": "فتح على Flightradar24",
+      "close_details": "إغلاق التفاصيل",
+      "reset_view": "إعادة ضبط العرض",
+      "live": "مباشر",
+      "scheduled": "مجدولة",
+      "aircraft": "طائرة",
+      "arrived": "وصلت",
+      "progress_arriving": "{dist}، وصول",
+      "progress_ago": "{dist}، منذ {clock}",
+      "progress_in": "{dist}، خلال {clock}",
+      "progress_arrived": "{dist}، وصلت",
+      "meta_dist": "المسافة {distance}",
+      "meta_closest": "الأقرب {distance}",
+      "meta_min": "الحد الأدنى {distance}",
+      "count_in_area": "{count} في المنطقة",
+      "count_tracked": "{count} متتبَّعة",
+      "count_live": "{count} مباشرة",
+      "count_scheduled": "{count} مجدولة",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "قمر صناعي (Esri)",
+      "map_style_topo": "طبوغرافية",
+      "theme_auto": "تلقائي (يتبع Home Assistant)",
+      "theme_light": "فاتح",
+      "theme_dark": "داكن",
+      "detail_full": "كامل (مدن + طائرة)",
+      "detail_compact": "مختصر (IATA + التسجيل)",
+      "zoom_follow": "متابعة الطائرة (تكبير ثابت)",
+      "zoom_fit_route": "ملاءمة المغادرة والوجهة",
+      "altitude_units": "وحدات الارتفاع",
+      "distance_units": "وحدات المسافة",
+      "speed_units": "وحدات السرعة",
+      "unit_both_alt": "أمتار وأقدام",
+      "unit_m": "أمتار",
+      "unit_ft": "أقدام",
+      "unit_km": "كيلومترات",
+      "unit_mi": "أميال",
+      "unit_nmi": "أميال بحرية",
+      "unit_both_speed": "كم/س وعقد",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "عقد",
+      "editor_entity": "الكيان",
+      "editor_sensor": "المستشعر",
+      "editor_tracked_sensor": "مستشعر التتبّع الإضافي",
+      "editor_title": "العنوان (اختياري)",
+      "editor_show_header": "إظهار الترويسة",
+      "editor_show_flights": "إظهار قائمة الرحلات",
+      "editor_scroll_flights": "تمرير قائمة الرحلات",
+      "editor_show_map": "إظهار الخريطة",
+      "editor_show_tracks": "إظهار مسارات الطيران",
+      "editor_show_route": "إظهار المسار (مطارات + أثر)",
+      "editor_show_area": "إظهار حدود المنطقة المراقبة",
+      "editor_show_area_center": "إظهار علامة مركز المنطقة",
+      "editor_interactive_map": "تمكين السحب والتكبير بالقرص على الخريطة",
+      "editor_clear_selection": "مسح التحديد عند إغلاق التفاصيل",
+      "editor_map_style": "نمط الخريطة",
+      "editor_map_theme": "سمة الخريطة",
+      "editor_list_detail": "تفصيل القائمة",
+      "editor_zoom_mode": "وضع التكبير",
+      "editor_zoom": "التكبير (اختياري، 1-19)",
+      "editor_zoom_required": "التكبير (1-19)",
+      "editor_zoom_fallback": "التكبير (1-19) - احتياطي عند جهل المطارات",
+      "editor_zoom_auto": "تلقائي",
+      "editor_icon_size": "حجم أيقونة الطائرة (اختياري، 12-64 بكسل)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "خريطة للمنطقة المراقبة مع علامات الطائرات ومسارات اختيارية وعلامة مركز اختيارية",
+      "picker_description_tracking": "تتبّع الرحلات الإضافية: تتمركز الخريطة على طائرة مباشرة مع مسار اختياري وقائمة مباشر/مجدول",
+      "picker_name_most": "بطاقة الأكثر تتبّعًا في Flightradar24",
+      "picker_description_most": "الرحلات التي يتابعها أكبر عدد من الأشخاص على Flightradar24: المسار والطائرة وعدد النقرات",
+      "no_most_off": "فعّل «الأكثر تتبّعًا» لتحميل القائمة",
+      "no_most": "لا توجد رحلات أكثر تتبّعًا",
+      "count_most": "{count} الأكثر تتبّعًا",
+      "clicks_count": "{count} نقرة",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "فقدت الطائرة المسيّرة وصلة التحكم وفق الإجراءات المعمول بها",
+      "squawk_7500": "تدخل غير مشروع أو اختطاف الطائرة",
+      "squawk_7500_detail": "قد تكون الرحلة في خطر",
+      "squawk_7600": "انقطاع الاتصال اللاسلكي",
+      "squawk_7600_detail": "تعطل الاتصال اللاسلكي الثنائي الاعتيادي",
+      "squawk_7601": "إجراء أوروبي خاص عند انقطاع الاتصال اللاسلكي",
+      "squawk_7601_detail": "تستمر رحلة IFR في ظروف بصرية مع الهبوط في أقرب مطار مناسب",
+      "squawk_7700": "حالة طوارئ عامة",
+      "squawk_7700_detail": "تحتاج الطائرة إلى مساعدة طارئة",
+      "on_ground": "على الأرض",
+      "editor_most_switch": "مفتاح الأكثر تتبّعًا"
+    }
+  }
+}

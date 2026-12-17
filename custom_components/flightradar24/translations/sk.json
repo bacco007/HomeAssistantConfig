@@ -131,9 +131,6 @@
       }
     },
     "button": {
-      "clear_tracked": {
-        "name": "Vymazať zoznam sledovania"
-      },
       "tracked_clear": {
         "name": "Vymazať ďalšie sledované"
       }
@@ -141,6 +138,9 @@
     "switch": {
       "scanning": {
         "name": "Získavanie údajov API"
+      },
+      "fetch_area": {
+        "name": "Sledovanie oblasti"
       },
       "most_tracked": {
         "name": "Najviac sledované"
@@ -156,6 +156,103 @@
       "airport_track": {
         "name": "Sledovanie letiska"
       }
+    }
+  },
+  "config_panel": {
+    "card": {
+      "please_define_entity": "Zadajte entitu",
+      "entity_not_found": "Entita nenájdená: {entity}",
+      "map_failed": "Mapu sa nepodarilo načítať: {error}",
+      "no_bounds": "Táto entita zatiaľ nemá platný atribút bounds.",
+      "no_flights": "Žiadne lety v oblasti",
+      "no_tracked": "Žiadne sledované lety",
+      "open_fr24": "Otvoriť na Flightradar24",
+      "close_details": "Zavrieť podrobnosti",
+      "reset_view": "Obnoviť pohľad",
+      "live": "Naživo",
+      "scheduled": "Plánovaný",
+      "aircraft": "Lietadlo",
+      "arrived": "Prílet",
+      "progress_arriving": "{dist}, prílet",
+      "progress_ago": "{dist}, pred {clock}",
+      "progress_in": "{dist}, o {clock}",
+      "progress_arrived": "{dist}, Prílet",
+      "meta_dist": "Vzdial. {distance}",
+      "meta_closest": "Najbližšie {distance}",
+      "meta_min": "Min {distance}",
+      "count_in_area": "{count} v oblasti",
+      "count_tracked": "{count} sledovaných",
+      "count_live": "{count} naživo",
+      "count_scheduled": "{count} plánovaných",
+      "map_style_osm": "OpenStreetMap",
+      "map_style_satellite": "Satelit (Esri)",
+      "map_style_topo": "Topografická",
+      "theme_auto": "Auto (podľa Home Assistant)",
+      "theme_light": "Svetlý",
+      "theme_dark": "Tmavý",
+      "detail_full": "Úplný (mestá + lietadlo)",
+      "detail_compact": "Kompaktný (IATA + registrácia)",
+      "zoom_follow": "Sledovať lietadlo (pevný zoom)",
+      "zoom_fit_route": "Prispôsobiť odlet a cieľ",
+      "altitude_units": "Jednotky výšky",
+      "distance_units": "Jednotky vzdialenosti",
+      "speed_units": "Jednotky rýchlosti",
+      "unit_both_alt": "Metre a stopy",
+      "unit_m": "Metre",
+      "unit_ft": "Stopy",
+      "unit_km": "Kilometre",
+      "unit_mi": "Míle",
+      "unit_nmi": "Námorné míle",
+      "unit_both_speed": "km/h a uzly",
+      "unit_kmh": "km/h",
+      "unit_mph": "mph",
+      "unit_kts": "Uzly",
+      "editor_entity": "Entita",
+      "editor_sensor": "Senzor",
+      "editor_tracked_sensor": "Senzor ďalších sledovaných",
+      "editor_title": "Názov (voliteľné)",
+      "editor_show_header": "Zobraziť hlavičku",
+      "editor_show_flights": "Zobraziť zoznam letov",
+      "editor_scroll_flights": "Posúvať zoznam letov",
+      "editor_show_map": "Zobraziť mapu",
+      "editor_show_tracks": "Zobraziť stopy letov",
+      "editor_show_route": "Zobraziť trasu (letiská + stopa)",
+      "editor_show_area": "Zobraziť obrys sledovanej oblasti",
+      "editor_show_area_center": "Zobraziť značku stredu oblasti",
+      "editor_interactive_map": "Povoliť posun a pinch zoom mapy",
+      "editor_clear_selection": "Vymazať výber pri zatvorení podrobností",
+      "editor_map_style": "Štýl mapy",
+      "editor_map_theme": "Motív mapy",
+      "editor_list_detail": "Detail zoznamu",
+      "editor_zoom_mode": "Režim zoomu",
+      "editor_zoom": "Zoom (voliteľné, 1-19)",
+      "editor_zoom_required": "Zoom (1-19)",
+      "editor_zoom_fallback": "Zoom (1-19) - záloha, ak sú letiská neznáme",
+      "editor_zoom_auto": "Auto",
+      "editor_icon_size": "Veľkosť ikony lietadla (voliteľné, 12-64 px)",
+      "picker_name": "Flightradar24 Card",
+      "picker_name_tracking": "Flightradar24 Tracking Card",
+      "picker_description": "Mapa sledovanej oblasti so značkami lietadiel, voliteľnými stopami a voliteľnou značkou stredu",
+      "picker_description_tracking": "Sledovať ďalšie lety: mapa sa vycentruje na živé lietadlo s voliteľnou trasou a zoznamom naživo/plánované",
+      "picker_name_most": "Karta najviac sledovaných Flightradar24",
+      "picker_description_most": "Lety, ktoré na Flightradar24 sleduje najviac ľudí: trasa, lietadlo a počet kliknutí",
+      "no_most_off": "Zapnite «Najviac sledované», aby sa načítal zoznam",
+      "no_most": "Žiadne najviac sledované lety",
+      "count_most": "{count} najviac sledovaných",
+      "clicks_count": "{count} kliknutí",
+      "squawk_code": "Squawk {code}",
+      "squawk_emergency": "Squawk {code} - {reason}",
+      "squawk_7400": "Bezpilotné lietadlo stratilo riadiace spojenie podľa príslušných postupov",
+      "squawk_7500": "Protiprávny zásah alebo únos lietadla",
+      "squawk_7500_detail": "Letu môže hroziť nebezpečenstvo",
+      "squawk_7600": "Výpadok rádiového spojenia",
+      "squawk_7600_detail": "Bežné obojsmerné rádiové spojenie je narušené",
+      "squawk_7601": "Osobitný európsky postup pri výpadku rádiového spojenia",
+      "squawk_7601_detail": "Let IFR bude pokračovať za viditeľnosti s pristátím na najbližšom vhodnom letisku",
+      "squawk_7700": "Všeobecná núdzová situácia",
+      "squawk_7700_detail": "Lietadlo potrebuje núdzovú pomoc",
+      "on_ground": "Na zemi",
+      "editor_most_switch": "Prepínač Najviac sledované"
     }
   }
 }

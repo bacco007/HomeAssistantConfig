@@ -32,6 +32,11 @@ JSMODULES = [
         "filename": "flightradar24-tracking-card.js",
         "version": INTEGRATION_VERSION,
     },
+    {
+        "name": "Flightradar24 Most Tracked Card",
+        "filename": "flightradar24-most-tracked-card.js",
+        "version": INTEGRATION_VERSION,
+    },
 ]
 
 CONF_MIN_ALTITUDE = "min_altitude"
@@ -201,6 +206,7 @@ STABLE_ENTITY_OBJECT_IDS: dict[str, str] = {
     "airport_sky_condition": "flightradar24_airport_sky_condition",
     "airport_visibility": "flightradar24_airport_visibility",
     "scanning": "flightradar24_api_data_fetching",
+    "fetch_area": "flightradar24_area_tracking",
     "most_tracked": "flightradar24_most_tracked",
     "add_track": "flightradar24_add_to_track",
     "remove_track": "flightradar24_remove_from_track",
