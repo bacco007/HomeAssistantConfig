@@ -3,8 +3,6 @@
 https://github.com/iprak/yahoofinance
 """
 
-from __future__ import annotations
-
 from datetime import date, datetime, timedelta
 
 from homeassistant.components.sensor import (
@@ -285,7 +283,7 @@ class YahooFinanceSensor(CoordinatorEntity, SensorEntity):
         if not symbol_data:
             return None
         if not self._show_off_market_values:
-          return symbol_data[DATA_REGULAR_MARKET_PRICE]
+            return symbol_data[DATA_REGULAR_MARKET_PRICE]
         price_time = 0
         price = None
         for t, p in TIME_PRICE_DATA_DICT.items():

@@ -1,7 +1,5 @@
 """Constants for Yahoo Finance sensor."""
 
-from __future__ import annotations
-
 from datetime import timedelta
 import logging
 from typing import Final
@@ -16,6 +14,7 @@ ATTR_MARKET_STATE: Final = "marketState"
 ATTR_REGULAR_MARKET_TIME: Final = "regularMarketTime"
 ATTR_PRE_MARKET_TIME: Final = "preMarketTime"
 ATTR_POST_MARKET_TIME: Final = "postMarketTime"
+ATTR_OVERNIGHT_MARKET_TIME: Final = "overnightMarketTime"
 ATTR_FORWARD_PE: Final = "forwardPE"
 ATTR_TRAILING_PE: Final = "trailingPE"
 
@@ -42,6 +41,7 @@ DATA_REGULAR_MARKET_STATE: Final = "REGULAR"
 DATA_REGULAR_MARKET_TIME: Final = "regularMarketTime"
 DATA_PRE_MARKET_TIME: Final = "preMarketTime"
 DATA_POST_MARKET_TIME: Final = "postMarketTime"
+DATA_OVERNIGHT_MARKET_TIME: Final = "overnightMarketTime"
 DATA_FORWARD_PE: Final = "forwardPE"
 DATA_TRAILING_PE: Final = "trailingPE"
 
@@ -49,11 +49,14 @@ DATA_REGULAR_MARKET_PREVIOUS_CLOSE: Final = "regularMarketPreviousClose"
 DATA_REGULAR_MARKET_PRICE: Final = "regularMarketPrice"
 DATA_PRE_MARKET_PRICE: Final = "preMarketPrice"
 DATA_POST_MARKET_PRICE: Final = "postMarketPrice"
+DATA_OVERNIGHT_MARKET_PRICE: Final = "overnightMarketPrice"
 DATA_PRE_MARKET_STATE: Final = "PRE"
 DATA_POST_MARKET_STATE: Final = "POST"
+DATA_OVERNIGHT_MARKET_STATE: Final = "OVERNIGHT"
 
 CONF_DECIMAL_PLACES: Final = "decimal_places"
 CONF_INCLUDE_FIFTY_DAY_VALUES: Final = "include_fifty_day_values"
+CONF_INCLUDE_OVERNIGHT_VALUES: Final = "include_overnight_values"
 CONF_INCLUDE_POST_VALUES: Final = "include_post_values"
 CONF_INCLUDE_PRE_VALUES: Final = "include_pre_values"
 CONF_INCLUDE_TWO_HUNDRED_DAY_VALUES: Final = "include_two_hundred_day_values"
@@ -61,7 +64,7 @@ CONF_INCLUDE_FIFTY_TWO_WEEK_VALUES: Final = "include_fifty_two_week_values"
 CONF_INCLUDE_DIVIDEND_VALUES: Final = "include_dividend_values"
 CONF_SHOW_TRENDING_ICON: Final = "show_trending_icon"
 CONF_SHOW_CURRENCY_SYMBOL_AS_UNIT = "show_currency_symbol_as_unit"
-CONF_SHOW_OFF_MARKET_VALUES= "show_off_market_values"
+CONF_SHOW_OFF_MARKET_VALUES = "show_off_market_values"
 CONF_TARGET_CURRENCY: Final = "target_currency"
 CONF_NO_UNIT: Final = "no_unit"
 
@@ -70,6 +73,7 @@ DEFAULT_CONF_DECIMAL_PLACES: Final = 2
 DEFAULT_CONF_INCLUDE_DIVIDEND_VALUES: Final = False
 DEFAULT_CONF_INCLUDE_FIFTY_DAY_VALUES: Final = False
 DEFAULT_CONF_INCLUDE_FIFTY_TWO_WEEK_VALUES: Final = False
+DEFAULT_CONF_INCLUDE_OVERNIGHT_VALUES: Final = False
 DEFAULT_CONF_INCLUDE_POST_VALUES: Final = False
 DEFAULT_CONF_INCLUDE_PRE_VALUES: Final = False
 DEFAULT_CONF_INCLUDE_TWO_HUNDRED_DAY_VALUES: Final = False
@@ -119,6 +123,12 @@ NUMERIC_DATA_GROUPS: Final = {
         ("postMarketPrice", True),
         (DATA_POST_MARKET_TIME, False),
     ],
+    CONF_INCLUDE_OVERNIGHT_VALUES: [
+        ("overnightMarketChange", True),
+        ("overnightMarketChangePercent", False),
+        (DATA_OVERNIGHT_MARKET_PRICE, True),
+        (DATA_OVERNIGHT_MARKET_TIME, False),
+    ],
     CONF_INCLUDE_TWO_HUNDRED_DAY_VALUES: [
         ("twoHundredDayAverage", True),
         ("twoHundredDayAverageChange", True),
@@ -167,6 +177,7 @@ DATE_DATA_KEYS: Final = [DATA_DIVIDEND_DATE]
 
 # Keys of time type values
 TIME_PRICE_DATA_DICT: Final = {
+    DATA_OVERNIGHT_MARKET_TIME: DATA_OVERNIGHT_MARKET_PRICE,
     DATA_POST_MARKET_TIME: DATA_POST_MARKET_PRICE,
     DATA_PRE_MARKET_TIME: DATA_PRE_MARKET_PRICE,
     DATA_REGULAR_MARKET_TIME: DATA_REGULAR_MARKET_PRICE,

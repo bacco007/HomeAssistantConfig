@@ -3,8 +3,6 @@
 https://github.com/iprak/yahoofinance
 """
 
-from __future__ import annotations
-
 import asyncio
 from datetime import timedelta
 from http import HTTPStatus
@@ -379,6 +377,7 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         update_interval: timedelta,
         cc: CrumbCoordinator,
         webSession: aiohttp.ClientSession,
+        include_overnight_values: bool = False,
     ) -> None:
         """Initialize."""
         self._symbols = symbols
@@ -386,6 +385,7 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.loop = hass.loop
         self.websession = webSession
         self._cc = cc
+        self._include_overnight_values = include_overnight_values
         self.failed_count = 0
 
         if isinstance(update_interval, str) and update_interval == MANUAL_SCAN_INTERVAL:
@@ -534,6 +534,9 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Build the request url."""
         url = BASE + ",".join(self._symbols)
 
+        if self._include_overnight_values:
+            url = url + "&overnightPrice=true"
+
         crumb = self._cc.crumb
         if crumb is None:
             crumb = await self._cc.try_get_crumb_cookies()
@@ -579,20 +582,20 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Data invalid, 'quoteResponse' not found.", retry_after=retry_after
             )
 
-        quoteResponse = json["quoteResponse"]  # pylint: disable=invalid-name
+        quote_response = json["quoteResponse"]  # pylint: disable=invalid-name
 
-        if "error" in quoteResponse:
-            if quoteResponse["error"] is not None:
+        if "error" in quote_response:
+            if quote_response["error"] is not None:
                 self.failed_count += 1
-                raise UpdateFailed(quoteResponse["error"], retry_after=retry_after)
+                raise UpdateFailed(quote_response["error"], retry_after=retry_after)
 
-        if "result" not in quoteResponse:
+        if "result" not in quote_response:
             self.failed_count += 1
             raise UpdateFailed(
                 "Data invalid, no 'result' found", retry_after=retry_after
             )
 
-        result = quoteResponse["result"]
+        result = quote_response["result"]
         if result is None:
             self.failed_count += 1
             raise UpdateFailed(
