@@ -1532,7 +1532,12 @@ class AdsbStationCard extends HTMLElement {
     if (!plane || plane.pia || this._photos.has(hex) || !this._found || !this._hass.callWS) return;
     this._photos.set(hex, null);
     this._hass
-      .callWS({ type: LOOK_UP_PHOTO, device_id: this._found.device, hex })
+      .callWS({
+        type: LOOK_UP_PHOTO,
+        device_id: this._found.device,
+        hex,
+        ...(plane.registration && { registration: plane.registration }),
+      })
       .then((answer) => {
         const photo = safeUrl(answer.photo);
         const link = safeUrl(answer.photo_link);
@@ -2306,7 +2311,12 @@ class AdsbStationCard extends HTMLElement {
     // Not under a borrowed address: the photo would be of another airframe.
     if (p.pia || !this._found || !this._hass.callWS) return;
     this._hass
-      .callWS({ type: LOOK_UP_PHOTO, device_id: this._found.device, hex: p.hex })
+      .callWS({
+        type: LOOK_UP_PHOTO,
+        device_id: this._found.device,
+        hex: p.hex,
+        ...(p.registration && { registration: p.registration }),
+      })
       .then((answer) => {
         if (this._shown === p.hex) credited(answer);
       })

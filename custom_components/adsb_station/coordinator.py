@@ -1708,10 +1708,13 @@ class AdsbStationDataUpdateCoordinator(DataUpdateCoordinator[AdsbStationData]):
         """Look up photos of these aircraft."""
         if self.photo_lookup is None:
             return {}
-        hexes = [summary.hex for summary in wanted if not summary.pia]
-        if not hexes:
+        asked = [summary for summary in wanted if not summary.pia]
+        if not asked:
             return {}
-        return await self.photo_lookup.async_resolve(hexes)
+        return await self.photo_lookup.async_resolve(
+            [summary.hex for summary in asked],
+            {summary.hex: summary.registration for summary in asked},
+        )
 
     async def _async_get_stats(self) -> ReceiverStats | None:
         """Fetch stats.json, tolerating a receiver that is not reachable."""

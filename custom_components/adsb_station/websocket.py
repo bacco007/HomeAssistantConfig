@@ -241,6 +241,8 @@ _LOOK_UP_PHOTO_SCHEMA: Any = {
     vol.Required("type"): LOOK_UP_PHOTO,
     vol.Required("device_id"): str,
     vol.Required("hex"): str,
+    # Optional, so a card from before it still gets an answer.
+    vol.Optional("registration"): vol.Any(str, None),
 }
 
 
@@ -267,7 +269,9 @@ async def _look_up_photo(
         connection.send_result(msg["id"], {"status": "off"})
         return
     hex_code = msg["hex"].lower()
-    photo = (await lookup.async_resolve([hex_code])).get(hex_code)
+    photo = (
+        await lookup.async_resolve([hex_code], {hex_code: msg.get("registration")})
+    ).get(hex_code)
     connection.send_result(
         msg["id"],
         {"status": "none" if photo is None else "found", **photo_attributes(photo)},

@@ -8,7 +8,7 @@ image is loaded by the dashboard, not fetched here.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 import logging
@@ -35,6 +35,10 @@ TIMEOUT = 8
 # Excludes readsb's `~` addresses, which would show the wrong airframe.
 _ICAO_ADDRESS = re.compile(r"[0-9a-f]{6}")
 
+# What a registration can look like: letters, digits and a dash, sent along
+# only when it could be one, never free text from a decoder.
+_REGISTRATION = re.compile(r"[A-Z0-9][A-Z0-9-]{1,9}")
+
 
 @dataclass(frozen=True, kw_only=True)
 class AircraftPhoto:
@@ -53,6 +57,9 @@ class _CachedPhoto:
 
     photo: AircraftPhoto | None
     expires: datetime
+    # The registration asked with, so "no photo" without one is asked again
+    # once it is known: Planespotters links some photos to it, not the address.
+    registration: str | None = None
 
 
 def _text(value: Any) -> str | None:
@@ -61,6 +68,15 @@ def _text(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _registration(value: Any) -> str | None:
+    """Return a registration fit to send along, or None."""
+    text = _text(value)
+    if text is None:
+        return None
+    text = text.upper()
+    return text if _REGISTRATION.fullmatch(text) else None
 
 
 def photographable(hex_code: str) -> bool:
@@ -76,11 +92,23 @@ class PhotoLookup:
         self._session = session
         self._cache: dict[str, _CachedPhoto] = {}
 
-    async def async_resolve(self, hex_codes: Iterable[str]) -> dict[str, AircraftPhoto]:
+    async def async_resolve(
+        self,
+        hex_codes: Iterable[str],
+        registrations: Mapping[str, str | None] | None = None,
+    ) -> dict[str, AircraftPhoto]:
         """Return the photo of every address we know, asking about a few more.
+
+        The registration of an address goes along where known: Planespotters
+        has photos it links to the registration but not to the address.
 
         Never raises.
         """
+        wanted_registrations = {
+            hex_code.lower(): registration
+            for hex_code, value in (registrations or {}).items()
+            if (registration := _registration(value)) is not None
+        }
         now = dt_util.utcnow()
         self._drop_expired(now)
 
@@ -89,22 +117,28 @@ class PhotoLookup:
         for hex_code in dict.fromkeys(code.lower() for code in hex_codes):
             if not photographable(hex_code):
                 continue
-            if (cached := self._cache.get(hex_code)) is not None:
-                if cached.photo is not None:
-                    known[hex_code] = cached.photo
-            else:
+            registration = wanted_registrations.get(hex_code)
+            if (cached := self._cache.get(hex_code)) is None or (
+                cached.photo is None
+                and registration is not None
+                and registration != cached.registration
+            ):
                 pending.append(hex_code)
+            elif cached.photo is not None:
+                known[hex_code] = cached.photo
 
         # One request per aircraft, unlike a route, so the ceiling is lower:
         # the rest are still unknown on the next poll, a few seconds later.
         for hex_code in pending[:PHOTO_MAX_LOOKUPS_PER_POLL]:
             try:
-                photo = await self._async_fetch(hex_code)
+                photo = await self._async_fetch(
+                    hex_code, wanted_registrations.get(hex_code)
+                )
             except (TimeoutError, aiohttp.ClientError, ValueError) as err:
                 # Not cached, so a later poll retries; the rest wait as well.
                 _LOGGER.debug("Could not reach Planespotters for a photo: %s", err)
                 break
-            self._remember(hex_code, photo, now)
+            self._remember(hex_code, photo, now, wanted_registrations.get(hex_code))
             if photo is not None:
                 known[hex_code] = photo
         return known
@@ -119,19 +153,30 @@ class PhotoLookup:
             del self._cache[hex_code]
 
     def _remember(
-        self, hex_code: str, photo: AircraftPhoto | None, now: datetime
+        self,
+        hex_code: str,
+        photo: AircraftPhoto | None,
+        now: datetime,
+        registration: str | None,
     ) -> None:
         """Hold on to an answer, including the answer that there is none."""
+        # Asked again with a registration: the old answer goes, not the oldest.
+        self._cache.pop(hex_code, None)
         while len(self._cache) >= PHOTO_CACHE_MAX_ENTRIES:
             # Insertion order, so this is the answer we have held longest.
             del self._cache[next(iter(self._cache))]
-        self._cache[hex_code] = _CachedPhoto(photo=photo, expires=now + PHOTO_CACHE_TTL)
+        self._cache[hex_code] = _CachedPhoto(
+            photo=photo, expires=now + PHOTO_CACHE_TTL, registration=registration
+        )
 
-    async def _async_fetch(self, hex_code: str) -> AircraftPhoto | None:
-        """Ask about one address."""
+    async def _async_fetch(
+        self, hex_code: str, registration: str | None
+    ) -> AircraftPhoto | None:
+        """Ask about one address, with its registration if known."""
         async with asyncio.timeout(TIMEOUT):
             response = await self._session.get(
                 PHOTO_URL.format(hex=hex_code),
+                params=None if registration is None else {"reg": registration},
                 headers={"User-Agent": PHOTO_USER_AGENT},
             )
             response.raise_for_status()
