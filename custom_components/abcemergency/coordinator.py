@@ -22,6 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, cast
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, CoreState, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.json import json_bytes
@@ -1410,13 +1411,23 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if person_state is None:
             raise PersonEntityNotFoundError("Configured person entity was not found")
 
-        latitude = person_state.attributes.get("latitude")
-        longitude = person_state.attributes.get("longitude")
+        latitude: object = person_state.attributes.get(ATTR_LATITUDE)
+        longitude: object = person_state.attributes.get(ATTR_LONGITUDE)
 
-        if latitude is None or longitude is None:
+        # A person state can retain coordinates even when its location is unknown.
+        # Bounded comparisons also reject NaN and infinities before geometry work.
+        if (
+            person_state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE)
+            or not isinstance(latitude, (int, float))
+            or isinstance(latitude, bool)
+            or not -90 <= latitude <= 90
+            or not isinstance(longitude, (int, float))
+            or isinstance(longitude, bool)
+            or not -180 <= longitude <= 180
+        ):
             # Unknown location cannot prove that any previously known alert cleared.
             # Keep last known snapshot; entity availability communicates stale data.
-            _LOGGER.debug("Configured person has no location data")
+            _LOGGER.debug("Configured person has no valid location data")
             if self.data is not None:
                 return replace(
                     self.data,
