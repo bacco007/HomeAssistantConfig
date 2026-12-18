@@ -25,12 +25,13 @@ from homeassistant.util import slugify
 
 from .const import (
     DOMAIN,
+    INSTANCE_TYPE_PERSON,
     INSTANCE_TYPE_STATE,
     SETUP_FAILURES,
     SOURCE,
     EventLabelLiteral,
 )
-from .coverage_status import assess_coverage
+from .coverage_status import Coverage, assess_coverage
 from .entity import entity_source_for_entry
 from .warning_levels import MAX_FUTURE_SKEW, warning_freshness
 
@@ -220,10 +221,11 @@ async def async_get_config_entry_diagnostics(
         "incidents_by_type": None,
         "source_freshness": None,
         "source_freshness_population": None,
-        "marker_registry": _marker_registry_report(hass, entry, coordinator),
+        "marker_registry": None,
     }
 
     if coordinator is None:
+        diagnostics["marker_registry"] = _marker_registry_report(hass, entry, None)
         # A disabled or unloaded entry is not retrying, whatever failed before
         failure: str | None = (
             None
@@ -241,6 +243,22 @@ async def async_get_config_entry_diagnostics(
     )
     diagnostics["last_refresh_succeeded"] = coordinator.last_update_success
     coverage = assess_coverage(coordinator)
+    live_available: bool | None = None
+    marker_coordinator: ABCEmergencyCoordinator | None = coordinator
+    if coordinator.instance_type == INSTANCE_TYPE_PERSON:
+        live_available, matches = coordinator.person_diagnostics_location()
+        if not matches:
+            # This is a download-time location observation, not a refresh.
+            # Keep the recorded cause of an actual failed refresh intact.
+            if (
+                coordinator.last_update_success
+                and data is not None
+                and (data.location_available or live_available)
+            ):
+                code = "location_unverified" if live_available else "location_unavailable"
+                coverage = Coverage(code, code, "earlier_check")
+            marker_coordinator = None
+    diagnostics["marker_registry"] = _marker_registry_report(hass, entry, marker_coordinator)
     diagnostics["coverage_status"] = coverage.status
     diagnostics["coverage_reason"] = coverage.reason
     # Never False: completeness cannot be proven while #282 is open
@@ -248,7 +266,9 @@ async def async_get_config_entry_diagnostics(
 
     basis = coverage.counts_basis
     if data is not None:
-        diagnostics["location_available"] = data.location_available
+        diagnostics["location_available"] = (
+            live_available if live_available is not None else data.location_available
+        )
         seen = coordinator.seen_snapshot
         if seen is not None and not (data.total_count or data.containing_incidents):
             # This snapshot lists none: keep reporting the earlier warnings

@@ -90,6 +90,15 @@ class AnnouncedWarnings:
         """
         self._selected = None
 
+    def reserve_published_numbers(self, candidate: AnnouncedWarnings) -> None:
+        """Do not reuse a visible number when rejecting its candidate selection."""
+        self._count = candidate._count
+
+    def record_delivered_exit(self, incident_id: str) -> None:
+        """Allow a new coverage notice without forgetting the announced tier."""
+        if known := self._known.get(incident_id):
+            self._known[incident_id] = (known[0], False)
+
     def mark(self, data: CoordinatorData) -> CoordinatorData:
         """Return the snapshot with ``notice_id`` set on its selected record."""
         if not data.feed_incomplete:

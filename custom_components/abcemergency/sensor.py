@@ -592,7 +592,24 @@ class ABCEmergencyPersonSensor(ABCEmergencySensor):
     """Person-mode sensor that excludes location-derived attributes from Recorder."""
 
     _unrecorded_attributes = ABCEmergencySensor._unrecorded_attributes | frozenset(
-        {"direction", "nearest_distance_km", "distance_km", "nearest_direction"}
+        {
+            "direction",
+            "nearest_distance_km",
+            "distance_km",
+            "nearest_direction",
+            "entity_ids",
+            # Do not pair the native nearest distance with identifying feed text,
+            # local links or a direct point-in-polygon result in the same row.
+            "headline",
+            "event_type",
+            "contains_point",
+            "area_description",
+            "summary",
+            "source_name",
+            "source_url",
+            "abc_radio_station",
+            "abc_radio_url",
+        }
     )
 
 

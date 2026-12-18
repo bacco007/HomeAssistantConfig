@@ -136,10 +136,10 @@ class ABCEmergencyGeolocationEvent(
                 (e.g. when an entity is constructed outside the manager, such as in tests).
         """
         super().__init__(coordinator)
-        self._incident = incident
+        self._incident_id = incident.id
+        self._incident: EmergencyIncident | None = incident
         self._index = index if index is not None else _MarkerIndex()
         self._instance_source = instance_source
-        self._present_in_snapshot = True
         self._attr_unique_id = f"{instance_source}_{incident.id}"
         self._attr_name = incident.headline
         # Force predictable entity_id from unique incident ID to match sensor entity_ids
@@ -154,14 +154,14 @@ class ABCEmergencyGeolocationEvent(
     @property
     def latitude(self) -> float | None:
         """Return latitude of the event when the incident is in this snapshot."""
-        if not self._present_in_snapshot:
+        if self._incident is None:
             return None
         return self._incident.location.latitude
 
     @property
     def longitude(self) -> float | None:
         """Return longitude of the event when the incident is in this snapshot."""
-        if not self._present_in_snapshot:
+        if self._incident is None:
             return None
         return self._incident.location.longitude
 
@@ -179,19 +179,19 @@ class ABCEmergencyGeolocationEvent(
         if not super().available:
             return False
         data = self.coordinator.data
-        return self._present_in_snapshot and (data is None or data.location_available)
+        return self._incident is not None and (data is None or data.location_available)
 
     @property
     def distance(self) -> float | None:
         """Return distance from home when the incident is in this snapshot."""
-        if not self._present_in_snapshot:
+        if self._incident is None:
             return None
         return self._incident.distance_km
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
-        if not self._present_in_snapshot:
+        if self._incident is None:
             return {}
 
         attrs: dict[str, Any] = {
@@ -256,7 +256,7 @@ class ABCEmergencyGeolocationEvent(
         Returns:
             GeoJSON Polygon or MultiPolygon geometry, or None if no polygon data.
         """
-        polygons = self._incident.polygons
+        polygons = self._incident.polygons if self._incident is not None else None
         if not polygons:
             return None
 
@@ -286,7 +286,7 @@ class ABCEmergencyGeolocationEvent(
         """
         await super().async_added_to_hass()
         self.async_on_remove(
-            self.coordinator.marker_ids.async_add(self._incident.id, self.entity_id)
+            self.coordinator.marker_ids.async_add(self._incident_id, self.entity_id)
         )
 
     @callback
@@ -294,19 +294,19 @@ class ABCEmergencyGeolocationEvent(
         """Handle updated data from the coordinator."""
         # Look up this incident in the shared per-refresh index (issue #135)
         # instead of scanning the feed for this marker's own ID.
-        incident = self._index.lookup(self.coordinator.data).get(self._incident.id)
-        self._present_in_snapshot = incident is not None
-        if incident is not None:
-            self._incident = incident
-            self._attr_name = incident.headline
+        # Preserve identity and the last display name, not the entire omitted
+        # incident (including its polygon rings) for the lifetime of the entry.
+        self._incident = self._index.lookup(self.coordinator.data).get(self._incident_id)
+        if self._incident is not None:
+            self._attr_name = self._incident.headline
         self.async_write_ha_state()
 
 
 class ABCEmergencyPersonGeolocationEvent(ABCEmergencyGeolocationEvent):
-    """Person-mode marker with direction excluded from Recorder history."""
+    """Avoid recording the incident point alongside a person's distance."""
 
     _unrecorded_attributes = ABCEmergencyGeolocationEvent._unrecorded_attributes | frozenset(
-        {"direction"}
+        {"direction", "latitude", "longitude"}
     )
 
 
@@ -367,7 +367,7 @@ class ABCEmergencyGeoLocationManager:
             ]
             self._async_add_entities(new_entities)
             for entity in new_entities:
-                self._entities[entity._incident.id] = entity
+                self._entities[entity._incident_id] = entity
 
         # ABC does not guarantee a successful snapshot includes every live
         # incident. Retain absent entities and their registry rows (#124).

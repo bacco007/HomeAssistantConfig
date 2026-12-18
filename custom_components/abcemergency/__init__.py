@@ -12,6 +12,7 @@ The integration supports three instance types:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, cast
 
@@ -26,6 +27,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
+from ._attempts import async_remove_entry_journal
 from .activity_anchor import async_setup_warning_activity_anchor
 from .api import ABCEmergencyClient
 from .const import (
@@ -192,14 +194,31 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Clear the entry's incident history when the entry is permanently removed.
+    """Clear the entry's private journal and history when permanently removed.
 
     Args:
         hass: Home Assistant instance.
         entry: Config entry being removed.
     """
     hass.data.get(SETUP_FAILURES, {}).pop(entry.entry_id, None)
-    await ABCEmergencyCoordinator.async_remove_entry_storage(hass, entry.entry_id)
+
+    async def remove_storage() -> None:
+        await async_remove_entry_journal(hass, entry)
+        await ABCEmergencyCoordinator.async_remove_entry_storage(hass, entry.entry_id)
+
+    # HA can cancel the removal caller after registry deletion. Keep both cleanups
+    # together so cancellation while draining the journal cannot strand history.
+    cleanup = hass.async_create_task(remove_storage())
+    try:
+        await asyncio.shield(cleanup)
+    except asyncio.CancelledError:
+
+        def report_failure(done: asyncio.Task[None]) -> None:
+            if not done.cancelled() and done.exception() is not None:
+                _LOGGER.error("Could not finish ABC Emergency storage removal")
+
+        cleanup.add_done_callback(report_failure)
+        raise
 
 
 async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:

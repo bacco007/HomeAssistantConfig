@@ -11,6 +11,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from math import ceil
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlencode
 
@@ -95,7 +96,7 @@ class ABCEmergencyClient:
         if cooldown_until is not None and cooldown_until > now:
             raise ABCEmergencyRateLimitError(
                 "ABC Emergency rate-limit cooldown is active",
-                str(max(1, int((cooldown_until - now).total_seconds()))),
+                str(max(1, ceil((cooldown_until - now).total_seconds()))),
             )
         url = f"{self._base_url}/{endpoint}"
         if params:
@@ -153,16 +154,20 @@ class ABCEmergencyClient:
         fallback = 300
         if value is None:
             return fallback
-        try:
-            return max(1, min(int(value), 86_400))
-        except ValueError:
+        value = value.strip(" \t")
+        if value.isascii() and value.isdigit():
+            # Six significant digits already exceed the one-day cap. Bound
+            # conversion even when a long numeric field has leading zeros.
+            seconds = int(value.lstrip("0")[:6] or "0")
+        else:
             try:
                 retry_at = parsedate_to_datetime(value)
                 if retry_at.tzinfo is None:
                     retry_at = retry_at.replace(tzinfo=UTC)
-                return max(1, min(int((retry_at - now).total_seconds()), 86_400))
+                seconds = ceil((retry_at - now).total_seconds())
             except (TypeError, ValueError, OverflowError):
                 return fallback
+        return max(1, min(seconds, 86_400))
 
     async def async_get_emergencies_by_state(
         self,

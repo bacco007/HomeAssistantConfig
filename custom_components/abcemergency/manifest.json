@@ -1,6 +1,9 @@
 {
   "domain": "abcemergency",
   "name": "ABC Emergency",
+  "after_dependencies": [
+    "http"
+  ],
   "codeowners": [
     "@troykelly"
   ],
@@ -12,5 +15,5 @@
   "requirements": [
     "shapely>=2.0.0"
   ],
-  "version": "0.4.60"
+  "version": "0.4.82"
 }
