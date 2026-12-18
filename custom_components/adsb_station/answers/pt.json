@@ -19,7 +19,7 @@
         "no_emergency": "Nenhum avião está a reportar emergência.",
         "emergency": "{aircraft} a reportar {reason}{where}, {altitude}.",
         "reason_emergency": "uma emergência",
-        "reason_hijack": "um assalto",
+        "reason_hijack": "um sequestro",
         "reason_radio_failure": "uma falha no rádio",
         "reason_downed": "uma queda",
         "knots": "{value} nós",

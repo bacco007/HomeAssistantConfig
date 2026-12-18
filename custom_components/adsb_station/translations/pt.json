@@ -586,7 +586,7 @@
           "event_type": {
             "state": {
               "emergency": "Emergência",
-              "hijack": "Assalto",
+              "hijack": "Sequestro",
               "radio_failure": "Falha no rádio",
               "downed": "Caído"
             }
