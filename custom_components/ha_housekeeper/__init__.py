@@ -13,8 +13,9 @@ from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.const import __version__ as HA_VERSION
-from homeassistant.core import CoreState, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_point_in_utc_time,
@@ -35,6 +36,7 @@ from .const import (
     CONF_COMES_GOES,
     CONF_HISTORY_DAYS,
     CONF_LOW_BATTERY_PERCENT,
+    CONF_MQTT_SILENT_DAYS,
     CONF_ORPHAN_STAT_DAYS,
     CONF_OUTAGE_HIGH_HOURS,
     CONF_OUTAGE_INFO_MINUTES,
@@ -50,6 +52,7 @@ from .const import (
     DEFAULT_COMES_GOES,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_LOW_BATTERY_PERCENT,
+    DEFAULT_MQTT_SILENT_DAYS,
     DEFAULT_ORPHAN_STAT_DAYS,
     DEFAULT_OUTAGE_SCANS,
     DEFAULT_REFRESH_VIEWS,
@@ -137,6 +140,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HousekeeperConfigEntry) 
         CONF_LOW_BATTERY_PERCENT, DEFAULT_LOW_BATTERY_PERCENT
     )
     scanner.stale_hours = entry.options.get(CONF_STALE_HOURS, DEFAULT_STALE_HOURS)
+    scanner.mqtt_silent_days = entry.options.get(CONF_MQTT_SILENT_DAYS, DEFAULT_MQTT_SILENT_DAYS)
     scanner.scan_interval_hours = entry.options.get(
         CONF_SCAN_INTERVAL_HOURS, DEFAULT_SCAN_INTERVAL_HOURS
     )
@@ -297,6 +301,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HousekeeperConfigEntry) 
 
     # Changed thresholds only affect the findings, so a reload with a fresh scan suffices.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+
+    @callback
+    def _entity_renamed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        if event.data["action"] == "update" and (old := event.data.get("old_entity_id")):
+            scanner.ignored.renamed(old, event.data["entity_id"])
+            scanner.policy_watch.renamed(old, event.data["entity_id"])
+
+    entry.async_on_unload(hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _entity_renamed))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(async_at_started(hass, _start_initial_scan))
 

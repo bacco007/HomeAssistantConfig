@@ -443,7 +443,7 @@ def apply_marks(
         keys: tuple[str, ...]
         if finding.get("rule_id") in ("config_entry.not_loaded", "config_entry.reauth"):
             keys = (mark_key("config_entry", finding["object_id"]),)
-        elif finding.get("rule_id") == "device.down":
+        elif finding.get("rule_id") in ("device.down", "device.mqtt_silent"):
             key = mark_key("device", finding["object_id"])
             keys = (key, *above(key))
         elif finding.get("rule_id") == "app.stopped_in_use":

@@ -22,6 +22,7 @@ OTHER_KINDS = {
     "set_area": "area_set",
     "set_exposure": "exposure_set",
     "set_expose_new": "exposure_set",
+    "remove_resource": "resource_removed",
     "refactor_automation": "refactored",
 }
 STATE_KEYS = {"enable": "enabled", "hide": "hidden", "unhide": "unhidden"}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any, cast
 
 import voluptuous as vol
@@ -15,7 +15,6 @@ from .backup_health import ATTEST_KINDS, backup_health
 from .battery_care import BatteryError, merged_types
 from .battery_forecast import battery_forecast
 from .const import DOMAIN
-from .db_health import growth
 from .events import DISMISS_REASONS
 from .exceptions import ACTIONS as EXCEPTION_ACTIONS
 from .exceptions import DAYS_MAX as EXCEPTION_DAYS_MAX
@@ -29,8 +28,8 @@ from .exceptions import SCOPES as EXCEPTION_SCOPES
 from .exceptions import clean_rule, preview
 from .exposure import exposure
 from .goals import CATALOG as GOAL_CATALOG
-from .goals import evaluate as evaluate_goals
-from .goals import measure as measure_goals
+from .goals import GOAL_RULES, RULE_PREFIX
+from .goals import stand as goal_stand
 from .ignored import REASON_LIMIT as IGNORE_REASON_LIMIT
 from .inventory import InventoryScanner
 from .issues import async_sync_flapping_issue
@@ -41,7 +40,8 @@ from .marks import KINDS as MARK_KINDS
 from .marks import OBJECT_TYPES as MARK_TYPES
 from .notes import NoteError
 from .policies import RULES as POLICY_RULES
-from .policies import auth_facts, policies
+from .policies import evaluated
+from .policies import preview as policy_preview
 from .protection import MODES as PROTECTION_MODES
 from .reminders import ReminderError
 from .ws_common import (
@@ -52,6 +52,8 @@ from .ws_common import (
     panel_session_only,
     with_scanner,
 )
+
+GOAL_IDS = (*GOAL_CATALOG, *(RULE_PREFIX + rule for rule in GOAL_RULES))
 
 
 @websocket_api.require_admin
@@ -74,7 +76,7 @@ async def websocket_preflight(
                 )
         except Exception:  # noqa: BLE001 - without the report the backup line only says "unknown"
             backup = None
-        result = await preflight_report(hass, snapshot, backup)
+        result = await preflight_report(hass, snapshot, backup, await scanner.yaml_structure())
         # What follows an update: whether the watch is on, and the one that runs now.
         result["watch"] = {"hours": scanner.watch_hours, "active": scanner.watch_summary()}
     except Exception as err:
@@ -111,15 +113,8 @@ async def websocket_policies(
     """Which quality rules are on and which objects break them. Read-only."""
     try:
         snapshot = await scanner.async_get_snapshot()
-        result = policies(
-            hass,
-            snapshot,
-            scanner.policies,
-            scanner.ignored,
-            scanner.replies,
-            scanner.low_battery_percent,
-            await auth_facts(hass, scanner.policies.enabled),
-        )
+        result = await evaluated(hass, snapshot, scanner)
+        scanner.policy_watch.annotate(result["rules"], datetime.now(UTC))
     except Exception as err:
         connection.send_error(msg["id"], "policies_failed", f"{type(err).__name__}: {err}")
         return
@@ -145,6 +140,54 @@ def websocket_set_policy(
     """Switch one quality rule on or off. Only Housekeeper's own setting changes."""
     scanner.policies.set_enabled(msg["rule"], msg["enabled"])
     connection.send_result(msg["id"], {"enabled": sorted(scanner.policies.enabled)})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/policy_preview"})
+@websocket_api.async_response
+@with_scanner
+async def websocket_policy_preview(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    scanner: InventoryScanner,
+) -> None:
+    """What the rules that are off would report. Read-only."""
+    try:
+        rules = await policy_preview(
+            hass,
+            await scanner.async_get_snapshot(),
+            scanner.policies,
+            scanner.ignored,
+            scanner.replies,
+            scanner.low_battery_percent,
+            scanner.get_details,
+        )
+    except Exception as err:
+        connection.send_error(msg["id"], "policies_failed", f"{type(err).__name__}: {err}")
+        return
+    connection.send_result(msg["id"], {"rules": rules})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/set_policies",
+        vol.Required("rules"): vol.All([vol.In(POLICY_RULES)], vol.Length(min=1)),
+        vol.Required("enabled"): bool,
+    }
+)
+@callback
+@with_scanner
+def websocket_set_policies(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    scanner: InventoryScanner,
+) -> None:
+    """Switch several quality rules at once. Only Housekeeper's own setting changes."""
+    changed = scanner.policies.set_many(msg["rules"], msg["enabled"])
+    connection.send_result(msg["id"], {"changed": changed})
 
 
 @websocket_api.require_admin
@@ -760,27 +803,7 @@ async def websocket_goals(
                 )
         except Exception:  # noqa: BLE001
             backup = None
-        rules = policies(
-            hass,
-            snapshot,
-            scanner.policies,
-            scanner.ignored,
-            scanner.replies,
-            scanner.low_battery_percent,
-            await auth_facts(hass, scanner.policies.enabled),
-        )["rules"]
-        grown = growth(scanner.events.sizes, datetime.now(UTC).date())
-        month = (datetime.now(UTC) - timedelta(days=30)).date().isoformat()
-        errors = (
-            sum(
-                key.startswith("automation.") and scanner.runs.errors_since(key, month) > 0
-                for key in scanner.runs.items
-            )
-            if scanner.runs.since
-            else None
-        )
-        measured = measure_goals(snapshot, backup, grown, cast(list[dict[str, Any]], rules), errors)
-        result = evaluate_goals(measured, scanner.goals.items)
+        result = await goal_stand(hass, scanner, snapshot, backup, datetime.now(UTC))
     except Exception as err:
         connection.send_error(msg["id"], "goals_failed", f"{type(err).__name__}: {err}")
         return
@@ -791,7 +814,7 @@ async def websocket_goals(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/goal_set",
-        vol.Required("goal"): vol.In(tuple(GOAL_CATALOG)),
+        vol.Required("goal"): vol.In(GOAL_IDS),
         vol.Optional("enabled"): bool,
         vol.Optional("limit"): vol.All(int, vol.Range(min=0, max=1_000_000)),
     }
@@ -804,11 +827,33 @@ def websocket_goal_set(
     msg: dict[str, Any],
     scanner: InventoryScanner,
 ) -> None:
-    """Switch a goal on or off or change its limit. Only Housekeeper's own list changes."""
+    """Switch a goal on or off or change its limit; a goal from a rule is made by its first limit.
+
+    Only Housekeeper's own list changes.
+    """
     if not scanner.goals.set(msg["goal"], enabled=msg.get("enabled"), limit=msg.get("limit")):
         connection.send_error(msg["id"], "invalid_limit", "The limit is outside the allowed range")
         return
     connection.send_result(msg["id"], {"saved": True})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/goal_remove",
+        vol.Required("goal"): vol.In(GOAL_IDS[len(GOAL_CATALOG) :]),
+    }
+)
+@callback
+@with_scanner
+def websocket_goal_remove(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    scanner: InventoryScanner,
+) -> None:
+    """Take away a goal made from a rule. Only Housekeeper's own list changes."""
+    connection.send_result(msg["id"], {"removed": scanner.goals.remove(msg["goal"])})
 
 
 @websocket_api.require_admin
@@ -1019,6 +1064,7 @@ def websocket_mark_clear(
     {
         vol.Required("type"): f"{DOMAIN}/notify_set",
         vol.Required("enabled"): bool,
+        vol.Optional("about", default="references"): vol.In(("references", "policies")),
     }
 )
 @callback
@@ -1029,7 +1075,13 @@ def websocket_notify_set(
     msg: dict[str, Any],
     scanner: InventoryScanner,
 ) -> None:
-    """Switch the message about new broken references. Switching on announces nothing old."""
+    """Switch the message about new broken references or new violations; nothing old is announced."""
+    if msg["about"] == "policies":
+        scanner.policy_watch.set_notify(msg["enabled"])
+        if scanner.snapshot:
+            scanner.snapshot["meta"]["notify_policies"] = scanner.policy_watch.notify
+        connection.send_result(msg["id"], {"enabled": scanner.policy_watch.notify})
+        return
     findings = (scanner.snapshot or {}).get("findings", [])
     scanner.notify.set_enabled(msg["enabled"], findings)
     if scanner.snapshot:
@@ -1145,6 +1197,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_policies)
     websocket_api.async_register_command(hass, websocket_set_policy)
     websocket_api.async_register_command(hass, websocket_set_policy_prefix)
+    websocket_api.async_register_command(hass, websocket_policy_preview)
+    websocket_api.async_register_command(hass, websocket_set_policies)
     websocket_api.async_register_command(hass, websocket_set_policy_limit)
     websocket_api.async_register_command(hass, websocket_exposure)
     websocket_api.async_register_command(hass, websocket_backup_attest)
@@ -1164,6 +1218,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_set_stale_limit)
     websocket_api.async_register_command(hass, websocket_goals)
     websocket_api.async_register_command(hass, websocket_goal_set)
+    websocket_api.async_register_command(hass, websocket_goal_remove)
     websocket_api.async_register_command(hass, websocket_protection_set)
     websocket_api.async_register_command(hass, websocket_battery_trend)
     websocket_api.async_register_command(hass, websocket_reminder_set)

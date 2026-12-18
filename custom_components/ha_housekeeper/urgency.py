@@ -43,9 +43,20 @@ URGENCY_RANK: Final = {"none": 0, "whenever": 1, "soon": 2, "now": 3}
 REACH_RANK: Final = {"none": 0, "visible": 1, "active": 2, "safety": 3}
 SAFETY_FACTS: Final = frozenset({"critical", "target_critical", "controls_critical"})
 ACTIVE_FACTS: Final = frozenset(
-    {"used_by_active", "runs_active", "runs_failing", "blueprint_shared"}
+    {"used_by_active", "runs_active", "runs_failing", "blueprint_shared", "no_restart"}
 )
-VISIBLE_FACTS: Final = frozenset({"on_dashboards", "many_dependents", "runs_inactive", "voice"})
+VISIBLE_FACTS: Final = frozenset(
+    {
+        "on_dashboards",
+        "many_dependents",
+        "runs_inactive",
+        "voice",
+        "silent_gap",
+        "voice_assistant",
+        "voice_devices",
+        "voice_command",
+    }
+)
 # An automation that does not fire breaks nothing: what it guards does not make it urgent.
 IDLE_RULES: Final = frozenset({"automation.never_triggered", "automation.stale"})
 # At least "soon": these do not heal by themselves and stop everything below them.
@@ -53,7 +64,9 @@ FLOOR_RULES: Final = frozenset({OUTAGE_RULE, REAUTH_RULE, APP_RULE})
 # Outages that often come back by themselves: watched before they count.
 HEALING_RULES: Final = frozenset({*ENTITY_OUTAGE_RULES, DEVICE_RULE, OUTAGE_RULE, APP_RULE})
 NOT_PROVIDED_RULE: Final = "entity.not_provided"
-HINT_RULES: Final = frozenset({"config_entry.missing_attribute", "device.not_seen"})
+HINT_RULES: Final = frozenset(
+    {"config_entry.missing_attribute", "device.not_seen", "device.mqtt_silent"}
+)
 # Integrations whose devices are switched off as a rule; kept short and named, a domain alone (media_player) says too
 # little: a speaker is meant to run.
 SWITCH_OFF_INTEGRATIONS: Final = frozenset(
@@ -255,6 +268,13 @@ def _urgency(finding: dict[str, Any]) -> str:
         level == "now"
         and reach == "active"
         and ((finding["guess"] and not finding.get("reach_lifted")) or finding.get("switch_off"))
+    ):
+        level = "soon"
+    # One option of an integration is missing, the rest still works: use of any of its entities is no "now".
+    if (
+        level == "now"
+        and finding["rule_id"] == "config_entry.missing_entity"
+        and ((finding.get("evidence") or [{}])[0]).get("integration_settings")
     ):
         level = "soon"
     if finding["rule_id"] in FLOOR_RULES and URGENCY_RANK[level] < URGENCY_RANK["soon"]:

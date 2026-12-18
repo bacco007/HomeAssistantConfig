@@ -124,6 +124,43 @@ def _broken_ways(
     snapshot = snapshot or {}
     domain, _, kind = finding["rule_id"].partition(".missing_")
     ways: list[dict[str, Any]] = []
+    if (finding.get("evidence") or [{}])[0].get("integration_settings"):
+        # Only the integration itself may change its settings.
+        page = _domain(snapshot, finding["object_id"])
+        path = f"/config/integrations/integration/{page}" if page else "/config/integrations"
+        return [_way("open_integration", "link", True, path=path)]
+    if kind == "tracker":
+        # A person from YAML is changed in that file, by hand; any other one Housekeeper can rewrite.
+        by_hand = bool((finding.get("evidence") or [{}])[0].get("person_yaml"))
+        if by_hand:
+            return [_way("person_yaml", "info", True)]
+        suggestions = finding.get("suggestions") or []
+        replace = _way(
+            "replace_target",
+            "panel",
+            True,
+            target=finding["affected_object"],
+            suggestion=suggestions[0] if suggestions else None,
+        )
+        return [replace, _way("open_person", "link", path="/config/person")]
+    if domain == "config_file":
+        return [_way("restore_include", "info", True), _way("remove_include", "info")]
+    if domain == "assistant":
+        ways.append(_way("choose_engine", "link", True, path="/config/voice-assistants/assistants"))
+        if (finding.get("evidence") or [{}])[0].get("reason") == "disabled":
+            path = f"/config/entities?search={quote(str(finding['affected_object']))}"
+            ways.append(_way("enable_engine", "link", path=path))
+        else:
+            ways.append(_way("return_engine", "link", path="/config/integrations/dashboard"))
+        return ways
+    if domain == "intent":
+        return [_way("edit_intent", "info", True)]
+    if kind == "card":
+        evidence = (finding.get("evidence") or [{}])[0]
+        if evidence.get("reason") == "unregistered":
+            ways.append(_way("add_resource", "link", True, path="/config/lovelace/resources"))
+        elif evidence.get("store"):
+            ways.append(_way("install_card", "link", True, path="/hacs/dashboard"))
     if kind == "entity" and finding.get("affected_object"):
         suggestions = finding.get("suggestions") or []
         ways.append(
@@ -282,6 +319,8 @@ def ways_for(
             ways.append(_way("catch_error", "panel", enabled=refactor_enabled))
         if finding["rule_id"] == "automation.blocked":
             ways.append(_way("object_actions", "panel"))
+        if finding["rule_id"] in ("automation.option_gone", "automation.option_never"):
+            ways.append(_way("add_option", "link", path="/config/helpers"))
         return ways
     if finding.get("topic") == UNNEEDED:
         return _unneeded_ways(finding)
@@ -338,6 +377,16 @@ def ways_for(
                 _way("mark_clear", "panel"),
                 _way("exchange", "panel"),
                 _way("object_actions", "panel"),
+            ]
+        )
+    elif rule == "device.mqtt_silent":
+        # Deleting it in Home Assistant also empties its announcement in the broker, so it is done there.
+        page = f"/config/devices/device/{quote(finding['object_id'], safe='')}"
+        ways.extend(
+            [
+                _way("check_mqtt", "info", True),
+                _way("open_device", "link", path=page),
+                _way("mark", "panel"),
             ]
         )
     elif rule == "app.stopped_in_use":

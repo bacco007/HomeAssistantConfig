@@ -10,6 +10,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import Any, Final, cast
 
@@ -30,7 +32,8 @@ from homeassistant.util import dt as dt_util
 from . import followup
 from .access_state import AccessState
 from .activity import ActivityStore
-from .app_links import app_edges, stopped_app_findings
+from .app_links import app_edges, app_ports, stopped_app_findings
+from .assist_check import assistant_findings, assistants, intent_entities, intent_findings
 from .auto_pause import AutoPause
 from .automation_analysis import (
     is_concrete_id,
@@ -52,6 +55,7 @@ from .battery_hint import apply_battery_hints, battery_levels
 from .battery_kind import apply_battery_kinds
 from .battery_kind import excluded as battery_excluded
 from .blueprints import async_available, blueprint_path, missing_blueprint_findings
+from .card_sources import CardSources, custom_cards, missing_card_findings
 from .causes import apply_causes, counts, device_down_findings
 from .certainty import DEFAULT_WAIT, apply_certainty
 from .cleanup import (
@@ -67,6 +71,7 @@ from .conflicts import KEY_PREFIX as CONFLICT_KEY_PREFIX
 from .const import (
     DEFAULT_COMES_GOES,
     DEFAULT_LOW_BATTERY_PERCENT,
+    DEFAULT_MQTT_SILENT_DAYS,
     DEFAULT_OUTAGE_HIGH_HOURS,
     DEFAULT_OUTAGE_INFO_MINUTES,
     DEFAULT_OUTAGE_LOW_HOURS,
@@ -79,6 +84,7 @@ from .const import (
     DEFAULT_WATCH_HOURS,
     DOMAIN,
     IGNORE_LABEL,
+    LOOSE_TYPES,
     NO_VALUE_DOMAINS,
     PREFLIGHT_STORAGE_KEY,
     QUARANTINE_DAYS,
@@ -93,18 +99,26 @@ from .const import (
 )
 from .coverage import CoverageStore
 from .criteria import CriteriaStore
+from .custom_installed import custom_installed
 from .dashboard_analysis import (
     HELPER_DOMAINS,
     annotate_findings,
     dashboard_health,
+    entry_list_name,
     extract_dashboard_references,
     extract_entity_references,
     extract_entry_references,
     extract_helper_references,
     suggest_replacements,
-    view_keys,
+    template_references,
 )
 from .db_health import database_summary
+from .dead_choices import (
+    OLDER_RULES,
+    missing_option_findings,
+    missing_view_findings,
+    older_decision,
+)
 from .entry_states import EntryStateHistory
 from .events import EventLog
 from .exceptions import ExceptionStore, entry_traits, traits, verdict
@@ -114,11 +128,11 @@ from .finding_topics import apply_topics
 from .first_cleanup import FirstCleanupStore
 from .fix_ways import mark_deletions, mark_quiet_outages
 from .goals import GoalStore
-from .goals import evaluate as evaluate_goals
-from .goals import measure as measure_goals
+from .goals import stand as goal_stand
 from .hacs import hacs_by_domain, removed_issues, store_kind
 from .hints import HintStore
 from .history import ScanHistory
+from .http_access import http_facts, settle_exceptions
 from .hygiene import (
     automation_hygiene_findings,
     duplicate_findings,
@@ -157,15 +171,26 @@ from .marks import (
 )
 from .mcp_access import McpStore
 from .monitor import MonitorStore
+from .moved_entities import MovedEntities, mark_moved
+from .mqtt_silent import MqttSilentStore, read_mqtt
 from .notes import NoteStore
 from .notify import NotifyStore, async_announce
-from .observations import ObservationStore
+from .observations import PERSON_GONE_KEY, PERSON_REFS_KEY, ObservationStore
 from .often import OftenStore
 from .outage_levels import DIRECT_ENTRY_STATES, Levels, outage_level
 from .outage_scan import OutageScans, outage_start
+from .persons import persons_report, viewer_groups
 from .policies import KEY_PREFIX as POLICY_KEY_PREFIX
-from .policies import PolicyStore, _template_strings
+from .policies import (
+    REMOVED_KEYS,
+    PolicyStore,
+    _template_strings,
+    evaluated,
+    object_known,
+)
 from .policy_rules import ATTRIBUTE_GUARDS, ATTRIBUTE_SKIP_DOMAINS, attribute_refs
+from .policy_watch import PolicyWatch
+from .policy_watch import async_announce as announce_violations
 from .protection import ProtectionStore, protection_rules
 from .queries import ReplyStore, kept_reply
 from .refactor import RefactorStore
@@ -177,6 +202,7 @@ from .scan_coverage import (
     RETRY_LIMIT,
     RETRY_MINUTES,
     ScanCoverage,
+    not_looked,
     picture_complete,
     retryable_gaps,
 )
@@ -190,13 +216,14 @@ from .signals import fire as signal_fire
 from .stale import StaleStore
 from .start_times import StartStore
 from .state_returns import read_returns
-from .system_checks import goal_checks, service_checks
-from .system_usage import has_supervisor, supervisor_get
+from .system_checks import goal_checks, goals_in_use, service_checks
+from .system_usage import has_supervisor, read_resources, supervisor_get
 from .urgency import apply_urgency, chain_keys, linked_devices
 from .view_counts import view_counts
 from .visits import VisitStore
 from .watch import WATCH_KINDS, WatchStore, evaluate, make_before, next_due
 from .work import WorkStore
+from .yaml_structure import YamlStructure, structure_findings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -211,6 +238,7 @@ ORPHAN_STAT_GRACE = timedelta(
     days=2
 )  # a statistic without an entity counts as orphaned after this long
 ORPHAN_STAT_KEY = "orphan_stat:"
+TRACKER_GONE_AFTER = timedelta(hours=24)  # a tracker without a registry entry may only be late
 NOT_PROVIDED_KEY = "not_provided:"  # observation key of that period, next to "entity:<id>"
 
 # Keys of the Energy dashboard preferences that name statistics, which are entity IDs.
@@ -262,9 +290,17 @@ def marked_keys(objects: list[dict[str, Any]]) -> frozenset[str]:
 
 
 def listed_objects(objects: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The objects the inventory lists: an automation, script or scene, not also its entity."""
+    """The objects the inventory lists: an automation, script or scene, not also its entity.
+
+    What exists only to carry a finding (a missing file, a voice assistant) is not listed.
+    """
     own = {i["object_id"] for i in objects if i["object_type"] in ("automation", "script", "scene")}
-    return [i for i in objects if not (i["object_type"] == "entity" and i["object_id"] in own)]
+    return [
+        i
+        for i in objects
+        if i["object_type"] not in LOOSE_TYPES
+        and not (i["object_type"] == "entity" and i["object_id"] in own)
+    ]
 
 
 def marked_status_counts(objects: list[dict[str, Any]]) -> dict[str, int]:
@@ -602,6 +638,30 @@ async def _app_inventory(
         for app in (listing or {}).get("addons") or []
         if isinstance(app, dict) and app.get("slug")
     ]
+
+
+def _own_services(hass: HomeAssistant) -> tuple[dict[int, str], set[str]]:
+    """The ports of the apps and the names and addresses of this host, for ``app_edges``.
+
+    Read from what Home Assistant keeps in memory about the Supervisor; nothing is asked. Without
+    it (no Supervisor, not ready yet, another shape) the links by port are left out.
+    """
+    if not has_supervisor(hass):
+        return {}, set()
+    own = {"localhost", "127.0.0.1", "homeassistant", "homeassistant.local", "172.30.32.1"}
+    try:
+        from homeassistant.components import hassio
+
+        ports = app_ports(hassio.get_addons_info(hass))
+        for interface in hassio.get_network_info(hass).get("interfaces") or []:
+            for address in (interface.get("ipv4") or {}).get("address") or []:
+                own.add(str(address).split("/")[0])
+        if name := hassio.get_host_info(hass).get("hostname"):
+            own |= {str(name).lower(), f"{str(name).lower()}.local"}
+    except Exception as err:  # noqa: BLE001 - only an extra hint; never breaks a scan
+        _LOGGER.debug("The ports of the apps cannot be read: %s", err)
+        return {}, set()
+    return ports, own
 
 
 def _fallback_automation_item(state: Any) -> dict[str, Any]:
@@ -991,6 +1051,17 @@ def _missing_findings(
     return findings
 
 
+def _deletion_facts(old: Any) -> dict[str, str]:
+    """Where an entity the registry lists as deleted came from, and when it was deleted."""
+    if old is None:
+        return {}
+    facts = {"platform": old.platform}
+    at = getattr(old, "modified_at", None)
+    if at is not None and at.timestamp() > 0:  # 1970: removed before this was recorded
+        facts["deleted_at"] = at.isoformat()
+    return facts
+
+
 def _structure_edges(
     entities: list[dict[str, Any]],
     devices: list[dict[str, Any]],
@@ -1065,6 +1136,7 @@ STORE_NAMES = (
     "ignored",
     "exceptions",
     "policies",
+    "policy_watch",
     "replies",
     "journal",
     "attest",
@@ -1072,6 +1144,7 @@ STORE_NAMES = (
     "watch",
     "marks",
     "stale",
+    "mqtt_silent",
     "load",
     "starts",
     "goals",
@@ -1121,6 +1194,7 @@ class InventoryScanner:
             None  # set by __init__.py: follow the switch
         )
         self.policies = PolicyStore(hass)
+        self.policy_watch = PolicyWatch(hass)
         self.replies = ReplyStore(hass)
         self.journal = JournalStore(hass)
         self.attest = AttestStore(hass)
@@ -1129,6 +1203,7 @@ class InventoryScanner:
         self.marks = MarkStore(hass)
         self._window_seen: dict[str, bool] = {}  # which mark windows were open at the last apply
         self.stale = StaleStore(hass)
+        self.mqtt_silent = MqttSilentStore(hass)
         self.load = LoadStore(hass)
         self.starts = StartStore(hass)
         self._started = datetime.now(UTC)
@@ -1149,6 +1224,8 @@ class InventoryScanner:
         self.activity = ActivityStore(hass)
         self.often = OftenStore(hass)
         self.batteries = BatteryStore(hass)
+        self._card_sources = CardSources()
+        self._yaml_structure = YamlStructure()
         self.notify = NotifyStore(hass)
         self.hints = HintStore(hass)
         self.backup_auto = BackupAutoStore(hass)
@@ -1188,6 +1265,9 @@ class InventoryScanner:
         self._statistics_readable = True  # false when a scan could not read the list
         # What the scan in progress could not read: "dashboard", "dashboard:<id>" or "app".
         self._unchecked: set[str] = set()
+        self._open_cards: set[str] | None = (
+            None  # cards the scan could not judge; None: none of them
+        )
         self.scan_coverage = ScanCoverage()
         self._lock = asyncio.Lock()
         self._marks_generation = 0  # counts the changes of decisions and notes
@@ -1199,6 +1279,8 @@ class InventoryScanner:
         self._scan_reason = "other"  # what asked for the running scan (debug log only)
         self._snapshot: dict[str, Any] | None = None
         self._details: dict[str, dict[str, Any]] = {}
+        # Per dashboard and view: the accounts it is limited to. Kept apart from the scan, as it holds their IDs.
+        self._viewers: list[tuple[str, str, set[str]]] = []
         self.outage_info_minutes = DEFAULT_OUTAGE_INFO_MINUTES
         self.outage_low_hours = DEFAULT_OUTAGE_LOW_HOURS
         self.outage_medium_hours = DEFAULT_OUTAGE_MEDIUM_HOURS
@@ -1208,6 +1290,7 @@ class InventoryScanner:
         self.unused_automation_days = DEFAULT_UNUSED_AUTOMATION_DAYS
         self.low_battery_percent = DEFAULT_LOW_BATTERY_PERCENT
         self.stale_hours = DEFAULT_STALE_HOURS
+        self.mqtt_silent_days = DEFAULT_MQTT_SILENT_DAYS
         self.scan_interval_hours = DEFAULT_SCAN_INTERVAL_HOURS
         self.watch_hours = DEFAULT_WATCH_HOURS
         self.show_in_sidebar = True
@@ -1424,7 +1507,9 @@ class InventoryScanner:
                         ),
                         datetime.now(UTC),
                     )
-                    self._observe_goals(snapshot)
+                    if record:
+                        await self._observe_policies(snapshot)
+                    await self._observe_goals(snapshot)
                     try:
                         await self.auto_pause.check(datetime.now(UTC))
                     except Exception:  # a failing pause must not fail the scan
@@ -1548,24 +1633,34 @@ class InventoryScanner:
             )
         return result
 
-    def _observe_goals(self, snapshot: dict[str, Any]) -> None:
-        """Write down when a goal of the person is met or missed; only the goals the snapshot can tell."""
+    async def _observe_policies(self, snapshot: dict[str, Any]) -> None:
+        """Compare what the rules find with the last scan, and tell about new violations if wanted."""
+        meta = snapshot["meta"]
+        if not self.policies.enabled and not self.policy_watch.rules:
+            return
+        complete = picture_complete(set(meta["unchecked"]), meta["coverage"])
+        now = datetime.now(UTC)
         try:
-            month = (datetime.now(UTC) - timedelta(days=30)).date().isoformat()
-            errors = (
-                sum(
-                    key.startswith("automation.") and self.runs.errors_since(key, month) > 0
-                    for key in self.runs.items
-                )
-                if self.runs.since
-                else None
+            rules = (await evaluated(self.hass, snapshot, self))["rules"]
+            fresh = self.policy_watch.observe(
+                rules, self.policies, self.low_battery_percent, self.version, now, complete
             )
-            evaluated = evaluate_goals(
-                measure_goals(snapshot, None, None, None, errors), self.goals.items
-            )
-            checks = goal_checks(evaluated)
-            self.events.observe_checks("goals", checks, datetime.now(UTC))
-            self.events.forget_checks("goals", checks)
+            if self.policy_watch.notify:
+                announce_violations(self.hass, fresh)
+        except Exception:  # the rules must never fail a scan
+            _LOGGER.warning("The rules could not be compared with the last scan", exc_info=True)
+
+    async def _observe_goals(self, snapshot: dict[str, Any]) -> None:
+        """Write down when a goal of the person is met or missed.
+
+        The backup goals read the last report the central log made; a scan asks no backup target itself.
+        """
+        try:
+            now = datetime.now(UTC)
+            stand = await goal_stand(self.hass, self, snapshot, self.attest.recent_report(now), now)
+            checks = goal_checks(stand)
+            self.events.observe_checks("goals", checks, now)
+            self.events.forget_checks("goals", goals_in_use(stand))
         except Exception:  # noqa: BLE001 - the log must never fail a scan
             _LOGGER.debug("The goals could not be written to the central log", exc_info=True)
 
@@ -1838,6 +1933,19 @@ class InventoryScanner:
                     return await self.async_scan()
         return cast(dict[str, Any], self._snapshot)
 
+    async def persons_report(self, snapshot: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Persons with account, phones and trackers, judged with the limits of the rules for silent
+        phones, accounts and tokens."""
+        limits = self.policies.limits
+        return await persons_report(
+            self.hass,
+            snapshot or self._snapshot,
+            self._viewers,
+            limits["companion_silent"],
+            limits["user_inactive"],
+            limits["user_old_tokens"],
+        )
+
     def get_details(self, object_type: str, object_id: str) -> dict[str, Any] | None:
         """Return bulky fields of one object from the latest snapshot."""
         if self._snapshot is None:
@@ -1969,6 +2077,7 @@ class InventoryScanner:
             for item in integrations:
                 if item["custom"] and item["domain"] in hacs:
                     item["hacs"] = hacs[item["domain"]]
+        custom_found = await custom_installed(self.hass, hacs)
         apps = await _app_inventory(self.hass, self._unchecked)
         self.scan_coverage.checked("registry")
         if not has_supervisor(self.hass):
@@ -1991,6 +2100,11 @@ class InventoryScanner:
         dashboards, dashboard_edges, dashboard_findings = await self._dashboard_inventory(
             existing_objects
         )
+        self._viewers = [
+            (ident, view, users)
+            for ident, config in self._dashboard_configs.items()
+            for view, users in viewer_groups(config)
+        ]
         dashboard_count = len(dashboards)
         energy, energy_edges = await self._energy_inventory(existing_objects)
         self.scan_coverage.checked("automations")
@@ -1999,10 +2113,29 @@ class InventoryScanner:
         dashboard_edges.extend(energy_edges)
         lap("dashboards")
         step("read_sources")
-        helper_edges, helper_findings = self._helper_inventory(existing_objects)
+        helper_edges, helper_findings = self._helper_inventory(
+            existing_objects, observed_at, preliminary
+        )
         if not preliminary:
             helper_findings.extend(await self._template_attribute_findings())
         group_edges, group_findings = self._group_inventory(existing_objects)
+        person_edges, person_findings = await self._person_inventory(
+            existing_objects["entity"], observed_at, preliminary
+        )
+        if not preliminary:
+            mark_moved(
+                chain(
+                    automation_findings,
+                    dashboard_findings,
+                    helper_findings,
+                    group_findings,
+                    person_findings,
+                ),
+                MovedEntities(
+                    er.async_get(self.hass).entities.values(), existing_objects["entity"]
+                ),
+                self._deleted_entities(),
+            )
         step("helpers_groups")
         known_automation_ids = {item["object_id"] for item in automations}
         automations.extend(
@@ -2089,6 +2222,12 @@ class InventoryScanner:
                 self.stale_hours,
             )
         self.stale.annotate(entities, observed_at, self.stale_hours)
+        mqtt_heard = read_mqtt(self.hass, entities, observed_at)
+        if not preliminary:
+            self.mqtt_silent.observe(
+                mqtt_heard, {d["object_id"] for d in devices}, observed_at, self._started
+            )
+        self.mqtt_silent.annotate(mqtt_heard, devices, observed_at, self.mqtt_silent_days)
         step("status_since_stale")
         statistics = await self._statistics()
         step("statistics_list")
@@ -2100,13 +2239,14 @@ class InventoryScanner:
         step("statistics_continuity_duplicates")
         lap("tracking")
 
-        app_links = app_edges(config_entries, apps)
+        app_links = app_edges(config_entries, apps, *_own_services(self.hass))
         edges = (
             _structure_edges(entities, devices, areas)
             + automation_edges
             + dashboard_edges
             + helper_edges
             + group_edges
+            + person_edges
             + app_links
         )
         objects = (
@@ -2148,6 +2288,26 @@ class InventoryScanner:
             if preliminary
             else self._dashboard_action_findings(dashboards, dashboard_findings, unloaded_domains)
         )
+        # While Home Assistant starts, integrations may still add their cards.
+        card_findings = [] if preliminary else await self._card_findings(dashboards)
+        # The helpers are there only once Home Assistant has started.
+        choice_findings = (
+            []
+            if preliminary
+            else missing_view_findings(self._dashboard_configs)
+            + missing_option_findings(
+                automations,
+                {
+                    state.entity_id: state.attributes["options"]
+                    for state in self.hass.states.async_all("input_select")
+                    if isinstance(state.attributes.get("options"), list)
+                },
+            )
+        )
+        loose_findings: list[dict[str, Any]] = []
+        if not preliminary:
+            found_objects, loose_findings = await self._loose_references(existing_objects["entity"])
+            objects += found_objects
         windows = self._counts_from()
         _count_from_windows(entities, windows)
         findings = (
@@ -2181,6 +2341,7 @@ class InventoryScanner:
             + dashboard_findings
             + helper_findings
             + group_findings
+            + person_findings
             + stopped_app_findings(apps, integrations, app_links, observed_at, self.outage_levels)
             + ([] if preliminary else missing_blueprint_findings(automations, blueprint_files))
             + (
@@ -2194,6 +2355,9 @@ class InventoryScanner:
                 )
             )
             + action_findings
+            + card_findings
+            + choice_findings
+            + loose_findings
             + _config_entry_findings(
                 integrations,
                 observed_at,
@@ -2209,6 +2373,8 @@ class InventoryScanner:
         findings += device_down_findings(
             entities, devices, findings, observed_at, self.outage_levels
         )
+        if not preliminary:
+            findings = self._with_silent_mqtt(findings, devices, entities, observed_at)
         for finding in findings:
             evidence = (finding.get("evidence") or [{}])[0]
             if evidence.get("kind") == "paused" and (
@@ -2248,6 +2414,8 @@ class InventoryScanner:
         for finding in findings:
             finding["key"] = finding_key(finding)
             self.ignored.carry_over(finding["key"])
+            if older := older_decision(finding):
+                self.ignored.take_over(finding["key"], older)
             self._mark_ignored(finding, entity_registry_entries)
         step("mark_ignored")
         covered = self._apply_marks(objects, findings)
@@ -2281,7 +2449,17 @@ class InventoryScanner:
         if not preliminary:
             found, seen_at = {f["key"] for f in findings}, datetime.now(UTC)
             self.ignored.note_seen(found, seen_at)
-            self.ignored.drop_spent(found, seen_at)
+            self.ignored.drop_spent(
+                found,
+                seen_at,
+                partial(
+                    not_looked,
+                    unchecked=self._unchecked,
+                    report=self.scan_coverage.report(),
+                    idle=idle,
+                    open_cards=self._open_cards,
+                ),
+            )
         # A blocked or dead automation may be switched off by a plan, though its entity is "working".
         stuck = {
             f["object_id"]
@@ -2331,6 +2509,12 @@ class InventoryScanner:
         # When each finding was first seen; a preliminary scan misses findings and forgets none.
         # A source that could not be read leaves its findings out: what is missing then is not gone.
         complete = picture_complete(self._unchecked, self.scan_coverage.report())
+        if not preliminary and complete:
+            self.ignored.forget((*OLDER_RULES, *REMOVED_KEYS))
+            settle_exceptions(http_facts(self.hass), self.ignored)
+            there = {o["object_id"] for o in objects} | set(entity_registry_entries.entities)
+            there |= set(self.hass.states.async_entity_ids())
+            self.ignored.tidy_policies(partial(object_known, there), datetime.now(UTC))
         if not preliminary:
             self.first_seen.update(
                 {f["key"] for f in findings}, datetime.now(UTC), complete=complete
@@ -2431,6 +2615,7 @@ class InventoryScanner:
                 "ignore_label": IGNORE_LABEL,
                 "version": self.version,
                 "notify": self.notify.enabled,
+                "notify_policies": self.policy_watch.notify,
                 "mcp": self.mcp.meta(),
                 "protection": self.protection.mode,
                 "protection_migrated": self.protection.migrated_from,
@@ -2445,6 +2630,7 @@ class InventoryScanner:
                 "ha_version": HA_VERSION,
                 "hacs_available": hacs is not None,
                 "hacs_store": store_kind(self.hass),
+                "custom_installed": custom_found,
                 "hacs_housekeeper": hacs.get(DOMAIN) if hacs is not None else None,
                 "hacs_removed": [
                     {"id": key, **value}
@@ -2454,6 +2640,7 @@ class InventoryScanner:
                 "scan_interval_hours": self.scan_interval_hours,
                 "low_battery_percent": self.low_battery_percent,
                 "stale_hours": self.stale_hours,
+                "mqtt_silent_days": self.mqtt_silent_days,
                 "history_days": self.history.retention_days,
                 "watch_hours": self.watch_hours,
                 "show_in_sidebar": self.show_in_sidebar,
@@ -3394,6 +3581,22 @@ class InventoryScanner:
         self._values_generation += 1
         async_dispatcher_send(self.hass, SIGNAL_SCAN_COMPLETE)
 
+    def _with_silent_mqtt(
+        self,
+        findings: list[dict[str, Any]],
+        devices: list[dict[str, Any]],
+        entities: list[dict[str, Any]],
+        now: datetime,
+    ) -> list[dict[str, Any]]:
+        """Add the silent MQTT devices; what their sensors no longer report is part of that."""
+        down = {f["object_id"] for f in findings if f["rule_id"] == "device.down"}
+        silent = self.mqtt_silent.findings(devices, down, now)
+        ids = {f["object_id"] for f in silent}
+        covered = {e["object_id"] for e in entities if e.get("device_id") in ids}
+        return [
+            f for f in findings if f["rule_id"] != "entity.stale" or f["object_id"] not in covered
+        ] + silent
+
     def _refresh_marks(self) -> None:
         """Bring the objects and findings of the cached snapshot up to date with the marks."""
         self._marks_generation += 1
@@ -3498,7 +3701,12 @@ class InventoryScanner:
             summary = summarize(getattr(entity, "raw_config", None))
             references = summary["references"]
 
-            # HA's runtime extraction also detects references inside templates.
+            references.extend(
+                template_references(
+                    getattr(entity, "raw_config", None), references, existing["entity"]
+                )
+            )
+            # HA's runtime extraction adds what only its own view of the configuration shows.
             explicit_markers = {(ref["kind"], ref["object_id"]) for ref in references}
             runtime_sets = {
                 kind: _runtime_references(entity, attr)
@@ -3613,15 +3821,86 @@ class InventoryScanner:
         entries = self.hass.config_entries.async_entries("template")
         return {entry.entry_id: dict(entry.options) for entry in entries}
 
+    def _gone_entity_findings(
+        self,
+        entry: Any,
+        existing: set[str],
+        deleted: dict[str, Any],
+        remembered: dict[str, dict[str, str]],
+    ) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+        """Entities the settings of an integration (no helper) still name although they are gone.
+
+        Home Assistant does not say which setting holds an entity, so a name that is merely unknown is
+        never reported. It has to be proven that it was one: an earlier scan saw the settings name it
+        while it was registered, or the registry lists it as deleted. ``remembered`` gets what the
+        settings name now, for the next scan.
+        """
+        registry = er.async_get(self.hass)
+        before = self.observations.entry_references(entry.entry_id)
+        candidates = {
+            entity_id
+            for entity_id in {*before, *deleted} - existing
+            # An action looks like an entity ID too (``notify.phone``).
+            if not self.hass.services.has_service(*entity_id.split(".", 1))
+        }
+        # What the integration provided itself is its own business.
+        own = {
+            entity_id
+            for entity_id, old in deleted.items()
+            if entity_id not in before
+            and (
+                old.config_entry_id == entry.entry_id
+                or (old.config_entry_id is None and old.platform == entry.domain)
+            )
+        }
+        parts = [("data", dict(entry.data)), ("options", dict(entry.options))]
+        parts += [(str(s.title), dict(s.data)) for s in getattr(entry, "subentries", {}).values()]
+        places: dict[str, list[dict[str, str]]] = {}
+        for reference in extract_entry_references(parts, candidates, own):
+            places.setdefault(reference["object_id"], []).append(reference)
+        references = [found[0] for found in places.values()]
+        findings = _missing_findings("config_entry", entry.entry_id, references, existing)
+        for finding in findings:
+            entity_id = finding["affected_object"]
+            evidence = finding["evidence"][0]
+            evidence["integration_settings"] = True
+            evidence["locations"] = [ref["location"] for ref in places[entity_id]]
+            names = {at: entry_list_name(parts, at) for at in evidence["locations"]}
+            if known_names := {at: name for at, name in names.items() if name}:
+                evidence["entry_names"] = known_names
+            registry_id = before.get(entity_id)
+            if registry_id:
+                remembered.setdefault(entry.entry_id, {})[entity_id] = registry_id
+            current = registry.entities.get_entry(registry_id) if registry_id else None
+            if current is not None:
+                evidence["gone"] = "renamed"
+                evidence["new_id"] = current.entity_id
+                finding["suggestions"] = [current.entity_id]
+                continue
+            evidence.update(gone="deleted", **_deletion_facts(deleted.get(entity_id)))
+        return references, findings
+
+    def _deleted_entities(self) -> dict[str, Any]:
+        """What the registry remembers of removed entities, the latest for each entity ID."""
+        found: dict[str, Any] = {}
+        for old in er.async_get(self.hass).deleted_entities.values():
+            known = found.get(old.entity_id)
+            if known is None or old.modified_at > known.modified_at:
+                found[old.entity_id] = old
+        return found
+
     def _helper_inventory(
-        self, existing: dict[str, set[str]]
+        self, existing: dict[str, set[str]], observed_at: datetime, preliminary: bool
     ) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
         """Link helper config entries (template, derivative, ...) to the entities they use."""
         edges: list[dict[str, str]] = []
         findings: list[dict[str, Any]] = []
         registry = er.async_get(self.hass)
         subentry_devices = self._subentry_devices()
+        deleted = {} if preliminary else self._deleted_entities()
+        remembered: dict[str, dict[str, str]] = {}
         for entry in self.hass.config_entries.async_entries():
+            gone: list[dict[str, str]] = []
             sources: list[tuple[str, list[dict[str, str]]]] = []
             if entry.domain in HELPER_DOMAINS:
                 references = extract_helper_references(dict(entry.options), existing["entity"])
@@ -3653,6 +3932,18 @@ class InventoryScanner:
                             [(str(sub.title), dict(sub.data))], existing["entity"], own
                         )
                         sources.append((f"config_entry:{entry.entry_id}", found))
+                if not preliminary:
+                    for _, refs in sources:
+                        for ref in refs:
+                            if (known := registry.async_get(ref["object_id"])) is not None:
+                                remembered.setdefault(entry.entry_id, {})[known.entity_id] = (
+                                    known.id
+                                )
+                    gone, gone_findings = self._gone_entity_findings(
+                        entry, existing["entity"], deleted, remembered
+                    )
+                    sources.append((f"config_entry:{entry.entry_id}", gone))
+                    findings.extend(gone_findings)
             for source, references in sources:
                 edges.extend(
                     {
@@ -3664,7 +3955,7 @@ class InventoryScanner:
                     }
                     for reference in references
                 )
-            references = [ref for _, refs in sources for ref in refs]
+            references = [ref for _, refs in sources if refs is not gone for ref in refs]
             findings.extend(
                 _missing_findings(
                     "config_entry",
@@ -3673,6 +3964,8 @@ class InventoryScanner:
                     existing["entity"],
                 )
             )
+        if not preliminary:
+            self.observations.remember_entry_references(remembered, observed_at)
         return edges, findings
 
     async def _template_attribute_findings(self) -> list[dict[str, Any]]:
@@ -3795,6 +4088,80 @@ class InventoryScanner:
                 )
         return edges, findings
 
+    async def _person_inventory(
+        self, existing: set[str], observed_at: datetime, preliminary: bool
+    ) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
+        """Link persons to their device trackers; a tracker that is gone becomes a finding.
+
+        Only the IDs of the trackers are read, never where somebody is. One that was renamed or
+        deleted is proven by the registry and reported at once. Any other (MQTT without a registry
+        entry, say) may only be late, so it has to be missing for ``TRACKER_GONE_AFTER`` first.
+        """
+        edges: list[dict[str, str]] = []
+        findings: list[dict[str, Any]] = []
+        registry = er.async_get(self.hass)
+        deleted = {} if preliminary else self._deleted_entities()
+        remembered: dict[str, dict[str, str]] = {}
+        missing: list[tuple[str, str, bool]] = []
+        for state in self.hass.states.async_all("person"):
+            trackers = state.attributes.get("device_trackers")
+            if not isinstance(trackers, (list, tuple)):
+                continue
+            for tracker in dict.fromkeys(t for t in trackers if isinstance(t, str)):
+                edges.append(
+                    {
+                        "source": f"entity:{state.entity_id}",
+                        "target": f"entity:{tracker}",
+                        "relation": "REFERENCES",
+                        "confidence": "certain",
+                        "location": "device_trackers",
+                    }
+                )
+                if (known := registry.async_get(tracker)) is not None:
+                    remembered.setdefault(state.entity_id, {})[tracker] = known.id
+                if tracker not in existing:
+                    missing.append(
+                        (state.entity_id, tracker, state.attributes.get("editable") is False)
+                    )
+        if preliminary:
+            return edges, []
+        await self.observations.async_track_group(
+            PERSON_GONE_KEY, {f"{person}|{tracker}" for person, tracker, _ in missing}, observed_at
+        )
+        for person, tracker, in_yaml in missing:
+            evidence: dict[str, Any] = {
+                "kind": "missing_reference",
+                "source": "person_trackers",
+                "location": "device_trackers",
+                **({"person_yaml": True} if in_yaml else {}),
+            }
+            finding: dict[str, Any] = {
+                "rule_id": "entity.missing_tracker",
+                "object_id": person,
+                "classification": "broken_reference",
+                "confidence": 0.98,
+                "first_detected_at": None,
+                "affected_object": tracker,
+                "evidence": [evidence],
+            }
+            before = self.observations.entry_references(person, PERSON_REFS_KEY)
+            if registry_id := before.get(tracker):
+                remembered.setdefault(person, {})[tracker] = registry_id
+            current = registry.entities.get_entry(registry_id) if registry_id else None
+            if current is not None:
+                evidence.update(gone="renamed", new_id=current.entity_id)
+                finding["suggestions"] = [current.entity_id]
+            elif registry_id or tracker in deleted:
+                evidence.update(gone="deleted", **_deletion_facts(deleted.get(tracker)))
+            else:
+                since = self.observations.since(f"{PERSON_GONE_KEY}{person}|{tracker}", "seen")
+                if not since or observed_at - datetime.fromisoformat(since) < TRACKER_GONE_AFTER:
+                    continue
+                evidence.update(gone="missing", since=since)
+            findings.append(finding)
+        self.observations.remember_entry_references(remembered, observed_at, PERSON_REFS_KEY)
+        return edges, findings
+
     async def _statistics(self) -> list[dict[str, Any]]:
         """Long-term statistics known to the recorder; empty without a recorder."""
         self._recorder_available = False
@@ -3882,6 +4249,79 @@ class InventoryScanner:
             annotate_findings(same, self._dashboard_configs[ident], known[ident]["references"])
         return found
 
+    async def yaml_structure(self) -> dict[str, Any]:
+        """The includes of the configuration that lead nowhere, read now."""
+        return await self.hass.async_add_executor_job(
+            self._yaml_structure.check, self.hass.config.config_dir
+        )
+
+    async def _loose_references(
+        self, existing: set[str]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """What the configuration files, voice assistants and voice commands name that is gone.
+
+        Their objects exist only to carry these findings: an object without one is not listed.
+        """
+        structure = await self.yaml_structure()
+        if not structure["complete"]:
+            self._unchecked.add("config_file")
+        objects, findings = structure_findings(structure["missing"])
+        deleted = self._deleted_entities()
+
+        def facts(entity_id: str) -> dict[str, str]:
+            return _deletion_facts(deleted.get(entity_id))
+
+        sources: tuple[tuple[str, Callable[[], Any]], ...] = (
+            ("assistant", lambda: assistant_findings(assistants(self.hass), facts)),
+            (
+                "intent",
+                lambda: intent_findings(
+                    intent_entities(self.hass), existing | self._created_scenes, facts
+                ),
+            ),
+        )
+        for kind, read in sources:
+            try:
+                more_objects, more_findings = read()
+            except Exception:  # noqa: BLE001 - inner parts of Home Assistant; the scan goes on without them
+                _LOGGER.debug("Could not read the %s data", kind, exc_info=True)
+                self._unchecked.add(kind)
+                continue
+            objects += more_objects
+            findings += more_findings
+        return objects, findings
+
+    async def _card_findings(self, dashboards: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The custom cards of the dashboards no file brings; each dashboard learns its card sources."""
+        names = {
+            name for config in self._dashboard_configs.values() for name in custom_cards(config)
+        }
+        self._open_cards = None
+        resources = await read_resources(self.hass) if names else []
+        if resources is None:
+            return []
+        modules = [
+            str(url)
+            for key in ("frontend_extra_module_url", "frontend_extra_js_url_es5")
+            for url in getattr(self.hass.data.get(key), "urls", ())
+        ]
+        sources = await self.hass.async_add_executor_job(
+            self._card_sources.find,
+            self.hass.config.config_dir,
+            [resource["url"] for resource in resources],
+            modules,
+            names,
+        )
+        self._open_cards = {name for name, card in sources.items() if card["state"] == "unknown"}
+        for item in dashboards:
+            config = self._dashboard_configs.get(item["object_id"])
+            item["card_sources"] = [
+                {"card": name, **sources[name]} for name in sorted(custom_cards(config))
+            ]
+        return missing_card_findings(
+            self._dashboard_configs, sources, store_kind(self.hass) is not None
+        )
+
     async def _dashboard_inventory(
         self, existing: dict[str, set[str]]
     ) -> tuple[list[dict[str, Any]], list[dict[str, str]], list[dict[str, Any]]]:
@@ -3947,21 +4387,13 @@ class InventoryScanner:
                     "references": references,
                 }
             )
-        views_of = {
-            object_id: {
-                key
-                for index, view in enumerate(config.get("views") or [])
-                for key in view_keys(view, index)
-            }
-            for object_id, config in configs.items()
-            if isinstance(config.get("views"), list)
-        }
         try:
-            resources: int | None = len(lovelace.resources.async_items())
-        except Exception:  # noqa: BLE001 - unknown resources only switch one check off
-            resources = None
+            lovelace.resources.async_items()
+            resources_known = True
+        except Exception:  # noqa: BLE001 - only the cards without a source cannot be looked for
+            resources_known = False
         for item in dashboards:
-            item["health"] = dashboard_health(configs[item["object_id"]], views_of, resources)
+            item["health"] = dashboard_health(configs[item["object_id"]])
         if unreadable:
             self.scan_coverage.partial(
                 "dashboards",
@@ -3970,7 +4402,7 @@ class InventoryScanner:
                 failed=len(unreadable),
                 items=unreadable,
             )
-        elif resources is None:
+        elif not resources_known:
             self.scan_coverage.partial("dashboards", "resources_unknown")
         else:
             self.scan_coverage.checked("dashboards")

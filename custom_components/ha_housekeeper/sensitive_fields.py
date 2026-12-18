@@ -1,11 +1,11 @@
-"""Which config entries hold credentials, of what kind, and whether a value is set; the accounts.
+"""Which config entries hold credentials, of what kind, and whether a value is set; facts on accounts.
 
 Only the names of the fields are looked at and whether they are empty. No value is returned, and
 nothing derived from one (no mask, no length, no part of it): the answer for a field is its kind
 and a yes or no. The kind comes from the field name, so it is a hint: a credential under an
 unusual name is not found, and a field named like one may hold something harmless.
 
-The accounts are the people of this Home Assistant: role, two-factor login and last login. Only
+The accounts (shown by ``persons.py``) are the people of this Home Assistant: role, two-factor login and last login. Only
 names, dates and the kind of a token are read: never a token value, never an address.
 """
 
@@ -128,9 +128,11 @@ async def account_facts(hass: HomeAssistant) -> list[dict[str, Any]]:
     return facts
 
 
-def accounts(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The accounts as the credentials page shows them; ``inactive`` as the account rule says."""
-    inactive = {item["object_id"] for item in user_inactive({"users": facts}, dt_util.utcnow())}
+def accounts(facts: list[dict[str, Any]], limit: int = ACCOUNT_DAYS) -> list[dict[str, Any]]:
+    """The accounts as the page of persons and accounts shows them; ``inactive`` as the account rule
+    says, with its limit in days."""
+    now = dt_util.utcnow()
+    inactive = {item["object_id"] for item in user_inactive({"users": facts}, now, limit)}
     return [
         {
             "id": user["id"],
@@ -149,9 +151,11 @@ def accounts(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def long_lived_tokens(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def long_lived_tokens(
+    facts: list[dict[str, Any]], limit: int = ACCOUNT_DAYS
+) -> list[dict[str, Any]]:
     """Every long-lived token by name, account and age. Home Assistant does not record when one is
-    used, so the age is all there is; ``old`` from ACCOUNT_DAYS on, as the token rule says."""
+    used, so the age is all there is; ``old`` from the limit of the token rule on."""
     now = dt_util.utcnow()
     rows = []
     for user in facts:
@@ -161,18 +165,18 @@ def long_lived_tokens(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 {
                     "name": token["name"],
                     "account": user["name"],
+                    "account_id": user["id"],
                     "account_active": user["active"],
                     "created": token["created"].isoformat(),
                     "days": days,
-                    "old": days >= ACCOUNT_DAYS,
+                    "old": days >= limit,
                 }
             )
     return sorted(rows, key=lambda row: -row["days"])
 
 
 async def sensitive_fields(hass: HomeAssistant) -> dict[str, Any]:
-    """Every config entry with credential fields (kind and set or empty, never a value) and the
-    accounts."""
+    """Every config entry with credential fields (kind and set or empty, never a value)."""
     rows = []
     reauth = reauth_entry_ids(hass)
     for entry in hass.config_entries.async_entries():
@@ -190,12 +194,4 @@ async def sensitive_fields(hass: HomeAssistant) -> dict[str, Any]:
                 }
             )
     rows.sort(key=lambda r: (r["domain"], str(r["title"]).lower()))
-    try:
-        facts = await account_facts(hass)
-    except Exception:  # noqa: BLE001 - no readable accounts, the integrations still show
-        facts = None
-    return {
-        "entries": rows,
-        "accounts": None if facts is None else accounts(facts),
-        "tokens": None if facts is None else long_lived_tokens(facts),
-    }
+    return {"entries": rows}

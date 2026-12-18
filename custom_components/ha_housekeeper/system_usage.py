@@ -19,6 +19,7 @@ import time
 from collections.abc import Coroutine, Iterable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import unquote
 
 from homeassistant.core import HomeAssistant
 
@@ -174,7 +175,7 @@ def card_path(config_dir: str, url: str) -> str | None:
     ``/local/…`` is ``<config>/www/…``, ``/hacsfiles/…`` is ``<config>/www/community/…``. The
     file must lie inside the configuration directory.
     """
-    clean = str(url or "").split("?", 1)[0].split("#", 1)[0]
+    clean = unquote(str(url or "").split("?", 1)[0].split("#", 1)[0])
     if clean.startswith("/local/"):
         rel = os.path.join("www", clean[len("/local/") :])
     elif clean.startswith("/hacsfiles/"):
@@ -186,6 +187,10 @@ def card_path(config_dir: str, url: str) -> str | None:
 
 
 ELEMENT_NAME = re.compile(r"customElements\.define\(\s*[\"']([a-z][a-z0-9]*(?:-[a-z0-9]+)+)[\"']")
+# Elements of extensions: they work without a ``custom:`` card, through keys of other cards, themes or by themselves.
+EXTENSION_ELEMENTS = frozenset(
+    {"card-mod", "mod-card", "card-tools", "browser-player", "kiosk-mode"}
+)
 MAX_SCRIPT_BYTES = 2 * 1024 * 1024  # a larger file is not read; its card names stay unknown
 
 
@@ -208,7 +213,8 @@ def card_status(card: dict[str, Any], used: set[str] | None) -> str:
     """``missing`` (local file gone), ``external``, ``unused``, ``used`` or ``unknown``.
 
     ``used`` holds the ``custom:`` card types of all dashboards, ``None`` when they are unknown.
-    A script is ``unused`` only when its element names are known and no dashboard uses one.
+    A script is ``unused`` only when its element names are known and no dashboard uses one; that
+    does not hold for an extension, which no dashboard names.
     """
     if not card.get("local"):
         return "external"
@@ -217,7 +223,9 @@ def card_status(card: dict[str, Any], used: set[str] | None) -> str:
     names = card.get("elements") or []
     if used is None or not names:
         return "unknown"
-    return "used" if used.intersection(names) else "unused"
+    if used.intersection(names):
+        return "used"
+    return "unknown" if EXTENSION_ELEMENTS.intersection(names) else "unused"
 
 
 def card_sizes(
@@ -663,20 +671,25 @@ async def supervisor_part(
 
 
 async def dashboard_resources(hass: HomeAssistant) -> list[dict[str, Any]]:
-    """The dashboard resources (custom cards): id, type and URL."""
+    """The dashboard resources (custom cards): id, type and URL; empty when they cannot be read."""
+    return await read_resources(hass) or []
+
+
+async def read_resources(hass: HomeAssistant) -> list[dict[str, Any]] | None:
+    """The same, with None when Home Assistant does not give them: nothing is known then."""
     lovelace = hass.data.get("lovelace")
     resources = getattr(lovelace, "resources", None)
     if resources is None and isinstance(lovelace, dict):
         resources = lovelace.get("resources")
     if resources is None:
-        return []
+        return None
     try:
         if hasattr(resources, "async_get_info"):
             await resources.async_get_info()
         items = resources.async_items() or []
     except Exception as err:
         _LOGGER.debug("Dashboard resources cannot be read: %s", err)
-        return []
+        return None
     return [
         {
             "id": str(item.get("id", "")),

@@ -14,6 +14,7 @@ from homeassistant.helpers import label_registry as lr
 
 from . import (
     area_assign,
+    card_resources,
     counter_repair,
     exposure_edit,
     rename,
@@ -49,6 +50,7 @@ from .cleanup import (
     RELOAD_KINDS,
     RENAME_KINDS,
     REPAIR_KINDS,
+    RESOURCE_KINDS,
     STATE_KINDS,
     TRIM_KINDS,
     attach_history,
@@ -95,6 +97,7 @@ from .live_check import check_finding
 from .meter import prepare_meter
 from .monitor import MonitorError, MonitorStore, evaluate
 from .outage_levels import OUTAGE_KEYS, thresholds_from_options, thresholds_rise
+from .persons import phone_matches
 from .recorder_purge import TRIM_MAX_DAYS, TRIM_TABLES, count_history, count_older, count_trim
 from .references import action_exists, preview_replacement
 from .texts import LANGUAGE_CODES
@@ -144,6 +147,13 @@ async def _send_inventory_result(
         "resting_decisions": scanner.ignored.resting(
             {f["key"] for f in result.get("findings", [])}
         ),
+        # Exemptions from rules and from the checks of the ways in are listed with those.
+        "policy_decisions": {
+            "inbound": len(scanner.ignored.keys("policy.http_")),
+            "rules": sum(
+                len(scanner.ignored.keys(f"policy.{rule}|")) for rule in scanner.policies.enabled
+            ),
+        },
         "decision_notice": scanner.ignored.notice,
         # The last visit of this user: the base of "new since your last visit".
         "visit": scanner.visits.get(connection.user.id if connection.user else None),
@@ -1095,6 +1105,10 @@ async def _plan_from_requests(
         if action["kind"] in EXPOSE_NEW_KINDS
     }
 
+    resource_data: dict[str, dict[str, Any]] = {}
+    if any(action["kind"] in RESOURCE_KINDS for action in requests):
+        resource_data = await card_resources.prepare(hass, snapshot)
+
     rename_data = {}
     for action in requests:
         if action["kind"] in RENAME_KINDS:
@@ -1213,6 +1227,7 @@ async def _plan_from_requests(
         helper_import_data=helper_import_data,
         exposure_data=exposure_data,
         expose_new_data=expose_new_data,
+        resource_data=resource_data,
         action_exists=lambda ident: action_exists(hass, ident),
     )
     if with_history:
@@ -1591,6 +1606,10 @@ async def websocket_device_pairs(
     if pairs is None:
         connection.send_error(msg["id"], "not_found", "Two different known devices are needed")
         return
+    same = phone_matches(hass, msg["old_device_id"], msg["new_device_id"])
+    for pair in pairs["pairs"]:
+        found = same.get(pair["object_id"])
+        pair["match"] = found if any(c["object_id"] == found for c in pair["candidates"]) else None
     connection.send_result(msg["id"], _versioned(pairs))
 
 

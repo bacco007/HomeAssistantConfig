@@ -88,6 +88,10 @@
   "impaired": "Dôležitá funkcia je narušená: {reason}",
   "link": "Otvoriť funkcie domácnosti"
  },
+ "policy_watch.TEXTS": [
+  "HA Housekeeper: nové porušenia pravidiel",
+  "Nové porušenia: {count}. Týka sa: {names}. [Otvoriť nové porušenia](/{url}?view=policies&tab=violations&filter=new)"
+ ],
  "notify.TEXTS": [
   "HA Housekeeper: nové nefunkčné odkazy",
   "Počet nových nefunkčných odkazov: {count}: {names}. [Otvoriť všetky nefunkčné odkazy](/{url}?view=findingsNav&filter=broken_reference)"

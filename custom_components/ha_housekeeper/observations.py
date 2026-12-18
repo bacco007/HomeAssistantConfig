@@ -13,7 +13,14 @@ from .const import STORAGE_KEY, STORAGE_VERSION
 SAVE_DELAY = 10  # seconds; coalesces writes and is flushed when Home Assistant stops
 # Keys of groups that are followed on their own (see ``async_track_group``): the update of the
 # classifications leaves them alone.
-GROUP_PREFIXES = ("orphan_stat:", "attrs:", "battery:")
+GROUP_PREFIXES = (
+    "orphan_stat:",
+    "attrs:",
+    "battery:",
+    "entry_refs:",
+    "person_refs:",
+    "person_gone:",
+)
 BATTERY_KEY = (
     "battery:"  # per battery entity: its last level in percent or "low" flag, kept while it is gone
 )
@@ -21,6 +28,11 @@ START_BACK_KEPT = 3  # how many returns after a restart are remembered per objec
 ATTRS_KEY = (
     "attrs:"  # per entity a template helper reads an attribute of: the names it has shown so far
 )
+ENTRY_REFS_KEY = (
+    "entry_refs:"  # per config entry: the entities its settings name, with their registry IDs
+)
+PERSON_REFS_KEY = "person_refs:"  # the same per person: its device trackers
+PERSON_GONE_KEY = "person_gone:"  # per person and tracker: since when the tracker is missing
 
 
 class ObservationStore:
@@ -195,6 +207,38 @@ class ObservationStore:
         if isinstance(level, bool) or not isinstance(level, int | float):
             return None
         return float(level), at
+
+    def remember_entry_references(
+        self,
+        references: dict[str, dict[str, str]],
+        observed_at: datetime,
+        prefix: str = ENTRY_REFS_KEY,
+    ) -> None:
+        """Keep which registered entities the settings of each config entry name (entity ID -> registry ID).
+
+        The registry ID stays when an entity is renamed, so a name that is gone later can be told apart
+        as renamed or deleted. ``references`` is everything there is now: the rest is forgotten.
+        """
+        changed = False
+        for entry_id, entities in references.items():
+            key = f"{prefix}{entry_id}"
+            if entities and (self._items.get(key) or {}).get("entities") != entities:
+                self._items[key] = {
+                    "classification": "seen",
+                    "since": observed_at.isoformat(),
+                    "entities": dict(entities),
+                }
+                changed = True
+        for key in [k for k in self._items if k.startswith(prefix)]:
+            if not references.get(key[len(prefix) :]):
+                del self._items[key]
+                changed = True
+        if changed:
+            self._store.async_delay_save(lambda: {"items": self._items}, SAVE_DELAY)
+
+    def entry_references(self, entry_id: str, prefix: str = ENTRY_REFS_KEY) -> dict[str, str]:
+        """The entities the settings of a config entry named so far, with their registry IDs."""
+        return dict((self._items.get(f"{prefix}{entry_id}") or {}).get("entities") or {})
 
     def attributes_seen(self, entity_id: str) -> tuple[set[str], str | None]:
         """The attribute names the entity has shown, and since when it is watched (None: not yet)."""

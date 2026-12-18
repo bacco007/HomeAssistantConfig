@@ -14,6 +14,8 @@ from homeassistant.core import HomeAssistant, callback
 
 from .access import access_report, entry_reports
 from .access_state import REASON_LIMIT
+from .archived import mark as mark_archived
+from .card_resources import is_editable, mark, used_card_types
 from .const import DOMAIN
 from .hacs import hacs_repositories
 from .inventory import InventoryScanner
@@ -25,19 +27,6 @@ from .ws_common import _versioned, with_scanner
 SYSTEM_TIMEOUT = 90  # seconds; the Supervisor's disk walk and the size of www can take a while
 LIGHT_TIMEOUT = 20  # the Supervisor's host info and a short CPU sample
 ACCESS_TIMEOUT = 45  # the Supervisor answers for every app
-
-
-def _used_card_types(scanner: InventoryScanner) -> set[str] | None:
-    """The ``custom:`` card types of all dashboards read in the last scan; None without a scan."""
-    snapshot = scanner.snapshot
-    if snapshot is None:
-        return None
-    return {
-        card_type
-        for item in snapshot["objects"]
-        if item["object_type"] == "dashboard"
-        for card_type in (item.get("health") or {}).get("custom_types", [])
-    }
 
 
 @websocket_api.require_admin
@@ -59,8 +48,12 @@ async def websocket_system_usage(
     """Disk, memory, CPU and the largest consumers of space. Read-only."""
     try:
         async with asyncio.timeout(SYSTEM_TIMEOUT):
-            result = await system_usage(hass, _used_card_types(scanner), msg["fresh"], msg["quick"])
+            result = await system_usage(
+                hass, used_card_types(scanner.snapshot), msg["fresh"], msg["quick"]
+            )
         result["history"] = scanner.load.series()
+        result["cards_editable"] = is_editable(hass)
+        mark(result["cards"], scanner.snapshot, result["cards_editable"])
     except Exception as err:
         connection.send_error(msg["id"], "system_failed", f"{type(err).__name__}: {err}")
         return
@@ -116,6 +109,7 @@ async def websocket_access(
         async with asyncio.timeout(ACCESS_TIMEOUT):
             result = await access_report(
                 hass,
+                scanner.ignored,
                 [
                     {**item, **(scanner.get_details("automation", item["object_id"]) or {})}
                     for item in (scanner.snapshot or {}).get("objects", [])
@@ -165,8 +159,7 @@ async def websocket_sensitive_fields(
     msg: dict[str, Any],
     scanner: InventoryScanner,
 ) -> None:
-    """Which config entries hold credentials, of what kind and whether set, and the accounts.
-    Never a value."""
+    """Which config entries hold credentials, of what kind and whether set. Never a value."""
     result = await sensitive_fields(hass)
     scanner.access_state.annotate_secrets(result.get("entries", []), datetime.now(UTC))
     try:
@@ -211,6 +204,21 @@ def websocket_secret_known(
 
 
 @websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/persons"})
+@websocket_api.async_response
+@with_scanner
+async def websocket_persons(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    scanner: InventoryScanner,
+) -> None:
+    """Persons with their account, phones and trackers, the accounts and the tokens. Read-only,
+    and never where somebody is."""
+    connection.send_result(msg["id"], _versioned(await scanner.persons_report()))
+
+
+@websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/open_flows"})
 @callback
 def websocket_open_flows(
@@ -223,11 +231,16 @@ def websocket_open_flows(
 @websocket_api.require_admin
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/hacs_repositories"})
 @callback
+@with_scanner
 def websocket_hacs_repositories(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    scanner: InventoryScanner,
 ) -> None:
-    """Every installed HACS repository with its versions and whether HACS removed it. Read-only."""
+    """Every installed HACS repository, whether HACS removed it, and who uses an archived one. Read-only."""
     rows = hacs_repositories(hass)
+    mark_archived(rows or [], scanner.snapshot, scanner.ignored)
     connection.send_result(
         msg["id"], _versioned({"available": rows is not None, "repositories": rows or []})
     )
@@ -243,5 +256,6 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, websocket_access_known)
     websocket_api.async_register_command(hass, websocket_secret_known)
     websocket_api.async_register_command(hass, websocket_sensitive_fields)
+    websocket_api.async_register_command(hass, websocket_persons)
     websocket_api.async_register_command(hass, websocket_open_flows)
     websocket_api.async_register_command(hass, websocket_hacs_repositories)

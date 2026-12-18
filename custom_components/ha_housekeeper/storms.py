@@ -31,6 +31,7 @@ CACHE_SECONDS = 600
 PEAK_ENTITIES = 30  # entities whose peak hour is measured
 EVENT_TYPES = 15
 TABLE_LIMIT = 100
+RATES_FROM = 10  # changes per day; no rule can ask for less
 STORM_PEAK_ROWS = 3600  # rows in the busiest hour
 STORM_ROWS_PER_DAY = 50000
 FLOOD_ATTR_BYTES = 4096  # mean attribute length of a row
@@ -379,6 +380,12 @@ def evaluate_storms(
         "entity_count": len(rows_list),
         "excluded": {"ignored": sum(1 for entity_id in counts if entity_id in ignored)},
         "entities": rows_list[:TABLE_LIMIT],
+        # For the rules: every entity, also those the table cuts off or leaves out.
+        "rates": {
+            entity_id: per_day
+            for entity_id, item in counts.items()
+            if (per_day := round(item["rows"] / days)) >= RATES_FROM
+        },
         "integrations": integrations,
         "events": [{"type": t, "count": c} for t, c in event_list[:EVENT_TYPES]],
         "event_total": event_total,
@@ -423,8 +430,8 @@ async def storms(
     now = time.time()
     key = f"storms:{window_days}"
     kept = None if refresh else kept_reply(store, key, now, CACHE_SECONDS)
-    if kept is not None:
-        return kept  # type: ignore[return-value]
+    if kept is not None and "rates" in kept:  # a reply of an older version lacks them
+        return _shown(kept)
     days = DayCache(hass, "storms")
     found = await cached_query(
         hass,
@@ -436,7 +443,7 @@ async def storms(
     if found.busy:
         held = kept_reply(store, key, now, CACHE_SECONDS, stale=True)
         if held is not None:
-            return held  # type: ignore[return-value]
+            return _shown(held)
         return {"available": True, "busy": True, "findings": [], "window_days": window_days}
     info = {
         item["object_id"]: {
@@ -469,4 +476,9 @@ async def storms(
     }
     if store is not None:
         store.keep(key, reply)
-    return reply  # type: ignore[return-value]
+    return _shown(reply)
+
+
+def _shown(reply: dict[str, Any]) -> StormsResult:
+    """The reply for the page; the rates of all entities stay with Housekeeper."""
+    return {k: v for k, v in reply.items() if k != "rates"}  # type: ignore[return-value]

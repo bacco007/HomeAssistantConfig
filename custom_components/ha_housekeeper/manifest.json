@@ -10,7 +10,12 @@
     "automation",
     "script",
     "blueprint",
-    "hassio"
+    "hassio",
+    "assist_pipeline",
+    "conversation",
+    "stt",
+    "tts",
+    "wake_word"
   ],
   "codeowners": [
     "@bertel2020"
@@ -26,5 +31,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/bertel2020/HA-Housekeeper/issues",
   "single_config_entry": true,
-  "version": "2.5.0"
+  "version": "2.6.0"
 }

@@ -7,7 +7,8 @@ Nothing here writes; the write functions live in ``cleanup_exec``.
 
 Only long-term (hourly) statistics are joined. Raw recorder states and the short-term statistics
 of the last days stay as they are. Rows of the old entity that overlap the new series are never
-copied, so no existing value is ever overwritten.
+copied, so no existing value is ever overwritten. Where the two series have different units of one
+kind (kB/s and Mbit/s), the old rows are converted into the unit of the new series first.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from .references import text_hash
 
 ROW_TYPES = {"state", "sum", "min", "max", "mean", "last_reset"}
+VALUE_TYPES = ROW_TYPES - {"last_reset"}
 PREVIEW_ROWS = 3
 HOUR = 3600
 
@@ -34,8 +36,62 @@ def recorder_ready(hass: HomeAssistant) -> bool:
         return False
 
 
+def _converter(unit: str | None, unit_class: str | None) -> Any:
+    """Home Assistant's converter for a stored unit, chosen as the recorder chooses it."""
+    from homeassistant.components.recorder.statistics import (
+        STATISTIC_UNIT_TO_UNIT_CONVERTER,
+        UNIT_CLASS_TO_UNIT_CONVERTER,
+    )
+
+    found = UNIT_CLASS_TO_UNIT_CONVERTER.get(unit_class)
+    if found is not None and unit in found.VALID_UNITS:
+        return found
+    return STATISTIC_UNIT_TO_UNIT_CONVERTER.get(unit)
+
+
+def unit_family(unit: str | None, unit_class: str | None) -> str | None:
+    """What a unit can be converted within: two units of one family convert into each other.
+
+    kWh/100 km and km/kWh are no family: the mean of reciprocal values is not the reciprocal mean.
+    """
+    converter = _converter(unit, unit_class)
+    if converter is None:
+        return None
+    inverse = unit in getattr(converter, "_UNIT_INVERSES", ())
+    return f"{converter.UNIT_CLASS}{':inverse' if inverse else ''}"
+
+
+def _meta_family(meta: dict[str, Any]) -> str | None:
+    return unit_family(meta.get("unit_of_measurement"), meta.get("unit_class"))
+
+
+def in_unit_of(
+    old_meta: dict[str, Any] | None, new_meta: dict[str, Any] | None, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The old rows in the unit of the new series; unchanged when nothing can or must be converted."""
+    from .cleanup import same_unit
+
+    if not old_meta or not new_meta:
+        return rows
+    old, new = old_meta.get("unit_of_measurement"), new_meta.get("unit_of_measurement")
+    family = _meta_family(old_meta)
+    if same_unit(old, new) or family is None or family != _meta_family(new_meta):
+        return rows
+    convert = _converter(old, old_meta.get("unit_class")).converter_factory(old, new)
+    return [
+        {
+            key: convert(value) if key in VALUE_TYPES and value is not None else value
+            for key, value in row.items()
+        }
+        for row in rows
+    ]
+
+
 def read_series(hass: HomeAssistant, statistic_id: str) -> tuple[dict[str, Any] | None, list[dict]]:
-    """Blocking: metadata and all hourly rows of one statistic ID, oldest first."""
+    """Blocking: metadata and all hourly rows of one statistic ID, oldest first.
+
+    The values are in the stored unit of the metadata, not in the one the entity shows now.
+    """
     from homeassistant.components.recorder.statistics import (
         get_metadata,
         statistics_during_period,
@@ -44,14 +100,16 @@ def read_series(hass: HomeAssistant, statistic_id: str) -> tuple[dict[str, Any] 
     found = get_metadata(hass, statistic_ids={statistic_id})
     if statistic_id not in found:
         return None, []
-    meta = dict(found[statistic_id][1])
+    meta: dict[str, Any] = dict(cast(Any, found[statistic_id][1]))
+    stored = meta.get("unit_of_measurement")
+    converter = _converter(stored, meta.get("unit_class"))
     rows = statistics_during_period(
         hass,
         datetime.fromtimestamp(0, UTC),
         None,
         {statistic_id},
         "hour",
-        None,
+        {converter.UNIT_CLASS: stored} if converter and stored else None,
         cast(Any, set(ROW_TYPES)),
     ).get(statistic_id, [])
     return meta, sorted(cast(list[dict[Any, Any]], rows), key=lambda row: row["start"])
@@ -67,7 +125,9 @@ def _compatibility(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 
     reasons = []
     if not same_unit(old.get("unit_of_measurement"), new.get("unit_of_measurement")):
-        reasons.append("stats_unit_differs")
+        family = _meta_family(old)
+        convertible = family is not None and family == _meta_family(new)
+        reasons.append("stats_unit_converted" if convertible else "stats_unit_differs")
     if bool(old.get("has_sum")) != bool(new.get("has_sum")) or _flag(old, "mean_type") != _flag(
         new, "mean_type"
     ):
@@ -78,7 +138,7 @@ def _compatibility(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 def _brief(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if row is None:
         return None
-    return {key: row.get(key) for key in ("start", "state", "sum")}
+    return {key: row.get(key) for key in ("start", "state", "sum", "mean")}
 
 
 def _row_key(row: dict[str, Any] | None) -> tuple[Any, ...]:
@@ -133,7 +193,8 @@ def analyse(
 
     ``reasons`` holds codes for the judge: ``stats_missing_old``, ``stats_unit_differs`` and
     ``stats_type_differs`` and ``stats_nothing_to_import`` block; ``stats_overlap``,
-    ``stats_gap``, ``stats_no_sum`` and ``stats_new_empty`` need a closer look.
+    ``stats_gap``, ``stats_no_sum``, ``stats_new_empty`` and ``stats_unit_converted`` need a
+    closer look. The old rows are judged and shown in the unit of the new series.
     """
     reasons: list[str] = []
     result: dict[str, Any] = {
@@ -158,6 +219,9 @@ def analyse(
         return result
     if new_meta is not None:
         reasons.extend(_compatibility(old_meta, new_meta))
+        if "stats_unit_converted" in reasons:
+            result["converted_from"] = old_meta.get("unit_of_measurement")
+            old_rows = in_unit_of(old_meta, new_meta, old_rows)
     switch = new_rows[0]["start"] if new_rows else None
     importable = [row for row in old_rows if switch is None or row["start"] < switch]
     result["dropped_overlap"] = len(old_rows) - len(importable)

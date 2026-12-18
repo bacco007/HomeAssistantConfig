@@ -68,7 +68,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util.file import write_utf8_file_atomic
 from homeassistant.util.yaml import dump, parse_yaml
 
-from . import counter_repair, exposure_edit, followup
+from . import card_resources, counter_repair, exposure_edit, followup
 from . import refactor as refactor_module
 from . import rename as rename_module
 from .automation_delete import preview as preview_automation_delete
@@ -99,6 +99,7 @@ from .cleanup import (
     REMOVAL_KINDS,
     RENAME_KINDS,
     REPAIR_KINDS,
+    RESOURCE_KINDS,
     STATE_KINDS,
     TRIM_KINDS,
     _used_by,
@@ -111,7 +112,9 @@ from .cleanup import (
     judge_id_replace_action,
     judge_purge_action,
     judge_rename_action,
+    judge_resource_action,
     judge_state_action,
+    keep_partial,
     registry_fingerprint,
     trim_is_plain,
 )
@@ -127,7 +130,14 @@ from .db_health import (
 )
 from .helper_backup import HelperError, create_helper, export_helper, taken_ids
 from .issues import async_sync_database_issue
-from .meter import analyse, existing_statistics, prepare_meter, read_series, recorder_ready
+from .meter import (
+    analyse,
+    existing_statistics,
+    in_unit_of,
+    prepare_meter,
+    read_series,
+    recorder_ready,
+)
 from .notes import NoteError
 from .protection import allows, allows_undo
 from .recorder_purge import (
@@ -137,6 +147,7 @@ from .recorder_purge import (
     statistics_left,
     trim_extra,
     trim_states,
+    wait_for_recorder,
 )
 from .references import (
     ENERGY_PARTS,
@@ -149,6 +160,7 @@ from .references import (
     preview_replacement,
     rewrite,
     target_exists,
+    write_person,
     yaml_hash,
 )
 from .texts import localize, pick
@@ -156,6 +168,7 @@ from .writelock import WriteBusy, acquire_write, release_write, write_holder
 
 TOKEN_TTL = timedelta(minutes=5)
 ID_FREE_TIMEOUT = 10.0  # seconds to wait until Home Assistant has removed a renamed entity's state
+STATISTICS_ATTEMPTS = 10  # how often a write may be tried before it counts as failed
 STATISTIC_KEYS = ("state", "sum", "min", "max", "mean")
 _LOGGER = logging.getLogger(__name__)
 
@@ -174,7 +187,14 @@ GLOBAL_STOPS = {"recorder_busy", "no_recorder"}
 # Removing or disabling one entity says nothing about the next: one that changed since the preview,
 # is gone or must stay is left out, and the round goes on.
 ENTITY_KINDS = ("remove_entity", "disable_entity")
-OUTDATED_REASONS = {"entity_changed", "entity_gone", "now_blocked", "needs_acknowledgement"}
+OUTDATED_REASONS = {
+    "entity_changed",
+    "entity_gone",
+    "resource_changed",
+    "resource_gone",
+    "now_blocked",
+    "needs_acknowledgement",
+}
 LOCAL_AGENT = "backup.local"
 BACKUP_TIMEOUT = 30 * 60  # seconds; large installations can take a while
 RELOAD_TIMEOUT = 120  # seconds an integration may take to load again
@@ -602,7 +622,7 @@ class CleanupRunner:
         A removed entry or a rewritten file can only be put back from that data, so it must not
         wait for the save delay (a crash in between would lose it). Other steps save delayed.
         """
-        if INTERNAL_RESULT_KEYS & result.keys() or result.get("sources"):
+        if (INTERNAL_RESULT_KEYS | {"resource"}) & result.keys() or result.get("sources"):
             await self.flush_journal()
         else:
             self.scanner.journal.save()
@@ -771,6 +791,12 @@ class CleanupRunner:
         journal.save()
         try:
             by_id = {action["object_id"]: action for action in plan["actions"]}
+            # A double goes before the entry that stays for it: once that one is gone, the double
+            # would be the only entry left and no longer what the preview showed.
+            object_ids = sorted(
+                object_ids,
+                key=lambda i: by_id[i]["kind"] in RESOURCE_KINDS and not by_id[i].get("stays"),
+            )
             selected = [by_id[object_id] for object_id in object_ids]
             kinds = {action["kind"] for action in selected}
             if kinds & BACKUP_KINDS and (plan.get("confirmed") or {}).get("skip_backup"):
@@ -821,6 +847,8 @@ class CleanupRunner:
                             "reason": "database_corrupt",
                         },
                     )
+            else:
+                self._end_failed(plan, object_ids, f"{type(err).__name__}: {err}")
             plan["status"] = "partial" if plan["executed"] else "aborted"
         finally:
             plan["run"].pop("in_step", None)
@@ -835,6 +863,20 @@ class CleanupRunner:
             }
             async_dispatcher_send(self.hass, SIGNAL_PLAN_ACTIVITY)
             journal.save()
+
+    @staticmethod
+    def _end_failed(plan: dict[str, Any], object_ids: list[str], error: str) -> None:
+        """After an unexpected error every step says what became of it, the failed one with why."""
+        by_id = {action["object_id"]: action for action in plan["actions"]}
+        reason, at = "unexpected_error", _now().isoformat()
+        for action in (by_id[object_id] for object_id in object_ids):
+            if action.get("result"):
+                continue
+            if not keep_partial(plan, action, at, reason):
+                action["result"] = {"state": "not_run", "at": at, "reason": reason}
+            if reason == "unexpected_error":
+                action["result"]["error"] = error
+            reason = "aborted"
 
     async def _others_idle(self, plan: dict[str, Any], writes_recorder: bool) -> bool:
         """Nothing is started while Home Assistant itself makes a backup or the recorder is struggling.
@@ -1031,7 +1073,8 @@ class CleanupRunner:
             reason = await self._precheck(action, context)
             if reason:
                 if (carry_on and reason not in GLOBAL_STOPS) or (
-                    action["kind"] in ENTITY_KINDS and reason in OUTDATED_REASONS
+                    action["kind"] in (*ENTITY_KINDS, *RESOURCE_KINDS)
+                    and reason in OUTDATED_REASONS
                 ):
                     skipped = self._skip(plan, action, reason) or skipped
                     continue
@@ -1043,6 +1086,7 @@ class CleanupRunner:
             try:
                 result, event = await self._perform(plan, action)
             except StepAbort as stop:
+                action.pop("partial", None)  # rolled back, or part of the result of the stop
                 carry_on = carry_on and stop.reason not in GLOBAL_STOPS
                 if stop.result is None:
                     if carry_on:
@@ -1066,6 +1110,7 @@ class CleanupRunner:
                 self._abort(plan, stop.reason, object_ids[index + 1 :], object_id)
                 return
             action["result"] = {"state": "done", "at": _now().isoformat(), **result}
+            action.pop("partial", None)
             plan["executed"] = True
             _event(plan, event, object_id=object_id)
             if action["kind"] in LOGBOOK_KINDS:
@@ -1170,6 +1215,16 @@ class CleanupRunner:
             return self._set_exposure(action), "exposure_set"
         if kind in EXPOSE_NEW_KINDS:
             return exposure_edit.set_expose_new(self.hass, object_id, False), "expose_new_set"
+        if kind in RESOURCE_KINDS:
+            # On disk before the entry goes; undoing an entry that is still there changes nothing.
+            action["partial"] = await card_resources.restore_data(self.hass, action)
+            await self.flush_journal()
+            try:
+                return await card_resources.remove(self.hass, object_id, action), "resource_removed"
+            except Exception:
+                if await card_resources.listed(self.hass, object_id):
+                    action.pop("partial", None)  # nothing went, so there is nothing to undo
+                raise
         if kind in HELPER_KINDS:
             return await self._remove_helper(action), "helper_removed"
         if kind in HELPER_IMPORT_KINDS:
@@ -1637,9 +1692,11 @@ class CleanupRunner:
                 return result
         if mode == METER_REFERENCE_MODE:
             result["sources"] = None
+            action["partial"] = result  # the references are noted in it while they are written
             try:
-                result["sources"] = (await self._replace_references(action))["sources"]
+                await self._replace_references(action)
             except StepAbort as stop:
+                result["sources"] = None
                 if stop.result is not None:  # a rewritten source could not be put back
                     result["sources"] = stop.result["sources"]
                     result["cause"] = stop.result.get("cause")
@@ -1677,7 +1734,11 @@ class CleanupRunner:
         if blocking & set(analysis["reasons"]) or not analysis["import_count"]:
             raise StepAbort("statistics_changed")
         switch = new_rows[0]["start"] if new_rows else None
-        rows = [row for row in old_rows if switch is None or row["start"] < switch]
+        rows = [
+            row
+            for row in in_unit_of(old_meta, new_meta, old_rows)
+            if switch is None or row["start"] < switch
+        ]
         metadata = {
             key: value for key, value in (new_meta or old_meta or {}).items() if key != "has_mean"
         }
@@ -1701,21 +1762,27 @@ class CleanupRunner:
                 offset,
                 cast(str, metadata.get("unit_of_measurement")),
             )
-        await instance.async_block_till_done()
-        _, after = await instance.async_add_executor_job(read_series, self.hass, new)
-        # The new series is live: an hourly value compiled meanwhile is no failure.
-        present = {row["start"] for row in after}
-        verified = (
-            bool(after)
-            and after[0]["start"] == rows[0]["start"]
-            and all(row["start"] in present for row in (*rows, *new_rows))
-        )
-        if verified and offset is not None and new_rows:
-            moved = next((r for r in after if r["start"] == switch), None)
-            verified = (
-                moved is not None
-                and abs((moved.get("sum") or 0) - ((new_rows[0].get("sum") or 0) + offset)) < 1e-6
-            )
+
+        def joined(after: list[dict[str, Any]]) -> bool:
+            # The new series is live: an hourly value compiled meanwhile is no failure.
+            present = {row["start"]: row for row in after}
+            if not after or after[0]["start"] != rows[0]["start"]:
+                return False
+            if not all(row["start"] in present for row in (*rows, *new_rows)):
+                return False
+            if offset is None or not new_rows:
+                return True
+            moved = present[switch].get("sum") or 0
+            return abs(moved - ((new_rows[0].get("sum") or 0) + offset)) < 1e-6
+
+        # After a passing database error (a lock in MariaDB) the recorder queues the write again,
+        # behind whoever waits. Each round therefore covers one more attempt.
+        verified = False
+        for _ in range(STATISTICS_ATTEMPTS):
+            await wait_for_recorder(instance)
+            _, after = await instance.async_add_executor_job(read_series, self.hass, new)
+            if verified := joined(after):
+                break
         return {
             "imported": len(rows),
             "dropped_overlap": analysis["dropped_overlap"],
@@ -1776,7 +1843,7 @@ class CleanupRunner:
         if recorder_ready(self.hass):
             from homeassistant.components.recorder import get_instance
 
-            await get_instance(self.hass).async_block_till_done()
+            await wait_for_recorder(get_instance(self.hass))
         return {
             "old_id": old,
             "alt_id": alt,
@@ -1841,7 +1908,7 @@ class CleanupRunner:
         if recorder_ready(self.hass):
             from homeassistant.components.recorder import get_instance
 
-            await get_instance(self.hass).async_block_till_done()
+            await wait_for_recorder(get_instance(self.hass))
         return "undone"
 
     # -- references ------------------------------------------------------------------------
@@ -1850,6 +1917,8 @@ class CleanupRunner:
         """Rewrite every source of the plan; on a failure put back what was already written."""
         old, new = action["object_id"], action["target"]
         written: list[dict[str, Any]] = []
+        result = action.setdefault("partial", {"before": action["fingerprint"]})
+        result["sources"] = written
         snapshot = self.scanner.snapshot
         try:
             for planned in action["sources"]:
@@ -1894,6 +1963,8 @@ class CleanupRunner:
                 source["after_hash"] = after["hash"]
                 source["state"] = "done"
                 self._lineage.setdefault(planned["source"], {})[after["hash"]] = planned["hash"]
+                # On disk before the reload: a crash in this step must not lose the way back.
+                await self.flush_journal()
                 await self._reload(loaded)
                 # A reload skips an automation it cannot load instead of failing.
                 if (
@@ -1908,13 +1979,14 @@ class CleanupRunner:
         except Exception as err:
             await self._roll_back(written, "source_write_failed", action)
             raise StepAbort("source_write_failed") from err
-        return {"before": action["fingerprint"], "sources": written}
+        return result
 
     async def _refactor_automation(self, action: dict[str, Any]) -> dict[str, Any]:
         """Write one mechanical edit of an automation, reload, and put the file back if it fails."""
         planned, entity_id = action["sources"][0], action["object_id"]
         snapshot = self.scanner.snapshot
         written: list[dict[str, Any]] = []
+        result = action["partial"] = {"before": action["fingerprint"], "sources": written}
         try:
             loaded = await load_source(self.hass, snapshot, planned["source"])
             if loaded["hash"] != planned["hash"]:
@@ -1940,6 +2012,7 @@ class CleanupRunner:
             after = await load_source(self.hass, snapshot, planned["source"])
             source["after_hash"] = after["hash"]
             source["state"] = "done"
+            await self.flush_journal()
             await self._reload(loaded)
             if self.hass.states.get(entity_id) is None:  # Home Assistant did not load it again
                 raise StepAbort("reload_failed")
@@ -1950,7 +2023,7 @@ class CleanupRunner:
         except Exception as err:
             await self._roll_back(written, "source_write_failed", action)
             raise StepAbort("source_write_failed") from err
-        return {"before": action["fingerprint"], "sources": written}
+        return result
 
     async def _roll_back(
         self, written: list[dict[str, Any]], reason: str, action: dict[str, Any]
@@ -1989,6 +2062,10 @@ class CleanupRunner:
                 raise SourceError("not_editable")
             before = copy.deepcopy(loaded["item"])
             self.hass.config_entries.async_update_entry(entry, options=item)
+            return before, {}
+        if fmt == "person":
+            before = copy.deepcopy(loaded["item"])
+            await write_person(self.hass, loaded["ref"], item)
             return before, {}
         from homeassistant.components.energy.data import async_get_manager
 
@@ -2147,6 +2224,16 @@ class CleanupRunner:
                 if verdict["verdict"] == "review" and object_id not in context["acknowledged"]:
                     return "needs_acknowledgement"
             return None
+        if kind in RESOURCE_KINDS:
+            resource = (await card_resources.prepare(self.hass, snapshot)).get(object_id)
+            if resource is None:
+                return "resource_gone"
+            if resource["fingerprint"] != action.get("fingerprint"):
+                return "resource_changed"
+            verdict = judge_resource_action(object_id, resource)["verdict"]
+            if verdict == "review" and object_id not in context["acknowledged"]:
+                return "needs_acknowledgement"
+            return "now_blocked" if verdict == "blocked" else None
         if kind in EXPOSE_NEW_KINDS:
             now = exposure_edit.expose_new(self.hass, object_id)
             if not now["exists"]:
@@ -2419,7 +2506,9 @@ class CleanupRunner:
             elif kind in RENAME_KINDS:
                 registry = er.async_get(self.hass)
                 done = {
-                    s["source"] for s in action["result"]["sources"] if s.get("state") != "undone"
+                    s["source"]
+                    for s in action["result"].get("sources") or []
+                    if s.get("state") != "undone"
                 }
                 still = [
                     e
@@ -2455,6 +2544,9 @@ class CleanupRunner:
                 entry = registry.async_get(object_id)
                 ok = entry is not None and _state_reached(entry, action["target"])
                 checks.append({"check": "entity_state", "object_id": object_id, "ok": ok})
+            elif kind in RESOURCE_KINDS:
+                gone = not await card_resources.listed(self.hass, object_id)
+                checks.append({"check": "resource_gone", "object_id": object_id, "ok": gone})
             elif kind in EXPOSE_NEW_KINDS:
                 now = exposure_edit.expose_new(self.hass, object_id)
                 checks.append(
@@ -2707,6 +2799,8 @@ class CleanupRunner:
             outcome = self._unset_area(action["object_id"], result)
         elif kind in STATE_KINDS:
             outcome = self._undo_entity_state(registry, action["object_id"], result)
+        elif kind in RESOURCE_KINDS:
+            outcome = await card_resources.undo(self.hass, result)
         elif kind in EXPOSE_NEW_KINDS:
             outcome = exposure_edit.undo_expose_new(self.hass, action["object_id"], result)
         elif kind in EXPOSURE_KINDS:
@@ -2751,6 +2845,7 @@ class CleanupRunner:
         old, new = action["object_id"], action["target"]
         registry = er.async_get(self.hass)
         before = registry_fingerprint(registry.async_get(old))
+        action["partial"] = {"before": before, "old_id": old, "new_id": new}
         result = await self._replace_references(action)
         try:
             updated = registry.async_update_entity(old, new_entity_id=new)
@@ -2773,6 +2868,8 @@ class CleanupRunner:
     async def _undo_rename(self, result: dict[str, Any]) -> str:
         """Files back first (only while they are as left), then the old ID; conflicts stop early."""
         registry = er.async_get(self.hass)
+        if "after" not in result:  # cut off before the rename: only the references were written
+            return await self._undo_references(result)
         entry = registry.async_get(result["new_id"])
         if entry is None:
             return "conflict_gone"

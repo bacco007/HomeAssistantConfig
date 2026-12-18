@@ -239,7 +239,7 @@ def opposing(autos: list[dict[str, Any]], days: dict[str, dict[str, Any]], today
     for item in autos:
         for command in commands_of(item):
             by_entity.setdefault(command[0], []).append((item, command))
-    seen: set[tuple[str, str, str]] = set()
+    seen: set[tuple[str, ...]] = set()
     for entity_id, entries in sorted(by_entity.items()):
         for index, (first, c1) in enumerate(entries):
             for second, c2 in entries[index + 1 :]:

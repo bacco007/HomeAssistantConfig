@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .entry_name import entry_name
+from .http_access import http_checks, http_facts
 from .system_usage import has_supervisor, supervisor_get
 
 # Domain tokens and what they reach: (access kind, detail). The detail is a product or vendor name
@@ -496,10 +497,10 @@ async def entry_reports(hass: HomeAssistant) -> list[dict[str, Any]]:
 
 
 async def access_report(
-    hass: HomeAssistant, automations: list[dict[str, Any]] | None = None
+    hass: HomeAssistant, ignored: Any, automations: list[dict[str, Any]] | None = None
 ) -> dict[str, Any]:
-    """System access and data flow of every config entry and the rights of the installed apps
-    (only with a Supervisor)."""
+    """System access and data flow of every config entry, the rights of the installed apps (only
+    with a Supervisor) and the ways in from outside. ``ignored`` knows what the person left out."""
     items = await entry_reports(hass)
     apps = await apps_report(hass)
     webhooks = webhook_triggers(automations or [])
@@ -508,7 +509,10 @@ async def access_report(
         "apps": apps["apps"],
         "apps_available": apps["available"],
         "webhooks": webhooks,
-        "inbound": inbound_paths(hass, items, apps["apps"], webhooks),
+        "inbound": [
+            *http_checks(http_facts(hass), ignored),
+            *inbound_paths(hass, items, apps["apps"], webhooks),
+        ],
         "with_access": sum(1 for i in items if i["access"]),
         "external": sum(1 for i in items if i["external"]),
         "high": sum(1 for i in items if i["risk"] == "high"),

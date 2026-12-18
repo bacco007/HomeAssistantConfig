@@ -13,6 +13,7 @@ worse, the decision is lifted (``worse``) and the finding comes back as due.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -31,6 +32,7 @@ REASON_LIMIT = 200  # characters
 SEEN_STEP = timedelta(hours=1)  # "last seen" moves on at most once an hour, so a scan rarely writes
 VIAS = ("mcp",)  # how a decision was made when it was not the panel
 ITEM_LIMIT = 5000
+GONE_DAYS = 30  # an exemption from a rule goes this long after its object was last there
 # One entity reads as one or the other, often just across a restart: a decision holds for both.
 SAME_DECISION = {
     "entity.state_unavailable": "entity.not_provided",
@@ -194,6 +196,64 @@ class IgnoreStore:
                 entry["along"] = key
         self._save()
 
+    def take_over(self, key: str, older: str) -> None:
+        """Give a finding the decision that was made while it was still a violation of a rule.
+
+        The older one stays until ``forget``, as it may stand for several findings.
+        """
+        if key not in self._items and older in self._items:
+            self._items[key] = dict(self._items[older])
+            self._save()
+
+    def forget(self, prefixes: tuple[str, ...]) -> None:
+        """Drop the decisions whose key starts with one of these."""
+        gone = [key for key in self._items if key.startswith(prefixes)]
+        for key in gone:
+            del self._items[key]
+        if gone:
+            self._save()
+
+    def keys(self, prefix: str) -> list[str]:
+        """The stored keys that start with this."""
+        return [key for key in self._items if key.startswith(prefix)]
+
+    def renamed(self, old: str, new: str) -> None:
+        """An entity got another id: what was decided about its violations of rules goes along."""
+        moved = False
+        for key in self.keys("policy."):
+            rule, object_id, *rest = key.split("|")
+            if object_id == old:
+                self._items["|".join((rule, new, *rest))] = self._items.pop(key)
+                moved = True
+        if moved:
+            self._save()
+
+    def tidy_policies(self, known: Callable[[str, str], bool | None], now: datetime) -> None:
+        """Drop the exemptions from rules whose object has been gone for a month.
+
+        ``known`` says of a rule and an object id whether the object is there, or ``None`` when a
+        scan cannot tell.
+        """
+        there, changed = set(), False
+        for key in self.keys("policy."):
+            rule, object_id, *_ = key.split("|")
+            state = known(rule.removeprefix("policy."), object_id)
+            if state:
+                there.add(key)
+            elif state is False:
+                entry = self._items[key]
+                try:
+                    last = datetime.fromisoformat(entry["seen"] or entry["at"])
+                except (TypeError, ValueError):
+                    last = now
+                    entry["seen"], changed = now.isoformat(), True
+                if now - last > timedelta(days=GONE_DAYS):
+                    del self._items[key]
+                    changed = True
+        if changed:
+            self._save()
+        self.note_seen(there, now)
+
     def linked(self, key: str) -> list[str]:
         """The follow-ups that were given the decision of this finding."""
         return [k for k, entry in self._items.items() if entry.get("along") == key]
@@ -236,17 +296,25 @@ class IgnoreStore:
         if changed:
             self._save()
 
-    def drop_spent(self, present: set[str], now: datetime) -> None:
+    def drop_spent(
+        self,
+        present: set[str],
+        now: datetime,
+        unseen: Callable[[str], bool] = lambda key: False,
+    ) -> None:
         """Forget the decisions that ran out while their finding is away: a new outage starts fresh, not as due.
 
         A "later" that still holds forgets how bad its finding was: when it comes back, that is a new outage,
         and ``review`` takes its state as the new start instead of calling it worse than the old one.
         Policy violations and conflicts are not scanned with the findings, so their decisions stay.
+        ``unseen`` says of a key that this scan could not judge it: that is no sign that it is away.
         """
         away = [
             key
             for key in self._items
-            if key not in present and not key.startswith(("policy.", "conflict."))
+            if key not in present
+            and not key.startswith(("policy.", "conflict."))
+            and not unseen(key)
         ]
         changed = False
         for key in away:

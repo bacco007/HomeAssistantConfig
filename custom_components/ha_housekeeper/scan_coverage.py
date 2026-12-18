@@ -90,3 +90,33 @@ def picture_complete(unchecked: set[str], report: list[dict[str, Any]]) -> bool:
     Sources that were not set up at all (absent) or are known to be out of reach for good do not count.
     """
     return not unchecked and not retryable_gaps(report)
+
+
+def not_looked(
+    key: str,
+    *,
+    unchecked: set[str],
+    report: list[dict[str, Any]],
+    idle: set[str],
+    open_cards: set[str] | None,
+) -> bool:
+    """Whether a finding may be missing only because this scan did not judge it, not because it is gone.
+
+    ``key`` is a finding key, ``idle`` the automations an outage explains, whose "unused" is left out,
+    ``open_cards`` the custom cards whose file could not be looked for (None: that of no card).
+    """
+    rule, _, rest = key.partition("|")
+    object_id, _, affected = rest.partition("|")
+    kind, _, name = rule.partition(".")
+    if kind in unchecked or f"{kind}:{object_id}" in unchecked:
+        return True
+    if name in ("never_triggered", "stale") and kind == "automation" and object_id in idle:
+        return True
+    if rule == "dashboard.missing_card":
+        return open_cards is None or affected.removeprefix("custom:") in open_cards
+    if rule == "dashboard.missing_view":  # the dashboard it opens has to be read as well
+        return f"dashboard:{affected.strip('/').split('/')[0]}" in unchecked
+    gap = {item["source"] for item in report if item["state"] in GAPS}
+    return ("automations" in gap and kind in ("automation", "script", "scene")) or (
+        "blueprints" in gap and name == "missing_blueprint"
+    )

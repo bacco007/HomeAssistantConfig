@@ -60,6 +60,8 @@ EXPOSURE_KINDS = frozenset({"set_exposure"})
 EXPOSURE_TARGETS = ("remove", "pin")
 # Stops a cloud assistant from exposing new entities by itself; what is exposed already stays.
 EXPOSE_NEW_KINDS = frozenset({"set_expose_new"})
+# Takes one entry out of the dashboard resources; the file stays, undo adds the entry again.
+RESOURCE_KINDS = frozenset({"remove_resource"})
 CLOUD_NAMES = {"cloud.alexa": "Alexa", "cloud.google_assistant": "Google Assistant"}
 # What happens to the recorder rows of a removed entity: nothing, its statistics, or also its states.
 RECORDER_CHOICES = ("keep", "statistics", "states")
@@ -87,6 +89,7 @@ ACTION_KINDS = (
     | STATE_KINDS
     | EXPOSURE_KINDS
     | EXPOSE_NEW_KINDS
+    | RESOURCE_KINDS
     | RELOAD_KINDS
     | HELPER_KINDS
     | HELPER_IMPORT_KINDS
@@ -318,6 +321,11 @@ def _used_by(edges: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
     ]
 
 
+def _tracks_person(used_by: list[dict[str, Any]]) -> bool:
+    """Whether a person has the entity as a device tracker: Home Assistant drops it there silently."""
+    return any(str(use["source"]).startswith("entity:person.") for use in used_by)
+
+
 def _feeds_helper(used_by: list[dict[str, Any]]) -> bool:
     """Whether a helper (a config entry) reads the entity: it would lose its source."""
     return any(str(use["source"]).startswith("config_entry:") for use in used_by)
@@ -449,6 +457,11 @@ BLOCKING_REASONS = frozenset(
         "not_editable",
         "invalid_fix",
         "invalid_config",
+        "resource_yaml",
+        "resource_external",
+        "resource_marketplace",
+        "resource_used",
+        "resource_unknown",
     }
 )
 
@@ -535,6 +548,8 @@ def judge_device_action(
         reasons.append("used_certain")
     elif used_by:
         reasons.append("used_probable")
+    if kind != "disable_device" and _tracks_person(used_by):
+        reasons.append("tracks_person")
     if action["has_statistics"]:
         reasons.append("has_statistics")
     if (
@@ -1215,6 +1230,30 @@ def judge_expose_new_action(assistant: str, info: dict[str, Any]) -> dict[str, A
     return action
 
 
+def judge_resource_action(resource_id: str, info: dict[str, Any]) -> dict[str, Any]:
+    """Judge taking one dashboard resource out; ``info`` is what ``card_resources.prepare`` found."""
+    url = info.get("url") or ""
+    action: dict[str, Any] = {
+        "kind": "remove_resource",
+        "object_id": resource_id,
+        "object_type": "resource",
+        "name": url.split("?", 1)[0].rstrip("/").rsplit("/", 1)[-1] or resource_id,
+        "url": url,
+        "res_type": info.get("type"),
+        "res_status": info.get("status"),
+        "stays": info.get("stays"),
+        "verdict": "blocked",
+        "reasons": list(info["reasons"]) if info else ["not_found"],
+        "used_by": [
+            {"source": key, "relation": "USES", "confidence": "certain", "location": None}
+            for key in info.get("used_by") or []
+        ],
+        "has_statistics": False,
+    }
+    _verdict(action)
+    return action
+
+
 def judge_reload_action(entry_id: str, info: dict[str, Any]) -> dict[str, Any]:
     """Judge loading one integration entry anew; ``info`` is what the config entries hold now.
 
@@ -1465,6 +1504,8 @@ def judge_entity_action(
         reasons.append("used_probable")
     if _feeds_helper(used_by):
         reasons.append("feeds_helper")
+    if kind != "disable_entity" and _tracks_person(used_by):
+        reasons.append("tracks_person")
     if action["has_statistics"]:
         reasons.append("has_statistics")
     if (item.get("labels") and IGNORE_LABEL in item["labels"]) or item.get("excepted"):
@@ -1549,6 +1590,12 @@ def _judge_delete_old(
     delete = bool(request.get("delete_old"))
     if not (possible and (delete or action.get("disable_old"))):
         return
+    # A person from YAML or the settings of an integration still name it after the replacement.
+    if any(not source["writable"] for source in action.get("sources") or []):
+        action["disable_old"] = False
+        action["reasons"].append("old_kept_manual")
+        _verdict(action)
+        return
     item = objects.get(action["object_id"]) or {}
     helper = bool(item.get("config_entry_id")) and item.get("platform") in HELPER_DOMAINS
     # What the person marked as to keep, or as critical, is not removed or switched off on the side.
@@ -1625,6 +1672,7 @@ def build_plan(
     helper_import_data: dict[str, list[str]] | None = None,
     exposure_data: dict[tuple[str, str], dict[str, Any]] | None = None,
     expose_new_data: dict[str, dict[str, Any]] | None = None,
+    resource_data: dict[str, dict[str, Any]] | None = None,
     action_exists: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Create a dry-run plan for ``requested`` actions from the latest snapshot.
@@ -1736,6 +1784,10 @@ def build_plan(
                 {**info, "marked_keep": item.get("marked_keep"), "critical": item.get("critical")},
                 _used_by(snapshot["edges"], f"entity:{object_id}"),
             )
+            action["fingerprint"] = info.get("fingerprint")
+        elif kind in RESOURCE_KINDS:
+            info = (resource_data or {}).get(object_id, {})
+            action = judge_resource_action(object_id, info)
             action["fingerprint"] = info.get("fingerprint")
         elif kind in EXPOSE_NEW_KINDS:
             info = (expose_new_data or {}).get(object_id, {})
@@ -2035,6 +2087,7 @@ def public_plan(plan: dict[str, Any]) -> dict[str, Any]:
     """A plan for the panel: the stored plan without the internal restore data."""
 
     def action_view(action: dict[str, Any]) -> dict[str, Any]:
+        action = {k: v for k, v in action.items() if k != "partial"}
         result = action.get("result")
         if not result:
             return action
@@ -2057,13 +2110,31 @@ def public_plan(plan: dict[str, Any]) -> dict[str, Any]:
 RUN_STATES = ("backup", "running")  # a plan in one of these has a run going right now
 
 
+def keep_partial(plan: dict[str, Any], action: dict[str, Any], at: str, stopped: str) -> bool:
+    """Turn what a step had changed when it was cut off into its result, so an undo can retry it.
+
+    ``partial`` is what a running step notes while it writes. Returns False when there is nothing
+    to put back; the caller then says why the step has no result.
+    """
+    partial = action.pop("partial", None)
+    if action.get("result") or not isinstance(partial, dict):
+        return False
+    if not partial.get("resource") and not any(
+        source.get("state") != "undone" for source in partial.get("sources") or []
+    ):
+        return False
+    action["result"] = {"state": "done", "at": at, **partial, "stopped": stopped}
+    plan["executed"] = True
+    return True
+
+
 def end_interrupted(plan: dict[str, Any], at: str) -> None:
     """End a run that was stopped from outside (restart, crash): partial or aborted, never running.
 
-    Steps without a result did not run, except the one the run was in: it may have changed
-    something and has no restore data, so it says so. The done ones keep their restore data.
+    Steps without a result did not run, except the one the run was in: what it noted as changed
+    can be undone; without such a note it may have changed something, so it says so. The done ones
+    keep their restore data.
     """
-    plan["status"] = "partial" if plan.get("executed") else "aborted"
     run = plan.get("run")
     in_step = None
     if isinstance(run, dict):
@@ -2072,8 +2143,11 @@ def end_interrupted(plan: dict[str, Any], at: str) -> None:
             run["finished_at"] = at
     plan.setdefault("events", []).append({"at": at, "type": "interrupted"})
     for action in plan.get("actions", []):
+        if keep_partial(plan, action, at, "interrupted_partly"):
+            continue
         reason = "interrupted_mid" if action.get("object_id") == in_step else "interrupted"
         action.setdefault("result", {"state": "not_run", "at": at, "reason": reason})
+    plan["status"] = "partial" if plan.get("executed") else "aborted"
 
 
 class JournalStore:

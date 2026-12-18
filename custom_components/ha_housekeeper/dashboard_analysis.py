@@ -9,7 +9,8 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
-ENTITY_IN_TEXT = re.compile(r"\b([a-z0-9_]+\.[a-z0-9_]+)\b")
+# `states.sensor.x.state` names sensor.x, not "states.sensor".
+ENTITY_IN_TEXT = re.compile(r"\b(?:states\.(?=[a-z0-9_]+\.))?([a-z0-9_]+\.[a-z0-9_]+)\b")
 # An entity a template names unmistakably: as the first argument of a state function or as `states.domain.name`.
 TEMPLATE_CALL = re.compile(
     r"""\b(?:states|is_state|state_attr|is_state_attr|has_value|state_translated)\(\s*['"]([a-z0-9_]+\.[a-z0-9_]+)['"]"""
@@ -72,7 +73,7 @@ def extract_entity_references(
                 # auto-entities fills `this.entity_id` per found entity at runtime
                 if not value.startswith("this."):
                     add(value, path, "certain")
-            elif "{{" in value or "[[[" in value or "states" in value:
+            elif any(mark in value for mark in ("{{", "{%", "[[[", "states")):
                 for match in ENTITY_IN_TEXT.findall(value):
                     if match in known_entities:
                         add(match, path, "probable")
@@ -83,6 +84,28 @@ def extract_entity_references(
                             add(named, path, "probable")
 
     walk(config, "", None)
+    return found
+
+
+def template_references(
+    config: Mapping[str, Any] | None, known: list[dict[str, str]], entities: set[str]
+) -> list[dict[str, str]]:
+    """The existing entities a template in the configuration reads, each once.
+
+    ``known`` are the explicit references: an entity that is already read there needs no second
+    one, one that is only acted on does. Only entities that exist are named, so text that merely
+    looks like an id never becomes a missing reference.
+    """
+    read = {
+        ref["object_id"]
+        for ref in known
+        if ref["kind"] == "entity" and ref["relation"] != "TARGETS"
+    }
+    found = []
+    for ref in extract_entity_references(config, entities, frozenset(), "REFERENCES"):
+        if ref["object_id"] not in read:
+            read.add(ref["object_id"])
+            found.append(ref)
     return found
 
 
@@ -162,6 +185,39 @@ def extract_entry_references(
     for label, data in parts:
         walk(data, label)
     return found
+
+
+def entry_list_name(parts: Iterable[tuple[str, Any]], location: str) -> str | None:
+    """Return the name the settings give the list entry at ``location``, if they plainly do.
+
+    Some integrations keep parallel lists: entry 4 of ``room_co2_entities`` belongs to entry 4 of
+    ``room_names``. Only a list of texts beside it, of the same length, called ``names`` or like
+    the start of the key plus ``_names`` counts, and only when there is exactly one.
+    """
+    for label, data in parts:
+        if not location.startswith(f"{label}/"):
+            continue
+        *above, key, index = ["", *location[len(label) + 1 :].split("/")]
+        if not key or not index.isdecimal():
+            continue
+        box: Any = data
+        for part in above[1:]:
+            box = box.get(part) if isinstance(box, Mapping) else None
+        values = box.get(key) if isinstance(box, Mapping) else None
+        if not isinstance(values, (list, tuple)) or int(index) >= len(values):
+            continue
+        lists = [
+            other
+            for name, other in box.items()
+            if isinstance(name, str)
+            and (name == "names" or (name.endswith("_names") and key.startswith(name[:-5])))
+            and isinstance(other, (list, tuple))
+            and len(other) == len(values)
+            and all(isinstance(text, str) for text in other)
+        ]
+        if len(lists) == 1:
+            return lists[0][int(index)].strip()[:60] or None
+    return None
 
 
 CARD_LISTS = ("cards", "card", "elements")
@@ -299,22 +355,11 @@ def view_keys(view: Any, index: int) -> set[str]:
     return keys
 
 
-def dashboard_health(
-    config: Mapping[str, Any] | None,
-    views_of: Mapping[str, set[str]],
-    resources: int | None,
-) -> dict[str, Any]:
-    """Structure facts of one dashboard: cards, doubled cards, custom card types, broken navigation.
-
-    ``views_of`` maps the URL path of every dashboard Housekeeper read to the views it has (the
-    default dashboard is ``lovelace``). A navigation target counts as broken only inside a
-    dashboard that was read and only for its view; links to other panels are never judged.
-    ``resources`` is the number of registered dashboard resources, ``None`` when unknown.
-    """
+def dashboard_health(config: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Structure facts of one dashboard: cards, doubled cards, custom card types."""
     cards = 0
     doubles = 0
     custom: set[str] = set()
-    targets: list[str] = []
 
     def walk(value: Any, key: str | None) -> None:
         nonlocal cards, doubles
@@ -326,8 +371,6 @@ def dashboard_health(
             if isinstance(value.get("type"), str) and value["type"].startswith("custom:"):
                 custom.add(value["type"][7:])
             for child_key, child in value.items():
-                if child_key == "navigation_path" and isinstance(child, str):
-                    targets.append(child)
                 walk(child, str(child_key))
         elif isinstance(value, list):
             if key in CARD_LISTS:
@@ -344,17 +387,8 @@ def dashboard_health(
                 walk(child, key)
 
     walk(config or {}, None)
-    broken: list[str] = []
-    for target in targets:
-        parts = target.split("#")[0].split("?")[0].strip("/").split("/")
-        dash, view = parts[0], parts[1] if len(parts) > 1 else ""
-        if dash in views_of and view and view not in views_of[dash]:
-            broken.append(target)
     return {
         "cards": cards,
         "doubles": doubles,
-        "custom": sorted(custom)[:LISTED],
         "custom_types": sorted(custom),
-        "resources": resources,
-        "broken_navigation": sorted(set(broken))[:LISTED],
     }

@@ -1,6 +1,6 @@
 // GENERATED FILE - do not edit. Edit panel-src/*.js and run: node scripts/build_panel.mjs
 
-const LANGUAGES = [{"code":"de","name":"Deutsch","patterns":["de"],"quotes":["„","“"],"lowerKind":false},{"code":"en","name":"English","patterns":["en"],"quotes":["“","”"],"lowerKind":true},{"code":"fr","name":"Français","patterns":["fr"],"quotes":["« "," »"],"lowerKind":true,"status":"community","v":"15daf1d850"},{"code":"es","name":"Español","patterns":["es"],"quotes":["“","”"],"lowerKind":true,"status":"community","v":"b8030cde2d"},{"code":"pt","name":"Português","patterns":["pt","pt-pt","pt-br"],"quotes":["«","»"],"lowerKind":true,"status":"community","v":"ddaaba09d7"},{"code":"it","name":"Italiano","patterns":["it"],"quotes":["«","»"],"lowerKind":true,"status":"community","v":"f2adfb7169"},{"code":"sk","name":"Slovenčina","patterns":["sk"],"quotes":["„","“"],"lowerKind":false,"status":"community","v":"e742f6101e"},{"code":"ru","name":"Русский","patterns":["ru"],"quotes":["«","»"],"lowerKind":false,"status":"community","v":"1d8a6c22d9"},{"code":"zh-Hans","name":"简体中文","patterns":["zh-hans","zh-cn","zh-sg"],"quotes":["“","”"],"lowerKind":false,"status":"community","v":"112eadac40"},{"code":"el","name":"Ελληνικά","patterns":["el","el-gr"],"quotes":["«","»"],"lowerKind":true,"status":"community","v":"6da416edde"}];
+const LANGUAGES = [{"code":"de","name":"Deutsch","patterns":["de"],"quotes":["„","“"],"lowerKind":false},{"code":"en","name":"English","patterns":["en"],"quotes":["“","”"],"lowerKind":true},{"code":"fr","name":"Français","patterns":["fr"],"quotes":["« "," »"],"lowerKind":true,"status":"community","v":"9075f21322"},{"code":"es","name":"Español","patterns":["es"],"quotes":["“","”"],"lowerKind":true,"status":"community","v":"46de171302"},{"code":"pt","name":"Português","patterns":["pt","pt-pt","pt-br"],"quotes":["«","»"],"lowerKind":true,"status":"community","v":"04d33c8250"},{"code":"it","name":"Italiano","patterns":["it"],"quotes":["«","»"],"lowerKind":true,"status":"community","v":"a22f087b11"},{"code":"sk","name":"Slovenčina","patterns":["sk"],"quotes":["„","“"],"lowerKind":false,"status":"community","v":"7c4fa71895"},{"code":"ru","name":"Русский","patterns":["ru"],"quotes":["«","»"],"lowerKind":false,"status":"community","v":"b2e910612d"},{"code":"zh-Hans","name":"简体中文","patterns":["zh-hans","zh-cn","zh-sg"],"quotes":["“","”"],"lowerKind":false,"status":"community","v":"513df40d84"},{"code":"el","name":"Ελληνικά","patterns":["el","el-gr"],"quotes":["«","»"],"lowerKind":true,"status":"community","v":"c73e3d43f1"}];
 
 const TEXT = {
   de: {
@@ -11,7 +11,7 @@ const TEXT = {
     allStatus: "Alle Zustände", search: "Name, ID, Integration …",
     name: "Name", type: "Typ", status: "Zustand", reason: "Begründung",
     tabsLabel: "Abschnitte des Objekts", tabOverview: "Übersicht", tabRelations: "Abhängigkeiten", tabTechnical: "Technische Daten", tabAttributes: "Attribute",
-    sumCause: "Ursache", sumIntegration: "Integration", sumDevice: "Gerät", sumArea: "Bereich", sumEntity: "Entität", sumBelongsTo: "Gehört zu", sumRisk: "Risiko beim Entfernen", riskNone: "keine Verwendung gefunden", riskHits: "{n} Verwendungen, davon sicher: {c}",
+    sumCause: "Ursache", sumIntegration: "Integration", sumDevice: "Gerät", sumArea: "Bereich", sumEntity: "Entität", sumBelongsTo: "Gehört zu", sumRisk: "Risiko beim Entfernen", riskNone: "keine Verwendung gefunden", riskHits: "{n} Verwendungen, davon sicher: {c}", riskHits1: "1 Verwendung, davon sicher: {c}",
     since: "Beobachtet seit", dependencies: "Beziehungen", objects: "Objekte",
     findings: "Befunde", active: "Aktiv", stopped: "Gestoppt", app: "App", orphaned: "Verwaist",
     unavailable: "Nicht verfügbar", disabled: "Deaktiviert", unknown: "Unbekannt",
@@ -44,9 +44,9 @@ const TEXT = {
     total: "Gesamt",
     recentFindings: "Aktuelle Befunde", affected: "Betroffenes Objekt",
     systemState: "Systemzustand", health: "Housekeeping-Status", healthGood: "In Ordnung", healthCheck: "Offen",
-    healthBad: "Dringend", healthHint: "Zustand in Punkten von 100, nach den Befunden der Objekte", healthTip: "Zustand in Punkten. Betroffen: {affected} von {base} Objekten.",
+    healthBad: "Dringend", healthHint: "Zustand in Punkten von 100, nach den Befunden der Objekte", 
     openFindings: "Befunde",
-    actTitle: "Was muss ich jetzt tun?", actSub: "Nach Wirkung sortiert", actNone: "Nichts zu tun. Letzter Scan: {date}.",
+    actTitle: "Was muss ich jetzt tun?", actSub: "Nach Wirkung sortiert", todoNone: "Nichts zu tun. Letzter Scan: {date}.",
     outagesFilter: "Ausfälle aus der Übersicht ({n})", outagesFilterHigh: "Ausfälle ({n})", outagesFilterMedium: "Weitere Ausfälle ({n})", heldFilter: "Im Urlaub zurückgehalten ({n})",
    
     actQuarantine: "Quarantäne abgelaufen", actQuarantineHint: "Bereit zur Entfernung nach deiner Bestätigung",
@@ -55,7 +55,7 @@ const TEXT = {
     inventoryStatus: "Inventarstatus", byType: "Nach Objekttyp", noFindings: "Keine Befunde – alles unauffällig.",
     openInHA: "In HA öffnen", diagnosis: "Ursachendiagnose", present: "Vorhanden", missing: "Fehlt", notInInventory: "Nicht im Inventar", relPlaces: "{n} Stellen",
     certain: "Bestätigt", probable: "Wahrscheinlich", confidence: "Sicherheit", origin: "Herkunft",
-    usage: "Verwendung", pathTitle: "Abhängigkeitspfad", pathSubtitle: "Herkunft und Verwendung eines Objekts prüfen.",
+    usage: "Verwendung", pathSubtitle: "Herkunft und Verwendung eines Objekts prüfen.",
     searchObject: "Objekt suchen …", noRelations: "Keine Beziehungen gefunden.", firstSeenNote: "seit erster Beobachtung",
     findingsSubtitle: "Was Housekeeper gefunden hat.", inventorySubtitle: "Alle erfassten Objekte der Installation.",
     scanDone: "Scan aktuell", of_total: "von", shown: "angezeigt", integration: "Integration",
@@ -64,8 +64,8 @@ const TEXT = {
     runtimeState: "Laufzeit-Zustand", usedBy: "verwendet von",
     impactTitle: "Auswirkung einer Entfernung", impactSubtitle: "Reine Analyse – Housekeeper entfernt nichts.",
     impactNone: "Keine bekannte Verwendung", impactNoneText: "Keine Automation, kein Skript, keine Szene und kein Dashboard verwendet dieses Objekt oder seine zugehörigen Entitäten.",
-    impactCertain: "Nicht sicher entfernbar", impactCertainText: "{count} Automation(en), Skript(e), Szene(n) oder Dashboard(s) verweisen sicher auf dieses Objekt und würden ins Leere laufen.",
-    impactProbable: "Vorher prüfen", impactProbableText: "{count} Automation(en), Skript(e), Szene(n) oder Dashboard(s) verweisen wahrscheinlich darauf (z. B. über Templates).",
+    impactCertain: "Nicht sicher entfernbar", impactCertainText: "{count} Stellen verweisen sicher auf dieses Objekt und würden ins Leere laufen.", impactCertainText1: "1 Stelle verweist sicher auf dieses Objekt und würde ins Leere laufen.",
+    impactProbable: "Vorher prüfen", impactProbableText: "{count} Stellen verweisen wahrscheinlich darauf (z. B. über Templates).", impactProbableText1: "1 Stelle verweist wahrscheinlich darauf (z. B. über Templates).",
     impactScope: "Betrachtet werden das Objekt und {count} zugehörige Entitäten.", impactScopeOne: "Betrachtet wird nur dieses Objekt.",
     impactLimits: "Nicht geprüft: automatisch erzeugte Dashboards, dynamische Templates, die Zustandshistorie im Recorder und externe Systeme.",
     changes: "Änderungen", changesSubtitle: "Was sich verändert hat: seit einem früheren Scan und was du im Logbuch festgehalten hast.", compareWith: "Vergleichen mit", previousScan: "Letzter Scan davor",
@@ -83,15 +83,15 @@ const TEXT = {
     hint_duplicate: "Die funktionierende Entität öffnen und vergleichen. Erst wenn nichts mehr auf diese Entität verweist, ist sie ein Kandidat zum Entfernen.",
     duplicateTwin: "Funktionierende Entität",
     INCLUDES: "hat als Mitglied", missing_member: "Gruppenmitglied",
-    cause_group_broken: "Die Gruppe enthält {count} Mitglied(er), die nicht mehr existieren.", hint_group_broken: "Die Gruppe bearbeiten und die fehlenden Mitglieder entfernen.",
+    cause_group_broken: "Die Gruppe enthält {count} Mitglieder, die nicht mehr existieren.", cause_group_broken1: "Die Gruppe enthält 1 Mitglied, das nicht mehr existiert.", hint_group_broken: "Die Gruppe bearbeiten und die fehlenden Mitglieder entfernen.",
     cause_helper_broken: "Dieser Helfer baut auf {count} Entität/Entitäten auf, die nicht mehr existieren.", hint_helper_broken: "Den Helfer bearbeiten und die fehlenden Quellen ersetzen.",
     showFinding: "Wieder einblenden", ignoredLabel: "Nicht gezeigt", 
     ignoredByLabel: "Nicht gezeigt: Label housekeeper_ignore („Nicht melden“)", findingsOfObject: "Befunde zu diesem Objekt",
     batteries: "Batterien", batteriesSubtitle: "Stand, Bedarf und Prognose deiner Batterien.", batteryLow: "Niedrig", batteryUnavailable: "Nicht verfügbar", batteryUnavailableShort: "nicht verfügbar", batteryUnavailableSub: "meldet nichts, oft ist die Batterie leer", batteryAll: "Alle",
-    settings: "Einstellungen", settingsSubtitle: "Infos zu Housekeeper und Anpassung der Darstellung.", about: "Über Housekeeper", version: "Version", haVersion: "Home Assistant",
+    settings: "Einstellungen", settingsSubtitle: "Schutzmodus, Ansicht, Scan, KI-Zugriff und Darstellung.", about: "Über Housekeeper", version: "Version", haVersion: "Home Assistant",
     aboutIntro: "Housekeeper zeigt, was in deiner Home-Assistant-Installation nicht mehr passt: ausgefallene Geräte, defekte Verweise, Ungenutztes, leere Batterien und vieles mehr.", aboutIntroSafe: "Es ändert oder löscht nichts von selbst.", aboutIntroPlan: "Jede Änderung läuft über einen Plan mit Vorschau, Backup und deiner Bestätigung.", scanInterval: "Automatischer Scan", unavailableAfter: "Nicht verfügbar gilt als Befund nach", unusedAfter: "Ungenutzte Automationen nach", lowBatteryAt: "Schwache Batterie ab",
     daysValue: "{n} Tage", hoursValue: "alle {n} Stunden", offValue: "Aus", immediately: "sofort", openOptions: "Optionen öffnen", reportIssue: "Fehler melden", changelog: "Änderungsprotokoll", repository: "GitHub", copyInfo: "Info kopieren", copied: "Kopiert",
-    appearance: "Darstellung", fontSize: "Schriftgröße", fontSmall: "Klein", fontNormal: "Normal", fontLarge: "Groß", colorMode: "Modus", modeAuto: "Automatisch", modeLight: "Hell", modeDark: "Dunkel", modeHint: "Automatisch folgt dem Design von Home Assistant.",
+    appearance: "Darstellung", fontSize: "Schriftgröße", fontSmall: "Klein", fontNormal: "Normal", fontLarge: "Groß", colorMode: "Modus", modeAuto: "Automatisch", modeLight: "Hell", modeDark: "Dunkel", colorModeHint: "Automatisch folgt dem Design von Home Assistant.",
     colorScheme: "Farbschema", schemeStandard: "Standard", schemeHousekeeper: "Housekeeper", schemeModern: "Modern", schemeAurora: "Aurora", schemeHoney: "Honig", schemeLagoon: "Lagune", schemeEmerald: "Smaragd", schemeFrost: "Frost", schemeMidnight: "Mitternacht", schemeOlive: "Olive", behavior: "Verhalten", startView: "Startansicht", pageSizeSetting: "Einträge pro Seite", resetPrefs: "Einstellungen zurücksetzen",
     decideKind: "Art der Entscheidung", decideKind_ignore: "Fehlalarm", decideKind_keep: "Passt so", decideKind_snooze: "Später", decideReason: "Begründung (optional)", decideReasonNeeded: "Begründung (nötig)", decideNeedReason: "„Passt so“ braucht eine Begründung.", decideHow: "Wieder melden nach", decideForever: "Nie", decideDays: "{n} Tage", decideUntil: "bis {date}", dueLabel: "Wiedervorlage fällig", dueFilter: "Wiedervorlage fällig",
     sortBy: "Sortieren nach", sortCertainty: "Gewissheit", sortTopic: "Thema", topic_down: "Ausgefallen", topic_broken_references: "Kaputte Verweise", topic_failing_automations: "Fehlerhafte Automationen", topic_unneeded: "Überflüssig", topicHint_down: "Geräte, Integrationen, Apps und Entitäten, die nicht laufen", topicHint_broken_references: "Verweise auf Ziele, die es nicht mehr gibt", topicHint_failing_automations: "Automationen und Skripte, die nicht tun, was sie sollen", topicHint_unneeded: "Reste, die nichts mehr tun und weg können", sortName: "Name", sortId: "Objekt-ID", sortSince: "Erkannt", sortRule: "Regel", sortRuleGrouped: "Befund",
@@ -104,7 +104,7 @@ const TEXT = {
     saveOptions: "Speichern", optionsSaved: "Gespeichert. Housekeeper lädt neu …", optionsBusy: "Gerade läuft ein Plan, ein Rückgängigmachen oder eine Löschung. Die Einstellungen lassen sich danach speichern.", optionsInvalid: "Bitte Werte im erlaubten Bereich eingeben.",
     cleanupSubtitle: "Erst deaktivieren, nach der Quarantäne entfernen; Reste in der Datenbank löschen.",
     cleanupCandidates: "Kandidaten", cleanupCandidatesHint: "Verwaiste und lange nicht verfügbare Entitäten.", cleanupNone: "Keine Kandidaten gefunden.",
-    selectPage: "Seite auswählen", successorHint: "Mögliche Nachfolger (nur ein Vorschlag):", purgeTitle: "Statistiken aus dem Recorder löschen", purgeWarn: "{n} Statistik-Reihen werden mit Lang- und Kurzzeitwerten gelöscht. Vorher legt Housekeeper ein Home-Assistant-Backup an und löscht nur, wenn es gelingt. Danach geht es nur noch aus dem Backup zurück. Reihen im Energie-Dashboard sind ausgenommen.", purgeStates: "Auch die gespeicherten Zustände dieser IDs löschen", purgeWord: "LÖSCHEN", purgeRun: "Jetzt löschen", purgeRunning: "Läuft (Backup, dann Löschen) …", purgeDone: "{n} Reihen gelöscht, {skipped} übersprungen.", purgeReason_backup_unavailable: "Backup nicht verfügbar", purgeReason_no_backup_agent: "kein Backup-Ziel eingerichtet", purgeReason_backup_failed: "Backup fehlgeschlagen", purgeReason_failed: "Fehler beim Löschen", purgeReason_busy: "ein Löschvorgang läuft schon", bpTab: "Blueprints", bpMissing: "Blueprint-Datei fehlt", bpBroken: "Blueprint lädt nicht", bpUnused: "wird nicht benutzt", bpFiles: "Dateien", bpNone: "Nichts Auffälliges.", notifyTitle: "Benachrichtigung", notifyHint: "Das Einzige, was Housekeeper von sich aus tut. Standardmäßig aus.", notifyLabel: "Bei neuen defekten Referenzen melden", notifyDetail: "Eine Benachrichtigung in Home Assistant, sobald eine Automation oder ein Skript auf etwas zeigt, das nicht existiert. Jeder Fund wird einmal gemeldet; beim Einschalten wird nichts Altes gemeldet.", diagDownload: "Diagnose-Datei herunterladen", diagCopy: "Angaben für eine Fehlermeldung kopieren", diagCopyHint: "Versionen, Browser oder App und die letzten Fehler im Panel, zum Einfügen in ein GitHub-Issue.", diagCopied: "Kopiert", diagHint: "Nur Zahlen und Versionen, keine Namen, IDs oder Attribute. Passend für eine Fehlermeldung auf GitHub.", weeklyBtn: "Wochenbericht", weeklyHint: "Lädt den Vergleich mit dem Stand von vor etwa einer Woche und speichert ihn als Markdown-Datei.", weeklyTitle: "Housekeeper-Bericht", weeklyRecorder: "Lauteste Entitäten im Recorder", clearSelection: "Auswahl aufheben", createPlan: "Vorschau erstellen ({count})", prepareDelete: "Vorschau erstellen ({count})", selectedCount: "{count} ausgewählt",
+    selectPage: "Seite auswählen", successorHint: "Mögliche Nachfolger (nur ein Vorschlag):", purgeTitle: "Statistiken aus dem Recorder löschen", purgeWarn: "{n} Statistik-Reihen werden mit Lang- und Kurzzeitwerten gelöscht. Vorher legt Housekeeper ein Home-Assistant-Backup an und löscht nur, wenn es gelingt. Danach geht es nur noch aus dem Backup zurück. Reihen im Energie-Dashboard sind ausgenommen.", purgeStates: "Auch die gespeicherten Zustände dieser IDs löschen", purgeWord: "LÖSCHEN", purgeRun: "Jetzt löschen", purgeRunning: "Läuft (Backup, dann Löschen) …", purgeDone: "{n} Reihen gelöscht, {skipped} übersprungen.", purgeReason_backup_unavailable: "Backup nicht verfügbar", purgeReason_no_backup_agent: "kein Backup-Ziel eingerichtet", purgeReason_backup_failed: "Backup fehlgeschlagen", purgeReason_failed: "Fehler beim Löschen", purgeReason_busy: "ein Löschvorgang läuft schon", bpTab: "Blueprints", bpMissing: "Blueprint-Datei fehlt", bpBroken: "Blueprint lädt nicht", bpUnused: "wird nicht benutzt", bpFiles: "Dateien", bpNone: "Nichts Auffälliges.", notifyTitle: "Benachrichtigungen", notifyHint: "Meldungen in Home Assistant, die Housekeeper von sich aus schickt. Standardmäßig aus.", notifyLabel: "Bei neuen defekten Referenzen melden", notifyDetail: "Eine Benachrichtigung in Home Assistant, sobald eine Automation oder ein Skript auf etwas zeigt, das nicht existiert. Jeder Fund wird einmal gemeldet; beim Einschalten wird nichts Altes gemeldet.", diagDownload: "Diagnose-Datei herunterladen", diagCopy: "Angaben für eine Fehlermeldung kopieren", diagCopyHint: "Versionen, Browser oder App und die letzten Fehler im Panel, zum Einfügen in ein GitHub-Issue.", diagCopied: "Kopiert", diagHint: "Nur Zahlen und Versionen, keine Namen, IDs oder Attribute. Passend für eine Fehlermeldung auf GitHub.", weeklyBtn: "Wochenbericht", weeklyHint: "Lädt den Vergleich mit dem Stand von vor etwa einer Woche und speichert ihn als Markdown-Datei.", weeklyTitle: "Housekeeper-Bericht", weeklyRecorder: "Lauteste Entitäten im Recorder", clearSelection: "Auswahl aufheben", createPlan: "Vorschau erstellen ({count})", prepareDelete: "Vorschau erstellen ({count})", selectedCount: "{count} ausgewählt",
     stepsLabel: "Ablauf des Plans", stepSelect: "Auswahl", stepAnalysis: "Auswirkungsanalyse", stepConfirm: "Bestätigung", stepBackup: "Backup", stepRun: "Ausführung", stepVerify: "Verifikation",
     stepDone: "erledigt", stepCurrent: "aktuell", stepTodo: "ausstehend", stepSkipped: "entfällt", stepFailed: "fehlgeschlagen",
     stepAnalysisBlocked: "Keine ausführbare Aktion", stepBackupSkipped: "Nicht nötig: alles lässt sich per Housekeeper rückgängig machen", stepBackupDone: "Erstellt am {date}{name}{job}", stepBackupName: " · „{name}“ in der Backup-Liste", stepBackupJob: " · Job {id}",
@@ -117,7 +117,7 @@ const TEXT = {
     planChangedTitle: "Seit der Vorschau hat sich etwas geändert", planChangedHint: "Für diese Einträge ergibt die Prüfung jetzt ein anderes Bild. Erneuere die Vorschau und sieh sie dir noch einmal an.", planChangedMore: "… und {count} weitere",
     planSummary: "{total} geprüft: {ok} ohne bekannte Verwendung, {review} zu prüfen, {blocked} blockiert.", planUses: "{count} Verwendungen betroffen", planStats: "{count} mit Langzeitstatistik",
     verdict_ok: "Keine bekannte Verwendung", verdict_review: "Prüfen", verdict_blocked: "Blockiert", journal: "Journal", journalHint: "Vorschauen und ausgeführte Pläne, die neuesten zuerst. Ausgeführte bleiben bis zu einem Jahr (höchstens 300), nie gestartete Vorschauen verfallen früher.", journalEmpty: "Noch keine Vorschau erstellt.",
-    openPlan: "Öffnen", deletePlan: "Löschen", dryRun: "Dry Run", usedBy: "Verwendet von",
+    openPlan: "Öffnen", deletePlan: "Löschen", usedBy: "Verwendet von",
     reason_entity_working: "Die Entität funktioniert noch und ist kein Kandidat.", reason_used_certain: "Wird sicher verwendet – Entfernen würde Verweise brechen.", reason_used_probable: "Wird vermutlich verwendet (Template oder Dashboard).",
     reason_has_statistics: "Hat Langzeitstatistiken im Recorder; sie blieben ohne Entität zurück.", reason_ignored_by_label: "Trägt das Label housekeeper_ignore oder fällt unter eine Ausnahmeregel.", reason_not_found: "Im letzten Scan nicht gefunden.", reason_unsupported_action: "Diese Aktion wird nicht unterstützt.",
     longTermStats: "Langzeitstatistik", yes: "Ja", no: "Nein", statsNote: "Für diese Entität gibt es Langzeitstatistiken im Recorder. Beim Entfernen über Housekeeper kannst du sie mitlöschen (Auswahl „Recorder-Daten“). Sonst bleiben sie zurück und gehören zu keiner Entität mehr; du findest sie dann unter „Verwaiste Statistiken“.",
@@ -137,16 +137,16 @@ const TEXT = {
     running: "Läuft …", progressOf: "{done} von {total}", undoAll: "Alles rückgängig machen", undoOne: "Rückgängig", tokenExpired: "Die Bestätigung ist abgelaufen. Bitte erneut bestätigen.", nothingExecutable: "Keine ausführbaren Aktionen in diesem Plan.",
     plan_status_dry_run: "Vorschau", plan_status_running: "Läuft", plan_status_executed: "Ausgeführt", plan_status_verified: "Ausgeführt und geprüft", plan_status_partial: "Teilweise ausgeführt", plan_status_aborted: "Abgebrochen", plan_status_undone: "Rückgängig gemacht", plan_status_partially_undone: "Teilweise rückgängig",
     result_done: "Deaktiviert", result_not_run: "Nicht ausgeführt", result_undone: "Rückgängig gemacht",
-    abort_entity_changed: "Die Entität wurde nach der Vorschau geändert.", abort_entity_gone: "Die Entität existiert nicht mehr.", abort_now_blocked: "Die Entität wird inzwischen verwendet.", abort_needs_acknowledgement: "Ohne ausdrückliche Bestätigung.", abort_cancelled: "Auf Wunsch abgebrochen.", abort_aborted: "Wegen eines vorherigen Abbruchs.",
+    abort_entity_changed: "Die Entität wurde nach der Vorschau geändert.", abort_entity_gone: "Die Entität existiert nicht mehr.", abort_resource_gone: "Den Eintrag gibt es nicht mehr.", abort_resource_changed: "Der Eintrag hat sich seit der Vorschau geändert.", abort_interrupted_partly: "Der Lauf wurde unterbrochen (Neustart von Home Assistant), während dieser Schritt lief. Was er bis dahin geändert hat, kannst du hier rückgängig machen.", abort_unexpected_error: "Ein unerwarteter Fehler hat diesen Schritt beendet. Prüfe, ob er schon etwas geändert hat.", abort_now_blocked: "Die Entität wird inzwischen verwendet.", abort_needs_acknowledgement: "Ohne ausdrückliche Bestätigung.", abort_cancelled: "Auf Wunsch abgebrochen.", abort_aborted: "Wegen eines vorherigen Abbruchs.",
     undo_undone: "wieder aktiviert", undo_conflict_changed: "nicht rückgängig gemacht: zwischenzeitlich geändert", undo_conflict_gone: "nicht rückgängig gemacht: Entität existiert nicht mehr",
     verification: "Prüfung nach dem Lauf", check_disabled: "Entität ist deaktiviert", check_no_new_broken_references: "Keine neuen fehlenden Referenzen",
-    err_bad_token: "Bestätigung ungültig oder abgelaufen.", err_wrong_user: "Diesen Plan hat ein anderer Administrator bestätigt.", err_busy: "Gerade läuft schon etwas, zum Beispiel ein Plan oder eine Löschung. Versuche es gleich noch einmal.", err_unsendable_reply: "Die Antwort enthielt Daten, die sich nicht senden lassen. Das Home-Assistant-Protokoll nennt die Ursache.", sourceUndoPerItem: "Datei zu groß für eine Kopie: Rückgängig stellt diese Quelle nur Eintrag für Eintrag wieder her (Kommentare und Formatierung kehren nicht zurück).", snapshotDropped: "Die Dateikopie wurde aus Platzgründen entfernt; Rückgängig stellt nur einzelne Einträge wieder her.", err_cleanup_busy: "Es läuft gerade ein Plan. Scans sind bis zu seinem Ende gesperrt.", err_plan_not_open: "Dieser Plan wurde bereits bestätigt oder ausgeführt.", err_plan_too_old: "Der Plan ist älter als 24 Stunden. Bitte neu erstellen.", err_nothing_to_do: "Nichts auszuführen: blockierte Einträge laufen nie, „Zu prüfen“ braucht eine ausdrückliche Bestätigung.", err_not_found: "Plan nicht gefunden.",
-    quarantine: "Quarantäne", quarantineHint: "Entitäten, die Housekeeper deaktiviert hat. Entfernen ist frühestens nach {days} Tagen möglich (Aktion „Entfernen“). Das Deaktivieren machst du über das Journal rückgängig.",
+    err_bad_token: "Bestätigung ungültig oder abgelaufen.", err_wrong_user: "Diesen Plan hat ein anderer Administrator bestätigt.", err_busy: "Gerade läuft schon etwas, zum Beispiel ein Plan oder eine Löschung. Versuche es gleich noch einmal.", err_unsendable_reply: "Die Antwort enthielt Daten, die sich nicht senden lassen. Das Home-Assistant-Protokoll nennt die Ursache.", sourceUndoPerItem: "Datei zu groß für eine Kopie: Rückgängig stellt diese Quelle nur Eintrag für Eintrag wieder her (Kommentare und Formatierung kehren nicht zurück).", snapshotDropped: "Die Dateikopie wurde aus Platzgründen entfernt; Rückgängig stellt nur einzelne Einträge wieder her.", err_plan_not_open: "Dieser Plan wurde bereits bestätigt oder ausgeführt.", err_plan_too_old: "Der Plan ist älter als 24 Stunden. Bitte neu erstellen.", err_nothing_to_do: "Nichts auszuführen: blockierte Einträge laufen nie, „Zu prüfen“ braucht eine ausdrückliche Bestätigung.", err_not_found: "Plan nicht gefunden.",
+    quarantine: "Quarantäne", 
     quarantineSince: "seit {date} · {days} Tagen", quarantineWait: "Noch {days} Tage", quarantineReady: "Frühestens entfernbar", quarantineFact: "seit {date} ({days} Tage)",
     largeShareEntity: "Ungewöhnlich viel: {count} von {total} Entitäten ({percent} %)", largeShareDevice: "Ungewöhnlich viel: {count} von {total} Geräten ({percent} %)", largeShareHint: "Dieser Plan entfernt mehr als die Hälfte. Prüfe die Auswahl, bevor du fortfährst.",
     confirmWordRemove: "ENTFERNEN", confirmedSummaryRemove: "{count} Entitäten werden entfernt. Wiederherstellen geht, solange die Entitäts-ID frei ist und die Integration noch existiert.",
     reason_not_quarantined: "Nicht in Quarantäne: erst deaktivieren, nach der Quarantänezeit entfernen.", reason_not_provided_returns: "Kam schon nach früheren Neustarts von selbst zurück. Bestätige, dass die Entität wirklich weg ist.", reason_not_provided_recent: "Wird erst seit weniger als einem Tag nicht mehr bereitgestellt. Bestätige, dass die Entität wirklich weg ist: manche Integrationen legen ihre Entitäten erst nach dem Start an.", reason_quarantine_too_short: "Die Quarantäne ist noch zu kurz.", reason_not_restorable: "Nicht wiederherstellbar: Die Integration existiert nicht mehr, das Entfernen wäre endgültig.",
-    abort_backup_failed: "Das Backup ist fehlgeschlagen – es wurde nichts geändert.", abort_backup_small_failed: "Das Backup nur von Home Assistant ist fehlgeschlagen – es wurde nichts geändert.", repeatFull: "Mit vollem Backup wiederholen", repeatFullHint: "Ein volles Backup nach deinen Backup-Einstellungen (mit Apps und Ordnern) dauert länger, zählt aber nicht als automatisches Backup. Oder wiederhole den Plan mit dem kleinen Backup.", backupFullPlanned: "Volles Backup nach deinen Backup-Einstellungen", abort_interrupted: "Der Lauf wurde unterbrochen (Neustart von Home Assistant); dieser Schritt lief nicht.", abort_interrupted_mid: "Der Lauf wurde unterbrochen (Neustart von Home Assistant), während dieser Schritt lief. Prüfe, ob er etwas geändert hat; von hier aus lässt es sich nicht rückgängig machen.", abort_database_corrupt: "Die Recorder-Datenbank ist beschädigt („database disk image is malformed“) – es wurde nichts geändert. Prüfe sie mit PRAGMA integrity_check (zum Beispiel in SQLite Web), repariere betroffene Indizes mit REINDEX oder spiele ein Backup ein.", abort_backup_unverified: "Das Backup wurde gemeldet, ist aber nicht wie erwartet in der Backup-Liste (fehlt, ist leer oder ohne Datenbank) – es wurde nichts geändert. Prüfe Einstellungen → System → Backups.", abort_backup_running: "Home Assistant erstellt gerade selbst ein Backup – es wurde nichts geändert. Versuche es danach noch einmal.", abort_recorder_migrating: "Der Recorder baut gerade die Datenbank um (Migration) – es wurde nichts geändert. Warte, bis er fertig ist.", abort_recorder_backlog: "Der Recorder kommt mit dem Schreiben nicht nach (große Warteschlange) – es wurde nichts geändert. Versuche es später noch einmal.", abort_disk_low: "Auf dem Datenträger der Recorder-Datenbank ist zu wenig Platz frei für das Backup und die Änderung (mindestens 512 MB und etwa die halbe Datenbankgröße) – es wurde nichts geändert. Schaffe zuerst Platz.", abort_backup_unavailable: "Die Backup-Komponente ist nicht verfügbar – es wurde nichts geändert.", abort_no_backup_agent: "Es ist kein Backup-Ziel eingerichtet (Einstellungen → System → Backups) – es wurde nichts geändert.",
+    abort_backup_failed: "Das Backup ist fehlgeschlagen – es wurde nichts geändert.", abort_backup_small_failed: "Das Backup nur von Home Assistant ist fehlgeschlagen – es wurde nichts geändert.", repeatFull: "Mit vollem Backup wiederholen", repeatFullHint: "Ein volles Backup nach deinen Backup-Einstellungen (mit Apps und Ordnern) dauert länger, zählt aber nicht als automatisches Backup. Oder wiederhole den Plan mit dem kleinen Backup.", backupFullPlanned: "Volles Backup nach deinen Backup-Einstellungen", abort_interrupted: "Der Lauf wurde unterbrochen (Neustart von Home Assistant); dieser Schritt lief nicht.", abort_interrupted_mid: "Der Lauf wurde unterbrochen (Neustart von Home Assistant), während dieser Schritt lief. Prüfe, ob er etwas geändert hat; von hier aus lässt es sich nicht rückgängig machen.", abort_database_corrupt: "Die Recorder-Datenbank ist beschädigt („database disk image is malformed“) – es wurde nichts geändert. Prüfe sie mit PRAGMA integrity_check (zum Beispiel in SQLite Web), repariere betroffene Indizes mit REINDEX oder spiele ein Backup ein.", abort_backup_unverified: "Das Backup wurde gemeldet, ist aber nicht wie erwartet in der Backup-Liste (fehlt, ist leer oder ohne Datenbank) – es wurde nichts geändert. Prüfe Einstellungen → System → Backups.", abort_backup_running: "Home Assistant erstellt gerade selbst ein Backup – es wurde nichts geändert. Versuche es danach noch einmal.", abort_recorder_migrating: "Der Recorder baut gerade die Datenbank um (Migration) – es wurde nichts geändert. Warte, bis er fertig ist.", abort_recorder_backlog: "Der Recorder kommt mit dem Schreiben nicht nach (große Warteschlange) – es wurde nichts geändert. Versuche es später noch einmal.", abort_disk_low: "Auf dem Datenträger der Recorder-Datenbank ist zu wenig Platz frei für das Backup und die Änderung (mindestens 512 MB und etwa die halbe Datenbankgröße) – es wurde nichts geändert. Schaffe zuerst Platz.", abort_no_backup_agent: "Es ist kein Backup-Ziel eingerichtet (Einstellungen → System → Backups) – es wurde nichts geändert.",
     result_removed: "Entfernt", undo_restored: "wiederhergestellt (wieder in Quarantäne)", undo_conflict_taken: "nicht wiederhergestellt: inzwischen wieder da oder ID belegt", undo_conflict_unrestorable: "nicht wiederhergestellt: Integration existiert nicht mehr",
     check_removed: "Entität ist entfernt", plan_status_backup: "Backup läuft", backupRunning: "Backup läuft … das kann etwas dauern.", daysLeftShort: "noch {days} Tage", removalCandidatesHint: "Entitäten in Quarantäne. Entfernen ist erst nach {days} Tagen möglich.", removalReady: "Bereit", waitingShort: "Wartet",
     perPage: "Pro Seite", cleanup: "Bereinigen", cleanupHint: "Hinweise, die einen Blick wert sind",
@@ -165,7 +165,7 @@ const TEXT = {
     cause_entity_disabled: "Die Entität wurde deaktiviert und besitzt deshalb keinen Zustand. Das ist kein Fehler.",
     cause_device_disabled: "Das zugehörige Gerät ist deaktiviert, daher liefert die Entität keinen Zustand. Das ist kein Fehler.",
     cause_integration_disabled: "Die zugehörige Integration ist deaktiviert, daher liefert die Entität keinen Zustand. Das ist kein Fehler.",
-    cause_device_missing: "Die Entität verweist auf ein Gerät, das nicht mehr in der Geräte-Registry existiert. Der Registry-Eintrag ist sehr wahrscheinlich ein Überbleibsel.",
+    diagDeviceMissing: "Die Entität verweist auf ein Gerät, das nicht mehr in der Geräte-Registry existiert. Der Registry-Eintrag ist sehr wahrscheinlich ein Überbleibsel.",
     cause_config_entry_missing: "Die Integration, zu der die Entität gehört, wurde entfernt. Der Registry-Eintrag ist verwaist.",
     cause_state_missing: "Die Entität ist registriert, aber die Integration stellt sie nicht mehr bereit. Typisch nach dem Umbau einer Integration, geänderter unique_id oder entferntem Gerät.",
     cause_not_provided: "Die Integration ist geladen, stellt diese Entität aber nicht mehr bereit. Home Assistant hält nur noch einen Platzhalter. Typisch nach dem Umbau einer Integration oder einer geänderten unique_id.",
@@ -185,7 +185,7 @@ const TEXT = {
     cause_entry_off: "Die Integration ist deaktiviert. Das ist kein Fehler.",
     cause_automation_ok: "Alle Referenzen zeigen auf vorhandene Objekte.",
     cause_broken_one: "„{name}“ verweist auf {target}, das es nicht mehr gibt.",
-    cause_automation_broken: "{count} Referenz(en) zeigen auf Objekte, die nicht mehr existieren. An diesen Stellen läuft das Objekt ins Leere.",
+    cause_automation_broken: "{count} Verweise zeigen auf Objekte, die nicht mehr existieren. An diesen Stellen läuft das Objekt ins Leere.", cause_automation_broken1: "1 Verweis zeigt auf ein Objekt, das nicht mehr existiert. An dieser Stelle läuft das Objekt ins Leere.",
     hint_automation_broken: "Die fehlenden Referenzen ersetzen oder entfernen.",
   },
   en: {
@@ -196,7 +196,7 @@ const TEXT = {
     allStatus: "All states", search: "Name, ID, integration …",
     name: "Name", type: "Type", status: "Status", reason: "Reason",
     tabsLabel: "Sections of the object", tabOverview: "Overview", tabRelations: "Dependencies", tabTechnical: "Technical data", tabAttributes: "Attributes",
-    sumCause: "Cause", sumIntegration: "Integration", sumDevice: "Device", sumArea: "Area", sumEntity: "Entity", sumBelongsTo: "Belongs to", sumRisk: "Risk when removed", riskNone: "no use found", riskHits: "{n} uses, certain: {c}",
+    sumCause: "Cause", sumIntegration: "Integration", sumDevice: "Device", sumArea: "Area", sumEntity: "Entity", sumBelongsTo: "Belongs to", sumRisk: "Risk when removed", riskNone: "no use found", riskHits: "{n} uses, certain: {c}", riskHits1: "1 use, certain: {c}",
     since: "Observed since", dependencies: "Relations", objects: "Objects",
     findings: "Findings", active: "Active", stopped: "Stopped", app: "App", orphaned: "Orphaned",
     unavailable: "Unavailable", disabled: "Disabled", unknown: "Unknown",
@@ -229,9 +229,9 @@ const TEXT = {
     total: "Total",
     recentFindings: "Current findings", affected: "Affected object",
     systemState: "System health", health: "Housekeeping status", healthGood: "In order", healthCheck: "Open",
-    healthBad: "Urgent", healthHint: "State in points out of 100, by the findings of the objects", healthTip: "State in points. Affected: {affected} of {base} objects.",
+    healthBad: "Urgent", healthHint: "State in points out of 100, by the findings of the objects", 
     openFindings: "Findings",
-    actTitle: "What needs doing now?", actSub: "Sorted by impact", actNone: "Nothing to do. Last scan: {date}.",
+    actTitle: "What needs doing now?", actSub: "Sorted by impact", todoNone: "Nothing to do. Last scan: {date}.",
     outagesFilter: "Outages from the overview ({n})", outagesFilterHigh: "Outages ({n})", outagesFilterMedium: "Further outages ({n})", heldFilter: "Held back for the vacation ({n})",
    
     actQuarantine: "Quarantine over", actQuarantineHint: "Ready for removal once you confirm",
@@ -240,7 +240,7 @@ const TEXT = {
     inventoryStatus: "Inventory status", byType: "By object type", noFindings: "No findings – everything looks fine.",
     openInHA: "Open in HA", diagnosis: "Root-cause diagnosis", present: "Present", missing: "Missing", notInInventory: "Not in inventory", relPlaces: "{n} places",
     certain: "Confirmed", probable: "Probable", confidence: "Confidence", origin: "Origin",
-    usage: "Usage", pathTitle: "Dependency path", pathSubtitle: "Inspect the origin and usage of an object.",
+    usage: "Usage", pathSubtitle: "Inspect the origin and usage of an object.",
     searchObject: "Search object …", noRelations: "No relationships found.", firstSeenNote: "since first observation",
     findingsSubtitle: "What Housekeeper found.", inventorySubtitle: "All recorded objects of the installation.",
     scanDone: "Scan up to date", of_total: "of", shown: "shown", integration: "Integration",
@@ -249,8 +249,8 @@ const TEXT = {
     runtimeState: "Runtime state", usedBy: "used by",
     impactTitle: "Impact of removal", impactSubtitle: "Analysis only – Housekeeper removes nothing.",
     impactNone: "No known usage", impactNoneText: "No automation, script, scene or dashboard uses this object or its related entities.",
-    impactCertain: "Not safe to remove", impactCertainText: "{count} automation(s), script(s), scene(s) or dashboard(s) reference this object for certain and would run into nothing.",
-    impactProbable: "Check first", impactProbableText: "{count} automation(s), script(s), scene(s) or dashboard(s) probably reference it (for example through templates).",
+    impactCertain: "Not safe to remove", impactCertainText: "{count} places reference this object for certain and would run into nothing.", impactCertainText1: "1 place references this object for certain and would run into nothing.",
+    impactProbable: "Check first", impactProbableText: "{count} places probably reference it (for example through templates).", impactProbableText1: "1 place probably references it (for example through templates).",
     impactScope: "Covers this object and {count} related entities.", impactScopeOne: "Covers only this object.",
     impactLimits: "Not checked: auto-generated dashboards, dynamic templates, the state history in the recorder, and external systems.",
     changes: "Changes", changesSubtitle: "What changed: since an earlier scan, and what you noted in the logbook.", compareWith: "Compare with", previousScan: "Previous scan",
@@ -268,15 +268,15 @@ const TEXT = {
     hint_duplicate: "Open the working entity and compare. Only when nothing references this entity any more is it a candidate for removal.",
     duplicateTwin: "Working entity",
     INCLUDES: "has as member", missing_member: "Group member",
-    cause_group_broken: "The group contains {count} member(s) that no longer exist.", hint_group_broken: "Edit the group and remove the missing members.",
+    cause_group_broken: "The group contains {count} members that no longer exist.", cause_group_broken1: "The group contains 1 member that no longer exists.", hint_group_broken: "Edit the group and remove the missing members.",
     cause_helper_broken: "This helper builds on {count} entity/entities that no longer exist.", hint_helper_broken: "Edit the helper and replace the missing sources.",
     showFinding: "Show again", ignoredLabel: "Not shown", 
     ignoredByLabel: "Not shown: label housekeeper_ignore (“Do not report”)", findingsOfObject: "Findings for this object",
     batteries: "Batteries", batteriesSubtitle: "Level, need and forecast of your batteries.", batteryLow: "Low", batteryUnavailable: "Unavailable", batteryUnavailableShort: "unavailable", batteryUnavailableSub: "reports nothing, often the battery is empty", batteryAll: "All",
-    settings: "Settings", settingsSubtitle: "About Housekeeper and appearance options.", about: "About Housekeeper", version: "Version", haVersion: "Home Assistant",
+    settings: "Settings", settingsSubtitle: "Protection mode, view, scan, AI access and appearance.", about: "About Housekeeper", version: "Version", haVersion: "Home Assistant",
     aboutIntro: "Housekeeper shows what no longer fits in your Home Assistant installation: failed devices, broken references, unused items, empty batteries and much more.", aboutIntroSafe: "It never changes or deletes anything by itself.", aboutIntroPlan: "Every change goes through a plan with a preview, a backup and your confirmation.", scanInterval: "Automatic scan", unavailableAfter: "Unavailable becomes a finding after", unusedAfter: "Unused automations after", lowBatteryAt: "Low battery at",
     daysValue: "{n} days", hoursValue: "every {n} hours", offValue: "Off", immediately: "immediately", openOptions: "Open options", reportIssue: "Report an issue", changelog: "Changelog", repository: "GitHub", copyInfo: "Copy info", copied: "Copied",
-    appearance: "Appearance", fontSize: "Font size", fontSmall: "Small", fontNormal: "Normal", fontLarge: "Large", colorMode: "Mode", modeAuto: "Automatic", modeLight: "Light", modeDark: "Dark", modeHint: "Automatic follows the Home Assistant theme.",
+    appearance: "Appearance", fontSize: "Font size", fontSmall: "Small", fontNormal: "Normal", fontLarge: "Large", colorMode: "Mode", modeAuto: "Automatic", modeLight: "Light", modeDark: "Dark", colorModeHint: "Automatic follows the Home Assistant theme.",
     colorScheme: "Color scheme", schemeStandard: "Standard", schemeHousekeeper: "Housekeeper", schemeModern: "Modern", schemeAurora: "Aurora", schemeHoney: "Honey", schemeLagoon: "Lagoon", schemeEmerald: "Emerald", schemeFrost: "Frost", schemeMidnight: "Midnight", schemeOlive: "Olive", behavior: "Behavior", startView: "Start view", pageSizeSetting: "Entries per page", resetPrefs: "Reset settings",
     decideKind: "Kind of decision", decideKind_ignore: "False alarm", decideKind_keep: "Fine as is", decideKind_snooze: "Later", decideReason: "Reason (optional)", decideReasonNeeded: "Reason (required)", decideNeedReason: "“Fine as is” needs a reason.", decideHow: "Report again after", decideForever: "Never", decideDays: "{n} days", decideUntil: "until {date}", dueLabel: "Due again", dueFilter: "Due again",
     sortBy: "Sort by", sortCertainty: "Certainty", sortTopic: "Topic", topic_down: "Down", topic_broken_references: "Broken references", topic_failing_automations: "Failing automations", topic_unneeded: "Unneeded", topicHint_down: "Devices, integrations, apps and entities that are not running", topicHint_broken_references: "References to targets that no longer exist", topicHint_failing_automations: "Automations and scripts that do not do what they should", topicHint_unneeded: "Leftovers that do nothing any more and can go", sortName: "Name", sortId: "Object ID", sortSince: "Detected", sortRule: "Rule", sortRuleGrouped: "Finding",
@@ -289,7 +289,7 @@ const TEXT = {
     saveOptions: "Save", optionsSaved: "Saved. Housekeeper is reloading …", optionsBusy: "A plan, an undo or a purge is running. The settings can be saved afterwards.", optionsInvalid: "Please enter values within the allowed range.",
     cleanupSubtitle: "Disable first, remove after the quarantine; delete leftovers in the database.",
     cleanupCandidates: "Candidates", cleanupCandidatesHint: "Orphaned and long-unavailable entities.", cleanupNone: "No candidates found.",
-    selectPage: "Select page", successorHint: "Possible successors (a suggestion only):", purgeTitle: "Delete statistics from the recorder", purgeWarn: "{n} statistic series are deleted with their long-term and short-term values. Housekeeper creates a Home Assistant backup first and only deletes if it succeeds. Afterwards the backup is the only way back. Series in the Energy dashboard are left out.", purgeStates: "Also delete the stored states of these IDs", purgeWord: "DELETE", purgeRun: "Delete now", purgeRunning: "Running (backup, then delete) …", purgeDone: "{n} series deleted, {skipped} skipped.", purgeReason_backup_unavailable: "backup not available", purgeReason_no_backup_agent: "no backup location set up", purgeReason_backup_failed: "backup failed", purgeReason_failed: "error while deleting", purgeReason_busy: "a purge is already running", bpTab: "Blueprints", bpMissing: "blueprint file is missing", bpBroken: "blueprint fails to load", bpUnused: "not used", bpFiles: "files", bpNone: "Nothing unusual.", notifyTitle: "Notification", notifyHint: "The only thing Housekeeper does on its own. Off by default.", notifyLabel: "Tell about new broken references", notifyDetail: "A notification in Home Assistant when an automation or script points to something that does not exist. Each finding is announced once; switching it on announces nothing old.", diagDownload: "Download diagnostics file", diagCopy: "Copy details for a bug report", diagCopyHint: "Versions, browser or app and the last panel errors, to paste into a GitHub issue.", diagCopied: "Copied", diagHint: "Numbers and versions only, no names, ids or attributes. Fit to attach to an issue on GitHub.", weeklyBtn: "Weekly report", weeklyHint: "Loads the comparison with the state from about a week ago and saves it as a Markdown file.", weeklyTitle: "Housekeeper report", weeklyRecorder: "Loudest entities in the recorder", clearSelection: "Clear selection", createPlan: "Create preview ({count})", prepareDelete: "Create preview ({count})", selectedCount: "{count} selected",
+    selectPage: "Select page", successorHint: "Possible successors (a suggestion only):", purgeTitle: "Delete statistics from the recorder", purgeWarn: "{n} statistic series are deleted with their long-term and short-term values. Housekeeper creates a Home Assistant backup first and only deletes if it succeeds. Afterwards the backup is the only way back. Series in the Energy dashboard are left out.", purgeStates: "Also delete the stored states of these IDs", purgeWord: "DELETE", purgeRun: "Delete now", purgeRunning: "Running (backup, then delete) …", purgeDone: "{n} series deleted, {skipped} skipped.", purgeReason_backup_unavailable: "backup not available", purgeReason_no_backup_agent: "no backup location set up", purgeReason_backup_failed: "backup failed", purgeReason_failed: "error while deleting", purgeReason_busy: "a purge is already running", bpTab: "Blueprints", bpMissing: "blueprint file is missing", bpBroken: "blueprint fails to load", bpUnused: "not used", bpFiles: "files", bpNone: "Nothing unusual.", notifyTitle: "Notifications", notifyHint: "Messages in Home Assistant that Housekeeper sends on its own. Off by default.", notifyLabel: "Tell about new broken references", notifyDetail: "A notification in Home Assistant when an automation or script points to something that does not exist. Each finding is announced once; switching it on announces nothing old.", diagDownload: "Download diagnostics file", diagCopy: "Copy details for a bug report", diagCopyHint: "Versions, browser or app and the last panel errors, to paste into a GitHub issue.", diagCopied: "Copied", diagHint: "Numbers and versions only, no names, ids or attributes. Fit to attach to an issue on GitHub.", weeklyBtn: "Weekly report", weeklyHint: "Loads the comparison with the state from about a week ago and saves it as a Markdown file.", weeklyTitle: "Housekeeper report", weeklyRecorder: "Loudest entities in the recorder", clearSelection: "Clear selection", createPlan: "Create preview ({count})", prepareDelete: "Create preview ({count})", selectedCount: "{count} selected",
     stepsLabel: "Steps of the plan", stepSelect: "Selection", stepAnalysis: "Impact analysis", stepConfirm: "Confirmation", stepBackup: "Backup", stepRun: "Execution", stepVerify: "Verification",
     stepDone: "done", stepCurrent: "current", stepTodo: "pending", stepSkipped: "not needed", stepFailed: "failed",
     stepAnalysisBlocked: "No executable action", stepBackupSkipped: "Not needed: everything can be undone by Housekeeper", stepBackupDone: "Created {date}{name}{job}", stepBackupName: " · “{name}” in the backup list", stepBackupJob: " · job {id}",
@@ -302,7 +302,7 @@ const TEXT = {
     planChangedTitle: "Something changed since the preview", planChangedHint: "The check now gives a different result for these entries. Renew the preview and look at it again.", planChangedMore: "… and {count} more",
     planSummary: "{total} checked: {ok} with no known use, {review} to review, {blocked} blocked.", planUses: "{count} uses affected", planStats: "{count} with long-term statistics",
     verdict_ok: "No known use", verdict_review: "Review", verdict_blocked: "Blocked", journal: "Journal", journalHint: "Previews and plans that ran, newest first. Plans that ran stay up to a year (at most 300); previews that were never started expire sooner.", journalEmpty: "No preview created yet.",
-    openPlan: "Open", deletePlan: "Delete", dryRun: "Dry run", usedBy: "Used by",
+    openPlan: "Open", deletePlan: "Delete", usedBy: "Used by",
     reason_entity_working: "The entity still works and is not a candidate.", reason_used_certain: "Definitely in use – removing it would break references.", reason_used_probable: "Probably in use (template or dashboard).",
     reason_has_statistics: "Has long-term statistics in the recorder; they would be left without an entity.", reason_ignored_by_label: "Carries the label housekeeper_ignore or falls under an exception rule.", reason_not_found: "Not found in the latest scan.", reason_unsupported_action: "This action is not supported.",
     longTermStats: "Long-term statistics", yes: "Yes", no: "No", statsNote: "This entity has long-term statistics in the recorder. When you remove it through Housekeeper you can delete them as well (choice “Recorder data”). Otherwise they stay behind and belong to no entity any more; you then find them under “Orphaned statistics”.",
@@ -322,16 +322,16 @@ const TEXT = {
     running: "Running …", progressOf: "{done} of {total}", undoAll: "Undo all", undoOne: "Undo", tokenExpired: "The confirmation expired. Please confirm again.", nothingExecutable: "No executable actions in this plan.",
     plan_status_dry_run: "Preview", plan_status_running: "Running", plan_status_executed: "Executed", plan_status_verified: "Executed and verified", plan_status_partial: "Partially executed", plan_status_aborted: "Aborted", plan_status_undone: "Undone", plan_status_partially_undone: "Partially undone",
     result_done: "Disabled", result_not_run: "Not executed", result_undone: "Undone",
-    abort_entity_changed: "The entity was changed after the preview.", abort_entity_gone: "The entity no longer exists.", abort_now_blocked: "The entity is in use now.", abort_needs_acknowledgement: "Not explicitly confirmed.", abort_cancelled: "Cancelled on request.", abort_aborted: "Because of an earlier abort.",
+    abort_entity_changed: "The entity was changed after the preview.", abort_entity_gone: "The entity no longer exists.", abort_resource_gone: "The entry no longer exists.", abort_resource_changed: "The entry has changed since the preview.", abort_interrupted_partly: "The run was cut off (Home Assistant restarted) while this step was running. You can undo here what it had changed by then.", abort_unexpected_error: "An unexpected error ended this step. Check whether it had already changed anything.", abort_now_blocked: "The entity is in use now.", abort_needs_acknowledgement: "Not explicitly confirmed.", abort_cancelled: "Cancelled on request.", abort_aborted: "Because of an earlier abort.",
     undo_undone: "enabled again", undo_conflict_changed: "not undone: changed in the meantime", undo_conflict_gone: "not undone: the entity no longer exists",
     verification: "Check after the run", check_disabled: "Entity is disabled", check_no_new_broken_references: "No new missing references",
-    err_bad_token: "Confirmation invalid or expired.", err_wrong_user: "Another administrator confirmed this plan.", err_busy: "Something is already running, a plan or a deletion for example. Try again in a moment.", err_unsendable_reply: "The reply held data that cannot be sent. The Home Assistant log names the cause.", sourceUndoPerItem: "File too large to copy: undo restores this source item by item only (comments and formatting do not come back).", snapshotDropped: "The file copy was dropped to save space; undo restores single items only.", err_cleanup_busy: "A plan is running right now. Scans are locked until it ends.", err_plan_not_open: "This plan was already confirmed or executed.", err_plan_too_old: "The plan is older than 24 hours. Please create it again.", err_nothing_to_do: "Nothing to execute: blocked entries never run, “to review” needs an explicit confirmation.", err_not_found: "Plan not found.",
-    quarantine: "Quarantine", quarantineHint: "Entities Housekeeper has disabled. Removal is possible no earlier than after {days} days (action “Remove”). You can undo the disabling from the journal.",
+    err_bad_token: "Confirmation invalid or expired.", err_wrong_user: "Another administrator confirmed this plan.", err_busy: "Something is already running, a plan or a deletion for example. Try again in a moment.", err_unsendable_reply: "The reply held data that cannot be sent. The Home Assistant log names the cause.", sourceUndoPerItem: "File too large to copy: undo restores this source item by item only (comments and formatting do not come back).", snapshotDropped: "The file copy was dropped to save space; undo restores single items only.", err_plan_not_open: "This plan was already confirmed or executed.", err_plan_too_old: "The plan is older than 24 hours. Please create it again.", err_nothing_to_do: "Nothing to execute: blocked entries never run, “to review” needs an explicit confirmation.", err_not_found: "Plan not found.",
+    quarantine: "Quarantine", 
     quarantineSince: "since {date} · {days} days", quarantineWait: "{days} days to go", quarantineReady: "Removable at the earliest", quarantineFact: "since {date} ({days} days)",
     largeShareEntity: "Unusually many: {count} of {total} entities ({percent} %)", largeShareDevice: "Unusually many: {count} of {total} devices ({percent} %)", largeShareHint: "This plan removes more than half. Check the selection before you continue.",
     confirmWordRemove: "REMOVE", confirmedSummaryRemove: "{count} entities will be removed. Restoring works while the entity ID is free and the integration still exists.",
     reason_not_quarantined: "Not in quarantine: disable first, remove after the quarantine period.", reason_not_provided_returns: "It came back by itself after earlier restarts. Confirm the entity is really gone.", reason_not_provided_recent: "Not provided for less than a day. Confirm the entity is really gone: some integrations add their entities only after start-up.", reason_quarantine_too_short: "The quarantine is still too short.", reason_not_restorable: "Not restorable: the integration no longer exists, so the removal would be final.",
-    abort_backup_failed: "The backup failed – nothing was changed.", abort_backup_small_failed: "The backup of Home Assistant only failed – nothing was changed.", repeatFull: "Repeat with a full backup", repeatFullHint: "A full backup as your backup settings say (with apps and folders) takes longer but does not count as an automatic backup. Or repeat the plan with the small backup.", backupFullPlanned: "Full backup as your backup settings say", abort_interrupted: "The run was cut off (Home Assistant restarted); this step did not run.", abort_interrupted_mid: "The run was cut off (Home Assistant restarted) while this step was running. Check whether it changed anything; it cannot be undone from here.", abort_database_corrupt: "The recorder database is damaged (“database disk image is malformed”) – nothing was changed. Check it with PRAGMA integrity_check (for example in SQLite Web), repair the affected indexes with REINDEX or restore a backup.", abort_backup_unverified: "The backup was reported but is not in the backup list as expected (missing, empty or without the database) – nothing was changed. Check Settings → System → Backups.", abort_backup_running: "Home Assistant is making a backup itself – nothing was changed. Try again afterwards.", abort_recorder_migrating: "The recorder is migrating the database – nothing was changed. Wait until it is done.", abort_recorder_backlog: "The recorder cannot keep up with writing (a long queue) – nothing was changed. Try again later.", abort_disk_low: "The disk of the recorder database has too little free space for the backup and the change (at least 512 MB and about half the database size) – nothing was changed. Free some space first.", abort_backup_unavailable: "The backup component is not available – nothing was changed.", abort_no_backup_agent: "No backup location is set up (Settings → System → Backups) – nothing was changed.",
+    abort_backup_failed: "The backup failed – nothing was changed.", abort_backup_small_failed: "The backup of Home Assistant only failed – nothing was changed.", repeatFull: "Repeat with a full backup", repeatFullHint: "A full backup as your backup settings say (with apps and folders) takes longer but does not count as an automatic backup. Or repeat the plan with the small backup.", backupFullPlanned: "Full backup as your backup settings say", abort_interrupted: "The run was cut off (Home Assistant restarted); this step did not run.", abort_interrupted_mid: "The run was cut off (Home Assistant restarted) while this step was running. Check whether it changed anything; it cannot be undone from here.", abort_database_corrupt: "The recorder database is damaged (“database disk image is malformed”) – nothing was changed. Check it with PRAGMA integrity_check (for example in SQLite Web), repair the affected indexes with REINDEX or restore a backup.", abort_backup_unverified: "The backup was reported but is not in the backup list as expected (missing, empty or without the database) – nothing was changed. Check Settings → System → Backups.", abort_backup_running: "Home Assistant is making a backup itself – nothing was changed. Try again afterwards.", abort_recorder_migrating: "The recorder is migrating the database – nothing was changed. Wait until it is done.", abort_recorder_backlog: "The recorder cannot keep up with writing (a long queue) – nothing was changed. Try again later.", abort_disk_low: "The disk of the recorder database has too little free space for the backup and the change (at least 512 MB and about half the database size) – nothing was changed. Free some space first.", abort_no_backup_agent: "No backup location is set up (Settings → System → Backups) – nothing was changed.",
     result_removed: "Removed", undo_restored: "restored (back in quarantine)", undo_conflict_taken: "not restored: it is back already, or its ID is taken", undo_conflict_unrestorable: "not restored: the integration no longer exists",
     check_removed: "Entity is removed", plan_status_backup: "Backup running", backupRunning: "Backup running … this can take a while.", daysLeftShort: "{days} days to go", removalCandidatesHint: "Entities in quarantine. Removal is possible only after {days} days.", removalReady: "Ready", waitingShort: "Waiting",
     perPage: "Per page", cleanup: "Clean up", cleanupHint: "Hints worth a look",
@@ -350,7 +350,7 @@ const TEXT = {
     cause_entity_disabled: "The entity was disabled and therefore has no state. This is not an error.",
     cause_device_disabled: "The related device is disabled, so the entity provides no state. This is not an error.",
     cause_integration_disabled: "The related integration is disabled, so the entity provides no state. This is not an error.",
-    cause_device_missing: "The entity points to a device that no longer exists in the device registry. The registry entry is very likely a leftover.",
+    diagDeviceMissing: "The entity points to a device that no longer exists in the device registry. The registry entry is very likely a leftover.",
     cause_config_entry_missing: "The integration this entity belongs to was removed. The registry entry is orphaned.",
     cause_state_missing: "The entity is registered, but the integration no longer provides it. Typical after an integration rework, a changed unique_id or a removed device.",
     cause_not_provided: "The integration is loaded but no longer provides this entity. Home Assistant only keeps a placeholder. Typical after an integration rework or a changed unique_id.",
@@ -370,7 +370,7 @@ const TEXT = {
     cause_entry_off: "The integration is disabled. This is not an error.",
     cause_automation_ok: "All references point to existing objects.",
     cause_broken_one: "“{name}” points to {target}, which no longer exists.",
-    cause_automation_broken: "{count} reference(s) point to objects that no longer exist. At these places the object runs into nothing.",
+    cause_automation_broken: "{count} references point to objects that no longer exist. At these places the object runs into nothing.", cause_automation_broken1: "1 reference points to an object that no longer exists. At this place the object runs into nothing.",
     hint_automation_broken: "Replace or remove the missing references.",
   },
 };
@@ -379,7 +379,8 @@ const WARMUP_NAMES_SHOWN = 4; // names of loading integrations the start notice 
 const ICONS = {
   service: "mdi:cog-off-outline", entity: "mdi:shape-outline", device: "mdi:devices", config_entry: "mdi:puzzle-outline", integration: "mdi:puzzle",
   area: "mdi:floor-plan", automation: "mdi:robot-outline", floor: "mdi:layers-outline",
-  label: "mdi:label-outline", script: "mdi:script-text-outline", scene: "mdi:palette-outline", dashboard: "mdi:view-dashboard-outline", app: "mdi:package-variant-closed",
+  label: "mdi:label-outline", script: "mdi:script-text-outline", scene: "mdi:palette-outline", dashboard: "mdi:view-dashboard-outline", app: "mdi:package-variant-closed", repository: "mdi:store-outline",
+  config_file: "mdi:file-cog-outline", assistant: "mdi:account-voice", intent: "mdi:microphone-message",
 };
 
 const REMOVAL_KINDS = ["remove_entity", "remove_device", "forget_device"];
@@ -407,7 +408,7 @@ const DEVICE_KINDS = ["disable_device", "remove_device", "forget_device"];
 const DONE_RESULTS = Object.fromEntries([
   ...REMOVAL_KINDS.map(kind => [kind, "removed"]), ...REPAIR_KINDS.map(kind => [kind, "repaired"]), ...PURGE_KINDS.map(kind => [kind, "purged"]),
   ["delete_automation", "purged"], ["replace_references", "replaced"], ["refactor_automation", "refactored"], ["migrate_meter", "migrated"],
-  ["add_label", "labeled"], ["set_entity_state", "entity_state"], ["set_area", "area"], ["set_exposure", "exposure"], ["set_expose_new", "exposure"], ["rename_entity", "renamed"], ["reload_integration", "reloaded"], ["remove_helper", "removed"], ["import_helper", "created"],
+  ["add_label", "labeled"], ["set_entity_state", "entity_state"], ["set_area", "area"], ["set_exposure", "exposure"], ["set_expose_new", "exposure"], ["remove_resource", "removed"], ["rename_entity", "renamed"], ["reload_integration", "reloaded"], ["remove_helper", "removed"], ["import_helper", "created"],
 ]);
 
 const MAX_PLAN_ACTIONS = 250; // as MAX_ACTIONS in cleanup.py: more entries do not fit into one plan
@@ -418,7 +419,7 @@ const MARK_QUIET_DAYS = 30;
 const PAGE_SIZES = [20, 50, 100, 250];
 const DEFAULT_PREFS = { size: "normal", mode: "auto", scheme: "standard", density: "normal", motion: "auto", pageSize: 20, startView: "overview", graphMode: "list", language: "auto", view: "full", details: true, viewAsked: true, moreUses: 0 };
 const USER_DATA_KEY = "ha_housekeeper";
-const OPTION_LIMITS = { outage_info_minutes: [5, 1440], outage_low_hours: [1, 720], outage_medium_hours: [2, 2160], outage_high_hours: [3, 8760], unused_automation_days: [0, 3650], scan_interval_hours: [0, 720], low_battery_percent: [1, 100], stale_hours: [0, 8760], history_days: [1, 365], orphan_stat_days: [0, 90], watch_hours: [0, 168] };
+const OPTION_LIMITS = { outage_info_minutes: [5, 1440], outage_low_hours: [1, 720], outage_medium_hours: [2, 2160], outage_high_hours: [3, 8760], unused_automation_days: [0, 3650], scan_interval_hours: [0, 720], low_battery_percent: [1, 100], stale_hours: [0, 8760], mqtt_silent_days: [0, 365], history_days: [1, 365], orphan_stat_days: [0, 90], watch_hours: [0, 168] };
 // Text scale only; spacing and icons stay put. Normal is a bit larger than the original 1.0.
 const SIZES = { small: 1, normal: 1.1, large: 1.25 };
 // The dependency graph shows this many nodes per side at first; "more" adds another step.
@@ -434,6 +435,7 @@ const OPTION_FIELDS = [
   ["scan_interval_hours", "optScanIntervalTitle", "optScanIntervalHint", "unitHours", 6],
   ["low_battery_percent", "optLowBatteryTitle", "optLowBatteryHint", "unitPercent", 20],
   ["stale_hours", "optStaleTitle", "optStaleHint", "unitHours", 48],
+  ["mqtt_silent_days", "optMqttTitle", "optMqttHint", "unitDays", 30],
   ["history_days", "optHistoryDaysTitle", "optHistoryDaysHint", "unitDays", 30],
   ["orphan_stat_days", "optOrphanStatTitle", "optOrphanStatHint", "unitDays", 2],
   ["watch_hours", "optWatchTitle", "optWatchHint", "unitHours", 24],
@@ -551,6 +553,7 @@ const NAV = [
   ["storage", "mdi:harddisk"],
   ["dataflow", "mdi:transit-connection-variant"],
   ["secrets", "mdi:key-variant"],
+  ["persons", "mdi:account-group-outline"],
   ["maintenance", "mdi:wrench-clock"],
   ["exposure", "mdi:shield-search"],
   ["policies", "mdi:clipboard-check-outline"],
@@ -573,7 +576,7 @@ const NAV_GROUPS = [
   ["navGroupWatch", ["monitor", "autopause", "reminders", "policies", "exceptions", "checklog"]],
   ["navGroupMaintain", ["maintenance", "batteries", "cleanup", "repair", "journal"]],
   ["navGroupOperation", ["reliability", "runs", "recorder", "storage"]],
-  ["navGroupSecurity", ["exposure", "dataflow", "secrets"]],
+  ["navGroupSecurity", ["exposure", "dataflow", "secrets", "persons"]],
   ["navGroupExplore", ["inventory", "components", "graph", "changes"]],
 ];
 // What the simple view shows in the bar; the full view shows NAV_GROUPS. A page that is open stays in the bar in either view,
@@ -602,7 +605,7 @@ const FONT_CSS = `@font-face{font-family:"IBM Plex Sans";font-weight:400 700;fon
 
 const STATUS_TONE = {
   active: "ok", orphaned: "warn", unavailable: "red", problem: "red", broken_reference: "red",
-  disabled: "mute", stopped: "mute", empty: "mute", unknown: "violet", ignored: "mute", possible_duplicate: "violet", unused: "mute", stale: "warn",
+  disabled: "mute", stopped: "mute", not_loaded: "mute", empty: "mute", unknown: "violet", ignored: "mute", possible_duplicate: "violet", unused: "mute", stale: "warn",
 };
 
 // Finding classes that call for action when they are new.
@@ -628,10 +631,11 @@ const csvCell = v => {
 };
 // Pages whose subtitle only explains what the page does or does not do; it sits behind an (i) after the title.
 // Pages whose subtitle stays visible under the title; the long text sits behind the (i).
-const VIEW_HINT = { storage: "sysHint", dataflow: "accHint", secrets: "secHint", reliability: "relHint", exposure: "expoHint", policies: "polHint", maintenance: "maintHint", recorder: "recorderHint" };
-const INFO_SUB_VIEWS = ["exposure", "maintenance", "repair", "policies", "recorder", "reliability", "storage", "dataflow", "secrets", "components"];
+const VIEW_HINT = { storage: "sysHint", dataflow: "accHint", secrets: "secHint", persons: "persHint", reliability: "relHint", exposure: "expoHint", policies: "polHint", maintenance: "maintHint", recorder: "recorderHint" };
+const INFO_SUB_VIEWS = ["exposure", "maintenance", "repair", "policies", "recorder", "reliability", "storage", "dataflow", "secrets", "persons", "components"];
 
 // From Home Assistant 2026.11 HACS is built in as "Marketplace"; the texts say HACS and are reworded for it.
+// German and English need an article; every other language takes the name as it stands.
 const MARKETPLACE_RULES = {
   de: [
     [/→ HACS/g, "→ Marketplace"], [/HACS (nicht verfügbar|zuletzt)/g, "Marketplace $1"],
@@ -646,7 +650,7 @@ const MARKETPLACE_RULES = {
     [/(^|[.!?:] |“)HACS/g, "$1The Marketplace"], [/HACS/g, "the Marketplace"],
   ],
 };
-const forMarketplace = (text, lang) => (MARKETPLACE_RULES[lang] || MARKETPLACE_RULES.en).reduce((out, [from, to]) => out.replace(from, to), text);
+const forMarketplace = (text, lang) => (MARKETPLACE_RULES[lang] || [[/HACS/g, "Marketplace"]]).reduce((out, [from, to]) => out.replace(from, to), text);
 
 // The domains an entity ID starts with: what the diagnostics keep of one in an error text.
 const ENTITY_DOMAINS = new Set(["sensor", "binary_sensor", "light", "switch", "automation", "script", "scene", "climate", "cover", "fan", "lock", "media_player", "number", "select", "button", "input_boolean", "input_number", "input_select", "input_text", "input_datetime", "input_button", "device_tracker", "person", "zone", "update", "camera", "vacuum", "water_heater", "weather", "sun", "group", "todo", "event", "text", "image", "calendar", "remote", "siren", "valve", "lawn_mower", "alarm_control_panel", "humidifier", "notify", "tag", "counter", "timer", "schedule", "date", "time", "datetime", "conversation", "stt", "tts", "wake_word", "assist_satellite", "air_quality", "notify"]);
@@ -697,7 +701,7 @@ Object.assign(TEXT.de, {
   reason_target_missing: "Die neue Entität existiert nicht.", reason_same_entity: "Alte und neue Entität sind identisch.", reason_different_domain: "Alte und neue Entität haben unterschiedliche Typen.", reason_target_not_working: "Die neue Entität funktioniert noch nicht.", reason_target_no_value: "Die neue Entität hat noch keinen Wert.",
   reason_nothing_to_replace: "Nichts, was Housekeeper sicher umschreiben kann.", reason_source_manual: "Nicht alles lässt sich automatisch ersetzen: Templates und nicht bearbeitbare Quellen musst du von Hand anpassen.",
   reason_energy_changes: "Ändert das Energie-Dashboard; die Statistik der neuen Entität beginnt neu.", reason_config_rewrite: "Schreibt Konfiguration um (in YAML-Dateien gehen Kommentare verloren).", reason_unit_differs: "Die Einheiten unterscheiden sich.", reason_class_differs: "Die Geräteklassen unterscheiden sich.",
-  source_not_in_yaml: "nicht in der YAML-Datei gefunden (anderswo definiert)", source_yaml_uses_tags: "YAML nutzt !secret oder !include", source_yaml_mode: "YAML-Dashboard", source_not_editable: "nicht bearbeitbar",
+  source_not_in_yaml: "nicht in der YAML-Datei gefunden (anderswo definiert)", source_yaml_uses_tags: "YAML nutzt !secret oder !include", source_yaml_mode: "YAML-Dashboard", source_not_editable: "nicht bearbeitbar", source_integration_settings: "benutzt die Entität in ihren Einstellungen, nur dort änderbar",
   abort_device_gone: "Das Gerät existiert nicht mehr.", abort_device_unsupported: "Dieses Gerät (Untergerät) kann nicht bereinigt werden.", reason_child_device: "Untergeräte lassen sich noch nicht entfernen oder wiederherstellen.", abort_device_changed: "Das Gerät wurde nach der Vorschau geändert.", abort_source_changed: "Eine Konfiguration wurde nach der Vorschau geändert.", abort_rejected_by_integration: "Die Integration hat das Entfernen abgelehnt.",
   abort_integration_no_support: "Die Integration unterstützt das Entfernen nicht.", abort_source_write_failed: "Eine Konfiguration konnte nicht geschrieben werden; bereits geänderte Teile wurden zurückgesetzt.", abort_rollback_incomplete: "Eine Konfiguration wurde geändert und konnte nicht zurückgesetzt werden. Bitte unter „Rückgängig“ erneut versuchen oder das Backup verwenden.",
   check_device_disabled: "Gerät ist deaktiviert", check_device_removed: "Gerät ist entfernt", check_not_recurring: "Das Gerät kam nicht wieder", check_references_replaced: "Keine sicheren Verweise auf die alte Entität mehr",
@@ -731,7 +735,7 @@ Object.assign(TEXT.en, {
   reason_target_missing: "The new entity does not exist.", reason_same_entity: "Old and new entity are the same.", reason_different_domain: "Old and new entity are of different types.", reason_target_not_working: "The new entity does not work yet.", reason_target_no_value: "The new entity has no value yet.",
   reason_nothing_to_replace: "Nothing Housekeeper can safely rewrite.", reason_source_manual: "Not everything can be replaced automatically: you have to adjust templates and sources that cannot be edited by hand.",
   reason_energy_changes: "Changes the Energy dashboard; the new entity's statistics start fresh.", reason_config_rewrite: "Rewrites configuration (comments in YAML files are lost).", reason_unit_differs: "The units differ.", reason_class_differs: "The device classes differ.",
-  source_not_in_yaml: "not found in the YAML file (defined elsewhere)", source_yaml_uses_tags: "YAML uses !secret or !include", source_yaml_mode: "YAML dashboard", source_not_editable: "not editable",
+  source_not_in_yaml: "not found in the YAML file (defined elsewhere)", source_yaml_uses_tags: "YAML uses !secret or !include", source_yaml_mode: "YAML dashboard", source_not_editable: "not editable", source_integration_settings: "uses the entity in its settings, can only be changed there",
   abort_device_gone: "The device no longer exists.", abort_device_unsupported: "This device (a child device) cannot be cleaned up.", reason_child_device: "Child devices cannot be removed or restored yet.", abort_device_changed: "The device was changed after the preview.", abort_source_changed: "A configuration was changed after the preview.", abort_rejected_by_integration: "The integration rejected the removal.",
   abort_integration_no_support: "The integration does not support removal.", abort_source_write_failed: "A configuration could not be written; parts already changed were put back.", abort_rollback_incomplete: "A configuration was changed and could not be put back. Try Undo again or use the backup.",
   check_device_disabled: "Device is disabled", check_device_removed: "Device is removed", check_not_recurring: "The device did not come back", check_references_replaced: "No certain references to the old entity remain",
@@ -749,7 +753,7 @@ Object.assign(TEXT.en, {
 
 // Texts for the integration detail page; merged into TEXT.
 Object.assign(TEXT.de, {
-  originKindCore: "Core", originKindCustom: "Custom", invOfCore: "davon Core", invOfCustom: "davon Custom", allOrigins: "Alle Herkünfte", helperKind: "Helfer", usedByCol: "Verwendet von", changedCol: "Zuletzt geändert", helperIdleLabel: "Nutzung", helperIdleAny: "Alle Helfer", helperIdleOpt: "Vermutlich ungenutzt, {days} Tage unverändert", helperIdleHint: "Nur ein Hinweis: Diese Helfer werden in dem, was Housekeeper liest (Automationen, Skripte, Szenen, Dashboards, Gruppen), nicht verwendet. Dashboards außerhalb des Scans, Apps und YAML können sie trotzdem nutzen.",
+  originKindCore: "Core", originKindCustom: "Custom", invOfCore: "davon Core", invOfCustom: "davon Custom", allOrigins: "Alle Herkünfte", usedByCol: "Verwendet von", changedCol: "Zuletzt geändert", helperIdleLabel: "Nutzung", helperIdleAny: "Alle Helfer", helperIdleOpt: "Vermutlich ungenutzt, {days} Tage unverändert", helperIdleHint: "Nur ein Hinweis: Diese Helfer werden in dem, was Housekeeper liest (Automationen, Skripte, Szenen, Dashboards, Gruppen), nicht verwendet. Dashboards außerhalb des Scans, Apps und YAML können sie trotzdem nutzen.",
   ignored: "Ignoriert", integrationCard: "Integration", integrationName: "Integration", origin: "Herkunft", originBuiltIn: "In Home Assistant enthalten", originCustom: "Benutzerdefiniert · {path}{version}",
   entrySource: "Eingerichtet über", entryError: "Fehlermeldung", entryId: "Eintrags-ID", entryUniqueId: "Eindeutige ID", entryCreated: "Angelegt", entryModified: "Geändert", entryEntities: "Entitäten", entryDevices: "Geräte",
   entryDocs: "Dokumentation", entryHaPath: "Pfad in Home Assistant", noneValue: "keine",
@@ -759,7 +763,7 @@ Object.assign(TEXT.de, {
   cause_entry_problem_error: "Die Integration ist nicht geladen ({state}). Meldung: {error}",
 });
 Object.assign(TEXT.en, {
-  originKindCore: "Core", originKindCustom: "Custom", invOfCore: "of which core", invOfCustom: "of which custom", allOrigins: "All origins", helperKind: "Helpers", usedByCol: "Used by", changedCol: "Last changed", helperIdleLabel: "Use", helperIdleAny: "All helpers", helperIdleOpt: "Probably unused, unchanged for {days} days", helperIdleHint: "A hint only: nothing Housekeeper reads (automations, scripts, scenes, dashboards, groups) uses these helpers. Dashboards outside the scan, apps and YAML may still use them.",
+  originKindCore: "Core", originKindCustom: "Custom", invOfCore: "of which core", invOfCustom: "of which custom", allOrigins: "All origins", usedByCol: "Used by", changedCol: "Last changed", helperIdleLabel: "Use", helperIdleAny: "All helpers", helperIdleOpt: "Probably unused, unchanged for {days} days", helperIdleHint: "A hint only: nothing Housekeeper reads (automations, scripts, scenes, dashboards, groups) uses these helpers. Dashboards outside the scan, apps and YAML may still use them.",
   ignored: "Ignored", integrationCard: "Integration", integrationName: "Integration", origin: "Origin", originBuiltIn: "Included with Home Assistant", originCustom: "Custom · {path}{version}",
   entrySource: "Set up via", entryError: "Error message", entryId: "Entry ID", entryUniqueId: "Unique ID", entryCreated: "Created", entryModified: "Modified", entryEntities: "Entities", entryDevices: "Devices",
   entryDocs: "Documentation", entryHaPath: "Path in Home Assistant", noneValue: "none",
@@ -807,7 +811,7 @@ Object.assign(TEXT.de, {
   meterIdMove: "{old} → {alt}, danach {new} → {old}. Home Assistant verschiebt Historie und Statistik mit der ID.", meterPreviewRows: "Übergang (Summe)",
   meterStatsKept: "IDs zurückgegeben; die zusammengeführte Statistik bleibt bestehen und lässt sich nur mit dem Backup zurücksetzen.",
   reason_nothing_to_do: "Nichts auszuführen.", reason_stats_missing_old: "Für die alte Entität gibt es keine Langzeitstatistik.", reason_stats_unit_differs: "Die Einheiten der Statistiken unterscheiden sich.",
-  reason_stats_type_differs: "Die Statistik-Arten (Summe oder Mittelwert) unterscheiden sich.", reason_stats_nothing_to_import: "Es gibt keine alten Werte vor dem Start der neuen Statistik.",
+  reason_stats_unit_converted: "Die alten Werte werden in die Einheit der neuen Statistik umgerechnet.", reason_stats_type_differs: "Die Statistik-Arten (Summe oder Mittelwert) unterscheiden sich.", reason_stats_nothing_to_import: "Es gibt keine alten Werte vor dem Start der neuen Statistik.",
   blkRecommended: "empfohlen",
   blkOptReplaceText: "Automationen, Dashboards und Energie zeigen danach auf die neue Entität. IDs und Statistik bleiben unberührt.",
   blkOptIdText: "Die neue Entität erhält die alte ID, die Statistiken bleiben getrennt. Prüfe, ob Karten und Auswertungen damit zurechtkommen.",
@@ -816,6 +820,7 @@ Object.assign(TEXT.de, {
   hint_different_domain: "Beide müssen von derselben Art sein, etwa beide Sensor. Wähle ein anderes Ziel.",
   hint_target_not_working: "Die neue Entität liefert noch keine Werte. Warte, bis sie arbeitet, oder wähle eine andere.",
   hint_target_no_value: "Einheit und Statistik-Klasse lassen sich erst nach dem ersten Wert prüfen. Ohne Statistik-Klasse schreibt Home Assistant keine Langzeitstatistik.",
+  hint_replace_by_hand: "Die alte Entität wird nur an Stellen verwendet, die du von Hand ändern musst.",
   hint_nothing_to_replace: "Die alte Entität wird nirgends verwendet, also gibt es nichts zu ersetzen.",
   reason_no_references: "Es gibt keine Verweise zu ersetzen; die Statistik wird trotzdem übernommen.",
   reason_no_recorder: "Der Recorder läuft nicht.", reason_old_not_in_registry: "Die alte Entität ist nicht (mehr) in der Entitäts-Registry; die ID lässt sich nicht tauschen.",
@@ -863,7 +868,7 @@ Object.assign(TEXT.en, {
   meterIdMove: "{old} → {alt}, then {new} → {old}. Home Assistant moves history and statistics along with the ID.", meterPreviewRows: "Transition (total)",
   meterStatsKept: "IDs given back; the joined statistics remain and can only be reset with the backup.",
   reason_nothing_to_do: "Nothing to do.", reason_stats_missing_old: "The old entity has no long-term statistics.", reason_stats_unit_differs: "The units of the statistics differ.",
-  reason_stats_type_differs: "The statistic types (total or mean) differ.", reason_stats_nothing_to_import: "There are no old values before the new series starts.",
+  reason_stats_unit_converted: "The old values are converted into the unit of the new statistics.", reason_stats_type_differs: "The statistic types (total or mean) differ.", reason_stats_nothing_to_import: "There are no old values before the new series starts.",
   blkRecommended: "recommended",
   blkOptReplaceText: "Automations, dashboards and energy then point to the new entity. IDs and statistics stay untouched.",
   blkOptIdText: "The new entity takes the old ID and the statistics stay separate. Check that cards and reports cope with it.",
@@ -872,6 +877,7 @@ Object.assign(TEXT.en, {
   hint_different_domain: "Both must be of the same kind, for example both sensors. Pick another target.",
   hint_target_not_working: "The new entity does not report values yet. Wait until it works, or pick another one.",
   hint_target_no_value: "Unit and state class can only be checked after the first value. Without a state class, Home Assistant records no long-term statistics.",
+  hint_replace_by_hand: "The old entity is only used in places you have to change by hand.",
   hint_nothing_to_replace: "Nothing uses the old entity, so there is nothing to replace.",
   reason_no_references: "There are no references to replace; the statistics are still carried over.",
   reason_no_recorder: "The recorder is not running.", reason_old_not_in_registry: "The old entity is not (any more) in the entity registry; the ID cannot be swapped.",
@@ -1042,7 +1048,7 @@ Object.assign(TEXT.de, {
   relHintError: "Der Setup steht gerade im Fehler. Das ist meist ein Zugangs- oder Konfigurationsproblem: Integration neu anmelden oder neu einrichten.",
   relHintEarly: "{n} Setup-Fehler in {days} Tagen bei guter Verfügbarkeit. Die Integration startet vielleicht zu früh nach dem Neustart, bevor Netz oder Gerät bereit sind.",
   relHintUnload: "Entladen oder Migration ist fehlgeschlagen. Meist hilft ein Neustart von Home Assistant; danach nach Updates der Integration sehen.",
-  relSumAll: "Alle", relColStatus: "Status", relColLongest: "Längster Ausfall", relLongestSub: "längster {d}", relColLast: "Letzte Störung", relColDelta: "Veränderung (Prozentpunkte)", relColLevel: "Stufe", relColPattern: "Meist um", relPatternCell: "{from}–{to} Uhr",
+  relSumAll: "Alle", relColLongest: "Längster Ausfall", relLongestSub: "längster {d}", relColLast: "Letzte Störung", relColDelta: "Veränderung (Prozentpunkte)", relColLevel: "Stufe", relColPattern: "Meist um", relPatternCell: "{from}–{to} Uhr",
   relSortRank: "Standard", relSortEpisodes: "Ausfälle", relSortRate: "Ausfälle pro Tag", relSortDuration: "Gesamtdauer", relOnlyFlapping: "Nur flatternd", relOnlyUnstable: "Nur instabil",
 });
 Object.assign(TEXT.en, {
@@ -1072,7 +1078,7 @@ Object.assign(TEXT.en, {
   relHintError: "Setup is in an error right now. That is usually an access or configuration problem: sign in again or set the integration up anew.",
   relHintEarly: "{n} setup failures in {days} days with good availability. The integration may start too early after a restart, before the network or device is ready.",
   relHintUnload: "Unloading or migration failed. A restart of Home Assistant usually helps; then look for updates of the integration.",
-  relSumAll: "All", relColStatus: "Status", relColLongest: "Longest outage", relLongestSub: "longest {d}", relColLast: "Last disruption", relColDelta: "Change (percentage points)", relColLevel: "Level", relColPattern: "Mostly at", relPatternCell: "{from}–{to} h",
+  relSumAll: "All", relColLongest: "Longest outage", relLongestSub: "longest {d}", relColLast: "Last disruption", relColDelta: "Change (percentage points)", relColLevel: "Level", relColPattern: "Mostly at", relPatternCell: "{from}–{to} h",
   relSortRank: "Default", relSortEpisodes: "Outages", relSortRate: "Outages per day", relSortDuration: "Total duration", relOnlyFlapping: "Flapping only", relOnlyUnstable: "Unstable only",
 });
 
@@ -1095,8 +1101,8 @@ Object.assign(TEXT.de, {
   rfNoEffect: "{conditions} von {runs} Läufen endeten an einer Bedingung.", rfBurst: "Läuft ungewöhnlich oft: {perDay} pro Tag statt üblich {normal}.",
   rfLongRun: "Ein Lauf dauerte {longest}, üblich sind {normal}.",
   rfAfterUpdate: "Fehlerquote {after} % nach dem Update ({what}) statt {before} % davor. Zeitlich zusammen, nicht als Ursache bewiesen.", rfWhatHa: "Home Assistant {to}", rfWhatEntry: "{domain} {to}",
-  rfLongWait: "Enthält eine Wartezeit von {duration}; sie geht bei einem Neustart verloren.", rfWaitNoTimeout: "{n} Warteschritt(e) ohne Timeout; sie gehen bei einem Neustart verloren.",
-  rfContinue: "{n} Schritt(e) mit „continue_on_error“; Fehler bleiben dort unsichtbar.",
+  rfLongWait: "Enthält eine Wartezeit von {duration}; sie geht bei einem Neustart verloren.", rfWaitNoTimeout: "{n} Warteschritte ohne Timeout; sie gehen bei einem Neustart verloren.", rfWaitNoTimeout1: "1 Warteschritt ohne Timeout; er geht bei einem Neustart verloren.",
+  rfContinue: "{n} Schritte mit „continue_on_error“; Fehler bleiben dort unsichtbar.", rfContinue1: "1 Schritt mit „continue_on_error“; Fehler bleiben dort unsichtbar.",
   runsColAttention: "Auffälligkeit", cfKnown: "Als bekannt markieren", cfReport: "Wieder melden", cfKnownNote: "Als bekannt markiert: zählt nicht in der Bewertung.", cfColStage: "Stufe", cfColKind: "Art", cfColWhat: "Was", cfColAutomations: "Automationen", cfAllKinds: "Alle Arten", cfKind_opposing: "Gegenläufig", cfKind_loop: "Schleife",
   cfTitle: "Konflikte und Schleifen", cfHint: "Aus den Konfigurationen und den Tageszahlen der Läufe. Kein Beweis: Housekeeper führt nichts aus.", cfNone: "Keine möglichen Konflikte oder Schleifen gefunden.",
   cfStage_static: "möglich", cfStage_observed: "beobachtet", cfStage_confirmed: "wiederholt",
@@ -1123,8 +1129,8 @@ Object.assign(TEXT.en, {
   rfNoEffect: "{conditions} of {runs} runs ended at a condition.", rfBurst: "Runs unusually often: {perDay} a day instead of the usual {normal}.",
   rfLongRun: "One run took {longest}; {normal} is usual.",
   rfAfterUpdate: "Error rate {after} % after the update ({what}) instead of {before} % before. Close in time, not proven as the cause.", rfWhatHa: "Home Assistant {to}", rfWhatEntry: "{domain} {to}",
-  rfLongWait: "Contains a wait of {duration}; it is lost on a restart.", rfWaitNoTimeout: "{n} wait step(s) without a timeout; they are lost on a restart.",
-  rfContinue: "{n} step(s) with “continue_on_error”; errors stay invisible there.",
+  rfLongWait: "Contains a wait of {duration}; it is lost on a restart.", rfWaitNoTimeout: "{n} wait steps without a timeout; they are lost on a restart.", rfWaitNoTimeout1: "1 wait step without a timeout; it is lost on a restart.",
+  rfContinue: "{n} steps with “continue_on_error”; errors stay invisible there.", rfContinue1: "1 step with “continue_on_error”; errors stay invisible there.",
   runsColAttention: "Attention", cfKnown: "Mark as known", cfReport: "Report again", cfKnownNote: "Marked as known: not counted in the rating.", cfColStage: "Stage", cfColKind: "Kind", cfColWhat: "What", cfColAutomations: "Automations", cfAllKinds: "All kinds", cfKind_opposing: "Opposing", cfKind_loop: "Loop",
   cfTitle: "Conflicts and loops", cfHint: "From the configurations and the daily numbers of the runs. Not proof: Housekeeper runs nothing.", cfNone: "No possible conflicts or loops found.",
   cfStage_static: "possible", cfStage_observed: "observed", cfStage_confirmed: "repeated",
@@ -1224,7 +1230,7 @@ Object.assign(TEXT.en, {
 
 // Texts for the list of Housekeeper's own files (Settings, Info); merged into TEXT.
 const STORE_GROUPS = [
-  ["history", ["observations", "history", "events", "runs", "replies", "load", "starts", "entry_states", "stale", "config_changes", "coverage", "scan_health", "signals"]],
+  ["history", ["observations", "history", "events", "runs", "replies", "load", "policy_watch", "starts", "entry_states", "stale", "mqtt_silent", "config_changes", "coverage", "scan_health", "signals"]],
   ["proof", ["journal", "activity", "attest"]],
   ["yours", ["ignored", "access_state", "exceptions", "marks", "often", "notes", "reminders", "goals", "criteria", "batteries", "policies", "notify", "mcp", "protection", "refactor"]],
 ];
@@ -1248,6 +1254,7 @@ Object.assign(TEXT.de, {
   hidColObject: "Objekt", hidColFinding: "Befund",
   storeHintBytes: "Nur Art und Größe, nie Inhalte. Löschen ist hier nicht vorgesehen.",
   store_observations: "Beobachtungen", storeText_observations: "Seit wann ein Objekt in seinem Zustand ist. Bleibt, solange das Objekt existiert.",
+  store_policy_watch: "Regeln im Verlauf", storeText_policy_watch: "Seit wann ein Verstoß bekannt ist und wie viele es je Regel und Tag waren, 120 Tage lang.",
   store_history: "Scanverlauf", storeText_history: "Der letzte Scan jedes Tages als Vergleichspunkt, {days} Tage lang.",
   store_events: "Ereignisse", storeText_events: "Neustarts, Versionswechsel von Home Assistant und Integrationen sowie ausgeführte Pläne, höchstens 5.000 Einträge.",
   store_runs: "Automationsläufe", storeText_runs: "Zähler je Automation und Tag aus den Läufen (ohne Variablen, Auslöserdaten und Fehlertexte), 60 Tage lang.",
@@ -1255,6 +1262,7 @@ Object.assign(TEXT.de, {
   store_starts: "Startzeiten", storeText_starts: "Dauer der letzten Starts von Home Assistant und die Einrichtungszeit je Integration, so lange wie der Verlauf aufbewahrt wird.",
   store_load: "Systemlast", storeText_load: "Festplatte, Speicher, CPU und Swap in Prozent, alle fünf Minuten, 7 Tage lang.",
   store_entry_states: "Setup-Fehler", storeText_entry_states: "Wie oft ein Integrationseintrag in einem fehlgeschlagenen Zustand war, aus den Scans gezählt.",
+  store_mqtt_silent: "Stille MQTT-Geräte", storeText_mqtt_silent: "Wann ein MQTT-Gerät zuletzt eine neue Nachricht geschickt hat und seine längste Pause.",
   store_stale: "Veraltete Sensoren", storeText_stale: "Wann ein Sensor zuletzt einen neuen Wert gemeldet hat.",
   store_config_changes: "Konfigurationsänderungen", storeText_config_changes: "Nur ein kurzer Fingerabdruck von Auslösern, Bedingungen und Aktionen, nie der Inhalt.",
   store_coverage: "Abdeckung", storeText_coverage: "Welche Auslöser und Zweige einer Automation gelaufen sind. Nur, wenn du es einschaltest.",
@@ -1273,7 +1281,7 @@ Object.assign(TEXT.de, {
   store_goals: "Ziele", storeText_goals: "Was für dein Haus „in Ordnung“ heißt.",
   store_criteria: "Erfolgskriterien", storeText_criteria: "Was eine Automation erreichen soll.",
   store_batteries: "Batterien", storeText_batteries: "Die Art je Sensor und erledigte Wechsel.",
-  store_policies: "Richtlinien", storeText_policies: "Die Regeln, die du eingeschaltet hast.",
+  store_policies: "Regeln", storeText_policies: "Die Regeln, die du eingeschaltet hast.",
   store_notify: "Benachrichtigung", storeText_notify: "Deine Einstellung zur Meldung bei neuen kaputten Referenzen.",
   store_mcp: "KI-Zugriff", storeText_mcp: "Deine zwei Schalter für den KI-Zugriff und das Protokoll der Aufrufe (ohne Inhalte der Antworten), höchstens 2.000 Einträge und 90 Tage.",
   store_protection: "Schutzmodus", storeText_protection: "Die Begrenzung dessen, was Housekeeper ändern darf.",
@@ -1298,6 +1306,7 @@ Object.assign(TEXT.en, {
   hidColObject: "Object", hidColFinding: "Finding",
   storeHintBytes: "Only kind and size, never contents. Deleting is not offered here.",
   store_observations: "Observations", storeText_observations: "Since when an object has been in its state. Kept as long as the object exists.",
+  store_policy_watch: "Rules over time", storeText_policy_watch: "Since when a violation is known and how many there were per rule and day, for 120 days.",
   store_history: "Scan history", storeText_history: "The last scan of each day as a comparison point, for {days} days.",
   store_events: "Events", storeText_events: "Restarts, version changes of Home Assistant and integrations, and executed plans, at most 5,000 entries.",
   store_runs: "Automation runs", storeText_runs: "Counters per automation and day from the runs (without variables, trigger data and error texts), for 60 days.",
@@ -1305,6 +1314,7 @@ Object.assign(TEXT.en, {
   store_starts: "Start times", storeText_starts: "How long the last starts of Home Assistant took and the set-up time of each integration, kept as long as the history is.",
   store_load: "System load", storeText_load: "Disk, memory, CPU and swap in percent, every five minutes, for 7 days.",
   store_entry_states: "Setup failures", storeText_entry_states: "How often an integration entry was in a failed state, counted from the scans.",
+  store_mqtt_silent: "Silent MQTT devices", storeText_mqtt_silent: "When an MQTT device last sent a new message, and its longest pause.",
   store_stale: "Stale sensors", storeText_stale: "When a sensor last reported a new value.",
   store_config_changes: "Configuration changes", storeText_config_changes: "Only a short fingerprint of triggers, conditions and actions, never the content.",
   store_coverage: "Coverage", storeText_coverage: "Which triggers and branches of an automation ran. Only when you switch it on.",
@@ -1323,7 +1333,7 @@ Object.assign(TEXT.en, {
   store_goals: "Goals", storeText_goals: "What \"in order\" means for your house.",
   store_criteria: "Success criteria", storeText_criteria: "What an automation is supposed to achieve.",
   store_batteries: "Batteries", storeText_batteries: "The type per sensor and handled replacements.",
-  store_policies: "Policies", storeText_policies: "The rules you switched on.",
+  store_policies: "Rules", storeText_policies: "The rules you switched on.",
   store_notify: "Notification", storeText_notify: "Your setting for the message about new broken references.",
   store_mcp: "AI access", storeText_mcp: "Your two switches for AI access and the log of calls (without the content of the answers), at most 2,000 entries and 90 days.",
   store_protection: "Protection mode", storeText_protection: "The limit on what Housekeeper may change.",
@@ -1435,7 +1445,7 @@ Object.assign(TEXT.en, {
 Object.assign(TEXT.de, {
   dbKind_disk_low: "Wenig freier Speicherplatz", dbDiskLow: "Auf dem Datenträger der Datenbank sind nur noch {free} von {total} frei.",
   dbAdvice_disk_low: "Ein voller Datenträger beschädigt Datenbanken und lässt Backups scheitern. Schaffe Platz (alte Backups, große Dateien unter Speicher). Unter 512 MB stoppt Housekeeper Pläne, die in den Recorder schreiben.",
-  dbKind_corrupt_files: "Beschädigte Datenbank beiseitegelegt", dbCorruptFiles: "{n} Datei(en) mit {size}: {list}. Home Assistant hat die Datenbank schon einmal als beschädigt ersetzt.",
+  dbKind_corrupt_files: "Beschädigte Datenbank beiseitegelegt", dbCorruptFiles: "{n} Dateien mit {size}: {list}. Home Assistant hat die Datenbank schon einmal als beschädigt ersetzt.", dbCorruptFiles1: "1 Datei mit {size}: {list}. Home Assistant hat die Datenbank schon einmal als beschädigt ersetzt.",
   dbAdvice_corrupt_files: "Die Dateien liegen im Konfigurationsordner und werden nicht mehr benutzt. Lösche sie von Hand, wenn du sie nicht mehr brauchst; Housekeeper löscht sie nicht. Prüfe die Ursache (Datenträger, unsauberes Herunterfahren).",
   dbIntegrityCrash: "Home Assistant wurde in den letzten 30 Tagen {n}-mal nicht sauber heruntergefahren (Absturz, Stromausfall): eine häufige Ursache.",
   dbKind_integrity: "Datenbank beschädigt", dbIntegrity: "Die Prüfung vom {at} meldete: {lines}.",
@@ -1446,7 +1456,7 @@ Object.assign(TEXT.de, {
 Object.assign(TEXT.en, {
   dbKind_disk_low: "Little free disk space", dbDiskLow: "Only {free} of {total} are free on the database's disk.",
   dbAdvice_disk_low: "A full disk damages databases and makes backups fail. Free some space (old backups, large files under Storage). Below 512 MB Housekeeper stops plans that write into the recorder.",
-  dbKind_corrupt_files: "Damaged database set aside", dbCorruptFiles: "{n} file(s) with {size}: {list}. Home Assistant has replaced the database as damaged before.",
+  dbKind_corrupt_files: "Damaged database set aside", dbCorruptFiles: "{n} files with {size}: {list}. Home Assistant has replaced the database as damaged before.", dbCorruptFiles1: "1 file with {size}: {list}. Home Assistant has replaced the database as damaged before.",
   dbAdvice_corrupt_files: "The files lie in the configuration folder and are no longer used. Delete them by hand when you no longer need them; Housekeeper does not delete them. Look for the cause (storage, unclean shutdown).",
   dbIntegrityCrash: "Home Assistant was not shut down cleanly {n} time(s) in the last 30 days (crash, power cut): a common cause.",
   dbKind_integrity: "Database damaged", dbIntegrity: "The check of {at} reported: {lines}.",
@@ -1551,7 +1561,8 @@ Object.assign(TEXT.de, {
   expoOk: "{n} Entitäten freigegeben", expoInactive: "nicht eingerichtet", expoOff: "in Nabu Casa ausgeschaltet", expoUnavailable: "nicht prüfbar", expoBridge: "{n} Entitäten durch den Filter",
   expoKind_diagnostic_exposed: "Diagnose-Entitäten freigegeben", expoKind_sensitive_exposed: "Sensible Entitäten freigegeben", expoKind_stale_exposed: "Freigabe für deaktivierte oder verwaiste Entitäten", expoKind_alias_duplicate: "Doppelter Sprachname", expoKind_webhook_orphan: "Webhooks ohne Integration",
   expoText_diagnostic_exposed: "{n} Entitäten aus der Kategorie Diagnose oder Konfiguration sind freigegeben. Sie helfen beim Sprechen selten.",
-  expoText_sensitive_exposed: "{n} Schlösser, Alarmanlagen, Kameras, Sirenen, Ventile, Personen, Tracker, Garagentore, Tore oder Türen sind freigegeben. Das kann gewollt sein; prüfe, ob der Assistent sie steuern oder verraten darf.",
+  expoSens_lock: "Schlösser", expoSens_alarm_control_panel: "Alarmanlagen", expoSens_camera: "Kameras", expoSens_siren: "Sirenen", expoSens_valve: "Ventile", expoSens_person: "Personen", expoSens_device_tracker: "Tracker", expoSens_cover: "Tore und Türen",
+  expoText_sensitive_exposed: "Freigegeben: {kinds}. Das kann gewollt sein; prüfe, ob der Assistent sie steuern oder verraten darf.",
   expoText_stale_exposed: "{n} Entitäten sind freigegeben, obwohl sie deaktiviert oder verwaist sind.",
   expoText_alias_duplicate: "„{alias}“ heißt bei {assistant} {n} Entitäten. Der Assistent kann sie nicht auseinanderhalten.",
   expoText_webhook_orphan: "{n} Webhooks gehören zu „{domain}“, einer Integration, die nicht mehr eingerichtet ist. Die IDs zeigt Housekeeper bewusst nicht an.",
@@ -1581,7 +1592,8 @@ Object.assign(TEXT.en, {
   expoOk: "{n} entities exposed", expoInactive: "not set up", expoOff: "switched off in Nabu Casa", expoUnavailable: "cannot be checked", expoBridge: "{n} entities through the filter",
   expoKind_diagnostic_exposed: "Diagnostic entities exposed", expoKind_sensitive_exposed: "Sensitive entities exposed", expoKind_stale_exposed: "Exposed but disabled or orphaned", expoKind_alias_duplicate: "Duplicate voice name", expoKind_webhook_orphan: "Webhooks without integration",
   expoText_diagnostic_exposed: "{n} entities in the diagnostic or configuration category are exposed. They rarely help when speaking.",
-  expoText_sensitive_exposed: "{n} locks, alarm panels, cameras, sirens, valves, persons, trackers, garage doors, gates or doors are exposed. That can be intended; check whether the assistant may control or reveal them.",
+  expoSens_lock: "Locks", expoSens_alarm_control_panel: "Alarm panels", expoSens_camera: "Cameras", expoSens_siren: "Sirens", expoSens_valve: "Valves", expoSens_person: "Persons", expoSens_device_tracker: "Trackers", expoSens_cover: "Gates and doors",
+  expoText_sensitive_exposed: "Exposed: {kinds}. That can be intended; check whether the assistant may control or reveal them.",
   expoText_stale_exposed: "{n} entities are exposed although they are disabled or orphaned.",
   expoText_alias_duplicate: "\"{alias}\" names {n} entities for {assistant}. The assistant cannot tell them apart.",
   expoText_webhook_orphan: "{n} webhooks belong to \"{domain}\", an integration that is no longer set up. Housekeeper deliberately does not show their ids.",
@@ -1661,7 +1673,7 @@ class StylesMixin {
       *{box-sizing:border-box} button,input,select{font:inherit;color:inherit} button{cursor:pointer} h1,h2,h3,h4,p{margin:0}
       ha-icon{--mdc-icon-size:20px}
       .shell{min-height:100vh;display:block}
-      .nodetails .tech{display:none!important}.chip.lvltab{display:inline-flex;align-items:center;gap:6px}.lvldot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--hk-gray)}.lvl-now .lvldot{background:var(--hk-red)}.lvl-soon .lvldot{background:var(--hk-amber)}.reachline{display:block;color:var(--hk-muted)}.placeline{display:block;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.findtech{margin-left:auto}.modeopt .row-text small{white-space:normal;overflow:visible;text-overflow:clip}.viewchips{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0}.viewchips i{font-style:normal;font-size:calc(11.5px*var(--hk-fs,1));padding:2px 8px;border-radius:99px;border:1px solid var(--hk-border);color:var(--hk-muted);background:var(--hk-soft)}
+      .nodetails .tech{display:none!important}.chip.lvltab{display:inline-flex;align-items:center;gap:6px}.lvldot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--hk-gray)}.lvl-now .lvldot{background:var(--hk-red)}.lvl-soon .lvldot{background:var(--hk-amber)}.reachline{display:block;color:var(--hk-muted)}.whyline{max-width:260px;margin-top:3px;white-space:normal}.whyline .linkbtn{font-size:inherit}.whyrow{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:14px 16px}.whyrow+.whyrow{border-top:1px solid var(--hk-border)}.whyrow>div{flex:1 1 260px;min-width:0}.whyrow p{margin:4px 0 0}.whyrow small{display:block;margin-top:4px;color:var(--hk-muted);overflow-wrap:anywhere}.placeline{display:block;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.findtech{margin-left:auto}.modeopt .row-text small{white-space:normal;overflow:visible;text-overflow:clip}.viewchips{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0}.viewchips i{font-style:normal;font-size:calc(11.5px*var(--hk-fs,1));padding:2px 8px;border-radius:99px;border:1px solid var(--hk-border);color:var(--hk-muted);background:var(--hk-soft)}
       .sect{padding:14px 16px 6px;margin:0;font-size:calc(11px*var(--hk-fs,1));letter-spacing:.05em;text-transform:uppercase;color:var(--hk-muted);font-weight:700}.optswitch.viewdet{margin:4px 16px 12px;padding:12px;border:1px solid var(--hk-border);border-radius:10px;background:var(--hk-surface);box-shadow:var(--hk-sh1),var(--hk-hi)}.viewcmp{margin:4px 16px 12px}.viewcmp td:first-child{font-weight:600;white-space:nowrap}
       .modelbl{margin-top:4px;font-size:calc(11px*var(--hk-fs,1));letter-spacing:.04em;text-transform:uppercase;color:var(--hk-muted);font-weight:700}.viewchips i.okchip{border-color:color-mix(in srgb,var(--hk-green) 40%,var(--hk-border));color:color-mix(in srgb,var(--hk-green) 55%,var(--hk-text))}.viewchips i.nochip{border-color:color-mix(in srgb,var(--hk-amber) 45%,var(--hk-border));color:color-mix(in srgb,var(--hk-amber) 60%,var(--hk-text));background:color-mix(in srgb,var(--hk-amber) 8%,transparent)}
       .viewcmp td.yes{color:var(--hk-green);font-weight:700}.viewcmp td.no{color:color-mix(in srgb,var(--hk-amber) 70%,var(--hk-text));font-weight:600}.modefoot{display:flex;gap:8px;align-items:center;padding:12px 16px;border-top:1px solid var(--hk-border);background:var(--hk-soft);color:var(--hk-muted);font-size:calc(12.5px*var(--hk-fs,1))}
@@ -1723,7 +1735,7 @@ class StylesMixin {
       .dot.ok,.bar .ok{background:var(--hk-green)}.dot.warn,.bar .warn{background:var(--hk-amber)}.dot.red,.bar .red{background:var(--hk-red)}.dot.mute,.bar .mute{background:var(--hk-gray)}.dot.violet,.bar .violet{background:var(--hk-violet)}
       .types{display:grid}.type{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:10px 16px;border:0;border-top:1px solid var(--hk-border);background:transparent;text-align:left;font-size:calc(13px*var(--hk-fs,1))}.type:hover{background:var(--hk-soft)}.type .tile{width:30px;height:30px}.type b{font-weight:600}
       .mobsort,.msince{display:none}
-      .rowwrap .row.politem{padding-left:12px}.row.politem{padding-left:44px;background:color-mix(in srgb,var(--hk-soft) 45%,transparent)}.row.politem .tile{width:28px;height:28px}.tablewrap.lt td:not(:first-child){white-space:nowrap}.tablewrap.lt tr.static{cursor:default}.searchpanel{margin-bottom:14px;overflow:visible}.link-label.flat{margin:0;border:0;padding:0 0 4px}.depcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.depcol{min-width:0}.depcol+.depcol{border-left:1px solid var(--hk-border)}.dephead{display:flex;align-items:center;gap:8px;padding:12px 16px 6px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-weight:600;letter-spacing:.06em;text-transform:uppercase}.dephead span{margin-left:auto;font-weight:400}.deprow{display:flex;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--hk-border);cursor:pointer}.deprow.static{cursor:default}.deprow:hover:not(.static){background:color-mix(in srgb,var(--hk-blue) 6%,var(--hk-soft))}.deprow .tile{width:30px;height:30px;flex:none}.deptext{min-width:0;display:grid;gap:1px}.deptext strong{font-size:calc(13px*var(--hk-fs,1));font-weight:600;overflow-wrap:anywhere}.deptext span{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.deppath{color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));overflow-wrap:anywhere}.depchip{margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--hk-soft);color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-weight:400}.deprow{position:relative}.deprow.ind1{padding-left:44px}.deprow.ind2{padding-left:72px}.deprow.ind3{padding-left:100px}.deprow.ind1:before,.deprow.ind2:before,.deprow.ind3:before{content:"";position:absolute;top:-9px;height:calc(50% + 9px);width:13px;border-left:2px solid var(--hk-border);border-bottom:2px solid var(--hk-border);border-bottom-left-radius:6px;box-sizing:border-box}.deprow.ind1:before{left:29px}.deprow.ind2:before{left:57px}.deprow.ind3:before{left:85px}.dephead.sub{margin-top:6px;border-top:1px solid var(--hk-border);padding-top:12px}.depcol .deprow.ind1,.depcol .deprow.ind2,.depcol .deprow.ind3{border-top-color:transparent}.depdot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--hk-green);flex:none;display:inline-block}.depdot.prob{background:transparent;border:1.5px dashed var(--hk-amber);box-sizing:border-box}.deplegend{display:flex;gap:16px;padding:8px 16px;border-top:1px solid var(--hk-border);color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.deplegend span{display:inline-flex;align-items:center;gap:6px}.deplegend .depdot{margin-left:0}.deplink{position:relative;min-height:30px;padding:4px 0 4px 48px;display:flex;align-items:center;gap:6px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.deplink:before{content:"";position:absolute;left:30px;top:0;bottom:0;border-left:2px solid var(--hk-border)}.deplink.label{font-weight:600;letter-spacing:.06em;text-transform:uppercase}.deptree{margin:0 0 0 30px;display:grid;gap:8px}.depbranch{position:relative;padding-left:22px}.depbranch:before{content:"";position:absolute;left:0;top:50%;width:22px;border-top:2px solid var(--hk-border)}.depbranch:after{content:"";position:absolute;left:0;top:-8px;bottom:-8px;border-left:2px solid var(--hk-border)}.depbranch:first-child:after{top:0}.depbranch:last-child:after{bottom:50%}.depplace{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.depplace .linkbtn{font-size:inherit}.node .sent{display:block;color:var(--hk-text);font-size:calc(12px*var(--hk-fs,1))}.emptyrel{padding:6px 16px;color:var(--hk-muted)}.emptyrel.sm{font-size:calc(12px*var(--hk-fs,1))}.chips.bare{padding:0;border:0}.propicon{--mdc-icon-size:18px;vertical-align:-3px;margin-right:6px;color:var(--hk-muted)}.w460{max-width:460px}.dim7{display:block;opacity:.7}.refactext{width:100%;max-width:520px}.errpad{padding:6px 16px;display:block}.bar.mt4{margin-top:4px}.evtable{width:100%;border-collapse:collapse}.evtable td{padding:9px 16px;border-top:1px solid var(--hk-border)}.evtable code{white-space:nowrap}.evtable .evcopy{width:1%;text-align:right}.evtable th:first-child,.evtable td:first-child{width:1%;white-space:nowrap}.tablewrap.lt tr[data-plan-open],.tablewrap.lt tr[data-rem-row],.tablewrap.lt tr[data-note-edit]{cursor:pointer}.tablewrap.lt .jsum{display:block;white-space:normal;min-width:180px;max-width:300px}.selhead{padding:6px 16px;min-height:44px}.selhead .actmenu>summary.btn,.selhead .fbtns>.btn{min-height:32px;padding:4px 14px;border-radius:8px}.selclear{color:var(--hk-muted);font-weight:400}.selall{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--hk-muted);cursor:pointer}.tablewrap.lt th.selcol,.tablewrap.lt td.selcol,.tablewrap.lt td.selcol:first-child{box-sizing:border-box;width:44px;min-width:44px;max-width:44px;padding-left:12px;padding-right:0;text-align:center}.lt th.selcol ha-icon{--mdc-icon-size:18px;color:var(--hk-muted)}.tablewrap.lt tr.static:hover{background:transparent}.tablewrap.lt td .idline{display:flex;align-items:center;gap:2px;min-width:0}.idline>.id{min-width:0;flex:0 1 auto}.idcp{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--hk-muted);cursor:pointer;opacity:.55;--mdc-icon-size:14px}tr:hover .idcp,.row:hover .idcp,.idline:hover .idcp,.idcp:focus-visible{opacity:1}.idcp:hover{background:var(--hk-soft);color:var(--hk-text)}.tablewrap.dense-list .idcp{display:none}@media(max-width:860px){.tablewrap.dense-list .idcp{display:inline-grid}}.id.idcopy{display:flex;align-items:center;gap:2px}.idcopy .iconbtn{margin-left:0}.objlink{cursor:pointer}.objlink:hover,.objlink:focus-visible{text-decoration:underline;outline:none}.id{display:block;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-family:var(--hk-mono,monospace);margin-top:2px}.tablewrap.lt td small{display:block;margin-top:2px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.tablewrap.lt td:first-child{min-width:220px}.tip{position:fixed;z-index:50;display:grid;width:max-content;gap:2px;max-width:min(520px,calc(100vw - 16px));padding:8px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:calc(12px*var(--hk-fs,1));pointer-events:none;overflow-wrap:anywhere}.tip[hidden]{display:none}.tip strong{font-weight:700}.tip span{font-family:ui-monospace,SFMono-Regular,monospace;color:var(--hk-muted)}.tip em{font-style:normal;line-height:1.4}.infotip{display:inline-flex;align-items:center;justify-content:center;line-height:0;width:24px;height:24px;margin:-4px 0 -4px 6px;padding:0;border:0;border-radius:50%;background:none;color:var(--hk-muted);vertical-align:middle;cursor:help}.infotip.warn{color:color-mix(in srgb,var(--hk-amber) 75%,var(--hk-text))}.infotip:hover,.infotip:focus-visible{background:var(--hk-soft);color:inherit}.infotip ha-icon{--mdc-icon-size:18px;display:flex}.fflow{padding:6px 14px 12px}.fstep{margin:6px 0;padding:8px 10px;border:1px solid var(--hk-border);border-left:3px solid var(--hk-blue);border-radius:8px;background:var(--hk-surface)}.fstep.broken{border-left-color:var(--hk-red,#b3261e);background:color-mix(in srgb,var(--hk-red,#b3261e) 6%,var(--hk-surface))}.fstep>summary{cursor:pointer;list-style-position:inside}.fhead{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:calc(100% - 20px);vertical-align:middle}.fhead ha-icon{--mdc-icon-size:18px;color:var(--hk-muted)}.ffacts{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.fpath{margin-left:auto;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.fkids{margin:8px 0 2px 14px;padding-left:10px;border-left:1px dashed var(--hk-border)}.fgroup>small{display:block;margin:6px 0 2px;color:var(--hk-muted);text-transform:uppercase;letter-spacing:.05em;font-size:calc(10px*var(--hk-fs,1))}.fbranch{margin:6px 0}.chip.flowref{cursor:pointer;padding:2px 8px;font-size:calc(12px*var(--hk-fs,1))}.chip.flowref.missing{border-color:var(--hk-red,#b3261e);color:var(--hk-red,#b3261e);cursor:default}.listtools{display:flex;gap:8px;justify-content:flex-end;align-items:stretch;padding:10px 14px}.listtools .btn,.listtools .dirbtn{height:40px;min-height:40px;box-sizing:border-box;border:1px solid var(--hk-border);border-radius:8px;box-shadow:none}.listtools .btn:hover{border-color:var(--hk-blue)}.listtools .colwrap{display:flex}.colwrap{position:relative;display:inline-flex}.colpop{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;justify-items:stretch;gap:2px;min-width:180px;max-width:calc(100vw - 32px);width:max-content;box-sizing:border-box;padding:6px;text-align:left;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);box-shadow:0 6px 20px rgba(0,0,0,.18)}.colpop label{display:flex;gap:16px;align-items:center;justify-content:space-between;text-align:left;min-height:36px;padding:0 10px;border-radius:6px;white-space:nowrap;font-size:calc(13px*var(--hk-fs,1));cursor:pointer}.colpop label:hover,.colpop label:focus-within{background:var(--hk-soft)}.colpop label input{flex:0 0 auto;width:16px;min-width:0;max-width:none;margin:0}.dirbtn.on{border-color:var(--hk-blue);color:var(--hk-blue)}.namecell{display:block;min-width:0;max-width:280px}.namecell .cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:860px){.namecell{max-width:none}.namecell .cut{white-space:normal;overflow:visible;overflow-wrap:anywhere}}.tablewrap.dense-list td{padding-top:4px;padding-bottom:4px}.tablewrap.dense-list .namecell .id,.dense-list .statsucc,.dense-list .agestamp{display:none}.tablewrap.lt .muted{color:var(--hk-muted)}.polform{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.polform input{flex:1 1 140px;min-width:0;padding:8px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.policyswitch{appearance:none;-webkit-appearance:none;position:relative;width:38px;height:22px;margin:0;border:1px solid var(--hk-border);border-radius:11px;background:var(--hk-soft);flex:none;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}.policyswitch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--hk-muted);transition:transform .15s ease,background-color .15s ease}.policyswitch:checked{border-color:var(--hk-blue);background:var(--hk-blue)}.policyswitch:checked::after{background:#fff;transform:translateX(16px)}.policyswitch:focus-visible{outline:2px solid var(--hk-blue);outline-offset:2px}.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+      .rowwrap .row.politem{padding-left:12px}.row.politem{padding-left:44px;background:color-mix(in srgb,var(--hk-soft) 45%,transparent)}.row.politem .tile{width:28px;height:28px}.tablewrap.lt td:not(:first-child){white-space:nowrap}.tablewrap.lt tr.static{cursor:default}.searchpanel{margin-bottom:14px;overflow:visible}.link-label.flat{margin:0;border:0;padding:0 0 4px}.depcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.depcol{min-width:0}.depcol+.depcol{border-left:1px solid var(--hk-border)}.dephead{display:flex;align-items:center;gap:8px;padding:12px 16px 6px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-weight:600;letter-spacing:.06em;text-transform:uppercase}.dephead span{margin-left:auto;font-weight:400}.deprow{display:flex;align-items:center;gap:12px;padding:9px 16px;border-top:1px solid var(--hk-border);cursor:pointer}.deprow.static{cursor:default}.deprow:hover:not(.static){background:color-mix(in srgb,var(--hk-blue) 6%,var(--hk-soft))}.deprow .tile{width:30px;height:30px;flex:none}.deptext{min-width:0;display:grid;gap:1px}.deptext strong{font-size:calc(13px*var(--hk-fs,1));font-weight:600;overflow-wrap:anywhere}.deptext span{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.deppath{color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));overflow-wrap:anywhere}.depchip{margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--hk-soft);color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-weight:400}.deprow{position:relative}.deprow.ind1{padding-left:44px}.deprow.ind2{padding-left:72px}.deprow.ind3{padding-left:100px}.deprow.ind1:before,.deprow.ind2:before,.deprow.ind3:before{content:"";position:absolute;top:-9px;height:calc(50% + 9px);width:13px;border-left:2px solid var(--hk-border);border-bottom:2px solid var(--hk-border);border-bottom-left-radius:6px;box-sizing:border-box}.deprow.ind1:before{left:29px}.deprow.ind2:before{left:57px}.deprow.ind3:before{left:85px}.dephead.sub{margin-top:6px;border-top:1px solid var(--hk-border);padding-top:12px}.depcol .deprow.ind1,.depcol .deprow.ind2,.depcol .deprow.ind3{border-top-color:transparent}.depdot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--hk-green);flex:none;display:inline-block}.depdot.prob{background:transparent;border:1.5px dashed var(--hk-amber);box-sizing:border-box}.deplegend{display:flex;gap:16px;padding:8px 16px;border-top:1px solid var(--hk-border);color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.deplegend span{display:inline-flex;align-items:center;gap:6px}.deplegend .depdot{margin-left:0}.deplink{position:relative;min-height:30px;padding:4px 0 4px 48px;display:flex;align-items:center;gap:6px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.deplink:before{content:"";position:absolute;left:30px;top:0;bottom:0;border-left:2px solid var(--hk-border)}.deplink.label{font-weight:600;letter-spacing:.06em;text-transform:uppercase}.deptree{margin:0 0 0 30px;display:grid;gap:8px}.depbranch{position:relative;padding-left:22px}.depbranch:before{content:"";position:absolute;left:0;top:50%;width:22px;border-top:2px solid var(--hk-border)}.depbranch:after{content:"";position:absolute;left:0;top:-8px;bottom:-8px;border-left:2px solid var(--hk-border)}.depbranch:first-child:after{top:0}.depbranch:last-child:after{bottom:50%}.depplace{display:flex;align-items:center;gap:6px;margin-top:4px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.depplace .linkbtn{font-size:inherit}.node .sent{display:block;color:var(--hk-text);font-size:calc(12px*var(--hk-fs,1))}.emptyrel{padding:6px 16px;color:var(--hk-muted)}.emptyrel.sm{font-size:calc(12px*var(--hk-fs,1))}.chips.bare{padding:0;border:0}.propicon{--mdc-icon-size:18px;vertical-align:-3px;margin-right:6px;color:var(--hk-muted)}.w460{max-width:460px}.dim7{display:block;opacity:.7}.refactext{width:100%;max-width:520px}.errpad{padding:6px 16px;display:block}.bar.mt4{margin-top:4px}.evtable{width:100%;border-collapse:collapse}.evtable td{padding:9px 16px;border-top:1px solid var(--hk-border)}.evtable code{white-space:nowrap}.evtable .evcopy{width:1%;text-align:right}.evtable th:first-child,.evtable td:first-child{width:1%;white-space:nowrap}.tablewrap.lt tr[data-plan-open],.tablewrap.lt tr[data-rem-row],.tablewrap.lt tr[data-note-edit]{cursor:pointer}.tablewrap.lt .jsum{display:block;white-space:normal;min-width:180px;max-width:300px}.selhead{padding:6px 16px;min-height:44px}.selhead .actmenu>summary.btn,.selhead .fbtns>.btn{min-height:32px;padding:4px 14px;border-radius:8px}.selclear{color:var(--hk-muted);font-weight:400}.selall{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--hk-muted);cursor:pointer}.tablewrap.lt th.selcol,.tablewrap.lt td.selcol,.tablewrap.lt td.selcol:first-child{box-sizing:border-box;width:44px;min-width:44px;max-width:44px;padding-left:12px;padding-right:0;text-align:center}.lt th.selcol ha-icon{--mdc-icon-size:18px;color:var(--hk-muted)}.tablewrap.lt tr.static:hover{background:transparent}.tablewrap.lt td .idline{display:flex;align-items:center;gap:2px;min-width:0}.idline>.id{min-width:0;flex:0 1 auto}.idcp{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--hk-muted);cursor:pointer;opacity:.55;--mdc-icon-size:14px}tr:hover .idcp,.row:hover .idcp,.idline:hover .idcp,.idcp:focus-visible{opacity:1}.idcp:hover{background:var(--hk-soft);color:var(--hk-text)}.tablewrap.dense-list .idcp{display:none}@media(max-width:860px){.tablewrap.dense-list .idcp{display:inline-grid}}.id.idcopy{display:flex;align-items:center;gap:2px}.idcopy .iconbtn{margin-left:0}.objlink{cursor:pointer}.sharedlink{color:var(--hk-blue);white-space:nowrap}.objlink:hover,.objlink:focus-visible{text-decoration:underline;outline:none}.id{display:block;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-family:var(--hk-mono,monospace);margin-top:2px}.tablewrap.lt td small{display:block;margin-top:2px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.tablewrap.lt td:first-child{min-width:220px}.tip{position:fixed;z-index:50;display:grid;width:max-content;gap:2px;max-width:min(520px,calc(100vw - 16px));padding:8px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:calc(12px*var(--hk-fs,1));pointer-events:none;overflow-wrap:anywhere}.tip[hidden]{display:none}.tip strong{font-weight:700}.tip span{font-family:ui-monospace,SFMono-Regular,monospace;color:var(--hk-muted)}.tip em{font-style:normal;line-height:1.4}.infotip{display:inline-flex;align-items:center;justify-content:center;line-height:0;width:24px;height:24px;margin:-4px 0 -4px 6px;padding:0;border:0;border-radius:50%;background:none;color:var(--hk-muted);vertical-align:middle;cursor:help}.infotip.warn{color:color-mix(in srgb,var(--hk-amber) 75%,var(--hk-text))}.infotip:hover,.infotip:focus-visible{background:var(--hk-soft);color:inherit}.infotip ha-icon{--mdc-icon-size:18px;display:flex}.fflow{padding:6px 14px 12px}.fstep{margin:6px 0;padding:8px 10px;border:1px solid var(--hk-border);border-left:3px solid var(--hk-blue);border-radius:8px;background:var(--hk-surface)}.fstep.broken{border-left-color:var(--hk-red,#b3261e);background:color-mix(in srgb,var(--hk-red,#b3261e) 6%,var(--hk-surface))}.fstep>summary{cursor:pointer;list-style-position:inside}.fhead{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:calc(100% - 20px);vertical-align:middle}.fhead ha-icon{--mdc-icon-size:18px;color:var(--hk-muted)}.ffacts{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.fpath{margin-left:auto;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.fkids{margin:8px 0 2px 14px;padding-left:10px;border-left:1px dashed var(--hk-border)}.fgroup>small{display:block;margin:6px 0 2px;color:var(--hk-muted);text-transform:uppercase;letter-spacing:.05em;font-size:calc(10px*var(--hk-fs,1))}.fbranch{margin:6px 0}.chip.flowref{cursor:pointer;padding:2px 8px;font-size:calc(12px*var(--hk-fs,1))}.chip.flowref.missing{border-color:var(--hk-red,#b3261e);color:var(--hk-red,#b3261e);cursor:default}.listtools{display:flex;gap:8px;justify-content:flex-end;align-items:stretch;padding:10px 14px}.listtools .btn,.listtools .dirbtn{height:40px;min-height:40px;box-sizing:border-box;border:1px solid var(--hk-border);border-radius:8px;box-shadow:none}.listtools .btn:hover{border-color:var(--hk-blue)}.listtools .colwrap{display:flex}.colwrap{position:relative;display:inline-flex}.colpop{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;justify-items:stretch;gap:2px;min-width:180px;max-width:calc(100vw - 32px);width:max-content;box-sizing:border-box;padding:6px;text-align:left;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);box-shadow:0 6px 20px rgba(0,0,0,.18)}.colpop label{display:flex;gap:16px;align-items:center;justify-content:space-between;text-align:left;min-height:36px;padding:0 10px;border-radius:6px;white-space:nowrap;font-size:calc(13px*var(--hk-fs,1));cursor:pointer}.colpop label:hover,.colpop label:focus-within{background:var(--hk-soft)}.colpop label input{flex:0 0 auto;width:16px;min-width:0;max-width:none;margin:0}.dirbtn.on{border-color:var(--hk-blue);color:var(--hk-blue)}.namecell{display:block;min-width:0;max-width:280px}.namecell .cut{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:860px){.namecell{max-width:none}.namecell .cut{white-space:normal;overflow:visible;overflow-wrap:anywhere}}.tablewrap.dense-list td{padding-top:4px;padding-bottom:4px}.tablewrap.dense-list .namecell .id,.dense-list .statsucc,.dense-list .agestamp{display:none}.tablewrap.lt .muted{color:var(--hk-muted)}.polform{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.polform input{flex:1 1 140px;min-width:0;padding:8px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.policyswitch{appearance:none;-webkit-appearance:none;position:relative;width:38px;height:22px;margin:0;border:1px solid var(--hk-border);border-radius:11px;background:var(--hk-soft);flex:none;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}.policyswitch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--hk-muted);transition:transform .15s ease,background-color .15s ease}.policyswitch:checked{border-color:var(--hk-blue);background:var(--hk-blue)}.policyswitch:checked::after{background:#fff;transform:translateX(16px)}.policyswitch:focus-visible{outline:2px solid var(--hk-blue);outline-offset:2px}.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
       .exppop{min-width:280px;max-width:calc(100vw - 32px)}.viareason{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--hk-amber);border-radius:0 8px 8px 0;background:var(--hk-soft);white-space:pre-wrap}.viareason small{display:block;margin-top:4px;color:var(--hk-muted)}.popleft .colpop{right:auto;left:0}.expitem{display:grid;gap:2px;justify-items:start;width:100%;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.expitem small{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.expitem:hover,.expitem:focus-visible{background:var(--hk-soft)}.listbar-actions .expbtn{height:40px;min-height:40px;gap:6px;white-space:nowrap}.expbtn.on{border-color:var(--hk-blue)}
       .markform{display:grid;gap:12px}.markform .mrow{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.markform .mfield{display:grid;gap:4px;min-width:150px;flex:0 1 190px;font-size:calc(12px*var(--hk-fs,1));font-weight:600;color:var(--hk-muted)}.markform .mfield.grow{flex:1 1 260px}.markform .mfield select,.markform .mfield input:not([type=radio]):not([type=checkbox]){width:100%;min-height:40px;font-weight:400;color:var(--hk-text)}.markform .mfield:focus-within>span{color:var(--hk-blue-text)}.markform .mbtns{display:flex;justify-content:flex-end;gap:8px;padding-top:12px;border-top:1px solid var(--hk-border)}.markform .factnote{display:block}
       @media(max-width:600px){.markform .mfield,.markform .mfield.grow{flex:1 1 100%}.markform .mbtns .btn{flex:1}}
@@ -1742,7 +1754,10 @@ class StylesMixin {
       .emptymsg,.loading{padding:46px;text-align:center;color:var(--hk-muted)}.viewgroup{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}.skeleton{display:grid;gap:10px;padding:18px 16px}.skeleton i{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--hk-soft),color-mix(in srgb,var(--hk-soft) 55%,var(--hk-surface)),var(--hk-soft)) 0 0/200% 100%;animation:hk-shimmer 1.4s ease-in-out infinite}.skeleton i:nth-of-type(2){width:80%}.skeleton i:nth-of-type(3){width:60%}@keyframes hk-shimmer{to{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.skeleton i{animation:none}}.coverage{display:flex;gap:6px;align-items:flex-start}.coverage ha-icon{--mdc-icon-size:16px;flex:none;margin-top:1px}.fline{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:6px}.fline .fnote{color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.tablewrap td .fline{display:flex}.emptymsg ha-icon{--mdc-icon-size:34px;color:var(--hk-green);display:block;margin:0 auto 8px}.error{padding:12px 14px;border-radius:10px;border-left:3px solid var(--hk-red);background:color-mix(in srgb,var(--hk-red) 10%,transparent);color:var(--hk-red);font-size:calc(13px*var(--hk-fs,1));line-height:1.45}span.error{padding:0;border:0;border-radius:0;background:none;font-size:calc(13px*var(--hk-fs,1))}span.error:empty{display:none}.notice{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:10px;border-left:3px solid var(--nc,var(--hk-blue));background:color-mix(in srgb,var(--nc,var(--hk-blue)) 10%,transparent);font-size:calc(13px*var(--hk-fs,1));line-height:1.45;color:var(--hk-text)}.notice ha-icon{--mdc-icon-size:18px;flex:none;margin-top:1px;color:var(--nc,var(--hk-blue))}.notice.err{--nc:var(--hk-red)}.notice.warn{--nc:var(--hk-amber)}.notice.decided{flex-wrap:wrap;align-items:center;padding-top:8px;padding-bottom:8px}.notice.decided>ha-icon{margin:0}.notice.decided>span{flex:1 1 220px}.notice.decided .fbtns{display:flex;flex-wrap:wrap;gap:6px;flex:0 1 auto}.notice.decided .btn{min-height:32px;background:var(--hk-surface);box-shadow:none}.notice.decided .btn ha-icon{--mdc-icon-size:16px;margin:0}.notice.decided .factnote{flex:1 1 100%;margin:0}.fixbody>.mbtns,.roundbar>.mbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.fixbody>.mbtns+*{margin-top:12px}.roundbar>.factnote{margin:0}.levelsbtns{display:flex;flex-wrap:wrap;gap:8px}@media(max-width:860px){.row.levelsrow{grid-auto-flow:row}.levelsrow .levelsbtns{grid-column:2/-1}}.outagehint p{margin:0 0 8px}tr.grprow td{background:var(--hk-soft);font-size:calc(12px*var(--hk-fs,1));font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--hk-muted);padding:6px 14px}tr.restrow td{color:var(--hk-muted)}.statusform .outagehint{margin-bottom:10px}
       .bh.open{background:var(--hk-soft)}.bhactions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.bhopen{min-height:30px;padding:4px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:var(--hk-text);font:inherit;font-size:calc(11px*var(--hk-fs,1));font-weight:600;white-space:nowrap;cursor:pointer}.bhopen:hover{background:var(--hk-soft);border-color:var(--hk-muted)}.bhopen:focus-visible{outline:2px solid var(--hk-blue);outline-offset:2px}.bhattest{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:4px 16px 14px 62px;background:var(--hk-soft)}.bhattest label{display:flex;align-items:center;gap:8px;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.bhattest input{padding:6px 8px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:var(--hk-text);font:inherit}.bhcancel,.bhtake{border:0;background:none;padding:4px 2px;font:inherit;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted);cursor:pointer;text-decoration:underline}.bhtake{margin-left:auto;color:var(--hk-red)}.bhcancel:hover{color:var(--hk-text)}
       .viewpop{min-width:220px;gap:2px;padding:6px}.viewrow{display:flex;align-items:center;gap:2px}.viewitem{display:flex;flex:1;gap:8px;align-items:center;padding:8px 10px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.viewitem:hover,.viewdel:hover{background:var(--hk-soft)}.viewitem.on{font-weight:700;color:var(--hk-blue)}.viewdel{display:grid;place-items:center;padding:6px;border:0;border-radius:6px;background:none;color:var(--hk-muted);cursor:pointer}.viewitem ha-icon,.viewdel ha-icon{--mdc-icon-size:18px}.dirbtn.withname{display:inline-flex;align-items:center;gap:6px;max-width:170px}.viewname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.viewpop .viewitem[data-lview-save]{border-top:1px solid var(--hk-border);border-radius:0 0 6px 6px;margin-top:4px}.dirbtn[aria-pressed="true"]{border-color:var(--hk-blue);color:var(--hk-blue)}details>summary{display:flex;align-items:center;gap:8px;list-style:none}.storegrp>summary{padding:10px 16px}details>summary::-webkit-details-marker{display:none}details>summary::before{content:"";flex:none;box-sizing:border-box;width:7px;height:7px;margin:0 5px 2px 3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;opacity:.65;transform:rotate(-45deg);transition:transform .15s ease}details[open]>summary::before{transform:rotate(45deg) translate(-1px,-1px)}.rowmenu>summary::before{display:none}@media(prefers-reduced-motion:reduce){details>summary::before{transition:none}}
-      .bh .row-text small{overflow:visible;white-space:normal;text-overflow:clip}
+      .polstart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;padding:0 16px}.polstart label{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 0;box-sizing:border-box;margin-top:-1px;border-top:1px solid var(--hk-border);cursor:pointer}.polstart .selbox{margin-left:0}.polstart label>span:nth-child(2){flex:1;min-width:0}.polstartgo{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-top:1px solid var(--hk-border)}@media(max-width:700px){.polstart{grid-template-columns:minmax(0,1fr)}}
+      .polrules .listbar{align-items:center}.polrules .fold+.fold{border-top:1px solid var(--hk-border)}.polrules .polseg{margin:0}.polrules .foldhead{background:color-mix(in srgb,var(--hk-soft) 50%,var(--hk-surface))}.polrules .fold.open .foldhead{box-shadow:inset 3px 0 0 var(--hk-blue)}.polrules .foldbody .factnote{padding:10px 16px 12px 62px;border-top:0;border-bottom:1px solid var(--hk-border)}.polseg button{white-space:nowrap}.listbar-actions .polseg{margin:0}.polspark{flex:none;width:120px}.polspark .spark{display:block;width:100%;height:28px;margin:0}.polspark .spark-cap{margin:0}.polrule .spark-cap,.row>.polspark .spark-cap{display:none}.polstrip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 16px;border-bottom:1px solid var(--hk-border);background:var(--hk-soft)}.polstrip small{display:block;color:var(--hk-muted);margin-top:2px}.polstrip .polspark{width:200px}.polstrip .spacer{flex:1}@media(min-width:641px){.polspark+.pill{box-sizing:border-box;min-width:88px;justify-content:center}.polrule .polspark+.pill{min-width:132px}}.polform label:has(>select){display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}.polform label>select{min-width:0;flex:0 1 auto}@media(max-width:640px){.row:not(.polrule):has(>.polspark){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px 12px}.row:not(.polrule):has(>.polspark)>.row-text.row-text{grid-area:1/2;margin:0}.row:not(.polrule):has(>.polspark)>.tile.tile{grid-area:1/1}.row:not(.polrule):has(>.polspark)>.pill.pill{grid-area:1/3;justify-self:end}.row:not(.polrule):has(>.polspark)>.rowmenu.rowmenu{grid-area:1/4;margin:0}.row:not(.polrule):has(>.polspark)>.polspark.polspark{grid-area:2/2/auto/-1}}.polrules .foldbody{margin:0;border-left:0;background:none}.polrule .linkpill{cursor:pointer}.polrule .pill ha-icon{--mdc-icon-size:14px}.polwould{display:grid;justify-items:start;gap:6px;padding:12px 16px 12px 62px;border-bottom:1px solid var(--hk-border);background:var(--hk-soft)}.polwould{font-size:calc(13px*var(--hk-fs,1))}.polwould .link{padding-left:0;margin-left:0}.polwould ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}.polwould li{overflow-wrap:anywhere}.polwould code{color:var(--hk-muted)}@media(max-width:640px){.polwould,.polrules .foldbody .factnote{padding-left:16px}.polseg{width:100%}.polseg button{flex:1;padding:8px 6px}}
+      .bh .row-text small,.polrule .row-text small,.polrule .row-text strong{overflow:visible;white-space:normal;text-overflow:clip}.row.polform label{flex:0 1 auto}.row.polform input[type=number]{flex:0 1 120px}@media(max-width:640px){.row.polrule{grid-template-columns:auto minmax(0,1fr) auto}.polrule .tile,.polrule .row-text,.polrule .policyswitch{grid-row:1;align-self:start}.polrule .policyswitch{grid-column:3}.polrule .pill{grid-row:2;grid-column:2}.polrule .polspark{grid-row:3;grid-column:2}}
+      .rmpage h1{margin:0 0 12px}.rmpage .outcome{margin:0 0 14px}.rmpage .row-text small{overflow:visible;white-space:normal;text-overflow:clip}.rmsteps{margin:0;padding:6px 16px 12px 36px}.rmsteps li{padding:7px 0}.rmsteps small{display:block;color:var(--hk-muted)}
       .bhguide{padding:12px 16px;border-top:1px solid var(--hk-border)}.bhguide summary{font-size:calc(12px*var(--hk-fs,1))}.bhguide .factnote{padding:8px 0 0;border:0}
       .graphbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px 14px;margin-bottom:14px}.graphbar>.fnotes{flex:1 1 100%;order:-1;margin:-10px -14px 0}.graphctl{display:flex;align-items:center;gap:8px}.graphctl small{color:var(--hk-muted)}.graphwrap{overflow:auto;padding:14px;min-height:360px;display:grid;align-content:center;justify-items:start}.graphphone{margin:0 0 14px;border:0;padding:0 2px}@media(max-width:600px){.node strong{white-space:normal;overflow-wrap:anywhere}.node span.meta{overflow-wrap:anywhere}}.graphsvg{display:block;max-width:none}
       .graphlegend{padding:12px 16px 14px;border-top:1px solid var(--hk-border);display:grid;gap:8px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.graphlegend strong{color:var(--hk-text);font-size:calc(12px*var(--hk-fs,1));letter-spacing:.06em;text-transform:uppercase}.graphlegend p{margin:0;line-height:1.5}.glegend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 22px}.glegend li{display:inline-flex;align-items:center;gap:8px}.glegend svg{flex:none}.glegend .lgl{fill:none;stroke:var(--hk-muted);stroke-width:1.5}.glegend .lgl.prob{stroke-dasharray:7 4}.glegend .lgl.cycle{stroke:var(--hk-red);stroke-dasharray:2 3}.glegend .gnode rect{fill:var(--hk-surface);stroke:var(--hk-border);stroke-width:1.5}.glegend .gnode rect.hit{stroke:var(--hk-red);stroke-width:2}.glegend .gnode.missing rect{stroke-dasharray:4 3}.gedge{fill:none;stroke:var(--hk-muted);stroke-width:1.5}.gedge.prob{stroke-dasharray:7 4}.gedge.cycle{stroke:var(--hk-red);stroke-dasharray:2 3}.gedge.hit{stroke:var(--hk-red);stroke-width:2.5}.garrow{fill:var(--hk-muted)}.gdim{opacity:.3}
@@ -1772,7 +1787,7 @@ class StylesMixin {
       .viewcount{margin-left:auto;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1));white-space:nowrap}.toolgap+.viewcount{margin-left:0}
       .kids{margin:4px 0 6px 40px;padding-left:16px;border-left:2px solid var(--hk-border);background:color-mix(in srgb,var(--hk-soft) 45%,transparent);border-radius:0 0 8px 0}.kids .tile{width:28px;height:28px}.foldarrow{--mdc-icon-size:18px;color:var(--hk-muted);flex:none;margin-right:2px}
       .alsopill{margin-left:6px;vertical-align:1px}.corralso{display:grid;gap:6px;padding:8px 12px;border-left:3px solid var(--hk-amber);background:var(--hk-soft);border-radius:0 8px 8px 0}.corralso strong{font-size:calc(12px*var(--hk-fs,1));font-weight:600;color:var(--hk-muted)}.corralso ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}.corralso li{display:flex;align-items:center;gap:8px}.corralso ha-icon{--mdc-icon-size:18px;color:var(--hk-amber);flex:none}
-      .incicon{--mdc-icon-size:18px;color:var(--hk-muted);flex:none}.incdetail{display:grid;gap:2px;padding:0}.incdetail .btn{justify-self:start}.incsec{border-left:3px solid var(--hk-border);padding:2px 0 2px 12px;margin:8px 14px 12px}.inc .remhist td{padding:4px 16px 6px 44px}.incsec .sectionlabel{padding:0 0 4px;margin:0}.incsec .sub{margin:0 0 8px}.incchips{align-items:center}.incchips .btn{margin-left:auto}.incsec{margin:4px 14px 6px}.incsec.obs{border-left-color:var(--hk-amber)}.incfilter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--hk-border);background:var(--hk-soft);font-size:calc(13px*var(--hk-fs,1))}.incfilter b{font-weight:500}.incfilter .chip{margin-left:auto}.incfilter.on{background:color-mix(in srgb,var(--hk-blue) 9%,var(--hk-surface));border-color:var(--hk-blue)}
+      .incicon{--mdc-icon-size:18px;color:var(--hk-muted);flex:none}.incdetail{display:grid;gap:2px;padding:0}.incdetail .btn{justify-self:start}.leavestep small,.row.static .row-text small{white-space:normal;overflow-wrap:anywhere}.leavebtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.perchain .row{display:flex;flex-wrap:wrap;gap:4px 12px}.perchain .row-text{flex:1 1 200px}.perchain .row-text strong{white-space:normal;overflow-wrap:anywhere}.perchain .row-text small{overflow-wrap:anywhere}.incsec{border-left:3px solid var(--hk-border);padding:2px 0 2px 12px;margin:8px 14px 12px}.inc .remhist td{padding:4px 16px 6px 44px}.incsec .sectionlabel{padding:0 0 4px;margin:0}.incsec .sub{margin:0 0 8px}.incchips{align-items:center}.incchips .btn{margin-left:auto}.incsec{margin:4px 14px 6px}.incsec.obs{border-left-color:var(--hk-amber)}.incfilter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--hk-border);background:var(--hk-soft);font-size:calc(13px*var(--hk-fs,1))}.incfilter b{font-weight:500}.incfilter .chip{margin-left:auto}.incfilter.on{background:color-mix(in srgb,var(--hk-blue) 9%,var(--hk-surface));border-color:var(--hk-blue)}
       .sumgroups{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:14px;align-items:stretch}.sumgroup{min-width:0;display:flex;flex-direction:column}@media(min-width:1000px){.sumgroups{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:6px 10px;grid-auto-rows:1fr}.sumgroup{grid-column:span var(--n,1);flex:none}.sumgroup.row2{grid-column:1/span var(--n,1)}}.sumgroup .sumtiles{margin-bottom:0;flex:1}.sumgroup .sumtile .spark-row{margin-top:auto;padding-top:4px}.sumgrouphead{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1));margin:0 0 6px 2px}.tilerows{display:grid;gap:10px}.tilerows .sumgrouphead{margin-bottom:-4px}.sumtiles.even{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;margin-bottom:0}.sumtiles.even .sumlabel,.sumtiles.even small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:640px){.sumtiles.even{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .sumtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.sumtile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:12px 14px;border:1px solid var(--hk-border);border-left:4px solid var(--hk-gray);border-radius:12px;background:var(--hk-surface);text-align:left;font:inherit;color:inherit}button.sumtile{cursor:pointer}button.sumtile:hover{background:var(--hk-soft)}.sumtile.ok{border-left-color:var(--hk-green)}.sumtile.warn{border-left-color:var(--hk-amber)}.sumtile.red{border-left-color:var(--hk-red)}.sumlabel{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.sumvalue{font-size:calc(22px*var(--hk-fs,1));font-weight:600;line-height:1.2;overflow-wrap:anywhere}.sumtile small{color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));overflow-wrap:anywhere}.sumtile{position:relative}button.sumtile .sumlabel{padding-right:20px}.sumcue{position:absolute;top:10px;right:10px;--mdc-icon-size:16px;color:var(--hk-muted)}div.sumtile,div.sumtile:hover{box-shadow:none;background:var(--hk-soft)}.sumtile.filter[aria-pressed=true]{border-color:var(--hk-blue);background:color-mix(in srgb,var(--hk-blue) 9%,var(--hk-surface));box-shadow:0 0 0 1px var(--hk-blue)}.sumtile.filter[aria-pressed=true] .sumcue{color:var(--hk-blue)}.sumtile.filter[aria-pressed=true] .sumlabel{color:var(--hk-blue-text)}.sumtile.filter[aria-pressed=true] .sumlabel:before{content:"\\2713";margin-right:.4em}.filteron{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 16px;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted);background:color-mix(in srgb,var(--hk-blue) 7%,var(--hk-surface));border-bottom:1px solid var(--hk-border)}.filteron ha-icon{--mdc-icon-size:16px;color:var(--hk-blue)}.filteron b{color:var(--hk-text);font-weight:600}.filteron .btn{margin-left:auto}.filteron.statusnote>span:not(.spacer){flex:1 1 280px;min-width:0}.filteron.statusnote>.spacer{display:none}.filteron.statusnote{align-items:flex-start}.filteron.statusnote>ha-icon{margin-top:2px}.filteron.statusnote>.btn{align-self:center}.tabdot{display:inline-block;width:8px;height:8px;margin-left:6px;border-radius:50%;background:var(--hk-gray)}.tabdot.warn{background:var(--hk-amber)}.tabdot.red{background:var(--hk-red)}
       .detailgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr);gap:14px;align-items:start}.pad{padding:16px}.todofoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px}.visitline{display:inline-flex;align-items:center;gap:6px;color:var(--hk-muted)}.visitline ha-icon{--mdc-icon-size:16px}
@@ -1808,7 +1823,7 @@ class StylesMixin {
       .code{white-space:pre-wrap;word-break:break-word;background:var(--hk-soft);border-radius:10px;padding:12px;font:calc(11px*var(--hk-fs,1))/1.55 ui-monospace,SFMono-Regular,monospace;max-height:270px;overflow:auto}
       h4{font-size:calc(12px*var(--hk-fs,1));margin:12px 0 6px;color:var(--hk-muted)}
       @media(max-width:1100px){.summary{grid-template-columns:1fr 1fr}.grid2,.detailgrid{grid-template-columns:1fr}}
-      ${navCompactRules(true)}@media(max-width:860px){${navCompactRules(false)}.main{padding:16px 12px 40px}.heading{flex-wrap:wrap}.filters{grid-template-columns:1fr}.row{grid-template-columns:auto minmax(0,1fr) auto}.row:has(>.btn){grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row}.row:has(>.btn)>.btn{grid-column:1/-1}.row .date{display:none}.tablewrap table,.tablewrap thead,.tablewrap tbody,.tablewrap tr,.tablewrap td{display:block}.tablewrap thead{display:none}.tablewrap tr{padding:12px 14px;border-top:1px solid var(--hk-border);cursor:pointer}.tablewrap td{padding:2px 0;border:0}.tablewrap td:nth-child(2),.tablewrap td:nth-child(3){display:inline-block;margin:4px 12px 2px 0}.tablewrap td[data-label]::before{content:attr(data-label) ": ";color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.tablewrap.lt tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}.tablewrap.lt td:not(:first-child){white-space:normal}.tablewrap.lt td{display:block;margin:0}.tablewrap.lt td:first-child{grid-column:1/-1}.tablewrap.lt td[data-label]::before{display:block;margin-bottom:1px}.tablewrap.lt td:first-child{min-width:0}.tablewrap.runs tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}.tablewrap.runs td{display:block;margin:0}.tablewrap.runs td:first-child,.tablewrap.runs td:last-child{grid-column:1/-1}.tablewrap.runs td[data-label]::before{display:block;margin-bottom:1px}.tablewrap.inv td:nth-child(3)::before{content:""}.mobsort{display:flex;gap:8px}.msince{display:inline}.row-text strong,.row-text small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.pathcard{grid-template-columns:auto 1fr}.pathcard .btn{grid-column:1/-1}.planrow{grid-template-columns:auto minmax(0,1fr)}.planrow>span:last-child{grid-column:1/-1;justify-content:flex-start!important}.detailhead{grid-template-columns:auto 1fr}.actions{grid-column:1/-1}.check{grid-template-columns:22px 1fr auto}.check .val{grid-column:2/-1;grid-row:2;white-space:normal}}
+      ${navCompactRules(true)}@media(max-width:860px){${navCompactRules(false)}.main{padding:16px 12px 40px}.heading{flex-wrap:wrap}.filters{grid-template-columns:1fr}.row{grid-template-columns:auto minmax(0,1fr) auto}.row:has(>.btn){grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row}.row:has(>.btn)>.btn{grid-column:1/-1}.row .date{display:none}.tablewrap table,.tablewrap thead,.tablewrap tbody,.tablewrap tr,.tablewrap td{display:block}.tablewrap thead{display:none}.tablewrap tr{padding:12px 14px;border-top:1px solid var(--hk-border);cursor:pointer}.tablewrap td{padding:2px 0;border:0}.tablewrap td:nth-child(2),.tablewrap td:nth-child(3){display:inline-block;margin:4px 12px 2px 0}.tablewrap td[data-label]::before{content:attr(data-label) ": ";color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1))}.tablewrap.lt tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}.tablewrap.lt td .object{min-width:0}.tablewrap.lt td:not(:first-child){white-space:normal}.tablewrap.lt td{display:block;margin:0}.tablewrap.lt td:first-child{grid-column:1/-1}.tablewrap.lt td[data-label]::before{display:block;margin-bottom:1px}.tablewrap.lt td:first-child{min-width:0}.tablewrap.runs tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}.tablewrap.runs td{display:block;margin:0}.tablewrap.runs td:first-child,.tablewrap.runs td:last-child{grid-column:1/-1}.tablewrap.runs td[data-label]::before{display:block;margin-bottom:1px}.tablewrap.inv td:nth-child(3)::before{content:""}.mobsort{display:flex;gap:8px}.msince{display:inline}.row-text strong,.row-text small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.pathcard{grid-template-columns:auto 1fr}.pathcard .btn{grid-column:1/-1}.planrow{grid-template-columns:auto minmax(0,1fr);grid-auto-flow:row}.planrow>span:last-child{grid-column:1/-1;justify-content:flex-start!important}.detailhead{grid-template-columns:auto 1fr}.actions{grid-column:1/-1}.check{grid-template-columns:22px 1fr auto}.check .val{grid-column:2/-1;grid-row:2;white-space:normal}}
       /* Fixed sidebar: it stays in view while long content scrolls; Settings sits at the visible bottom edge. */
       /* Equal-width tiles on the overview and the changes view. */
       .card:has(.ring) .card-text em{overflow:visible;white-space:normal;text-overflow:clip;line-height:1.35}
@@ -1880,13 +1895,13 @@ class StylesMixin {
       @media(max-width:640px){.stepper .st{min-width:0}.stepper .st:not(.cur) .stname{display:none}.stepper .stbtn{max-width:none}.stepper .stline{margin-left:4px;margin-right:4px}}
       .panel>.stepper{margin:0;padding:14px 16px 8px}.stdetail[hidden]{display:none}.stdetail{padding:4px 16px 14px;border-bottom:1px solid var(--hk-border)}.stdetail .sthead{display:flex;align-items:baseline;gap:8px;margin:0 0 6px}.stdetail .sthead small{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}
       .rangechart .grid{stroke:var(--hk-border);stroke-width:1}
-      .bkcsum{padding:14px 16px 0}.bkcsum .sumtiles{margin-bottom:0}.bkcrule{display:grid;gap:8px;margin:14px 16px;padding:12px 14px;border-radius:12px;background:var(--hk-soft)}.bkcrule .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bkcrule input{width:76px}.bkcrule .line .btn{margin-left:auto}.errclose{float:right;margin:-3px -5px 0 10px;padding:3px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;line-height:0;--mdc-icon-size:18px}.errclose:hover{background:color-mix(in srgb,currentColor 14%,transparent)}.exgrid{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr) auto;gap:10px;align-items:end;padding:14px 16px;border-bottom:1px solid var(--hk-border)}.modecard.off{opacity:.55;cursor:not-allowed}.modecard.mc{--mc:var(--hk-blue);border-color:color-mix(in srgb,var(--mc) 30%,var(--hk-border));background:color-mix(in srgb,var(--mc) 8%,var(--hk-surface))}.modecard.mc:hover{background:color-mix(in srgb,var(--mc) 14%,var(--hk-surface))}.modecard.mc.on{border-color:var(--mc);box-shadow:0 0 0 2px color-mix(in srgb,var(--mc) 25%,transparent);background:color-mix(in srgb,var(--mc) 14%,var(--hk-surface))}.mcico{--mdc-icon-size:20px;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--mc) 20%,transparent);color:var(--mc)}.rwresult{margin:0;padding:10px 16px}.rwgroup{margin:0;padding:14px 16px 4px;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1))}.exgrid.two{grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);align-items:start}.callrow{display:flex;align-items:center;border-bottom:1px solid var(--hk-border)}.callrow>.exgrid{flex:1;min-width:0;border-bottom:0}.callrow>.iconbtn{margin-right:10px}.callmore{padding:10px 16px}.exgrid.two>ha-icon{align-self:start;margin:24px 0 0}.exgrid>div{min-width:0}.exgrid label{display:block;margin-bottom:4px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.exgrid>ha-icon{--mdc-icon-size:20px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--hk-border);background:var(--hk-soft);color:var(--hk-text);justify-self:center;margin-bottom:3px}@media(max-width:700px){.exgrid,.exgrid.two{grid-template-columns:minmax(0,1fr)}.exgrid>ha-icon,.exgrid.two>ha-icon{transform:rotate(90deg);margin:0;align-self:center}.exgrid .btn{justify-self:start}}.bkcrule .optswitch{margin:6px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--hk-border);border-radius:0;background:none}.bkcrule p,.bkcfoot small{display:block;margin:0;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1));line-height:1.5}.bkcwarn{display:flex;gap:6px;align-items:flex-start;margin-top:4px;color:var(--hk-amber)}.bkcwarn ha-icon{--mdc-icon-size:14px;flex:none;margin-top:1px}.bkcfoot{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--hk-border)}.bkcfoot>div{flex:1 1 260px;min-width:0}.bkcerr{margin:6px 0 0;color:var(--hk-red);font-size:calc(12px*var(--hk-fs,1))}@media(max-width:640px){.bkcrow{grid-auto-flow:row}.bkcrow>.pill{grid-column:2;justify-self:start}}
+      .bkcsum{padding:14px 16px 0}.bkcsum .sumtiles{margin-bottom:0}.bkcrule{display:grid;gap:8px;margin:14px 16px;padding:12px 14px;border-radius:12px;background:var(--hk-soft)}.bkcrule .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bkcrule .line input{width:76px}.bkcrule .line .btn{margin-left:auto}.errclose{float:right;margin:-3px -5px 0 10px;padding:3px;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer;line-height:0;--mdc-icon-size:18px}.errclose:hover{background:color-mix(in srgb,currentColor 14%,transparent)}.exgrid{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr) auto;gap:10px;align-items:end;padding:14px 16px;border-bottom:1px solid var(--hk-border)}.modecard.off{opacity:.55;cursor:not-allowed}.modecard.mc{--mc:var(--hk-blue);border-color:color-mix(in srgb,var(--mc) 30%,var(--hk-border));background:color-mix(in srgb,var(--mc) 8%,var(--hk-surface))}.modecard.mc:hover{background:color-mix(in srgb,var(--mc) 14%,var(--hk-surface))}.modecard.mc.on{border-color:var(--mc);box-shadow:0 0 0 2px color-mix(in srgb,var(--mc) 25%,transparent);background:color-mix(in srgb,var(--mc) 14%,var(--hk-surface))}.mcico{--mdc-icon-size:20px;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--mc) 20%,transparent);color:var(--mc)}.rwresult{margin:0;padding:10px 16px}.rwgroup{margin:0;padding:14px 16px 4px;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1))}.exgrid.two{grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);align-items:start}.callrow{display:flex;align-items:center;border-bottom:1px solid var(--hk-border)}.callrow>.exgrid{flex:1;min-width:0;border-bottom:0}.callrow>.iconbtn{margin-right:10px}.callmore{padding:10px 16px}.exgrid.two>ha-icon{align-self:start;margin:24px 0 0}.exgrid>div{min-width:0}.exgrid select{max-width:100%}.exgrid label{display:block;margin-bottom:4px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.exgrid>ha-icon{--mdc-icon-size:20px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--hk-border);background:var(--hk-soft);color:var(--hk-text);justify-self:center;margin-bottom:3px}@media(max-width:700px){.exgrid,.exgrid.two{grid-template-columns:minmax(0,1fr)}.exgrid>ha-icon,.exgrid.two>ha-icon{transform:rotate(90deg);margin:0;align-self:center}.exgrid .btn{justify-self:start}}.bkcrule .optswitch{margin:6px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--hk-border);border-radius:0;background:none}.bkcrule p,.bkcfoot small{display:block;margin:0;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1));line-height:1.5}.bkcwarn{display:flex;gap:6px;align-items:flex-start;margin-top:4px;color:var(--hk-amber)}.bkcwarn ha-icon{--mdc-icon-size:14px;flex:none;margin-top:1px}.bkcfoot{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--hk-border)}.bkcfoot>div{flex:1 1 260px;min-width:0}.bkcerr{margin:6px 0 0;color:var(--hk-red);font-size:calc(12px*var(--hk-fs,1))}@media(max-width:640px){.bkcrow{grid-auto-flow:row}.bkcrow>.pill{grid-column:2;justify-self:start}}
       .pagebar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.pb-left,.pb-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1))}.pb-right{margin-left:auto}.pagebar .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.pagebar ha-icon{--mdc-icon-size:18px}.pagebar ha-icon.spin{animation:hkspin 1s linear infinite}@keyframes hkspin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.pagebar ha-icon.spin{animation:none}}
-      .navtiles.compact{grid-template-columns:repeat(auto-fit,minmax(max(200px,calc(100%/var(--cols,4) - 12px)),1fr));grid-auto-rows:1fr;gap:10px}.navtiles.compact .taskcard{display:grid;grid-template-columns:38px 1fr;grid-template-rows:auto auto auto auto;column-gap:14px;row-gap:3px;align-content:center;align-items:center;padding:10px 8px 10px 16px}.navtiles.compact .taskcard>ha-icon{grid-row:1 / span 4;margin:0}.navtiles.compact .taskcard>.navfacts{grid-column:2;display:flex;flex-wrap:nowrap;gap:6px;margin-top:4px;min-height:24px;overflow:hidden;min-width:0}.navtiles.compact .taskcard>.navfacts .pill{flex:none}.navtiles.fixed .taskcard>small{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(min-width:641px){.navtiles.compact.five{grid-template-columns:repeat(6,minmax(0,1fr))}.navtiles.compact.five .taskcard{grid-column:span 2}.navtiles.compact.five .taskcard:nth-child(n+4){grid-column:span 3}}@media(max-width:640px){.navtiles.compact .taskcard>.navfacts{flex-wrap:wrap;min-height:0}.navtiles.compact .taskcard>.navfacts:empty{display:none}}.navtiles.compact .taskcard>strong{grid-column:2;grid-row:1}.navtiles.compact .taskcard>.setpill{grid-column:2;grid-row:2;flex-wrap:wrap;gap:6px;min-height:0;justify-self:start}.navtiles.compact .taskcard>.setpill:empty{display:none}.navtiles.compact .taskcard>.setpill.slot:empty{display:flex;min-height:24px}.navtiles.compact .taskcard>small{grid-column:2;grid-row:3}
+      .navtiles.compact{grid-template-columns:repeat(auto-fit,minmax(max(200px,calc(100%/var(--cols,4) - 12px)),1fr));grid-auto-rows:1fr;gap:10px}.navtiles.compact .taskcard{display:grid;grid-template-columns:38px 1fr;grid-template-rows:auto auto auto auto;column-gap:14px;row-gap:3px;align-content:center;align-items:center;padding:10px 8px 10px 16px}.navtiles.compact .taskcard>ha-icon{grid-row:1 / span 4;margin:0}.navtiles.compact .taskcard>.navfacts{grid-column:2;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;margin-top:4px;min-height:54px;min-width:0}.navtiles.compact .taskcard>.navfacts .pill{flex:none;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}.navtiles.fixed .taskcard>small{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(min-width:641px){.navtiles.compact.five{grid-template-columns:repeat(6,minmax(0,1fr))}.navtiles.compact.five .taskcard{grid-column:span 2}.navtiles.compact.five .taskcard:nth-child(n+4){grid-column:span 3}}@media(max-width:640px){.navtiles.compact .taskcard>.navfacts{flex-wrap:wrap;min-height:0}.navtiles.compact .taskcard>.navfacts:empty{display:none}}.navtiles.compact .taskcard>strong{grid-column:2;grid-row:1}.navtiles.compact .taskcard>.setpill{grid-column:2;grid-row:2;flex-wrap:wrap;gap:6px;min-height:0;justify-self:start}.navtiles.compact .taskcard>.setpill:empty{display:none}.navtiles.compact .taskcard>.setpill.slot:empty{display:flex;min-height:24px}.navtiles.compact .taskcard>small{grid-column:2;grid-row:3}
       @media(max-width:640px){.navtiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.navtiles .taskcard{grid-template-rows:auto auto;padding:10px}.navtiles .taskcard>ha-icon,.navtiles .taskcard>small{display:none}.navtiles.compact{grid-template-columns:repeat(2,minmax(0,1fr))}.navtiles.compact .taskcard{grid-template-columns:1fr}.navtiles.compact .taskcard>strong,.navtiles.compact .taskcard>.setpill,.navtiles.compact .taskcard>.navfacts{grid-column:1}.toolbar.nosel [data-fsel-clear],.toolbar.nosel [data-sel-clear],.toolbar.nosel [data-sel-only],.toolbar.nosel .fbtns{display:none}}
-      .setgrid3{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:860px){.setgrid3{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.setgrid3{grid-template-columns:minmax(0,1fr)}}
+      .setgrid3{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:860px){.setgrid3{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .hkmodal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(10,14,20,.55)}.hkdialog{width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--hk-border);border-radius:16px;background:var(--hk-surface);box-shadow:0 14px 40px rgba(0,0,0,.35)}.hkdialog .dhead{padding:16px 18px 4px}.hkdialog .dhead h2{margin:0}.hkdialog .dbody{display:grid;gap:12px;padding:10px 18px 14px}.hkdialog .dbody label{display:block;margin-bottom:4px;font-weight:600;font-size:calc(12.5px*var(--hk-fs,1))}.hkdialog .dbody input[type=text],.hkdialog .dbody input[type=datetime-local],.hkdialog .dbody textarea{width:100%;box-sizing:border-box}.hkdialog .dfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--hk-border);background:var(--hk-soft)}.hkdialog .dbtns,.logsuggest .dbtns{display:flex;gap:8px;margin-left:auto}.hkdialog .dquestion{font-weight:600}.hkdialog .danger-t{color:var(--hk-red)}.notechips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.notechips .chip{cursor:pointer}.notetwo{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.notetwo{grid-template-columns:1fr}}
-      .kngrp{padding:9px 16px 4px;border-top:1px solid var(--hk-border);background:var(--hk-soft);color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-weight:700;letter-spacing:.05em;text-transform:uppercase}.kngrp:first-child{border-top:0}.knline{display:grid;grid-template-columns:20px minmax(110px,170px) minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid var(--hk-border)}.kngrp+.knline{border-top:0}.knline .kk{color:var(--hk-muted)}.knline .kval{min-width:0;overflow-wrap:anywhere}.knline .kval small{display:block;margin-top:2px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.knline .ksrc{padding:1px 6px;border:1px solid var(--hk-border);border-radius:6px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));white-space:nowrap}.kdot{font-weight:700;text-align:center}.k-ok{color:var(--hk-green)}.k-warn{color:var(--hk-amber)}.k-red{color:var(--hk-red)}.k-mute{color:var(--hk-muted)}@media(max-width:640px){.knline{grid-template-columns:20px minmax(0,1fr)}.knline .kval{grid-column:2}.knline .ksrc{display:none}}
+      .kngrp{padding:9px 16px 4px;border-top:1px solid var(--hk-border);background:var(--hk-soft);color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));font-weight:700;letter-spacing:.05em;text-transform:uppercase}.kngrp:first-child{border-top:0}.knline{display:grid;grid-template-columns:20px min(170px,28%) minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 16px;border-top:1px solid var(--hk-border)}.kngrp+.knline{border-top:0}.knline .kk{color:var(--hk-muted)}.knline .kval{min-width:0;overflow-wrap:anywhere}.knline .kval small{display:block;margin-top:2px;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.knline .ksrc{padding:1px 6px;border:1px solid var(--hk-border);border-radius:6px;color:var(--hk-muted);font-size:calc(11px*var(--hk-fs,1));white-space:nowrap}.kdot{font-weight:700;text-align:center}.k-ok{color:var(--hk-green)}.k-warn{color:var(--hk-amber)}.k-red{color:var(--hk-red)}.k-mute{color:var(--hk-muted)}@media(max-width:640px){.knline{grid-template-columns:20px minmax(0,1fr)}.knline .kval{grid-column:2}.knline .ksrc{display:none}}
       .nextstep{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:12px 16px;background:color-mix(in srgb,var(--hk-blue) 9%,transparent)}.nextstep small{display:block;margin-top:2px;color:var(--hk-muted)}.nextstep .dbtns{display:flex;gap:8px;margin-left:auto}.actgrp{margin:6px 0 -4px;color:var(--hk-muted);font-size:calc(11.5px*var(--hk-fs,1));font-weight:700;letter-spacing:.05em;text-transform:uppercase}
       .actpanel .actsec{padding:9px 16px 4px;border-top:1px solid var(--hk-border);background:var(--hk-soft);color:var(--hk-muted);font-size:calc(11.5px*var(--hk-fs,1));font-weight:700;letter-spacing:.05em;text-transform:uppercase}.actpanel .actsec:first-child{border-top:0}.actrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--hk-border)}.actsec+.actrow{border-top:0}.actrow .acttext small{display:block;margin-top:2px;color:var(--hk-muted);font-size:calc(12.5px*var(--hk-fs,1))}.actctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.actctl form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin:0}.actctl .deform{display:flex;padding:0;border:0}.actblock{padding:10px 16px;border-top:1px solid var(--hk-border)}.actsec+.actblock{border-top:0}@media(max-width:640px){.actrow{grid-template-columns:1fr}.actctl,.actctl form{justify-content:flex-start}}
       .actpanel .actsec small{display:block;margin-top:2px;text-transform:none;letter-spacing:0;font-weight:400;font-size:calc(12.5px*var(--hk-fs,1))}.actrow .acttext .acthint{display:block;color:var(--hk-text)}.acttext .acthint.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.acttext .acthint.clamp.open{display:block;overflow:visible}.fcwayhint{color:var(--hk-text)}.fixway .fixwayhint{color:var(--hk-text)}.acttext small.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.actrow .acttext small.clamp.open{display:block;overflow:visible}.actrow .morebtn{margin-top:2px;font-size:calc(12.5px*var(--hk-fs,1));color:var(--hk-blue-text)}.unitfield{display:flex;align-items:center;flex:1;min-width:7rem;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);overflow:hidden}.unitfield input{flex:1;min-width:0;width:4rem;border:0;outline:0;background:transparent;color:inherit;font:inherit;padding:0 4px 0 10px;min-height:38px}.unitfield span{padding:0 10px;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1))}.unitfield:focus-within{border-color:var(--hk-blue)}
@@ -1906,7 +1921,7 @@ class StylesMixin {
       .hamenu{display:grid;place-items:center;flex:none;width:40px;height:40px;margin:0 -10px 0 -6px;padding:0;border:0;border-radius:50%;background:none;color:inherit}.hamenu:hover{background:var(--hk-soft)}.hamenu:focus-visible{outline:2px solid var(--hk-blue);outline-offset:2px}.hamenu ha-icon{--mdc-icon-size:24px}.sysmeter{display:block;height:6px;margin-top:6px;border-radius:99px;background:var(--hk-soft);overflow:hidden}.sysmeter i{display:block;height:100%;border-radius:99px;background:var(--hk-green)}.sysmeter.warn i{background:var(--hk-amber)}.sysmeter.red i{background:var(--hk-red)}.sysmeter.mute i{background:var(--hk-gray)}.sysshare{display:block;width:100%;min-width:120px;height:8px;margin-top:2px;border-radius:99px;background:var(--hk-soft);overflow:hidden}.sysshare i{display:block;height:100%;border-radius:99px;background:var(--hk-green)}.tablewrap.lt.acc td{white-space:normal}@media(min-width:641px){.tablewrap.lt.rel table{table-layout:fixed;width:100%}.tablewrap.lt.rel th:nth-child(1){width:36%}.tablewrap.lt.rel th:nth-child(2){width:14%}.tablewrap.lt.rel th:nth-child(4){width:12%}.tablewrap.lt.rel td{overflow-wrap:anywhere}}.pills{display:flex;flex-wrap:wrap;gap:4px}@media(min-width:641px){.sysnav .navtiles{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1300px){.sysnav .navtiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
       .intentry{margin:4px 2px 0;font-size:15px}.syssec{margin:18px 16px 6px;font-size:15px}.syssec:first-child{margin-top:12px}
       .pill.newtag{padding:1px 7px;vertical-align:1px}.findings-table td.samecell{opacity:.45}.pill.kind{background:none;border:1px solid var(--hk-border);color:var(--hk-muted)}.rowmenu{position:relative;flex:none;margin:0 10px 0 0}.rowmenu>summary{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;list-style:none;cursor:pointer;color:var(--hk-muted)}.rowmenu>summary::-webkit-details-marker{display:none}.rowmenu>summary:hover,.rowmenu[open]>summary{background:var(--hk-soft);color:inherit}.markform .mfield.wide{flex:1 1 100%}.markform .statusopt{font-size:calc(14px*var(--hk-fs,1));font-weight:400;color:var(--hk-text)}.markform .statusopt b{font-weight:700}.markform .statusopt small{font-size:calc(12.5px*var(--hk-fs,1));font-weight:400;color:var(--hk-muted)}.markform .chips.bare{display:flex;flex-wrap:wrap;gap:8px}.markform label.chip{white-space:nowrap}label.chip{cursor:pointer}label.chip:has(:focus-visible){outline:2px solid var(--hk-blue);outline-offset:1px}.markkinds .statusopt small{display:block}@media(max-width:600px){.markkinds .statusopt small{display:none}}
-.actmenu{margin:0}.fbtns>.actmenu{display:grid}.actmenu>summary.btn{display:flex;box-sizing:border-box;width:100%;height:auto;min-height:44px;border-radius:10px;gap:6px;align-items:center;justify-content:center;padding:8px 12px;line-height:1.2;color:var(--hk-on)}.actmenu>summary.btn:not(.primary){color:var(--hk-text)}.actmenu .menupop{min-width:min(340px,86vw)}.actmenu .menuitem{white-space:normal}.menusep{height:0;margin:4px 0;border:0;border-top:1px solid var(--hk-border)}.menupop{position:absolute;right:0;top:100%;z-index:20;display:grid;min-width:260px;padding:4px 0;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);box-shadow:0 6px 20px rgba(0,0,0,.18)}.menuitem{white-space:nowrap;display:flex;gap:10px;align-items:center;padding:8px 14px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.menuitem:hover{background:var(--hk-soft)}.menuitem ha-icon{--mdc-icon-size:18px;color:var(--hk-muted)}
+.actmenu{margin:0}.fbtns>.actmenu{display:grid}.actmenu>summary.btn{display:flex;box-sizing:border-box;width:100%;height:auto;min-height:44px;border-radius:10px;gap:6px;align-items:center;justify-content:center;padding:8px 12px;line-height:1.2;color:var(--hk-on)}.actmenu>summary.btn:not(.primary){color:var(--hk-text)}.actmenu .menupop{min-width:min(340px,86vw)}.actmenu .menuitem{white-space:normal}.menuitem .menuwhy{max-width:270px;white-space:normal;color:var(--hk-muted)}.resack{display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer}.resack .selbox{margin:0}.archhint{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--hk-border);box-shadow:inset 3px 0 0 var(--hk-amber)}.archhint>div{flex:1 1 280px}.archhint small{display:block;color:var(--hk-muted);margin-top:2px}.archtext p{margin:0 0 8px}.archtext .actions{justify-content:flex-start;margin-top:12px}.menusep{height:0;margin:4px 0;border:0;border-top:1px solid var(--hk-border)}.menupop{position:absolute;right:0;top:100%;z-index:20;display:grid;min-width:260px;padding:4px 0;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);box-shadow:0 6px 20px rgba(0,0,0,.18)}.menuitem{white-space:nowrap;display:flex;gap:10px;align-items:center;padding:8px 14px;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}.menuitem:hover{background:var(--hk-soft)}.menuitem ha-icon{--mdc-icon-size:18px;color:var(--hk-muted)}
       .row[data-object]{cursor:pointer}.monitor-meta{margin-top:2px}.monitor-sec{display:flex;align-items:baseline;gap:8px;padding:16px 16px 8px;border-top:1px solid var(--hk-border);margin-top:14px}.monitor-sec h3{margin:0;font-size:calc(14px*var(--hk-fs,1));font-weight:600}.monitor-sec small{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.avail-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:14px 16px 4px}.avail-tile{background:var(--hk-soft);border-radius:10px;padding:10px 14px}.avail-tile b{display:block;font-size:calc(22px*var(--hk-fs,1));font-weight:600;line-height:1.25}.avail-tile b.ok{color:var(--hk-green)}.avail-tile span{font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.avail-info{--mdc-icon-size:16px;color:var(--hk-muted);vertical-align:-2px;cursor:help}.monitor-axis{display:flex;justify-content:space-between;padding:6px 16px 0;font-size:calc(11px*var(--hk-fs,1));color:var(--hk-muted)}.avail-since{padding:8px 16px 0;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.monitor-days{display:flex;gap:3px;padding:14px 16px 0}.monitor-days i{flex:1;min-width:3px;height:34px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--hk-soft) 0 4px,transparent 4px 8px);box-shadow:inset 0 0 0 1px var(--hk-border)}.monitor-days i.ok,.monitor-days i.problem,.monitor-days i.unverified,.monitor-days i.flapping{box-shadow:none}.monitor-days i.problem.short{background:var(--hk-amber)}.monitor-legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 16px 0;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.monitor-legend span{display:inline-flex;align-items:center;gap:6px}.monitor-legend i{width:10px;height:10px;border-radius:2px;background:var(--hk-soft);box-shadow:inset 0 0 0 1px var(--hk-border)}.monitor-legend i.ok{background:var(--hk-green);box-shadow:none}.monitor-legend i.problem{background:var(--hk-red);box-shadow:none}.monitor-legend i.problem.short{background:var(--hk-amber)}.monitor-days i.ok{background:var(--hk-green)}.monitor-days i.problem{background:var(--hk-red)}.monitor-days i.unverified,.monitor-days i.flapping{background:var(--hk-amber)}.page-editor{max-width:960px;margin:0 auto}.monitor-fields{display:grid;gap:14px;padding:16px}.monitor-twocol{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}@media(max-width:560px){.monitor-twocol{grid-template-columns:1fr}}.monitor-add{display:grid;gap:10px;padding:12px 16px 16px;border-top:1px solid var(--hk-border)}.monitor-add>input[type=search]{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.monitor-suggest{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.chip{font:inherit;font-size:calc(12px*var(--hk-fs,1));padding:3px 10px;border-radius:999px;border:1px solid var(--hk-border);background:none;color:var(--hk-muted);cursor:pointer}.chip.dashed{border-style:dashed}.chip:hover{color:var(--hk-text);border-color:var(--hk-muted)}.iconbtn{border:0;background:none;color:var(--hk-muted);cursor:pointer;padding:4px;border-radius:6px}.iconbtn:hover{background:var(--hk-soft);color:var(--hk-text)}.monitor-fields label{display:grid;gap:6px;font-weight:600}.monitor-fields input,.monitor-fields textarea{width:100%;padding:10px 12px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.monitor-fields textarea{min-height:0;box-sizing:border-box;resize:none;overflow-y:hidden}.monitor-check{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.monitor-check input{width:18px;height:18px}.row.monitor-member{grid-template-columns:auto minmax(0,1fr) auto auto}.monitor-member-actions{display:inline-flex;align-items:center;gap:2px}.monitor-member-actions .iconbtn:disabled{opacity:.3;cursor:default;pointer-events:none}.row.monitor-choice{grid-template-columns:auto minmax(0,1fr) auto}.monitor-choice .btn,.monitor-member .btn{justify-self:end;width:auto;white-space:nowrap}.row.monitor-notify{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}.monitor-notify .policyswitch{justify-self:end}.monitor-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 14px;border-bottom:1px solid var(--hk-border)}.monitor-group h3{display:flex;gap:8px;align-items:center;margin:0;padding:10px 16px;background:var(--hk-soft);font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.monitor-group h3 span{font-weight:400}.monitor-group .row{border-bottom:1px solid var(--hk-border)}.monitor-choice .btn:disabled{opacity:.65}.monitor-results{max-height:420px;overflow:auto}.monitor-search-note{padding:0 16px 18px;color:var(--hk-muted)}.page-editor .savebar{border:1px solid var(--hk-border);border-radius:12px;background:var(--hk-surface)}@media(max-width:600px){.row.monitor-member{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;grid-auto-flow:row;gap:8px}.monitor-member .tile{grid-column:1;grid-row:1}.monitor-member .row-text{grid-column:2;grid-row:1}.monitor-member .monitor-check{grid-column:2;grid-row:2}.monitor-member .btn{grid-column:3;grid-row:1/3}.monitor-member .monitor-member-actions{grid-column:3;grid-row:1/3}}
       .note-editor{min-width:0}.note-fields{display:grid;gap:14px;padding:16px}.note-fields>div{min-width:0}.note-fields h3{margin:0;font-size:calc(15px*var(--hk-fs,1))}.note-fields label{display:block;margin-bottom:6px;color:var(--hk-muted);font-size:calc(12.5px*var(--hk-fs,1));font-weight:600}.note-fields input,.note-fields textarea{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:var(--hk-text);font:inherit}.note-fields textarea{resize:vertical}.note-fields .picker{max-width:none}.note-fields .notetwo{grid-template-columns:repeat(2,minmax(0,1fr))}.note-fields .notetwo>div{min-width:0}.note-fields .notemeta{display:flex;align-items:center;align-self:end;gap:8px;flex-wrap:wrap;min-height:42px;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1));overflow-wrap:anywhere}.note-fields .notemeta strong{color:var(--hk-text)}.note-fields .notehint2{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.page-editor .note-editor .note-actions,.note-editor .note-actions{border:0;border-top:1px solid var(--hk-border);border-radius:0;background:var(--hk-soft)}.note-editor .danger-t{color:var(--hk-red)}.note-editor.inline .notetwo{grid-template-columns:1fr}@media(max-width:700px){.note-fields .notetwo{grid-template-columns:1fr}}
       .monitor-member-wrap{border-bottom:1px solid var(--hk-border)}.monitor-member-wrap:last-child{border-bottom:0}.monitor-member-wrap .row{border-bottom:0}.monitor-rules{padding:0 16px 12px 62px}.monitor-rules summary{color:var(--hk-blue-text);cursor:pointer;font-size:calc(12px*var(--hk-fs,1));font-weight:600}.monitor-rules p{margin:8px 0;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.monitor-rule{display:grid;grid-template-columns:16rem 100px 5.5rem minmax(0,1fr);align-items:center;gap:8px 10px;padding:5px 0;font-size:calc(13px*var(--hk-fs,1))}.monitor-rule label{display:inline-flex;align-items:center;gap:8px;cursor:pointer}.monitor-rule-unit{color:var(--hk-muted)}.monitor-rule-now{color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.monitor-rule input[type=number]{width:100px;padding:7px 9px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.monitor-rule input[type=number]:disabled{opacity:.45}.monitor-preview-body{padding:12px 16px}.monitor-preview-body>p{margin:0;color:var(--hk-muted)}.monitor-preview-body>strong{display:block;margin-bottom:4px}.monitor-preview-body>small{display:block;margin-bottom:8px;color:var(--hk-muted)}.monitor-preview-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:7px 0;border-top:1px solid var(--hk-border)}.monitor-preview-row small{grid-column:1/-1;color:var(--hk-muted)}@media(max-width:600px){.monitor-rules{padding-left:16px}.monitor-rule{grid-template-columns:90px minmax(0,1fr)}.monitor-rule label{grid-column:1/-1}.monitor-rule-now{grid-column:1/-1}.monitor-rule input[type=number]{width:90px}}
@@ -1914,7 +1929,7 @@ class StylesMixin {
       @media(max-width:860px){.tablewrap.dense-list tr{padding-top:8px;padding-bottom:8px}.tablewrap.dense-list .namecell .id{display:block}}
       @media(min-width:861px){.listbar .sortgroup.table-sort{display:none}}.th-alt{margin-left:8px;padding-left:8px;border-left:1px solid var(--hk-border);color:var(--hk-blue-text)}
       .findings-table td{vertical-align:middle}.findings-table td:nth-child(2){min-width:260px;white-space:normal}@media(min-width:861px){.tablewrap.lt.findings-table:not(.dense-list) td:nth-child(3){white-space:normal;min-width:110px}.tablewrap.lt.findings-table:not(.dense-list) td:nth-child(6){white-space:normal;min-width:100px}.tablewrap.lt.findings-table:not(.dense-list) td:nth-child(7){white-space:normal;min-width:120px}}.findings-table .finding-link{display:flex;align-items:flex-start;gap:10px;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}.findings-table .finding-link .tile{flex:none}.findings-table .finding-name{display:grid;gap:2px;min-width:0}.findings-table .finding-name strong{overflow-wrap:anywhere}.findings-table .finding-name .id{margin:0;overflow-wrap:anywhere}.findings-table .finding-name small{color:var(--hk-muted);white-space:normal;overflow-wrap:anywhere}.findings-table .finding-label{display:block}.finding-rule{display:block;font-family:var(--hk-mono,monospace);font-size:calc(10.5px*var(--hk-fs,1));color:var(--hk-muted);overflow-wrap:anywhere}.findings-table td:nth-child(6) small{display:block;color:var(--hk-muted)}.findings-table .finding-action .rowmenu{margin:0}.findings-table .finding-group>td,.findings-table .finding-detail>td{padding:0;white-space:normal}.findings-table .finding-group .rowwrap{border-bottom:0}.findings-table .finding-group .fold{border:0}.findings-table .finding-detail .pad{padding:10px 16px}.findings-table.dense-list .finding-name .id,.findings-table.dense-list .finding-name small,.findings-table.dense-list td:nth-child(6) small{display:none}.findings-table.dense-list .finding-link .tile{width:28px;height:28px}.findings-table.dense-list td{padding-top:5px;padding-bottom:5px}.findings-table.dense-list .finding-group>td,.findings-table.dense-list .finding-detail>td{padding:0}@media(max-width:860px){.findings-table tr.finding-data{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 10px;align-items:start}.findings-table tr.finding-data td{grid-column:2;min-width:0}.findings-table tr.finding-data td.selcol{grid-column:1;grid-row:1;width:24px;min-width:24px;max-width:24px;padding:0}.findings-table tr.finding-data td:nth-child(2){grid-column:2;grid-row:1}.findings-table tr.finding-data td.finding-action{grid-column:3;grid-row:1}.findings-table tr.finding-data td:nth-child(n+3):not(.finding-action){display:inline-block;margin:0}.findings-table .finding-group>td,.findings-table .finding-detail>td{display:block}.findings-table.dense-list .finding-name .id{display:none}}@media(max-width:640px){.findings-table tr.finding-data{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:10px 12px}.findings-table tr.finding-data td{padding:0;border:0}.findings-table tr.finding-data td.selcol{order:0;flex:none}.findings-table tr.finding-data td:nth-child(2){order:1;flex:1 1 calc(100% - 80px);min-width:0}.findings-table tr.finding-data td.finding-action{order:2;flex:none}.findings-table tr.finding-data td:nth-child(n+3):not(.finding-action){order:3;display:inline-flex;align-items:center;gap:6px;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.findings-table tr.finding-data td:nth-child(3){margin-left:32px}.nodetails .findings-table tr.finding-data td:nth-child(4){margin-left:32px}.nodetails .findings-table .agestamp{display:none}.findings-table tr.finding-data td:nth-child(5) small,.findings-table tr.finding-data .finding-rule{display:none}.findings-table tr.finding-data td[data-label]::before{display:none}.findings-table tr.finding-data td:nth-child(5)::before,.findings-table tr.finding-data td:nth-child(6)::before{display:inline;content:"·";margin:0}.findings-table tr.finding-data td:nth-child(6) .finding-label{display:inline}.findings-table .finding-name .id{display:none}}
-      .panel:has(.colpop),.panel:has(.viewform),.panel:has(.rowmenu[open]),.tablewrap:has(.rowmenu[open]),.tablewrap:has(.quicklist){overflow:visible}.pairs .picker{min-width:260px}.pairs td select{width:100%;min-width:200px}@media(max-width:640px){.pairs .picker,.pairs td select{min-width:0}.pairs td{overflow-wrap:anywhere}.pairs td:has(.picker),.pairs td:has(select){grid-column:1/-1}.pairs td{white-space:normal}.pairs .exptags .pill{white-space:normal;width:auto;border-radius:12px}.pairs td.selcol[data-label]::before{content:none}.pairs td:empty{display:none}}.rwfoot{display:flex;gap:8px;flex-wrap:wrap}tr:has(.rowmenu[open]){position:relative;z-index:25}.listbar-actions{display:flex;flex:1 1 auto;justify-content:flex-end;align-items:center;gap:8px;margin-left:auto;min-height:40px}.listbar-actions:empty{display:none}.listbar-actions>.dirbtn,.listbar-actions>.colwrap>.dirbtn{min-height:40px}.listbar-actions .viewwrap{z-index:30}.viewform{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;gap:10px;width:min(320px,calc(100vw - 32px));box-sizing:border-box;padding:16px;border:1px solid var(--hk-border);border-radius:12px;background:var(--hk-surface);box-shadow:0 10px 30px rgba(0,0,0,.18)}.viewform strong{font-size:calc(15px*var(--hk-fs,1))}.viewform label{font-size:calc(12px*var(--hk-fs,1));font-weight:600;color:var(--hk-muted)}.viewform input{box-sizing:border-box;width:100%;min-width:0;height:40px;padding:8px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.viewform small{font-size:calc(11px*var(--hk-fs,1));color:var(--hk-muted)}.viewform-actions{display:flex;justify-content:flex-end;gap:8px}.viewform-actions .btn{white-space:nowrap}.findings-table .finding-name{flex:1}.findings-table .finding-cause .finding-link>.pill{flex:none;align-self:center}.findings-table .finding-detail .rowwrap{border-bottom:1px solid var(--hk-border)}.findings-table .finding-detail .rowwrap:last-child{border-bottom:0}.findings-table.dense-list .finding-detail .row{padding-top:5px;padding-bottom:5px}.findings-table.dense-list .finding-detail .row-text small{display:none}.findings-table.dense-list .finding-detail .row .tile{width:28px;height:28px}.findings-table.dense-list .finding-detail .rowmenu>summary{width:28px;height:28px}@media(max-width:860px){.listbar-actions{margin-left:auto}.findings-table tr.finding-detail{padding:0}.findings-table .finding-detail>td{padding:0}}@media(max-width:560px){.listbar-actions{margin-left:auto}.listbar .sortgroup:not(.table-sort){margin-left:0}}
+      .panel:has(.colpop),.panel:has(.viewform),.panel:has(.rowmenu[open]),.tablewrap:has(.rowmenu[open]),.tablewrap:has(.quicklist){overflow:visible;min-width:0}.pairs .picker{min-width:260px}.pairs td select{width:100%;min-width:200px}@media(max-width:640px){.pairs .picker,.pairs td select{min-width:0}.pairs td{overflow-wrap:anywhere}.pairs td:has(.picker),.pairs td:has(select){grid-column:1/-1}.pairs td{white-space:normal}.pairs .exptags .pill{white-space:normal;width:auto;border-radius:12px}.pairs td.selcol[data-label]::before{content:none}.pairs td:empty{display:none}}.rwfoot{display:flex;gap:8px;flex-wrap:wrap}tr:has(.rowmenu[open]){position:relative;z-index:25}.listbar-actions{display:flex;flex:1 1 auto;justify-content:flex-end;align-items:center;gap:8px;margin-left:auto;min-height:40px}.listbar-actions:empty{display:none}.listbar-actions>.dirbtn,.listbar-actions>.colwrap>.dirbtn{min-height:40px}.listbar-actions .viewwrap{z-index:30}.viewform{position:absolute;right:0;top:calc(100% + 8px);z-index:30;display:grid;gap:10px;width:min(320px,calc(100vw - 32px));box-sizing:border-box;padding:16px;border:1px solid var(--hk-border);border-radius:12px;background:var(--hk-surface);box-shadow:0 10px 30px rgba(0,0,0,.18)}.viewform strong{font-size:calc(15px*var(--hk-fs,1))}.viewform label{font-size:calc(12px*var(--hk-fs,1));font-weight:600;color:var(--hk-muted)}.viewform input{box-sizing:border-box;width:100%;min-width:0;height:40px;padding:8px 10px;border:1px solid var(--hk-border);border-radius:8px;background:var(--hk-surface);color:inherit;font:inherit}.viewform small{font-size:calc(11px*var(--hk-fs,1));color:var(--hk-muted)}.viewform-actions{display:flex;justify-content:flex-end;gap:8px}.viewform-actions .btn{white-space:nowrap}.findings-table .finding-name{flex:1}.findings-table .finding-cause .finding-link>.pill{flex:none;align-self:center}.findings-table .finding-detail .rowwrap{border-bottom:1px solid var(--hk-border)}.findings-table .finding-detail .rowwrap:last-child{border-bottom:0}.findings-table.dense-list .finding-detail .row{padding-top:5px;padding-bottom:5px}.findings-table.dense-list .finding-detail .row-text small{display:none}.findings-table.dense-list .finding-detail .row .tile{width:28px;height:28px}.findings-table.dense-list .finding-detail .rowmenu>summary{width:28px;height:28px}@media(max-width:860px){.listbar-actions{margin-left:auto}.findings-table tr.finding-detail{padding:0}.findings-table .finding-detail>td{padding:0}}@media(max-width:560px){.listbar-actions{margin-left:auto}.listbar .sortgroup:not(.table-sort){margin-left:0}}
       .findings-table .finding-link-group{display:flex;align-items:flex-start;gap:6px;min-width:0}.findings-table .finding-link-group .finding-link{flex:1;min-width:0}.findings-table .finding-fold{display:flex;align-items:center;justify-content:center;flex:none;width:24px;height:28px;padding:0;border:0;background:none;color:var(--hk-muted);cursor:pointer}.findings-table .finding-fold .foldarrow{margin:0}.findings-table .finding-fold:hover{color:var(--hk-text)}.finding-fold-gap{flex:none;width:24px}.findings-table tr.og.lvl1 .finding-link-group{padding-left:22px}.findings-table tr.og.lvl2 .finding-link-group{padding-left:44px}.findings-table tr.og.lvl3 .finding-link-group{padding-left:66px}.findings-table tr.og:not(.finding-cause){background:color-mix(in srgb,var(--hk-soft) 55%,transparent)}.findings-table .ognew{display:block;color:var(--hk-muted);font-size:calc(11.5px*var(--hk-fs,1))}.chips .seg{display:inline-flex;flex-wrap:wrap;gap:4px}@media(max-width:860px){.findings-table tr.og.lvl1 .finding-link-group,.findings-table tr.og.lvl2 .finding-link-group,.findings-table tr.og.lvl3 .finding-link-group{padding-left:12px}}
       .planfootcol{flex-direction:column;align-items:stretch}.planfootcol>:first-child{flex:none}.planfootcol .planfootbtns{justify-content:flex-end;gap:10px}.planfootcol .planfootbtns .btn{min-width:150px;justify-content:center}.fold .planrow{padding:8px 16px}.fold .planrow small{margin-top:1px}
       .wmx{padding:12px 16px 14px;display:grid;gap:10px}.wmx .wtop{display:flex;gap:10px;align-items:center;color:var(--hk-amber)}.wmx .wtop strong{font-size:calc(15px*var(--hk-fs,1));color:var(--hk-text)}
@@ -1939,10 +1954,10 @@ class StylesMixin {
       .statusopt input{margin:3px 0 0;flex:none}.statusopt .stico{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:10px;background:var(--hk-soft);color:var(--hk-muted);font-style:normal}.statusopt.green .stico{background:color-mix(in srgb,var(--hk-green) 14%,var(--hk-surface));color:var(--hk-green)}.statusopt.amber .stico{background:color-mix(in srgb,var(--hk-amber) 18%,var(--hk-surface));color:var(--hk-amber)}.statusopt.green.on{border-color:var(--hk-green);box-shadow:0 0 0 1px var(--hk-green)}.statusopt.amber.on{border-color:var(--hk-amber);box-shadow:0 0 0 1px var(--hk-amber)}.statusopt span{display:grid;gap:2px;min-width:0}.statusopt small{color:var(--hk-muted);font-size:12.5px;white-space:normal}.statusform{display:grid;gap:10px}.statusrow{display:flex;gap:8px;flex-wrap:wrap}.statusrow input{flex:1 1 220px;min-width:0}.reasonchips{display:flex;gap:6px;flex-wrap:wrap}.reasonchips .btn{font-size:12.5px;padding:2px 10px}.statusform .mbtns{display:flex;gap:8px;justify-content:flex-end}.finding .polform.statusform{grid-template-columns:minmax(0,1fr);align-items:stretch}.menuitem span{display:grid;text-align:left}.menuitem small{color:var(--hk-muted);font-size:12px}.fbtns .btn.ha{background:none;box-shadow:none;border-color:var(--hk-border)}
       .statustext h2 .headlink{text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:color-mix(in srgb,currentColor 25%,transparent);text-underline-offset:5px}.statustext p .link{font-size:inherit}.todogrp{display:flex;gap:8px;align-items:center}.foldhd small{text-transform:none;letter-spacing:0;font-weight:400;margin-left:6px}.todogrp.red{color:var(--hk-red)}.relpills{display:flex;flex-wrap:wrap;gap:4px;max-width:240px}.btctl .btn.miss,.btn.quiet.miss{border:1px dashed color-mix(in srgb,var(--hk-amber) 60%,var(--hk-border));padding:2px 8px;gap:4px}@media(max-width:560px){.listbar{gap:8px}.listbar>input{flex:1 1 100%}.listbar .sortgroup{flex:1 1 calc(100% - 120px);min-width:0;margin-left:0}.listbar .sortgroup select{flex:1 1 auto}.listbar-actions{flex:none;margin-left:0}}@media(max-width:640px){.tablewrap.lt.objs tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:10px 12px}.tablewrap.lt.objs td{display:block;padding:0;border:0;margin:0}.tablewrap.lt.objs td.selcol{flex:0 0 24px;width:24px;min-width:24px;max-width:24px}.tablewrap.lt.objs td:nth-child(2){flex:1 1 calc(100% - 44px);min-width:0}.tablewrap.lt.objs td:nth-child(n+3){display:inline-flex;align-items:center;gap:6px;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.tablewrap.lt.objs td:nth-child(3){margin-left:32px}.tablewrap.lt.objs tr:has(>td.selcol:first-child:not(:last-child)){position:relative;padding-left:44px}.tablewrap.lt.objs tr:has(>td.selcol:first-child:not(:last-child))>td.selcol:first-child{position:absolute;left:12px;top:12px}.tablewrap.lt.objs tr:has(>td.selcol:first-child:not(:last-child))>td:nth-child(2){flex:1 1 100%}.tablewrap.lt.objs tr:has(>td.selcol:first-child:not(:last-child))>td:nth-child(3){margin-left:0}.tablewrap.lt.objs td.selcol:first-child .selbox{margin:0}.tablewrap.lt.objs td[data-label]::before{display:none}.tablewrap.lt.objs .agestamp{display:none}}.levelsrow .row-text small{white-space:normal;overflow:visible;text-overflow:clip}.row.zero{opacity:.75;cursor:default}.row.zero:hover{background:none}.todogrp .todofold{display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;font:inherit;color:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer}.todogrp .todofold ha-icon{--mdc-icon-size:16px;margin-left:-2px}.todogrp.care{margin-top:18px;margin-bottom:10px;padding-top:12px;border-top:1px solid var(--hk-border)}.whygroups{display:grid;gap:4px;margin-bottom:10px}.whygroups p{margin:0}.why-red{color:var(--hk-red)}.why-open{color:var(--hk-amber)}.why-care{color:var(--hk-muted)}
       .decbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}.decbar .kpi{text-align:left}.decbar .warntext{color:var(--hk-amber)}@media(max-width:640px){.decbar{grid-template-columns:repeat(2,minmax(0,1fr))}}.row.duerow{background:color-mix(in srgb,var(--hk-amber) 7%,transparent)}.rowacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.link.strong{font-weight:600;color:inherit;text-align:left}
-      .findsum{display:grid;grid-template-columns:minmax(150px,200px) 1fr;gap:10px 14px;align-items:start;margin-bottom:12px}.sumall{display:grid;gap:4px;margin-top:22px}.sumrows{display:grid;gap:8px;min-width:0}.findsum .sumgroup{display:grid;gap:4px}.findsum .sumgrouphead{margin:0 0 0 2px;font-weight:600}.sumtile.zero{background:transparent;border-style:dashed;border-left-style:solid;box-shadow:none}.sumtile.zero .sumvalue{color:var(--hk-muted);font-weight:500}.findsum .sumgrouphead.zero{color:var(--hk-muted)}.dbfold{display:grid;gap:6px;padding:8px 16px 12px}.dbfold .sectionlabel{margin-top:4px}.dbshare{display:flex;align-items:center;gap:10px;min-width:140px}.foldhead .dbshare{width:260px}.dbshare .sysshare{flex:1}.dbshare b{min-width:3.2em;text-align:right;font-weight:500}.findsum{grid-template-columns:repeat(calc(var(--k,5) + 1),minmax(0,1fr));grid-template-rows:auto 1fr auto 1fr;gap:6px 8px;align-items:stretch}.findsum .sumall{grid-column:1;grid-row:2/5;margin-top:0;display:grid}.findsum .sumhead{grid-column:2/-1;display:flex;align-items:end}.findsum .sumrow{display:contents}.findsum .sumrow>.sumtile{grid-row:var(--r)}.findsum .sumtile{grid-template-rows:auto auto 1fr 12px auto}.findsum .sumtile>.ibar{grid-row:4;align-self:end;margin-top:0}.findsum .sumtile>.spark-row{grid-row:5}.findsum .sumtile .sumlabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:640px){.findsum .sumtile .sumlabel{white-space:normal;overflow:visible}}.sumtotal{position:relative}.sumtotal .sumstretch{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer;padding:0}.sumtotal:hover{background:var(--hk-soft)}.sumtotal>.sumsubs{grid-row:3;align-self:start;display:grid;gap:2px;justify-items:start;position:relative;z-index:1;pointer-events:none}.sumtotal>.sumsubs .sumfollow{pointer-events:auto;text-align:left;padding:0;margin:0}@media(max-width:760px){.findsum{display:block}.findsum .sumall{margin-bottom:8px}.findsum .sumhead{margin:8px 0 4px}.findsum .sumrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:6px}.findsum .sumrow>.sumtile{grid-row:auto}}.findsum button.sumgrouphead{justify-self:start;display:inline-flex;align-items:center;gap:4px;padding:1px 9px 1px 7px;border:1px solid var(--hk-border);border-radius:999px;background:var(--hk-surface);box-shadow:var(--hk-sh1);font:inherit;font-size:calc(12px*var(--hk-fs,1));font-weight:600;cursor:pointer;margin-left:0}.findsum button.sumgrouphead:hover{background:var(--hk-soft)}.findsum button.sumgrouphead[aria-pressed=true]{border-color:var(--hk-blue);color:var(--hk-blue-text);background:color-mix(in srgb,var(--hk-blue) 9%,var(--hk-surface))}.findsum button.sumgrouphead ha-icon{--mdc-icon-size:14px}.findsum button.sumgrouphead[aria-pressed=true] ha-icon{display:none}.findsum button.sumgrouphead[aria-pressed=true]:before{content:"\\2713";margin-right:.2em}.findsum .sumgrouphead.red{color:color-mix(in srgb,var(--hk-red) 75%,var(--hk-muted))}.findsum .sumgrouphead.warn{color:color-mix(in srgb,var(--hk-amber) 75%,var(--hk-muted))}.sumtiles.compact{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sumtiles.compact .sumtile{padding:8px 10px;gap:0}.sumtiles.compact .sumvalue{font-size:calc(19px*var(--hk-fs,1))}.sumtiles.compact .spark{height:24px}.sumtiles.compact .spark-row{padding-top:2px}.sumtiles.compact small{font-size:calc(11.5px*var(--hk-fs,1))}/* Every tile of a row shares four lines: title, figure, the text that may run over several lines, and the curve at the bottom; the free space sits between text and curve. */.sumtiles,.sumtiles.even{grid-auto-rows:auto}.sumtile{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:2px;align-content:start}.sumtiles.compact .sumtile{row-gap:0}.sumtile>.sumlabel{grid-row:1}.sumtile>.sumvalue{grid-row:2}.sumtile>small{grid-row:3;align-self:start}.sumtile>.spark-row{grid-row:4;align-self:end;margin-top:0}.kpis{grid-auto-rows:auto}.kpis>.kpi{display:grid;grid-row:span 5;grid-template-rows:subgrid;row-gap:2px;align-content:start}.kpis>.kpi>.kpilabel{grid-row:1}.kpis>.kpi>strong{grid-row:2}.kpis>.kpi>.kpisub{grid-row:3;align-self:start}.kpis>.kpi>.ibar{grid-row:4;align-self:end}.kpis>.kpi>.spark-row{grid-row:5;align-self:end;margin-top:0}.navtiles.compact{grid-auto-rows:auto}.navtiles.compact .taskcard{grid-row:span 4;grid-template-rows:subgrid;align-content:start;align-items:start}.navtiles.compact .taskcard>ha-icon{align-self:center}.navtiles.compact .taskcard>strong{grid-row:1}.navtiles.compact .taskcard>.setpill{grid-row:2}.navtiles.compact .taskcard>small{grid-row:3}.navtiles.compact .taskcard>.navfacts{grid-row:4;align-self:end}.navtiles.compact.equal{grid-auto-rows:1fr}.navtiles.compact.equal .taskcard{grid-row:auto;grid-template-rows:auto auto auto auto;align-content:start;align-items:start}.sumfollow{justify-self:start;font-size:calc(12.5px*var(--hk-fs,1))}.sumfollow.on{text-decoration:underline}@media(max-width:700px){.findsum{grid-template-columns:1fr}.sumall{margin-top:0}}.hintrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin-bottom:0}.hintbtn .hshort{display:none}@media(max-width:600px){.hintrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}.hintrow::-webkit-scrollbar{display:none}.hintlabel{display:none}.hintbtn{flex:none}.hintbtn .hlong{display:none}.hintbtn .hshort{display:inline}}.hintlabel{font-size:calc(12px*var(--hk-fs,1));font-weight:600;color:var(--hk-muted);text-transform:uppercase;letter-spacing:.04em}.hintbtn{display:inline-flex;gap:6px;align-items:center;padding:5px 12px;border-radius:99px;border:1px solid var(--hk-border);background:var(--hk-soft);font:inherit;color:inherit;cursor:pointer}.hintbtn.warn{background:color-mix(in srgb,var(--hk-amber) 14%,var(--hk-surface))}.hintbtn.act{border-color:var(--hk-blue-solid);background:var(--hk-blue-solid);color:var(--hk-on);font-weight:600}.hintbtn.on{border-color:var(--hk-blue-solid)}.hintbtn ha-icon{--mdc-icon-size:18px}.chip.sub{border-style:dashed}.chip.sub:not(.active){color:var(--hk-text)}
+      .findsum{display:grid;grid-template-columns:minmax(150px,200px) 1fr;gap:10px 14px;align-items:start;margin-bottom:12px}.sumall{display:grid;gap:4px;margin-top:22px}.sumrows{display:grid;gap:8px;min-width:0}.findsum .sumgroup{display:grid;gap:4px}.findsum .sumgrouphead{margin:0 0 0 2px;font-weight:600}.sumtile.zero{background:transparent;border-style:dashed;border-left-style:solid;box-shadow:none}.sumtile.zero .sumvalue{color:var(--hk-muted);font-weight:500}.findsum .sumgrouphead.zero{color:var(--hk-muted)}.dbfold{display:grid;gap:6px;padding:8px 16px 12px}.dbfold .sectionlabel{margin-top:4px}.dbshare{display:flex;align-items:center;gap:10px;min-width:140px}.foldhead .dbshare{width:260px}@media(max-width:600px){.foldhead .dbshare{width:140px}}.dbshare .sysshare{flex:1}.dbshare b{min-width:3.2em;text-align:right;font-weight:500}.findsum{grid-template-columns:repeat(calc(var(--k,5) + 1),minmax(0,1fr));grid-template-rows:auto 1fr auto 1fr;gap:6px 8px;align-items:stretch}.findsum .sumall{grid-column:1;grid-row:2/5;margin-top:0;display:grid}.findsum .sumhead{grid-column:2/-1;display:flex;align-items:end}.findsum .sumrow{display:contents}.findsum .sumrow>.sumtile{grid-row:var(--r)}.findsum .sumtile{grid-template-rows:auto auto 1fr 12px auto}.findsum .sumtile>.ibar{grid-row:4;align-self:end;margin-top:0}.findsum .sumtile>.spark-row{grid-row:5}.findsum .sumtile .sumlabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:640px){.findsum .sumtile .sumlabel{white-space:normal;overflow:visible}}.sumtotal{position:relative}.sumtotal .sumstretch{position:absolute;inset:0;border:0;border-radius:inherit;background:none;cursor:pointer;padding:0}.sumtotal:hover{background:var(--hk-soft)}.sumtotal>.sumsubs{grid-row:3;align-self:start;display:grid;gap:2px;justify-items:start;position:relative;z-index:1;pointer-events:none}.sumtotal>.sumsubs .sumfollow{pointer-events:auto;text-align:left;padding:0;margin:0}@media(max-width:760px){.findsum{display:block}.findsum .sumall{margin-bottom:8px}.findsum .sumhead{margin:8px 0 4px}.findsum .sumrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:6px}.findsum .sumrow>.sumtile{grid-row:auto}}.findsum button.sumgrouphead{justify-self:start;display:inline-flex;align-items:center;gap:4px;padding:1px 9px 1px 7px;border:1px solid var(--hk-border);border-radius:999px;background:var(--hk-surface);box-shadow:var(--hk-sh1);font:inherit;font-size:calc(12px*var(--hk-fs,1));font-weight:600;cursor:pointer;margin-left:0}.findsum button.sumgrouphead:hover{background:var(--hk-soft)}.findsum button.sumgrouphead[aria-pressed=true]{border-color:var(--hk-blue);color:var(--hk-blue-text);background:color-mix(in srgb,var(--hk-blue) 9%,var(--hk-surface))}.findsum button.sumgrouphead ha-icon{--mdc-icon-size:14px}.findsum button.sumgrouphead[aria-pressed=true] ha-icon{display:none}.findsum button.sumgrouphead[aria-pressed=true]:before{content:"\\2713";margin-right:.2em}.findsum .sumgrouphead.red{color:color-mix(in srgb,var(--hk-red) 75%,var(--hk-muted))}.findsum .sumgrouphead.warn{color:color-mix(in srgb,var(--hk-amber) 75%,var(--hk-muted))}.sumtiles.compact{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.sumtiles.compact .sumtile{padding:8px 10px;gap:0}.sumtiles.compact .sumvalue{font-size:calc(19px*var(--hk-fs,1))}.sumtiles.compact .spark{height:24px}.sumtiles.compact .spark-row{padding-top:2px}.sumtiles.compact small{font-size:calc(11.5px*var(--hk-fs,1))}/* Every tile of a row shares four lines: title, figure, the text that may run over several lines, and the curve at the bottom; the free space sits between text and curve. */.sumtiles,.sumtiles.even{grid-auto-rows:auto}.sumtile{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:2px;align-content:start}.sumtiles.compact .sumtile{row-gap:0}.sumtile>.sumlabel{grid-row:1}.sumtile>.sumvalue{grid-row:2}.sumtile>small{grid-row:3;align-self:start}.sumtile>.spark-row{grid-row:4;align-self:end;margin-top:0}.kpis{grid-auto-rows:auto}.kpis>.kpi{display:grid;grid-row:span 5;grid-template-rows:subgrid;row-gap:2px;align-content:start}.kpis>.kpi>.kpilabel{grid-row:1}.kpis>.kpi>strong{grid-row:2}.kpis>.kpi>.kpisub{grid-row:3;align-self:start}.kpis>.kpi>.ibar{grid-row:4;align-self:end}.kpis>.kpi>.spark-row{grid-row:5;align-self:end;margin-top:0}.navtiles.compact{grid-auto-rows:auto}.navtiles.compact .taskcard{grid-row:span 4;grid-template-rows:subgrid;align-content:start;align-items:start}.navtiles.compact .taskcard>ha-icon{align-self:center}.navtiles.compact .taskcard>strong{grid-row:1}.navtiles.compact .taskcard>.setpill{grid-row:2}.navtiles.compact .taskcard>small{grid-row:3}.navtiles.compact .taskcard>.navfacts{grid-row:4;align-self:start}.navtiles.compact.equal{grid-auto-rows:1fr}.navtiles.compact.equal .taskcard{grid-row:auto;grid-template-rows:auto auto auto auto;align-content:start;align-items:start}.sumfollow{justify-self:start;font-size:calc(12.5px*var(--hk-fs,1))}.sumfollow.on{text-decoration:underline}@media(max-width:700px){.findsum{grid-template-columns:1fr}.sumall{margin-top:0}}.hintrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 12px;margin-bottom:0}.hintbtn .hshort{display:none}@media(max-width:600px){.hintrow{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}.hintrow::-webkit-scrollbar{display:none}.hintlabel{display:none}.hintbtn{flex:none}.hintbtn .hlong{display:none}.hintbtn .hshort{display:inline}}.hintlabel{font-size:calc(12px*var(--hk-fs,1));font-weight:600;color:var(--hk-muted);text-transform:uppercase;letter-spacing:.04em}.hintbtn{display:inline-flex;gap:6px;align-items:center;padding:5px 12px;border-radius:99px;border:1px solid var(--hk-border);background:var(--hk-soft);font:inherit;color:inherit;cursor:pointer}.hintbtn.warn{background:color-mix(in srgb,var(--hk-amber) 14%,var(--hk-surface))}.hintbtn.act{border-color:var(--hk-blue-solid);background:var(--hk-blue-solid);color:var(--hk-on);font-weight:600}.hintbtn.on{border-color:var(--hk-blue-solid)}.hintbtn ha-icon{--mdc-icon-size:18px}.chip.sub{border-style:dashed}.chip.sub:not(.active){color:var(--hk-text)}
       .chip.warn:not(.active){border-color:var(--hk-amber)}
       .ibar{display:flex;gap:2px;height:6px;margin-top:6px;border-radius:3px;overflow:hidden}.ibar i{display:block;min-width:4px;border-radius:2px;background:var(--hk-muted)}.ibar .high{background:var(--hk-red)}.ibar .medium{background:var(--hk-amber)}.ibar .low{background:var(--hk-gray)}
-      .findsum.topics{grid-template-rows:auto}.findsum.topics .sumall{grid-row:1;margin-top:0}.findsum.topics .sumrow>.sumtile{grid-row:1}@media(max-width:760px){.findsum.topics .sumall,.findsum.topics .sumrow>.sumtile{grid-row:auto}}.ctxrow{opacity:.7}.ctxnote .factnote{margin:0;padding-left:44px}.listmenu{margin:0}.listmenu .menuitem[aria-pressed="true"]{font-weight:600;color:var(--hk-blue)}.listmenu>summary.btn{display:inline-flex;align-items:center;gap:4px;width:auto;height:auto;padding:7px 10px;list-style:none;white-space:nowrap;border-radius:8px;color:var(--hk-blue-text)}.listmenu>summary::-webkit-details-marker{display:none}.listmenu .menupop{right:0;left:auto;min-width:220px}@media(max-width:560px){.listbar:has(.listmenu){position:relative}.listmenu{position:static}.listmenu .menupop{left:12px;right:12px;min-width:0}}.menuhead{padding:6px 14px 2px 42px;font-size:calc(11.5px*var(--hk-fs,1));font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--hk-muted)}.chipsep{width:1px;align-self:stretch;background:var(--hk-border);margin:0 4px}.fnotes{flex-wrap:wrap;gap:6px}.fchip{display:inline-flex;gap:4px;align-items:center}.fchip ha-icon{--mdc-icon-size:14px}
+      .findsum.topics{grid-template-rows:auto}.findsum.topics .sumall{grid-row:1;margin-top:0}.findsum.topics .sumrow>.sumtile{grid-row:1}@media(max-width:760px){.findsum.topics .sumall,.findsum.topics .sumrow>.sumtile{grid-row:auto}}.ctxrow{opacity:.7}.ctxnote .factnote{margin:0;display:block;padding-left:44px}.listmenu{margin:0}.listmenu .menuitem[aria-pressed="true"]{font-weight:600;color:var(--hk-blue)}.listmenu>summary.btn{display:inline-flex;align-items:center;gap:4px;width:auto;height:auto;padding:7px 10px;list-style:none;white-space:nowrap;border-radius:8px;color:var(--hk-blue-text)}.listmenu>summary::-webkit-details-marker{display:none}.listmenu .menupop{right:0;left:auto;min-width:220px}@media(max-width:560px){.listbar:has(.listmenu){position:relative}.listmenu{position:static}.listmenu .menupop{left:12px;right:12px;min-width:0}}.menuhead{padding:6px 14px 2px 42px;font-size:calc(11.5px*var(--hk-fs,1));font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--hk-muted)}.chipsep{width:1px;align-self:stretch;background:var(--hk-border);margin:0 4px}.fnotes{flex-wrap:wrap;gap:6px}.fchip{display:inline-flex;gap:4px;align-items:center}.fchip ha-icon{--mdc-icon-size:14px}
       .spacebox{padding:4px 0 10px 22px}.spacehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0}.spacehead .factnote{margin:0}.spacehead .btn{flex:none}.spacekeys{padding:4px 0 10px 12px}.spaceacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}.spacechev{--mdc-icon-size:18px;color:var(--hk-muted);vertical-align:middle;margin-right:4px;float:left}
       .fccounter{color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1))}.fceyebrow{color:var(--hk-muted);text-transform:uppercase;letter-spacing:.05em;font-size:calc(11px*var(--hk-fs,1))}.fchead h2{margin:2px 0 4px}.fchead p{margin:0;color:var(--hk-muted)}.fcpanel .pad>p{margin:0 0 12px}.fcpanel .mbtns{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 0}.fcpanel .pad>.mbtns:first-child{margin-top:0}.fcfoot{position:sticky;bottom:8px;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px}@media(max-width:600px){.fcfoot{position:static}}.fccard h3{margin:4px 0 2px;font-size:calc(20px*var(--hk-fs,1))}.fcfacts{margin:0 0 14px;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1))}
       /* On a low window the foot would cover the answers of a card: it scrolls with the page, the note stays at the bottom. */
@@ -1976,7 +1991,7 @@ class StylesMixin {
 .lfname{padding-top:7px;font-weight:600}
 .lfsection{padding:14px 16px 6px;border-bottom:1px solid var(--hk-border);color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1));font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .lfchips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.lfchip{border-radius:99px}.lfchip{display:inline-flex;align-items:center;gap:6px}.fixwhy{display:block;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1));margin-top:3px}.fixrecline{margin:0 0 10px}.fixrecline b{color:var(--hk-text)}.lfchip.none{opacity:.55}.lfchip:hover{border-color:var(--hk-blue)}.lfchip.on{background:var(--hk-blue-solid,var(--hk-blue));border-color:var(--hk-blue-solid,var(--hk-blue));color:var(--hk-on,#fff);font-weight:600}.lfchip.on::before{content:"\\2713"}
+.lfchip{border-radius:99px}.lfchip{display:inline-flex;align-items:center;gap:6px}.fixwhy{display:block;color:var(--hk-muted);font-size:calc(13px*var(--hk-fs,1));margin-top:3px}.fixrecline{margin:0 0 10px}.setsteps{margin:0;padding-left:20px;display:grid;gap:4px;overflow-wrap:anywhere}.fixrecline b{color:var(--hk-text)}.lfchip.none{opacity:.55}.lfchip:hover{border-color:var(--hk-blue)}.lfchip.on{background:var(--hk-blue-solid,var(--hk-blue));border-color:var(--hk-blue-solid,var(--hk-blue));color:var(--hk-on,#fff);font-weight:600}.lfchip.on::before{content:"\\2713"}
 .lffind{flex:1 1 100%;min-width:0;padding:7px 12px;border:1px solid var(--hk-border);border-radius:10px;background:var(--hk-surface);color:var(--hk-text);font:inherit}
 .lfchip i{font-style:normal;color:var(--hk-muted);background:var(--hk-soft);border-radius:99px;padding:0 8px;font-weight:500;font-size:calc(12px*var(--hk-fs,1))}.lfchip.on i{background:rgba(255,255,255,.22);color:inherit}
 .lffoot{display:flex;align-items:center;gap:14px;padding:12px 16px;background:var(--hk-soft)}.lffoot strong{font-size:calc(15px*var(--hk-fs,1))}
@@ -1984,7 +1999,7 @@ class StylesMixin {
       .menupop,.colpop,.navpop,.quicklist,.viewform,.tip,.top.compact.open .topnav{background:linear-gradient(var(--hk-surface),var(--hk-surface)),var(--hk-pop-base,#fff);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4)}
       .fixgroup+.fixgroup{margin-top:20px}.fixgrouphead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 8px}.fixgrouphead small{color:var(--hk-muted)}.fixsorts{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.fixsortform{padding:4px 2px 8px 46px}.fixsortform form.markform:not(.actionarea){padding:0}.fixsortform form.actionarea{margin:8px 0 4px}.fixsortall{margin:0}.fixsorts .statusopt b .pill{display:inline-block;margin-left:6px;vertical-align:1px}.fixself{display:flex;margin-top:10px}@media(max-width:600px){.fixsortform{padding-left:0}}
       .heading.fixheading{flex-direction:row;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 12px;margin-bottom:10px}.fixheading h1{margin:0;font-size:calc(19px*var(--hk-fs,1));white-space:nowrap}.fixheading>.btn{min-height:32px;padding:4px 12px}.fixheading>[data-action="scan"]{margin-left:auto}.fixsteps{display:flex;align-items:center;gap:6px;margin:0 0 0 6px;padding:0;list-style:none;flex:1 1 auto;min-width:0}.fixsteps>li{display:flex;min-width:0}.fixsteps>.sep{flex:0 1 18px;min-width:6px;height:2px;border-radius:2px;background:var(--hk-border)}.fixsteps .fixstep{gap:7px;padding:4px 11px 4px 5px;font-size:calc(13px*var(--hk-fs,1));white-space:nowrap}.fixsteps .fixstep span{overflow:hidden;text-overflow:ellipsis}@media(max-width:860px){.heading.fixheading{flex-direction:row;align-items:center}.fixsteps{order:3;flex:1 1 100%;margin:0}}@media(max-width:640px){.fixsteps .fixstep:not(.on) span{display:none}.fixsteps .fixstep{min-width:0;max-width:100%}.fixsteps .fixstep b{flex:none}.fixsteps>li:not(:has(.on)){flex:none}.fixsteps .fixstep:not(.on){padding:4px 5px}}
-      .panel.fixcard.fixone{overflow:visible}.fixone>.fixhead{padding:12px 18px;border-bottom:1px solid var(--hk-border);border-radius:14px 14px 0 0}.fixone>.fixhead>.fcii{width:32px;height:32px}.fixone .fixheadq{font-size:calc(16px*var(--hk-fs,1));font-weight:700}.fixheadq .link{display:inline;padding:0;font-size:inherit;font-weight:inherit;text-align:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--hk-blue) 35%,transparent);text-underline-offset:3px}.fixheadq small{display:inline;margin-left:6px;font-weight:400;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.fixone .fixchips{margin-top:7px}.fixchip.due{border-color:color-mix(in srgb,var(--hk-amber) 45%,var(--hk-border));background:color-mix(in srgb,var(--hk-amber) 9%,var(--hk-surface))}.fixchip.due,.fixchip.due ha-icon{color:color-mix(in srgb,var(--hk-amber) 70%,var(--hk-text))}.fixline{display:flex;align-items:flex-start;gap:6px;margin:6px 0 0;font-size:calc(13px*var(--hk-fs,1))}.fixline ha-icon{--mdc-icon-size:16px;flex:none;margin-top:1px;color:var(--hk-muted)}.fixline .exptags{display:inline-flex;flex-wrap:wrap;gap:4px}.fixone>.fixfacts{padding:12px 18px 0}.fixone>.error,.fixone>.fixexits,.fixone>.notice,.fixone>.fixrecline{margin:12px 18px 0}.fixone>.fixexits{padding:0}
+      .panel.fixcard.fixone{overflow:visible}.fixone>.fixhead{padding:12px 18px;border-bottom:1px solid var(--hk-border);border-radius:14px 14px 0 0}.fixone>.fixhead>.fcii{width:32px;height:32px}.fixone .fixheadq{font-size:calc(16px*var(--hk-fs,1));font-weight:700}.fixheadq .link{display:inline;padding:0;font-size:inherit;font-weight:inherit;text-align:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--hk-blue) 35%,transparent);text-underline-offset:3px}.fixheadq small{display:inline;margin-left:6px;font-weight:400;font-size:calc(12px*var(--hk-fs,1));color:var(--hk-muted)}.fixone .fixchips{margin-top:7px}.fixchip.due{border-color:color-mix(in srgb,var(--hk-amber) 45%,var(--hk-border));background:color-mix(in srgb,var(--hk-amber) 9%,var(--hk-surface))}.fixchip.due,.fixchip.due ha-icon{color:color-mix(in srgb,var(--hk-amber) 70%,var(--hk-text))}.fixline{display:flex;align-items:flex-start;gap:6px;margin:6px 0 0;font-size:calc(13px*var(--hk-fs,1))}.fixline ha-icon{--mdc-icon-size:16px;flex:none;margin-top:1px;color:var(--hk-muted)}.fixone code{overflow-wrap:anywhere}.fixline>span{min-width:0;overflow-wrap:anywhere}.fixline .exptags{display:inline-flex;flex-wrap:wrap;gap:4px}.fixone>.fixfacts{padding:12px 18px 0}.fixone>.error,.fixone>.fixexits,.fixone>.notice,.fixone>.fixrecline{margin:12px 18px 0}.fixone>.fixexits{padding:0}
       .fixgrid{display:grid;grid-template-columns:340px minmax(0,1fr);min-height:0}.fixopts{min-width:0;padding:12px 14px 12px 18px;border-right:1px solid var(--hk-border)}.fixq{margin:0 0 6px;font-size:calc(14px*var(--hk-fs,1));font-weight:700}.fixgrp{display:flex;align-items:baseline;gap:8px;min-width:0;margin:8px 0 4px}.fixgrpbox:first-of-type>.fixgrp{margin-top:4px}.fixgrp .eb{flex:none;color:var(--hk-muted);text-transform:uppercase;letter-spacing:.05em;font-size:calc(11px*var(--hk-fs,1));font-weight:700}.fixgrp small{min-width:0;color:var(--hk-muted);font-size:calc(11.5px*var(--hk-fs,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fixopt{display:grid;grid-template-columns:16px 24px minmax(0,1fr);gap:8px;align-items:center;box-sizing:border-box;min-height:38px;margin-bottom:4px;padding:0 10px 0 9px;border:1px solid var(--hk-border);border-radius:10px;background:var(--hk-surface);color:var(--hk-text);cursor:pointer}.fixopt input{margin:0;accent-color:var(--hk-blue-solid)}.fixopt:has(input:focus-visible){outline:2px solid var(--hk-blue);outline-offset:1px}.fixopt .t{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:calc(13px*var(--hk-fs,1))}.fixopt .t b{font-weight:600}.fixopt .t i{font-style:normal;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.fixopt .t .pill{display:inline;padding:1px 7px;vertical-align:1px}.fixopt .t{display:flex;align-items:baseline;gap:6px}.fixopt .t>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.fixopt .t>.pill{flex:none}.fixopt .t>i{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}.fixopt.on{border-color:var(--hk-blue-solid);box-shadow:0 0 0 1px var(--hk-blue-solid);background:color-mix(in srgb,var(--hk-blue) 5%,var(--hk-surface))}.fixnote{margin-top:6px}.fixnote .factnote{margin:0 0 6px}.fixfold{margin:0 0 4px}.fixfold>summary.fixopt{list-style:none;grid-template-columns:24px minmax(0,1fr) auto;margin-bottom:0;border-style:dashed;background:none;color:var(--hk-muted)}.fixfold>summary::-webkit-details-marker{display:none}.fixfold>summary::before{display:none}.fixfold>summary:hover{color:var(--hk-text);background:var(--hk-soft)}.fixfoldchev{--mdc-icon-size:18px;transition:transform .15s}.fixfold[open]>summary .fixfoldchev{transform:rotate(180deg)}.fixfoldlist{display:grid;gap:4px;margin:4px 0 0 12px;padding-left:10px;border-left:2px solid var(--hk-border)}.fixfoldlist.one{margin:0 0 4px;padding:0;border:0}.fixfolditem{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:center;box-sizing:border-box;width:100%;min-height:34px;padding:0 10px 0 9px;border:1px solid var(--hk-border);border-radius:10px;background:var(--hk-surface);color:var(--hk-text);font:inherit;text-align:left;cursor:pointer}.fixfolditem:hover{background:var(--hk-soft)}.fixfolditem:focus-visible{outline:2px solid var(--hk-blue);outline-offset:1px}.fixfolditem:disabled{opacity:.55;cursor:default}.fixfolditem .t{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden;white-space:nowrap;font-size:calc(13px*var(--hk-fs,1))}.fixfolditem .t>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}.fixfolditem .t>i{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-style:normal;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.fixfolditem.danger .t>b{color:var(--hk-red)}.fixfoldsep{width:100%;margin:2px 0;border:0;border-top:1px solid var(--hk-border)}
       .fixpane{display:grid;gap:12px;align-content:start;min-width:0;padding:14px 20px}.panehead{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:start}.panehead .stico{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;background:var(--hk-soft);color:var(--hk-muted);font-style:normal}.panehead .stico.amber{background:color-mix(in srgb,var(--hk-amber) 15%,var(--hk-surface));color:var(--hk-amber)}.panehead .stico.green{background:color-mix(in srgb,var(--hk-green) 14%,var(--hk-surface));color:var(--hk-green)}.panehead .stico.blue{background:color-mix(in srgb,var(--hk-blue) 13%,var(--hk-surface));color:var(--hk-blue)}.panehead b{font-size:calc(15px*var(--hk-fs,1))}.panehead p{max-width:62ch;margin:2px 0 0;font-size:calc(13.5px*var(--hk-fs,1))}.panehead .fixwhy{color:var(--hk-blue-text);font-size:calc(12.5px*var(--hk-fs,1))}.panehead .fcleaves,.panehead .fcoff{margin-top:3px}.fixpane form.markform,.fixpane form.statusform,.fixpane form.polform{margin:0;padding:0}.fixpane .markform{gap:10px}.fixpane .markkinds{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:6px}.fixpane .markkinds .statusopt{gap:7px;padding:7px 8px}.fixpane .markkinds .statusopt b{font-size:calc(13px*var(--hk-fs,1))}.fixpane .markkinds .statusopt small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:calc(11.5px*var(--hk-fs,1));line-height:1.35}.fixpane .markform .statusrow input{flex:1 1 140px}.fixpane .markkinds .stico{display:none}.fixpane .markform .mrow{gap:6px 12px;align-items:center}.fixpane .markform .mfield.wide{display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:center;gap:6px 14px}.fixpane .markform .statusrow select{flex:0 1 auto;min-width:0}.fixpane .markform small.factnote{margin:0}.fixpane .fixpick{display:grid;max-width:420px}.fixpane .fixpick select{width:100%}.fixpane .fcchecklist{margin:0}.fccheckbox{border:1px solid var(--hk-border);border-radius:12px;overflow:hidden}.fccheckby{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:var(--hk-soft);border-bottom:1px solid var(--hk-border)}.fccheckby>div{min-width:0;overflow-wrap:anywhere}.fccheckby small{display:block;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1))}.fccheckbox .fcchecklist{margin:0;padding:0;list-style:none;display:block;counter-reset:fccheck}.fccheckbox .fcchecklist li{counter-increment:fccheck;display:flex;gap:10px;padding:10px 12px}.fccheckbox .fcchecklist li+li{border-top:1px solid var(--hk-border)}.fccheckbox .fcchecklist li::before{content:counter(fccheck);flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--hk-blue) 12%,transparent);color:var(--hk-blue-text);font-size:calc(11.5px*var(--hk-fs,1));font-weight:700}.fixpane .fcplanbtns{margin-top:0}.fixpane>p.factnote{margin:0}
       .fixone>.fixfoot{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:10px 18px;border-top:1px solid var(--hk-border);border-radius:0 0 14px 14px;background:color-mix(in srgb,var(--hk-soft) 70%,var(--hk-surface))}.fixfoot>.effectline{flex:1 1 260px;min-width:0;margin:0;gap:2px 16px;font-size:calc(12.5px*var(--hk-fs,1))}.fixfoot>.btn{white-space:nowrap}@media(max-width:860px){.fixgrid{display:flex;flex-direction:column}.fixopts,.fixgrpbox{display:contents}.fixgrid .fixq,.fixgrid .fixgrpbox .fixgrp,.fixgrid .fixopt,.fixgrid .fixfold,.fixgrid .fixfoldlist.one,.fixgrid .fixnote{margin-left:14px;margin-right:14px}.fixgrid .fixfold>summary.fixopt{margin-left:0;margin-right:0}.fixgrid .fixq{margin-top:12px}.fixopt{min-height:44px}.fixopt .t{white-space:normal;flex-wrap:wrap}.fixpane{margin:-2px 14px 10px;padding:12px;border:1px solid var(--hk-blue-solid);border-radius:0 0 10px 10px}.fixpane:has(>p.factnote:only-child){border:0;padding:0 2px}.fixone>.fixfoot{position:sticky;bottom:0;z-index:3;border-radius:0 0 14px 14px;box-shadow:0 -4px 12px rgba(0,0,0,.06)}.fixone>.fixhead{padding:12px 14px}}
@@ -1993,7 +2008,7 @@ class StylesMixin {
       .fcpage>.fixhead{grid-template-columns:auto minmax(0,1fr) auto}.fcpage>.fixhead>div{position:relative;min-width:0}.fcpage>.fixhead:last-child{border-bottom:0;border-radius:14px}.fccard2.fcpage>.fixhead:last-child{border-radius:0 0 14px 14px}.fcpagebody{display:grid;gap:10px;padding:12px 18px}.fcpagebody>.fcrows{margin-top:0}.fcpagebody>.notice{margin:0}.fcpagebody>.notice .btn{margin-left:auto}.fcpagebody>.factnote{margin:0}.fcpagebody .fchist{max-height:max(200px,calc(100vh - 400px));overflow:auto;padding:0}.fcpagebody .fchist li{padding:7px 0}.fcpagebody .fchist li:first-child{border-top:0}.fcpagebody .fcitems{max-height:max(160px,calc(100vh - 460px));overflow:auto}div.fcitem{cursor:default}div.fcitem:hover{background:none}.fcqitem>.rowmenu{align-self:center}.fcstages .fcrow{cursor:default}.fcstages .fcrow:hover{background:none}.fcstages .fcrres{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fcstar{--mdc-icon-size:14px;color:var(--hk-amber);vertical-align:-2px}.objline .linkbtn.go{color:var(--hk-blue-text,var(--hk-blue))}.fixchip.lvl::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--hk-gray)}.fixchip.lvl-now::before{background:var(--hk-red)}.fixchip.lvl-soon::before{background:var(--hk-amber)}.fixchip.lvl.none{font-weight:400;color:var(--hk-muted)}.fixchip.lvl.none::before{background:var(--hk-border)}.fixchip.lvl strong{font-variant-numeric:tabular-nums}.fixfoot>.rowmenu{flex:none}.fixfoot .fcmenu .menupop{top:auto;bottom:calc(100% + 4px);right:0;min-width:min(320px,86vw)}.fcmenu .menuitem{align-items:flex-start;white-space:normal}.fcmenu .menuitem small{display:block;color:var(--hk-muted);font-size:calc(12px*var(--hk-fs,1));font-weight:400}.fcmenu .menuitem ha-icon{margin-top:1px}.fcstack .fcpage .fixfoot>p.effectline{max-width:none}.fixfoot>.effectline+.rowmenu{margin-left:auto}.fixhead>.fcii-mute{background:var(--hk-surface)}.fcpagebody .fcrow{min-height:38px}@media(min-width:861px){.fclocked .popover{top:auto;bottom:calc(100% + 6px)}}@media(max-width:600px){.fcstack:has(.fcend) .tourtop .fixsteps{display:none}.tourtop>.toastband{flex-wrap:wrap}.tourtop>.toastband>span{flex:1 1 140px}.tourtop>.toastband>.btn:first-of-type{margin-left:auto}.fccard2>.fixfoot>.fcprogress:empty,.fcpage>.fixfoot>.fcprogress:empty{display:none}.fixone>.fixfoot>.fcmenu{position:static}.fixone>.fixfoot>.fcmenu>.menupop{left:0;right:0;min-width:0}.fcstack.stack{grid-template-columns:minmax(0,1fr)}.fccard2 .fixpane label.nw{white-space:normal}.fccard2 .fixpane{min-width:0}.fccard2 .fixpane .chips{flex-wrap:wrap}.fccard2 .fixpane select{max-width:100%}.fcstack>.tourtop{gap:6px 4px}.fcstack>.tourtop>.rowmenu{margin-right:0}.fcstack>.tourtop h1{font-size:calc(17px*var(--hk-fs,1))}.fccard2.fixone>.fixhead{grid-template-columns:minmax(0,1fr)}.fccard2>.fixhead>.fcii{display:none}.fccard2>.fixhead>.cardpos{grid-column:1}.fixopt .t>i{flex:1 1 100%}.fixopt.on .t>i{display:none}.fixopt.more .t>i{flex:none}.fccard2 .fixfoot>.btn{flex:1 1 auto;white-space:normal;line-height:1.2}.fcstack.stack{gap:10px}.fcstack>.panel.fixone{margin-bottom:0}.fccard2 .fixpane{padding:8px 10px}.fccard2.fixone>.fixhead{padding:8px 12px}.fccard2 .fixfoot{padding:8px 12px}.fccard2 .fixfoot>.effectline{font-size:calc(12px*var(--hk-fs,1))}.fixpane>.panehead{display:block}.fixpane>.panehead>.stico,.fixpane>.panehead>div>b#fxpane,.fixpane>.panehead>div>.pill{display:none}.fixpane>.panehead>div>p{margin-top:0}.fcpage.fclocked .fixfoot{flex-wrap:nowrap}.fcpage.fclocked .fixfoot>.effectline{flex:1 1 0}.fcpage.fclocked .fixfoot>.btn{flex:none}.fcpage.fixone>.fixhead{grid-template-columns:minmax(0,1fr);padding:10px 14px}.fcpage>.fixhead>.fcii{display:none}.fcpage>.fixhead>.cardpos{grid-column:1}.fcpage .fixchip,.fccard2 .fixchip{padding:1px 7px;font-size:calc(12px*var(--hk-fs,1))}.fcpage .fixchips,.fccard2 .fixchips{gap:4px}.fclocked>.fixhead .objline{display:none}.fcpage .fcpagebody{gap:8px;padding:10px 12px}.fcpage .fcpending{flex-wrap:wrap;padding:8px 12px}.fcpage .fcpending .btn{min-height:32px;margin-left:auto}.fcpage .fcrows{grid-template-columns:22px minmax(0,1fr) auto 16px;column-gap:8px}.fcpage .fcrres{display:none}.fcpage .fcrow{min-height:34px;padding:0 10px}.fcpage .fixfoot{padding:8px 12px}.fcpage .fixfoot>.effectline{flex:1 1 100%;font-size:calc(12px*var(--hk-fs,1))}.fcpage .fixfoot>.btn{flex:1 1 0;min-width:0;white-space:normal;line-height:1.2;padding:6px 10px}.fcpage .fixfoot>.rowmenu{flex:none}.fcpage .fcrow{font-size:calc(14px*var(--hk-fs,1))}.fcpage .fcrow small{display:none}.fcpage .fcpending{gap:6px 10px}.fcend .fcpct{display:none}}
       @media(max-width:860px){.tourtop{flex-wrap:wrap}.tourtop .fixsteps{order:3;flex:1 1 100%;margin:0}.tourcount{order:4;margin-left:0}.tourtop>.btn[data-fc-exit],.tourtop>.btn[data-action="view-back"]{margin-left:auto}.toastband.over{position:static;order:5;width:100%}.fccard2.fixone>.fixhead{grid-template-columns:auto minmax(0,1fr)}.cardpos{grid-column:2;padding:0}.fccard2 .popover,.fcpage .popover{position:fixed;left:8px;right:8px;top:auto;bottom:8px;width:auto}}@media(max-width:640px){.tourtop h1{white-space:normal}}
       /* Page "Handle finding": more air; the steps on their own row, two-line choices that are no longer cut off, labelled fields. */
-      .heading.fixheading{gap:10px 14px;margin-bottom:14px}.heading.fixheading .fixsteps{order:3;flex:1 1 100%;margin:2px 0 0}
+      .heading.fixheading{gap:10px 14px;margin-bottom:14px}.heading.fixheading .fixsteps{order:3;flex:1 1 100%;margin:2px 0 0}.fixsteps.idle{visibility:hidden}
       .panel.fixcard.fixone:not(.fccard2):not(.fcpage)>.fixhead{padding:18px 24px}.panel.fixcard.fixone:not(.fccard2):not(.fcpage)>.fixhead .fixchips{gap:8px;margin-top:10px}.panel.fixcard.fixone:not(.fccard2):not(.fcpage)>.fixhead .fixchip{padding:3px 10px;font-size:calc(12.5px*var(--hk-fs,1))}.panel.fixcard.fixone:not(.fccard2):not(.fcpage)>.fixhead .fixline{margin-top:10px}
       .panel.fixcard.fixone:not(.fccard2):not(.fcpage) .fixgrid{grid-template-columns:minmax(340px,5fr) minmax(0,7fr)}
       .panel.fixcard.fixone:not(.fccard2):not(.fcpage) .fixopts{padding:18px 18px 18px 24px}.panel.fixcard.fixone:not(.fccard2):not(.fcpage) .fixq{margin-bottom:10px;font-size:calc(15px*var(--hk-fs,1))}
@@ -2029,12 +2044,12 @@ Object.assign(TEXT.en, {
 
 // Texts for the policies view; merged into TEXT.
 Object.assign(TEXT.de, {
-  polAllRules: "Alle Regeln", polColRule: "Regel", polColNote: "Hinweis", polSelHidden: "Ausgenommen; erst wieder prüfen lassen", polNoViolations: "Keine Verstöße.", polSumRules: "Regeln an", polSumViolations: "Verstöße", polSumHidden: "Ausgeblendet", polTabViolations: "Verstöße", polTabRules: "Regeln",
-  policies: "Regeln & Ziele", policiesSubtitle: "Eigene Regeln für Ordnung in Home Assistant und eigene Grenzen für „in Ordnung“. Hinweise, keine Defekte; liest nur.", polOverviewViolations: "Richtlinienverstöße", polOverviewRules: "{n} Regeln aktiv", polOverviewRuleOne: "1 Regel aktiv",
-  polObjTitle: "Richtlinien · {n} Verstöße", polObjTitleOne: "Richtlinien · 1 Verstoß", polObjHint: "Regeln, gegen die dieses Objekt verstößt. Ausgenommene Verstöße stehen nicht hier.", polObjAll: "Alle Richtlinien",
-  polHint: "Schalte ein, was in deiner Installation gelten soll, und setze eigene Grenzen. Alle Regeln sind zunächst aus.", polLoading: "Richtlinien werden geprüft",
+  polAllRules: "Alle Regeln", polColRule: "Regel", polColNote: "Hinweis", polSelHidden: "Per Label oder Ausnahmeregel ausgenommen; ändere es dort", polNoViolations: "Keine Verstöße.", polSumRules: "Regeln an", polSumViolations: "Verstöße", polSumHidden: "Ausgeblendet", polTabViolations: "Verstöße", polTabRules: "Regeln",
+  policies: "Regeln & Ziele", policiesSubtitle: "Eigene Regeln für Ordnung in Home Assistant und eigene Grenzen für „in Ordnung“. Hinweise, keine Defekte; liest nur.", polOverviewViolations: "Regelverstöße", polOverviewRules: "{n} Regeln aktiv", polOverviewRuleOne: "1 Regel aktiv",
+  polObjTitle: "Regeln · {n} Verstöße", polObjTitleOne: "Regeln · 1 Verstoß", polObjHint: "Regeln, gegen die dieses Objekt verstößt. Ausgenommene Verstöße stehen nicht hier.", polObjAll: "Alle Regeln",
+  polHint: "Schalte ein, was in deiner Installation gelten soll, und setze eigene Grenzen. Alle Regeln sind zunächst aus.", polLoading: "Regeln werden geprüft",
   polOff: "aus", polCount: "{n} Verstöße", polCountOne: "1 Verstoß", polNone: "Keine Verstöße", polNoneOn: "Schalte oben eine Regel ein, um Verstöße zu sehen.",
-  polRule_entity_area: "Entität ohne Bereich", polDesc_entity_area: "Entitäten von physischen Geräten brauchen einen Bereich, eigenen oder den des Geräts. Diagnose-, Konfigurations- und deaktivierte Entitäten und Dienst-Geräte zählen nicht.",
+  polRule_entity_area: "Entität ohne Bereich", polDesc_entity_area: "Entitäten von physischen Geräten brauchen einen Bereich, eigenen oder den des Geräts. Diagnose-, Konfigurations- und deaktivierte Entitäten und Dienst-Geräte zählen nicht. Ist auch „Gerät ohne Bereich“ an, zählt nur das Gerät.",
   polRule_device_area: "Gerät ohne Bereich", polDesc_device_area: "Aktive Geräte brauchen einen Bereich. Dienst-Geräte, Untergeräte, deaktivierte und leere Geräte zählen nicht.",
   polRule_automation_description: "Automation ohne Beschreibung", polDesc_automation_description: "Automationen aus der Konfiguration brauchen eine Beschreibung.",
   polRule_battery_device: "Batterie-Entität ohne Gerät", polDesc_battery_device: "Entitäten mit der Geräteklasse Batterie sollen zu einem Gerät gehören.",
@@ -2042,17 +2057,17 @@ Object.assign(TEXT.de, {
   polRule_automation_label: "Automation ohne Label", polDesc_automation_label: "Automationen sollen mindestens ein Label tragen. Geprüft werden nur Automationen mit Eintrag in der Entitäts-Registry; nur sie können ein Label haben.",
   polRule_naming_scheme: "Namensschema", polDesc_naming_scheme: "Die Entitäts-ID einer Domain beginnt mit einem Präfix, das du unten festlegst, zum Beispiel wz_ für sensor. Ohne Präfix wird nichts geprüft.",
   polAlso: "Gleicher Name wie: {ids}", polExpected: "Erwartet das Präfix {prefix}", polPrefixIs: "Präfix: {prefix}", polPrefixRemove: "Entfernen", polPrefixAdd: "Hinzufügen", polPrefixDomain: "Domain (z. B. sensor)", polPrefixValue: "Präfix (z. B. wz_)", polPrefixNone: "Noch kein Präfix festgelegt. Erlaubt sind Kleinbuchstaben, Ziffern und Unterstrich; höchstens 10 Domains.", polShow: "Wieder prüfen", polHiddenLabel: "ausgenommen", polByLabel: "per Label ausgenommen",
-  polHiddenN: "{n} ausgenommen", polShowHidden: "Ausgenommene zeigen", polHideHidden: "Ausgenommene verbergen", polMore: "und {n} weitere",
-  polFootnote: "Richtlinien sind Hinweise zur Ordnung und keine Defekte: Sie zählen nicht in Gesundheit, Befunde, Reparaturhinweise oder Sensoren. Housekeeper vergleicht nur die vorhandenen Daten des letzten Scans. Mit dem Label housekeeper_ignore an einer Entität, einem Gerät oder einer Automation oder über „Ausnehmen“ nimmst du ein Objekt aus. Die Schalter liegen nur in Housekeeper.",
-  polRule_state_rate: "Zustandsänderungen pro Tag", polDesc_state_rate: "Entitäten, die in den zuletzt berechneten Last-Zahlen mindestens so oft am Tag ihren Zustand geändert haben, wie die Grenze sagt. Die Regel startet keine Recorder-Abfrage.", polLimit: "Grenze (Änderungen pro Entität und Tag)", polLimitSave: "Speichern", polPending: "Noch nicht berechnet: Öffne Recorder → Last einmal, dann prüft die Regel diese Zahlen.", polRate: "{n} Änderungen pro Tag",
+  polHiddenN: "{n} ausgenommen", polShowHidden: "Ausgenommene zeigen", polHideHidden: "Ausgenommene verbergen", polMore: "und {n} weitere", polCapped: "{shown} von {n} gezeigt",
+  polFootnote: "Regeln sind Hinweise zur Ordnung und keine Defekte: Sie zählen nicht in Gesundheit, Befunde, Reparaturhinweise oder Sensoren. Housekeeper vergleicht nur die vorhandenen Daten des letzten Scans. Mit dem Label housekeeper_ignore an einer Entität, einem Gerät oder einer Automation oder über „Ausnehmen“ nimmst du ein Objekt aus. Die Schalter liegen nur in Housekeeper.",
+  polRule_state_rate: "Zustandsänderungen pro Tag", polDesc_state_rate: "Entitäten, die in den zuletzt berechneten Last-Zahlen mindestens so oft am Tag ihren Zustand geändert haben, wie die Grenze sagt. Die Regel startet keine Recorder-Abfrage.", polLimit: "Grenze (Änderungen pro Entität und Tag)", polLimitSave: "Speichern", polRate: "{n} Änderungen pro Tag",
 });
 Object.assign(TEXT.en, {
-  polAllRules: "All rules", polColRule: "Rule", polColNote: "Note", polSelHidden: "Left out; check it again first", polNoViolations: "No violations.", polSumRules: "Rules on", polSumViolations: "Violations", polSumHidden: "Hidden", polTabViolations: "Violations", polTabRules: "Rules",
-  policies: "Rules & goals", policiesSubtitle: "Your own rules for tidiness in Home Assistant and your own limits for what in order means. Hints, not defects; only reads.", polOverviewViolations: "Policy violations", polOverviewRules: "{n} active rules", polOverviewRuleOne: "1 active rule",
-  polObjTitle: "Policies · {n} violations", polObjTitleOne: "Policies · 1 violation", polObjHint: "Rules this object breaks. Violations you left out are not shown here.", polObjAll: "All policies",
-  polHint: "Switch on what should apply to your installation and set your own limits. All rules start off.", polLoading: "Checking policies",
+  polAllRules: "All rules", polColRule: "Rule", polColNote: "Note", polSelHidden: "Left out by a label or an exception rule; change it there", polNoViolations: "No violations.", polSumRules: "Rules on", polSumViolations: "Violations", polSumHidden: "Hidden", polTabViolations: "Violations", polTabRules: "Rules",
+  policies: "Rules & goals", policiesSubtitle: "Your own rules for tidiness in Home Assistant and your own limits for what in order means. Hints, not defects; only reads.", polOverviewViolations: "Rule violations", polOverviewRules: "{n} active rules", polOverviewRuleOne: "1 active rule",
+  polObjTitle: "Rules · {n} violations", polObjTitleOne: "Rules · 1 violation", polObjHint: "Rules this object breaks. Violations you left out are not shown here.", polObjAll: "All rules",
+  polHint: "Switch on what should apply to your installation and set your own limits. All rules start off.", polLoading: "Checking rules",
   polOff: "off", polCount: "{n} violations", polCountOne: "1 violation", polNone: "No violations", polNoneOn: "Switch on a rule above to see violations.",
-  polRule_entity_area: "Entity without an area", polDesc_entity_area: "Entities of physical devices need an area, their own or the device's. Diagnostic, configuration and disabled entities and service devices do not count.",
+  polRule_entity_area: "Entity without an area", polDesc_entity_area: "Entities of physical devices need an area, their own or the device's. Diagnostic, configuration and disabled entities and service devices do not count. With “Device without an area” on as well, only the device counts.",
   polRule_device_area: "Device without an area", polDesc_device_area: "Active devices need an area. Service devices, sub-devices, disabled and empty devices do not count.",
   polRule_automation_description: "Automation without a description", polDesc_automation_description: "Automations from the configuration need a description.",
   polRule_battery_device: "Battery entity without a device", polDesc_battery_device: "Entities with the battery device class should belong to a device.",
@@ -2060,12 +2075,18 @@ Object.assign(TEXT.en, {
   polRule_automation_label: "Automation without a label", polDesc_automation_label: "Automations should carry at least one label. Only automations with an entity registry entry are checked; only they can have a label.",
   polRule_naming_scheme: "Naming scheme", polDesc_naming_scheme: "The entity id of a domain starts with a prefix you set below, for example wz_ for sensor. Without a prefix nothing is checked.",
   polAlso: "Same name as: {ids}", polExpected: "Expects the prefix {prefix}", polPrefixIs: "Prefix: {prefix}", polPrefixRemove: "Remove", polPrefixAdd: "Add", polPrefixDomain: "Domain (e.g. sensor)", polPrefixValue: "Prefix (e.g. wz_)", polPrefixNone: "No prefix set yet. Lowercase letters, digits and underscore are allowed; at most 10 domains.", polShow: "Check again", polHiddenLabel: "left out", polByLabel: "left out by label",
-  polHiddenN: "{n} left out", polShowHidden: "Show left out", polHideHidden: "Hide left out", polMore: "and {n} more",
-  polFootnote: "Policies are hints about tidiness and not defects: they do not count in health, findings, repair hints or sensors. Housekeeper only compares the data of the last scan. The label housekeeper_ignore on an entity, device or automation, or “Leave out”, takes an object out. The switches live only in Housekeeper.",
-  polRule_state_rate: "State changes per day", polDesc_state_rate: "Entities that changed state at least as often per day as the limit says, in the last calculated load numbers. The rule never starts a recorder query.", polLimit: "Limit (changes per entity and day)", polLimitSave: "Save", polPending: "Not calculated yet: open Recorder → Load once, then the rule checks those numbers.", polRate: "{n} changes per day",
+  polHiddenN: "{n} left out", polShowHidden: "Show left out", polHideHidden: "Hide left out", polMore: "and {n} more", polCapped: "{shown} of {n} shown",
+  polFootnote: "Rules are hints about tidiness and not defects: they do not count in health, findings, repair hints or sensors. Housekeeper only compares the data of the last scan. The label housekeeper_ignore on an entity, device or automation, or “Leave out”, takes an object out. The switches live only in Housekeeper.",
+  polRule_state_rate: "State changes per day", polDesc_state_rate: "Entities that changed state at least as often per day as the limit says, in the last calculated load numbers. The rule never starts a recorder query.", polLimit: "Limit (changes per entity and day)", polLimitSave: "Save", polRate: "{n} changes per day",
 });
 Object.assign(TEXT.de, {
   polExempt: "Ausnehmen …", polExemptGo: "Ausnehmen", polExemptTitle: "Diese Regel hier nicht mehr prüfen", polExemptTitleN: "{n} Verstöße nicht mehr prüfen", polExemptFor: "Dauer", polExemptForever: "Dauerhaft",
+  polGroup_names: "Geräte, Namen & Ordnung", polGroup_autos: "Automationen & Skripte", polGroup_helpers: "Helfer & Templates", polGroup_recorder: "Recorder & Statistik", polGroup_dashboards: "Dashboards", polGroup_security: "Sicherheit & Konten", polGroup_hacs: "HACS", polGroup_other: "Weitere", polGroupOn: "{n} von {all} an", polGroupHits: "{n} von {all} Regeln", polSearch: "Regel suchen …", polFilter: "Filter", polFilter_all: "Alle", polFilter_on: "An", polFilter_off: "Aus", polFilter_viol: "Mit Verstößen", polShowViol: "Verstöße dieser Regel zeigen", polWould: "fände {n}", polWouldNone: "fände nichts", polWouldTitle: "Das würde die Regel melden", polWouldMore: "und {n} weitere", polWouldMore1: "und 1 weiteres", polSwitchOn: "Regel einschalten", polStartTitle: "Empfohlener Anfang", polStartHint: "Diese Regeln liegen selten falsch und zeigen meist etwas, das sich lohnt. Du kannst jede später wieder ausschalten.", polStartGo: "{n} Regeln einschalten", polStartGo1: "1 Regel einschalten", polStartSum: "Zusammen: {text}", polStarted: "{n} Regeln eingeschaltet", polStarted1: "1 Regel eingeschaltet", polPage: "Mehr unter „{page}“",
+  polWatched: "Beobachtet seit {date}. Was schon da war, gilt nicht als neu.", polWeek: "In 7 Tagen: {n} neu, {fixed} behoben", polGoalIs: "Ziel: höchstens {limit}", polGoalSet: "Ziel setzen", polSeen: "Zuerst gesehen: {date}.", polBefore: "War schon da, als die Regel ab {date} beobachtet wurde.", polUnread: "nicht lesbar", polLast: "zuletzt {n}", polNew: "{n} neu", polNewTag: "neu", polAge: "Alter der Verstöße", polFilterNew: "Neu", polNothingNew: "In den letzten 7 Tagen kam kein Verstoß dazu.", polUnreadHint: "Die Quelle dieser Regel antwortet gerade nicht. Beim nächsten Scan wird sie wieder gelesen.", notifyPolLabel: "Bei neuen Verstößen gegen deine Regeln melden", notifyPolDetail: "Höchstens eine Benachrichtigung je Scan. Was schon da ist, wird nicht gemeldet. Regeln, die sich irren können, melden nicht.",
+  polMayErr: "kann sich irren", polMayErrHint: "Die Regel schließt aus Anzeichen und kann falsch liegen.",
+  polSaved: "Gespeichert", polLimitRange: "{min} bis {max}", polLimitBad: "Nicht gespeichert: Erlaubt ist eine ganze Zahl von {min} bis {max}.", polLimitNone: "Nicht gespeichert: Trage eine ganze Zahl ein.", polPrefixBad: "Nicht gespeichert: Erlaubt sind nur Kleinbuchstaben, Ziffern und Unterstrich.", polLimitPersons: "Die Grenze gilt auch für die Seite „Personen & Konten“, selbst wenn die Regel aus ist.",
+  polBackN: "Wieder prüfen ({n})", polExempted: "{n} Verstöße ausgenommen", polExempted1: "1 Verstoß ausgenommen", polTakenBack: "{n} Verstöße werden wieder geprüft", polTakenBack1: "1 Verstoß wird wieder geprüft",
+  polKeptRules: "Dazu {n} Ausnahmen von Regeln.", polKeptRules1: "Dazu 1 Ausnahme von einer Regel.", polKeptInbound: "Dazu {n} Ausnahmen bei den Zugängen von außen.", polKeptInbound1: "Dazu 1 Ausnahme bei den Zugängen von außen.", polKeptShow: "Ansehen",
   polExemptN: "Ausnehmen ({n})", polAreaN: "Bereich zuweisen ({n})", polNoteHint: "Eine Objekt-Notiz wirkt nicht auf Regeln. Verstöße dieses Objekts: {n}", polNoteGo: "Verstöße ansehen",
   polLimit_automation_triggers: "Melden bei mehr als so vielen Auslösern", polLimit_dashboard_size: "Melden bei mehr als so vielen Karten", polLimit_recorder_unused: "Melden ab so vielen Änderungen pro Tag",
   polLimit_recorder_retention: "Melden bei mehr als so vielen Tagen Aufbewahrung", polLimit_recorder_retention_gb: "und einer Datenbank über so vielen GB", polLimit_user_inactive: "Melden ab so vielen Tagen ohne Anmeldung",
@@ -2073,6 +2094,12 @@ Object.assign(TEXT.de, {
 });
 Object.assign(TEXT.en, {
   polExempt: "Leave out …", polExemptGo: "Leave out", polExemptTitle: "Stop checking this rule here", polExemptTitleN: "Stop checking {n} violations", polExemptFor: "For how long", polExemptForever: "For good",
+  polGroup_names: "Devices, names & tidiness", polGroup_autos: "Automations & scripts", polGroup_helpers: "Helpers & templates", polGroup_recorder: "Recorder & statistics", polGroup_dashboards: "Dashboards", polGroup_security: "Security & accounts", polGroup_hacs: "HACS", polGroup_other: "More", polGroupOn: "{n} of {all} on", polGroupHits: "{n} of {all} rules", polSearch: "Search rules …", polFilter: "Filter", polFilter_all: "All", polFilter_on: "On", polFilter_off: "Off", polFilter_viol: "With violations", polShowViol: "Show the violations of this rule", polWould: "would find {n}", polWouldNone: "would find nothing", polWouldTitle: "The rule would report", polWouldMore: "and {n} more", polWouldMore1: "and 1 more", polSwitchOn: "Switch on the rule", polStartTitle: "Recommended start", polStartHint: "These rules are seldom wrong and mostly show something worth doing. You can switch each one off again later.", polStartGo: "Switch on {n} rules", polStartGo1: "Switch on 1 rule", polStartSum: "Together: {text}", polStarted: "{n} rules switched on", polStarted1: "1 rule switched on", polPage: "More under “{page}”",
+  polWatched: "Watched since {date}. What was there already does not count as new.", polWeek: "In 7 days: {n} new, {fixed} fixed", polGoalIs: "Goal: at most {limit}", polGoalSet: "Set a goal", polSeen: "First seen: {date}.", polBefore: "Was there already when the rule was first watched on {date}.", polUnread: "cannot be read", polLast: "last {n}", polNew: "{n} new", polNewTag: "new", polAge: "Age of the violations", polFilterNew: "New", polNothingNew: "No violation was added in the last 7 days.", polUnreadHint: "The source of this rule does not answer right now. The next scan reads it again.", notifyPolLabel: "Tell about new violations of your rules", notifyPolDetail: "At most one notification per scan. What is there already is not announced. Rules that can be wrong announce nothing.",
+  polMayErr: "can be wrong", polMayErrHint: "The rule concludes from signs and can be wrong.",
+  polSaved: "Saved", polLimitRange: "{min} to {max}", polLimitBad: "Not saved: enter a whole number from {min} to {max}.", polLimitNone: "Not saved: enter a whole number.", polPrefixBad: "Not saved: only lowercase letters, digits and underscore are allowed.", polLimitPersons: "The limit also applies to the page “Persons & accounts”, even while the rule is off.",
+  polBackN: "Check again ({n})", polExempted: "{n} violations left out", polExempted1: "1 violation left out", polTakenBack: "{n} violations are checked again", polTakenBack1: "1 violation is checked again",
+  polKeptRules: "Plus {n} exemptions from rules.", polKeptRules1: "Plus 1 exemption from a rule.", polKeptInbound: "Plus {n} exemptions at the ways in from outside.", polKeptInbound1: "Plus 1 exemption at the ways in from outside.", polKeptShow: "Show",
   polExemptN: "Leave out ({n})", polAreaN: "Assign area ({n})", polNoteHint: "An object note has no effect on rules. Violations of this object: {n}", polNoteGo: "Show violations",
   polLimit_automation_triggers: "Report above this many triggers", polLimit_dashboard_size: "Report above this many cards", polLimit_recorder_unused: "Report from this many changes per day",
   polLimit_recorder_retention: "Report above this many days kept", polLimit_recorder_retention_gb: "and a database above this many GB", polLimit_user_inactive: "Report from this many days without a login",
@@ -2222,11 +2249,11 @@ class ListsMixin {
   // Shows only what is ticked in a list (the box is the proof before something is deleted).
   // What a selection offers (clear it, show only it, how many) appears with the first tick, as on the findings page;
   // "only the selected" stays while it is on, so the way back is there.
-  // The menu behind the three dots of a row: [icon, label key, attributes] per entry; a null entry draws a line; attributes that start with href= make an external link. Nothing without entries.
+  // The menu behind the three dots of a row: [icon, label key, attributes] per entry; a null entry draws a line; attributes that start with href= make an external link; a fifth item is a sentence below the label (why an entry is off). Nothing without entries.
   rowMenuHtml(entries) {
     const list = entries.filter((e, i, all) => e === null ? i > 0 && i < all.length - 1 && all[i - 1] !== null : true);
     if (!list.some(Boolean)) return "";
-    return `<details class="rowmenu"><summary aria-label="${this.esc(this.t("rowMenu"))}"><ha-icon icon="mdi:dots-vertical"></ha-icon></summary><div class="menupop">${list.map(e => (!e ? '<hr class="menusep">' : e[2].startsWith("href=") ? `<a class="menuitem${e[3] ? " tech" : ""}" ${e[2]} target="_blank" rel="noopener noreferrer"><ha-icon icon="${e[0]}"></ha-icon>${this.t(e[1])}</a>` : `<button type="button" class="menuitem${e[3] ? " tech" : ""}" ${e[2]}><ha-icon icon="${e[0]}"></ha-icon>${this.t(e[1])}</button>`)).join("")}</div></details>`;
+    return `<details class="rowmenu"><summary aria-label="${this.esc(this.t("rowMenu"))}"><ha-icon icon="mdi:dots-vertical"></ha-icon></summary><div class="menupop">${list.map(e => (!e ? '<hr class="menusep">' : e[2].startsWith("href=") ? `<a class="menuitem${e[3] ? " tech" : ""}" ${e[2]} target="_blank" rel="noopener noreferrer"><ha-icon icon="${e[0]}"></ha-icon>${this.t(e[1])}</a>` : `<button type="button" class="menuitem${e[3] ? " tech" : ""}" ${e[2]}><ha-icon icon="${e[0]}"></ha-icon>${e[4] ? `<span>${this.t(e[1])}<small class="u-block menuwhy">${this.esc(e[4])}</small></span>` : this.t(e[1])}</button>`)).join("")}</div></details>`;
   }
 
   // Whether "show only the picked" narrows the list: only while something is picked, so clearing the pick shows everything again.
@@ -2478,7 +2505,7 @@ class ListsMixin {
       const cells = columns.map((c, i) => { const html = c.cell(item); return `<td${c.narrow ? ' class="selcol"' : c.num ? ' class="numcol"' : ""}${i && !c.narrow && String(html ?? "").trim() ? ` data-label="${this.esc(this.t(c.label))}"` : ""}>${html}</td>`; }).join("");
       // A row that opens its object is a button for the keyboard (tabindex) but not for a screen reader when it holds controls of its own
       // (checkbox, menu, link): a button must not contain other interactive elements. aria-expanded goes with the role (a plain row cannot carry it).
-      const attrs = /<(input|button|summary|select|a)[\s>]/.test(cells) ? rowAttrs(item).replace(' role="button"', "").replace(/ aria-expanded="[^"]*"/, "") : rowAttrs(item);
+      const attrs = /<(input|button|summary|select|a)[\s>]/.test(cells) ? rowAttrs(item).replace(/ role="(button|link)"/, "").replace(/ aria-expanded="[^"]*"/, "") : rowAttrs(item);
       return `${before(item, columns.length)}<tr ${attrs}>${cells}</tr>${after(item)}`;
     }).join("");
     return `<div class="${["tablewrap", "lt", cls, this.isDenseList(id) ? "dense-list" : ""].filter(Boolean).join(" ")}"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -2888,9 +2915,9 @@ class OverviewMixin {
     if (impaired.length) {
       const first = impaired[0], key = first.state === "unverified" ? first.last_problem_key : first.reason_key, object = key ? this.findObject(key) : null;
       const uncovered = impaired.some(item => !(this.data.findings || []).some(f => !f.ignored && this.findingKey(f) === (item.state === "unverified" ? item.last_problem_key : item.reason_key)));
-      items.push({ key: "monitor_problem", area: uncovered ? "state" : "findings", tone: "red", icon: "mdi:home-alert-outline", text: this.t("monitorOverviewProblem", { n: impaired.length }), hintText: `${first.name} · ${first.incident_open && first.state === "unverified" ? `${this.t("monitorOverviewUnresolved")}: ${this.monitorReason(first.last_problem_reason)}` : [object?.name || key, this.apMonitorReason(first.reason_key, first.reason)].filter(Boolean).join(" · ")} · ${this.t("monitorFindingAt", { date: this.formatDate(first.scanned_at) })}`, view: "monitor", filter: "problem" });
+      items.push({ key: "monitor_problem", area: uncovered ? "state" : "findings", tone: "red", icon: "mdi:home-alert-outline", text: this.tCount("monitorOverviewProblem", impaired.length), hintText: `${first.name} · ${first.incident_open && first.state === "unverified" ? `${this.t("monitorOverviewUnresolved")}: ${this.monitorReason(first.last_problem_reason)}` : [object?.name || key, this.apMonitorReason(first.reason_key, first.reason)].filter(Boolean).join(" · ")} · ${this.t("monitorFindingAt", { date: this.formatDate(first.scanned_at) })}`, view: "monitor", filter: "problem" });
     }
-    if (uncertain.length) items.push({ key: "monitor_unknown", area: "state", tone: "warn", icon: "mdi:home-question-outline", text: this.t("monitorOverviewUnknown", { n: uncertain.length }), hintText: uncertain[0].last_verified_at ? this.t("monitorLastVerified", { date: this.formatDate(uncertain[0].last_verified_at) }) : this.t("monitorNeverVerified"), view: "monitor", filter: "unverified" });
+    if (uncertain.length) items.push({ key: "monitor_unknown", area: "state", tone: "warn", icon: "mdi:home-question-outline", text: this.tCount("monitorOverviewUnknown", uncertain.length), hintText: uncertain[0].last_verified_at ? this.t("monitorLastVerified", { date: this.formatDate(uncertain[0].last_verified_at) }) : this.t("monitorNeverVerified"), view: "monitor", filter: "unverified" });
     const reauth = this.reauthFindings();
     if (reauth.length) {
       const names = reauth.map(f => this.findObject(`config_entry:${f.object_id}`)?.name || f.object_id);
@@ -2942,7 +2969,7 @@ class OverviewMixin {
     this.ensureGoals();
     this.ensurePolicies(); // the menu counts need both
     for (const g of (this.goals?.goals || []).filter(x => x.state === "missed")) {
-      items.push({ key: `goal_${g.id}`, area: "care", tone: "warn", icon: "mdi:target", text: this.t(`goal_${g.id}`), hintText: `${this.goalNow(g)} · ${g.limit === 0 && g.unit === "count" ? this.t("goalAllowedNone") : this.t("goalAllowed", { limit: this.goalAmount(g, g.limit) })}`, pill: this.t("goalMissedPill"), view: GOAL_JUMPS[g.id].view, jump: this.goalJump(g.id) });
+      items.push({ key: `goal_${g.id}`, area: "care", tone: "warn", icon: "mdi:target", text: this.goalName(g.id), hintText: `${this.goalNow(g)} · ${g.limit === 0 && g.unit === "count" ? this.t("goalAllowedNone") : this.t("goalAllowed", { limit: this.goalAmount(g, g.limit) })}`, pill: this.t("goalMissedPill"), view: GOAL_JUMPS[g.id]?.view || "policies", jump: this.goalJump(g.id) });
     }
     const rulesDue = this.data?.meta?.exception_rules_due || 0;
     if (rulesDue) items.push({ key: "rules_due", area: "care", tone: "warn", icon: "mdi:calendar-alert-outline", label: "excTodoDue", hint: "excTodoHint", count: rulesDue, jump: 'data-jump="exceptions" data-jump-tab="rules"' });
@@ -2963,7 +2990,7 @@ class OverviewMixin {
   // The foot of the to-do card: how many goals are met and where the limits are set, and what changed since the last visit.
   todoFoot() {
     const r = this.goals, visit = this.sinceVisitLine();
-    const goals = r?.goals?.length ? `<small>${this.t("goalsLine", { met: r.met, total: r.met + r.missed })} · <button class="link" data-goals-settings>${this.t("goalsAdjust")}</button></small>` : "";
+    const goals = r?.goals?.length ? `<small>${this.goalsLine()} · <button class="link" data-goals-settings>${this.t("goalsAdjust")}</button></small>` : "";
     const last = this.monitorLastProblemLine();
     return goals || visit || last ? `<div class="pad todofoot">${goals}${last}${visit}</div>` : "";
   }
@@ -3001,6 +3028,11 @@ class OverviewMixin {
     const rest = [groups.open.length ? this.t("statusPartOpen", { n: this.formatNumber(groups.open.length) }) : "", groups.care.length ? this.t("statusPartCare", { n: this.formatNumber(groups.care.length) }) : ""].filter(Boolean);
     const restText = rest.length ? (groups.red.length ? this.t("statusAlso", { what: rest.join(this.t("statusJoin")) }) : rest.join(this.t("statusJoin"))) : "";
     return [restText, this.t("statusObjects", { affected: this.formatNumber(health.affected), base: this.formatNumber(health.base) })].filter(Boolean).map(x => this.esc(x)).join(" · ");
+  }
+
+  // A high number in a red ring looks like a contradiction: the colour follows the urgent rows, the points only the findings.
+  ringHint(health) {
+    return health.tone === "red" && health.red && health.percent >= 90 ? `<p>${this.esc(this.tCount("statusRingRed", health.red))}</p>` : "";
   }
 
   // The calculation behind the ring: the rated objects, minus the weight of each object with a finding, by its worst level,
@@ -3053,7 +3085,7 @@ class OverviewMixin {
     // The first entries of the findings list: a look at what matters most, not counted as rows of the headline.
     const top = entries.slice(0, LIMIT).map(entryRow);
     if (top.length) sections.push(`<h3 class="foldhd">${this.t("topFindings")} <small class="muted">${this.t("topFindingsSub")}</small></h3>${top.join("")}`);
-    const body = sections.length ? sections.join("") : `<div class="emptymsg"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.esc(this.t("actNone", { date: this.formatDate(this.data.meta.scanned_at) }))}</div>`;
+    const body = sections.length ? sections.join("") : `<div class="emptymsg"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.esc(this.t("todoNone", { date: this.formatDate(this.data.meta.scanned_at) }))}</div>`;
     return `<section class="panel u-mb14" aria-labelledby="hk-todo" id="hk-todo-card" tabindex="-1"><div class="panelhead"><div><h2 id="hk-todo">${this.t("actTitle")}</h2><p>${this.t("actSub")}</p></div>${all}</div>${body}${this.todoFoot()}</section>`;
   }
 
@@ -3136,7 +3168,7 @@ class OverviewMixin {
     const groups = this.todoGroups(), headline = this.statusHeadline(groups, true);
     const why = this.healthWhy ? this.healthWhyCard(health) : "";
     return `${this.viewAskCard()}${this.levelsBanner()}<section class="statushead" title="${this.esc(this.t("healthTip", { affected: health.affected, base: health.base }))}"><div class="ringcol"><button type="button" class="ring ${health.tone}" style="--p:${health.percent}" data-health-why aria-expanded="${Boolean(this.healthWhy)}" aria-label="${this.esc(`${this.t(health.label)} · ${this.t("pointsOf100", { n: this.formatNumber(health.percent) })} · ${this.t("healthWhy")}`)}"><b>${Math.floor(health.percent)}</b></button><button type="button" class="link" data-health-why aria-expanded="${Boolean(this.healthWhy)}" title="${this.esc(this.t("healthWhy"))}">${this.t("healthInfo")}</button></div>
-      <div class="statustext"><h2>${headline}</h2><p>${this.statusSubline(health, groups)}</p>${this.series ? `<span class="spark-row">${this.sparkline("health", "good")}</span>` : ""}</div>
+      <div class="statustext"><h2>${headline}</h2><p>${this.statusSubline(health, groups)}</p>${this.ringHint(health)}${this.series ? `<span class="spark-row">${this.sparkline("health", "good")}</span>` : ""}</div>
       <div class="kpis">${[["ratedObjects", health.base, "", "inventory", "", "rated", undefined, "", RATED_TYPE], ["openObjects", openObjects, "", "findingsNav", "", "affected", "bad", [this.t(open.length === 1 ? "tileFindings1" : "tileFindings", { n: this.formatNumber(open.length) })].filter(Boolean).join(" · ")], ...TOPIC_ORDER.map(topicKpi)].map(kpi).join("")}</div>${fresh || due || quiet || gone ? `<p class="kpiline">${[fresh ? `<button type="button" class="link" data-jump="findingsNav" data-jump-status="new">${this.esc(this.t("overviewNew", { n: this.formatNumber(fresh) }))}</button>` : "", due ? `<button type="button" class="link" data-jump="findingsNav" data-jump-status="due">${this.esc(this.t("overviewDue", { n: this.formatNumber(due) }))}</button>` : "", quietLink, goneLink].filter(Boolean).join(" · ")}</p>` : ""}</section>${why}${this.watchBand()}
       ${this.scanCoverageLine()}${this.todoCard()}${this.isSimple() ? `${this.hiddenNotesCard()}<div class="ovzone">${this.backupSummaryCard()}</div>` : `<div class="ovzone">${this.cleanupCard()}${this.trendCard()}${this.inventoryStatusCard()}</div>
       <div class="ovzone">${this.systemCard()}${this.databaseCard()}${this.backupSummaryCard()}</div>`}`;
@@ -3367,10 +3399,16 @@ class FindingsMixin {
     return { percent, tone, label, affected, base, tasks, red, later: tasks - red, load, lines, stateRed, entries: levels.length };
   }
 
-  findingRowContent(finding, inGroup = false) {
+  // `as`, for the grouped list: `problem` is a row below the head of its object, so it names what is wrong instead of the
+  // object again; `own` is an object that is a single row, so it says what is wrong below its name; `follow` names the
+  // outage a finding follows when it does not stand below it.
+  findingRowContent(finding, inGroup = false, as = {}) {
     const key = this.findingKey(finding), object = this.findObject(key);
-    const title = object?.name || finding.object_id;
-    const subtitle = finding.rule_id === "entity.possible_duplicate"
+    const title = as.problem ? this.problemTitle(finding) : object?.name || finding.object_id;
+    const missing = this.missingKind(finding);
+    let subtitle = missing && (as.problem || (as.own && (this.findTech() || !/^(automation|script)\./.test(finding.rule_id))))
+      ? [as.problem ? "" : this.textWithIdLink(this.problemTitle(finding), finding.affected_object), this.esc(this.findTech() ? this.placeText(finding, inGroup) : this.stepText(finding) || this.placeText(finding, inGroup)), this.esc(this.suggestText(finding))].filter(Boolean).join(" · ")
+      : finding.rule_id === "entity.possible_duplicate"
       ? `${this.t("duplicateOf")} ${this.idLink(finding.affected_object)}`
       : ["automation.blocked", "automation.dead_actions", "script.dead_actions", "automation.dead_condition"].includes(finding.rule_id)
         ? (finding.evidence?.[0]?.entities || []).slice(0, 3).map(id => this.idLink(id)).join(", ") + ((finding.evidence?.[0]?.total || 0) > 3 ? " …" : "")
@@ -3378,14 +3416,44 @@ class FindingsMixin {
         ? this.esc(this.goalLine(finding))
       : /\.(run_failing|never_ok)$/.test(finding.rule_id)
         ? this.esc(this.runLine(finding))
+        : this.choiceGone(finding)
+        ? this.esc(this.choiceLine(finding))
+        : this.looseGone(finding)
+        ? this.esc(this.looseLine(finding))
         : finding.rule_id === "entity.stale"
         ? this.esc(this.staleLine(finding))
+        : finding.rule_id === "device.mqtt_silent"
+        ? this.esc(this.mqttLine(finding))
         : !this.findTech() && finding.classification === "broken_reference" && finding.affected_object && /^(automation|script)\.missing_/.test(finding.rule_id)
         ? [this.brokenLine(finding), this.esc(this.suggestText(finding))].filter(Boolean).join(" · ")
         : finding.affected_object
           ? [this.idLink(finding.affected_object), this.esc(this.placeText(finding, inGroup)), this.esc(this.suggestText(finding))].filter(Boolean).join(" · ")
           : this.esc(object?.reason ? this.t(object.reason) : this.findingTitle(finding));
-    return { key, object, title, subtitle: `${subtitle}${finding.ignored ? ` · ${this.hiddenWhy(finding)}` : ""}${finding.resurfaced ? ` · ${this.esc(this.dueLine(finding))}` : ""}${finding.work_expired ? ` · ${this.esc(this.t("workExpired", { date: this.formatDate(finding.work_expired.started_at) }))}` : ""}${finding.mark_outside_window ? ` · ${this.t("markOutside")}` : ""}<span class="fextra">${this.findingStatus === "quiet" ? ` · ${this.esc(this.quietWhy(finding))}` : ""}${this.statusTags(finding)}${this.followOf(finding)}${this.ownerNote(finding)}${this.oftenChip(finding)}</span>` };
+    if (as.problem && subtitle === this.esc(title)) subtitle = "";
+    const notes = [this.sharedLink(finding), as.follow ? this.esc(this.t("causeFollowOf", { name: this.outageOf(finding).name })) : ""].filter(Boolean).join(" · ");
+    subtitle = [subtitle, notes].filter(Boolean).join(" · ");
+    const text = `${subtitle}${finding.ignored ? ` · ${this.hiddenWhy(finding)}` : ""}${finding.resurfaced ? ` · ${this.esc(this.dueLine(finding))}` : ""}${finding.work_expired ? ` · ${this.esc(this.t("workExpired", { date: this.formatDate(finding.work_expired.started_at) }))}` : ""}${finding.mark_outside_window ? ` · ${this.t("markOutside")}` : ""}<span class="fextra">${this.findingStatus === "quiet" ? ` · ${this.esc(this.quietWhy(finding))}` : ""}${this.statusTags(finding)}${this.followOf(finding)}${this.ownerNote(finding)}${this.oftenChip(finding)}</span>`;
+    // A row that names the problem itself may have nothing before its notes: no separator and no empty line then.
+    return { key, object, title, subtitle: subtitle ? text : text.replace(/^((?:<span class="fextra">)?) · /, "$1").replace(/^<span class="fextra"><\/span>$/, "") };
+  }
+
+  // What a broken reference misses ("entity", "area", ...), where one short sentence says it: "Entity sensor.x does not exist".
+  missingKind(f) {
+    const kind = f.rule_id.split(".missing_")[1];
+    return f.affected_object && TEXT.en[`cause_${kind}_missing`] && !this.looseGone(f) && !this.cardGone(f) && !this.choiceGone(f) ? kind : "";
+  }
+
+  // What is wrong, as the title of a row below its object.
+  problemTitle(f) { const kind = this.missingKind(f); return kind ? this.t(`cause_${kind}_missing`, { name: f.affected_object }) : this.findingTitle(f); }
+
+  // The missing target of a finding that others miss too; undefined for one of its own.
+  sharedTarget(f) { const c = f.cause_id && !f.ignored ? this.causeById(f.cause_id) : null; return c?.virtual && c.follower_count > 1 ? c : undefined; }
+
+  // "also in 11 more": narrows the list to everything that misses the same.
+  sharedLink(f) {
+    const c = this.sharedTarget(f);
+    if (!c || this.findingCause === c.id) return "";
+    return `<span class="objlink sharedlink" data-jump="findingsNav" data-jump-cause="${this.esc(c.id)}" tabindex="0" role="link" title="${this.esc(this.t("sharedTargetHint"))}">${this.esc(this.t("sharedTarget", { n: this.formatNumber(c.follower_count - 1) }))}</span>`;
   }
 
   // pick = false outside the findings list: there is no bar for the actions on a selection there.
@@ -3410,10 +3478,11 @@ class FindingsMixin {
 
   // One finding as a row of the table; below a head (depth) it is indented and keeps the room of the fold arrow.
   // `head` holds the topic, level, certainty and date of the head above: a cell that says the same again is dimmed.
-  findingTableRow(f, depth = 0, inGroup = false, gap = false, head = null) {
-    const { key, object, title, subtitle } = this.findingRowContent(f, inGroup);
+  findingTableRow(f, depth = 0, inGroup = false, gap = false, head = null, as = {}) {
+    const { key, object, title, subtitle } = this.findingRowContent(f, inGroup, as);
+    const kind = as.problem ? this.missingKind(f) : "", icon = ICONS[kind] ? kind : object?.object_type || "entity";
     const pick = `<input type="checkbox" class="selbox" data-fsel="${this.esc(f.key)}" ${this.findSel.has(f.key) ? "checked" : ""} aria-label="${this.esc(title)}">`;
-    const link = `<button type="button" class="finding-link" data-object="${this.esc(key)}">${this.tile(object?.object_type || "entity", this.levelTone(this.rowLevel(f), this.tone(f.classification)))}<span class="finding-name"><strong>${this.esc(title)}</strong>${this.findingWaitingPill(f)}<span class="id tech">${this.esc(f.object_id)}</span><small>${subtitle}</small>${this.findTech() || f.ignored ? "" : this.reachRow(f)}${depth ? "" : this.placeRow(key)}</span></button>`;
+    const link = `<button type="button" class="finding-link" data-object="${this.esc(key)}">${this.tile(icon, this.levelTone(this.rowLevel(f), this.tone(f.classification)))}<span class="finding-name"><strong>${this.esc(title)}</strong>${this.findingWaitingPill(f)}${as.problem ? "" : `<span class="id tech">${this.esc(f.object_id)}</span>`}${subtitle ? `<small>${subtitle}</small>` : ""}${this.findTech() || f.ignored ? "" : this.reachRow(f)}${depth ? "" : this.placeRow(key)}</span></button>`;
     const name = depth || gap ? `<div class="finding-link-group"><span class="finding-fold-gap" aria-hidden="true"></span>${link}</div>` : link;
     const detail = this.rowDecide(f);
     const same = (on, cls = "") => (on ? ` class="${cls ? `${cls} ` : ""}samecell"` : cls ? ` class="${cls}"` : "");
@@ -3436,12 +3505,20 @@ class FindingsMixin {
 
   // A broken reference of an automation or script as a sentence: which step uses what is gone. The path itself is a technical detail.
   brokenLine(f) {
-    const at = /^(actions?|sequence|triggers?|conditions?)(?:\/|\[)(\d+)/.exec(f.evidence?.[0]?.location || "");
-    const part = !at ? "" : at[1].startsWith("trigger") ? "Trigger" : at[1].startsWith("condition") ? "Condition" : "Action";
+    const { part, step } = this.brokenStep(f);
     const call = f.rule_id.endsWith(".missing_service");
     const key = call ? (part === "Action" ? "rowCallsAction" : "rowCalls") : `rowUses${part}`;
-    return this.esc(this.t(key, { step: at ? Number(at[2]) + 1 : "", target: "\u0001" })).replace("\u0001", () => this.idLink(f.affected_object));
+    return this.esc(this.t(key, { step, target: "\u0001" })).replace("\u0001", () => this.idLink(f.affected_object));
   }
+
+  // The step of an automation or script a broken reference sits in.
+  brokenStep(f) {
+    const at = /^(automation|script)\./.test(f.rule_id) && /^(actions?|sequence|triggers?|conditions?)(?:\/|\[)(\d+)/.exec(f.evidence?.[0]?.location || "");
+    return at ? { part: at[1].startsWith("trigger") ? "Trigger" : at[1].startsWith("condition") ? "Condition" : "Action", step: Number(at[2]) + 1 } : { part: "", step: "" };
+  }
+
+  // "Action 2", or nothing where the place is no step.
+  stepText(f) { const { part, step } = this.brokenStep(f); return part ? this.t(`rowStep${part}`, { n: step }) : ""; }
 
   // The area and the integrations of an object, a quiet line below its name.
   placeRow(key) {
@@ -3563,7 +3640,10 @@ class FindingsMixin {
     for (const f of filters) for (const x of this.lfList(st.f[f.name])) notes.push([`lf:${f.name}|${x}`, `${this.lfName(f)}: ${(f.options.find(([v]) => v === x) || [])[1] ?? x}`]);
     if (!notes.length) return "";
     const chips = notes.map(([key, label]) => `<button type="button" class="chip fchip" data-fclear="${this.esc(key)}" aria-label="${this.esc(this.t("filterRemove", { name: label }))}">${this.esc(label)} <ha-icon icon="mdi:close"></ha-icon></button>`).join("");
-    return `<div class="filteron fnotes" role="status"><ha-icon icon="mdi:filter-variant"></ha-icon>${chips}<span class="spacer"></span><button class="btn quiet" data-finding-reset>${this.t("filterResetAll")}</button></div>`;
+    // Narrowed to a missing target, the list offers to mend all its places at once.
+    const target = this.findingCause ? this.causeById(this.findingCause) : null;
+    const fixAll = target?.virtual && target.total_followers > 1 ? `<button type="button" class="btn" data-fix-all="${this.esc(target.id)}"><ha-icon icon="mdi:wrench-outline"></ha-icon>${this.t("fixAllOpen", { n: this.formatNumber(target.total_followers) })}</button>` : "";
+    return `<div class="filteron fnotes" role="status"><ha-icon icon="mdi:filter-variant"></ha-icon>${chips}<span class="spacer"></span>${fixAll}<button class="btn quiet" data-finding-reset>${this.t("filterResetAll")}</button></div>`;
   }
 
   // Back to the plain list of the chosen status: the tiles, the notes and the list bar start empty.
@@ -3653,6 +3733,7 @@ class FindingsMixin {
     // Grouped: the heads of the objects, sorted by the chosen column. Flat: every finding for itself, in the same order.
     const nodes = grouped ? this.sortNodes(this.objectTree(sorted, all, open)) : [];
     this._nodeFoldIds = this.nodeFoldIds(nodes);
+    this._nodeOrder = nodes.map(n => n.key);
     const items = grouped ? nodes : sorted;
     // The same count in both views: findings and the objects they belong to.
     const objects = this.countObjects(grouped ? nodes : this.objectTree(sorted, all, open));
@@ -3696,8 +3777,8 @@ class FindingsMixin {
     return `<div class="filteron statusnote" role="status"><ha-icon icon="mdi:information-outline"></ha-icon><span>${this.esc(this.t("statusNoteText", { status: name }) + extra + (s === "known" ? ` ${this.t("statusNoteHidden")}` : s === "hidden" ? ` ${this.t("statusNoteWrong")}` : s === "quiet" ? ` ${this.t("statusNoteQuiet")}` : ""))}</span><span class="spacer"></span><button class="btn quiet" data-fstatus="open">${this.t("statusNoteBack")}</button></div>`;
   }
 
-  // The objects of a grouped list: every head that is an object, the ones below a cause too, not the causes themselves.
-  countObjects(nodes) { return nodes.filter(n => !n.key.startsWith("cause:")).length + nodes.reduce((s, n) => s + this.nodeFoldIds(n.kids).filter(id => !id.startsWith("og:cause:")).length, 0); }
+  // The objects of a grouped list: every head, the ones below an outage too.
+  countObjects(nodes) { return this.nodeFoldIds(nodes).length; }
 
   // The two hints above the list as one row: suggestions for marks and incidents after updates. A button opens its card below.
   findingHints(afterCount, afterFollows) {
@@ -3808,6 +3889,11 @@ class FindingsMixin {
   findingTitle(f) {
     const sub = f.rule_id.split(".")[1] || f.rule_id;
     if (f.rule_id === "config_entry.missing_attribute") return this.t("findingMissingAttr", { attr: ((f.evidence || [])[0]?.attributes || []).join(", "), target: f.affected_object });
+    if (this.settingsGone(f)) return this.t("settingsUses", { target: f.affected_object });
+    if (this.cardGone(f)) return this.t("cardGoneTitle", { target: f.affected_object });
+    if (this.choiceGone(f)) return this.t(f.rule_id);
+    if (this.looseGone(f)) return this.looseTitle(f);
+    if (this.trackerGone(f)) return this.t("trackerUses", { target: f.affected_object });
     // A reference that leads nowhere: "Refers to entity sensor.x".
     if (sub.startsWith("missing_")) return this.t("refersTo", { kind: languageInfo(this.lang).lowerKind ? this.t(sub).toLowerCase() : this.t(sub), target: f.affected_object });
     if (f.rule_id === "entity.possible_duplicate") return `${this.t("duplicateOf")} ${f.affected_object}`;
@@ -4458,7 +4544,7 @@ class SettingsMixin {
     return `<section class="panel"><div class="panelhead"><div><h2>${this.t("setLanguage")}</h2><p>${this.t("setLanguageHint")}</p></div></div>
       ${row(this.t("setLanguage"), "", this.languageSelect())}
       <div class="panelhead"><h2>${this.t("colorScheme")}</h2></div><div class="tiles schemetiles">${schemes}</div>
-      <div class="panelhead"><div><h2>${this.t("colorMode")}</h2><p>${this.t("modeHint")}</p></div></div><div class="tiles">${modes}</div></section>`;
+      <div class="panelhead"><div><h2>${this.t("colorMode")}</h2><p>${this.t("colorModeHint")}</p></div></div><div class="tiles">${modes}</div></section>`;
   }
 
   // Font size, density and motion; sits in the right column of the look tab, above the behavior card.
@@ -4474,7 +4560,7 @@ class SettingsMixin {
   sidebarCard() {
     const saved = this.data?.meta?.show_in_sidebar !== false, on = this.sidebarDraft ?? saved;
     return `<section class="panel"><div class="panelhead"><h2>${this.t("optGroupSidebar")}</h2></div>
-      <div class="row"><span class="tile ${on ? "ok" : "mute"}"><ha-icon icon="mdi:dock-left"></ha-icon></span><span class="row-text"><strong>${this.t("optSidebarTitle")}</strong><small>${this.t("optSidebarHint")}</small></span><input class="policyswitch" type="checkbox" role="switch" aria-label="${this.esc(this.t("optSidebarTitle"))}" data-sidebar-switch ${on ? "checked" : ""}></div>
+      <div class="row static"><span class="tile ${on ? "ok" : "mute"}"><ha-icon icon="mdi:dock-left"></ha-icon></span><span class="row-text"><strong>${this.t("optSidebarTitle")}</strong><small>${this.t("optSidebarHint")}</small></span><input class="policyswitch" type="checkbox" role="switch" aria-label="${this.esc(this.t("optSidebarTitle"))}" data-sidebar-switch ${on ? "checked" : ""}></div>
       ${on !== saved ? `<div class="setrow"><small>${this.esc(this.optionsMessage || "")}</small><button class="btn primary" data-sidebar-save>${this.t("saveOptions")}</button></div>` : ""}</section>`;
   }
 
@@ -4646,7 +4732,12 @@ class SettingsMixin {
     const n = sel.size;
     const tools = list.length ? `<div class="toolbar${n ? "" : " nosel"}">${this.selTools("decided", n, "data-dec-clear")}<span class="toolgap"></span>${n ? `<button type="button" class="btn" data-dec-remove><ha-icon icon="mdi:delete-outline"></ha-icon>${this.t("decRemoveN", { n: this.formatNumber(n) })}</button>` : ""}</div>` : "";
     const body = refined.length ? table : `<div class="emptymsg">${list.length ? this.noMatches("decided") : `<ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("decStatusNone")}`}</div>`;
-    return `<section class="panel" id="hk-sec-status"><div class="panelhead"><div><h2>${this.t("decStatusTitle")} (${this.formatNumber(list.length)})</h2><p>${this.t("decStatusHint")}</p></div></div>${bar}${tools}${body}${pg.footer}</section>`;
+    // What was left out under the rules or under the ways in from outside is listed there.
+    const kept = this.data?.policy_decisions || {};
+    const where = [["rules", "polKeptRules", 'data-jump="policies" data-jump-tab="violations" data-policy-hidden-on'], ["inbound", "polKeptInbound", 'data-jump="dataflow"']]
+      .filter(([k]) => kept[k]).map(([k, text, jump]) => `${this.tCount(text, kept[k])} <button type="button" class="link" ${jump}>${this.t("polKeptShow")}</button>`).join(" · ");
+    const elsewhere = where ? `<p class="factnote pad">${where}</p>` : "";
+    return `<section class="panel" id="hk-sec-status"><div class="panelhead"><div><h2>${this.t("decStatusTitle")} (${this.formatNumber(list.length)})</h2><p>${this.t("decStatusHint")}</p></div></div>${bar}${tools}${body}${pg.footer}${elsewhere}</section>`;
   }
 
   // Every mark, also one that hides nothing right now: what it says, when it applies and what it does at the moment.
@@ -4818,10 +4909,11 @@ class SettingsMixin {
         <button class="row" data-diag-copy><span class="tile mute"><ha-icon icon="mdi:content-copy"></ha-icon></span><span class="row-text"><strong>${this.t("diagCopy")}</strong><small>${this.t("diagCopyHint")}</small></span></button></section></div>`;
   }
 
-  // The one thing Housekeeper does on its own: tell about a new broken reference. Off until switched on.
+  // What Housekeeper tells on its own: a new broken reference, a new violation of a rule. Both off until switched on.
   notifyCard() {
-    const on = Boolean(this.data?.meta?.notify);
-    return `<section class="panel"><div class="panelhead"><div><h2>${this.t("notifyTitle")}</h2><p>${this.t("notifyHint")}</p></div></div><div class="row"><span class="tile ${on ? "ok" : "mute"}"><ha-icon icon="mdi:bell-outline"></ha-icon></span><span class="row-text"><strong>${this.t("notifyLabel")}</strong><small>${this.t("notifyDetail")}</small></span><input class="policyswitch" type="checkbox" role="switch" aria-label="${this.esc(this.t("notifyLabel"))}" data-notify ${on ? "checked" : ""}></div></section>`;
+    const row = (about, on, label, detail) => `<div class="row"><span class="tile ${on ? "ok" : "mute"}"><ha-icon icon="mdi:bell-outline"></ha-icon></span><span class="row-text"><strong>${this.t(label)}</strong><small>${this.t(detail)}</small></span><input class="policyswitch" type="checkbox" role="switch" aria-label="${this.esc(this.t(label))}" data-notify="${about}" ${on ? "checked" : ""}></div>`;
+    const m = this.data?.meta || {};
+    return `<section class="panel"><div class="panelhead"><div><h2>${this.t("notifyTitle")}</h2><p>${this.t("notifyHint")}</p></div></div>${row("references", Boolean(m.notify), "notifyLabel", "notifyDetail")}${row("policies", Boolean(m.notify_policies), "notifyPolLabel", "notifyPolDetail")}</section>`;
   }
 
   settingsView() {
@@ -5017,7 +5109,7 @@ class CleanupMixin {
 
   // What the plan would run now: executable, and "to review" only when explicitly confirmed.
   runActions(plan) {
-    return plan.actions.filter(a => a.executable);
+    return plan.actions.filter(a => a.executable && !this.resWaits(a));
   }
 
   // The steps the protection mode would refuse; the server checks again, this only warns before the click.
@@ -5031,7 +5123,7 @@ class CleanupMixin {
   modeName() { return this.t(`mode_${this.data.meta.protection}`); }
 
   modeHint(blocked) {
-    return `<div class="factnote"><strong>${this.t("modeBlockTitle", { mode: this.modeName() })}</strong><small>${this.t("modeBlockText", { count: blocked.length })}</small><button class="linkbtn" data-goto-protection>${this.t("modeBlockLink")}</button></div>`;
+    return `<div class="factnote"><strong>${this.t("modeBlockTitle", { mode: this.modeName() })}</strong><small>${this.tCount("modeBlockText", blocked.length)}</small><button class="linkbtn" data-goto-protection>${this.t("modeBlockLink")}</button></div>`;
   }
 
   largeRemovalWarning(plan) {
@@ -5055,6 +5147,7 @@ class CleanupMixin {
       : executable.some(a => a.kind === "set_entity_state") ? "confirmedSummaryState"
       : executable.some(a => a.kind === "set_exposure") ? "confirmedSummaryExposure"
       : executable.some(a => a.kind === "set_expose_new") ? "confirmedSummaryExposeNew"
+      : executable.some(a => a.kind === "remove_resource") ? "confirmedSummaryResource"
       : executable.some(a => a.kind === "reload_integration") ? "confirmedSummaryReload"
       : executable.some(a => a.kind === "remove_helper") ? "confirmedSummaryHelper" : executable.some(a => a.kind === "import_helper") ? "confirmedSummaryHelperImport"
       : executable.some(a => a.kind === "rename_entity") ? "confirmedSummaryRename"
@@ -5107,6 +5200,7 @@ class CleanupMixin {
       timeline = `<div class="mtl"><div class="mtlbar"><div class="a">${this.t("meterTlOld")}</div>${gap ? `<div class="gap">${this.t("meterTlGap", { hours: s.gap_hours })}</div>` : ""}<div class="b">${this.t("meterTlNew")}</div></div><div class="mtlaxis"><span>${this.esc(day(s.old_first))}</span><span>${s.switch ? this.esc(day(s.switch)) : ""}</span><span>${this.t("meterTlNow")}</span></div></div>`;
       const fact = (head, text) => `<div class="mfact"><b>${head}</b><small>${this.esc(text)}</small></div>`;
       const list = [fact(this.t("meterFactCopy", { count: this.formatNumber(s.import_count) }), this.t("meterFactCopyText", { from: day(s.old_first), to: day(s.old_last) }))];
+      if (s.converted_from) list.push(fact(this.esc(`${s.converted_from} → ${s.unit}`), this.t("reason_stats_unit_converted")));
       if (s.offset !== null && s.offset !== undefined) list.push(fact(`+${this.formatNumber(Math.round(s.offset * 1000) / 1000)} ${this.esc(s.unit || "")}`, this.t("meterFactOffset")));
       if (s.dropped_overlap) list.push(fact(this.t("meterFactOverlap", { count: s.dropped_overlap }), this.t("meterFactOverlapText")));
       if (s.gap_hours > 0) list.push(fact(this.t("meterFactGap", { hours: s.gap_hours }), this.t("meterFactGapText")));
@@ -5114,7 +5208,7 @@ class CleanupMixin {
     }
     if (["both", "id"].includes(action.mode) && action.alt_id) lines.push(this.t("meterIdMove", { old: action.object_id, alt: action.alt_id, new: action.target }));
     const before = (s.preview?.before || []), after = (s.preview?.after || []);
-    const cell = row => `${this.esc(day(row.start))}: ${this.esc(this.formatNumber(Math.round((row.sum_after ?? row.sum ?? 0) * 1000) / 1000))}`;
+    const cell = row => `${this.esc(day(row.start))}: ${this.esc(this.formatNumber(Math.round((row.sum_after ?? row.sum ?? row.mean ?? 0) * 1000) / 1000))}${s.unit ? ` ${this.esc(s.unit)}` : ""}`;
     const rows = before.length || after.length ? `<details class="rowdetails"><summary>${this.t("meterPreviewRows")}</summary><small class="u-dim u-block">${[...before, ...after].map(cell).join(" · ")}</small></details>` : "";
     const kept = action.result?.statistics_kept ? `<small class="u-block">${this.t("meterStatsKept")}</small>` : "";
     return `<span class="u-pt6 u-block">${timeline}${facts}${lines.map(l => `<small class="u-block">${this.esc(l)}</small>`).join("")}${rows}${kept}</span>`;
@@ -5287,7 +5381,7 @@ class CleanupMixin {
 
   async confirmPlan(plan = this.plan) {
     try {
-      this.confirmation = await this._hass.callWS({ type: "ha_housekeeper/plan_confirm", plan_id: plan.plan_id, acknowledged: plan.actions.filter(a => a.verdict === "review" && a.executable).map(a => a.object_id), ...(this.skipBackupOn(plan) ? { skip_backup: true } : {}) });
+      this.confirmation = await this._hass.callWS({ type: "ha_housekeeper/plan_confirm", plan_id: plan.plan_id, acknowledged: this.runActions(plan).filter(a => a.verdict === "review").map(a => a.object_id), ...(this.skipBackupOn(plan) ? { skip_backup: true } : {}) });
       this.confirmWord = ""; this.cleanupError = "";
     } catch (err) { this.failPlan(err, "confirm"); }
     this.render();
@@ -5364,6 +5458,7 @@ class CleanupMixin {
     this._polling = null; this.planProgress = null;
     if (this.plan?.plan_id === planId && ["verified", "executed", "partial", "aborted"].includes(this.plan.status)) this.toast(this.t(`toast_${this.plan.status}`));
     if (this.data) this.load(false);
+    if (this.plan?.plan_id === planId) this.resRefresh(this.plan);
     if (this.plan?.plan_id === planId) this.fcRoundPlanRan?.(this.plan);
     // Chosen in the move view: the plan that deletes the old statistics opens by itself once the move is verified; it still asks.
     const after = this.purgeOldAfter === planId; if (after) this.purgeOldAfter = null;
@@ -5385,9 +5480,10 @@ class CleanupMixin {
       const res = await this._hass.callWS({ type: "ha_housekeeper/plan_undo", plan_id: this.plan.plan_id, ...(objectIds ? { object_ids: objectIds } : {}) });
       const kindOf = id => this.plan?.actions.find(a => a.object_id === id)?.kind;
       const nameOf = id => this.plan?.actions.find(a => a.object_id === id)?.name || id;
-      this.undoMessage = res.results.map(r => `${nameOf(r.object_id)}: ${this.t(r.outcome === "undone" && REMOVAL_KINDS.includes(kindOf(r.object_id)) ? "undo_restored" : r.outcome === "undone" && kindOf(r.object_id) === "add_label" ? "undo_unlabelled" : `undo_${r.outcome}`)}`).join(" · ");
+      this.undoMessage = res.results.map(r => `${nameOf(r.object_id)}: ${this.t(r.outcome === "undone" && REMOVAL_KINDS.includes(kindOf(r.object_id)) ? "undo_restored" : r.outcome === "undone" && kindOf(r.object_id) === "add_label" ? "undo_unlabelled" : r.outcome === "undone" && kindOf(r.object_id) === "remove_resource" ? "undo_relisted" : `undo_${r.outcome}`)}`).join(" · ");
       const status = await this._hass.callWS({ type: "ha_housekeeper/plan_status", plan_id: this.plan.plan_id });
       this.adoptPlan(status.plan);
+      this.resRefresh(status.plan);
       if (this.data) this.load(false);
     } catch (err) { this.cleanupError = this.errText(err); }
     this.render();
@@ -5492,7 +5588,7 @@ class CleanupMixin {
   // One clear line with the end of a run: green when it all worked, amber when something is left, red when nothing was done.
   planOutcome(plan) {
     const status = plan.status, total = plan.actions.length;
-    const done = plan.actions.filter(a => a.result?.state === "done").length;
+    const done = plan.actions.filter(a => a.result?.state === "done" && !a.result.stopped).length;
     const failedCheck = plan.verification && !plan.verification.ok;
     let tone, icon, text, reason = "";
     if (status === "verified") { tone = "ok"; icon = "mdi:check-circle"; text = this.t("outcomeDone", { done, total }); }
@@ -5530,21 +5626,24 @@ class CleanupMixin {
       // A meter that cannot join its statistics has two ways on; they are shown once, as cards under the reasons.
       const fromExchange = this.cleanupKind === "exchange_device", wayBtn = (way, rec) => `<button class="blockopt${rec ? " rec" : ""}" data-block-way="${way}" data-block-obj="${this.esc(a.object_id)}" ${this.cleanupBusy ? "disabled" : ""}><strong>${this.t(way === "replace" ? "exHow_replace" : fromExchange ? "exHow_id" : "meterModeId")}${rec ? `<em>${this.t("blkRecommended")}</em>` : ""}</strong><small>${this.t(way === "replace" ? "blkOptReplaceText" : "blkOptIdText")}</small></button>`;
       const waysOn = blocking.some(r => STATS_BLOCKS.includes(r)) && !a.result ? `<span class="blockopts">${wayBtn("replace", true)}${wayBtn("id", false)}</span>` : "";
-      const blockWhy = blocking.length ? `<span class="blockwhy">${blocking.map(r => `<span><strong>${this.esc(this.t(`reason_${r}`))}</strong>${TEXT.de[`hint_${r}`] ? `<small>${this.esc(this.t(`hint_${r}`))}</small>` : ""}</span>`).join("")}${waysOn ? `<span>${waysOn}</span>` : ""}</span>` : "";
+      // "Nothing uses it" is only true when no place is left to the person.
+      const byHand = (a.sources || []).some(s => !s.writable || s.manual?.length), hintOf = r => `hint_${r === "nothing_to_replace" && byHand ? "replace_by_hand" : r}`;
+      const blockWhy = blocking.length ? `<span class="blockwhy">${blocking.map(r => `<span><strong>${this.esc(this.t(`reason_${r}`))}</strong>${TEXT.de[hintOf(r)] ? `<small>${this.esc(this.t(hintOf(r)))}</small>` : ""}</span>`).join("")}${waysOn ? `<span>${waysOn}</span>` : ""}</span>` : "";
       const reasons = (a.reasons || []).filter(r => !blocking.includes(r) && !(a.kind === "purge_statistics" && ["irreversible", "with_states"].includes(r))).map(r => (r === "quarantine_too_short" && a.quarantine_days_left ? `${this.t("reason_quarantine_too_short")} (${this.t("daysLeftShort", { days: a.quarantine_days_left })})` : this.t(`reason_${r}`))).join(" ");
       const type = a.object_type || "entity", obj = this.findObject(`${type}:${a.object_id}`);
       const result = a.result;
       const resultPill = result ? `<span class="pill ${{ done: "ok", undone: "mute" }[result.state] || "warn"}">${this.t(`result_${result.state === "done" ? DONE_RESULTS[a.kind] || "done" : result.state}`)}</span>` : "";
-      const sub0 = a.kind === "set_entity_state" ? `${a.object_id} · ${this.t(`stateTarget_${a.target}`)}` : a.kind === "set_area" ? `${a.object_id} → ${a.area_name || "?"}${a.suggested && a.area_name ? ` (${this.t("areaSuggested")})` : ""}` : a.kind === "set_exposure" || a.kind === "set_expose_new" ? this.expoPlanSub(a) : a.kind === "add_label" ? `${a.object_id} + ${a.label_name || a.target || "?"}` : a.kind === "replace_references" || a.kind === "migrate_meter" || a.kind === "rename_entity" ? `${a.object_id} → ${a.target || "?"}` : type === "device" ? `${this.tCount("deviceEntities", (a.entities || []).length)}` : a.object_id;
+      const sub0 = a.kind === "remove_resource" ? this.resPlanSub(a) : a.kind === "set_entity_state" ? `${a.object_id} · ${this.t(`stateTarget_${a.target}`)}` : a.kind === "set_area" ? `${a.object_id} → ${a.area_name || "?"}${a.suggested && a.area_name ? ` (${this.t("areaSuggested")})` : ""}` : a.kind === "set_exposure" || a.kind === "set_expose_new" ? this.expoPlanSub(a) : a.kind === "add_label" ? `${a.object_id} + ${a.label_name || a.target || "?"}` : a.kind === "replace_references" || a.kind === "migrate_meter" || a.kind === "rename_entity" ? `${a.object_id} → ${a.target || "?"}` : type === "device" ? `${this.tCount("deviceEntities", (a.entities || []).length)}` : a.object_id;
       const sub = [sub0 === a.name ? "" : sub0, a.delete_old ? this.t(a.delete_old === "helper" ? "planOldHelper" : "planOldDeleted") : a.disable_old ? this.t("planOldDisabled") : "", a.recorder ? this.t(`recChoice_${a.recorder}`) : "", a.kind === "delete_backup" ? [a.backup?.date ? this.formatDay(a.backup.date) : "", this.formatBytes(a.backup?.size)].filter(Boolean).join(" · ") : "", a.kind === "trim_history" ? this.trimPlanSub(a) : ""].filter(Boolean).join(" · ");
       const sources = this.planSources(a);
       const abort = result?.state === "not_run" ? ` · ${this.t(`abort_${result.reason}`)}` : result?.stopped ? ` · ${this.t(`abort_${result.stopped}`)}` : "" + (result?.purge?.state === "failed" ? ` · ${this.t("result_purge_failed")}` : "");
-      const ack = "";
+      const error = result?.error ? ` (${result.error})` : "";
+      const ack = this.resPlanExtra(plan, a);
       const undo = !this.undoWorks(a) || a.kind === "reload_integration" ? "" : this.undoAsk === a.object_id
         ? `<span class="askrow"><span>${this.t("undoAskOne")}</span><button class="btn danger" data-undo-one-yes="${this.esc(a.object_id)}">${this.t("undoYes")}</button><button class="btn" data-undo-no>${this.t("cancelRun")}</button></span>`
         : `<button class="btn" data-undo-one="${this.esc(a.object_id)}"><ha-icon icon="mdi:undo-variant"></ha-icon>${this.t("undoOne")}</button>`;
       return `<div class="row planrow ${a.verdict === "blocked" ? "dim" : ""}"${!settled && !idle && a.verdict !== "ok" ? ` data-rowtone="${a.verdict === "blocked" ? "red" : "warn"}"` : ""}><span class="tile ${tone}"><ha-icon icon="${settled || idle || a.verdict === "ok" ? "mdi:check" : a.verdict === "review" ? "mdi:alert-outline" : "mdi:close-octagon-outline"}"></ha-icon></span>
-        <span class="row-text"><strong>${obj ? `<button class="link" data-object="${this.esc(`${type}:${a.object_id}`)}">${this.esc(a.name)}</button>` : this.esc(a.name)}</strong><small>${this.esc([sub, reasons, abort.replace(/^ · /, "")].filter(Boolean).join(" · "))}</small>${blockWhy}${ack}${keepOpen ? sources : ""}${(keepOpen ? "" : sources) || uses ? `<details class="rowdetails"><summary>${this.t("planDetails")}</summary>${keepOpen ? "" : sources}${uses ? `<span class="chips planchips">${uses}${more}</span>` : ""}</details>` : ""}</span>
+        <span class="row-text"><strong>${obj ? `<button class="link" data-object="${this.esc(`${type}:${a.object_id}`)}">${this.esc(a.name)}</button>` : this.esc(a.name)}</strong><small>${this.esc([sub, reasons, abort.replace(/^ · /, "") + error].filter(Boolean).join(" · "))}</small>${blockWhy}${ack}${keepOpen ? sources : ""}${(keepOpen ? "" : sources) || uses ? `<details class="rowdetails"><summary>${this.t("planDetails")}</summary>${keepOpen ? "" : sources}${uses ? `<span class="chips planchips">${uses}${more}</span>` : ""}</details>` : ""}</span>
         <span class="planresult">${resultPill}${undo}${a.executable && (result || !(a.reasons || []).includes("irreversible")) ? this.undoBadge(a) : ""}${result || (a.verdict === "ok" && !idle) ? "" : `<span class="pill ${tone}">${this.t(idle ? "verdictNothing" : a.verdict === "review" && (a.reasons || []).includes("irreversible") ? "verdictIrreversible" : `verdict_${a.verdict}`)}</span>`}</span></div>`;
     });
     const extra = [sm.uses ? this.tCount("planUses", sm.uses) : "", sm.statistics ? this.t("planStats", { count: sm.statistics }) : ""].filter(Boolean).join(" · ");
@@ -5557,7 +5656,7 @@ class CleanupMixin {
       const run = this.runActions(plan);
       const blocked = this.modeBlocked(plan);
       const risky = run.some(a => REMOVAL_KINDS.includes(a.kind) || PURGE_KINDS.includes(a.kind) || DELETE_KINDS.includes(a.kind));
-      control = `<div class="setrow planfoot planfootcol"><div><div class="planready"><ha-icon icon="mdi:play-circle-outline" aria-hidden="true"></ha-icon><div><strong class="plansum">${this.t("planReadyTitle")}</strong>${run.length ? `<p class="plantext">${this.confirmSummary(plan, run.length)}</p>` : ""}<small>${this.t("cleanupDryRun")}</small></div></div>${this.largeRemovalNote(plan)}${this.purgeStatesSwitch(plan)}${this.planBackupCard(plan)}${blocked.length ? this.modeHint(blocked) : ""}${run.length ? "" : `<small class="dim7">${this.t("nothingToRun")}</small>`}</div><span class="planfootbtns"><button class="btn planback" data-plan-close><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("wzBack")}</button><button class="btn" data-plan-discard>${this.t("planDiscard")}</button><button class="btn ${risky || this.skipBackupOn(plan) ? "danger" : "primary"}" data-plan-confirm data-risky="${risky}" data-count="${run.length}" ${blocked.length || !run.length ? `disabled title="${this.esc(blocked.length ? this.t("modeBlockTitle", { mode: this.modeName() }) : this.t("nothingToRun"))}"` : ""}>${this.t(this.skipBackupOn(plan) ? "skipBackup" : "runNow")}</button></span></div>`;
+      control = `<div class="setrow planfoot planfootcol"><div><div class="planready"><ha-icon icon="mdi:play-circle-outline" aria-hidden="true"></ha-icon><div><strong class="plansum">${this.t("planReadyTitle")}</strong>${run.length ? `<p class="plantext">${this.confirmSummary(plan, run.length)}</p>` : ""}${plan.actions.some(a => a.kind === "remove_resource") ? "" : `<small>${this.t("cleanupDryRun")}</small>`}</div></div>${this.largeRemovalNote(plan)}${this.purgeStatesSwitch(plan)}${this.planBackupCard(plan)}${blocked.length ? this.modeHint(blocked) : ""}${run.length ? "" : `<small class="dim7">${this.t("nothingToRun")}</small>`}</div><span class="planfootbtns"><button class="btn planback" data-plan-close><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("wzBack")}</button><button class="btn" data-plan-discard>${this.t("planDiscard")}</button><button class="btn ${risky || this.skipBackupOn(plan) ? "danger" : "primary"}" data-plan-confirm data-risky="${risky}" data-count="${run.length}" ${blocked.length || !run.length ? `disabled title="${this.esc(blocked.length ? this.t("modeBlockTitle", { mode: this.modeName() }) : this.t("nothingToRun"))}"` : ""}>${this.t(this.skipBackupOn(plan) ? "skipBackup" : "runNow")}</button></span></div>`;
     }
     else if (plan.status === "aborted") {
       const small = plan.actions.some(a => a.result?.reason === "backup_small_failed");
@@ -6068,29 +6167,24 @@ Object.assign(TEXT.de, {
   polRule_device_model: "Gerät ohne Hersteller oder Modell", polDesc_device_model: "Aktive Geräte (keine Dienste, keine Untergeräte), die nicht beides nennen. Das trifft meist Helfer und ältere Integrationen.",
   polRule_area_empty: "Leerer Bereich", polDesc_area_empty: "Bereiche ohne Entität und ohne Gerät.",
   polRule_label_unused: "Label ohne Zuordnung", polDesc_label_unused: "Labels, die an keiner Entität, keinem Gerät und keinem Bereich hängen. Das Label housekeeper_ignore zählt nicht.",
-  polRule_automation_error_handling: "Automation ohne Fehlerbehandlung (Hinweis)", polDesc_automation_error_handling: "Mindestens zwei Aktionen, keine Bedingung und weder continue_on_error noch Verzweigung. Eine Heuristik: Sie meldet nur, wo ein fehlschlagender Schritt die übrigen mitreißt.",
   polRule_automation_triggers: "Automation mit sehr vielen Auslösern", polDesc_automation_triggers: "Mehr als {n} Auslöser sind schwer zu pflegen. Oft helfen mehrere kleine Automationen.",
-  polRule_input_select_options: "Auswahl-Helfer: Option gibt es nicht (Hinweis)", polDesc_input_select_options: "Eine Automation vergleicht einen input_select mit einer Option, die er nicht hat, oder wählt sie aus. Der Vergleich trifft nie zu; der Fehler bleibt still.", polAlso_input_select_options: "Fehlt: {ids}",
-  polRule_statistic_helper_source: "Zähler-Helfer mit unpassender Quelle (Hinweis)", polDesc_statistic_helper_source: "Ein Verbrauchszähler, dessen Quelle weder total noch total_increasing als Zustandsklasse hat, oder ein Integral oder eine Ableitung über eine Quelle ohne Einheit.", polAlso_statistic_helper_source: "Betrifft: {ids}",
-  polRule_helper_duplicate: "Helfer doppelt (Hinweis)", polDesc_helper_duplicate: "Zwei Helfer der gleichen Art mit genau denselben Einstellungen, nur der Name unterscheidet sich. Einer von beiden reicht meist; „Verweise ersetzen“ stellt die Verweise um.", polAlso_helper_duplicate: "Gleicht: {ids}",
-  polRule_group_members: "Gruppe mit Lücken (Hinweis)", polDesc_group_members: "Eine Gruppe mit nur einem Mitglied oder mit Mitgliedern, die es nicht mehr gibt. Sie schaltet dann weniger als gedacht oder meldet nie einen Zustand.", polAlso_group_members: "Betrifft: {ids}",
-  polRule_helper_cycle: "Helfer liest sich selbst (Hinweis)", polDesc_helper_cycle: "Ein Helfer, dessen Quelle (auch über andere Helfer) wieder er selbst ist. Der Wert hängt dann von sich selbst ab und kann sich aufschaukeln oder stehen bleiben.",
-  polRule_helper_area: "Helfer ohne Bereich (Hinweis)", polDesc_helper_area: "Input-Helfer, Zähler, Timer und Helfer-Einträge, die keinem Bereich zugeordnet sind. Das hilft beim Sortieren in Dashboards und Sprachsteuerung.",
-  polRule_input_number_config: "Zahlen-Helfer mit unstimmigem Bereich (Hinweis)", polDesc_input_number_config: "Ein input_number, dessen Minimum nicht unter dem Maximum liegt, dessen Schrittweite größer als der Bereich ist oder dessen Wert außerhalb liegt.", polAlso_input_number_config: "Problem: {ids}",
-  polRule_helper_write_only: "Helfer wird nur beschrieben (Hinweis)", polDesc_helper_write_only: "Input-Helfer, Zähler und Timer, die eine Automation setzt, die aber nirgends gelesen werden: weder als Auslöser noch als Bedingung, in einem Template oder in einem Dashboard.",
-  polRule_template_unused: "Template-Helfer ohne Verwendung (Hinweis)", polDesc_template_unused: "Template-Helfer, dessen Entitäten nirgends verwendet werden. Er kann ein Überbleibsel sein; löschen kannst du ihn in Home Assistant unter Helfer.",
-  polRule_template_guard: "Template ohne Schutz vor fehlenden Werten (Hinweis)", polDesc_template_guard: "Template-Helfer, die einen Wert mit float oder int in eine Zahl wandeln, ohne Standardwert und ohne Prüfung. Fällt die Quelle aus, meldet der Helfer Fehler oder rechnet mit falschen Werten. Beispiel: float(0) oder ein is_number-Test.",
-  polRule_template_attribute: "Template liest ein Attribut, das es nicht gibt (Hinweis)", polDesc_template_attribute: "Template-Helfer, der ein Attribut liest, das seine Entität nicht hat. Ein solches Template bekommt nichts, und eine Bedingung, die darauf wartet, trifft nie zu. Beides meldet dir niemand. Geprüft werden nur Entitäten mit lesbarem Zustand; Templates mit Standardwert oder is-defined-Prüfung bleiben unberührt.",
-  polRule_template_no_unique_id: "Template-Entität ohne eindeutige ID (Hinweis)", polDesc_template_no_unique_id: "Template-Entitäten aus der YAML ohne unique_id. Home Assistant führt sie nicht in der Registry; du kannst sie in der Oberfläche weder umbenennen noch deaktivieren.",
-  polRule_automation_literal_ids: "Feste Entitäts-IDs in Templates (Hinweis)", polDesc_automation_literal_ids: "Templates, die eine Entität als Text nennen (zum Beispiel states('sensor.x')). Bei einer Umbenennung bricht das ohne Warnung. Eine Heuristik: Die Regel sieht nur Treffer in Anführungszeichen.",
-  polRule_automation_self_trigger: "Automation löst sich selbst aus (Hinweis)", polDesc_automation_self_trigger: "Ein Zustandsauslöser auf eine Entität, die dieselbe Automation ändert. Das kann eine Schleife sein, ist aber manchmal gewollt.",
-  polRule_turn_on_only: "Wird nur eingeschaltet (Hinweis)", polDesc_turn_on_only: "Schalter, Lichter, Ventilatoren und Helfer, die Automationen oder Skripte einschalten, ohne dass eine Konfiguration sie ausschaltet oder umschaltet. Ausschalten per Hand, Dashboard oder Sprache sieht die Regel nicht.",
+  polRule_statistic_helper_source: "Zähler-Helfer mit unpassender Quelle", polDesc_statistic_helper_source: "Ein Verbrauchszähler, dessen Quelle weder total noch total_increasing als Zustandsklasse hat, oder ein Integral oder eine Ableitung über eine Quelle ohne Einheit.", polAlso_statistic_helper_source: "Betrifft: {ids}",
+  polRule_helper_duplicate: "Helfer doppelt", polDesc_helper_duplicate: "Zwei Helfer der gleichen Art mit genau denselben Einstellungen, nur der Name unterscheidet sich. Einer von beiden reicht meist; „Verweise ersetzen“ stellt die Verweise um.", polAlso_helper_duplicate: "Gleicht: {ids}",
+  polRule_group_members: "Gruppe mit nur einem Mitglied", polDesc_group_members: "Eine Gruppe mit nur einem Mitglied bringt nichts: Das Mitglied lässt sich direkt benutzen. Mitglieder, die es nicht mehr gibt, stehen unter Befunde.", polAlso_group_members: "Betrifft: {ids}",
+  polRule_helper_cycle: "Helfer liest sich selbst", polDesc_helper_cycle: "Ein Helfer, dessen Quelle (auch über andere Helfer) wieder er selbst ist. Der Wert hängt dann von sich selbst ab und kann sich aufschaukeln oder stehen bleiben.",
+  polRule_helper_area: "Helfer ohne Bereich", polDesc_helper_area: "Input-Helfer, Zähler, Timer und Helfer-Einträge, die keinem Bereich zugeordnet sind. Das hilft beim Sortieren in Dashboards und Sprachsteuerung.",
+  polRule_helper_write_only: "Helfer wird nur beschrieben", polDesc_helper_write_only: "Input-Helfer, Zähler und Timer, die eine Automation setzt, die aber nirgends gelesen werden: weder als Auslöser noch als Bedingung, in einem Template oder in einem Dashboard.",
+  polRule_template_unused: "Template-Helfer ohne Verwendung", polDesc_template_unused: "Template-Helfer, dessen Entitäten nirgends verwendet werden. Er kann ein Überbleibsel sein; löschen kannst du ihn in Home Assistant unter Helfer.",
+  polRule_template_guard: "Template ohne Schutz vor fehlenden Werten", polDesc_template_guard: "Template-Helfer, die einen Wert mit float oder int in eine Zahl wandeln, ohne Standardwert und ohne Prüfung. Fällt die Quelle aus, meldet der Helfer Fehler oder rechnet mit falschen Werten. Beispiel: float(0) oder ein is_number-Test.",
+  polRule_template_no_unique_id: "Template-Entität ohne eindeutige ID", polDesc_template_no_unique_id: "Template-Entitäten aus der YAML ohne unique_id. Home Assistant führt sie nicht in der Registry; du kannst sie in der Oberfläche weder umbenennen noch deaktivieren.",
+  polRule_automation_literal_ids: "Feste Entitäts-IDs in Templates", polDesc_automation_literal_ids: "Templates, die eine Entität als Text nennen (zum Beispiel states('sensor.x')). Bei einer Umbenennung bricht das ohne Warnung. Eine Heuristik: Die Regel sieht nur Treffer in Anführungszeichen.",
+  polRule_turn_on_only: "Wird nur eingeschaltet", polDesc_turn_on_only: "Schalter, Lichter, Ventilatoren und Helfer, die Automationen oder Skripte einschalten, ohne dass eine Konfiguration sie ausschaltet oder umschaltet. Ausschalten per Hand, Dashboard oder Sprache sieht die Regel nicht.",
   polRule_exposure_sensitive: "Sensible Entität freigegeben", polDesc_exposure_sensitive: "Schloss, Alarmanlage, Person, Standort-Tracker und Garagen-/Tor-Abdeckung für einen Assistenten oder eine Bridge freigegeben.",
-  polRule_battery_no_automation: "Batterie niedrig ohne Automation", polDesc_battery_no_automation: "Batterien unter der eingestellten Schwelle, auf die keine Automation verweist. Niemand wird benachrichtigt.",
+  polRule_battery_no_automation: "Batterie niedrig ohne Automation", polDesc_battery_no_automation: "Batterien unter der eingestellten Schwelle, auf die keine Automation direkt verweist. Prüft eine Automation alle Batterien auf einmal, meldet die Regel nichts.",
   polRule_recorder_unused: "Schreibt viel in den Recorder, wird nicht verwendet", polDesc_recorder_unused: "Entitäten mit mindestens {n} Änderungen pro Tag in den letzten Last-Zahlen, auf die nichts verweist. Kandidaten für den Recorder-Ausschluss. Die Regel startet keine Recorder-Abfrage.",
   polRule_recorder_retention: "Lange Aufbewahrung bei großer Datenbank", polDesc_recorder_retention: "Der Recorder behält mehr als {n} Tage und die Datenbank ist größer als {gb} GB. Die Regel liest die zuletzt berechneten Datenbank-Zahlen.",
-  polPendingLoad: "Noch nicht berechnet: Öffne Recorder → Last einmal, dann prüft die Regel diese Zahlen.", polPendingDb: "Noch nicht berechnet: Öffne Recorder → Datenbank einmal, dann prüft die Regel diese Zahlen.",
-  polAlso_template_attribute: "Fehlt: {ids}", polAlso_automation_literal_ids: "Feste IDs: {ids}", polAlso_automation_self_trigger: "Ändert den eigenen Auslöser: {ids}", polAlso_exposure_sensitive: "Freigegeben für: {ids}",
+  polPendingLoad: "Noch nicht berechnet: Öffne Recorder → Last einmal, dann prüft die Regel diese Zahlen.", polPendingGo: "Dorthin", polWaits: "wartet auf Zahlen", polPendingDb: "Noch nicht berechnet: Öffne Recorder → Datenbank einmal, dann prüft die Regel diese Zahlen.",
+  polAlso_automation_literal_ids: "Feste IDs: {ids}", polAlso_exposure_sensitive: "Freigegeben für: {ids}",
   polRetention: "Behält {days} Tage, Datenbank {size}", polTriggers: "{n} Auslöser",
 });
 Object.assign(TEXT.en, {
@@ -6102,29 +6196,24 @@ Object.assign(TEXT.en, {
   polRule_device_model: "Device without manufacturer or model", polDesc_device_model: "Active devices (no services, no sub-devices) that do not name both. Mostly helpers and older integrations.",
   polRule_area_empty: "Empty area", polDesc_area_empty: "Areas with no entity and no device.",
   polRule_label_unused: "Label without use", polDesc_label_unused: "Labels that no entity, device or area carries. The label housekeeper_ignore does not count.",
-  polRule_automation_error_handling: "Automation without error handling (hint)", polDesc_automation_error_handling: "At least two actions, no condition, and neither continue_on_error nor a branch. A heuristic: it only shows where one failing step takes the others down.",
   polRule_automation_triggers: "Automation with very many triggers", polDesc_automation_triggers: "More than {n} triggers are hard to maintain. Several small automations often help.",
-  polRule_input_select_options: "Select helper: option does not exist (hint)", polDesc_input_select_options: "An automation compares an input_select with an option it does not have, or selects it. The comparison never matches; the error stays silent.", polAlso_input_select_options: "Missing: {ids}",
-  polRule_statistic_helper_source: "Meter helper with a source that does not fit (hint)", polDesc_statistic_helper_source: "A utility meter whose source has neither total nor total_increasing as its state class, or an integral or derivative over a source without a unit.", polAlso_statistic_helper_source: "Concerns: {ids}",
-  polRule_helper_duplicate: "Helper twice (hint)", polDesc_helper_duplicate: "Two helpers of the same type with exactly the same settings, only the name differs. One of them is usually enough; \"Replace references\" switches the references.", polAlso_helper_duplicate: "Same as: {ids}",
-  polRule_group_members: "Group with gaps (hint)", polDesc_group_members: "A group with a single member or with members that no longer exist. It then switches less than expected or never reports a state.", polAlso_group_members: "Affects: {ids}",
-  polRule_helper_cycle: "Helper reads itself (hint)", polDesc_helper_cycle: "A helper whose source (also through other helpers) is itself again. Its value then depends on itself and can build up or stand still.",
-  polRule_helper_area: "Helper without an area (hint)", polDesc_helper_area: "Input helpers, counters, timers and helper entries that belong to no area. An area helps to sort them in dashboards and voice control.",
-  polRule_input_number_config: "Number helper with an inconsistent range (hint)", polDesc_input_number_config: "An input_number whose minimum is not below its maximum, whose step is larger than the range, or whose value lies outside it.", polAlso_input_number_config: "Problem: {ids}",
-  polRule_helper_write_only: "Helper that is only written (hint)", polDesc_helper_write_only: "Input helpers, counters and timers that an automation sets but nothing reads: not as a trigger, not as a condition, not in a template or a dashboard.",
-  polRule_template_unused: "Template helper without use (hint)", polDesc_template_unused: "A template helper whose entities nothing uses. It may be a leftover; you can delete it in Home Assistant under Helpers.",
-  polRule_template_guard: "Template without a guard against missing values (hint)", polDesc_template_guard: "Template helpers that turn a value into a number with float or int, without a default and without a check. When the source drops out, the helper reports errors or calculates with wrong values. For example float(0) or an is_number test.",
-  polRule_template_attribute: "Template reads an attribute that does not exist (hint)", polDesc_template_attribute: "A template helper that reads an attribute its entity does not have. Such a template gets nothing, and a condition waiting for it never matches. Nothing tells you either. Only entities with a readable state are checked; templates with a default or an is-defined test are left alone.",
-  polRule_template_no_unique_id: "Template entity without a unique ID (hint)", polDesc_template_no_unique_id: "Template entities from YAML without a unique_id. Home Assistant does not keep them in the registry; you cannot rename or disable them in the interface.",
-  polRule_automation_literal_ids: "Literal entity ids in templates (hint)", polDesc_automation_literal_ids: "Templates that name an entity as text (for example states('sensor.x')). A rename breaks them without a warning. A heuristic: the rule only sees hits in quotation marks.",
-  polRule_automation_self_trigger: "Automation triggers itself (hint)", polDesc_automation_self_trigger: "A state trigger on an entity the same automation changes. That can be a loop, but sometimes it is intended.",
-  polRule_turn_on_only: "Only ever turned on (hint)", polDesc_turn_on_only: "Switches, lights, fans and helpers that automations or scripts turn on while no configuration turns them off or toggles them. Turning off by hand, dashboard or voice is not seen.",
+  polRule_statistic_helper_source: "Meter helper with a source that does not fit", polDesc_statistic_helper_source: "A utility meter whose source has neither total nor total_increasing as its state class, or an integral or derivative over a source without a unit.", polAlso_statistic_helper_source: "Concerns: {ids}",
+  polRule_helper_duplicate: "Helper twice", polDesc_helper_duplicate: "Two helpers of the same type with exactly the same settings, only the name differs. One of them is usually enough; \"Replace references\" switches the references.", polAlso_helper_duplicate: "Same as: {ids}",
+  polRule_group_members: "Group with a single member", polDesc_group_members: "A group with a single member adds nothing: the member can be used directly. Members that no longer exist are listed under Findings.", polAlso_group_members: "Affects: {ids}",
+  polRule_helper_cycle: "Helper reads itself", polDesc_helper_cycle: "A helper whose source (also through other helpers) is itself again. Its value then depends on itself and can build up or stand still.",
+  polRule_helper_area: "Helper without an area", polDesc_helper_area: "Input helpers, counters, timers and helper entries that belong to no area. An area helps to sort them in dashboards and voice control.",
+  polRule_helper_write_only: "Helper that is only written", polDesc_helper_write_only: "Input helpers, counters and timers that an automation sets but nothing reads: not as a trigger, not as a condition, not in a template or a dashboard.",
+  polRule_template_unused: "Template helper without use", polDesc_template_unused: "A template helper whose entities nothing uses. It may be a leftover; you can delete it in Home Assistant under Helpers.",
+  polRule_template_guard: "Template without a guard against missing values", polDesc_template_guard: "Template helpers that turn a value into a number with float or int, without a default and without a check. When the source drops out, the helper reports errors or calculates with wrong values. For example float(0) or an is_number test.",
+  polRule_template_no_unique_id: "Template entity without a unique ID", polDesc_template_no_unique_id: "Template entities from YAML without a unique_id. Home Assistant does not keep them in the registry; you cannot rename or disable them in the interface.",
+  polRule_automation_literal_ids: "Literal entity ids in templates", polDesc_automation_literal_ids: "Templates that name an entity as text (for example states('sensor.x')). A rename breaks them without a warning. A heuristic: the rule only sees hits in quotation marks.",
+  polRule_turn_on_only: "Only ever turned on", polDesc_turn_on_only: "Switches, lights, fans and helpers that automations or scripts turn on while no configuration turns them off or toggles them. Turning off by hand, dashboard or voice is not seen.",
   polRule_exposure_sensitive: "Sensitive entity exposed", polDesc_exposure_sensitive: "Lock, alarm panel, person, location tracker and garage/gate cover exposed to an assistant or a bridge.",
-  polRule_battery_no_automation: "Low battery without an automation", polDesc_battery_no_automation: "Batteries below the set threshold that no automation refers to. Nobody gets notified.",
+  polRule_battery_no_automation: "Low battery without an automation", polDesc_battery_no_automation: "Batteries below the set threshold that no automation refers to directly. If an automation checks all batteries at once, the rule reports nothing.",
   polRule_recorder_unused: "Writes a lot to the recorder, unused", polDesc_recorder_unused: "Entities with at least {n} changes per day in the last load numbers that nothing refers to. Candidates for a recorder exclusion. The rule never starts a recorder query.",
   polRule_recorder_retention: "Long retention with a big database", polDesc_recorder_retention: "The recorder keeps more than {n} days and the database is bigger than {gb} GB. The rule reads the last calculated database numbers.",
-  polPendingLoad: "Not calculated yet: open Recorder → Load once, then the rule checks those numbers.", polPendingDb: "Not calculated yet: open Recorder → Database once, then the rule checks those numbers.",
-  polAlso_template_attribute: "Missing: {ids}", polAlso_automation_literal_ids: "Literal ids: {ids}", polAlso_automation_self_trigger: "Changes its own trigger: {ids}", polAlso_exposure_sensitive: "Exposed to: {ids}",
+  polPendingLoad: "Not calculated yet: open Recorder → Load once, then the rule checks those numbers.", polPendingGo: "Go there", polWaits: "waits for numbers", polPendingDb: "Not calculated yet: open Recorder → Database once, then the rule checks those numbers.",
+  polAlso_automation_literal_ids: "Literal ids: {ids}", polAlso_exposure_sensitive: "Exposed to: {ids}",
   polRetention: "Keeps {days} days, database {size}", polTriggers: "{n} triggers",
 });
 
@@ -6144,8 +6233,10 @@ class InventoryMixin {
   set statusFilter(v) { this.invSetFilter("status", v); }
   get labelList() { return this.lfList(this.invState().f.label); }
   get reasonList() { return this.lfList(this.invState().f.reason); }
+  // "Enabled" beside the state "Active" says the same twice.
+  invReason(item) { return item.reason === "enabled" ? "" : item.reason; }
   // The reason of the column "Reason" as a value to filter by: the cause of the state, missing references, or why an entity is off.
-  invReasonKey(item) { return item.reason || (item.missing_reference_count ? "missingReferences" : "") || (item.entity_status && item.entity_status !== "active" && item.entity_reason) || ""; }
+  invReasonKey(item) { return this.invReason(item) || (item.missing_reference_count ? "missingReferences" : "") || (item.entity_status && item.entity_status !== "active" && item.entity_reason) || ""; }
   get labelFilter() { return this.labelList.join(","); }
   set labelFilter(v) { this.invSetFilter("label", v); }
   // The origin only means something for integrations: it is dropped with any other type.
@@ -6160,7 +6251,7 @@ class InventoryMixin {
   invObjects() {
     return this.memo("invObjects", [], () => {
       const own = new Set(this.data.objects.filter(o => o.object_type === "automation" || o.object_type === "script" || o.object_type === "scene").map(o => o.object_id));
-      return this.data.objects.filter(o => !(o.object_type === "entity" && own.has(o.object_id)));
+      return this.data.objects.filter(o => !(o.object_type === "entity" && own.has(o.object_id)) && !LOOSE_TYPES.includes(o.object_type));
     });
   }
 
@@ -6170,7 +6261,7 @@ class InventoryMixin {
     const type = this.typeFilter, status = this.statusList, origin = this.originFilter, idle = this.helperIdle, gap = this.helperGapList, label = this.labelList, why = this.reasonList;
     return this.memo("inventory", [q, type, status.join(","), why.join(","), origin, idle, gap.join(","), label.join("\u0001"), sort, st.dir, this.lang], () => {
       const { natural, ids } = this.collators();
-      const reason = item => (item.reason ? this.t(item.reason) : item.missing_reference_count ? String(item.missing_reference_count) : "");
+      const reason = item => (this.invReason(item) ? this.t(item.reason) : item.missing_reference_count ? String(item.missing_reference_count) : "");
       const pick = item => sort === "status" ? item.status : sort === "type" ? item.object_type : sort === "since" ? item.status_since : sort === "version" ? item.integration_version : sort === "reason" ? reason(item) : sort === "entities" ? String(item.entity_count ?? "") : sort === "usedByCol" ? String(this.usedByCount(item) ?? "") : sort === "changedCol" ? (item.last_changed || "") : sort === "helperAreaCol" ? this.helperPlaceText(item, "areas") : sort === "helperLabelCol" ? this.helperPlaceText(item, "labels") : (item.name || item.object_id);
       const rows = this.invObjects().filter(item => (!q || this.haystack(item).includes(q)) && (!type || (type === "helper" ? this.isHelper(item) : type === RATED_TYPE ? HEALTH_TYPES.includes(item.object_type) : item.object_type === type))
         && (!status.length || status.includes(item.status))
@@ -6276,7 +6367,7 @@ class InventoryMixin {
     const integ = this.typeFilter === "config_entry", helperMode = this.typeFilter === "helper";
     const integCols = [...(integ ? ["version", "entities"] : []), ...(helperMode ? ["usedByCol", "changedCol", "helperAreaCol", "helperLabelCol"] : [])];
     const colValue = (item, k) => k === "version" ? (item.object_type === "config_entry" ? item.integration_version || "" : "") : k === "entities" ? (item.object_type === "config_entry" ? item.entity_count ?? 0 : "") : k === "usedByCol" ? this.usedByCount(item) ?? "" : k === "helperAreaCol" ? this.helperPlaceText(item, "areas") : k === "helperLabelCol" ? this.helperPlaceText(item, "labels") : item.last_changed || "";
-    const reasonText = item => (item.reason ? this.t(item.reason) : item.missing_reference_count ? `${item.missing_reference_count} ${this.t("missingReferences")}` : item.entity_status && item.entity_status !== "active" && item.entity_reason ? this.t(item.entity_reason) : "");
+    const reasonText = item => (this.invReason(item) ? this.t(item.reason) : item.missing_reference_count ? `${item.missing_reference_count} ${this.t("missingReferences")}` : item.entity_status && item.entity_status !== "active" && item.entity_reason ? this.t(item.entity_reason) : "");
     this.setExporter("inventory", "inventory", [this.t("name"), "ID", this.t("type"), this.t("status"), this.t("reason"), this.t("since"), ...(integ ? [this.t("origin")] : []), ...integCols.map(k => this.t(k))], () => rows.map(i => [i.name, i.object_id, this.t(i.object_type), this.statusLabel(i.status), reasonText(i), i.status_since || "", ...(integ ? [i.object_type === "config_entry" ? this.t(i.custom ? "originKindCustom" : "originKindCore") : ""] : []), ...integCols.map(k => colValue(i, k))]));
     const sorts = [
       { key: "name", label: "sortName", dir: "asc" }, { key: "type", label: "sortType", dir: "asc" }, { key: "status", label: "status", dir: "asc" },
@@ -6353,7 +6444,7 @@ class InventoryMixin {
     const table = `<table class="invtypes"><thead><tr><th>${this.t("type")}</th><th>${this.t("invColCount")}</th><th>${this.t("invColShare")}</th><th>${this.statusLabel("unavailable")}</th><th>${this.statusLabel("orphaned")}</th></tr></thead><tbody>${rows.map(lineWithSub).join("")}${others}${allRow}</tbody></table>${more}`;
     const filtered = this.typeFilter || this.statusFilter;
     const shown = this.filtered().length;
-    return `<div class="panel">${this.fold("inv_types", { title: this.esc(this.t("byType")), pill: filtered ? this.t("invOfAll", { n: this.formatNumber(shown), total: this.formatNumber(all.length) }) : "" }, `<div class="invbody">${donut}<div class="tablewrap">${table}</div></div>`, true)}</div>`;
+    return `<div class="panel">${this.fold("inv_types", { title: this.esc(this.t("byType")), pill: filtered ? this.t("invOfAll", { n: this.formatNumber(shown), total: this.formatNumber(all.length) }) : "" }, `<div class="invbody">${donut}<div class="tablewrap">${table}</div></div>`, !this.fcPhone())}</div>`; // on a phone it would fill the screen above the list
   }
 
   // Where an object stands: the floor and area that contain it, or those of the device it comes from. Not part of the origin chain.
@@ -6454,15 +6545,17 @@ class GraphMixin {
   useGraph() { return this.prefs.graphMode === "graph" && this.canGraph(); }
 
   // Walks the edges level by level from the object. Left: what the object comes from (non-usage
-  // edges pointing at it). Right: what uses it (usage edges pointing at it) and what it uses
-  // (edges leaving it). Returns nodes per level, the edges between included nodes and the notes.
+  // edges pointing at it) and what it uses (usage edges leaving it). Right: what uses it (usage edges pointing at it)
+  // and what it provides (the other edges leaving it). So a value always flows from left to right. Returns nodes per level, the edges between included nodes and the notes.
   graphModel(item, key, { depth = 1, relation = "", certainOnly = false, limit = GRAPH_NODE_STEP, group = true, open = new Set() } = {}) {
     const matches = r => !relation || (relation === "@origin" ? !USAGE_RELATIONS.includes(r) : relation === "@usage" ? USAGE_RELATIONS.includes(r) : r === relation);
     const keep = e => matches(e.relation) && (!certainOnly || e.confidence === "certain");
     const sides = {
-      left: { levels: [], seen: new Map(), next: node => this.edgesTo(node).filter(e => !USAGE_RELATIONS.includes(e.relation) && keep(e)).map(e => [e.source, e]) },
+      left: { levels: [], seen: new Map(), next: (node, via) => (via === "out"
+        ? this.edgesFrom(node).filter(e => USAGE_RELATIONS.includes(e.relation) && keep(e)).map(e => [e.target, e])
+        : this.edgesTo(node).filter(e => !USAGE_RELATIONS.includes(e.relation) && keep(e)).map(e => [e.source, e])) },
       right: { levels: [], seen: new Map(), next: (node, via) => (via === "out"
-        ? this.edgesFrom(node).filter(keep).map(e => [e.target, e])
+        ? this.edgesFrom(node).filter(e => !USAGE_RELATIONS.includes(e.relation) && keep(e)).map(e => [e.target, e])
         : this.edgesTo(node).filter(e => USAGE_RELATIONS.includes(e.relation) && keep(e)).map(e => [e.source, e])) },
     };
     const edges = [], cycles = new Set(), loops = new Map();
@@ -6476,8 +6569,9 @@ class GraphMixin {
       for (let level = 1; level <= depth && frontier.length; level++) {
         const found = [];
         for (const parent of frontier) {
-          const candidates = name === "right" && parent.key === key
-            ? [...sides.right.next(key, "in").map(([k, e]) => [k, e, "in"]), ...sides.right.next(key, "out").map(([k, e]) => [k, e, "out"])]
+          // On the left every node is asked both ways: what the object uses has an origin of its own.
+          const candidates = name === "left" || parent.key === key
+            ? [...side.next(parent.key, "in").map(([k, e]) => [k, e, "in"]), ...side.next(parent.key, "out").map(([k, e]) => [k, e, "out"])]
             : side.next(parent.key, parent.via).map(([k, e]) => [k, e, parent.via]);
           for (const [other, edge, via] of candidates) {
             const known = side.seen.get(other);
@@ -6997,7 +7091,7 @@ class UnusedMixin {
     this._hass.callWS({ type: "ha_housekeeper/statistics_last", ids: want })
       .then(res => {
         if (!res?.available || res.busy) { want.forEach(id => delete x.spans[id]); return; }
-        for (const id of want) x.spans[id] = { first: res.first?.[id] ?? null, last: res.last?.[id] ?? null, rows: res.rows?.[id] ?? 0 };
+        for (const id of want) x.spans[id] = { first: res.first?.[id] ?? null, last: res.last?.[id] ?? null, rows: res.rows?.[id] ?? 0, ...res.units?.[id] };
       })
       .catch(() => want.forEach(id => delete x.spans[id]))
       .then(() => { if (this.xfer === x) this.render(); });
@@ -7013,6 +7107,19 @@ class UnusedMixin {
     if (old.last >= neu.first) return [{ tone: "mute", text: this.t("xferOverlap") }];
     const gap = Math.round((neu.first - old.last) / 3600) - 1;
     return gap > 0 ? [{ tone: "mute", text: this.t("xferGap", { hours: gap }) }] : [];
+  }
+
+  // The stored units decide: one kind is converted while copying, anything else is refused by the preview, so it is red here.
+  // Before they are read (or without statistics at the target) only the units shown by the entities can be compared.
+  xferUnitNotes(pair, target) {
+    const x = this.xfer, old = x.spans[pair.object_id], neu = x.spans[target];
+    const note = (tone, key, a, b) => [{ tone, text: this.t(key, { old: a || "–", new: b || "–" }) }];
+    if (old?.rows && neu?.rows && "unit" in old && "unit" in neu) {
+      if (this.sameUnit(old.unit, neu.unit)) return [];
+      return old.family && old.family === neu.family ? note("mute", "xferUnitConverted", old.unit, neu.unit) : note("red", "xferUnitBlocked", old.unit, neu.unit);
+    }
+    const picked = this.findObject(`entity:${target}`);
+    return picked && this.sameUnit(picked.unit, pair.unit) === false ? note("warn", "rwWarnUnit", pair.unit, picked.unit) : [];
   }
 
   // The best proposal for every row that has none yet; a new entity is never proposed twice.
@@ -7049,9 +7156,7 @@ class UnusedMixin {
     if (!target) return [];
     const out = [], other = x.pairs.find(p => p.object_id !== pair.object_id && x.choices[p.object_id] === target);
     if (other) out.push({ tone: "red", text: this.t("rwErrDuplicate", { name: other.name }) });
-    const picked = this.findObject(`entity:${target}`);
-    if (picked && this.sameUnit(picked.unit, pair.unit) === false) out.push({ tone: "warn", text: this.t("rwWarnUnit", { old: pair.unit || "–", new: picked.unit || "–" }) });
-    return [...out, ...this.xferSpanNotes(pair)];
+    return [...out, ...this.xferUnitNotes(pair, target), ...this.xferSpanNotes(pair)];
   }
 
   async xferCreate() {
@@ -7343,7 +7448,7 @@ class DiagnosisMixin {
       switch (item.reason) {
         case "state_available": cause = t("cause_ok"); break;
         case "entity_disabled": case "device_disabled": case "integration_disabled": case "device_missing": case "config_entry_missing": case "not_provided":
-          cause = t(`cause_${item.reason}`); break;
+          cause = t(item.reason === "device_missing" ? "diagDeviceMissing" : `cause_${item.reason}`); break;
         case "state_missing": cause = broken ? t("cause_state_missing_integration", broken) : t("cause_state_missing"); break;
         case "state_unavailable": cause = broken ? t("cause_state_unavailable_integration", broken) : t("cause_state_unavailable"); break;
         case "state_unknown": cause = t("cause_state_unknown"); break;
@@ -7357,7 +7462,10 @@ class DiagnosisMixin {
         }
       }
       const brokenMembers = this.data.findings.filter(f => f.rule_id === "entity.missing_member" && f.object_id === item.object_id);
-      brokenMembers.forEach(f => rows.push(this.check(t("missing_member"), "red", f.affected_object, t("missing"))));
+      brokenMembers.forEach(f => rows.push(this.check(t("missing_member"), "red", [f.affected_object, this.suggestText(f)].filter(Boolean).join(" · "), t("missing"))));
+      const trackers = this.data.findings.filter(f => this.trackerGone(f) && f.object_id === item.object_id);
+      trackers.forEach(f => rows.push(this.check(t("missing_tracker"), "red", [f.affected_object, this.suggestText(f)].join(" · "), t("missing"))));
+      if (trackers.length) { cause = this.tCount("causeTrackerGone", trackers.length); hint = t("hintTrackerGone"); tone = "red"; }
       if (item.duplicate_of) {
         rows.push(this.check(t("duplicateTwin"), "violet", item.duplicate_of, t("possible_duplicate"), `entity:${item.duplicate_of}`));
         cause = `${t("cause_duplicate", { twin: item.duplicate_of })} ${cause}`;
@@ -7373,7 +7481,7 @@ class DiagnosisMixin {
         if (!hint) hint = t("hint_unstable");
       }
       if (brokenMembers.length) {
-        cause = `${t("cause_group_broken", { count: brokenMembers.length })} ${cause}`;
+        cause = `${this.tCount("cause_group_broken", brokenMembers.length)} ${cause}`;
         hint = t("hint_group_broken");
         tone = "red";
       }
@@ -7406,10 +7514,13 @@ class DiagnosisMixin {
         rows.push(this.check(t("status"), tone, item.name, t(`cs_${state}`)));
         if (item.error) rows.push(this.check(t("entryError"), tone, item.error, ""));
         cause = t(item.error ? "cause_entry_problem_error" : "cause_entry_problem", { state: t(`cs_${state}`), error: item.error || "" }); hint = t("hint_integration");
+        const why = this.problemWhy(item);
+        if (why?.app) { rows.push(this.check(t("app"), "red", why.app.name || why.app.object_id, t("stopped"), this.objectKey(why.app))); cause = `${why.text}.`; hint = t("whyAppNote"); }
       }
       const helperBroken = this.data.findings.filter(f => f.rule_id === "config_entry.missing_entity" && f.object_id === item.object_id);
       helperBroken.forEach(f => rows.push(this.check(t("missing_entity"), "red", [f.affected_object, this.placeText(f)].filter(Boolean).join(" · "), t("missing"), null, this.suggestHtml(f))));
-      if (helperBroken.length) { cause = t("cause_helper_broken", { count: helperBroken.length }); hint = t("hint_helper_broken"); tone = "red"; }
+      if (helperBroken.some(f => this.settingsGone(f))) { cause = this.tCount("causeSettingsGone", helperBroken.length); hint = t("hintSettingsGone"); tone = "red"; }
+      else if (helperBroken.length) { cause = t("cause_helper_broken", { count: helperBroken.length }); hint = t("hint_helper_broken"); tone = "red"; }
       const helperCalls = this.data.findings.filter(f => f.rule_id === "config_entry.missing_service" && f.object_id === item.object_id);
       helperCalls.forEach(f => rows.push(this.check(t("missing_service"), "red", [f.affected_object, this.placeText(f)].filter(Boolean).join(" · "), t("missing"), null, this.suggestHtml(f))));
       if (helperCalls.length) {
@@ -7430,7 +7541,7 @@ class DiagnosisMixin {
       const runRow = this.runsRow(item), runWarn = (runRow?.findings || []).filter(f => f.level !== "info");
       runWarn.forEach(f => rows.push(this.check(t("knownRuns"), f.level, this.runFindingText(f).replace(/<[^>]+>/g, ""), t((RUN_FINDINGS[f.kind] || ["rfLabelFailing"])[0]))));
       const gone = [...new Set(broken.map(f => f.affected_object).filter(Boolean))];
-      cause = broken.length ? (gone.length === 1 ? t("cause_broken_one", { name: item.name || item.object_id, target: gone[0] }) : t("cause_automation_broken", { count: broken.length })) : unused ? t(`cause_${unused.rule_id.split(".")[1]}`, { days: unused.evidence?.[0]?.days ?? "" }) : runWarn.length ? this.runFindingText(runWarn[0]).replace(/<[^>]+>/g, "") : t("cause_automation_ok");
+      cause = broken.length ? (gone.length === 1 ? t("cause_broken_one", { name: item.name || item.object_id, target: gone[0] }) : this.tCount("cause_automation_broken", broken.length)) : unused ? t(`cause_${unused.rule_id.split(".")[1]}`, { days: unused.evidence?.[0]?.days ?? "" }) : runWarn.length ? this.runFindingText(runWarn[0]).replace(/<[^>]+>/g, "") : t("cause_automation_ok");
       if (runWarn.length && !broken.length && !unused) { hint = t(`rfHint_${runWarn[0].kind}`); tone = "warn"; }
       if (unused && !broken.length) { hint = t("hint_unused"); tone = "warn"; }
       if (broken.length) { hint = t("hint_automation_broken"); tone = "red"; }
@@ -7481,7 +7592,7 @@ class DiagnosisMixin {
     const m = this.impact(item, key);
     if (!m) return "";
     const title = m.certain ? "impactCertain" : m.hits.length ? "impactProbable" : "impactNone";
-    const text = m.certain ? this.t("impactCertainText", { count: m.certain }) : m.hits.length ? this.t("impactProbableText", { count: m.probable }) : this.t("impactNoneText");
+    const text = m.certain ? this.tCount("impactCertainText", m.certain) : m.hits.length ? this.tCount("impactProbableText", m.probable) : this.t("impactNoneText");
     const icon = { ok: "mdi:check-circle", warn: "mdi:alert-circle", red: "mdi:alert-octagon" }[m.tone];
     const hitRows = m.hits.map(h => {
       const obj = this.findObject(h.key);
@@ -7621,9 +7732,9 @@ class DiagnosisMixin {
     // An entity names its config entry (the integration page needs one), else the integration itself.
     const entryKey = item.object_type !== "entity" ? null : item.config_entry_id && this.findObject(`config_entry:${item.config_entry_id}`) ? `config_entry:${item.config_entry_id}` : `integration:${item.platform}`;
     const linkTo = (k, text) => k && this.findObject(k) ? `<button class="link" data-object="${this.esc(k)}">${this.esc(text)}</button>` : this.esc(text);
-    const risk = impact ? { tone: impact.tone, text: impact.hits.length ? this.t("riskHits", { n: impact.hits.length, c: impact.certain }) : this.t("riskNone") } : null;
+    const risk = impact ? { tone: impact.tone, text: impact.hits.length ? this.tCount("riskHits", impact.hits.length, { c: impact.certain }) : this.t("riskNone") } : null;
     return [
-      item.reason ? [this.t("sumCause"), this.esc(this.t(item.reason))] : null,
+      item.reason && item.reason !== "enabled" ? [this.t("sumCause"), this.esc(this.t(item.reason))] : null,
       item.status_since ? [this.t("since"), this.esc(this.formatDate(item.status_since))] : null,
       integration ? [this.t("sumIntegration"), item.object_type === "config_entry" && this.findObject(`integration:${item.domain}`) ? `<button class="link" data-object="${this.esc(`integration:${item.domain}`)}" title="${this.esc(this.t("intToIntegration"))}">${this.esc(integration)}</button>` : linkTo(entryKey, integration)] : null,
       device ? [this.t("sumDevice"), linkTo(this.objectKey(device), device.name)] : null,
@@ -7655,6 +7766,7 @@ class DiagnosisMixin {
 
   detail() {
     const base = this.selected;
+    if (base.object_type === "repository") return this.repositoryDetail(base);
     const item = { ...base, ...(this.details.get(this.objectKey(base)) || {}) };
     const key = this.objectKey(item);
     if (["automation", "script"].includes(item.object_type)) { this.ensureRuns(); this.ensureQuality(); }
@@ -7669,6 +7781,7 @@ class DiagnosisMixin {
     if (item.object_type === "device") this.ensureLifecycle(item.object_id);
     if (NOTE_TYPES.includes(item.object_type)) this.ensureJournal();
     this.ensureCorrelations();
+    if (this.detailTab === "removal") { const page = this.removalPage(item); if (page) return page; }
     const tabs = this.detailTabs(item, key);
     const tab = tabs.some(([id]) => id === this.detailTab) ? this.detailTab : "overview";
     const path = this.haPath(item), tone = this.tone(item.status) === "ok" ? "" : this.tone(item.status);
@@ -7678,7 +7791,7 @@ class DiagnosisMixin {
     const primary = moreInfo || ap.primary;
     const exportable = ["entity", "device", "area", "automation", "script", "scene", "dashboard"].includes(item.object_type);
     const reloadIds = item.object_type === "integration" && item.status === "problem" ? item.entries.filter(e => e.status === "problem").map(e => e.object_id) : [];
-    const menu = [reloadIds.length ? ["mdi:reload", "actReload", `data-act-reload="${this.esc(reloadIds.join(","))}"`] : null, ["mdi:source-fork", "showInGraph", `data-graph-open="${this.esc(item.object_type === "integration" ? this.objectKey(item.entries[0]) : key)}"`], exportable ? ["mdi:export-variant", "xpButton", `data-xp-from="${this.esc(key)}"`] : null, null, ...ap.menu];
+    const menu = [reloadIds.length ? ["mdi:reload", "actReload", `data-act-reload="${this.esc(reloadIds.join(","))}"`] : null, item.object_type === "integration" && !item.entries.length ? null : ["mdi:source-fork", "showInGraph", `data-graph-open="${this.esc(item.object_type === "integration" ? this.objectKey(item.entries[0]) : key)}"`], exportable ? ["mdi:export-variant", "xpButton", `data-xp-from="${this.esc(key)}"`] : null, null, ...ap.menu];
     const summary = this.detailSummary(item, key).map(([label, value]) => `<span><small>${label}</small><b>${value}</b></span>`).join("");
     const tablist = tabs.map(([id, label, count, tone]) => `<button class="tab" role="tab" id="hk-tab-${id}" aria-selected="${id === tab}" aria-controls="hk-tabpanel" tabindex="${id === tab ? 0 : -1}" data-detail-tab="${id}">${this.t(label)}${count ? ` <em>${this.formatNumber(count)}</em>` : ""}${tone ? `<i class="tabdot ${tone}" aria-hidden="true"></i>` : ""}</button>`).join("");
     return `<div class="crumbs"><button class="btn" data-action="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("backToName", { name: this.esc(back) })}</button><span class="trail">${this.t(this.view)} › ${this.t(item.object_type)}</span></div>
@@ -7716,8 +7829,8 @@ class DiagnosisMixin {
       const labelOnly = ["automation", "script", "scene", "area"].includes(item.object_type);
       return `<div class="stack">${cards ? `<div class="propgrid">${cards}</div>` : ""}${cards && !labelOnly ? "" : `<section class="panel"><div class="panelhead"><h2>${this.t("registry")}</h2></div><div class="pad"><dl class="kv"><dt>${this.t("type")}</dt><dd>${this.t(item.object_type)}</dd>${fields.map(([k, v]) => `<dt>${this.esc(k)}</dt><dd>${this.esc(Array.isArray(v) ? v.join(", ") : v)}</dd>`).join("")}</dl></div></section>`}${automation}${this.detailLoading ? `<p class="sub">${this.t("loading")}</p>` : ""}</div>`;
     }
-    if (ACTION_TYPES.includes(item.object_type)) return `<div class="detailgrid"><div class="stack">${this.diagnosisCard(item)}${this.polObjectCard(item)}${this.nextStepBand(item, key)}${this.impactCard(item, key)}</div><div class="stack">${KNOWN_TYPES.includes(item.object_type) ? this.knownCard(item, key) : this.factsCard(item, key)}${this.entityRecorderCard(item)}</div></div>`;
-    return `<div class="detailgrid"><div class="stack">${this.diagnosisCard(item)}${this.polObjectCard(item)}${this.actionsCard(item, key)}${this.detailEditCard(item)}${this.impactCard(item, key)}</div><div class="stack">${this.factsCard(item, key)}${this.entityRecorderCard(item)}${this.entityTrimCard(item)}${this.staleCard(item)}</div></div>`;
+    if (ACTION_TYPES.includes(item.object_type)) return `<div class="detailgrid"><div class="stack">${this.nextStepBand(item, key)}${this.diagnosisCard(item)}${this.cardSourcesCard(item)}${this.polObjectCard(item)}${this.impactCard(item, key)}</div><div class="stack">${KNOWN_TYPES.includes(item.object_type) ? this.knownCard(item, key) : this.factsCard(item, key)}${this.entityRecorderCard(item)}</div></div>`;
+    return `<div class="detailgrid"><div class="stack">${this.diagnosisCard(item)}${this.cardSourcesCard(item)}${this.polObjectCard(item)}${this.actionsCard(item, key)}${this.detailEditCard(item)}${this.impactCard(item, key)}</div><div class="stack">${this.factsCard(item, key)}${this.entityRecorderCard(item)}${this.entityTrimCard(item)}${this.staleCard(item)}</div></div>`;
   }
 }
 
@@ -7841,7 +7954,7 @@ class PropertiesMixin {
       [t("propConnections"), (item.connections || []).map(v => this.propCode(v)).join("<br>")],
     ]);
     const times = this.propCard(t("propTimes"), "mdi:clock-outline", [[t("propCreated"), this.propTime(item.created_at)], [t("propModified"), this.propTime(item.modified_at)]]);
-    return info + assignment + entities + technical + times;
+    return info + assignment + this.mqttCard(item) + entities + technical + times;
   }
 
   propertyCards(item) {
@@ -7967,12 +8080,13 @@ class MaintenanceMixin {
       disk: () => this.t("pf_disk_text", { free: this.formatBytes(state.disk?.free) }),
     };
     return checks.map(c => {
-      const items = { repairs: state.repairs, failed_entries: state.failed_entries, broken: state.broken }[c.check];
+      const items = { repairs: state.repairs, failed_entries: state.failed_entries, broken: state.broken, config_files: state.config_files }[c.check];
       const names = (items || []).slice(0, 5).map(i => i.title || i.name || i.issue_id || i.object_id).filter(Boolean).map(n => this.esc(n)).join(", ");
-      const text = detail[c.check] ? detail[c.check]() : c.count ? `${c.count}${names ? ` · ${names}` : ""}` : this.t("pf_count_none");
+      const gone = c.check === "config_files" && c.count ? this.looseFinding(items) : null;
+      const text = c.check === "config_files" && c.count ? this.looseFilesText(items) : detail[c.check] ? detail[c.check]() : c.count ? `${c.count}${names ? ` · ${names}` : ""}` : this.t("pf_count_none");
       const tone = { ok: "ok", warn: "warn", red: "red" }[c.level] || "mute";
       const icon = c.level === "ok" ? "mdi:check" : c.level === "red" ? "mdi:close-octagon-outline" : c.level === "info" ? "mdi:export" : "mdi:alert-outline";
-      return `<div class="row rel"><span class="tile ${tone}"><ha-icon icon="${icon}"></ha-icon></span><span class="row-text"><strong>${this.t(`pf_${c.check}`)}</strong><small>${text}</small></span>${c.check === "backup" ? `<button class="btn quiet" data-jump="maintenance" data-jump-tab="backup">${this.t("pfOpenBackup")}</button>` : ""}</div>`;
+      return `<div class="row rel"><span class="tile ${tone}"><ha-icon icon="${icon}"></ha-icon></span><span class="row-text"><strong>${this.t(`pf_${c.check}`)}</strong><small>${text}</small></span>${c.check === "backup" ? `<button class="btn quiet" data-jump="maintenance" data-jump-tab="backup">${this.t("pfOpenBackup")}</button>` : ""}${gone ? `<button class="btn" data-fix-open="${this.esc(gone.key)}">${this.t("looseShow")}</button>` : ""}</div>`;
     }).join("");
   }
 
@@ -8105,8 +8219,7 @@ class MaintenanceMixin {
     const loaded = { backup: Boolean(this.backup?.available), updates: Boolean(pf), blueprints: Boolean(bp) };
     const grid = this.navTiles("maintenance", tabs.map(tab => ({ ...tab, hint: this.t(tab.hint), status: true, tone: tab.pill ? tab.tone : "ok", pill: tab.pill || (loaded[tab.id] ? this.t("cleanupNothing") : "") })), open, this.t("maintenance"), true);
     // The goals are set under Rules & goals; here one line says how they stand and leads there.
-    const gl = this.goals?.goals || [], missed = gl.filter(g => g.state === "missed").length;
-    const goals = gl.length ? `<p class="factnote">${this.t("goalsLine", { met: this.formatNumber(gl.length - missed), total: this.formatNumber(gl.length) })} <button type="button" class="link" data-goals-settings>${this.t("goalsAdjust")}</button></p>` : "";
+    const goals = this.goals?.goals?.length ? `<p class="factnote">${this.goalsLine()} <button type="button" class="link" data-goals-settings>${this.t("goalsAdjust")}</button></p>` : "";
     return `<div class="stack">${grid}${goals}${open === "updates" ? this.updatesCard() : open === "blueprints" ? this.blueprintsCard() : this.backupCard()}</div>`;
   }
 }
@@ -8726,6 +8839,7 @@ class CheckLogMixin {
 
   clCheckName(area, check) {
     if (area === "backup" && check !== "run") { const k = `bh_${check}`; return this.t(k) !== k ? this.t(k) : check; }
+    if (area === "goals" && check.startsWith("rule:")) return this.goalName(check);
     if (area === "goals") { const g = `goal_${check}`; if (this.t(g) !== g) return this.t(g); }
     const k = `clCheck_${area}_${check}`;
     return this.t(k) !== k ? this.t(k) : check;
@@ -9350,8 +9464,8 @@ class RunsMixin {
       long_run: () => this.t("rfLongRun", { longest: this.runsDuration(f.longest_ms), normal: this.runsDuration(f.normal_ms) }),
       after_update: () => this.t("rfAfterUpdate", { after: f.rate_after, before: f.rate_before, what: this.esc(f.event === "ha_version" ? this.t("rfWhatHa", { to: f.to || "" }) : this.t("rfWhatEntry", { domain: f.domain || "", to: f.to || "" })) }),
       long_wait: () => this.t("rfLongWait", { duration: this.relDuration(f.seconds) }),
-      wait_no_timeout: () => this.t("rfWaitNoTimeout", { n: f.count }),
-      continue_on_error: () => this.t("rfContinue", { n: f.count }),
+      wait_no_timeout: () => this.tCount("rfWaitNoTimeout", f.count),
+      continue_on_error: () => this.tCount("rfContinue", f.count),
     }[f.kind];
     return p ? p() : "";
   }
@@ -9858,7 +9972,7 @@ class DbHealthMixin {
     }
     if (f.kind === "statistics_issues") return this.t("dbIssues", { n: n(f.series_total), list: f.series.map(s => `${this.dbSeriesName(s, links)} (${s.types.map(type => this.t(`dbIssue_${type}`) === `dbIssue_${type}` ? type : this.t(`dbIssue_${type}`)).join(", ")})`).join(", ") });
     if (f.kind === "disk_low") return this.t("dbDiskLow", { free: size(f.free_bytes), total: size(f.total_bytes) });
-    if (f.kind === "corrupt_files") return this.t("dbCorruptFiles", { n: n(f.files), size: size(f.bytes), list: f.names.map(x => this.esc(x)).join(", ") });
+    if (f.kind === "corrupt_files") return this.tCount("dbCorruptFiles", f.files, { size: size(f.bytes), list: f.names.map(x => this.esc(x)).join(", ") });
     if (f.kind === "integrity") return this.t("dbIntegrity", { at: this.formatDate(f.at), lines: f.lines.map(l => this.esc(l)).join("; ") }) + (f.unclean_starts ? ` ${this.t("dbIntegrityCrash", { n: n(f.unclean_starts) })}` : "");
     if (f.kind === "recorder_gap") return this.t("dbRecorderGap", { n: n(f.gaps), longest: this.relDuration(f.longest_seconds), latest: this.formatDate(new Date(f.latest[0].start * 1000).toISOString()) });
     return ""; // a kind from a newer backend: the row shows its name and level
@@ -10144,8 +10258,15 @@ class ExposureMixin {
     return (ids || []).map(id => this.expoAssistantName(id)).join(", ");
   }
 
+  // "Locks: 2, Persons: 1": only what is there. The server sends the first entities; when it cut the list, the numbers are left out.
+  expoKinds(f) {
+    const n = {}, whole = (f.items || []).length >= f.count;
+    for (const item of f.items || []) { const d = item.entity_id.split(".")[0]; n[d] = (n[d] || 0) + 1; }
+    return Object.entries(n).map(([d, count]) => { const key = `expoSens_${d}`, name = TEXT.en[key] ? this.t(key) : d; return whole ? `${name}: ${this.formatNumber(count)}` : name; }).join(", ") || this.formatNumber(f.count);
+  }
+
   expoFindingText(f) {
-    return this.t(`expoText_${f.kind}`, { n: this.formatNumber(f.count), alias: f.alias || "", assistant: f.assistant ? this.expoAssistantName(f.assistant) : "", domain: f.domain || "", list: this.expoAssistantList(f.assistants), reach: this.formatNumber(f.reach || 0) });
+    return this.t(`expoText_${f.kind}`, { n: this.formatNumber(f.count), alias: f.alias || "", assistant: f.assistant ? this.expoAssistantName(f.assistant) : "", domain: f.domain || "", list: this.expoAssistantList(f.assistants), reach: this.formatNumber(f.reach || 0), kinds: f.kind === "sensitive_exposed" ? this.expoKinds(f) : "" });
   }
 
   // One finding as a fold: the head always shows, the entities (a table of their own, with search, sorting and pages) and the advice only when open.
@@ -10177,7 +10298,7 @@ class ExposureMixin {
       sort: "name", tie: i => i.entry_id, empty: "expoNone",
       sorts: [{ key: "name", label: "expoColIntegration", dir: "asc", get: i => i.title || i.domain }],
       text: i => [i.title, i.domain].join(" "),
-      rowAttrs: i => `data-ha-path="${this.esc(`/config/integrations/integration/${encodeURIComponent(i.domain)}`)}" tabindex="0" role="link" aria-label="${this.esc(i.title || i.domain)}"`,
+      rowAttrs: i => this.integrationRowAttrs(i.domain, i.title),
       columns: [
         { key: "name", label: "expoColIntegration", dir: "asc", cell: i => this.nameCell(i.title || i.domain, i.domain) },
         { key: "target", label: "expoColTarget", sortable: false, cell: i => this.esc(this.t(`expoTarget_${i.target}`)) },
@@ -10298,6 +10419,7 @@ const SEARCH_WORDS = {
   exposure: "freigabe assist sprachassistent exposure voice",
   dataflow: "zugriff datenfluss webhook zugang access data flow",
   secrets: "zugangsdaten passwörter schlüssel geheimnisse credentials secrets tokens passwords",
+  persons: "personen konten benutzer handy tracker zwei-faktor langzeit-tokens anmeldung persons people accounts users phone two-factor tokens login",
   inventory: "bestand objekte entitäten geräte inventory objects entities devices",
   components: "komponenten integrationen apps add-ons components integrations",
   graph: "abhängigkeiten beziehungen netz graph dependencies relations",
@@ -10492,14 +10614,36 @@ class SearchMixin {
 // PoliciesMixin: quality rules you switch on and the objects that break them; mixed into the panel in 99-register.js.
 // Which limits a rule lets the person set; most have one under the rule's own name.
 const POL_LIMITS = Object.fromEntries(["state_rate", "automation_triggers", "dashboard_size", "recorder_unused", "user_inactive", "user_old_tokens", "companion_silent"].map(id => [id, [id]]));
+// The groups of the tab "Rules"; every rule stands in exactly one (a test compares them with the server).
+const POL_GROUPS = {
+  names: ["entity_area", "device_area", "battery_device", "duplicate_name", "naming_scheme", "entity_id_suffix", "entity_id_address", "device_model", "area_empty", "label_unused"],
+  autos: ["automation_description", "automation_label", "default_name", "script_description", "script_label", "automation_triggers", "automation_literal_ids", "turn_on_only", "battery_no_automation"],
+  helpers: ["template_unused", "template_guard", "template_no_unique_id", "helper_write_only", "helper_area", "helper_cycle", "helper_duplicate", "statistic_helper_source", "group_members"],
+  recorder: ["state_rate", "recorder_unused", "recorder_retention", "statistics_unit", "statistics_class"],
+  dashboards: ["dashboard_disabled_entities", "dashboard_duplicate_cards", "dashboard_size", "resource_dead"],
+  security: ["exposure_sensitive", "user_inactive", "user_old_tokens", "user_dead_tokens", "companion_silent"],
+  hacs: ["hacs_archived", "hacs_blocked"],
+};
+// The recommended start: rules that are seldom wrong and mostly name something worth doing.
+const POL_START = ["device_area", "duplicate_name", "helper_cycle"];
+// On from the start (DEFAULT_ON on the server): they alone do not end the recommended start.
+const POL_DEFAULT = ["hacs_archived", "hacs_blocked", "dashboard_disabled_entities", "statistics_unit", "statistics_class", "resource_dead", "user_dead_tokens"];
+// The page that shows the same in full: view and tab.
+const POL_PAGES = {
+  user_inactive: ["persons", "people"], user_old_tokens: ["persons", "tokens"], user_dead_tokens: ["persons", "tokens"], companion_silent: ["persons", "people"],
+  state_rate: ["recorder", "load"], recorder_unused: ["recorder", "load"], recorder_retention: ["recorder", "db"], hacs_archived: ["components", "hacs"], hacs_blocked: ["components", "hacs"], resource_dead: ["storage", "misc"],
+};
+const PERSON_RULES = ["user_inactive", "user_old_tokens", "companion_silent"];
 POL_LIMITS.recorder_retention = ["recorder_retention", "recorder_retention_gb"];
 
 class PoliciesMixin {
   async loadPolicies() {
     this.policiesLoading = true; this.policiesError = ""; this.render();
+    if (this.view === "dataflow" && this.sysState("dataflow").data) this.sysLoad("dataflow"); // an exception made there shows there
     try { this.policies = await this._hass.callWS({ type: "ha_housekeeper/policies" }); this.policiesAt = new Date().toISOString(); }
     catch (err) { this.policiesError = this.errText(err); }
     this.policiesLoading = false; this.render();
+    if (this.goals?.goals?.some(g => g.rule) && !this.goalsLoading) this.loadGoals(); // they count what the rules find
   }
 
   // Loads on the first visit; the answer is computed from the last scan and needs no recorder.
@@ -10509,27 +10653,73 @@ class PoliciesMixin {
     setTimeout(() => this.loadPolicies(), 0);
   }
 
-  async changePolicy(call) {
+  // Saves one setting of the rules. `at` is the rule or limit it belongs to: an error stands there and what was
+  // typed stays; `drafts` are the fields that are settled once it is saved.
+  async changePolicy(call, at = "", drafts = []) {
+    if (this.view === "policies") (this.viewTab ||= {}).policies ||= "rules"; // a first violation must not move the page to its tab
+    this.polErr = null;
     try { await this._hass.callWS(call); }
-    catch (err) { this.policiesError = this.errText(err); }
+    catch (err) { this.polErr = { at, text: this.t("actionFailed", { detail: this.errText(err) }) }; this.render(); return; }
+    for (const key of drafts) delete this.polDrafts?.[key];
+    this.toast(this.t("polSaved"));
     await this.loadPolicies();
+  }
+
+  // What the rules that are off would report; read again with every answer about the rules, the old numbers stay
+  // meanwhile. Without it a rule that is off just says so.
+  ensurePolPreview() {
+    if (!this.policies || this._polPreviewFor === this.policies) return;
+    this._polPreviewFor = this.policies;
+    setTimeout(async () => {
+      try { this.polPreview = (await this._hass.callWS({ type: "ha_housekeeper/policy_preview" })).rules || {}; }
+      catch (_) { this.polPreview = {}; }
+      this.scheduleRender();
+    }, 0);
+  }
+
+  // Switches the recommended rules on together; undo takes back only what this changed.
+  async polStart() {
+    const rules = POL_START.filter(id => !this.polStartOff?.has(id));
+    if (!rules.length || this.polStartBusy) return;
+    const send = (ids, enabled) => this._hass.callWS({ type: "ha_housekeeper/set_policies", rules: ids, enabled });
+    this.polStartBusy = true; this.polErr = null; (this.viewTab ||= {}).policies ||= "rules"; this.render();
+    try {
+      const { changed } = await send(rules, true);
+      await this.loadPolicies();
+      if (changed.length) this.toast(this.tCount("polStarted", changed.length), false, 0, { label: this.t("mcpUndo"), run: async () => {
+        try { await send(changed, false); } catch (err) { this.toast(this.t("actionFailed", { detail: this.errText(err) }), true); }
+        await this.loadPolicies();
+      } });
+    } catch (err) { this.polErr = { at: "start", text: this.t("actionFailed", { detail: this.errText(err) }) }; }
+    this.polStartBusy = false; this.render();
+  }
+
+  polFail(at, text) {
+    this.polErr = { at, text }; this.render();
+    return Promise.resolve();
   }
 
   addPolicyPrefix(domain, prefix) {
     domain = (domain || "").trim(); prefix = (prefix || "").trim();
     if (!domain || !prefix) return Promise.resolve();
-    return this.changePolicy({ type: "ha_housekeeper/set_policy_prefix", domain, prefix });
+    Object.assign(this.polDrafts ||= {}, { domain, prefix });
+    if (!/^[a-z0-9_]+$/.test(domain) || !/^[a-z0-9_]+$/.test(prefix)) return this.polFail("naming_scheme", this.t("polPrefixBad"));
+    return this.changePolicy({ type: "ha_housekeeper/set_policy_prefix", domain, prefix }, "naming_scheme", ["domain", "prefix"]);
   }
 
   removePolicyPrefix(domain) {
-    return this.changePolicy({ type: "ha_housekeeper/set_policy_prefix", domain, prefix: "" });
+    return this.changePolicy({ type: "ha_housekeeper/set_policy_prefix", domain, prefix: "" }, "naming_scheme");
   }
 
   polItemNote(item) {
+    if (item.dead) return `<small>${this.t(`resDead_${item.dead}`)}</small>`;
+    if (item.used_by) return `<small>${this.esc(this.archPlaces(item))}</small>`;
     if (item.keep_days !== undefined) return `<small>${this.esc(this.t("polRetention", { days: item.keep_days, size: this.formatBytes(item.db_bytes) }))}</small>`;
     if (item.also?.length) return `<small>${this.esc(this.t(TEXT[this.lang]?.[`polAlso_${item.rule}`] ? `polAlso_${item.rule}` : "polAlso", { ids: item.also.join(", ") }))}</small>`;
     if (item.idle_days !== undefined) return `<small>${this.esc(this.t("polIdle", { n: this.formatNumber(item.idle_days) }))}</small>`;
     if (item.days !== undefined) return `<small>${this.esc(this.t("polDays", { n: this.formatNumber(item.days) }))}</small>`;
+    if (item.rule === "user_inactive") return `<small>${this.t("polNoLogin")}</small>`;
+    if (item.count !== undefined) return `<small>${this.esc(this.tCount("polTriggers", item.count))}</small>`;
     if (item.rate !== undefined) return `<small>${this.esc(this.t("polRate", { n: this.formatNumber(item.rate) }))}</small>`;
     if (item.expected) return `<small>${this.esc(this.t("polExpected", { prefix: item.expected }))}</small>`;
     return "";
@@ -10539,26 +10729,26 @@ class PoliciesMixin {
   polPrefixEditor() {
     const entries = Object.entries(this.policies?.prefixes || {});
     const rows = entries.map(([domain, prefix]) => `<div class="row politem"><span class="tile mute"><ha-icon icon="mdi:format-letter-starts-with"></ha-icon></span><span class="row-text"><strong>${this.esc(domain)}</strong><small>${this.esc(this.t("polPrefixIs", { prefix }))}</small></span>${this.rowMenuHtml([["mdi:delete-outline", "polPrefixRemove", `data-policy-prefix-remove="${this.esc(domain)}"`]])}</div>`).join("");
-    const form = `<div class="row politem polform"><label class="sr-only" for="polDomain">${this.t("polPrefixDomain")}</label><input id="polDomain" type="text" placeholder="${this.esc(this.t("polPrefixDomain"))}" autocomplete="off" maxlength="40"><label class="sr-only" for="polPrefix">${this.t("polPrefixValue")}</label><input id="polPrefix" type="text" placeholder="${this.esc(this.t("polPrefixValue"))}" autocomplete="off" maxlength="30"><button class="btn" data-policy-prefix-add>${this.t("polPrefixAdd")}</button></div>`;
+    const form = `<div class="row politem polform"><label class="sr-only" for="polDomain">${this.t("polPrefixDomain")}</label><input id="polDomain" data-pol-draft="domain" value="${this.esc(this.polDrafts?.domain || "")}" type="text" placeholder="${this.esc(this.t("polPrefixDomain"))}" autocomplete="off" maxlength="40"><label class="sr-only" for="polPrefix">${this.t("polPrefixValue")}</label><input id="polPrefix" data-pol-draft="prefix" value="${this.esc(this.polDrafts?.prefix || "")}" type="text" placeholder="${this.esc(this.t("polPrefixValue"))}" autocomplete="off" maxlength="30"><button class="btn" data-policy-prefix-add>${this.t("polPrefixAdd")}</button></div>`;
     return `${rows}${form}${entries.length ? "" : `<p class="factnote">${this.t("polPrefixNone")}</p>`}`;
   }
 
-  // The limits of a rule and, while the load numbers are missing, why the state-changes rule shows nothing.
+  // The limits of a rule; what was typed but not saved stays while something else changes.
   polLimitEditor(rule) {
     const rows = (POL_LIMITS[rule.id] || []).map(key => {
       const l = this.policies?.limits?.[key];
       if (!l) return "";
       const id = `polLimit-${key}`;
-      return `<div class="row politem polform"><label for="${id}">${this.t(key === "state_rate" ? "polLimit" : `polLimit_${key}`)}</label><input id="${id}" type="number" min="${l.min}" max="${l.max}" value="${l.value}"><button class="btn" data-policy-limit-save="${key}">${this.t("polLimitSave")}</button></div>`;
+      return `<div class="row politem polform"><label for="${id}">${this.t(key === "state_rate" ? "polLimit" : `polLimit_${key}`)}</label><input id="${id}" type="number" min="${l.min}" max="${l.max}" data-pol-draft="${key}" value="${this.esc(this.polDrafts?.[key] ?? l.value)}"><small class="muted">${this.t("polLimitRange", { min: this.formatNumber(l.min), max: this.formatNumber(l.max) })}</small><button class="btn" data-policy-limit-save="${key}">${this.t("polLimitSave")}</button></div>`;
     }).join("");
-    const note = rule.id === "state_rate" && rule.pending ? `<p class="factnote">${this.t("polPending")}</p>` : "";
-    return `${rows}${note}`;
+    return rows;
   }
 
   setPolicyLimit(value, rule) {
-    const limit = Number.parseInt(value, 10);
-    if (!Number.isFinite(limit)) return Promise.resolve();
-    return this.changePolicy({ type: "ha_housekeeper/set_policy_limit", limit, rule });
+    (this.polDrafts ||= {})[rule] = value;
+    const limit = Number.parseInt(value, 10), l = this.policies?.limits?.[rule];
+    if (!Number.isFinite(limit) || (l && (limit < l.min || limit > l.max))) return this.polFail(rule, l ? this.t("polLimitBad", { min: this.formatNumber(l.min), max: this.formatNumber(l.max) }) : this.t("polLimitNone"));
+    return this.changePolicy({ type: "ha_housekeeper/set_policy_limit", limit, rule }, rule, [rule]);
   }
 
   // What a rule checks, with the limits that are set right now.
@@ -10576,9 +10766,9 @@ class PoliciesMixin {
   }
 
   // The short form to leave violations out: a reason if wanted and how long. `bulk` is the one under the selection bar.
-  polExemptForm() {
+  polExemptForm(own = "polExemptTitle") {
     const x = this.polEx, n = x.keys.length;
-    const title = n === 1 && !x.bulk ? this.t("polExemptTitle") : this.t("polExemptTitleN", { n: this.formatNumber(n) });
+    const title = n === 1 && !x.bulk ? this.t(own) : this.t("polExemptTitleN", { n: this.formatNumber(n) });
     const days = [0, 30, 90, 365].map(d => `<option value="${d}" ${x.days === d ? "selected" : ""}>${d ? this.t("decideDays", { n: d }) : this.t("polExemptForever")}</option>`).join("");
     const fields = `<div class="statusrow"><input data-polex-reason maxlength="200" autocomplete="off" value="${this.esc(x.reason)}" aria-label="${this.esc(this.t("decideReason"))}" placeholder="${this.esc(this.t("decideReason"))}"><select data-polex-days aria-label="${this.esc(this.t("polExemptFor"))}">${days}</select></div>${x.error ? this.notice("err", x.error) : ""}`;
     const go = `<button type="submit" class="btn primary" ${x.busy ? 'disabled aria-busy="true"' : ""}>${this.t("polExemptGo")}</button>`;
@@ -10603,18 +10793,37 @@ class PoliciesMixin {
   }
 
   async commitExempt() {
-    const x = this.polEx;
+    const x = this.polEx, undo = [];
     if (!x || x.busy) return;
     x.busy = true; x.error = ""; this.render();
     try {
       // One by one; what went through leaves the list, so another try only sends the rest.
       for (const key of [...x.keys]) {
-        await this._hass.callWS({ type: "ha_housekeeper/ignore", finding_key: key, ignored: true, kind: "ignore", reason: x.reason.trim(), ...(x.days ? { days: x.days } : {}) });
+        const reply = await this._hass.callWS({ type: "ha_housekeeper/ignore", finding_key: key, ignored: true, kind: "ignore", reason: x.reason.trim(), ...(x.days ? { days: x.days } : {}) });
+        if (reply?.undo) undo.push(reply.undo);
         x.keys = x.keys.filter(k => k !== key);
         this.polSel?.delete(key);
       }
       this.polEx = null;
     } catch (err) { x.busy = false; x.error = this.errText(err); }
+    this.polToast("polExempted", undo);
+    await this.loadPolicies();
+  }
+
+  // Says how many were left out or taken back, with the way back.
+  polToast(text, undo) {
+    if (undo.length) this.toast(this.tCount(text, undo.length), false, 0, { label: this.t("mcpUndo"), run: async () => { await this.undoDecisions(undo); await this.loadPolicies(); } });
+  }
+
+  // Violations that were left out count again.
+  async polTakeBack(keys) {
+    const undo = [];
+    const failed = await this.runBulk(keys, async key => {
+      const reply = await this._hass.callWS({ type: "ha_housekeeper/ignore", finding_key: key, ignored: false });
+      if (reply?.undo) undo.push(reply.undo);
+      this.polSel?.delete(key);
+    });
+    if (!failed) this.polToast("polTakenBack", undo);
     await this.loadPolicies();
   }
 
@@ -10645,7 +10854,7 @@ class PoliciesMixin {
     const open = this.polIsOpen(item), main = this.polMainAction(item);
     // The menu of a row: the fix that folds it open (not once it is open), hide or show, and open the object.
     const hide = item.by === "label" || item.by === "rule" ? null : item.ignored ? ["mdi:eye-outline", "polShow", `data-policy-ignore="${this.esc(item.key)}" data-policy-value="0"`] : ["mdi:eye-off-outline", "polExempt", `data-polex-open="${this.esc(item.key)}"`];
-    const act = this.rowMenuHtml([!open && main ? ["mdi:wrench-outline", main, `data-pol-open="${this.esc(item.key)}"`] : null, hide, ["recorder", "system", "user"].includes(item.object_type) ? null : ["mdi:open-in-new", "decOpenObject", `data-object="${this.esc(`${item.object_type}:${item.object_id}`)}"`]]);
+    const act = this.rowMenuHtml([!open && main ? ["mdi:wrench-outline", main, `data-pol-open="${this.esc(item.key)}"`] : null, hide, item.dead ? ["mdi:format-list-bulleted", "resShowList", this.resJump(item)] : ["recorder", "system", "user"].includes(item.object_type) ? null : ["mdi:open-in-new", "decOpenObject", `data-object="${this.esc(`${item.object_type}:${item.object_id}`)}"`]]);
     return { pill, due, decision, form, open, act };
   }
 
@@ -10669,15 +10878,135 @@ class PoliciesMixin {
     return `<section class="panel"><div class="panelhead"><div><h2>${title}</h2><p>${this.t("polObjHint")}</p></div><div class="actions"><button class="btn" data-view="policies">${this.t("polObjAll")}</button></div></div>${items.map(i => this.polItemRow(i)).join("")}</section>`;
   }
 
-  // One rule on the "Rules" tab: what it checks, how many violations, and its switch.
+  // One rule on the "Rules" tab: what it checks, how many violations, and its switch. A rule that waits for numbers
+  // has found nothing yet, which is no "all fine"; the line below leads to where the numbers are made.
   polRuleBlock(rule) {
-    const state = !rule.enabled ? this.t("polOff") : rule.count === 1 ? this.t("polCountOne") : rule.count ? this.tCount("polCount", rule.count) : this.t("polNone");
-    const tone = !rule.enabled ? "mute" : rule.count ? "warn" : "ok";
+    const tone = !rule.enabled || rule.pending || rule.unread ? "mute" : rule.count ? "warn" : "ok";
+    const pill = this.polRulePill(rule, tone), would = !rule.enabled && this.polWould === rule.id ? this.polWouldBox(rule) : "";
     const toggle = `<input class="policyswitch" type="checkbox" role="switch" aria-label="${this.esc(this.t(`polRule_${rule.id}`))}" data-policy-toggle="${rule.id}" ${rule.enabled ? "checked" : ""}>`;
-    const head = `<div class="row"><span class="tile ${tone}"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon></span><span class="row-text"><strong>${this.t(`polRule_${rule.id}`)}</strong><small>${this.polDesc(rule.id)}</small></span><span class="pill ${tone}">${this.esc(state)}</span>${toggle}</div>`;
-    const wait = rule.pending && rule.id !== "state_rate" ? `<p class="factnote">${this.t(rule.id === "recorder_retention" ? "polPendingDb" : "polPendingLoad")}</p>` : "";
-    const extra = (rule.enabled && rule.id === "naming_scheme" ? this.polPrefixEditor() : rule.enabled ? this.polLimitEditor(rule) : "") + wait;
-    return head + extra;
+    const head = `<div class="row polrule"><span class="tile ${tone}"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon></span><span class="row-text"><strong>${this.t(`polRule_${rule.id}`)}${rule.estimate ? ` <span class="pill kind" title="${this.esc(this.t("polMayErrHint"))}">${this.t("polMayErr")}</span>` : ""}</strong><small>${this.polDesc(rule.id)}${this.polPageLink(rule)}</small></span>${this.polLine(rule)}${pill}${toggle}</div>`;
+    const db = rule.id === "recorder_retention";
+    const wait = rule.pending ? `<p class="factnote">${this.t(db ? "polPendingDb" : "polPendingLoad")} <button type="button" class="link" data-jump="recorder" data-jump-tab="${db ? "db" : "load"}">${this.t("polPendingGo")}</button></p>` : "";
+    // These limits also decide what Persons & accounts points out, so they can be set while the rule is off.
+    const persons = PERSON_RULES.includes(rule.id);
+    const limits = rule.enabled && rule.id === "naming_scheme" ? this.polPrefixEditor() : rule.enabled || persons ? this.polLimitEditor(rule) : "";
+    const note = persons ? `<p class="factnote">${this.t("polLimitPersons")}</p>` : "";
+    const error = this.polErr && [rule.id, ...(POL_LIMITS[rule.id] || [])].includes(this.polErr.at) ? this.notice("err", this.polErr.text) : "";
+    const unread = rule.enabled && rule.unread ? `<p class="factnote">${this.t("polUnreadHint")}</p>` : "";
+    return head + would + limits + error + note + wait + unread;
+  }
+
+  // A rule whose subject has a page of its own leads there; a rule that waits for numbers has its link below.
+  polPageLink(rule) {
+    const [view, tab] = POL_PAGES[rule.id] || [];
+    if (!view || (rule.enabled && rule.pending)) return "";
+    return ` <button type="button" class="link" data-jump="${view}" data-jump-tab="${tab}"${view === "storage" ? ' data-jump-clear="syscards"' : ""}>${this.esc(this.t("polPage", { page: this.t(view) }))}</button>`;
+  }
+
+  // What a rule that is off would find, once that is known. The naming scheme checks nothing without a prefix.
+  polWouldOf(rule) {
+    const p = this.polPreview?.[rule.id];
+    return !p || p.pending || (rule.id === "naming_scheme" && !Object.keys(this.policies?.prefixes || {}).length) ? null : p;
+  }
+
+  // The violations per day of a rule as a small line, once there are three days of it.
+  polLine(rule) {
+    const points = (rule?.days || []).map(([at, value]) => ({ at, value }));
+    return rule?.enabled && points.length >= SPARK_MIN_POINTS ? `<span class="polspark">${this.sparkLine(points, "bad")}</span>` : "";
+  }
+
+  // How many came and went within a week, or that the watching has only begun.
+  polNews(rules) {
+    const seen = rules.filter(rule => rule.since);
+    if (!seen.length) return "";
+    const sum = key => seen.reduce((n, rule) => n + (rule[key] || 0), 0), fresh = sum("new"), fixed = sum("fixed");
+    const first = seen.map(rule => rule.since).sort()[0];
+    if (!fresh && !fixed && Date.now() - Date.parse(first) < 864e5) return this.t("polWatched", { date: this.formatDate(first) });
+    return this.t("polWeek", { n: this.formatNumber(fresh), fixed: this.formatNumber(fixed) });
+  }
+
+  // What stands above the violations: how many, what changed within a week, and for a single rule its line and its goal.
+  polStrip(rules, picked) {
+    const rule = picked && rules.find(x => x.id === picked), asked = rule ? [rule] : rules;
+    const n = asked.reduce((sum, x) => sum + x.count, 0), text = n === 1 ? this.t("polCountOne") : n ? this.tCount("polCount", n) : this.t("polNone");
+    const goal = rule && this.goals?.goals?.find(g => g.rule === rule.id || (g.id === "devices_without_area" && rule.id === "device_area"));
+    const end = !rule ? "" : goal && goal.state !== "off" ? `<span class="pill ${GOAL_TONES[goal.state]}">${this.esc(this.t("polGoalIs", { limit: this.formatNumber(goal.limit) }))}</span>`
+      : rule.id === "device_area" || goal || !this.goals ? "" : `<button type="button" class="btn" data-goal-from="${rule.id}">${this.t("polGoalSet")}</button>`;
+    const news = this.polNews(asked);
+    return `<div class="polstrip"><span><strong>${rule ? `${this.esc(this.t(`polRule_${rule.id}`))}: ` : ""}${this.esc(text)}</strong>${news ? `<small>${this.esc(news)}</small>` : ""}</span>${rule ? this.polLine(rule) : ""}<span class="spacer"></span>${end}</div>`;
+  }
+
+  // Since when a violation is known, for its opened row; nothing until a scan has seen it.
+  polSince(item) {
+    if (item.since) return this.t("polSeen", { date: this.formatDate(item.since) });
+    const rule = item.since === "" && this.policies?.rules?.find(x => x.id === item.rule);
+    return rule?.since ? this.t("polBefore", { date: this.formatDate(rule.since) }) : "";
+  }
+
+  // The state of a rule at the end of its row: violations lead to their list, a rule that is off shows what it would find.
+  polRulePill(rule, tone) {
+    const plain = text => `<span class="pill ${tone}">${this.esc(text)}</span>`;
+    if (!rule.enabled) {
+      const p = this.polWouldOf(rule);
+      if (!p) return plain(this.t("polOff"));
+      const text = `${this.t("polOff")} · ${this.polWouldText(p.count)}`;
+      return p.count ? `<button type="button" class="pill mute linkpill" data-pol-would="${rule.id}" aria-expanded="${this.polWould === rule.id}">${this.esc(text)}</button>` : plain(text);
+    }
+    if (rule.pending) return plain(this.t("polWaits"));
+    if (rule.unread) return plain(`${this.t("polUnread")}${rule.last === undefined ? "" : ` · ${this.t("polLast", { n: this.formatNumber(rule.last) })}`}`);
+    if (!rule.count) return plain(this.t("polNone"));
+    const text = `${rule.count === 1 ? this.t("polCountOne") : this.tCount("polCount", rule.count)}${rule.new ? ` · ${this.t("polNew", { n: this.formatNumber(rule.new) })}` : ""}`;
+    return `<button type="button" class="pill warn linkpill" data-pol-viol="${rule.id}" title="${this.esc(this.t("polShowViol"))}">${this.esc(text)}<ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
+  }
+
+  polWouldText(n) { return n ? this.t("polWould", { n: this.formatNumber(n) }) : this.t("polWouldNone"); }
+
+  // A few of the objects a rule that is off would report.
+  polWouldBox(rule) {
+    const p = this.polWouldOf(rule);
+    if (!p?.count) return "";
+    const more = p.count - p.items.length;
+    const rows = p.items.map(i => `<li>${this.esc(i.name)}${i.object_type === "user" || i.name === i.object_id ? "" : ` <code>${this.esc(i.object_id)}</code>`}</li>`).join("");
+    return `<div class="polwould"><strong>${this.t("polWouldTitle")}</strong><ul>${rows}</ul>${more > 0 ? `<small>${this.tCount("polWouldMore", more)}</small>` : ""}<button type="button" class="link" data-pol-switch="${rule.id}">${this.t("polSwitchOn")}</button></div>`;
+  }
+
+  // The recommended start, as long as no rule is on but those that are from the start.
+  polStartCard(r) {
+    if (r.rules.some(rule => rule.enabled && !POL_DEFAULT.includes(rule.id))) return "";
+    const known = POL_START.map(id => r.rules.find(rule => rule.id === id)).filter(Boolean);
+    const picked = known.filter(rule => !this.polStartOff?.has(rule.id)), n = picked.length;
+    const found = picked.map(rule => this.polWouldOf(rule)), sum = found.every(Boolean) ? found.reduce((a, p) => a + p.count, 0) : null;
+    const rows = known.map(rule => {
+      const p = this.polWouldOf(rule);
+      return `<label><input type="checkbox" class="selbox" data-pol-start="${rule.id}" ${this.polStartOff?.has(rule.id) ? "" : "checked"}><span>${this.t(`polRule_${rule.id}`)}</span>${p ? `<span class="pill mute">${this.esc(this.polWouldText(p.count))}</span>` : ""}</label>`;
+    }).join("");
+    const total = n && sum !== null ? `<span class="muted">${this.t("polStartSum", { text: sum === 1 ? this.t("polCountOne") : sum ? this.tCount("polCount", sum) : this.t("polNone") })}</span>` : "";
+    const error = this.polErr?.at === "start" ? this.notice("err", this.polErr.text) : "";
+    return `<section class="panel"><div class="panelhead"><div><h2>${this.t("polStartTitle")}</h2><p>${this.t("polStartHint")}</p></div></div><div class="polstart">${rows}</div>${error}<div class="polstartgo"><button type="button" class="btn primary" data-pol-start-go ${n && !this.polStartBusy ? "" : "disabled"}>${this.tCount("polStartGo", n)}</button>${total}</div></section>`;
+  }
+
+  // The tab "Rules": the recommended start, then all rules in groups that open on a click. A search or a filter opens
+  // the groups that have something for it and leaves out the others.
+  polRules(r) {
+    this.ensurePolPreview();
+    const id = "polrules", st = this.lvState(id, "", "asc"), by = st.f.state || "";
+    const is = { on: rule => rule.enabled, off: rule => !rule.enabled, viol: rule => rule.enabled && rule.count > 0 };
+    const q = st.q.trim().toLowerCase(), narrow = Boolean(q || is[by]);
+    const fits = rule => (!q || `${this.t(`polRule_${rule.id}`)} ${this.polDesc(rule.id)}`.toLowerCase().includes(q)) && (!is[by] || is[by](rule));
+    const listed = new Set(Object.values(POL_GROUPS).flat()), rest = r.rules.filter(rule => !listed.has(rule.id)); // a newer server may know more
+    let shown = 0;
+    const groups = [...Object.entries(POL_GROUPS).map(([key, ids]) => [key, ids.map(x => r.rules.find(rule => rule.id === x)).filter(Boolean)]), ["other", rest]].map(([key, rules]) => {
+      const hits = rules.filter(fits);
+      if (!hits.length) return "";
+      shown += hits.length;
+      const on = rules.filter(rule => rule.enabled), count = on.reduce((n, rule) => n + rule.count, 0);
+      const sub = narrow ? this.t("polGroupHits", { n: this.formatNumber(hits.length), all: this.formatNumber(rules.length) }) : this.t("polGroupOn", { n: this.formatNumber(on.length), all: this.formatNumber(rules.length) });
+      const error = this.polErr && hits.some(rule => [rule.id, ...(POL_LIMITS[rule.id] || [])].includes(this.polErr.at));
+      return this.fold(`polg_${key}`, { title: this.t(`polGroup_${key}`), sub, tone: count ? "warn" : on.length ? "ok" : "mute", pill: count ? (count === 1 ? this.t("polCountOne") : this.tCount("polCount", count)) : "" }, hits.map(rule => this.polRuleBlock(rule)).join(""), false, narrow || error ? true : undefined);
+    }).join("");
+    const seg = `<div class="dtabs polseg" role="radiogroup" aria-label="${this.esc(this.t("polFilter"))}">${["", "on", "off", "viol"].map(v => `<button type="button" role="radio" aria-checked="${v === by}" class="${v === by ? "on" : ""}" data-pol-state="${v}">${this.t(`polFilter_${v || "all"}`)}</button>`).join("")}</div>`;
+    const bar = `<div class="listbar"><input type="search" data-lq="${id}" value="${this.esc(st.q)}" placeholder="${this.esc(this.t("polSearch"))}" aria-label="${this.esc(this.t("polSearch"))}">${seg}<span class="viewcount" role="status">${this.t("polGroupHits", { n: this.formatNumber(shown), all: this.formatNumber(r.rules.length) })}</span></div>`;
+    return `${this.polStartCard(r)}<div class="panel polrules">${bar}${groups || `<div class="emptymsg">${this.noMatches(id)}</div>`}${this.howCounted("polFootnote")}</div>`;
   }
 
   // The box in the table head: all rows of the page that can be picked.
@@ -10691,29 +11020,32 @@ class PoliciesMixin {
   // The violations of all switched-on rules as one table: filter by rule, search, sort, open a row for the fix.
   polViolations(r) {
     const on = r.rules.filter(rule => rule.enabled);
+    if (on.some(rule => rule.items.some(i => i.object_type === "repository"))) this.sysEnsure("hacs"); // their pages are made from that list
     if (!on.length) return `<div class="panel"><div class="emptymsg"><ha-icon icon="mdi:toggle-switch-off-outline"></ha-icon>${this.t("polNoneOn")}</div></div>`;
     const id = "polviol";
-    this.lvState(id, "name", "asc");
+    const st = this.lvState(id, "name", "asc"), onlyNew = st.f.age === "new";
     const ruleName = item => this.t(`polRule_${item.rule}`);
     const sorts = [
       { key: "name", label: "sortName", dir: "asc", get: item => item.name },
       { key: "rule", label: "polColRule", dir: "asc", get: ruleName },
       { key: "status", label: "sortStatus", dir: "asc", get: item => (item.ignored ? 2 : item.resurfaced ? 0 : 1) },
     ];
-    const bar = this.listBar(id, { table: true, dense: true, sorts, filters: [{ name: "rule", label: "polColRule", all: this.t("polAllRules"), options: on.map(rule => [rule.id, `${this.t(`polRule_${rule.id}`)} (${this.formatNumber(rule.count)})`]) }] });
+    const picked = this.lfList(this.lv[id].f.rule)[0], fresh = on.filter(rule => !picked || rule.id === picked).reduce((n, rule) => n + (rule.new || 0), 0);
+    const lead = `<div class="dtabs polseg" role="radiogroup" aria-label="${this.esc(this.t("polAge"))}">${[["", this.t("polFilter_all")], ["new", `${this.t("polFilterNew")} (${this.formatNumber(fresh)})`]].map(([v, label]) => `<button type="button" role="radio" aria-checked="${(st.f.age || "") === v}" class="${(st.f.age || "") === v ? "on" : ""}" data-pol-age="${v}">${this.esc(label)}</button>`).join("")}</div>`;
+    const bar = this.listBar(id, { lead, table: true, dense: true, sorts, filters: [{ name: "rule", label: "polColRule", all: this.t("polAllRules"), options: on.map(rule => [rule.id, `${this.t(`polRule_${rule.id}`)} (${this.formatNumber(rule.count)})`]) }] });
     const items = on.flatMap(rule => rule.items.map(item => ({ ...item, rule: rule.id }))).filter(item => this.policyShowHidden || !item.ignored);
-    const refined = this.refine(id, items, { text: item => [item.name, item.object_id, ...(item.also || [])].join(" "), filters: { rule: (item, v) => item.rule === v }, sorts, tie: item => item.key });
+    const refined = this.refine(id, items, { text: item => [item.name, item.url || item.object_id, ...(item.also || [])].join(" "), filters: { rule: (item, v) => item.rule === v, age: item => Boolean(item.new) }, sorts, tie: item => item.key });
     const shown = this.selOnlyOn("areaassign", this.polSel?.size || 0) ? refined.filter(item => this.polSel.has(item.key)) : refined;
     const pg = this.paginate(id, shown);
-    this._polPage = pg.rows.filter(i => !i.ignored).map(i => i.key);
+    this._polPage = pg.rows.filter(i => !i.ignored || i.by === "user").map(i => i.key);
     this._polAll = refined.filter(i => !i.ignored).map(i => i.key);
     const columns = [
       { key: "sel", label: "selectPage", narrow: true, sortable: false, allBox: () => this.polHeadBox(), cell: item => this.polSelBox(item) },
       { key: "name", label: "sortName", dir: "asc", cell: item => {
         const { open } = this.polItemParts(item);
-        const name = this.nameCell(item.name, item.object_id, "span", null, item.object_type ? this.objectKey(item) : "");
+        const name = this.nameCell(item.name, item.repository || item.url || item.object_id, "span", null, item.object_type ? this.objectKey(item) : "");
         const link = name; // the name cell is the link itself; a button around it would nest controls
-        return `<div class="statcell">${this.expandBtn("data-pol-open", item.key, open, this.t(open ? "polCloseRow" : "polOpenRow"))}<div>${link}</div></div>`;
+        return `<div class="statcell">${this.expandBtn("data-pol-open", item.key, open, this.t(open ? "polCloseRow" : "polOpenRow"))}<div>${link}${item.new ? `<span class="pill blue newtag">${this.t("polNewTag")}</span>` : ""}</div></div>`;
       } },
       { key: "rule", label: "polColRule", dir: "asc", cell: item => this.esc(ruleName(item)) },
       // Note: a fact of the rule (days unused, retention, expected prefix) or why a row is hidden; status: hidden or due.
@@ -10729,8 +11061,13 @@ class PoliciesMixin {
     const hidden = on.reduce((n, rule) => n + (rule.ignored || 0), 0);
     // Showing the hidden rows belongs to the list: the line below it counts them and switches them on and off.
     const note = hidden ? `<p class="factnote pad">${this.policyShowHidden ? "" : `${this.t("polHiddenN", { n: this.formatNumber(hidden) })} · `}<button class="link" data-policy-hidden aria-pressed="${Boolean(this.policyShowHidden)}">${this.t(this.policyShowHidden ? "polHideHidden" : "polShowHidden")}</button></p>` : "";
-    const table = shown.length ? this.listTable(id, columns, pg.rows, { cls: "pols", rowAttrs: item => `data-pol-row="${this.esc(item.key)}"`, after }) : `<div class="emptymsg">${items.length ? this.noMatches(id) : `<ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("polNoViolations")}`}</div>`;
-    return `<div class="panel">${bar}${this.polSelBar(shown.length)}${table}${pg.footer}${note}</div>`;
+    // The server lists a rule only up to a limit; the line says when the table holds fewer than were counted.
+    const asked = on.filter(rule => !picked || rule.id === picked);
+    const all = asked.reduce((n, rule) => n + rule.count + (this.policyShowHidden ? rule.ignored || 0 : 0), 0);
+    const listed = items.filter(item => !picked || item.rule === picked).length;
+    const capped = listed < all && !onlyNew ? `<p class="factnote pad">${this.t("polCapped", { shown: this.formatNumber(listed), n: this.formatNumber(all) })}</p>` : "";
+    const table = shown.length ? this.listTable(id, columns, pg.rows, { cls: "pols", rowAttrs: item => `data-pol-row="${this.esc(item.key)}"`, after }) : `<div class="emptymsg">${items.length && onlyNew && !st.q.trim() ? `<ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("polNothingNew")}` : items.length ? this.noMatches(id) : `<ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("polNoViolations")}`}</div>`;
+    return `<div class="panel">${bar}${this.polStrip(on, picked)}${this.polSelBar(shown.length)}${table}${pg.footer}${capped}${note}</div>`;
   }
 
   // Rules & goals: the rules with their violations, and the own limits for what counts as in order (the goals).
@@ -10742,22 +11079,22 @@ class PoliciesMixin {
     const head = this.pageBar({ at: this.policiesAt, loading: this.policiesLoading, attr: "data-policy-refresh" });
     const on = r ? r.rules.filter(rule => rule.enabled) : [];
     const violations = on.reduce((n, rule) => n + rule.count, 0);
-    const hidden = on.reduce((n, rule) => n + (rule.ignored || 0), 0);
+    const hidden = on.reduce((n, rule) => n + (rule.ignored || 0), 0), fresh = on.reduce((n, rule) => n + (rule.new || 0), 0);
     const missed = (g?.goals || []).filter(goal => goal.state === "missed").length;
     const tabs = [
       { id: "rules", icon: "mdi:clipboard-list-outline", label: this.t("polTabRules"), hint: r ? this.t("polTileRulesHint", { on: this.formatNumber(on.length) }) : "", count: r ? r.rules.length : undefined, tone: on.length ? "ok" : "mute", status: !r },
-      { id: "violations", icon: "mdi:clipboard-alert-outline", label: this.t("polTabViolations"), hint: this.t("polTileViolationsHint"), count: r ? violations : undefined, tone: !on.length ? "mute" : violations ? "warn" : "ok", pill: hidden ? this.t("polTileHidden", { n: this.formatNumber(hidden) }) : "", pillTone: "mute", status: !r },
-      { id: "goals", icon: "mdi:target", label: this.t("goalsTab"), hint: this.t("maintHintGoals"), count: g ? (g.goals || []).length : undefined, tone: missed ? "red" : g?.goals?.length ? "ok" : "mute", pill: missed ? this.tCount("tilesMissed", missed) : "", status: !g },
+      { id: "violations", icon: "mdi:clipboard-alert-outline", label: this.t("polTabViolations"), hint: this.t("polTileViolationsHint"), count: r ? violations : undefined, tone: !on.length ? "mute" : violations ? "warn" : "ok", extra: [...(fresh ? [{ tone: "blue", text: this.t("polNew", { n: this.formatNumber(fresh) }) }] : []), ...(hidden ? [{ tone: "mute", text: this.t("polTileHidden", { n: this.formatNumber(hidden) }) }] : [])], status: !r },
+      { id: "goals", icon: "mdi:target", label: this.t("goalsTab"), hint: this.t("maintHintGoals"), count: g ? (g.goals || []).filter(goal => goal.state !== "off").length : undefined, tone: missed ? "red" : g?.goals?.length ? "ok" : "mute", pill: missed ? this.tCount("tilesMissed", missed) : "", status: !g },
     ];
     const open = this.viewTabOf("policies", tabs, violations ? "violations" : "rules");
     const tiles = this.navTiles("policies", tabs, open, this.t("policies"), true);
     if (open === "goals") return `<div class="stack">${this.goalsBar()}${tiles}${this.goalsCard()}</div>`;
-    if (this.policiesError) return `<div class="stack">${head}${tiles}<div class="panel">${this.notice("err", this.policiesError)}</div></div>`;
+    if (this.policiesError && !r) return `<div class="stack">${head}${tiles}<div class="panel">${this.notice("err", this.policiesError)}</div></div>`;
     if (!r) return `<div class="stack">${head}${tiles}<div class="panel">${this.skeleton("polLoading")}</div></div>`;
     const body = open === "rules"
-      ? `<div class="panel">${r.rules.map(rule => this.polRuleBlock(rule)).join("")}${on.length ? "" : `<p class="factnote">${this.t("polNoneOn")}</p>`}${this.howCounted("polFootnote")}</div>`
+      ? this.polRules(r)
       : this.polViolations(r);
-    return `<div class="stack">${head}${tiles}${body}</div>`;
+    return `<div class="stack">${head}${tiles}${this.policiesError ? this.notice("err", this.policiesError) : ""}${body}</div>`;
   }
 }
 
@@ -11166,7 +11503,7 @@ class LifecycleMixin {
     // The logbook entry that was written when the device was removed (or one the person added to it).
     const noteOf = d => d.group === "device" ? this.notesList().find(x => x.target === `device:${d.object_id}`) : null;
     const kindText = d => this.t(`goneKind_${d.kind}`);
-    const groups = ["device", "entity", "automation", "statistics", "backup"].filter(g => this.removed.some(d => d.group === g));
+    const groups = ["device", "entity", "automation", "statistics", "backup", "resource"].filter(g => this.removed.some(d => d.group === g));
     const table = this.removed.length ? this.sysList("removed", this.removed, {
       sort: "when", dir: "desc", empty: "lifeRemovedNone", cls: "removed",
       sorts: [
@@ -12227,7 +12564,7 @@ Object.assign(TEXT.en, {
 });
 
 Object.assign(TEXT.de, {
-  ratingTitle: "Bewertung", ratingFollowers: "erklärt {n} Folgebefunde", ratingFollowers1: "erklärt 1 Folgebefund", ratingNoReason: "Nichts nutzt dieses Objekt", 
+  ratingTitle: "Bewertung", ratingFollowers: "erklärt {n} Folgebefunde", ratingFollowers1: "erklärt 1 Folgebefund", ratingUses: "{n} Stellen benutzen es", ratingUses1: "1 Stelle benutzt es", ratingNoReason: "Nichts nutzt dieses Objekt", 
   ratingCertMeaning: "Wie gut die Diagnose belegt ist, nicht wie schlimm der Befund ist.", certLevel_proven: "Belegt", certLevel_reported: "Gemeldet", certLevel_derived: "Abgeleitet", certLevel_guessed: "Vermutet", certNote_runtime_reference: "Verweis aus der Laufzeit-Extraktion {delta} %", certNote_pattern: "Wiederkehrendes Muster um {hour} Uhr {delta} %", certNote_duration: "Besteht seit {days} Tagen {delta} %", certNote_cause: "Nie gewisser als die Ursache ({cap} %)", certDisclaimer: "Eine Abschätzung, keine Messung.",
   
   
@@ -12236,7 +12573,7 @@ Object.assign(TEXT.de, {
 });
 
 Object.assign(TEXT.en, {
-  ratingTitle: "Rating", ratingFollowers: "explains {n} follow-up findings", ratingFollowers1: "explains 1 follow-up finding", ratingNoReason: "Nothing uses this object", 
+  ratingTitle: "Rating", ratingFollowers: "explains {n} follow-up findings", ratingFollowers1: "explains 1 follow-up finding", ratingUses: "{n} places use it", ratingUses1: "1 place uses it", ratingNoReason: "Nothing uses this object", 
   ratingCertMeaning: "How well the diagnosis is supported, not how bad the finding is.", certLevel_proven: "Proven", certLevel_reported: "Reported", certLevel_derived: "Derived", certLevel_guessed: "Guessed", certNote_runtime_reference: "Reference from the runtime extraction {delta} %", certNote_pattern: "Recurring pattern at {hour}:00 {delta} %", certNote_duration: "Has lasted {days} days {delta} %", certNote_cause: "Never more certain than its cause ({cap} %)", certDisclaimer: "An estimate, not a measurement.",
   
   
@@ -12302,10 +12639,15 @@ class CausesMixin {
       if (this.causeTotal(cause)) reasons.push(this.tCount("ratingFollowers", this.causeTotal(cause)));
       ["automation", "script", "dashboard"].filter(k => cause.consumers?.[k]).forEach(k => reasons.push(this.tCount(`causeUses_${k}`, cause.consumers[k])));
     }
-    if (!reasons.length) reasons.push(this.t("ratingNoReason"));
+    // Only what is off, a scene or a helper uses it: the server names no reason then, but "nothing uses it" would be wrong.
+    const users = new Set(this.edgesTo(key).filter(e => USAGE_RELATIONS.includes(e.relation)).map(e => e.source)).size;
+    if (!reasons.length) reasons.push(users ? this.tCount("ratingUses", users) : this.t("ratingNoReason"));
+    // The band "Next step" above holds the main button; here the way to the page "Fix" is the second one, and left out when the band leads there too.
+    const band = ACTION_TYPES.includes(item.object_type) ? this.nextStepBand(item, key) : "", fixCls = band ? "btn" : "btn primary";
+    const fixable = finding.key && !band.includes(`data-fix-open="${this.esc(finding.key)}"`);
     const why = this.t(`certWhy_${finding.classification}`), kind = why === `certWhy_${finding.classification}` ? "" : why;
     const wait = this.waitLine(finding, hours), next = wait ? `<i class="ratingicon"><ha-icon icon="mdi:timer-sand"></ha-icon></i><span>${this.esc(wait)}</span>` : "";
-    const fixButton = labelKey => (finding && !finding.ignored && finding.key ? `<div class="mbtns"><button type="button" class="btn primary" data-fix-open="${this.esc(finding.key)}"><ha-icon icon="mdi:wrench-outline"></ha-icon>${this.t(labelKey)}</button></div>` : "");
+    const fixButton = labelKey => (fixable ? `<div class="mbtns"><button type="button" class="${fixCls}" data-fix-open="${this.esc(finding.key)}"><ha-icon icon="mdi:wrench-outline"></ha-icon>${this.t(labelKey)}</button></div>` : "");
     // An outage reads as one answer: how long, what it leaves behind, why it matters. How sure Housekeeper is sits behind "More".
     if (hours !== null) {
       const sentence = cause?.kind === "device_down" ? this.causeDeviceLine(cause) : reasons.slice(1).join(" · "); // escaped once, where the line is written
@@ -12320,7 +12662,7 @@ class CausesMixin {
     return `<div class="rating"><h3 class="ratinghead">${this.t("ratingTitle")}</h3>
       <div class="rrow"><b>${this.t("sortImpact")}</b><div>${this.impactChip(level)}<div class="factnote">${this.esc(this.reachLine(finding))}</div><div class="factnote">${reasons.map(x => this.esc(x)).join(" · ")}</div></div></div>
       <div class="rrow"><b>${this.t("sortCertainty")}</b><div>${Math.round((finding.confidence || 0) * 100)} %${kind ? ` <span class="factnote">${this.esc(kind)}</span>` : ""}<div class="factnote">${this.t("ratingCertMeaning")}</div>${finding.confidence_level ? `<div class="factnote">${this.esc(this.certaintyText(finding))}</div>` : ""}</div></div>
-      ${next ? `<div class="rnext">${next}</div>` : ""}${finding && !finding.ignored && finding.key ? `<div class="mbtns"><button type="button" class="btn primary" data-fix-open="${this.esc(finding.key)}"><ha-icon icon="mdi:wrench-outline"></ha-icon>${this.t(this.fixLabelKey(finding))}</button></div>` : ""}</div>`;
+      ${next ? `<div class="rnext">${next}</div>` : ""}${fixButton(this.fixLabelKey(finding))}</div>`;
   }
 
   // The short line of a row: the counts and, for an integration, how long it has been down; reason and log are for the detail page.
@@ -12331,10 +12673,14 @@ class CausesMixin {
     return this.t(`cause_${c.kind}`, { name: c.name });
   }
 
+  // The entities among the follow-ups: automations and scripts that cannot run because of the outage follow it too.
+  causeEntities(c) { return Math.max(0, (c.follower_count || 0) - (c.follower_keys || []).filter(key => /^(automation|script)\./.test(key)).length); }
+
   // What a device that is down leaves behind, in one line: the entities that lost their value and who uses them.
   causeDeviceLine(c) {
     const used = ["automation", "script", "dashboard"].filter(k => c.consumers?.[k]).map(k => this.tCount(`causeUses_${k}`, c.consumers[k]));
-    return [c.follower_count ? this.tCount("causeDeviceEntities", c.follower_count) : this.t("causeNone"), ...(used.length ? used : c.follower_count ? [this.t("causeUnused")] : [])].join(" · ");
+    const entities = this.causeEntities(c);
+    return [entities ? this.tCount("causeDeviceEntities", entities) : this.t("causeNone"), ...(used.length ? used : entities ? [this.t("causeUnused")] : [])].join(" · ");
   }
 
   causeShort(c) { if (c.kind === "device_down") return this.causeDeviceLine(c); return c.kind === "integration_down" ? [this.causeCounts(c), this.outageLine(c)].filter(Boolean).join(" · ") : [this.causeCounts(c), this.causeLine(c)].filter(Boolean).join(" · "); }
@@ -12352,7 +12698,7 @@ class CausesMixin {
     if (c.virtual) return this.tCount("causeUsers", c.follower_count);
     if (c.kind === "app_down") return this.t("causeBelow", { n: this.formatNumber(c.child_ids.length) });
     if (!c.follower_count && !Object.keys(c.consumers || {}).length) return this.t("causeNone");
-    const parts = [this.tCount("causeN_entity", c.follower_count), ...["automation", "script", "dashboard"].filter(k => c.consumers?.[k]).map(k => this.tCount(`causeN_${k}`, c.consumers[k]))];
+    const parts = [this.tCount("causeN_entity", this.causeEntities(c)), ...["automation", "script", "dashboard"].filter(k => c.consumers?.[k]).map(k => this.tCount(`causeN_${k}`, c.consumers[k]))];
     return this.t("causeCounts", { parts: parts.join(", ") });
   }
 
@@ -12436,7 +12782,7 @@ class CausesMixin {
 
   // A reference to an entity that is gone: the entity can be replaced by another, with the first suggestion filled in when there is one.
   brokenEntityFinding(f) {
-    return Boolean(f) && !f.ignored && f.classification === "broken_reference" && f.rule_id.endsWith("_entity") && String(f.affected_object || "").includes(".");
+    return Boolean(f) && !f.ignored && !this.byHandGone(f) && f.classification === "broken_reference" && (f.rule_id.endsWith("_entity") || Boolean(this.trackerGone(f))) && String(f.affected_object || "").includes(".");
   }
 
   // What an object note does for a finding: it keeps an outage quiet (the kinds of finding marks.py hides), and for any other
@@ -12505,6 +12851,8 @@ class CausesMixin {
       // A due finding has "Postpone again …" already; the 30 days in one click would be a second "later" beside it.
       const quick = [e("mdi:wrench-outline", "actEdit", `data-fix-open="${key}"`, this.t(this.deletableAutomation(f) ? "fixRowSubDelete" : "actEditSub")), due.length ? null : e("mdi:clock-outline", "actLater30", `data-quick-later="${key}"`, this.t("actLater30Sub"))];
       // A due finding keeps its two answers ahead of everything else: keep it so once more, or set a new time.
+      const target = this.sharedTarget(f);
+      if (target) quick.splice(1, 0, { ...e("mdi:wrench-outline", "fixAllOpen", `data-fix-all="${this.esc(target.id)}"`, this.problemTitle(f)), vars: { n: this.formatNumber(target.total_followers) } });
       return [due, quick, about.filter(a => a && a.label !== "actMark"), [...ha, ...note], go].map(g => g.filter(Boolean)).filter(g => g.length);
     }
     return [solve, [...due, ...status, ...about], [...ha, ...note], go].map(g => g.filter(Boolean)).filter(g => g.length);
@@ -12526,7 +12874,7 @@ class CausesMixin {
 
   // One entry of such a group as a line of a menu.
   actionMenuItem(a) {
-    return `<button type="button" class="menuitem" ${a.attr}><ha-icon icon="${a.icon}"></ha-icon>${a.sub ? `<span>${this.t(a.label)}<small>${this.esc(a.sub)}</small></span>` : this.t(a.label)}</button>`;
+    return `<button type="button" class="menuitem" ${a.attr}><ha-icon icon="${a.icon}"></ha-icon>${a.sub ? `<span>${this.t(a.label, a.vars)}<small>${this.esc(a.sub)}</small></span>` : this.t(a.label, a.vars)}</button>`;
   }
 
   rowMenu(f) {
@@ -12556,8 +12904,6 @@ class CausesMixin {
     const link = `${c.object_type}:${c.object_id}`;
     const canMark = c.kind === "device_down" && this.findObject(link) && !this.findObject(link).mark;
     if (own) return this.rowMenu(own);
-    // A missing target is a cause without a finding of its own: its menu leads to the Fix page for all places naming it.
-    if (c.virtual && c.kind.endsWith("_missing") && c.total_followers) return `<details class="rowmenu"><summary aria-label="${this.esc(this.t("rowMenu"))}"><ha-icon icon="mdi:dots-vertical"></ha-icon></summary><div class="menupop"><button type="button" class="menuitem" data-fix-all="${this.esc(c.id)}"><ha-icon icon="mdi:wrench-outline"></ha-icon>${this.t("fixAllOpen", { n: this.formatNumber(c.total_followers) })}</button></div></details>`;
     return canMark ? this.objectMenu(link) : "";
   }
 
@@ -12613,10 +12959,12 @@ class CausesMixin {
     return `${own}${parts ? `<div class="kids">${parts}</div>` : ""}`;
   }
 
-  // The entries at the top of the findings list, as the overview shows them: by impact, a chain once at its top.
+  // The entries of the overview: by impact, a chain once at its top. A target missing at several places is one row, so it
+  // does not fill the short list; missing at one, its object stands there, as in the findings list.
   findingEntries() {
+    const single = c => c.virtual && c.follower_count < 2;
     const score = e => e.cause ? this.levelRank(e.cause) * 10 + (IMPACT_RANK[e.cause.impact] ?? 0) + 0.5 + Math.min(this.causeTotal(e.cause), 999) / 2000 : this.impactScore(e.finding);
-    return [...this.causeEntries().map(cause => ({ cause })), ...this.sortedFindings().filter(f => !f.cause_id).map(finding => ({ finding }))].sort((a, b) => score(b) - score(a));
+    return [...this.causeEntries().filter(c => !single(c)).map(cause => ({ cause })), ...this.sortedFindings().filter(f => !f.cause_id || single(this.causeById(f.cause_id) || {})).map(finding => ({ finding }))].sort((a, b) => score(b) - score(a));
   }
 
   // A cause as a compact row of the overview: the counter says how many findings it explains.
@@ -12627,7 +12975,7 @@ class CausesMixin {
     const target = c.virtual ? `data-jump="findingsNav" data-jump-cause="${this.esc(c.id)}"` : `data-object="${this.esc(`${c.object_type}:${c.object_id}`)}"`;
     const down = c.kind === "integration_down" && !c.virtual && c.object_type === "config_entry";
     const hint = down && this.apWouldPause(c.object_id) ? this.t("apWouldPause") : "", act = down && this.apPausedItem(c.object_id) ? this.apRowAction(c.object_id, "not_loaded") : "", menu = down ? this.apRowMenu(c.object_id) : "";
-    const row = `<button class="row rel" ${target}>${this.tile(c.object_type, "red")}<span class="row-text"><strong>${this.esc(this.causeTitle(c))}</strong><small>${this.esc(sub)}</small>${hint ? `<small class="aphint">${this.esc(hint)}</small>` : ""}</span>${this.impactChip(this.levelOf(c))}${total ? `<span class="pill red">${this.esc(this.tCount("causeFollowers", total))}</span>` : ""}</button>`;
+    const row = `<button class="row rel" ${target}>${this.tile(c.object_type, "red")}<span class="row-text"><strong>${this.esc(this.causeTitle(c))}</strong><small>${this.esc(sub)}</small>${hint ? `<small class="aphint">${this.esc(hint)}</small>` : ""}</span>${this.impactChip(this.levelOf(c))}${total && !c.virtual ? `<span class="pill red">${this.esc(this.tCount("causeFollowers", total))}</span>` : ""}</button>`;
     return `<div class="rowwrap">${row}${act ? `<span class="apact">${act}</span>` : ""}${menu || '<span class="rowmenu rowslot"></span>'}</div>`;
   }
 
@@ -12645,7 +12993,7 @@ class CausesMixin {
   followOf(f) {
     if (!this.showFollowers) return "";
     const own = this.causeById(f.cause_id), c = this.isFollowUp(f) ? (CAUSE_OWN_RULES.includes(f.rule_id) ? this.causeById(own?.parent_id) : own) : null;
-    return this.showFollowers && c ? ` · ${this.esc(this.t("causeFollowOf", { name: c.name }))}` : "";
+    return c && !c.virtual ? ` · ${this.esc(this.t("causeFollowOf", { name: c.name }))}` : "";
   }
 
   // The number the findings are counted by: every chain of outages once, at its top, and every finding without an outage behind it; the follow-up findings of an outage are not counted again.
@@ -12769,6 +13117,10 @@ class CausesMixin {
   // "Fix" names no way, so the row names the one the page Fix recommends (fix_ways.py); "" where there is none to name.
   rowWay(f) {
     const [domain, kind] = f.rule_id.split(".missing_");
+    if (this.settingsGone(f)) return "open_settings";
+    if (this.trackerGone(f)) return this.byHandGone(f) ? "person_yaml" : "replace_tracker";
+    if (this.looseGone(f)) return LOOSE_RULES[f.rule_id];
+    if (this.cardGone(f)) return this.cardGone(f).reason === "unregistered" ? "add_resource" : this.cardGone(f).store ? "install_card" : "remove_card";
     if (f.classification === "broken_reference") {
       if (kind === "service") return domain !== "dashboard" || f.evidence?.[0]?.rewritable ? "replace_action" : "open_editor";
       return f.affected_object && (kind === "entity" || ["area", "floor", "label"].includes(kind) && ["automation", "script", "scene", "dashboard"].includes(domain)) ? "replace_target" : "open_editor";
@@ -12777,6 +13129,7 @@ class CausesMixin {
     if (f.topic === "failing_automations") return f.cause_id ? "fix_cause" : "open_editor";
     if (f.rule_id === "config_entry.reauth") return "reauth";
     if (f.rule_id === "app.stopped_in_use") return "start_app";
+    if (f.rule_id === "device.mqtt_silent") return "check_mqtt";
     if (f.rule_id === "config_entry.not_loaded") {
       const state = f.evidence?.[0]?.kind;
       return ["setup_retry", "setup_in_progress", "paused"].includes(state) ? "wait" : ["migration_error", "failed_unload"].includes(state) ? "restart_or_update" : "reload";
@@ -12793,7 +13146,7 @@ class CausesMixin {
     const facts = new Set((f.impact_facts || []).map(x => x.fact));
     const reach = f.reach === "visible" && facts.has("voice") && !facts.has("on_dashboards") ? "reach_voice" : `reach_${f.reach || "none"}`;
     const battery = !f.battery_hint ? "" : f.battery_hint.level == null ? this.t("batteryHintLow") : this.t("batteryHint", { level: this.formatNumber(f.battery_hint.level) });
-    return [this.t(floor ? "reachFloor" : reach), battery, f.guess ? this.t("levelGuess") : ""].filter(Boolean).join(" · ");
+    return [this.looseReach(f) || this.t(floor ? "reachFloor" : reach), battery, f.guess ? this.t("levelGuess") : ""].filter(Boolean).join(" · ");
   }
 
   // What the length of an outage means now: Housekeeper still waits, or it is off for so long that it is likely on purpose.
@@ -12817,7 +13170,7 @@ Object.assign(TEXT.de, {
   cause_device_novalue: "Alle {n} Entitäten des Geräts haben seit {span} keinen Wert mehr. Meist ist das Gerät im Standby oder ausgeschaltet.", hint_device_novalue: "Ist das gewollt, hält eine Objekt-Notiz „Soll offline sein“ am Gerät es fest; dann meldet Housekeeper weder das Gerät noch seine Entitäten.", devAllNoValue: "alle {n} ohne Wert", noValue: "Ohne Wert", sumRiskOutage: "Beim Entfernen (nicht der Ausfall)", cause_device_unavailable: "Alle {n} Entitäten des Geräts sind seit {span} nicht verfügbar. Das Gerät ist registriert, liefert aber keine Werte.", hint_device_unavailable: "Prüfen, ob das Gerät erreichbar ist (Strom, Netzwerk, Cloud-Verbindung), und die Integration neu laden.", devAllDown: "alle {n} nicht verfügbar", causeNone: "keine Entität betroffen", outageIntegrations: "{n} Integrationen", outageIntegrations1: "1 Integration", outageDevices: "{n} Geräte", outageDevices1: "1 Gerät",
   logTitle: "Im HA-Log", logLine: "Im HA-Log: {what}, zuletzt {when}", logLevel_warning: "{n}× Warnung", logLevel_error: "{n}× Fehler", logLevel_critical: "{n}× kritischer Fehler",
   cause_integration_down: "Integration {name} ist nicht geladen", cause_device_down: "Gerät {name} ist ganz ausgefallen", cause_device_down_for: "Gerät {name} ist seit {span} aus", ratingWhat: "Was ist los?", outageHeadline: "Seit {span} aus.", ratingUrgency: "Stufe", ratingMore: "Mehr zur Einstufung", fixRowOutage: "Was tun?", causeDeviceEntities: "{n} Entitäten dadurch nicht verfügbar", causeDeviceEntities1: "1 Entität dadurch nicht verfügbar", causeUnused: "von nichts genutzt",
-  causeFollowers: "{n} Folgen", causeFollowers1: "1 Folge", causeExplains: "erklärt {n} weitere Befunde", causeExplains1: "erklärt 1 weiteren Befund", causeFollowOf: "Folge von {name}", withFollowers: "Nur Ursachen mit Folgen", viewLabel: "Ansicht", viewGrouped: "Gruppiert", viewFlat: "Einzeln", viewLocked: "Mit einem Filter ist die Liste immer einzeln.", cause_app_down: "App {name} ist gestoppt", cause_entity_missing: "Entität {name} existiert nicht", cause_device_missing: "Gerät {name} existiert nicht", cause_area_missing: "Bereich {name} existiert nicht", causeUsers: "{n} Automationen, Skripte oder Dashboards verweisen darauf", causeBelow: "{n} Integrationen hängen vermutlich daran", outageApps: "{n} Apps", outageApps1: "1 App", outageTargets: "{n} fehlende Ziele", outageTargets1: "1 fehlendes Ziel", cause_service_missing: "Aktion {name} existiert nicht", cause_blueprint_missing: "Blueprint {name} existiert nicht", cause_floor_missing: "Etage {name} existiert nicht", cause_label_missing: "Label {name} existiert nicht", cause_tag_missing: "Tag {name} existiert nicht", causeCallers: "{n} Stellen rufen sie auf", outageServices: "{n} fehlende Aktionen", outageServices1: "1 fehlende Aktion", causeState: "Zustand: {state}", causeUses_automation: "{n} Automationen betroffen", causeUses_script: "{n} Skripte betroffen", causeUses_dashboard: "{n} Dashboards betroffen",
+  causeFollowers: "{n} Folgen", causeFollowers1: "1 Folge", causeExplains: "erklärt {n} weitere Befunde", causeExplains1: "erklärt 1 weiteren Befund", causeFollowOf: "Folge von {name}", withFollowers: "Nur Ursachen mit Folgen", viewGrouped: "Gruppiert", viewFlat: "Einzeln", viewLocked: "Mit einem Filter ist die Liste immer einzeln.", cause_app_down: "App {name} ist gestoppt", cause_entity_missing: "Entität {name} existiert nicht", cause_device_missing: "Gerät {name} existiert nicht", cause_area_missing: "Bereich {name} existiert nicht", causeUsers: "{n} Automationen, Skripte oder Dashboards verweisen darauf", causeBelow: "{n} Integrationen hängen vermutlich daran", outageApps: "{n} Apps", outageApps1: "1 App", outageTargets: "{n} fehlende Ziele", outageTargets1: "1 fehlendes Ziel", cause_service_missing: "Aktion {name} existiert nicht", cause_blueprint_missing: "Blueprint {name} existiert nicht", cause_floor_missing: "Etage {name} existiert nicht", cause_label_missing: "Label {name} existiert nicht", cause_tag_missing: "Tag {name} existiert nicht", causeCallers: "{n} Stellen rufen sie auf", outageServices: "{n} fehlende Aktionen", outageServices1: "1 fehlende Aktion", causeState: "Zustand: {state}", causeUses_automation: "{n} Automationen betroffen", causeUses_script: "{n} Skripte betroffen", causeUses_dashboard: "{n} Dashboards betroffen",
   findingsOfFollow: "davon {n} Folgen von Ausfällen", ogViewCountOf: "{m} Objekte mit {n} von {total} Befunden", ogViewCountOf1: "1 Objekt mit {n} von {total} Befunden", actOutages: "Ausfälle", ovFoundAt: "erkannt {age}", actOutagesOpen: "Weitere Ausfälle", actMissingTargets: "Fehlende Ziele",
 });
 Object.assign(TEXT.en, {
@@ -12826,7 +13179,7 @@ Object.assign(TEXT.en, {
   cause_device_novalue: "All {n} entities of the device have had no value for {span}. Usually the device is in standby or switched off.", hint_device_novalue: "If that is intended, an object note “Should be offline” on the device records it; then Housekeeper reports neither the device nor its entities.", devAllNoValue: "all {n} without a value", noValue: "No value", sumRiskOutage: "When removed (not the outage)", cause_device_unavailable: "All {n} entities of the device have been unavailable for {span}. The device is registered but delivers no values.", hint_device_unavailable: "Check that the device is reachable (power, network, cloud connection) and reload the integration.", devAllDown: "all {n} unavailable", causeNone: "no entity affected", outageIntegrations: "{n} integrations", outageIntegrations1: "1 integration", outageDevices: "{n} devices", outageDevices1: "1 device",
   logTitle: "In the HA log", logLine: "In the HA log: {what}, most recently {when}", logLevel_warning: "{n}× warning", logLevel_error: "{n}× error", logLevel_critical: "{n}× critical error",
   cause_integration_down: "Integration {name} is not loaded", cause_device_down: "Device {name} is down completely", cause_device_down_for: "Device {name} has been down for {span}", ratingWhat: "What is going on?", outageHeadline: "Down for {span}.", ratingUrgency: "Level", ratingMore: "More about the rating", fixRowOutage: "What to do?", causeDeviceEntities: "{n} entities unavailable because of it", causeDeviceEntities1: "1 entity unavailable because of it", causeUnused: "used by nothing",
-  causeFollowers: "{n} follow-ups", causeFollowers1: "1 follow-up", causeExplains: "explains {n} more findings", causeExplains1: "explains 1 more finding", causeFollowOf: "Follow-up of {name}", withFollowers: "Only causes with follow-ups", viewLabel: "View", viewGrouped: "Grouped", viewFlat: "One by one", viewLocked: "With a filter the list is always one by one.", cause_app_down: "App {name} is stopped", cause_entity_missing: "Entity {name} does not exist", cause_device_missing: "Device {name} does not exist", cause_area_missing: "Area {name} does not exist", causeUsers: "{n} automations, scripts or dashboards point to it", causeBelow: "{n} integrations probably depend on it", outageApps: "{n} apps", outageApps1: "1 app", outageTargets: "{n} missing targets", outageTargets1: "1 missing target", cause_service_missing: "Action {name} does not exist", cause_blueprint_missing: "Blueprint {name} does not exist", cause_floor_missing: "Floor {name} does not exist", cause_label_missing: "Label {name} does not exist", cause_tag_missing: "Tag {name} does not exist", causeCallers: "{n} places call it", outageServices: "{n} missing actions", outageServices1: "1 missing action", causeState: "State: {state}", causeUses_automation: "{n} automations affected", causeUses_script: "{n} scripts affected", causeUses_dashboard: "{n} dashboards affected",
+  causeFollowers: "{n} follow-ups", causeFollowers1: "1 follow-up", causeExplains: "explains {n} more findings", causeExplains1: "explains 1 more finding", causeFollowOf: "Follow-up of {name}", withFollowers: "Only causes with follow-ups", viewGrouped: "Grouped", viewFlat: "One by one", viewLocked: "With a filter the list is always one by one.", cause_app_down: "App {name} is stopped", cause_entity_missing: "Entity {name} does not exist", cause_device_missing: "Device {name} does not exist", cause_area_missing: "Area {name} does not exist", causeUsers: "{n} automations, scripts or dashboards point to it", causeBelow: "{n} integrations probably depend on it", outageApps: "{n} apps", outageApps1: "1 app", outageTargets: "{n} missing targets", outageTargets1: "1 missing target", cause_service_missing: "Action {name} does not exist", cause_blueprint_missing: "Blueprint {name} does not exist", cause_floor_missing: "Floor {name} does not exist", cause_label_missing: "Label {name} does not exist", cause_tag_missing: "Tag {name} does not exist", causeCallers: "{n} places call it", outageServices: "{n} missing actions", outageServices1: "1 missing action", causeState: "State: {state}", causeUses_automation: "{n} automations affected", causeUses_script: "{n} scripts affected", causeUses_dashboard: "{n} dashboards affected",
   findingsOfFollow: "{n} of them follow-ups of outages", ogViewCountOf: "{m} objects with {n} of {total} findings", ogViewCountOf1: "1 object with {n} of {total} findings", actOutages: "Outages", ovFoundAt: "found {age}", actOutagesOpen: "Further outages", actMissingTargets: "Missing targets",
 });
 
@@ -12838,6 +13191,7 @@ Object.assign(TEXT.de, {
   tilesMissed: "{count} Ziele verfehlt", moreItems: "und {count} weitere", goalsTitle: "Wartungsziele", goalsTab: "Ziele", goalsSub: "Eigene Grenzen für das, was in Ordnung heißt. Housekeeper ändert nichts.", goalsSummary: "{met} erfüllt, {missed} verfehlt", goalsNone: "Es gibt noch keine Wartungsziele.",
   goal_broken_references: "Defekte Referenzen", goal_unavailable: "Nicht verfügbare Entitäten", goal_backup_age: "Alter des letzten Backups", goal_restore_test_age: "Alter des Wiederherstellungstests", goal_recorder_growth: "Datenbankwachstum", goal_weak_batteries: "Schwache Batterien", goal_devices_without_area: "Geräte ohne Bereich", goal_stale_sensors: "Sensoren ohne neue Meldung", goal_recurring_devices: "Wiederkehrende Ausfälle (Geräte)", goal_automation_errors: "Automationen mit Fehlern (30 Tage)", goal_blocked_automations: "Blockierte Automationen", goal_orphaned_statistics: "Verwaiste Statistiken",
   goalLimit: "höchstens {limit}", goalAllowed: "erlaubt: {limit}", goalAllowedNone: "erlaubt: keine", goalMissedPill: "Ziel verfehlt", areaFindings: "Befunde", areaState: "Zustand", areaCare: "Wartung", areaCareSub: "nichts dringend", goalNow: "jetzt {value}", goalNever: "nie", goalNoBackup: "kein Backup", goalUnknownHint: "noch nicht messbar", goalExternal: "außerhalb von Home Assistant gesichert",
+  goalRulesTitle: "Ziele aus Regeln", goalRulesHint: "Wie viele Verstöße du bei einer Regel höchstens haben willst.", goalRulesNew: "Ziel aus Regel", goalRulesNone: "Noch kein Ziel. Wähle eine Regel, die bei dir nicht schlechter werden soll.", goalRulesNoRule: "Schalte zuerst auf dem Reiter „Regeln“ eine Regel ein.", goalFixedTitle: "Feste Ziele", goalAtMost: "Höchstens", goalToday: "Heute: {n}", goalRemove: "Ziel entfernen", goalRemoved: "Ziel entfernt", goalRuleOff: "Die Regel ist aus, das Ziel zählt nicht mit",
   goalState_met: "Erfüllt", goalState_missed: "Verfehlt", goalState_unknown: "Unbekannt", goalState_off: "Aus",
   goalUnit_mb_per_day: "{n} MB pro Tag", goalEdit: "Anpassen", goalLimitLabel: "Grenze", goalEnabled: "Ziel beachten", goalDefault: "Standard: {n}", goalFailed: "Nicht gespeichert: {reason}", goalSave: "Speichern", goalsAdjust: "Grenzen anpassen", goalsAllMet: "Alle {n} beachteten Ziele sind erreicht.",
 });
@@ -12845,6 +13199,7 @@ Object.assign(TEXT.en, {
   tilesMissed: "{count} goals missed", moreItems: "and {count} more", goalsTitle: "Maintenance goals", goalsTab: "Goals", goalsSub: "Your own limits for what in order means. Housekeeper changes nothing.", goalsSummary: "{met} met, {missed} missed", goalsNone: "There are no maintenance goals yet.",
   goal_broken_references: "Broken references", goal_unavailable: "Unavailable entities", goal_backup_age: "Age of the latest backup", goal_restore_test_age: "Age of the restore test", goal_recorder_growth: "Database growth", goal_weak_batteries: "Weak batteries", goal_devices_without_area: "Devices without an area", goal_stale_sensors: "Sensors without a new report", goal_recurring_devices: "Recurring outages (devices)", goal_automation_errors: "Automations with errors (30 days)", goal_blocked_automations: "Blocked automations", goal_orphaned_statistics: "Orphaned statistics",
   goalLimit: "at most {limit}", goalAllowed: "allowed: {limit}", goalAllowedNone: "allowed: none", goalMissedPill: "Goal missed", areaFindings: "Findings", areaState: "State", areaCare: "Maintenance", areaCareSub: "nothing urgent", goalNow: "now {value}", goalNever: "never", goalNoBackup: "no backup", goalUnknownHint: "cannot be measured yet", goalExternal: "backed up outside Home Assistant",
+  goalRulesTitle: "Goals from rules", goalRulesHint: "How many violations of a rule you want to have at most.", goalRulesNew: "Goal from rule", goalRulesNone: "No goal yet. Choose a rule that should not get worse.", goalRulesNoRule: "First switch on a rule on the “Rules” tab.", goalFixedTitle: "Fixed goals", goalAtMost: "At most", goalToday: "Today: {n}", goalRemove: "Remove goal", goalRemoved: "Goal removed", goalRuleOff: "The rule is off, the goal does not count",
   goalState_met: "Met", goalState_missed: "Missed", goalState_unknown: "Unknown", goalState_off: "Off",
   goalUnit_mb_per_day: "{n} MB per day", goalEdit: "Adjust", goalLimitLabel: "Limit", goalEnabled: "Watch this goal", goalDefault: "Default: {n}", goalFailed: "Not saved: {reason}", goalSave: "Save", goalsAdjust: "Adjust limits", goalsAllMet: "All {n} watched goals are met.",
 });
@@ -12890,28 +13245,95 @@ class GoalsMixin {
   }
 
   goalNow(g) {
+    if (g.rule_off) return this.t("goalRuleOff");
     if (g.external) return this.t("goalExternal");
     if (g.never) return this.t(g.id === "backup_age" ? "goalNoBackup" : "goalNever");
     return g.value === null ? this.t("goalUnknownHint") : this.t("goalNow", { value: this.goalAmount(g, g.value) });
   }
 
+  // How the goals stand, the same words everywhere: met of the watched ones, and how many cannot be told.
+  goalsLine() {
+    const of = state => (this.goals?.goals || []).filter(g => g.state === state).length;
+    const met = of("met"), unknown = of("unknown"), total = met + of("missed") + unknown;
+    return `${this.t("goalsLine", { met: this.formatNumber(met), total: this.formatNumber(total) })}${unknown ? ` · ${this.t("goalsUnknown", { n: this.formatNumber(unknown) })}` : ""}`;
+  }
+
+  // What a goal is about: one made from a rule carries the name of the rule.
+  goalName(id) { return this.t(id.startsWith("rule:") ? `polRule_${id.slice(5)}` : `goal_${id}`); }
+
   goalJump(id) {
-    const j = GOAL_JUMPS[id];
+    if (id.startsWith("rule:")) {
+      const rule = id.slice(5), off = this.goals?.goals?.some(g => g.id === id && g.rule_off);
+      return off ? `data-jump="policies" data-jump-tab="rules"` : `data-jump="policies" data-jump-tab="violations" data-jump-lf="polviol|rule|${this.esc(rule)}"`;
+    }
+    let j = GOAL_JUMPS[id];
+    // The goal counts the devices also while the rule is off; the list of violations would be empty then.
+    if (id === "devices_without_area" && this.policies?.rules?.some(r => r.id === "device_area" && !r.enabled)) j = { view: "policies", tab: "rules" };
     return `data-jump="${j.view}"${j.tab ? ` data-jump-tab="${j.tab}"` : ""}${j.filter ? ` data-filter="${j.filter}"` : ""}${j.lf ? ` data-jump-lf="${j.lf}"` : ""}${j.battery ? ` data-jump-battery="${j.battery}"` : ""}${j.clear ? ` data-jump-clear="${j.clear}"` : ""}`;
   }
 
   goalRow(g, editable = true) {
     const form = editable && this.goalForm?.id === g.id ? this.goalFormHtml(g) : "";
-    const title = `<button class="linklike" ${this.goalJump(g.id)}><strong>${this.t(`goal_${g.id}`)}</strong></button>`;
-    return `<div class="row"><span class="tile ${GOAL_TONES[g.state]}"><ha-icon icon="${g.state === "met" ? "mdi:check-circle-outline" : g.state === "missed" ? "mdi:alert-circle-outline" : "mdi:help-circle-outline"}"></ha-icon></span><span class="row-text">${title}<small>${this.esc(this.goalNow(g))} · ${this.esc(this.t("goalLimit", { limit: this.goalAmount(g, g.limit) }))}</small></span><span class="pill ${GOAL_TONES[g.state]}">${this.t(`goalState_${g.state}`)}</span>${editable ? `<button class="btn quiet" data-goal-open="${g.id}">${this.t("goalEdit")}</button>` : ""}</div>${form}`;
+    const title = `<button class="linklike" ${this.goalJump(g.id)}><strong>${this.esc(this.goalName(g.id))}</strong></button>`;
+    const menu = !editable ? "" : g.rule ? this.rowMenuHtml([["mdi:pencil-outline", "goalEdit", `data-goal-open="${g.id}"`], ["mdi:delete-outline", "goalRemove", `data-goal-remove="${g.id}"`]]) : `<button class="btn quiet" data-goal-open="${g.id}">${this.t("goalEdit")}</button>`;
+    return `<div class="row"><span class="tile ${GOAL_TONES[g.state]}"><ha-icon icon="${g.state === "met" ? "mdi:check-circle-outline" : g.state === "missed" ? "mdi:alert-circle-outline" : "mdi:help-circle-outline"}"></ha-icon></span><span class="row-text">${title}<small>${this.esc(this.goalNow(g))} · ${this.esc(this.t("goalLimit", { limit: this.goalAmount(g, g.limit) }))}</small></span>${g.rule ? this.polLine(this.policies?.rules?.find(r => r.id === g.rule)) : ""}<span class="pill ${GOAL_TONES[g.state]}">${this.t(`goalState_${g.state}`)}</span>${menu}</div>${form}`;
   }
 
   goalFormHtml(g) {
     const f = this.goalForm;
-    return `<form class="pad polform" data-goal-form="${g.id}"><label>${this.t("goalLimitLabel")} <input type="number" data-goal-limit min="0" step="1" value="${this.esc(String(f.limit))}"></label>
+    if (g.rule) return this.goalRuleForm(g.rule);
+    return `<form class="pad polform" data-goal-form="${g.id}"><label>${this.t("goalLimitLabel")} <input type="number" data-goal-limit min="${g.min ?? 0}"${g.max ? ` max="${g.max}"` : ""} step="1" value="${this.esc(String(f.limit))}"></label>
       <label><input type="checkbox" data-goal-enabled ${f.enabled ? "checked" : ""}> ${this.t("goalEnabled")}</label><small>${this.t("goalDefault", { n: this.goalAmount(g, g.default) })}</small>
       <button type="submit" class="btn primary">${this.t("goalSave")}</button><button type="button" class="btn quiet" data-goal-cancel>${this.t("cancelRun")}</button>
       ${f.error ? `${this.notice("err", f.error)}` : ""}</form>`;
+  }
+
+  // The rules a goal can still be made from: they are on, and none is there yet. "Devices without area" is fixed.
+  goalRulesFree() {
+    return (this.policies?.rules || []).filter(r => r.enabled && r.id !== "device_area" && !(this.goals?.goals || []).some(g => g.rule === r.id)).map(r => r.id);
+  }
+
+  // The form of a goal made from a rule, new or to change: which rule, and how many violations at most.
+  goalRuleForm(rule) {
+    const f = this.goalForm, r = this.policies?.rules?.find(x => x.id === rule);
+    const name = id => this.esc(this.t(`polRule_${id}`));
+    const pick = f.isNew ? `<label>${this.t("polColRule")} <select data-goal-rule>${this.goalRulesFree().map(id => `<option value="${id}" ${id === rule ? "selected" : ""}>${name(id)}</option>`).join("")}</select></label>` : "";
+    const today = r && r.enabled && !r.pending && !r.unread ? `<small>${this.t("goalToday", { n: r.count === 1 ? this.t("polCountOne") : r.count ? this.tCount("polCount", r.count) : this.t("polNone") })}</small>` : "";
+    return `<form class="pad polform" data-goal-form="rule:${rule}">${pick}<label>${this.t("goalAtMost")} <input type="number" data-goal-limit min="0" max="100000" step="1" value="${this.esc(String(f.limit))}"></label>${today}
+      <button type="submit" class="btn primary">${this.t("goalSave")}</button><button type="button" class="btn quiet" data-goal-cancel>${this.t("cancelRun")}</button>
+      ${f.error ? `${this.notice("err", f.error)}` : ""}</form>`;
+  }
+
+  // Starts a goal from a rule; "no worse than today" is the limit offered.
+  newRuleGoal(rule) {
+    const id = rule || this.goalRulesFree()[0];
+    if (!id) return;
+    (this.viewTab ||= {}).policies = "goals"; this.view = "policies"; this.selected = null;
+    this.goalForm = { id: `rule:${id}`, isNew: true, limit: this.policies?.rules?.find(r => r.id === id)?.count ?? 0, enabled: true, error: "" };
+    this.render();
+    this.shadowRoot?.querySelector?.(rule ? "[data-goal-limit]" : "[data-goal-rule]")?.focus?.();
+  }
+
+  async removeGoal(id) {
+    const g = this.goals?.goals?.find(x => x.id === id);
+    if (!g) return;
+    try { await this._hass.callWS({ type: "ha_housekeeper/goal_remove", goal: id }); }
+    catch (err) { this.failed(err); return; }
+    this.goalForm = null;
+    this.toast(this.t("goalRemoved"), false, 0, { label: this.t("mcpUndo"), run: async () => {
+      try { await this._hass.callWS({ type: "ha_housekeeper/goal_set", goal: id, enabled: g.enabled, limit: g.limit }); }
+      catch (err) { this.failed(err); }
+      await this.loadGoals();
+    } });
+    await this.loadGoals();
+  }
+
+  // The goals the person made from rules, above the fixed ones.
+  goalsFromRules(r) {
+    const own = r.goals.filter(g => g.rule), f = this.goalForm, free = this.goalRulesFree().length;
+    const hint = this.policies && !this.policies.rules.some(x => x.enabled) ? "goalRulesNoRule" : "goalRulesNone";
+    return `<section class="panel"><div class="panelhead"><div><h2>${this.t("goalRulesTitle")}</h2><p>${this.t("goalRulesHint")}</p></div><div class="actions"><button type="button" class="btn" data-goal-new ${free && !f?.isNew ? "" : "disabled"}>${this.t("goalRulesNew")}</button></div></div>
+      ${f?.isNew ? this.goalRuleForm(f.id.slice(5)) : ""}${own.map(g => this.goalRow(g)).join("") || (f?.isNew ? "" : `<p class="factnote pad">${this.t(hint)}</p>`)}</section>`;
   }
 
   // The bar above the tab Goals of Rules & goals: when the goals were read, and the refresh.
@@ -12935,7 +13357,7 @@ class GoalsMixin {
       const body = missed.length ? missed.map(g => this.goalRow(g, false)).join("") : `<div class="pad"><small>${this.t("goalsAllMet", { n: r.met })}</small></div>`;
       return `<section class="panel u-mb14" aria-labelledby="hk-goals"><div class="panelhead"><div><h2 id="hk-goals">${this.t("goalsTitle")}</h2></div><span class="date">${this.t("goalsSummary", { met: r.met, missed: r.missed })}</span><button class="btn quiet" data-goals-settings>${this.t("goalsAdjust")}</button></div>${body}</section>`;
     }
-    return `<section class="panel u-mb14" aria-label="${this.esc(this.t("goalsTitle"))}"><p class="factnote pad">${this.t("goalsSummary", { met: r.met, missed: r.missed })}</p>${r.goals.map(g => this.goalRow(g)).join("")}</section>`;
+    return `${this.goalsFromRules(r)}<section class="panel u-mb14"><div class="panelhead"><div><h2>${this.t("goalFixedTitle")}</h2><p>${this.goalsLine()}</p></div></div>${r.goals.filter(g => !g.rule).map(g => this.goalRow(g)).join("")}</section>`;
   }
 
   openGoal(id) {
@@ -12962,11 +13384,15 @@ class GoalsMixin {
     root.querySelectorAll("[data-goals-settings]").forEach(el => el.onclick = () => { (this.viewTab ||= {}).policies = "goals"; this.noteJump?.("policies"); this.view = "policies"; this.selected = null; this.pages = {}; this.render(); });
     root.querySelector("[data-goals-refresh]")?.addEventListener("click", () => this.loadGoals());
     root.querySelectorAll("[data-goal-open]").forEach(el => el.onclick = () => this.openGoal(el.dataset.goalOpen));
+    root.querySelector("[data-goal-new]")?.addEventListener("click", () => this.newRuleGoal());
+    root.querySelectorAll("[data-goal-from]").forEach(el => el.onclick = () => this.newRuleGoal(el.dataset.goalFrom));
+    root.querySelectorAll("[data-goal-remove]").forEach(el => el.onclick = () => this.removeGoal(el.dataset.goalRemove));
     root.querySelectorAll("[data-goal-cancel]").forEach(el => el.onclick = () => { this.goalForm = null; this.render(); });
     root.querySelectorAll("[data-goal-form]").forEach(form => {
       form.onsubmit = ev => { ev.preventDefault(); this.commitGoal(); };
       form.querySelector("[data-goal-limit]").oninput = ev => { this.goalForm.limit = ev.target.value; };
-      form.querySelector("[data-goal-enabled]").onchange = ev => { this.goalForm.enabled = ev.target.checked; };
+      form.querySelector("[data-goal-enabled]")?.addEventListener("change", ev => { this.goalForm.enabled = ev.target.checked; });
+      form.querySelector("[data-goal-rule]")?.addEventListener("change", ev => this.newRuleGoal(ev.target.value));
       form.onkeydown = ev => { if (ev.key === "Escape") { ev.preventDefault(); this.goalForm = null; this.render(); } };
     });
   }
@@ -12984,26 +13410,26 @@ Object.assign(TEXT.en, {
 Object.assign(TEXT.de, {
   purgePlanHint: "Daraus wird ein Plan unter Bereinigen: Vorschau, Bestätigung je ID, Backup, Nachprüfung.",
   purgeOldHint: "Die alten Statistiken ({n}) sind noch da. Sie lassen sich jetzt löschen; das ist ein eigener Plan, der noch einmal fragt.", purgeOldGo: "Alte Statistiken löschen ({n})",
-  xferNothing: "Nichts zu kopieren: Die Statistik des Ziels beginnt früher als die alte.", xferOverlap: "Überlappung: nur Werte vor dem Beginn des Ziels werden kopiert.", xferGap: "Lücke von {hours} Std. zwischen alter und neuer Statistik.", xferNewEmpty: "Das Ziel hat noch keine Statistik: alles wird kopiert, die Summe lässt sich nicht fortführen.",
+  xferNothing: "Nichts zu kopieren: Die Statistik des Ziels beginnt früher als die alte.", xferOverlap: "Überlappung: nur Werte vor dem Beginn des Ziels werden kopiert.", xferUnitConverted: "Wird umgerechnet ({old} → {new})", xferUnitBlocked: "Einheit passt nicht ({old} → {new}): nicht übertragbar", xferGap: "Lücke von {hours} Std. zwischen alter und neuer Statistik.", xferNewEmpty: "Das Ziel hat noch keine Statistik: alles wird kopiert, die Summe lässt sich nicht fortführen.",
   xferEnergy: "Energie-Dashboard mit umstellen", xferEnergyOn: "Im Energie-Dashboard stehen: {n}. Es zeigt danach auf die neue Entität. Die Vorschau zeigt die Änderung; rückgängig machen lässt sie sich, die kopierte Statistik nur per Backup.", xferEnergyOff: "Nur die Statistik wird kopiert. Das Energie-Dashboard zeigt weiter auf die alte ID und muss von Hand umgestellt werden.",
 xferPurge: "Danach die alten Statistiken löschen", xferPurgeOn: "Ist das Verschieben geprüft, öffnet sich die Vorschau zum Löschen der alten Statistiken ({n}). Sie fragt noch einmal; gelöscht wird erst nach deiner Bestätigung.", xferPurgeOff: "Die alten Statistiken bleiben zunächst stehen. Du kannst sie danach löschen, wenn du das Ergebnis geprüft hast.",
   xferOpenCount: "Auf Nachfolger übertragen ({n})", xferTitle: "Historie auf andere Entitäten übertragen", xferHint: "Die Langzeitstatistik jeder gewählten Statistik wird vor die der neuen Entität kopiert; bei Zählern wird deren Summe um den alten Endstand verschoben. Überlappende Werte werden nie überschrieben, die alte Statistik bleibt und lässt sich danach löschen. Vor dem Lauf entsteht ein Backup.", xferTarget: "Neue Entität", xferTake: "Vorschläge übernehmen", xferBack: "Zurück", xferCreate: "Vorschau erstellen ({count})", xferLoading: "Nachfolger werden gesucht …",
   allReadiness: "Alle Status", statCounted: "Verwaist, zählt mit", statWaiting: "Wartet noch", statWaitingTitle: "Zuerst {since} ohne Entität gesehen. Nach {days} Tagen zählt sie als verwaist, bis dahin ist die Integration vielleicht nur offline.", reason_recent_orphan: "Erst seit Kurzem ohne Entität: die Integration ist vielleicht nur offline.",
   reason_irreversible: "Nur per Backup umkehrbar.", reason_with_states: "Löscht auch die gespeicherten Zustände.", reason_entity_exists: "Eine Entität trägt diese ID wieder.", reason_not_orphaned: "Die ID ist keine verwaiste Statistik.", reason_in_energy: "Das Energie-Dashboard nutzt diese Statistik.",
   check_statistics_gone: "Statistik ist gelöscht", result_purged: "Gelöscht", undo_irreversible: "nicht rückgängig: nur mit dem Backup", confirmedSummaryPurge: "{count} Statistiken werden gelöscht. Das lässt sich nur mit dem Backup rückgängig machen.",
-  abort_recorder_busy: "Der Recorder war 30 Sekunden lang mit einer Abfrage belegt; nichts wurde gelöscht.", abort_still_there: "Die Statistik war nach dem Löschen noch da.", abort_states_left: "Nach dem Löschen gab es noch gespeicherte Zustände.",
+  abort_still_there: "Die Statistik war nach dem Löschen noch da.", abort_states_left: "Nach dem Löschen gab es noch gespeicherte Zustände.",
 });
 Object.assign(TEXT.en, {
   purgePlanHint: "This becomes a plan under Cleanup: preview, confirmation per ID, backup, verification.",
   purgeOldHint: "The old statistics ({n}) are still there. They can be deleted now; that is a plan of its own, which asks again.", purgeOldGo: "Delete the old statistics ({n})",
-  xferNothing: "Nothing to copy: the target's statistics start earlier than the old ones.", xferOverlap: "Overlap: only values before the target's start are copied.", xferGap: "Gap of {hours} h between the old and the new statistics.", xferNewEmpty: "The target has no statistics yet: everything is copied, the sum cannot be continued.",
+  xferNothing: "Nothing to copy: the target's statistics start earlier than the old ones.", xferOverlap: "Overlap: only values before the target's start are copied.", xferUnitConverted: "Will be converted ({old} → {new})", xferUnitBlocked: "Unit does not fit ({old} → {new}): cannot be moved", xferGap: "Gap of {hours} h between the old and the new statistics.", xferNewEmpty: "The target has no statistics yet: everything is copied, the sum cannot be continued.",
   xferEnergy: "Switch the Energy dashboard too", xferEnergyOn: "In the Energy dashboard: {n}. It then points to the new entity. The preview shows the change; it can be undone, the copied statistics only from the backup.", xferEnergyOff: "Only the statistics are copied. The Energy dashboard keeps pointing to the old ID and has to be switched by hand.",
 xferPurge: "Then delete the old statistics", xferPurgeOn: "Once the move is verified, the preview for deleting the old statistics ({n}) opens. It asks again; nothing is deleted until you confirm.", xferPurgeOff: "The old statistics stay for now. You can delete them afterwards, once you have checked the result.",
   xferOpenCount: "Move to a successor ({n})", xferTitle: "Move the history to other entities", xferHint: "The long-term statistics of each chosen statistic are copied in front of those of the new entity; for counters its sum is shifted by the old final total. Overlapping values are never overwritten, the old statistic stays and can be deleted afterwards. A backup is made before the run.", xferTarget: "New entity", xferTake: "Take the proposals", xferBack: "Back", xferCreate: "Create preview ({count})", xferLoading: "Looking for successors …",
   allReadiness: "State: any", statCounted: "Orphaned, counted", statWaiting: "Still waiting", statWaitingTitle: "First seen without an entity {since}. After {days} days it counts as orphaned; until then the integration may only be offline.", reason_recent_orphan: "Without an entity only for a short time: the integration may just be offline.",
   reason_irreversible: "Reversible only from the backup.", reason_with_states: "Also deletes the stored states.", reason_entity_exists: "An entity carries this ID again.", reason_not_orphaned: "The ID is not an orphaned statistic.", reason_in_energy: "The Energy dashboard uses this statistic.",
   check_statistics_gone: "Statistic is deleted", result_purged: "Deleted", undo_irreversible: "not undone: only with the backup", confirmedSummaryPurge: "{count} statistics will be deleted. It can only be undone with that backup.",
-  abort_recorder_busy: "The recorder was busy with a query for 30 seconds; nothing was deleted.", abort_still_there: "The statistic was still there after deleting.", abort_states_left: "Stored states were still there after deleting.",
+  abort_still_there: "The statistic was still there after deleting.", abort_states_left: "Stored states were still there after deleting.",
 });
 
 // Texts of the opened row of an orphaned statistic: period, cause, origin and what the database holds.
@@ -13049,7 +13475,7 @@ Object.assign(TEXT.de, {
   simTitle: "Erwarteter Endzustand", simPurged: "{count} Statistiken werden gelöscht (nur per Backup umkehrbar)",
   simRemoved: "{count} Entitäten entfernt", simRemovedOne: "1 Entität entfernt", simKind_removed: "{count} {noun} entfernt", simKind_disabled: "{count} {noun} deaktiviert", simKind_enabled: "{count} {noun} werden aktiviert", simKind_hidden: "{count} {noun} werden ausgeblendet", simKind_unhidden: "{count} {noun} werden eingeblendet", simNoun_automation: "Automationen", simNounOne_automation: "Automation", simNoun_script: "Skripte", simNounOne_script: "Skript", simNoun_scene: "Szenen", simNounOne_scene: "Szene", simDisabled: "{count} Entitäten deaktiviert", simDisabledOne: "1 Entität deaktiviert", simDevices: " ({devices} Geräte)", simDevicesOne: " (1 Gerät)", simReplaced: "{count} Referenzen ersetzt", simMeters: "{count} Statistik-Übernahmen",
   simCertain: "{count} sichere Verwendungen bleiben bestehen", simUncertain: "{count} unsichere oder manuelle Verwendungen bleiben bestehen", simOrphaned: "{count} Statistiken voraussichtlich verwaist", simBlocked: "{count} Aktionen laufen nicht",
-  sim_helper_removed: "{count} Helfer werden gelöscht (rückgängig: werden neu erstellt)", sim_reloaded: "{count} Integration(en) werden neu geladen (einige Sekunden nicht erreichbar, nichts wird gelöscht)", sim_labeled: "{count} Entitäten bekommen ein Label", sim_area_set: "{count} Objekte bekommen einen Bereich", sim_refactored: "{count} Automationen werden umgebaut", sim_enabled: "{count} Entitäten werden aktiviert", sim_hidden: "{count} Entitäten werden ausgeblendet", sim_unhidden: "{count} Entitäten werden eingeblendet", sim_backups_deleted: "{count} Backups werden gelöscht", sim_automations_deleted: "{count} Automationen werden gelöscht",
+  sim_helper_removed: "{count} Helfer werden gelöscht (rückgängig: werden neu erstellt)", sim_helper_removed1: "1 Helfer wird gelöscht (rückgängig: wird neu erstellt)", sim_reloaded: "{count} Integrationen werden neu geladen (einige Sekunden nicht erreichbar, nichts wird gelöscht)", sim_reloaded1: "1 Integration wird neu geladen (einige Sekunden nicht erreichbar, nichts wird gelöscht)", sim_labeled: "{count} Entitäten bekommen ein Label", sim_area_set: "{count} Objekte bekommen einen Bereich", sim_refactored: "{count} Automationen werden umgebaut", sim_enabled: "{count} Entitäten werden aktiviert", sim_hidden: "{count} Entitäten werden ausgeblendet", sim_unhidden: "{count} Entitäten werden eingeblendet", sim_backups_deleted: "{count} Backups werden gelöscht", sim_automations_deleted: "{count} Automationen werden gelöscht",
   simLimits: "Grenzen: Die Datenbankdatei schrumpft erst nach einem Repack. Verweise in Vorlagen und außerhalb von Home Assistant sind nicht sicher prüfbar; eine Speicherersparnis wird nicht geschätzt.",
 });
 Object.assign(TEXT.en, {
@@ -13072,7 +13498,7 @@ Object.assign(TEXT.en, {
   simTitle: "Expected end state", simPurged: "{count} statistics will be deleted (reversible only from the backup)",
   simRemoved: "{count} entities removed", simRemovedOne: "1 entity removed", simKind_removed: "{count} {noun} removed", simKind_disabled: "{count} {noun} disabled", simKind_enabled: "{count} {noun} are enabled", simKind_hidden: "{count} {noun} are hidden", simKind_unhidden: "{count} {noun} are shown again", simNoun_automation: "automations", simNounOne_automation: "automation", simNoun_script: "scripts", simNounOne_script: "script", simNoun_scene: "scenes", simNounOne_scene: "scene", simDisabled: "{count} entities disabled", simDisabledOne: "1 entity disabled", simDevices: " ({devices} devices)", simDevicesOne: " (1 device)", simReplaced: "{count} references replaced", simMeters: "{count} statistics takeovers",
   simCertain: "{count} certain uses remain", simUncertain: "{count} uncertain or manual uses remain", simOrphaned: "{count} statistics likely orphaned", simBlocked: "{count} actions will not run",
-  sim_helper_removed: "{count} helper(s) are deleted (undo creates them anew)", sim_reloaded: "{count} integration(s) will be reloaded (unreachable for a few seconds, nothing is deleted)", sim_labeled: "{count} entities get a label", sim_area_set: "{count} objects get an area", sim_refactored: "{count} automations are rewritten", sim_enabled: "{count} entities are enabled", sim_hidden: "{count} entities are hidden", sim_unhidden: "{count} entities are shown again", sim_backups_deleted: "{count} backups are deleted", sim_automations_deleted: "{count} automations are deleted",
+  sim_helper_removed: "{count} helpers are deleted (undo creates them anew)", sim_helper_removed1: "1 helper is deleted (undo creates it anew)", sim_reloaded: "{count} integrations will be reloaded (unreachable for a few seconds, nothing is deleted)", sim_reloaded1: "1 integration will be reloaded (unreachable for a few seconds, nothing is deleted)", sim_labeled: "{count} entities get a label", sim_area_set: "{count} objects get an area", sim_refactored: "{count} automations are rewritten", sim_enabled: "{count} entities are enabled", sim_hidden: "{count} entities are hidden", sim_unhidden: "{count} entities are shown again", sim_backups_deleted: "{count} backups are deleted", sim_automations_deleted: "{count} automations are deleted",
   simLimits: "Limits: the database file only shrinks after a repack. References inside templates and outside Home Assistant cannot be checked for certain; saved storage is not estimated.",
 });
 
@@ -13276,7 +13702,7 @@ class ExchangeMixin {
     if (s.remaining_uncertain) lines.push(this.t("simUncertain", { count: s.remaining_uncertain }));
     if (s.statistics_orphaned_count) lines.push(this.t("simOrphaned", { count: s.statistics_orphaned_count }));
     if (s.rows_counted) { const other = s.purge_rows - (s.purge_stat_rows || 0) - (s.purge_states_rows || 0); if (s.purge_stat_rows) lines.push(this.t("simPurgeStatRows", { count: this.formatNumber(s.purge_stat_rows) })); if (s.purge_states_rows) lines.push(this.t("simPurgeStateRows", { count: this.formatNumber(s.purge_states_rows) })); if (other > 0) lines.push(this.t("simPurgeRows", { count: this.formatNumber(other) })); if (s.history_states_kept === undefined) { if (s.history_rows_kept) lines.push(this.t("simKeptRows", { count: this.formatNumber(s.history_rows_kept) })); } else { if (s.history_states_kept) lines.push(this.t(plan.recorder_auto_purge === false ? "simKeptStatesForever" : plan.recorder_keep_days ? "simKeptStates" : "simKeptStatesOpen", { count: this.formatNumber(s.history_states_kept), days: plan.recorder_keep_days })); if (s.history_stats_kept) lines.push(this.t("simKeptStats", { count: this.formatNumber(s.history_stats_kept) })); } }
-    for (const key of ["reloaded", "helper_removed", "helper_created", "labeled", "area_set", "exposure_set", "refactored", "enabled", "hidden", "unhidden", "backups_deleted", "automations_deleted"]) if (s[key]) lines.push(this.t(`sim_${key}`, { count: s[key] }));
+    for (const key of ["reloaded", "helper_removed", "helper_created", "labeled", "area_set", "exposure_set", "resource_removed", "refactored", "enabled", "hidden", "unhidden", "backups_deleted", "automations_deleted"]) if (s[key]) lines.push(this.tCount(`sim_${key}`, s[key]));
     if (s.blocked) lines.push(this.t("simBlocked", { count: s.blocked }));
     if (!lines.length) return "";
     return `<div class="simbox"><details ${plan.status === "dry_run" ? "open" : ""}><summary>${this.t("simTitle")}</summary><ul class="simlist">${lines.map(l => `<li>${this.esc(l)}</li>`).join("")}</ul><p class="simlimits">${this.t("simLimits")}</p></details></div>`;
@@ -14021,7 +14447,7 @@ Object.assign(TEXT.de, {
   safeLabel: "Sicherheitsstatus", safeBackup: "Letztes Backup: vor {age}", safeNoBackup: "Kein Backup gefunden",
   safeLast: "Letzter Plan: {when}", safeUndo: "rückgängig möglich", safeNoUndo: "endgültig", safeUndoTip: "Mit dem Backup lässt sich der Plan rückgängig machen. Klick öffnet das Journal.", safeNoUndoTip: "Nicht mehr rückgängig: das Backup dazu ist weg oder zu alt. Klick öffnet das Journal.", safeView: "Ansicht: {view}", safeAi: "KI-Zugriff: {mode}",
   safeRunning: "Ein Plan läuft", safeBackupRunning: "Backup für einen Plan läuft", safeWatching: "{n} Pläne werden nachbeobachtet", safeWatching1: "1 Plan wird nachbeobachtet", safeWatchingTip: "Bis 24 Stunden nach der Ausführung prüft Housekeeper bei jedem Scan, ob neue Befunde dazugekommen sind.", safeRegression: "{n} Rückfall nach Änderung",
-  healthScore: "{percent} / 100 gesund", healthAffected: "{affected} von {base} bewerteten Objekten betroffen",
+  healthAffected: "{affected} von {base} bewerteten Objekten betroffen",
   healthWord_ok: "In Ordnung", healthWord_warn: "Prüfen nötig", healthWord_red: "Handlungsbedarf",
   causeCounts: "{parts} betroffen", causeN_entity: "{n} Entitäten", causeN_automation: "{n} Automationen", causeN_script: "{n} Skripte", causeN_dashboard: "{n} Dashboards", causeN_entity1: "1 Entität", causeN_automation1: "1 Automation", causeN_script1: "1 Skript", causeN_dashboard1: "1 Dashboard",
 });
@@ -14029,7 +14455,7 @@ Object.assign(TEXT.en, {
   safeLabel: "Safety status", safeBackup: "Last backup: {age} ago", safeNoBackup: "No backup found",
   safeLast: "Last plan: {when}", safeUndo: "undo available", safeNoUndo: "final", safeUndoTip: "The plan can be undone with its backup. A click opens the journal.", safeNoUndoTip: "No longer undoable: the backup for it is gone or too old. A click opens the journal.", safeView: "View: {view}", safeAi: "AI access: {mode}",
   safeRunning: "A plan is running", safeBackupRunning: "Backup for a plan is running", safeWatching: "{n} plans are being watched", safeWatching1: "1 plan is being watched", safeWatchingTip: "For up to 24 hours after the run, Housekeeper checks at every scan whether new findings appeared.", safeRegression: "{n} regression after a change",
-  healthScore: "{percent} / 100 healthy", healthAffected: "{affected} of {base} rated objects affected",
+  healthAffected: "{affected} of {base} rated objects affected",
   healthWord_ok: "All good", healthWord_warn: "Needs a look", healthWord_red: "Action needed",
   causeCounts: "{parts} affected", causeN_entity: "{n} entities", causeN_automation: "{n} automations", causeN_script: "{n} scripts", causeN_dashboard: "{n} dashboards", causeN_entity1: "1 entity", causeN_automation1: "1 automation", causeN_script1: "1 script", causeN_dashboard1: "1 dashboard",
 });
@@ -14047,8 +14473,8 @@ Object.assign(TEXT.de, {
   modeFoot: "Eine neue Installation beginnt in „Beobachten“. Eine frühere Stufe „Quarantäne“ gilt jetzt als „Beobachten“, nie als „Alles“. Die Stufe wird auf dem Server geprüft, nicht nur im Panel.",
   modeMigrated: "Die Stufe „Nur Quarantäne“ gibt es nicht mehr. Housekeeper steht jetzt auf „Beobachten“. Wähle die Stufe, die du willst.",
   plan: "Plan", planPageSubtitle: "Vorschau, Prüfung und Ergebnis eines Plans. Nichts wird geändert, bevor du bestätigst.", planNone: "Dieser Plan ist nicht mehr geöffnet. Alle Pläne stehen im Journal.",
-  nothingToRun: "Noch nichts zum Ausführen: Hake darunter an, dass du die zu prüfenden Einträge gesehen hast.",
-  modeBlockTitle: "Der Schutzmodus „{mode}“ erlaubt diesen Plan nicht", modeBlockText: "{count} Schritt(e) darf Housekeeper in diesem Modus nicht ausführen. Du kannst den Plan ansehen, aber erst nach einer Änderung des Modus bestätigen.", modeBlockLink: "Schutzmodus ändern",
+  nothingToRun: "Noch nichts zum Ausführen: Setze oben bei den Einträgen, die du geprüft hast, das Häkchen.",
+  modeBlockTitle: "Der Schutzmodus „{mode}“ erlaubt diesen Plan nicht", modeBlockText: "{count} Schritte darf Housekeeper in diesem Modus nicht ausführen. Du kannst den Plan ansehen, aber erst nach einer Änderung des Modus bestätigen.", modeBlockText1: "1 Schritt darf Housekeeper in diesem Modus nicht ausführen. Du kannst den Plan ansehen, aber erst nach einer Änderung des Modus bestätigen.", modeBlockLink: "Schutzmodus ändern",
   err_protection_mode: "Der Schutzmodus erlaubt das nicht. Ändere ihn unter Einstellungen → Schutzmodus.",
   eventsTitle: "Ereignisse für eigene Automationen", eventsHint: "Nach jedem Scan löst Housekeeper für jede neue Lage ein Ereignis aus, einmal je Lage, beim ersten Mal still. Nichts verlässt Home Assistant.", eventColName: "Ereignis", eventColWhen: "Wann", eventCopy: "Namen kopieren",
   event_critical_finding: "neuer Befund mit hoher Wirkung", event_backup_overdue: "Backup überfällig", event_quarantine_expired: "Quarantäne abgelaufen", event_followup_regression: "Nachkontrolle: Rückfall", event_integration_down: "Integration nicht geladen",
@@ -14067,8 +14493,8 @@ Object.assign(TEXT.en, {
   modeFoot: "A new installation starts in \"Watch\". The former step \"Quarantine\" now counts as \"Watch\", never as \"Everything\". The step is checked on the server, not only in the panel.",
   modeMigrated: "The step “Quarantine only” no longer exists. Housekeeper is now set to “Watch”. Choose the step you want.",
   plan: "Plan", planPageSubtitle: "Preview, check and result of a plan. Nothing changes before you confirm.", planNone: "This plan is no longer open. All plans are in the journal.",
-  nothingToRun: "Nothing to run yet: tick the box below this line to say you have seen the entries to review.",
-  modeBlockTitle: "The protection mode “{mode}” does not allow this plan", modeBlockText: "Housekeeper may not run {count} step(s) in this mode. You can look at the plan, but only confirm it after changing the mode.", modeBlockLink: "Change protection mode",
+  nothingToRun: "Nothing to run yet: tick the entries above that you have checked.",
+  modeBlockTitle: "The protection mode “{mode}” does not allow this plan", modeBlockText: "Housekeeper may not run {count} steps in this mode. You can look at the plan, but only confirm it after changing the mode.", modeBlockText1: "Housekeeper may not run 1 step in this mode. You can look at the plan, but only confirm it after changing the mode.", modeBlockLink: "Change protection mode",
   err_protection_mode: "The protection mode does not allow this. Change it under Settings → Protection mode.",
   eventsTitle: "Events for your own automations", eventsHint: "After each scan Housekeeper fires an event for each new situation, once per situation, silent the first time. Nothing leaves Home Assistant.", eventColName: "Event", eventColWhen: "When", eventCopy: "Copy name",
   event_critical_finding: "new finding with high impact", event_backup_overdue: "backup overdue", event_quarantine_expired: "quarantine expired", event_followup_regression: "follow-up: regression", event_integration_down: "integration not loaded",
@@ -14080,19 +14506,14 @@ Object.assign(TEXT.de, {
   sysTabAppsHint: "CPU, RAM und Daten je App",
   polRule_statistics_unit: "Statistik: Einheit passt nicht mehr", polDesc_statistics_unit: "Die Einheit der Entität weicht von der Einheit der Langzeitstatistik ab, und der Recorder kann sie nicht umrechnen. Neue Werte passen dann nicht zu den alten. Nur Metadaten werden gelesen.", polAlso_statistics_unit: "Statistik → Entität: {ids}",
   polRule_statistics_class: "Statistik: Zustandsklasse passt nicht mehr", polDesc_statistics_class: "Die Zustandsklasse der Entität (Messwert oder Zähler) passt nicht zu den gespeicherten Statistikdaten. Verläufe lassen sich dann nicht zusammen auswerten. Nur Metadaten werden gelesen; Sprünge und Rücksetzer in den Werten prüft Housekeeper nicht.", polAlso_statistics_class: "Statistik → Entität: {ids}",
-  polRule_dashboard_navigation: "Dashboard: Navigation führt ins Leere", polDesc_dashboard_navigation: "Eine Karte öffnet eine Ansicht, die es im gelesenen Dashboard nicht gibt. Links zu anderen Bereichen von Home Assistant werden nicht beurteilt.", polAlso_dashboard_navigation: "Ziele: {ids}",
   polRule_dashboard_disabled_entities: "Dashboard zeigt deaktivierte Entitäten", polDesc_dashboard_disabled_entities: "Das Dashboard enthält Karten für Entitäten, die deaktiviert sind.", polAlso_dashboard_disabled_entities: "Deaktiviert: {ids}",
   polRule_dashboard_duplicate_cards: "Dashboard: doppelte Karten", polDesc_dashboard_duplicate_cards: "Dieselbe Karte mit gleicher Einstellung steht mehrmals in derselben Liste.", polAlso_dashboard_duplicate_cards: "Doppelte Karten: {ids}",
   polRule_dashboard_size: "Sehr großes Dashboard", polDesc_dashboard_size: "Mehr als {n} Karten laden langsam und sind schwer zu pflegen.", polAlso_dashboard_size: "{ids} Karten",
-  polRule_dashboard_custom_cards: "Dashboard: Custom-Karten ohne Ressource", polDesc_dashboard_custom_cards: "Das Dashboard nutzt Custom-Karten, aber es ist keine Dashboard-Ressource eingetragen. Ob eine einzelne Karte geladen ist, lässt sich von hier nicht sagen; nur dieser sichere Fall zählt.", polAlso_dashboard_custom_cards: "Karten: {ids}",
-  polRule_http_trusted_networks: "Anmeldung ohne Passwort für ein öffentliches Netz", polDesc_http_trusted_networks: "Der Anmeldeweg „trusted_networks“ vertraut einem Netz, das öffentliche Adressen umfasst (ganz oder größer als ein privater Bereich), oder lässt die Anmeldung ganz aus (allow_bypass_login). Gewöhnliche private Netze wie 192.168.x.x werden nicht gemeldet. Nur ein Hinweis.", polAlso_http_trusted_networks: "{ids}",
-  polRule_http_external_url: "Externe URL ohne Verschlüsselung", polDesc_http_external_url: "Die externe URL beginnt mit http:// und nennt einen Host außerhalb des Heimnetzes. Zugangsdaten und Sitzungen laufen dann unverschlüsselt. Nur ein Hinweis.", polAlso_http_external_url: "Host: {ids}",
-  polRule_http_proxies: "Vertrauenswürdige Proxys: öffentliches Netz", polDesc_http_proxies: "trusted_proxies enthält ein Netz mit öffentlichen Adressen. Jeder Absender dort könnte die Adresse des Clients (X-Forwarded-For) beliebig angeben. Nur ein Hinweis.", polAlso_http_proxies: "{ids}",
-  polRule_user_inactive: "Benutzer lange nicht angemeldet", polDesc_user_inactive: "Ein aktiver Benutzer hat sich seit mindestens {n} Tagen nicht angemeldet oder noch nie. Konten, die nur Langzeit-Tokens halten (Dienstkonten), zählen nicht. Nur ein Hinweis; ob das Konto noch gebraucht wird, weißt nur du.", polDays: "Zuletzt angemeldet vor {n} Tagen",
+  polRule_user_inactive: "Benutzer lange nicht angemeldet", polDesc_user_inactive: "Ein aktiver Benutzer hat sich seit mindestens {n} Tagen nicht angemeldet, oder es ist keine Anmeldung gespeichert. Home Assistant vergisst eine Anmeldung nach 90 Tagen ohne Nutzung und beim Abmelden. Konten, die nur Langzeit-Tokens halten (Dienstkonten), zählen nicht. Nur ein Hinweis; ob das Konto noch gebraucht wird, weißt nur du.", polDays: "Zuletzt angemeldet vor {n} Tagen", polNoLogin: "Keine Anmeldung gespeichert: abgemeldet, über 90 Tage her oder noch nie",
   polRule_user_old_tokens: "Alte Langzeit-Tokens", polDesc_user_old_tokens: "Ein aktives Konto hat Langzeit-Tokens, die mindestens {n} Tage alt sind. Home Assistant merkt sich nicht, wann ein Langzeit-Token benutzt wird; die Regel kann deshalb nur das Alter nennen, nicht, ob es noch gebraucht wird. Nie ein Token-Wert.", polAlso_user_old_tokens: "Alter in Tagen: {ids}",
   polRule_user_dead_tokens: "Langzeit-Tokens abgeschalteter Konten", polDesc_user_dead_tokens: "Ein abgeschaltetes Konto hält noch Langzeit-Tokens. Sie funktionieren nicht mehr und können mit dem Konto gelöscht werden.", polAlso_user_dead_tokens: "Tokens: {ids}",
   polRule_companion_silent: "Companion-App-Gerät meldet sich nicht mehr", polDesc_companion_silent: "Kein beobachteter Sensor eines Companion-App-Geräts hat seit mindestens {n} Tagen etwas gemeldet. Oft ist es ein altes Handy, dessen Eintrag stehen geblieben ist. Die Zeit zählt ab dem Beginn der Beobachtung, \"mindestens\" also. Ein Handy im Energiesparmodus kann ebenfalls still sein. Nur ein Hinweis; entfernt wird in den Einstellungen von Home Assistant.", polIdle: "Seit mindestens {n} Tagen keine Meldung", polAlso_companion_silent: "{ids}",
-  polRule_hacs_archived: "HACS-Integration ist archiviert", polDesc_hacs_archived: "Das GitHub-Repository einer über HACS installierten Integration ist archiviert: Es wird nicht mehr gepflegt und bekommt keine Updates mehr. Stand aus dem Speicher von HACS. Nur ein Hinweis; ob ein Ersatz nötig ist, entscheidest du.", polAlso_hacs_archived: "{ids}",
+  polRule_hacs_archived: "Archiviert und in Verwendung", polDesc_hacs_archived: "Eine Integration oder Karte aus HACS wird benutzt, aber ihr Repository ist archiviert: Es kommen keine Updates mehr. Stand aus dem Speicher von HACS. Nur ein Hinweis; ob ein Ersatz nötig ist, entscheidest du.",
   polRule_hacs_blocked: "HACS-Update braucht neuere Home-Assistant-Version", polDesc_hacs_blocked: "Für eine über HACS installierte Integration wartet ein Update, das HACS nicht installiert, weil es eine neuere Home-Assistant-Version verlangt als die laufende. Nur ein Hinweis; erst Home Assistant aktualisieren.", polAlso_hacs_blocked: "{ids}",
 });
 Object.assign(TEXT.en, {
@@ -14100,19 +14521,14 @@ Object.assign(TEXT.en, {
   sysTabAppsHint: "CPU, RAM and data per app",
   polRule_statistics_unit: "Statistics: unit no longer fits", polDesc_statistics_unit: "The unit of the entity differs from the unit of its long-term statistics and the recorder cannot convert it. New values then do not fit the old ones. Only metadata is read.", polAlso_statistics_unit: "Statistics → entity: {ids}",
   polRule_statistics_class: "Statistics: state class no longer fits", polDesc_statistics_class: "The state class of the entity (measurement or total) does not match the stored statistics. Histories cannot be read together. Only metadata is read; jumps and resets in the values are not checked.", polAlso_statistics_class: "Statistics → entity: {ids}",
-  polRule_dashboard_navigation: "Dashboard: navigation leads nowhere", polDesc_dashboard_navigation: "A card opens a view that the dashboard that was read does not have. Links to other parts of Home Assistant are not judged.", polAlso_dashboard_navigation: "Targets: {ids}",
   polRule_dashboard_disabled_entities: "Dashboard shows disabled entities", polDesc_dashboard_disabled_entities: "The dashboard holds cards for entities that are disabled.", polAlso_dashboard_disabled_entities: "Disabled: {ids}",
   polRule_dashboard_duplicate_cards: "Dashboard: doubled cards", polDesc_dashboard_duplicate_cards: "The same card with the same settings appears more than once in the same list.", polAlso_dashboard_duplicate_cards: "Doubled cards: {ids}",
   polRule_dashboard_size: "Very large dashboard", polDesc_dashboard_size: "More than {n} cards load slowly and are hard to keep.", polAlso_dashboard_size: "{ids} cards",
-  polRule_dashboard_custom_cards: "Dashboard: custom cards without a resource", polDesc_dashboard_custom_cards: "The dashboard uses custom cards but no dashboard resource is registered. Whether a single card is loaded cannot be told from here; only this sure case counts.", polAlso_dashboard_custom_cards: "Cards: {ids}",
-  polRule_http_trusted_networks: "Login without password for a public network", polDesc_http_trusted_networks: "The \"trusted_networks\" login trusts a network that includes public addresses (all of them, or bigger than a private range), or skips the login altogether (allow_bypass_login). Ordinary private networks such as 192.168.x.x are not reported. A hint only.", polAlso_http_trusted_networks: "{ids}",
-  polRule_http_external_url: "External URL without encryption", polDesc_http_external_url: "The external URL starts with http:// and names a host outside the home network. Credentials and sessions then travel unencrypted. A hint only.", polAlso_http_external_url: "Host: {ids}",
-  polRule_http_proxies: "Trusted proxies: public network", polDesc_http_proxies: "trusted_proxies contains a network with public addresses. Any sender there could name any client address (X-Forwarded-For). A hint only.", polAlso_http_proxies: "{ids}",
-  polRule_user_inactive: "User not logged in for a long time", polDesc_user_inactive: "An active user has not logged in for at least {n} days, or never has. Accounts that only hold long-lived tokens (service accounts) do not count. A hint only; whether the account is still needed is for you to say.", polDays: "Last login {n} days ago",
+  polRule_user_inactive: "User not logged in for a long time", polDesc_user_inactive: "An active user has not logged in for at least {n} days, or no login is stored. Home Assistant forgets a login after 90 days without use and on signing out. Accounts that only hold long-lived tokens (service accounts) do not count. A hint only; whether the account is still needed is for you to say.", polDays: "Last login {n} days ago", polNoLogin: "No login stored: signed out, more than 90 days ago, or never",
   polRule_user_old_tokens: "Old long-lived tokens", polDesc_user_old_tokens: "An active account has long-lived tokens that are at least {n} days old. Home Assistant does not record when a long-lived token is used, so the rule can only name the age, not whether it is still needed. Never a token value.", polAlso_user_old_tokens: "Age in days: {ids}",
   polRule_user_dead_tokens: "Long-lived tokens of switched-off accounts", polDesc_user_dead_tokens: "A switched-off account still holds long-lived tokens. They no longer work and can go with the account.", polAlso_user_dead_tokens: "Tokens: {ids}",
   polRule_companion_silent: "Companion app device no longer reports", polDesc_companion_silent: "No watched sensor of a companion app device has reported anything for at least {n} days. Often it is an old phone whose entry was left behind. The time counts from when watching began, so it is \"at least\". A phone in power saving mode can be quiet too. A hint only; removal is done in the Home Assistant settings.", polIdle: "No report for at least {n} days", polAlso_companion_silent: "{ids}",
-  polRule_hacs_archived: "HACS integration is archived", polDesc_hacs_archived: "The GitHub repository of an integration installed through HACS is archived: it is no longer maintained and gets no more updates. Taken from the memory of HACS. A hint only; whether a replacement is needed is up to you.", polAlso_hacs_archived: "{ids}",
+  polRule_hacs_archived: "Archived and in use", polDesc_hacs_archived: "An integration or card from HACS is in use, but its repository is archived: there are no more updates. Taken from the memory of HACS. A hint only; whether a replacement is needed is up to you.",
   polRule_hacs_blocked: "HACS update needs a newer Home Assistant", polDesc_hacs_blocked: "An update waits for an integration installed through HACS, but HACS will not install it because it needs a newer Home Assistant than the one running. A hint only; update Home Assistant first.", polAlso_hacs_blocked: "{ids}",
 });
 
@@ -14406,7 +14822,7 @@ class CounterMixin {
     const lines = (c.findings || []).map(f => `${this.t("counterFinding", { range: this.counterRange(f), low: n(f.low), high: n(f.high), before: n(f.good_before), after: n(f.good_after), unit })}`);
     const counts = c.counts || {};
     const rows = this.t("counterRows", { states: this.formatNumber(counts.states || 0), short: this.formatNumber(counts.short_term || 0), long: this.formatNumber(counts.long_term || 0), tail: this.formatNumber((counts.tail_long_term || 0) + (counts.tail_short_term || 0)) });
-    const skipped = Object.entries(c.skipped || {}).map(([table, list]) => this.t("counterSkipped", { table: this.t(`counterTable_${table}`), count: list.length })).join(" ");
+    const skipped = Object.entries(c.skipped || {}).map(([table, list]) => this.tCount("counterSkipped", list.length, { table: this.t(`counterTable_${table}`) })).join(" ");
     const undone = action.result?.state === "undone" ? `<small class="u-block">${this.t("counterUndone")}</small>` : "";
     const charts = (c.findings || []).slice(0, 3).map(f => this.counterChart(f.series, unit)).join("");
     return `<span class="u-pt6 u-block"><strong class="u-block">${this.t("rangeChecked")}</strong>${lines.map(l => `<small class="u-block">${this.esc(l)}</small>`).join("")}<small class="u-block">${this.esc(rows)}</small>${skipped ? `<small class="u-amber u-block">${this.esc(skipped)}</small>` : ""}${charts}${undone}</span>`;
@@ -14437,7 +14853,7 @@ class CounterMixin {
     for (const t of ["states", "short_term", "long_term"]) if (c.available && !avail[t]) out.push(warn(this.t("rangeGone", { table: this.t(`counterTable_${t}`) })));
     if (counts.estimated_long_term) out.push(warn(this.t("rangeEstimated", { count: this.formatNumber(counts.estimated_long_term) })));
     if (counts.tail_short_term || counts.tail_long_term) out.push(line(this.t("rangeTail", { short: this.formatNumber(counts.tail_short_term || 0), long: this.formatNumber(counts.tail_long_term || 0) })));
-    const skipped = Object.entries(c.skipped || {}).map(([table, list]) => this.t("counterSkipped", { table: this.t(`counterTable_${table}`), count: list.length })).join(" ");
+    const skipped = Object.entries(c.skipped || {}).map(([table, list]) => this.tCount("counterSkipped", list.length, { table: this.t(`counterTable_${table}`) })).join(" ");
     if (skipped) out.push(warn(skipped));
     const tables = [
       this.rangeTable("states", d.states || [], [], counts.states || 0),
@@ -14621,7 +15037,7 @@ Object.assign(TEXT.de, {
   counterNone: "Keine Ausreißer gefunden.", counterChecked: "{count} Sensoren geprüft.", counterPreview: "Bereinigen: Vorschau", counterFix: "Diesen Fund bereinigen", rangePreview: "Zeitraum bereinigen",
   counterFound: "{range}: niedrigster Wert {low} {unit} statt etwa {good} {unit}", counterFinding: "Fehlerhafte Werte {range}: zwischen {low} und {high} {unit}. Gute Werte davor {before} und danach {after} {unit}.",
   counterRows: "Geändert werden {states} Verlaufswerte, {short} 5-Minuten-Werte und {long} Stundenwerte; die Summe wird in {tail} späteren Statistikzeilen berichtigt.",
-  counterSkipped: "{table}: {count} Fund(e) nicht reparierbar (keine guten Werte davor oder danach).", counterTable_states: "Verlaufswerte", counterTable_short_term: "5-Minuten-Werte", counterTable_long_term: "Stundenwerte",
+  counterSkipped: "{table}: {count} Funde nicht reparierbar (keine guten Werte davor oder danach).", counterSkipped1: "{table}: 1 Fund nicht reparierbar (keine guten Werte davor oder danach).", counterTable_states: "Verlaufswerte", counterTable_short_term: "5-Minuten-Werte", counterTable_long_term: "Stundenwerte",
   counterOriginal: "Original", counterRepaired: "repariert", counterChartLabel: "Verlauf vor und nach der Reparatur", counterUndone: "Die alten Werte sind wieder eingesetzt.",
   reason_counter_write: "Schreibt in die Recorder-Datenbank (Verlauf und Statistik). Ein Backup entsteht zuerst; die alten Werte lassen sich aus dem Journal zurückspielen.", reason_counter_partial: "Eine der Tabellen kann nicht repariert werden (zu wenig Werte davor oder danach); die anderen schon.",
   reason_no_counter_statistics: "Für diese ID gibt es keine Summenstatistik des Recorders.", reason_nothing_found: "Es gibt nichts zu ändern.", reason_too_many_rows: "Zu viele Zeilen für einen Lauf (mehr als 5000); den Zeitraum erst von Hand eingrenzen.",
@@ -14646,7 +15062,7 @@ Object.assign(TEXT.en, {
   counterNone: "No outliers found.", counterChecked: "{count} sensors checked.", counterPreview: "Clean up: preview", counterFix: "Clean up this finding", rangePreview: "Clean up this range",
   counterFound: "{range}: lowest value {low} {unit} instead of about {good} {unit}", counterFinding: "Faulty values {range}: between {low} and {high} {unit}. Good values before {before} and after {after} {unit}.",
   counterRows: "{states} history values, {short} 5-minute rows and {long} hourly rows change; the sum is corrected in {tail} later statistics rows.",
-  counterSkipped: "{table}: {count} finding(s) cannot be repaired (no good values before or after).", counterTable_states: "History values", counterTable_short_term: "5-minute rows", counterTable_long_term: "Hourly rows",
+  counterSkipped: "{table}: {count} findings cannot be repaired (no good values before or after).", counterSkipped1: "{table}: 1 finding cannot be repaired (no good values before or after).", counterTable_states: "History values", counterTable_short_term: "5-minute rows", counterTable_long_term: "Hourly rows",
   counterOriginal: "original", counterRepaired: "repaired", counterChartLabel: "Readings before and after the repair", counterUndone: "The old values are back.",
   reason_counter_write: "Writes into the recorder database (history and statistics). A backup is created first; the old values can be put back from the journal.", reason_counter_partial: "One of the tables cannot be repaired (too few values before or after); the others can.",
   reason_no_counter_statistics: "The recorder has no sum statistics for this ID.", reason_nothing_found: "There is nothing to change.", reason_too_many_rows: "Too many rows for one run (more than 5000); narrow the period down by hand first.",
@@ -15529,9 +15945,10 @@ Object.assign(TEXT.en, { effMarkOneShort: "outages, future ones too", effAutoEnd
 // already offer for this one object: decide its findings, and start a plan (replace, disable, label) that opens under
 // Cleanup with a preview. Nothing here changes anything by itself.
 class DetailActionsMixin {
-  // The entity ids a missing reference points to; only entities can be replaced by another entity.
+  // The entity ids a missing reference points to; only entities can be replaced by another entity, and only where
+  // Housekeeper may write (not in the settings of an integration or a person from YAML).
   missingEntities(key) {
-    return [...new Set(this.data.findings.filter(f => !f.ignored && this.findingKey(f) === key && f.classification === "broken_reference" && f.rule_id.endsWith("_entity") && String(f.affected_object).includes(".")).map(f => f.affected_object))];
+    return [...new Set(this.data.findings.filter(f => !f.ignored && this.findingKey(f) === key && !this.byHandGone(f) && f.classification === "broken_reference" && (f.rule_id.endsWith("_entity") || this.trackerGone(f)) && String(f.affected_object).includes(".")).map(f => f.affected_object))];
   }
 
   // The buttons this object offers; `finding` is the key of the open finding a button answers (the
@@ -15539,7 +15956,7 @@ class DetailActionsMixin {
   fixItems(item, key) {
     const open = this.data.findings.filter(f => !f.ignored && this.findingKey(f) === key);
     const out = this.missingEntities(key).map(id => ({ attr: `data-act-replace="${this.esc(id)}"`, icon: ACTION_LOOK.replace.icon, label: `${this.t("actReplace")} ${this.esc(id)}`, shortLabel: this.t("actReplace").replace(/\s*[:：]\s*$/, ""), hint: "actHintReplace", finding: open.find(f => f.affected_object === id && f.classification === "broken_reference")?.key || true }));
-    const broken = open.some(f => f.classification === "broken_reference");
+    const broken = open.some(f => f.classification === "broken_reference" && !this.byHandGone(f));
     const dup = item.object_type === "entity" ? open.find(f => f.rule_id === "entity.possible_duplicate" && f.affected_object) : null;
     const down = item.object_type === "entity" ? open.find(f => this.downEntityFinding(f)) : null;
     const steps = down ? this.findingSteps(down, item) : {};
@@ -15593,9 +16010,18 @@ class DetailActionsMixin {
 
   fixTile(it) { return `<button class="taskcard" ${it.attr}><ha-icon icon="${it.icon}"></ha-icon><strong>${it.label}</strong><small>${this.t(it.hint)}</small></button>`; }
 
+  // What is left to the person: an entity gone from the settings of an integration, or the tracker of a person from YAML.
+  // The page Fix holds the steps.
+  byHandStep(key) {
+    const f = this.data.findings.find(x => !x.ignored && this.findingKey(x) === key && this.byHandGone(x));
+    if (!f) return null;
+    const way = this.rowWay(f);
+    return { attr: `data-fix-open="${this.esc(f.key)}"`, label: this.t(`fixWay_${way}`), hint: `fixWayHint_${way}`, finding: f.key };
+  }
+
   // On the overview of an entity: the one step that answers its open finding, with a way to the other actions.
   nextStepBand(item, key) {
-    const first = this.fixItems(item, key).items.find(it => it.finding);
+    const first = this.fixItems(item, key).items.find(it => it.finding) || this.byHandStep(key);
     if (!first) return "";
     // Where the recommendation says something else (look, wait, note it), it is what stands here, as on the page "Fix".
     const finding = this.data.findings.find(f => f.key === first.finding);
@@ -15858,8 +16284,8 @@ Object.assign(TEXT.en, {
 });
 
 // A helper that reads the entity loses its source when the entity is switched off or removed.
-Object.assign(TEXT.de, { reason_feeds_helper: "Ein Helfer liest diese Entität und verliert damit seine Quelle: er meldet danach „nicht verfügbar“ oder falsche Werte." });
-Object.assign(TEXT.en, { reason_feeds_helper: "A helper reads this entity and loses its source: it then reports unavailable or wrong values." });
+Object.assign(TEXT.de, { reason_feeds_helper: "Ein Helfer oder eine Integration benutzt diese Entität in den Einstellungen und verliert damit eine Quelle: Werte können danach fehlen oder falsch sein." });
+Object.assign(TEXT.en, { reason_feeds_helper: "A helper or an integration uses this entity in its settings and loses a source: values can then be missing or wrong." });
 
 // Deleting a helper entry: a plan with a backup first; only the backup brings it back.
 Object.assign(TEXT.de, {
@@ -15964,7 +16390,7 @@ Object.assign(TEXT.de, {
   planResultDone: "Plan", undoYes: "Ja, rückgängig machen", undoAskOne: "Diese Änderung zurücksetzen?", undoAskAll: "Alles rückgängig machen?",
   undoNoneHint: "Nichts davon lässt sich per Housekeeper zurücksetzen: Die zusammengeführte Statistik geht nur mit einem Backup zurück, und für diesen Plan gibt es keines.", undoAllKeepsStats: "Housekeeper macht rückgängig, was dieser Plan an Zuordnungen geändert hat. Die zusammengeführte Statistik bleibt, denn für diesen Plan gibt es kein Backup.", undoAskAllKeepsStats: "Housekeeper stellt die Zuordnungen zurück, soweit sie unverändert sind. Die zusammengeführte Statistik bleibt bestehen, denn es gibt kein Backup.",
   undoAskAllHint: "Housekeeper macht rückgängig, was dieser Plan geändert hat, soweit es unverändert ist.", undoAllHint: "Housekeeper kann rückgängig machen, was dieser Plan geändert hat, solange es unverändert ist.", reportTitle: "Prüfbericht",
-  statusAnd: "{a} und {b}", statusMoreUrgent: "{first} und {n} weitere dringende Punkte", statusNothingUrgent: "Nichts dringend",
+  statusAnd: "{a} und {b}", statusMoreUrgent: "{first} und {n} weitere dringende Punkte", statusRingRed: "Der Ring ist rot, weil {n} Aufgaben dringend sind. Die Punkte zählen nur Befunde an Objekten.", statusRingRed1: "Der Ring ist rot, weil eine Aufgabe dringend ist. Die Punkte zählen nur Befunde an Objekten.", statusNothingUrgent: "Nichts dringend",
   statusPartOpen: "{n} offen", statusPartCare: "{n} in der Wartung", statusJoin: " und ", statusAlso: "Dazu {what}",
   group_red: "Dringend", group_open: "Offen", group_care: "Wartung", topFindings: "Wichtigste Befunde", topFindingsSub: "zählen nicht als eigener Punkt",
   whyHeadTitle: "Die Kopfzeile", whyRingTitle: "Der Ring",
@@ -15991,7 +16417,7 @@ Object.assign(TEXT.de, {
   navStHint_monitor: "{n} Hausfunktionen beeinträchtigt", navStHint_autopause: "{n} Integrationen pausiert", navStHintOff_autopause: "Auto-Pause ist ausgeschaltet", navStHintVacation: "Der Urlaubsmodus ist an",
   err_cleanup_busy: "Ein Plan läuft gerade. Housekeeper lädt die Ansicht neu, sobald er fertig ist.", 
   
-  goalsLine: "Wartungsziele: {met} von {total} erfüllt", hintsTitle: "Hinweise",
+  goalsLine: "Wartungsziele: {met} von {total} erfüllt", goalsUnknown: "{n} noch nicht messbar", hintsTitle: "Hinweise",
   healthScore: "Zustand {percent} Punkte", healthTasks: "{count} Aufgaben offen", healthNoTasks: "keine offenen Aufgaben", healthTip: "Zustand in Punkten von 100: Jedes Objekt mit Befund zieht je nach Stufe 5, 2, 1 oder 0,5 ab. Die Farbe zeigt, ob etwas zu tun ist. {affected} von {base} Objekten haben einen Befund. Mehr per Klick auf den Ring.",
   repair: "Reparieren", repairSubtitle: "Bestehende Daten und Verweise korrigieren oder auf etwas Neues umstellen. Housekeeper zeigt erst eine Vorschau; geschrieben wird erst nach deiner Bestätigung.", repairDryRun: "Nichts wird geändert, bis du die Vorschau bestätigst.",
   journalSubtitle: "Alle Pläne aus Bereinigen und Reparieren: was geändert und geprüft wurde und was sich rückgängig machen lässt.",
@@ -16020,7 +16446,7 @@ Object.assign(TEXT.en, {
   planResultDone: "Plan", undoYes: "Yes, undo", undoAskOne: "Undo this change?", undoAskAll: "Undo everything?",
   undoNoneHint: "Housekeeper cannot put any of this back: the merged statistics only return from a backup, and this plan has none.", undoAllKeepsStats: "Housekeeper undoes what this plan changed in assignments. The merged statistics stay, because this plan has no backup.", undoAskAllKeepsStats: "Housekeeper puts the assignments back as far as they are unchanged. The merged statistics stay, because there is no backup.",
   undoAskAllHint: "Housekeeper undoes what this plan changed, as far as it is still unchanged.", undoAllHint: "Housekeeper can undo what this plan changed, as long as it is unchanged.", reportTitle: "Audit report",
-  statusAnd: "{a} and {b}", statusMoreUrgent: "{first} and {n} more urgent items", statusNothingUrgent: "Nothing urgent",
+  statusAnd: "{a} and {b}", statusMoreUrgent: "{first} and {n} more urgent items", statusRingRed: "The ring is red because {n} tasks are urgent. The points only count findings on objects.", statusRingRed1: "The ring is red because one task is urgent. The points only count findings on objects.", statusNothingUrgent: "Nothing urgent",
   statusPartOpen: "{n} open", statusPartCare: "{n} in maintenance", statusJoin: " and ", statusAlso: "Plus {what}",
   group_red: "Urgent", group_open: "Open", group_care: "Maintenance", topFindings: "Most important findings", topFindingsSub: "not counted as items of their own",
   whyHeadTitle: "The headline", whyRingTitle: "The ring",
@@ -16047,7 +16473,7 @@ Object.assign(TEXT.en, {
   navStHint_monitor: "{n} house functions impaired", navStHint_autopause: "{n} integrations paused", navStHintOff_autopause: "Auto-pause is switched off", navStHintVacation: "Vacation mode is on",
   err_cleanup_busy: "A plan is running. Housekeeper reloads the view as soon as it has finished.", 
   
-  goalsLine: "Maintenance goals: {met} of {total} met", hintsTitle: "Hints",
+  goalsLine: "Maintenance goals: {met} of {total} met", goalsUnknown: "{n} cannot be measured yet", hintsTitle: "Hints",
   healthScore: "State {percent} points", healthTasks: "{count} tasks open", healthNoTasks: "no open tasks", healthTip: "State in points out of 100: every object with a finding takes off 5, 2, 1 or 0.5, by its level. The colour shows whether something needs doing. {affected} of {base} objects have a finding. More with a click on the ring.",
   repair: "Repair", repairSubtitle: "Correct existing data and references, or switch them over to something new. Housekeeper shows a preview first; nothing is written until you confirm.", repairDryRun: "Nothing is changed until you confirm the preview.",
   journalSubtitle: "Every plan from Clean up and Repair: what changed, what was checked and what can be undone.",
@@ -16536,7 +16962,7 @@ Object.assign(TEXT.de, {
   stale: "Meldet nicht mehr", staleIdle: "seit {hours} h keine neue Meldung (Limit {limit} h)",
   staleTitle: "Meldet nicht mehr", staleHint: "Ein Sensor, der seinen letzten Wert behält, aber länger als das Limit nichts Neues meldet, erscheint als Befund. Überwacht werden standardmäßig Sensoren mit Messwerten; alle anderen nur mit eigenem Limit (z. B. ein Türkontakt, der mindestens täglich meldet).",
   staleStateDefault: "Standardlimit: {hours} h", staleStateOwn: "Eigenes Limit: {hours} h", staleStateOff: "Nicht überwacht (ausgeschaltet)", staleStateNone: "Nicht überwacht: kein Messwert-Sensor. Mit eigenem Limit einschalten.",
-  staleLast: "Letzte Aktivität: {date}", fcStalePause: "Längste Pause bisher: {span}", staleHeard: "Gerät zuletzt gehört: {date}, das zählt als Lebenszeichen", staleSet: "Limit setzen", staleOff: "Ausschalten", staleDefault: "Standard verwenden", staleHours: "Stunden", staleFailed: "Das Limit konnte nicht gespeichert werden: {reason}",
+  staleLast: "Letzte Aktivität: {date}", fcStalePause: "Bisher Pausen von bis zu {span}", staleHeard: "Gerät zuletzt gehört: {date}, das zählt als Lebenszeichen", staleSet: "Limit setzen", staleOff: "Ausschalten", staleDefault: "Standard verwenden", staleHours: "Stunden", staleFailed: "Das Limit konnte nicht gespeichert werden: {reason}",
   optStaleTitle: "Sensoren ohne neue Werte", optStaleHint: "Nach so vielen Stunden ohne neue Meldung erscheint ein Sensor mit Messwerten als Befund. 0 schaltet die Erkennung aus. Pro Sensor änderbar.",
 });
 Object.assign(TEXT.en, {
@@ -16547,7 +16973,68 @@ Object.assign(TEXT.en, {
   optStaleTitle: "Sensors without new values", optStaleHint: "After this many hours without a new report a sensor with measurements appears as a finding. 0 switches the detection off. Can be changed per sensor.",
 });
 
+// MQTT devices that send nothing any more although the broker still holds their announcement (mqtt_silent.py).
+Object.assign(TEXT.de, {
+  "device.mqtt_silent": "MQTT-Gerät meldet sich nicht mehr",
+  mqttIdle: "seit {days} Tagen keine neue Nachricht (Frist {limit} Tage)",
+  mqttTitle: "MQTT",
+  mqttLast: "Letzte neue Nachricht",
+  mqttNever: "keine, seit Housekeeper das Gerät beobachtet ({date})",
+  mqttAnnounced: "Anmeldung im Broker",
+  mqttMore: "und {n} weitere",
+  mqttPause: "Längste Pause bisher",
+  mqttLimit: "Frist",
+  plain_device_mqtt_silent_is: "Von einem MQTT-Gerät kommt schon lange keine neue Nachricht mehr.",
+  plain_device_mqtt_silent_may: "Seine Anmeldung liegt noch im MQTT-Broker. Deshalb legt Home Assistant es nach jedem Neustart wieder an, auch wenn es das Gerät nicht mehr gibt.",
+  fcRecFixMqtt: "Das Gerät ist aus, nicht mehr verbunden oder es gibt es nicht mehr. Die Werte in Home Assistant können lange veraltet sein.",
+  fixWay_check_mqtt: "Gerät prüfen",
+  fixWayHint_check_mqtt: "Hat es Strom, Netz und die richtige Broker-Adresse? Sobald es sich wieder meldet, verschwindet der Befund beim nächsten Scan.",
+  fixWay_open_device: "Gerät in Home Assistant öffnen",
+  fixWayHint_open_device: "Wenn es das Gerät nicht mehr gibt: auf seiner Seite löschen. Home Assistant leert dabei auch die Anmeldung im Broker. Lebt das Gerät doch noch, kann es sich später neu anmelden.",
+  optMqttTitle: "Stille MQTT-Geräte",
+  optMqttHint: "Nach so vielen Tagen ohne neue Nachricht erscheint ein MQTT-Gerät als Hinweis. Kam es schon einmal nach einer langen Pause zurück, wartet Housekeeper mindestens doppelt so lange. 0 schaltet die Erkennung aus.",
+});
+Object.assign(TEXT.en, {
+  "device.mqtt_silent": "MQTT device no longer reports",
+  mqttIdle: "no new message for {days} days (limit {limit} days)",
+  mqttTitle: "MQTT",
+  mqttLast: "Last new message",
+  mqttNever: "none since Housekeeper has been watching the device ({date})",
+  mqttAnnounced: "Announcement in the broker",
+  mqttMore: "and {n} more",
+  mqttPause: "Longest pause so far",
+  mqttLimit: "Counts as silent after",
+  plain_device_mqtt_silent_is: "An MQTT device has not sent a new message for a long time.",
+  plain_device_mqtt_silent_may: "Its announcement is still in the MQTT broker. That is why Home Assistant sets it up again after every restart, even if the device no longer exists.",
+  fcRecFixMqtt: "The device is off, no longer connected, or gone. Its values in Home Assistant may be long out of date.",
+  fixWay_check_mqtt: "Check the device",
+  fixWayHint_check_mqtt: "Does it have power, network and the right broker address? Once it reports again, the finding goes away with the next scan.",
+  fixWay_open_device: "Open the device in Home Assistant",
+  fixWayHint_open_device: "If the device no longer exists: delete it on its page. Home Assistant then also empties the announcement in the broker. If the device is still alive, it can announce itself again later.",
+  optMqttTitle: "Silent MQTT devices",
+  optMqttHint: "After this many days without a new message an MQTT device appears as a hint. If it came back from a long pause before, Housekeeper waits at least twice as long. 0 switches the detection off.",
+});
+
 class StaleMixin {
+  mqttLine(finding) {
+    const ev = finding.evidence?.[0] || {};
+    return this.t("mqttIdle", { days: this.formatNumber(ev.idle_days ?? 0), limit: this.formatNumber(ev.limit_days ?? 0) });
+  }
+
+  // What is known of an announced MQTT device: label, value and icon, for its page and for the page Fix.
+  mqttRows(item) {
+    const m = item.mqtt, days = n => `${this.formatNumber(n)} ${this.t("unitDays")}`;
+    if (!m) return [];
+    return [
+      [this.t("mqttLast"), this.esc(m.last_message ? this.formatDate(m.last_message) : this.t("mqttNever", { date: this.formatDate(m.watched_since) })), "message-text-clock-outline"],
+      [this.t("mqttAnnounced"), `<code style="overflow-wrap:anywhere">${this.esc(m.topic)}</code>${m.topics > 1 ? ` ${this.esc(this.t("mqttMore", { n: this.formatNumber(m.topics - 1) }))}` : ""}`, "broadcast"],
+      m.longest_pause_days ? [this.t("mqttPause"), this.esc(days(m.longest_pause_days)), "timer-sand"] : null,
+      m.limit_days ? [this.t("mqttLimit"), this.esc(days(m.limit_days)), "timer-cog-outline"] : null,
+    ].filter(Boolean);
+  }
+
+  mqttCard(item) { return item.mqtt ? this.propCard(this.t("mqttTitle"), "mdi:broadcast", this.mqttRows(item)) : ""; }
+
   staleLine(finding) {
     const ev = finding.evidence?.[0] || {};
     return this.t("staleIdle", { hours: this.formatNumber(ev.idle_hours ?? 0), limit: this.formatNumber(ev.limit_hours ?? 0) });
@@ -17326,7 +17813,7 @@ Object.assign(TEXT.de, {
   lblOpenHa: "Labels in Home Assistant öffnen", lblCreated: "angelegt", lblMissing: "nicht angelegt", lblNoUse: "an keinem Objekt", lblUse: "an", lblShow: "Anzeigen", lblCopy: "Name kopieren", lblCopied: "Kopiert",
   lblKind_keep: "Nicht löschen", lblKind_ignore: "Nicht melden", lblKind_critical: "Kritisch",
   lblFx_keep_1: "Sperrt alle Bereinigungsschritte; das Gerät wird unter „Bereinigen → Geräte deaktivieren“ nicht angeboten", lblFx_keep_0: "Blendet keine Befunde aus: Ein Ausfall wird weiter gemeldet", lblScope_keep: "Gilt für jedes Objekt, an dem das Label hängt", lblScope_ignore: "Gilt für Entität, Automation oder Gerät (samt seiner Entitäten)", lblScope_critical: "Gilt für Entität, Gerät oder Bereich",
-  lblFx_ignore_1: "Blendet die Befunde des Objekts aus", lblFx_ignore_2: "Nimmt das Objekt aus Richtlinien, Zuverlässigkeit, Ausfallstürmen und Exposition und sperrt Bereinigungsschritte", lblFx_ignore_0: "Auch Ausfälle werden nicht mehr gemeldet",
+  lblFx_ignore_1: "Blendet die Befunde des Objekts aus", lblFx_ignore_2: "Nimmt das Objekt aus Regeln, Zuverlässigkeit, Ausfallstürmen und Exposition und sperrt Bereinigungsschritte", lblFx_ignore_0: "Auch Ausfälle werden nicht mehr gemeldet",
   lblFx_critical_1: "Das Objekt zählt als wichtig; Ausfälle werden höher eingestuft", lblFx_critical_2: "Bereinigungsschritte müssen einzeln bestätigt werden", lblFx_critical_0: "Schlösser, Alarme, Rauch- und Wassermelder sind auch ohne Label kritisch",
   lblN_entity: "{n} Entitäten", lblN_entity1: "1 Entität", lblN_device: "{n} Geräten", lblN_device1: "1 Gerät", lblN_automation: "{n} Automationen", lblN_automation1: "1 Automation", lblN_script: "{n} Skripten", lblN_script1: "1 Skript", lblN_scene: "{n} Szenen", lblN_scene1: "1 Szene", lblN_area: "{n} Bereichen", lblN_area1: "1 Bereich",
   lblHow: "So legst du ein fehlendes Label an: In Home Assistant unter Einstellungen → Bereiche, Labels & Zonen → Labels ein Label mit genau diesem Namen erstellen, dann Geräte oder Entitäten (auch mehrere auf einmal) auswählen und das Label zuweisen. Danach neu scannen.",
@@ -17372,7 +17859,7 @@ Object.assign(TEXT.en, {
   lblOpenHa: "Open labels in Home Assistant", lblCreated: "created", lblMissing: "not created", lblNoUse: "on no object", lblUse: "on", lblShow: "Show", lblCopy: "Copy name", lblCopied: "Copied",
   lblKind_keep: "Do not delete", lblKind_ignore: "Do not report", lblKind_critical: "Critical",
   lblFx_keep_1: "Blocks every cleanup step; the device is not offered under “Cleanup → Disable devices”", lblFx_keep_0: "Hides no findings: an outage is still reported", lblScope_keep: "Applies to every object that carries the label", lblScope_ignore: "Applies to an entity, automation or device (and its entities)", lblScope_critical: "Applies to an entity, device or area",
-  lblFx_ignore_1: "Hides the findings of the object", lblFx_ignore_2: "Takes the object out of policies, reliability, outage storms and exposure and blocks cleanup steps", lblFx_ignore_0: "Outages are no longer reported either",
+  lblFx_ignore_1: "Hides the findings of the object", lblFx_ignore_2: "Takes the object out of rules, reliability, outage storms and exposure and blocks cleanup steps", lblFx_ignore_0: "Outages are no longer reported either",
   lblFx_critical_1: "The object counts as important; outages are rated higher", lblFx_critical_2: "Cleanup steps must be confirmed one by one", lblFx_critical_0: "Locks, alarms, smoke and water sensors are critical without the label too",
   lblN_entity: "{n} entities", lblN_entity1: "1 entity", lblN_device: "{n} devices", lblN_device1: "1 device", lblN_automation: "{n} automations", lblN_automation1: "1 automation", lblN_script: "{n} scripts", lblN_script1: "1 script", lblN_scene: "{n} scenes", lblN_scene1: "1 scene", lblN_area: "{n} areas", lblN_area1: "1 area",
   lblHow: "How to create a missing label: in Home Assistant under Settings → Areas, labels & zones → Labels, create a label with exactly this name, then select devices or entities (several at once) and assign the label. Then scan again.",
@@ -18395,7 +18882,7 @@ class KnownMixin {
   knownUsage(key) {
     const counts = {};
     for (const e of this.edgesTo(key)) if (USAGE_RELATIONS.includes(e.relation)) { const type = e.source.split(":")[0]; counts[type] = (counts[type] || 0) + 1; }
-    return Object.entries(counts).map(([type, n]) => `${this.formatNumber(n)} ${this.t(type)}`).join(", ");
+    return Object.entries(counts).map(([type, n]) => (TEXT.en[`fixAllKind_${type}`] ? this.tCount(`fixAllKind_${type}`, n) : `${this.t(type)}: ${this.formatNumber(n)}`)).join(", ");
   }
 
   knownLoadRecorder(id, type = "entity") {
@@ -18444,7 +18931,7 @@ class KnownMixin {
     for (const key of keys) for (const e of this.edgesTo(key)) if (USAGE_RELATIONS.includes(e.relation)) sources.set(e.source, e.source.split(":")[0]);
     const counts = {};
     for (const type of sources.values()) counts[type] = (counts[type] || 0) + 1;
-    return Object.entries(counts).map(([type, n]) => `${this.formatNumber(n)} ${this.t(type)}`).join(", ");
+    return Object.entries(counts).map(([type, n]) => (TEXT.en[`fixAllKind_${type}`] ? this.tCount(`fixAllKind_${type}`, n) : `${this.t(type)}: ${this.formatNumber(n)}`)).join(", ");
   }
 
   knownMarkLine(item) {
@@ -19003,7 +19490,7 @@ class McpMixin {
     root.querySelectorAll("[data-mcp-writelimit]").forEach(el => el.addEventListener("click", () => set({ write_limit: Number(el.dataset.mcpWritelimit) })));
     root.querySelectorAll("[data-mcp-readlimit]").forEach(el => el.addEventListener("click", () => set({ read_limit: Number(el.dataset.mcpReadlimit) })));
     root.querySelectorAll("[data-mcp-more], [data-mcp-row]").forEach(el => el.addEventListener("click", ev => {
-      const inner = ev.target?.closest?.("button, select, input, a, label");
+      const inner = ev.target?.closest?.("button, select, input, a, label, summary, .menupop");
       if (el.dataset.mcpRow !== undefined && inner && inner !== el && el.contains(inner)) return;
       const key = el.dataset.mcpMore ?? el.dataset.mcpRow, open = this.mcpOpen || [];
       this.mcpOpen = open.includes(key) ? open.filter(x => x !== key) : [...open, key];
@@ -19068,12 +19555,17 @@ class SparklineMixin {
     const end = stored.length ? Date.parse(stored[stored.length - 1].at) : 0;
     const points = stored.filter(p => end - Date.parse(p.at) <= SPARK_DAYS * 864e5 + 36e5);
     if (points.length < SPARK_MIN_POINTS) return `<span class="spark-hint">${this.t("sparkBuilding")}</span>`;
-    const values = points.map(read), n = values.length;
+    return this.sparkLine(points.map(p => ({ at: p.at, value: read(p) })), rising, key === "health" ? 1 : undefined);
+  }
+
+  // The line itself for any series of { at, value }, oldest first; `least` is the smallest span the scale may have.
+  sparkLine(points, rising, least) {
+    const values = points.map(p => p.value), n = values.length;
     const first = values[0], last = values[n - 1], change = last - first;
     const days = Math.max(1, Math.round((new Date(points[n - 1].at) - new Date(points[0].at)) / 864e5));
     const w = 200, h = 36, pad = 4;
     let lo = Math.min(...values), hi = Math.max(...values);
-    const span = key === "health" ? 1 : Math.max(4, hi * 0.1); // the state of the house moves in tenths of a point
+    const span = least ?? Math.max(4, hi * 0.1); // the state of the house moves in tenths of a point
     if (hi - lo < span) { const mid = (hi + lo) / 2; lo = mid - span / 2; hi = mid + span / 2; }
     const x = i => pad + ((w - 2 * pad) * i) / (n - 1), y = v => h - pad - ((h - 2 * pad) * (v - lo)) / (hi - lo);
     const tone = !rising || !change ? "" : (change > 0) === (rising === "bad") ? "red" : "ok";
@@ -19596,19 +20088,26 @@ class AreaAssignMixin {
     return [...(this.polSel || [])].map(key => items.find(i => i.key === key)).filter(Boolean).map(i => ({ id: i.object_id, type: i.object_type }));
   }
 
+  // The ticked violations that are left out already (`out`), or the ones that are not.
+  polPicked(out) {
+    const gone = new Set((this.policies?.rules || []).flatMap(rule => rule.items.filter(i => i.ignored).map(i => i.key)));
+    return [...(this.polSel || [])].filter(key => gone.has(key) === out);
+  }
+
   // The bar over the policy list: how many are ticked and what can be done with them, both from the first tick on.
   // An area goes to entities and devices only; leaving out works for every violation.
   polSelBar(total = 0) {
     const n = this.polSel?.size || 0;
+    const left = n ? this.polPicked(true).length : 0;
     const areas = n ? this.bulkTargets().filter(t => ["entity", "device"].includes(t.type)).length : 0;
-    const buttons = n ? `<div class="fbtns">${areas ? `<button class="btn" data-pol-bulk="area">${this.t("polAreaN", { n: this.formatNumber(areas) })}</button>` : ""}<button class="btn" data-pol-exempt>${this.t("polExemptN", { n: this.formatNumber(n) })}</button></div>` : "";
+    const buttons = n ? `<div class="fbtns">${areas ? `<button class="btn" data-pol-bulk="area">${this.t("polAreaN", { n: this.formatNumber(areas) })}</button>` : ""}${left ? `<button class="btn" data-pol-back>${this.t("polBackN", { n: this.formatNumber(left) })}</button>` : ""}${n > left ? `<button class="btn" data-pol-exempt>${this.t("polExemptN", { n: this.formatNumber(n - left) })}</button>` : ""}</div>` : "";
     const form = this.polEx?.bulk ? this.polExemptForm() : this.bulk && this.bulk.kind === "area" ? this.bulkForm() : "";
     return `<div class="toolbar${n ? "" : " nosel"}">${this.selTools("areaassign", n, "data-pol-sel-clear", { attr: "data-pol-sel-all", label: this.t("selAllOfList", { count: this.formatNumber((this._polAll || []).length) }), disabled: !(this._polAll || []).length })}<span class="toolgap"></span>${buttons}${this.viewCount(total)}</div>${form}`;
   }
 
-  // Only what is not left out already can be ticked. A greyed box says why.
+  // What a label or an exception rule leaves out is changed there, so it cannot be ticked. A greyed box says why.
   polSelBox(item) {
-    if (item.ignored) {
+    if (item.ignored && item.by !== "user") {
       const why = this.t("polSelHidden");
       return `<input type="checkbox" class="selbox" disabled title="${this.esc(why)}" aria-label="${this.esc(`${item.name}: ${why}`)}">`;
     }
@@ -19621,7 +20120,8 @@ class AreaAssignMixin {
     const pageBox = root.querySelector("[data-pol-page]"); if (pageBox) pageBox.indeterminate = pageBox.hasAttribute("data-partial");
     root.querySelector("[data-pol-sel-all]")?.addEventListener("click", () => { this.polSel = new Set([...(this.polSel || []), ...(this._polAll || [])]); this.render(); });
     root.querySelector("[data-pol-sel-clear]")?.addEventListener("click", () => { this.polSel = new Set(); this.bulk = null; this.polEx = null; this.render(); });
-    root.querySelector("[data-pol-exempt]")?.addEventListener("click", () => this.openExempt([...(this.polSel || [])], true));
+    root.querySelector("[data-pol-exempt]")?.addEventListener("click", () => this.openExempt(this.polPicked(false), true));
+    root.querySelector("[data-pol-back]")?.addEventListener("click", () => this.polTakeBack(this.polPicked(true)));
     root.querySelectorAll("[data-pol-bulk]").forEach(el => el.addEventListener("click", () => { this.polEx = null; this.bulk = { kind: el.dataset.polBulk, mode: "strip", find: "", with: "", area: "", error: "" }; this.render(); }));
   }
 
@@ -19653,14 +20153,14 @@ class AreaAssignMixin {
 Object.assign(TEXT.de, {
   state_rename: "Umbenennen mit Verweisen",
   reason_not_registered: "Die Entität steht nicht in der Registry und lässt sich nicht umbenennen.", reason_bad_new_id: "Die neue ID ist ungültig oder hat eine andere Domain.", reason_target_taken: "Die neue ID ist schon vergeben.",
-  reason_rename_unwritable: "Ein Verweis steht in einer Quelle, die Housekeeper nicht schreiben darf (zum Beispiel ein Paket). Er würde brechen.", reason_rename_templates: "Eine Vorlage nennt die ID als Text. Sie würde brechen und muss von Hand angepasst werden.",
+  reason_rename_unwritable: "Ein Verweis steht in einer Quelle, die Housekeeper nicht schreiben darf (zum Beispiel ein Paket oder die Einstellungen einer Integration). Er würde brechen.", reason_rename_templates: "Eine Vorlage nennt die ID als Text. Sie würde brechen und muss von Hand angepasst werden.",
   check_entity_renamed: "Neue ID ist da, alte ist weg", confirmedSummaryRename: "{count} Entitäten bekommen eine neue ID, Verweise werden umgeschrieben. Rückgängig ist möglich, solange die Dateien unverändert sind.", result_renamed: "Umbenannt",
   abort_rename_failed: "Home Assistant konnte die ID nicht ändern; die Dateien wurden zurückgesetzt.", confirmWordRename: "UMBENENNEN",
 });
 Object.assign(TEXT.en, {
   state_rename: "Rename with references",
   reason_not_registered: "The entity is not in the registry and cannot be renamed.", reason_bad_new_id: "The new ID is invalid or has another domain.", reason_target_taken: "The new ID is taken already.",
-  reason_rename_unwritable: "A reference sits in a source Housekeeper may not write (a package, for example). It would break.", reason_rename_templates: "A template names the ID as text. It would break and has to be changed by hand.",
+  reason_rename_unwritable: "A reference sits in a source Housekeeper may not write (a package or the settings of an integration, for example). It would break.", reason_rename_templates: "A template names the ID as text. It would break and has to be changed by hand.",
   check_entity_renamed: "New ID exists, old one is gone", confirmedSummaryRename: "{count} entities get a new ID, references are rewritten. Undo works while the files are unchanged.", result_renamed: "Renamed",
   abort_rename_failed: "Home Assistant could not change the ID; the files were put back.", confirmWordRename: "RENAME",
 });
@@ -19896,9 +20396,8 @@ class BatteryKindMixin {
 Object.assign(TEXT.de, {
   sysTabUsage: "Belegung", sysTabUsageHint: "Kategorien und Ordner", sysByCategory: "Nach Kategorie", sysByFolder: "Nach Ordner unter /config", sysByMisc: "Weitere", sysLineBuilding: "Verlauf entsteht in der ersten Stunde", sysLineHours: "letzte {n} Std.", sysLineDays: "letzte {n} Tage", sysLinePeak: "Spitze {n}", sysLineLabel: "Verlauf, {span}: von {from} auf {to}", sysHeadCategory: "Belegung nach Kategorie", sysHeadFolder: "Belegung nach Ordner", sysAppsHint: "Apps und Custom-Integrationen mit Größe, CPU und RAM stehen unter",
   sysTabMisc: "Sonstiges", sysTabMiscHint: "Karten, Blueprints, übrige Ordner", sysSecOther: "Weitere Ordner und Dateien in /config", sysNoOther: "Außer den bekannten Orten wurde unter /config nichts Messbares gefunden.", sysOtherMore: "Dazu {n} kleinere Einträge mit zusammen {size}.", sysKindFolder: "Ordner", sysKindFile: "Datei",
- 
   haMenu: "Seitenleiste von Home Assistant öffnen",
-  storage: "Speicher & System", storageSubtitle: "Belegung von Datenträger, Arbeitsspeicher und CPU, die größten Speicherverbraucher und die Dauer der letzten Starts. Ändert nichts, speichert nur die Startzeiten.",
+  storage: "Speicher & System", storageSubtitle: "Belegung von Datenträger, Arbeitsspeicher und CPU, die größten Speicherverbraucher und die Dauer der letzten Starts. Die Seite liest nur und speichert die Startzeiten; tote Karten-Ressourcen lassen sich über einen Plan mit Vorschau und Rückgängig entfernen.",
   dataflow: "Zugriffe & Datenfluss", dataflowSubtitle: "Welche Integrationen auf System, Funk, Kameras oder den Standort zugreifen, welche Daten ins Internet schicken und welche Rechte die Apps haben. Liest nur.",
   sysRefresh: "Aktualisieren", sysRefreshHint: "Liest nur die Daten dieser Seite neu. Der Inventar-Scan oben bleibt unberührt.", sysReading: "Wird gelesen …", sysAsOf: "Stand {time}", sysFree: "{n} frei", sysSwapLabel: "Swap", sysChecked: "{n} Integrationen geprüft", accTabHigh: "{n} hoch", accTabOpen: "{n} offen",
   sysOvTitle: "System", sysOvHint: "Datenträger, Speicher und Prozessor jetzt", sysFreeOf: "{free} frei von {total}",
@@ -19908,7 +20407,6 @@ Object.assign(TEXT.de, {
   sysDiskUsed: "Speicher belegt", sysRam: "RAM", sysCpu: "CPU", sysOf: "{used} von {total}", sysAppsRam: "Apps: {n}", sysCores: "{n} Kerne", sysLoad: "Last {a} / {b} / {c}",
   sysSrc_supervisor: "Quelle: Supervisor (Datenträger des Hosts)", sysSrc_filesystem: "Quelle: Dateisystem von /config", sysUnknown: "nicht messbar",
   sysSwapHint: "Auslagerungsspeicher: ein Teil des Datenträgers, den das System als Reserve nutzt, wenn der RAM knapp wird. Er ist deutlich langsamer als RAM; viel Swap bei hoher RAM-Auslastung kann das System bremsen.",
-       
     sysTabCards: "Custom Cards", sysTabCardsHint: "Dashboard-Ressourcen", sysTabBlueprints: "Blueprints", sysTabBlueprintsHint: "Größe der Dateien", sysNoSupervisor: "nur mit Supervisor",
   cardStatus_missing: "Datei fehlt", cardStatus_external: "extern", cardStatus_unused: "ungenutzt", cardStatus_used: "genutzt", cardStatus_unknown: "unbekannt",
   cardStatusHint_missing: "Die lokale Datei gibt es nicht mehr; die Karte lädt nicht.", cardStatusHint_external: "Eine externe Adresse; Housekeeper prüft sie nicht.", cardStatusHint_unused: "Kein Dashboard nutzt eine Karte aus dieser Datei. Ein Hinweis, kein Urteil: Hilfsmodule werden anders gebraucht.", cardStatusHint_used: "Ein Dashboard nutzt eine Karte aus dieser Datei.", cardStatusHint_unknown: "Aus der Datei lassen sich keine Kartennamen lesen; ob sie gebraucht wird, ist offen.",
@@ -19922,7 +20420,7 @@ Object.assign(TEXT.de, {
 
   accHint: "Systemzugriffe und Cloud-Datenfluss der Integrationen, Rechte der Apps", accLoading: "Die Integrationen werden eingeordnet …",
   accSumTotal: "Integrationen geprüft", accSumAccess: "Mit Systemzugriff", accSumHigh: "Hohes Risiko", accSumExternal: "Cloud-Datenfluss",
-  accSysTitle: "Systemzugriffe & Datenfluss", accSysHint: "Integrationen mit Zugriff auf System, Funk, Hardware, Kamera oder Standort", accCloudTitle: "Cloud-Datenfluss", accCloudHint: "Diese Integrationen tauschen Daten mit externen oder Cloud-Diensten aus.",
+  accTabNew: "{n} neu oder gestiegen", accSysTitle: "Systemzugriffe", accSysHint: "Integrationen mit Zugriff auf System, Funk, Hardware, Kamera oder Standort", accCloudTitle: "Cloud-Datenfluss", accCloudHint: "Diese Integrationen tauschen Daten mit externen oder Cloud-Diensten aus.",
   accColIntegration: "Integration", accColAccess: "Systemzugriff", accColFlow: "Datenfluss", accColRisk: "Risiko", accColTarget: "Ziel", accColIot: "IoT-Klasse", accFindT_new: "Neu oder Stufe gestiegen", accFindX_new: "{n} Integrationen sind in den letzten 14 Tagen dazugekommen oder haben mehr Zugriff.", accFindA_new: "Prüfe, ob du die Integration kennst. Mit „Passt so“ im Zeilenmenü verliert sie die Farbe, bis ihre Stufe wieder steigt.",
   accFindT_disabled: "Deaktiviert, mit Zugriff", accFindX_disabled: "{n} abgeschaltete Integrationen sind eingerichtet und wären beim Einschalten sofort wieder aktiv.", accFindA_disabled: "Wer eine Integration nicht mehr braucht, entfernt sie in Home Assistant.",
   accFindT_custom: "Fremdcode mit vollen Rechten", accFindX_custom: "{n} Integrationen laufen ohne Prüfung durch Home Assistant.", accFindA_custom: "Das ist bei HACS-Integrationen üblich. Prüfe, ob du der Quelle vertraust.", accAllSys: "Alle Systemzugriffe", accAllRisks: "Alle Risiken", accAllStates: "Alle Zustände", accStNew: "Neu oder Stufe gestiegen", accStKnown: "Gewollt", accNewPill: "Neu", accRaisedPill: "Stufe gestiegen", accKnown: "Passt so", accUnknown: "Wieder hervorheben", accKnownSince: "gewollt seit {date}", accColState: "Zustand", accStDisabled: "Deaktiviert, mit Zugriff",
@@ -19940,16 +20438,17 @@ Object.assign(TEXT.de, {
   accApp_full_access: "Voller Hardwarezugriff", accApp_protection_off: "Schutzmodus aus", accApp_ports: "Offene Ports", accColOrigin: "Herkunft", accOrigin_core: "Offiziell", accOrigin_local: "Lokal", accOrigin_community: "Community", accStage_experimental: "experimentell", accStage_deprecated: "veraltet", accApp_privileged: "Privilegiert", accApp_host_pid: "Host-Prozesse (PID)", accApp_docker_api: "Docker-API (wie Root)", accApp_host_ipc: "Host-IPC", accApp_host_dbus: "Host-D-Bus", accApp_host_network: "Host-Netzwerk", accApp_supervisor_api: "Supervisor-API", accApp_ha_api: "Home-Assistant-API", accApp_auth_api: "Login-Prüfung (Auth-API)", accApp_gpio: "GPIO", accApp_usb: "USB", accApp_devices: "Geräte", accApp_apparmor_off: "AppArmor aus",
   accExternal: "extern", accGps: "Standort (Tracker)", accPresence: "Anwesenheit im Netz", accInTitle: "Von außen erreichbar", accInHint: "Wege herein", accInColWay: "Weg herein", accInColWhat: "Was", accInColState: "Stand", accInNone: "Housekeeper sieht keinen Weg von außen herein.",
   accInLegend: "Was Home Assistant von außen erreichbar macht, soweit Housekeeper es sieht. Gelb heißt: aus dem Internet erreichbar, das kann gewollt sein. Ein VPN ist grün, weil nur Mitglieder des Netzes hineinkommen.",
-  accInNote: "Proxy, SSL und vertrauenswürdige Proxys prüft die Regel „HTTP-Konfiguration“ unter Regeln & Ziele. Portweiterleitungen am Router und Tunnel ohne App sieht Housekeeper nicht; Apps werden am Namen erkannt.",
+  accInNote: "Portweiterleitungen am Router und Tunnel ohne App sieht Housekeeper nicht; Apps werden am Namen erkannt.",
+  accInKind_http: "Home Assistant", accHttp_http_external_url: "Externe Adresse", accHttp_http_proxies: "Vertrauenswürdige Proxys", accHttp_http_trusted_networks: "Anmeldung ohne Passwort", accHttpOpen_http_external_url: "{list} läuft ohne HTTPS: Anmeldungen gehen unverschlüsselt durchs Internet.", accHttpOpen_http_proxies: "Öffentliches Netz eingetragen: {list}. Jeder Absender dort kann seine Adresse fälschen.", accHttpOpen_http_trusted_networks: "Zu weit gefasst: {list}. Wer aus einem solchen Netz kommt, braucht kein Passwort. Zu ändern in der configuration.yaml unter auth_providers.", accHttpFine_http_external_url: "Mit HTTPS oder nur im Heimnetz.", accHttpFine_http_proxies: "Nur private Netze eingetragen.", accHttpFine_http_trusted_networks: "Nur private Netze eingetragen.", accHttpNone_http_external_url: "Keine externe Adresse eingetragen.", accHttpNone_http_proxies: "Keine Proxys eingetragen.", accHttpNone_http_trusted_networks: "Vertrauenswürdige Netze sind nicht eingerichtet.", accHttpBypass: "Anmeldung wird übersprungen (allow_bypass_login)", accInState_unsafe: "unsicher", accInState_fine: "in Ordnung", accInState_left_out: "ausgenommen", accHttpNetwork: "Netzwerk-Einstellungen öffnen", accHttpExempt: "Diesen Punkt nicht mehr melden",
   accInKind_nabu_casa: "Cloud", accInKind_tunnel: "Tunnel-App", accInKind_proxy: "Proxy-App", accInKind_dyndns: "DynDNS-App", accInKind_vpn: "VPN-App", accInKind_mcp_server: "Integration", accInKind_webhooks: "Automationen",
   accIn_nabu_casa: "Fernzugriff auf die Oberfläche über Nabu Casa", accIn_tunnel: "Tunnel ins Internet, Oberfläche öffentlich erreichbar", accIn_proxy: "Reverse Proxy, meist mit offenem Port am Router", accIn_dyndns: "Fester Name im Internet, meist mit Portweiterleitung", accIn_vpn: "Privates Netz, nur Mitglieder kommen hinein", accIn_mcp_server: "Externe Programme steuern über Assist", accIn_webhooks: "{n} Automationen per Webhook aus dem Internet auslösbar",
   accInState_on: "an", accInState_off: "aus", accInState_logged_out: "nicht angemeldet", accInState_unknown: "nicht prüfbar", accInState_running: "läuft", accInState_stopped: "gestoppt", accInState_set_up: "eingerichtet", accInState_open: "{n} offen", accInState_local: "nur lokal", accKind_custom_code: "Fremdcode, volle Rechte", accCamera: "Kamera-Entitäten", accDisabled: "deaktiviert",
   accNoneSys: "Keine Integration mit Systemzugriff erkannt.", accNoneCloud: "Kein Datenfluss zu externen Diensten erkannt.",
   accFootnote: "Systemzugriff und Datenfluss leitet Housekeeper aus dem Namen der Integration ab (zha → Zigbee-Funk, mobile_app → Standort), einen Cloud-Datenfluss außerdem aus der IoT-Klasse cloud_polling oder cloud_push; Tracker mit GPS und Kamera-Entitäten zählen als Standort und Kamera; Tracker über Router oder Bluetooth melden nur, ob ein Gerät zu Hause ist („Anwesenheit im Netz“), und heben das Risiko nicht an. Ein Tracker ohne lesbare Quelle zählt vorsichtshalber als Standort. Die Einordnung ist ein Hinweis, kein Beweis. Hoch: Zugriff auf System, Shell oder Funk, Kameras oder Standort. Mittel: Daten gehen nach außen, ein anderer Zugriff oder Fremdcode: eine Integration, die nicht zu Home Assistant gehört (HACS oder custom_components), läuft mit allen Rechten von Home Assistant, auch Housekeeper selbst. Ignorierte Funde fehlen. Die Rechte der Apps meldet der Supervisor; hoch ist, was auf dem Host Root gleichkommt (voller Hardwarezugriff, Privilegien, Docker-API, Host-Prozesse, Supervisor-Rolle admin oder manager, Schutzmodus aus), mittel sind Host-Netzwerk, offene Ports am Host, Zugriff auf Home Assistant oder Logins und ein abgeschaltetes AppArmor. Ein Klick auf eine App öffnet sie in Home Assistant. „Von außen erreichbar“ liest bei Nabu Casa nur, ob der Fernzugriff an ist, erkennt Tunnel-, Proxy-, DynDNS- und VPN-Apps am Namen und zählt den MCP-Server und offene Webhooks. Es wird nichts geändert und nichts gespeichert.",
-  secrets: "Zugangsdaten", secretsSubtitle: "Welche Integrationen Zugangsdaten gespeichert haben, von welcher Art und ob ein Wert hinterlegt ist, und die Konten mit Rolle und Zwei-Faktor. Werte zeigt Housekeeper nie. Liest nur.",
+  secrets: "Zugangsdaten", secretsSubtitle: "Welche Integrationen Zugangsdaten gespeichert haben, von welcher Art und ob ein Wert hinterlegt ist. Werte zeigt Housekeeper nie. Liest nur.",
   secHint: "Gespeicherte Zugangsdaten der Integrationen, ohne Werte", secLoading: "Die Integrationen werden durchgesehen …",
   secSumEntries: "Integrationen mit Zugangsdaten", secSumEntriesSub: "{n} Felder mit Wert", secSumEmptySub: "Feld vorhanden, aber leer",
-  secTabFindings: "Auffälligkeiten", secTabFindingsHint: "Was du prüfen solltest", secTabAccountsHint: "Rolle, Zwei-Faktor und letzter Login", secFieldsN: "Felder ({n})", secOpenMenu: "In Home Assistant öffnen", secFindNone: "Nichts Auffälliges bei den Zugangsdaten.",
+  secTabFindings: "Auffälligkeiten", secTabFindingsHint: "Was du prüfen solltest", secFieldsN: "Felder ({n})", secOpenMenu: "In Home Assistant öffnen", secFindNone: "Nichts Auffälliges bei den Zugangsdaten.",
   secFindT_reauth: "Anmeldung nötig", secFindX_reauth: "{n} Integrationen bitten Home Assistant um eine neue Anmeldung.", secFindA_reauth: "Die Integration über das Menü ⋮ in Home Assistant öffnen und dort neu anmelden.",
   secFindT_gap: "Felder ohne Wert", secFindX_gap: "{fields} Felder sind vorhanden, aber leer (bei {n} Integrationen).", secFindA_gap: "Ein leeres Feld kann gewollt sein, etwa ein optionales Passwort. Prüfe, ob die Integration noch funktioniert.",
   secFindT_disabled: "Deaktiviert, mit gespeichertem Wert", secFindX_disabled: "{n} abgeschaltete Integrationen behalten ihre Zugangsdaten.", secFindA_disabled: "Wer eine Integration nicht mehr braucht, entfernt sie in Home Assistant; dann sind auch ihre Zugangsdaten weg.",
@@ -19970,26 +20469,23 @@ Object.assign(TEXT.de, {
   todoReauthOne: "Anmeldung nötig: {name}", todoReauthMany: "Anmeldung nötig: {n} Integrationen", todoReauthPill: "Neu anmelden",
   flowsTitle: "Offen in Home Assistant", flowsNote: "Information, kein Befund", flowsOpenHa: "In Home Assistant öffnen", flowsCount_discovered: "{n} gefundene Geräte", flowsCount_reconfigure: "{n} Neukonfiguration", flowDiscovered: "Gefunden über {source}", flowReconfigure: "Möchte neu konfiguriert werden", flowPillDiscovered: "Entdeckt", flowPillReconfigure: "Neu konfigurieren",
   entryReauth: "Neue Anmeldung offen", cause_entry_reauth: "Die Integration hat Home Assistant um eine neue Anmeldung gebeten. Bis sie erledigt ist, liefert sie keine Daten.", hint_entry_reauth: "In den Integrationen bei diesem Eintrag „Neu authentifizieren“ wählen und die Zugangsdaten eingeben.",
-  secTabAccounts: "Konten", secAccHint: "Benutzer dieses Home Assistant ohne Systemkonten; ein Klick öffnet die Benutzerverwaltung",
   secSumNoMfa: "Admins ohne Zwei-Faktor", secSumNoMfaSub: "von {n} Admins",
   secColAccount: "Konto", secColRole: "Rolle", secColMfa: "Zwei-Faktor", secColLogin: "Letzte Anmeldung", secColTokens: "Langzeit-Tokens",
   secRoleOwner: "Besitzer", secRoleAdmin: "Admin", secRoleUser: "Benutzer", secRoleLocal: "nur lokal", secRoleOff: "abgeschaltet",
-  secMfaOn: "an", secMfaOff: "aus", secLoginNever: "nie", secLoginTokens: "nur Tokens",
+  secMfaOn: "an", secMfaOff: "aus", secLoginNever: "keine gespeichert", secLoginTokens: "nur Tokens",
   secStateNoMfa: "Admin ohne Zwei-Faktor", secStateInactive: "lange nicht angemeldet", secNoAccounts: "Keine Konten gefunden.", secOpenUsers: "Benutzer in Home Assistant öffnen",
   secTabTokens: "Langzeit-Tokens", secTokHint: "Name, Konto und Alter; widerrufen lässt sich ein Token im Profil seines Kontos unter Sicherheit",
   secSumTokens: "Langzeit-Tokens", secSumTokensSub: "{n} alt oder wirkungslos",
   secColToken: "Token", secColAge: "Alter", secColHint: "Hinweis", secTokDays: "{n} Tage",
-  secTokOld: "älter als 90 Tage", secTokDead: "Konto abgeschaltet, wirkungslos", secNoTokens: "Keine Langzeit-Tokens.",
-  secTokFootnote: "Wann ein Langzeit-Token zuletzt benutzt wurde, merkt sich Home Assistant nicht; deshalb steht hier nur sein Alter. Gelb ist ein Token ab 90 Tagen oder eines abgeschalteten Kontos, wie in den Richtlinien „Alte Langzeit-Tokens“ und „Langzeit-Tokens abgeschalteter Konten“. Widerrufen kann ein Token nur sein Konto, im eigenen Profil unter Sicherheit. Housekeeper zeigt nur Name, Konto und Alter, nie den Token selbst.",
-  secAccFootnote: "Konten, die Home Assistant für sich selbst anlegt (Supervisor, Apps), fehlen. Die letzte Anmeldung ist die jüngste Nutzung einer Anmeldung im Browser oder in der App; gelb ist sie nach 90 Tagen ohne Anmeldung, wie in der Richtlinie „Benutzer lange nicht angemeldet“. Ein Konto, das nur Langzeit-Tokens hat, meldet sich nie an und zählt dort nicht. Zwei-Faktor heißt: mindestens ein Verfahren wie Einmalcode ist für das Konto eingerichtet. Housekeeper liest nur Namen, Rollen und Zeiten, nie einen Token oder eine Adresse.",
+  secTokOld: "älter als {days} Tage", secTokDead: "Konto abgeschaltet, wirkungslos", secNoTokens: "Keine Langzeit-Tokens.",
+  secTokFootnote: "Wann ein Langzeit-Token zuletzt benutzt wurde, merkt sich Home Assistant nicht; deshalb steht hier nur sein Alter. Gelb ist ein Token ab {days} Tagen oder eines abgeschalteten Kontos, wie in den Regeln „Alte Langzeit-Tokens“ und „Langzeit-Tokens abgeschalteter Konten“. Widerrufen kann ein Token nur sein Konto, im eigenen Profil unter Sicherheit. Housekeeper zeigt nur Name, Konto und Alter, nie den Token selbst.",
   secFootnote: "Housekeeper erkennt Zugangsdaten am Namen eines Feldes in der Konfiguration einer Integration (password, token, api_key, secret, webhook, pin, auch pass, passcode, cookie, session_id und otp) und prüft nur, ob es leer ist. Werte, Auszüge davon und ihre Länge werden weder gelesen noch angezeigt noch exportiert. Die Erkennung ist ein Hinweis: Zugangsdaten unter einem anderen Namen fehlen, und ein Feld mit so einem Namen kann etwas Harmloses enthalten. „Anmeldung nötig“ heißt: Die Integration hat Home Assistant um eine neue Anmeldung gebeten, etwa weil ein Token abgelaufen oder ein Passwort geändert ist; sie steht dann auch ohne erkanntes Feld in der Liste. Eine deaktivierte Integration behält ihre Zugangsdaten, solange sie eingerichtet ist; wird sie nicht mehr gebraucht, entfernt Löschen der Integration sie mit. Ein Klick auf eine Zeile öffnet die Integration in Home Assistant, dort lassen sich die Zugangsdaten ändern. Es wird nichts geändert und nichts gespeichert.",
 });
 Object.assign(TEXT.en, {
   sysTabUsage: "Usage", sysTabUsageHint: "categories and folders", sysByCategory: "By category", sysByFolder: "By folder under /config", sysByMisc: "More", sysLineBuilding: "The line appears within the first hour", sysLineHours: "last {n} h", sysLineDays: "last {n} days", sysLinePeak: "peak {n}", sysLineLabel: "Trend, {span}: from {from} to {to}", sysHeadCategory: "Usage by category", sysHeadFolder: "Usage by folder", sysAppsHint: "Apps and custom integrations with size, CPU and RAM are under",
   sysTabMisc: "Other", sysTabMiscHint: "cards, blueprints, remaining folders", sysSecOther: "Other folders and files in /config", sysNoOther: "Apart from the known places, nothing measurable was found under /config.", sysOtherMore: "Plus {n} smaller entries totalling {size}.", sysKindFolder: "Folder", sysKindFile: "File",
- 
   haMenu: "Open the Home Assistant sidebar",
-  storage: "Storage & system", storageSubtitle: "Use of disk, memory and CPU, the largest consumers of space and how long the last starts took. Changes nothing, only stores the start times.",
+  storage: "Storage & system", storageSubtitle: "Use of disk, memory and CPU, the largest consumers of space and how long the last starts took. The page only reads and stores the start times; dead card resources can be removed through a plan with preview and undo.",
   dataflow: "Access & data flow", dataflowSubtitle: "Which integrations reach the system, radios, cameras or the location, which send data to the internet and which rights the apps have. Only reads.",
   sysRefresh: "Refresh", sysRefreshHint: "Reads only the data of this page again. The inventory scan above is not touched.", sysReading: "Reading …", sysAsOf: "As of {time}", sysFree: "{n} free", sysSwapLabel: "Swap", sysChecked: "{n} integrations checked", accTabHigh: "{n} high", accTabOpen: "{n} open",
   sysOvTitle: "System", sysOvHint: "Disk, memory and processor right now", sysFreeOf: "{free} free of {total}",
@@ -19999,7 +20495,6 @@ Object.assign(TEXT.en, {
   sysDiskUsed: "Storage used", sysRam: "RAM", sysCpu: "CPU", sysOf: "{used} of {total}", sysAppsRam: "Apps: {n}", sysCores: "{n} cores", sysLoad: "Load {a} / {b} / {c}",
   sysSrc_supervisor: "Source: Supervisor (host disk)", sysSrc_filesystem: "Source: file system of /config", sysUnknown: "cannot be measured",
   sysSwapHint: "Swap space: part of the disk the system uses as a reserve when RAM runs low. It is much slower than RAM; a lot of swap together with high RAM use can slow the system down.",
-       
     sysTabCards: "Custom cards", sysTabCardsHint: "dashboard resources", sysTabBlueprints: "Blueprints", sysTabBlueprintsHint: "size of the files", sysNoSupervisor: "only with a Supervisor",
   cardStatus_missing: "File missing", cardStatus_external: "external", cardStatus_unused: "unused", cardStatus_used: "used", cardStatus_unknown: "unknown",
   cardStatusHint_missing: "The local file is gone; the card does not load.", cardStatusHint_external: "An external address; Housekeeper does not check it.", cardStatusHint_unused: "No dashboard uses a card from this file. A hint, not a verdict: helper modules are used in other ways.", cardStatusHint_used: "A dashboard uses a card from this file.", cardStatusHint_unknown: "No card names can be read from the file; whether it is needed is open.",
@@ -20013,7 +20508,7 @@ Object.assign(TEXT.en, {
 
   accHint: "System access and cloud data flow of the integrations, rights of the apps", accLoading: "Classifying the integrations …",
   accSumTotal: "Integrations checked", accSumAccess: "With system access", accSumHigh: "High risk", accSumExternal: "Cloud data flow",
-  accSysTitle: "System access & data flow", accSysHint: "Integrations that reach the system, radios, hardware, cameras or the location", accCloudTitle: "Cloud data flow", accCloudHint: "These integrations exchange data with external or cloud services.",
+  accTabNew: "{n} new or risen", accSysTitle: "System access", accSysHint: "Integrations that reach the system, radios, hardware, cameras or the location", accCloudTitle: "Cloud data flow", accCloudHint: "These integrations exchange data with external or cloud services.",
   accColIntegration: "Integration", accColAccess: "System access", accColFlow: "Data flow", accColRisk: "Risk", accColTarget: "Target", accColIot: "IoT class", accFindT_new: "New or level risen", accFindX_new: "{n} integrations were added in the last 14 days or gained access.", accFindA_new: "Check that you know the integration. “Meant to be so” in the row menu takes its colour off until its level rises again.",
   accFindT_disabled: "Disabled, with access", accFindX_disabled: "{n} switched-off integrations are set up and would be active again as soon as they are switched on.", accFindA_disabled: "If you no longer need an integration, remove it in Home Assistant.",
   accFindT_custom: "Custom code with full rights", accFindX_custom: "{n} integrations run without a check by Home Assistant.", accFindA_custom: "That is usual for HACS integrations. Check that you trust the source.", accAllSys: "All system access", accAllRisks: "All risks", accAllStates: "All states", accStNew: "New or level risen", accStKnown: "Meant to be so", accNewPill: "New", accRaisedPill: "Level risen", accKnown: "Fine as is", accUnknown: "Highlight again", accKnownSince: "meant to be so since {date}", accColState: "State", accStDisabled: "Disabled, with access",
@@ -20031,16 +20526,17 @@ Object.assign(TEXT.en, {
   accApp_full_access: "Full hardware access", accApp_protection_off: "Protection mode off", accApp_ports: "Open ports", accColOrigin: "Origin", accOrigin_core: "Official", accOrigin_local: "Local", accOrigin_community: "Community", accStage_experimental: "experimental", accStage_deprecated: "deprecated", accApp_privileged: "Privileged", accApp_host_pid: "Host processes (PID)", accApp_docker_api: "Docker API (like root)", accApp_host_ipc: "Host IPC", accApp_host_dbus: "Host D-Bus", accApp_host_network: "Host network", accApp_supervisor_api: "Supervisor API", accApp_ha_api: "Home Assistant API", accApp_auth_api: "Login check (Auth API)", accApp_gpio: "GPIO", accApp_usb: "USB", accApp_devices: "Devices", accApp_apparmor_off: "AppArmor off",
   accExternal: "external", accGps: "Location (trackers)", accPresence: "Presence on the network", accInTitle: "Reachable from outside", accInHint: "Ways in", accInColWay: "Way in", accInColWhat: "What", accInColState: "State", accInNone: "Housekeeper sees no way in from outside.",
   accInLegend: "What makes Home Assistant reachable from outside, as far as Housekeeper can see. Yellow means reachable from the internet, which can be intended. A VPN is green because only members of the network get in.",
-  accInNote: "Proxy, SSL and trusted proxies are checked by the \"HTTP configuration\" rule under Rules & goals. Port forwarding on the router and tunnels without an app are not visible to Housekeeper; apps are recognised by name.",
+  accInNote: "Port forwarding on the router and tunnels without an app are not visible to Housekeeper; apps are recognised by name.",
+  accInKind_http: "Home Assistant", accHttp_http_external_url: "External address", accHttp_http_proxies: "Trusted proxies", accHttp_http_trusted_networks: "Login without a password", accHttpOpen_http_external_url: "{list} runs without HTTPS: logins travel the internet unencrypted.", accHttpOpen_http_proxies: "Public network entered: {list}. Any sender there can fake their address.", accHttpOpen_http_trusted_networks: "Too wide: {list}. Whoever comes from such a network needs no password. Change it in configuration.yaml under auth_providers.", accHttpFine_http_external_url: "With HTTPS or only in the home network.", accHttpFine_http_proxies: "Only private networks entered.", accHttpFine_http_trusted_networks: "Only private networks entered.", accHttpNone_http_external_url: "No external address entered.", accHttpNone_http_proxies: "No proxies entered.", accHttpNone_http_trusted_networks: "Trusted networks are not set up.", accHttpBypass: "the login is skipped (allow_bypass_login)", accInState_unsafe: "unsafe", accInState_fine: "fine", accInState_left_out: "left out", accHttpNetwork: "Open network settings", accHttpExempt: "Stop reporting this point",
   accInKind_nabu_casa: "Cloud", accInKind_tunnel: "Tunnel app", accInKind_proxy: "Proxy app", accInKind_dyndns: "DynDNS app", accInKind_vpn: "VPN app", accInKind_mcp_server: "Integration", accInKind_webhooks: "Automations",
   accIn_nabu_casa: "Remote access to the interface through Nabu Casa", accIn_tunnel: "Tunnel to the internet, interface publicly reachable", accIn_proxy: "Reverse proxy, usually with an open port on the router", accIn_dyndns: "Fixed name on the internet, usually with port forwarding", accIn_vpn: "Private network, only members get in", accIn_mcp_server: "External programs control through Assist", accIn_webhooks: "{n} automations can be started by webhook from the internet",
   accInState_on: "on", accInState_off: "off", accInState_logged_out: "not logged in", accInState_unknown: "cannot be checked", accInState_running: "running", accInState_stopped: "stopped", accInState_set_up: "set up", accInState_open: "{n} open", accInState_local: "local only", accKind_custom_code: "Custom code, full rights", accCamera: "Camera entities", accDisabled: "disabled",
   accNoneSys: "No integration with system access found.", accNoneCloud: "No data flow to external services found.",
   accFootnote: "Housekeeper derives system access and data flow from the name of the integration (zha → Zigbee radio, mobile_app → location) and a cloud data flow also from the IoT class cloud_polling or cloud_push; GPS trackers and camera entities count as location and camera; trackers through a router or Bluetooth only tell whether a device is at home (\"presence on the network\") and do not raise the risk. A tracker without a readable source counts as a location to be safe. The classification is a hint, not a proof. High: access to the system, shell or radio, cameras or the location. Medium: data goes outside, another access, or custom code: an integration that is not part of Home Assistant (HACS or custom_components) runs with all the rights of Home Assistant, Housekeeper itself included. Ignored discoveries are left out. The rights of the apps come from the Supervisor; high is what equals root on the host (full hardware access, privileges, Docker API, host processes, Supervisor role admin or manager, protection mode off), medium is the host network, open ports on the host, access to Home Assistant or logins, and AppArmor switched off. A click on an app opens it in Home Assistant. \"Reachable from outside\" reads from Nabu Casa only whether remote access is on, recognises tunnel, proxy, DynDNS and VPN apps by name and counts the MCP server and open webhooks. Nothing is changed and nothing is stored.",
-  secrets: "Credentials", secretsSubtitle: "Which integrations store credentials, of what kind, and whether a value is set, and the accounts with role and two-factor. Housekeeper never shows the values. Only reads.",
+  secrets: "Credentials", secretsSubtitle: "Which integrations store credentials, of what kind, and whether a value is set. Housekeeper never shows the values. Only reads.",
   secHint: "Stored credentials of the integrations, without values", secLoading: "Looking through the integrations …",
   secSumEntries: "Integrations with credentials", secSumEntriesSub: "{n} fields with a value", secSumEmptySub: "field exists but is empty",
-  secTabFindings: "Findings", secTabFindingsHint: "What you should check", secTabAccountsHint: "Role, two-factor and last login", secFieldsN: "Fields ({n})", secOpenMenu: "Open in Home Assistant", secFindNone: "Nothing unusual about the credentials.",
+  secTabFindings: "Findings", secTabFindingsHint: "What you should check", secFieldsN: "Fields ({n})", secOpenMenu: "Open in Home Assistant", secFindNone: "Nothing unusual about the credentials.",
   secFindT_reauth: "Sign-in needed", secFindX_reauth: "{n} integrations ask Home Assistant for a new sign-in.", secFindA_reauth: "Open the integration in Home Assistant through the menu ⋮ and sign in again there.",
   secFindT_gap: "Fields without a value", secFindX_gap: "{fields} fields exist but are empty (in {n} integrations).", secFindA_gap: "An empty field can be meant so, for example an optional password. Check that the integration still works.",
   secFindT_disabled: "Disabled, with a stored value", secFindX_disabled: "{n} switched-off integrations keep their credentials.", secFindA_disabled: "If you no longer need an integration, remove it in Home Assistant; its credentials go with it.",
@@ -20061,18 +20557,16 @@ Object.assign(TEXT.en, {
   todoReauthOne: "Login needed: {name}", todoReauthMany: "Login needed: {n} integrations", todoReauthPill: "Sign in again",
   flowsTitle: "Open in Home Assistant", flowsNote: "information, not a finding", flowsOpenHa: "Open in Home Assistant", flowsCount_discovered: "{n} devices found", flowsCount_reconfigure: "{n} to reconfigure", flowDiscovered: "Found via {source}", flowReconfigure: "Wants to be set up again", flowPillDiscovered: "Discovered", flowPillReconfigure: "Reconfigure",
   entryReauth: "New login open", cause_entry_reauth: "The integration has asked Home Assistant for a new login. Until it is done, it delivers no data.", hint_entry_reauth: "Under integrations, choose “Reauthenticate” on this entry and enter the credentials.",
-  secTabAccounts: "Accounts", secAccHint: "Users of this Home Assistant without system accounts; a click opens the user settings",
   secSumNoMfa: "Admins without two-factor", secSumNoMfaSub: "of {n} admins",
   secColAccount: "Account", secColRole: "Role", secColMfa: "Two-factor", secColLogin: "Last login", secColTokens: "Long-lived tokens",
   secRoleOwner: "Owner", secRoleAdmin: "Admin", secRoleUser: "User", secRoleLocal: "local only", secRoleOff: "switched off",
-  secMfaOn: "on", secMfaOff: "off", secLoginNever: "never", secLoginTokens: "tokens only",
+  secMfaOn: "on", secMfaOff: "off", secLoginNever: "none stored", secLoginTokens: "tokens only",
   secStateNoMfa: "Admin without two-factor", secStateInactive: "no login for a long time", secNoAccounts: "No accounts found.", secOpenUsers: "Open the users in Home Assistant",
   secTabTokens: "Long-lived tokens", secTokHint: "Name, account and age; a token is revoked in the profile of its account under Security",
   secSumTokens: "Long-lived tokens", secSumTokensSub: "{n} old or without effect",
   secColToken: "Token", secColAge: "Age", secColHint: "Note", secTokDays: "{n} days",
-  secTokOld: "older than 90 days", secTokDead: "account switched off, no effect", secNoTokens: "No long-lived tokens.",
-  secTokFootnote: "Home Assistant does not record when a long-lived token was last used, so only its age is shown. A token turns amber from 90 days on or when its account is switched off, as in the rules \"Old long-lived tokens\" and \"Long-lived tokens of switched-off accounts\". Only its own account can revoke a token, in its profile under Security. Housekeeper shows only name, account and age, never the token itself.",
-  secAccFootnote: "Accounts Home Assistant makes for itself (Supervisor, apps) are left out. The last login is the latest use of a login in the browser or the app; it turns amber after 90 days without a login, as in the rule \"User not logged in for a long time\". An account that only holds long-lived tokens never logs in and does not count there. Two-factor means at least one method such as a one-time code is set up for the account. Housekeeper reads only names, roles and times, never a token or an address.",
+  secTokOld: "older than {days} days", secTokDead: "account switched off, no effect", secNoTokens: "No long-lived tokens.",
+  secTokFootnote: "Home Assistant does not record when a long-lived token was last used, so only its age is shown. A token turns amber from {days} days on or when its account is switched off, as in the rules \"Old long-lived tokens\" and \"Long-lived tokens of switched-off accounts\". Only its own account can revoke a token, in its profile under Security. Housekeeper shows only name, account and age, never the token itself.",
   secFootnote: "Housekeeper recognises credentials by the name of a field in an integration's configuration (password, token, api_key, secret, webhook, pin, also pass, passcode, cookie, session_id and otp) and only checks whether it is empty. Values, parts of them and their length are neither read nor shown nor exported. The detection is a hint: credentials under another name are missing, and a field with such a name may hold something harmless. \"Login needed\" means the integration asked Home Assistant for a new login, for example because a token expired or a password changed; it is then listed even without a recognised field. A disabled integration keeps its credentials as long as it is set up; if it is no longer needed, deleting the integration removes them too. A click on a row opens the integration in Home Assistant, where the credentials can be changed. Nothing is changed and nothing is stored.",
 });
 
@@ -20321,7 +20815,7 @@ class BatteryTableMixin {
 // SystemMixin: the pages "Storage & system", "Access & data flow" and "Credentials" under Operation and Security; mixed in by 99-register.js.
 // All three only read. A page loads on its first visit; its refresh button reads again.
 // A page and the WebSocket command it asks.
-const SYS_COMMANDS = { storage: "system_usage", dataflow: "access", secrets: "sensitive_fields", flows: "open_flows", hacs: "hacs_repositories", starts: "starts" };
+const SYS_COMMANDS = { storage: "system_usage", dataflow: "access", secrets: "sensitive_fields", persons: "persons", flows: "open_flows", hacs: "hacs_repositories", starts: "starts" };
 // What a tile of the credentials page opens: [tab, list, state filter]; "" clears the filters.
 Object.assign(TEXT.de, { sysPending: "Die Größen der Ordner, Apps und Karten werden gerade zum ersten Mal gelesen und erscheinen gleich. CPU, Arbeitsspeicher und Datenträger sind schon aktuell." });
 Object.assign(TEXT.en, { sysPending: "The sizes of the folders, apps and cards are being read for the first time and appear shortly. CPU, memory and disk are already current." });
@@ -20416,12 +20910,13 @@ class SystemMixin {
   sysList(id, items, opt) {
     this.lvState(id, opt.sort, opt.dir || "asc");
     if (opt.exportName) this.setExporter(id, opt.exportName, opt.header, () => refined.map(opt.rows));
-    const refined = this.refine(id, items, { text: opt.text, filters: opt.filterFns || {}, sorts: opt.sorts, tie: opt.tie });
+    const found = this.refine(id, items, { text: opt.text, filters: opt.filterFns || {}, sorts: opt.sorts, tie: opt.tie });
+    const refined = opt.rank ? [...found].sort((a, b) => opt.rank(a) - opt.rank(b)) : found; // groups stay together in either direction
     const bar = !opt.bare && (items.length >= 6 || opt.lead || this.lv[id].q || Object.values(this.lv[id].f).some(Boolean)) ? this.listBar(id, { table: true, dense: true, sorts: opt.sorts, filters: opt.filters || [], lead: opt.lead || "", hits: refined.length }) : "";
     const pg = this.paginate(id, refined, opt.pageSizes);
     this.lv[id].shown = refined.length;
     const table = refined.length
-      ? this.listTable(id, opt.columns, pg.rows, { cls: opt.cls || "", rowAttrs: opt.rowAttrs || (() => 'class="static"'), ...(opt.after ? { after: opt.after } : {}) })
+      ? this.listTable(id, opt.columns, pg.rows, { cls: opt.cls || "", rowAttrs: opt.rowAttrs || (() => 'class="static"'), ...(opt.after ? { after: opt.after } : {}), ...(opt.before ? { before: (item, cols) => opt.before(item, cols, pg.rows.indexOf(item), pg.rows) } : {}) })
       : `<div class="emptymsg">${items.length ? this.noMatches(id) : `<ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t(opt.empty)}`}</div>`;
     return `${bar}${table}${pg.footer}`;
   }
@@ -20508,6 +21003,7 @@ class SystemMixin {
   sysAppCpu(a) { return a.cpu_percent === null || a.cpu_percent === undefined ? "–" : `${this.formatNumber(Math.round(a.cpu_percent * 10) / 10)} %`; }
 
   cardStatus(c) {
+    if (c.stays) return `<span class="pill warn" title="${this.esc(this.t("resDoubleHint", { url: c.stays }))}">${this.t("resDouble")}</span>`;
     const tone = { missing: "red", unused: "warn", used: "ok" }[c.status] || "mute";
     const names = (c.elements || []).join(", ");
     return `<span class="pill ${tone}" title="${this.esc(this.t(`cardStatusHint_${c.status}`) + (names ? ` (${names})` : ""))}">${this.t(`cardStatus_${c.status}`)}</span>`;
@@ -20518,18 +21014,20 @@ class SystemMixin {
     const file = c => (String(c.url).split("?")[0].split("/").filter(Boolean).pop() || c.url);
     const cols = this.sysSizeColumns(max);
     cols[0] = { ...cols[0], cell: c => (c.bytes === null || c.bytes === undefined ? `<span class="muted">${this.t("sysExternal")}</span>` : `${this.esc(this.formatBytes(c.bytes))}${c.scope === "folder" ? ` <span class="pill mute" title="${this.esc(this.t("sysFolderHint"))}">${this.t("sysFolder")}</span>` : ""}`) };
-    return this.sysList("syscards", cards, {
-      sort: "status", dir: "asc", sorts: [{ key: "status", label: "sysColState", dir: "asc", get: c => ({ missing: 0, unused: 1, used: 2 }[c.status] ?? 3) * 1e12 - (c.bytes || 0) }, ...this.sysBySize(), { key: "name", label: "sysColUrl", dir: "asc", get: file }],
+    const editable = this.sysState("storage").data?.cards_editable === true, bar = editable ? this.resPickBar(cards) : "", only = this.selOnlyOn("syscards", this.resSel?.size || 0);
+    const note = this.sysState("storage").data?.cards_editable === undefined || !cards.length ? "" : `<div class="pad"><p class="factnote">${this.t(editable ? "resPickNote" : "resYamlNote")}</p></div>`;
+    return `${bar}${this.sysList("syscards", only ? cards.filter(c => this.resSel.has(c.id)) : cards, {
+      sort: "status", dir: "asc", sorts: [{ key: "status", label: "sysColState", dir: "asc", get: c => ({ missing: 0, double: 1, unused: 2, used: 3 }[this.resState(c)] ?? 4) * 1e12 - (c.bytes || 0) }, ...this.sysBySize(), { key: "name", label: "sysColUrl", dir: "asc", get: file }],
       text: c => `${c.url} ${c.type}`, tie: c => c.url, empty: "sysNoCards",
       // The type and the status of a card, as the two columns beside the file.
       filters: [
         { name: "type", label: "sysColType", all: this.t("sysAllCardTypes"), options: [...new Set(cards.map(c => c.type).filter(Boolean))].sort().map(x => [x, x]) },
-        { name: "status", label: "sysColState", all: this.t("objAllStatus"), options: ["missing", "unused", "used"].filter(s => cards.some(c => c.status === s)).map(s => [s, this.t(`cardStatus_${s}`)]) },
+        { name: "status", label: "sysColState", all: this.t("objAllStatus"), options: ["missing", "double", "unused", "used"].filter(s => cards.some(c => this.resState(c) === s)).map(s => [s, this.t(s === "double" ? "resDouble" : `cardStatus_${s}`)]) },
       ],
-      filterFns: { type: (c, v) => c.type === v, status: (c, v) => c.status === v },
-      columns: [{ key: "name", label: "sysColUrl", cell: c => this.nameCell(file(c), c.url) }, { key: "type", label: "sysColType", sortable: false, cell: c => `<span class="pill mute">${this.esc(c.type || "–")}</span>` }, { key: "status", label: "sysColState", sortable: false, cell: c => this.cardStatus(c) }, ...cols],
-      exportName: "storage-custom-cards", header: [this.t("sysColUrl"), this.t("sysColType"), this.t("sysColState"), "Bytes"], rows: c => [c.url, c.type, c.status, c.bytes ?? ""],
-    });
+      filterFns: { type: (c, v) => c.type === v, status: (c, v) => this.resState(c) === v },
+      columns: [...(editable ? [this.resPickColumn()] : []), { key: "name", label: "sysColUrl", cell: c => this.nameCell(file(c), c.url) }, { key: "type", label: "sysColType", sortable: false, cell: c => `<span class="pill mute">${this.esc(c.type || "–")}</span>` }, { key: "status", label: "sysColState", sortable: false, cell: c => this.cardStatus(c) }, ...cols, { key: "menu", label: "rowMenu", menu: true, narrow: true, sortable: false, cell: c => this.resRowMenu(c) }],
+      exportName: "storage-custom-cards", header: [this.t("sysColUrl"), this.t("sysColType"), this.t("sysColState"), "Bytes"], rows: c => [c.url, c.type, this.resState(c), c.bytes ?? ""],
+    })}${note}`;
   }
 
   // Everything that is not a place of its own: the dashboard cards, the blueprints and the other entries under /config.
@@ -20716,10 +21214,12 @@ class SystemMixin {
       const panel = (id, body, legend = "accLegend") => `<div class="panel">${legend ? `<p class="factnote">${this.t(legend)}</p>` : ""}${body}${this.howCounted("accFootnote")}</div>`;
       const hi = list => list.filter(e => e.risk === "high").length;
       const tone = (n, level = "red") => (n ? level : "ok");
+      // High is normal for a radio or the companion app; red is only what is new or has risen since the last look.
+      const riskTile = list => { const n = list.filter(e => e.change).length, high = hi(list); return { count: list.length, tone: n ? "red" : "mute", ...(n ? { pill: this.t("accTabNew", { n: this.formatNumber(n) }), pillTone: "red" } : high ? { pill: this.t("accTabHigh", { n: this.formatNumber(high) }), pillTone: "mute" } : {}) }; };
       const tabs = [
-        { id: "sys", icon: "mdi:shield-key-outline", label: this.t("accSysTitle"), hint: this.t("accSysHint"), count: sys.length, tone: tone(hi(sys)), ...(hi(sys) ? { pill: this.t("accTabHigh", { n: this.formatNumber(hi(sys)) }), pillTone: "red" } : {}) },
-        { id: "cloud", icon: "mdi:cloud-outline", label: this.t("accCloudTitle"), hint: this.t("accCloudHint"), count: cloud.length, tone: tone(hi(cloud)), ...(hi(cloud) ? { pill: this.t("accTabHigh", { n: this.formatNumber(hi(cloud)) }), pillTone: "red" } : {}) },
-        r.apps_available ? { id: "apps", icon: "mdi:package-variant-closed", label: this.t("accAppsTitle"), hint: this.t("accAppsHint"), count: appList.length, tone: tone(hi(appList)), ...(hi(appList) ? { pill: this.t("accTabHigh", { n: this.formatNumber(hi(appList)) }), pillTone: "red" } : {}) } : { id: "apps", icon: "mdi:package-variant-closed", label: this.t("accAppsTitle"), hint: this.t("accAppsNoSupervisor"), disabled: true },
+        { id: "sys", icon: "mdi:shield-key-outline", label: this.t("accSysTitle"), hint: this.t("accSysHint"), ...riskTile(sys) },
+        { id: "cloud", icon: "mdi:cloud-outline", label: this.t("accCloudTitle"), hint: this.t("accCloudHint"), ...riskTile(cloud) },
+        r.apps_available ? { id: "apps", icon: "mdi:package-variant-closed", label: this.t("accAppsTitle"), hint: this.t("accAppsHint"), ...riskTile(appList) } : { id: "apps", icon: "mdi:package-variant-closed", label: this.t("accAppsTitle"), hint: this.t("accAppsNoSupervisor"), disabled: true },
       ];
       tabs.push({ id: "inbound", icon: "mdi:earth", label: this.t("accInTitle"), hint: this.t("accInHint"), count: inbound.length, tone: tone(inboundWarn, "warn"), ...(inboundWarn ? { pill: this.t("accTabOpen", { n: this.formatNumber(inboundWarn) }), pillTone: "warn" } : {}) });
       if (hooks.length) tabs.push({ id: "hooks", icon: "mdi:webhook", label: this.t("accHooksTitle"), hint: this.t("accHooksHint"), count: hooks.length, tone: tone(hooksOpen, "warn"), ...(hooksOpen ? { pill: this.t("accTabOpen", { n: this.formatNumber(hooksOpen) }), pillTone: "warn" } : {}) });
@@ -20744,27 +21244,46 @@ class SystemMixin {
     return `<h3 class="expohd">${this.t("expoToCheck")}</h3>${folds}<h3 class="expohd">${this.t("accAllSys")}</h3>`;
   }
 
-  // Ways in from outside. A row opens the app, the integration, the cloud settings or the webhook tab.
+  // One of the checks of how Home Assistant itself is reached: what was found, or that it is fine.
+  accHttpText(i) {
+    if (!i.found) return this.t(`accHttp${i.set ? "Fine" : "None"}_${i.kind}`);
+    return this.t(`accHttpOpen_${i.kind}`, { list: i.found.map(x => (x === "allow_bypass_login" ? this.t("accHttpBypass") : x)).join(", ") });
+  }
+
+  // The three dots of such a row, only where something is open. The networks of the login stand in a file, so they get no link.
+  accHttpMenu(i) {
+    if (!i.found) return "";
+    return this.rowMenuHtml([i.kind === "http_trusted_networks" ? null : ["mdi:lan", "accHttpNetwork", 'data-ha-path="/config/network"'], i.ignore_info ? ["mdi:eye-outline", "polShow", `data-policy-ignore="${this.esc(i.key)}" data-policy-value="0"`] : ["mdi:eye-off-outline", "polExempt", `data-polex-open="${this.esc(i.key)}"`]]);
+  }
+
+  // Ways in from outside, first how Home Assistant itself is reached. A row opens the app, the integration, the cloud settings or the webhook tab.
   accInboundTable(list) {
     const rowAttrs = i => {
       const label = `aria-label="${this.esc(i.name)}" tabindex="0"`;
       if (i.slug) return `data-ha-path="${this.esc(`/hassio/addon/${encodeURIComponent(i.slug)}/info`)}" role="link" ${label}`;
-      if (i.domain) return `data-ha-path="${this.esc(`/config/integrations/integration/${encodeURIComponent(i.domain)}`)}" role="link" ${label}`;
+      if (i.domain) return this.integrationRowAttrs(i.domain, i.name);
       if (i.kind === "nabu_casa") return `data-ha-path="/config/cloud/account" role="link" ${label}`;
       return i.kind === "webhooks" ? `data-view-tab="dataflow|hooks" role="button" ${label}` : "";
     };
-    const tone = { warn: "warn", ok: "ok", mute: "mute" };
+    const http = i => String(i.kind).startsWith("http_");
+    const name = i => (http(i) ? this.t(`accHttp_${i.kind}`) : i.name);
+    const what = i => (http(i) ? this.accHttpText(i) : this.t(`accIn_${i.kind}`, { n: this.formatNumber(i.count || 0) }));
+    const state = i => this.t(`accInState_${i.state}`, { n: this.formatNumber(i.count || 0) });
+    const columns = [
+      { key: "name", label: "accInColWay", cell: i => this.nameCell(name(i), this.t(`accInKind_${http(i) ? "http" : i.kind}`)) },
+      { key: "what", label: "accInColWhat", sortable: false, cell: i => `${this.esc(what(i))}${i.ignore_info ? `<small class="u-dim u-block">${this.esc(this.polDecision(i))}</small>` : ""}` },
+      { key: "level", label: "accInColState", cell: i => `<span class="pill ${{ warn: "warn", ok: "ok" }[i.level] || "mute"}">${this.esc(state(i))}</span>` },
+      ...(list.some(i => i.found) ? [{ key: "act", label: "btColAct", menu: true, narrow: true, sortable: false, cell: i => (http(i) ? this.accHttpMenu(i) : "") }] : []),
+    ];
     return this.sysList("accin", list, {
-      sort: "level", dir: "asc", cls: "acc", tie: i => `${i.kind} ${i.name}`, empty: "accInNone",
-      sorts: [{ key: "level", label: "accInColState", dir: "asc", get: i => ({ warn: 0, mute: 1, ok: 2 })[i.level] ?? 3 }, { key: "name", label: "accInColWay", dir: "asc", get: i => i.name }],
-      text: i => `${i.name} ${this.t(`accIn_${i.kind}`)}`,
-      rowAttrs,
-      columns: [
-        { key: "name", label: "accInColWay", cell: i => this.nameCell(i.name, this.t(`accInKind_${i.kind}`)) },
-        { key: "what", label: "accInColWhat", sortable: false, cell: i => this.esc(this.t(`accIn_${i.kind}`, { n: this.formatNumber(i.count || 0) })) },
-        { key: "level", label: "accInColState", cell: i => `<span class="pill ${tone[i.level] || "mute"}">${this.esc(this.t(`accInState_${i.state}`, { n: this.formatNumber(i.count || 0) }))}</span>` },
-      ],
-      exportName: "inbound", header: [this.t("accInColWay"), this.t("accInColWhat"), this.t("accInColState")], rows: i => [i.name, this.t(`accIn_${i.kind}`, { n: i.count || 0 }), this.t(`accInState_${i.state}`, { n: i.count || 0 })],
+      sort: "level", dir: "asc", cls: "acc", tie: i => `${i.kind} ${name(i)}`, empty: "accInNone",
+      // The state first; in the same state Home Assistant itself stands before the apps.
+      sorts: [{ key: "level", label: "accInColState", dir: "asc", get: i => ({ warn: 0, mute: 2, ok: 4 }[i.level] ?? 6) + (http(i) ? 0 : 1) }, { key: "name", label: "accInColWay", dir: "asc", get: name }],
+      text: i => `${name(i)} ${what(i)}`,
+      rowAttrs: i => rowAttrs(i) || 'class="static"',
+      after: i => (i.key && !this.polEx?.bulk && this.polEx?.keys[0] === i.key ? `<tr class="static poldetailrow"><td colspan="${columns.length}">${this.polExemptForm("accHttpExempt")}</td></tr>` : ""),
+      columns,
+      exportName: "inbound", header: [this.t("accInColWay"), this.t("accInColWhat"), this.t("accInColState")], rows: i => [name(i), what(i), state(i)],
     });
   }
 
@@ -20826,7 +21345,7 @@ class SystemMixin {
       item.stage && item.stage !== "stable" ? fact("appStage", this.esc(item.stage)) : "",
     ].join("");
     const text = item.description ? `<div class="pad"><p class="factnote">${this.esc(item.description)}</p></div>` : "";
-    return `<div class="stack"><section class="panel"><div class="panelhead"><div><h2>${this.t("app")}</h2><p>${this.t("appHint")}</p></div></div><div class="facts">${rows}</div>${text}</section></div>`;
+    return `<div class="stack">${this.usageCard(this.usageOfApp(item))}<section class="panel"><div class="panelhead"><div><h2>${this.t("app")}</h2><p>${this.t("appHint")}</p></div></div><div class="facts">${rows}</div>${text}</section></div>`;
   }
 
   appAccessCard(item) {
@@ -20920,11 +21439,12 @@ class SystemMixin {
 
   // ---------------------------------------------------------------- Credentials
 
-  // Which integrations hold credentials, of what kind, and whether a value is set, and the accounts. Never a value.
+  // Which integrations hold credentials, of what kind, and whether a value is set. Never a value.
+  // The accounts and the long-lived tokens are on the page "Persons & accounts" (79-persons.js).
   // The cards are the tabs, as on the other pages of Security; "To check" comes first, then the lists.
   secretsView() {
     return this.sysFrame("secrets", "secLoading", (r, head) => {
-      const entries = r.entries || [], users = r.accounts || [], tokens = r.tokens || [];
+      const entries = r.entries || [];
       const count = (e, set) => e.fields.filter(f => f.set === set).length;
       const kinds = e => [...new Set(e.fields.map(f => f.kind))];
       // A switched-off integration keeps what it stored; worth a look only when a value is set.
@@ -20937,29 +21457,19 @@ class SystemMixin {
       // What a leak would reach besides the account: the integration also sends data to the cloud or has access to the system.
       const reachOf = e => [e.reach?.cloud ? this.t("secReachCloud") : "", e.reach?.system ? this.t("secReachSystem") : ""].filter(Boolean);
       const reachPills = e => `${e.secret_new ? ` <span class="pill warn" title="${this.esc(this.formatDate(e.secret_new))}">${this.t("accNewPill")}</span>` : ""}${e.reach?.cloud ? ` <span class="pill mute" title="${this.esc(this.t("secReachCloudTitle"))}">${this.t("secReachCloud")}</span>` : ""}${e.reach?.system ? ` <span class="pill mute" title="${this.esc(this.t("secReachSystemTitle"))}">${this.t("secReachSystem")}</span>` : ""}`;
-      const admins = users.filter(u => u.active && u.admin), noMfa = admins.filter(u => !u.mfa);
-      const oldTokens = tokens.filter(x => x.old || !x.account_active);
       const finds = [
-        { kind: "reauth", tone: "red", level: "warn", list: entries.filter(e => e.reauth), table: "entries" },
-        { kind: "new", tone: "mute", level: "hint", list: entries.filter(e => e.secret_new), table: "entries" },
-        { kind: "gap", tone: "warn", level: "warn", list: entries.filter(e => state(e) !== "set" && !e.gap_known), table: "entries" },
-        { kind: "disabled", tone: "warn", level: "warn", list: entries.filter(kept), table: "entries" },
-        { kind: "nomfa_out", tone: "red", level: "warn", list: r.accounts ? noMfa.filter(u => !u.local_only) : [], table: "users", extra: admins.length },
-        { kind: "nomfa", tone: "warn", level: "warn", list: r.accounts ? noMfa.filter(u => u.local_only) : [], table: "users", extra: admins.length },
-        { kind: "inactive", tone: "warn", level: "warn", list: r.accounts ? users.filter(u => u.inactive && (u.admin || u.token_count > 0)) : [], table: "users", extra: 0 },
-        { kind: "tokens", tone: "warn", level: "warn", list: r.tokens ? oldTokens : [], table: "tokens" },
+        { kind: "reauth", tone: "red", level: "warn", list: entries.filter(e => e.reauth) },
+        { kind: "new", tone: "mute", level: "hint", list: entries.filter(e => e.secret_new) },
+        { kind: "gap", tone: "mute", level: "hint", list: entries.filter(e => state(e) !== "set" && !e.gap_known) },
+        { kind: "disabled", tone: "warn", level: "warn", list: entries.filter(kept) },
       ].filter(f => f.list.length);
       const tabs = [
-        { id: "findings", icon: "mdi:shield-alert-outline", label: this.t("secTabFindings"), hint: this.t("secTabFindingsHint"), count: finds.length, tone: finds.some(f => f.tone === "red") ? "red" : finds.length ? "warn" : "ok" },
+        { id: "findings", icon: "mdi:shield-alert-outline", label: this.t("secTabFindings"), hint: this.t("secTabFindingsHint"), count: finds.length, tone: finds.some(f => f.tone === "red") ? "red" : finds.some(f => f.tone === "warn") ? "warn" : "ok" },
         { id: "entries", icon: "mdi:key-outline", label: this.t("secListTitle"), hint: this.t("secSumEntriesSub", { n: this.formatNumber(entries.reduce((n, e) => n + count(e, true), 0)) }), count: entries.length, tone: "ok" },
-        ...(r.accounts ? [{ id: "accounts", icon: "mdi:account-outline", label: this.t("secTabAccounts"), hint: this.t("secTabAccountsHint"), count: users.length, tone: noMfa.length ? "warn" : "ok", ...(noMfa.length ? { pill: this.t("secStateNoMfa"), pillTone: "warn" } : {}) }] : []),
-        ...(r.tokens ? [{ id: "tokens", icon: "mdi:key-chain-variant", label: this.t("secTabTokens"), hint: this.t("secSumTokensSub", { n: this.formatNumber(oldTokens.length) }), count: tokens.length, tone: oldTokens.length ? "warn" : "ok" }] : []),
       ];
       const open = this.viewTabOf("secrets", tabs, finds.length ? "findings" : "entries");
       const nav = this.navTiles("secrets", tabs, open, this.t("secListTitle"), true);
       const panel = (title, hint, body, note) => `<div class="panel"><div class="panelhead"><div><h2>${this.t(title)}</h2><p>${this.t(hint)}</p></div></div>${body}${this.howCounted(note)}</div>`;
-      if (open === "tokens") return `<div class="stack">${head}${nav}${panel("secTabTokens", "secTokHint", this.secTokens(tokens), "secTokFootnote")}</div>`;
-      if (open === "accounts") return `<div class="stack">${head}${nav}${panel("secTabAccounts", "secAccHint", this.secAccounts(users), "secAccFootnote")}</div>`;
       // The name of an entry with its fields folded away; a click on the row opens nothing, the three dots lead into Home Assistant.
       const entryColumns = [
         { key: "name", label: "accColIntegration", cell: e => `<div class="statcell"><span class="tile mute"><ha-icon icon="mdi:key-outline"></ha-icon></span><div>${this.accIntegrationCell(e)}${reachPills(e)}${e.fields.length ? `<details class="rowdetails"><summary>${this.t("secFieldsN", { n: e.fields.length })}</summary><small class="u-dim u-block">${this.esc(names(e))}</small></details>` : ""}</div></div>` },
@@ -20986,11 +21496,12 @@ class SystemMixin {
         rows: e => [e.title, e.domain, kindNames(e).join("; "), names(e), count(e, true), count(e, false), e.gap_known && state(e) !== "set" ? this.t("secStGapKnown") : "", reachOf(e).join("; ")],
       });
       if (open === "entries") return `<div class="stack">${head}${nav}${panel("secListTitle", "secListHint", entryList("seclist", entries, false), "secFootnote")}</div>`;
-      // To check: one fold per thing that stands out, with the entries, accounts or tokens it is about.
-      const body = f => (f.table === "users" ? this.secAccounts(f.list, `secfind_${f.kind}`, true) : f.table === "tokens" ? this.secTokens(f.list, "secfind_tokens", true) : entryList(`secfind_${f.kind}`, f.list, true));
-      const folds = finds.map(f => this.fold(`sec_${f.kind}`, { tone: f.tone, title: this.t(`secFindT_${f.kind}`), sub: this.t(`secFindX_${f.kind}`, { n: this.formatNumber(f.list.length), fields: this.formatNumber(f.kind === "gap" ? f.list.reduce((n, e) => n + count(e, false), 0) : 0), admins: this.formatNumber(f.extra || 0) }), pill: this.t(f.tone === "mute" ? "expoHint2" : "expoWarn") }, `<p class="factnote foldadvice">${this.t(`secFindA_${f.kind}`)}</p>${body(f)}`, false)).join("");
-      const rows = finds.length ? `<h3 class="expohd">${this.t("expoToCheck")}</h3>${folds}` : `<div class="emptymsg"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("secFindNone")}</div>`;
-      return `<div class="stack">${head}${nav}<div class="panel">${rows}${this.howCounted("secFootnote")}</div></div>`;
+      // To check: one fold per thing that stands out, with the entries it is about.
+      const body = f => entryList(`secfind_${f.kind}`, f.list, true);
+      const folds = list => list.map(f => this.fold(`sec_${f.kind}`, { tone: f.tone, title: this.t(`secFindT_${f.kind}`), sub: this.t(`secFindX_${f.kind}`, { n: this.formatNumber(f.list.length), fields: this.formatNumber(f.kind === "gap" ? f.list.reduce((n, e) => n + count(e, false), 0) : 0) }), pill: this.t(f.tone === "mute" ? "expoHint2" : "expoWarn") }, `<p class="factnote foldadvice">${this.t(`secFindA_${f.kind}`)}</p>${body(f)}`, false)).join("");
+      const section = (title, list) => (list.length ? `<h3 class="expohd">${this.t(title)}</h3>${folds(list)}` : "");
+      const rows = finds.length ? section("expoToCheck", finds.filter(f => f.level === "warn")) + section("expoToNote", finds.filter(f => f.level !== "warn")) : `<div class="emptymsg"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("secFindNone")}</div>`;
+      return `<div class="stack">${head}${nav}<div class="panel">${rows}<p class="factnote">${this.t("persMoved")} <button type="button" class="link" data-jump="persons">${this.t("persons")}</button></p>${this.howCounted("secFootnote")}</div></div>`;
     });
   }
 
@@ -21002,8 +21513,10 @@ class SystemMixin {
   }
 
   // The people of this Home Assistant: role, two-factor login and last login. A click opens the user settings.
+  accountRoles(u) { return [u.owner ? this.t("secRoleOwner") : "", this.t(u.admin ? "secRoleAdmin" : "secRoleUser"), u.local_only ? this.t("secRoleLocal") : "", u.active ? "" : this.t("secRoleOff")].filter(Boolean); }
+
   secAccounts(users, id = "secusers", bare = false) {
-    const roles = u => [u.owner ? this.t("secRoleOwner") : "", this.t(u.admin ? "secRoleAdmin" : "secRoleUser"), u.local_only ? this.t("secRoleLocal") : "", u.active ? "" : this.t("secRoleOff")].filter(Boolean);
+    const roles = u => this.accountRoles(u);
     const mfa = u => `<span class="pill ${u.mfa ? "ok" : u.admin && u.active ? "warn" : "mute"}">${this.t(u.mfa ? "secMfaOn" : "secMfaOff")}</span>`;
     const login = u => (!u.logins && u.token_count ? this.t("secLoginTokens") : u.last_login ? this.formatDate(u.last_login) : this.t("secLoginNever"));
     const state = u => (u.active && u.admin && !u.mfa ? "nomfa" : u.inactive ? "inactive" : "");
@@ -21029,11 +21542,12 @@ class SystemMixin {
   // The long-lived tokens by name, account and age. Home Assistant does not record their use, so the age is all there is.
   secTokens(tokens, id = "sectokens", bare = false) {
     const state = x => (!x.account_active ? "dead" : x.old ? "old" : "");
-    const hint = x => ({ dead: this.t("secTokDead"), old: this.t("secTokOld") })[state(x)] || "";
+    const oldLabel = this.t("secTokOld", { days: this.formatNumber(this.sysState("persons").data?.token_days ?? 90) });
+    const hint = x => ({ dead: this.t("secTokDead"), old: oldLabel })[state(x)] || "";
     return this.sysList(id, tokens, {
       sort: "age", dir: "desc", cls: "acc", tie: x => `${x.account} ${x.name} ${x.created}`, bare,
       sorts: [{ key: "age", label: "secColAge", dir: "desc", get: x => x.days }, { key: "name", label: "secColToken", dir: "asc", get: x => x.name }, { key: "account", label: "secColAccount", dir: "asc", get: x => x.account }],
-      filters: [{ name: "account", label: "secColAccount", all: this.t("secAllAccount"), options: [["dead", this.t("secTokDead")]] }, { name: "age", label: "secColAge", all: this.t("secAllAge"), options: [["old", this.t("secTokOld")]] }],
+      filters: [{ name: "account", label: "secColAccount", all: this.t("secAllAccount"), options: [["dead", this.t("secTokDead")]] }, { name: "age", label: "secColAge", all: this.t("secAllAge"), options: [["old", oldLabel]] }],
       filterFns: { account: (x, v) => v === "dead" && !x.account_active, age: (x, v) => v === "old" && Boolean(x.old) },
       text: x => `${x.name} ${x.account}`, empty: "secNoTokens",
       columns: [
@@ -21244,8 +21758,8 @@ class PolicyRowMixin {
 
   // The folded-open part of a row: why, then the fix that belongs to the rule. Open and hide sit in the row's menu.
   polDetail(item) {
-    const why = `<p class="polwhy">${this.polDesc(item.rule)}${item.expected ? ` ${this.t("polExpectedNote", { prefix: item.expected })}` : ""}</p>`;
-    const fix = item.ignored ? "" : item.object_type === "entity" && POL_RENAME_RULES.includes(item.rule) ? this.polRenameBlock(item)
+    const why = `<p class="polwhy">${this.polDesc(item.rule)}${item.expected ? ` ${this.t("polExpectedNote", { prefix: item.expected })}` : ""}</p>${this.polSince(item) ? `<p class="polwhy">${this.esc(this.polSince(item))}</p>` : ""}`;
+    const fix = item.dead ? this.resRuleDetail(item) : item.used_by ? this.archRuleDetail(item) : item.ignored ? "" : item.object_type === "entity" && POL_RENAME_RULES.includes(item.rule) ? this.polRenameBlock(item)
       : ["entity", "device"].includes(item.object_type) && POL_AREA_RULES.includes(item.rule) ? this.polAreaBlock(item) : "";
     return `<div class="poldetail">${why}${fix}</div>`;
   }
@@ -21612,7 +22126,7 @@ Object.assign(TEXT.de, {
   graphColLeft: "Herkunft · Ebene {n}",
   graphColCenter: "Dieses Objekt",
   graphColRight: "Verwendung · Ebene {n}",
-  graphLegendDir: "Pfeile zeigen in Richtung des Datenflusses: von dem, was liefert, zu dem, was nutzt („Gerät → Entität → Dashboard“). Links steht, woher das Objekt kommt, rechts, wo es verwendet wird. Eine Ebene ist ein Schritt vom gewählten Objekt weg.",
+  graphLegendDir: "Pfeile zeigen in Richtung des Datenflusses: von dem, was liefert, zu dem, was nutzt („Gerät → Entität → Dashboard“). Links steht, woher das Objekt kommt und was es selbst benutzt, rechts, wo es verwendet wird. Eine Ebene ist ein Schritt vom gewählten Objekt weg.",
   graphRelOrigin: "Herkunft (stellt bereit, besitzt, enthält)",
   graphRelUsage: "Verwendung (steuert, zeigt an, reagiert auf)",
   relIn_PROVIDES: "stellt dieses Objekt bereit",
@@ -21646,7 +22160,7 @@ Object.assign(TEXT.en, {
   graphColLeft: "Origin · level {n}",
   graphColCenter: "This object",
   graphColRight: "Usage · level {n}",
-  graphLegendDir: "Arrows point in the direction of the data flow: from what provides to what uses (“device → entity → dashboard”). The left shows where the object comes from, the right where it is used. A level is one step away from the chosen object.",
+  graphLegendDir: "Arrows point in the direction of the data flow: from what provides to what uses (“device → entity → dashboard”). The left shows where the object comes from and what it uses itself, the right where it is used. A level is one step away from the chosen object.",
   graphRelOrigin: "Origin (provides, owns, contains)",
   graphRelUsage: "Usage (controls, shows, triggers on)",
   relIn_PROVIDES: "provides this object",
@@ -21676,23 +22190,196 @@ Object.assign(TEXT.en, {
 // BrokenCardsMixin: where a broken dashboard reference sits (tab and card instead of a raw path), the close names that
 // do exist, and one row per card instead of one per reference. Mixed into the panel in 99-register.js.
 Object.assign(TEXT.de, {
-  brokenView: "Tab „{view}“", brokenCard: "Karte {card}", brokenSection: "Abschnitt {n}", brokenMaybe: "Vielleicht: {ids}", brokenRuntimeScene: "Diese Szene legt eine Automation oder ein Skript selbst an (scene.create); sie existiert erst nach dem ersten Lauf und nach jedem Neustart wieder erst dann.",
+  brokenView: "Tab „{view}“", brokenCard: "Karte {card}", brokenSection: "Abschnitt {n}", brokenMaybe: "Vielleicht: {ids}", brokenMoved: "Gleiches Gerät, jetzt: {ids}", brokenRuntimeScene: "Diese Szene legt eine Automation oder ein Skript selbst an (scene.create); sie existiert erst nach dem ersten Lauf und nach jedem Neustart wieder erst dann.",
   brokenCount: "{n} defekte Referenzen", brokenCardLabel: "Karte", brokenOrphanShort: "wirkt verwaist",
   brokenOrphanHint: "Die Karte {card} (Tab „{view}“) wirkt verwaist: {missing} von {total} Referenzen sind defekt. Prüfe, ob du sie ganz entfernen kannst, statt jede Zeile einzeln zu reparieren.",
   brokenOrphan: "Die Karte wirkt verwaist: {missing} von {total} Referenzen sind defekt. Prüfen, ob sie ganz entfernt werden kann, statt jede Zeile einzeln zu reparieren.",
 });
 Object.assign(TEXT.en, {
-  brokenView: "Tab “{view}”", brokenCard: "Card {card}", brokenSection: "Section {n}", brokenMaybe: "Maybe: {ids}", brokenRuntimeScene: "An automation or script creates this scene itself (scene.create); it only exists after that action has run, and again only after the next run following a restart.",
+  brokenView: "Tab “{view}”", brokenCard: "Card {card}", brokenSection: "Section {n}", brokenMaybe: "Maybe: {ids}", brokenMoved: "Same device, now: {ids}", brokenRuntimeScene: "An automation or script creates this scene itself (scene.create); it only exists after that action has run, and again only after the next run following a restart.",
   brokenCount: "{n} broken references", brokenCardLabel: "Card", brokenOrphanShort: "looks abandoned",
   brokenOrphanHint: "The card {card} (tab “{view}”) looks abandoned: {missing} of {total} references are broken. Check whether you can remove it as a whole instead of repairing each line.",
   brokenOrphan: "The card looks abandoned: {missing} of {total} references are broken. Check whether it can be removed as a whole instead of repairing each line.",
 });
+// An entity that is gone but still named in the settings of an integration: only the integration itself can change them.
+Object.assign(TEXT.de, {
+  settingsUses: "Benutzt {target} in den Einstellungen",
+  settingsDeleted: "Gelöscht", settingsRenamed: "Umbenannt", settingsNow: "heißt jetzt {id}", settingsMoved: "gleiches Gerät, jetzt {id}", settingsDeletedOn: "am {date}", settingsCameFrom: "kam von „{name}“", settingsGone: "gibt es nicht mehr", settingsPlace: "Steht in", settingsSpot: "Einstellung {key}", settingsSpotEntry: "{key}, {n}. Eintrag", settingsLabel: "„{name}“", settingsSpotNamed: "{key}, {n}. Eintrag ({name})", settingsStep2Entry: "Wähle beim {n}. Eintrag ({name}) statt {old} eine Entität, die es gibt.", settingsStep2NewEntry: "Wähle beim {n}. Eintrag ({name}) statt {old} die Entität {id}.",
+  fixWay_open_settings: "In der Integration ändern", fixWayHint_open_settings: "Dort eine andere Entität wählen.", fixWayHint_open_settings_new: "Dort {id} wählen.",
+  settingsOpen: "Integration öffnen", settingsStep1: "Öffne die Integration und wähle bei „{name}“ Konfigurieren.", settingsStep2: "Wähle statt {old} eine Entität, die es gibt.", settingsStep2New: "Wähle statt {old} die Entität {id}.",
+  settingsSimilar: "Ähnliche Namen: {ids}", settingsDone: "Geändert, neu prüfen",
+  fcRecFixSettings: "Die Einstellungen einer Integration kann nur sie selbst ändern, Housekeeper schreibt dort nichts um.",
+  causeSettingsGone: "Diese Integration benutzt in ihren Einstellungen {count} Entitäten, die es nicht mehr gibt.", causeSettingsGone1: "Diese Integration benutzt in ihren Einstellungen 1 Entität, die es nicht mehr gibt.",
+  hintSettingsGone: "Öffne bei der Integration „Konfigurieren“ und wähle eine andere Entität.",
+});
+Object.assign(TEXT.en, {
+  settingsUses: "Uses {target} in its settings",
+  settingsDeleted: "Deleted", settingsRenamed: "Renamed", settingsNow: "is now called {id}", settingsMoved: "same device, now {id}", settingsDeletedOn: "on {date}", settingsCameFrom: "came from “{name}”", settingsGone: "no longer exists", settingsPlace: "Named in", settingsSpot: "Setting {key}", settingsSpotEntry: "{key}, entry {n}", settingsLabel: "“{name}”", settingsSpotNamed: "{key}, entry {n} ({name})", settingsStep2Entry: "In entry {n} ({name}), pick an entity that exists instead of {old}.", settingsStep2NewEntry: "In entry {n} ({name}), pick the entity {id} instead of {old}.",
+  fixWay_open_settings: "Change it in the integration", fixWayHint_open_settings: "Pick another entity there.", fixWayHint_open_settings_new: "Pick {id} there.",
+  settingsOpen: "Open the integration", settingsStep1: "Open the integration and choose Configure at “{name}”.", settingsStep2: "Instead of {old}, pick an entity that exists.", settingsStep2New: "Instead of {old}, pick the entity {id}.",
+  settingsSimilar: "Similar names: {ids}", settingsDone: "Changed, check again",
+  fcRecFixSettings: "Only the integration itself can change its settings; Housekeeper rewrites nothing there.",
+  causeSettingsGone: "This integration uses {count} entities in its settings that no longer exist.", causeSettingsGone1: "This integration uses 1 entity in its settings that no longer exists.",
+  hintSettingsGone: "Open “Configure” at the integration and pick another entity.",
+});
+
+// A person with a device tracker that is gone.
+Object.assign(TEXT.de, {
+  missing_tracker: "Gerätetracker",
+  trackerUses: "Benutzt {target} als Gerätetracker",
+  trackerMissing: "Fehlt",
+  trackerSince: "seit {date} durchgehend",
+  fixWay_replace_tracker: "Tracker ersetzen",
+  fixWayHint_replace_tracker: "Trägt bei der Person einen anderen Tracker ein, mit Vorschau.",
+  fixWay_open_person: "Person in Home Assistant öffnen",
+  fixWayHint_open_person: "Dort kannst du den Tracker selbst ändern oder entfernen.",
+  fixWay_person_yaml: "In der YAML-Datei ändern",
+  fixWayHint_person_yaml: "Dort trägst du den Tracker von Hand ein.",
+  trackerStep1: "Öffne den Abschnitt person: in deiner Konfiguration.",
+  trackerStep2: "Trage bei „{name}“ statt {old} einen Tracker ein, den es gibt, oder nimm ihn heraus.",
+  trackerStep2New: "Trage bei „{name}“ statt {old} den Tracker {id} ein.",
+  trackerStep3: "Lade die Personen in Home Assistant neu.",
+  fcRecFixTracker: "Über diesen Tracker erkennt Home Assistant nicht mehr, ob die Person zu Hause ist.",
+  fcRecFixTrackerYaml: "Diese Person ist in YAML angelegt, Housekeeper schreibt dort nichts um.",
+  causeTrackerGone: "Diese Person benutzt {count} Gerätetracker, die es nicht mehr gibt.",
+  causeTrackerGone1: "Diese Person benutzt 1 Gerätetracker, den es nicht mehr gibt.",
+  hintTrackerGone: "Ersetze den Tracker oder nimm ihn bei der Person heraus.",
+  plain_entity_missing_tracker_is: "Eine Person benutzt einen Gerätetracker, den es nicht mehr gibt.",
+  plain_entity_missing_tracker_may: "Gesucht wird {target}. Meist wurde das Handy gewechselt oder der Tracker umbenannt.",
+  source_person_yaml: "Person ist in YAML angelegt",
+  reason_tracks_person: "Eine Person benutzt diesen Gerätetracker. Home Assistant nimmt ihn dort sonst ohne Hinweis heraus.",
+});
+Object.assign(TEXT.en, {
+  missing_tracker: "Device tracker",
+  trackerUses: "Uses {target} as a device tracker",
+  trackerMissing: "Missing",
+  trackerSince: "since {date} without a break",
+  fixWay_replace_tracker: "Replace the tracker",
+  fixWayHint_replace_tracker: "Enters another tracker for the person, with a preview.",
+  fixWay_open_person: "Open the person in Home Assistant",
+  fixWayHint_open_person: "There you can change or remove the tracker yourself.",
+  fixWay_person_yaml: "Change it in the YAML file",
+  fixWayHint_person_yaml: "There you enter the tracker by hand.",
+  trackerStep1: "Open the section person: in your configuration.",
+  trackerStep2: "At “{name}”, enter a tracker that exists instead of {old}, or take it out.",
+  trackerStep2New: "At “{name}”, enter the tracker {id} instead of {old}.",
+  trackerStep3: "Reload the persons in Home Assistant.",
+  fcRecFixTracker: "Through this tracker Home Assistant can no longer tell whether the person is at home.",
+  fcRecFixTrackerYaml: "This person is set up in YAML; Housekeeper rewrites nothing there.",
+  causeTrackerGone: "This person uses {count} device trackers that no longer exist.",
+  causeTrackerGone1: "This person uses 1 device tracker that no longer exists.",
+  hintTrackerGone: "Replace the tracker or take it out of the person.",
+  plain_entity_missing_tracker_is: "A person uses a device tracker that no longer exists.",
+  plain_entity_missing_tracker_may: "It looks for {target}. Usually the phone was changed or the tracker was renamed.",
+  source_person_yaml: "the person is set up in YAML",
+  reason_tracks_person: "A person uses this device tracker. Home Assistant would otherwise take it out there without a notice.",
+});
 
 class BrokenCardsMixin {
+  // What the scan knows of an entity that is gone from the settings of an integration (no helper); null for any other finding.
+  settingsGone(f) {
+    const e = f?.evidence?.[0];
+    return e?.integration_settings ? e : null;
+  }
+
+  // The entity to use instead, when the scan is sure: the new name, or the one its device has under another integration now.
+  goneNewId(e) { return (e?.gone === "renamed" ? e.new_id : e?.moved_to) || ""; }
+
+  // What became of it: "is now called sensor.x" or "on 30 Nov 2026, came from “eltako”".
+  settingsFate(e) {
+    if (e.gone === "renamed") return this.t("settingsNow", { id: e.new_id });
+    if (e.gone === "missing") return [this.t("trackerSince", { date: this.formatDate(e.since) }), e.moved_to ? this.t("settingsMoved", { id: e.moved_to }) : ""].filter(Boolean).join(", ");
+    return [e.deleted_at ? this.t("settingsDeletedOn", { date: this.formatDay(e.deleted_at) }) : "", e.platform ? this.t("settingsCameFrom", { name: e.platform }) : "", e.moved_to ? this.t("settingsMoved", { id: e.moved_to }) : ""].filter(Boolean).join(", ") || this.t("settingsGone");
+  }
+
+  // "options/room_co2/3" as a person reads it: "Setting room_co2, entry 4" (the path counts from 0). A sub-entry starts with its title.
+  // With the `domain` of the integration the setting is called as in its form, with `names` (by path) the entry gets its name.
+  settingsSpot(path, { domain = "", names = {} } = {}) {
+    const [root, ...rest] = String(path || "").split("/");
+    if (!rest.length) return root;
+    const own = ["data", "options"].includes(root), at = rest.findIndex(p => /^\d+$/.test(p)), head = at > 0 ? rest.slice(0, at) : rest;
+    const label = this.settingLabel(domain, own ? root : "config_subentries", head.join("/"));
+    let key = label ? this.t("settingsLabel", { name: label }) : head.join(" › ");
+    rest.slice(head.length).forEach((part, i, tail) => {
+      const name = i === tail.length - 1 ? names?.[path] : "", n = Number(part) + 1;
+      key = !/^\d+$/.test(part) ? `${key} › ${part}` : name ? this.t("settingsSpotNamed", { key, n, name }) : this.t("settingsSpotEntry", { key, n });
+    });
+    const text = this.t("settingsSpot", { key });
+    return own ? text : `${root} · ${text}`;
+  }
+
+  // The places of a finding about the settings of an integration, each as a person reads it.
+  settingsSpots(f, e) {
+    const domain = this.findObject(this.findingKey(f))?.domain;
+    return (e.locations || [e.location]).map(p => this.settingsSpot(p, { domain, names: e.entry_names }));
+  }
+
+  // What the form of the integration calls a setting ("key", or "section/key"), from its own translations. Only a text that is the
+  // same in every step of the form counts; "" until the texts are here, and when there is none.
+  settingLabel(domain, root, key) {
+    if (!domain || !key) return "";
+    const texts = this.settingTexts(domain);
+    for (const kind of root === "options" ? ["options", "config"] : root === "data" ? ["config", "options"] : [root]) {
+      const found = texts?.[kind]?.get(key);
+      if (found?.size === 1) return [...found][0];
+      if (found) return "";
+    }
+    return "";
+  }
+
+  // Home Assistant has the texts of the forms; they are asked for once for each integration and language. The language is the one of
+  // Home Assistant, which shows the form, not the one chosen for the panel.
+  settingTexts(domain) {
+    const language = this._hass?.language || this.lang, id = `${language}|${domain}`, all = (this._settingTexts ||= {});
+    if (id in all || !this._hass?.callWS) return all[id];
+    all[id] = null;
+    const load = async kind => {
+      const out = new Map();
+      const { resources } = await this._hass.callWS({ type: "frontend/get_translations", language, category: kind, integration: [domain] }) || {};
+      for (const [path, text] of Object.entries(resources || {})) {
+        const m = path.match(/\.step\.[^.]+\.(?:sections\.([^.]+)\.)?data\.([^.]+)$/);
+        if (!m || !path.startsWith(`component.${domain}.${kind}.`) || typeof text !== "string" || !text.trim() || text.includes("{")) continue;
+        const key = m[1] ? `${m[1]}/${m[2]}` : m[2];
+        out.set(key, (out.get(key) || new Set()).add(text.trim()));
+      }
+      return [kind, out];
+    };
+    Promise.all(["options", "config", "config_subentries"].map(load)).then(found => { all[id] = Object.fromEntries(found); this.scheduleRender(); }, () => { /* the key stays */ });
+    return null;
+  }
+
+  goneLabel(e) { return this.t({ renamed: "settingsRenamed", missing: "trackerMissing" }[e.gone] || "settingsDeleted"); }
+
+  settingsState(e) { return `${this.goneLabel(e)}: ${this.settingsFate(e)}`; }
+
+  // The same for a device tracker a person names although it is gone. A person from YAML is changed by hand.
+  trackerGone(f) { return f?.rule_id === "entity.missing_tracker" ? f.evidence?.[0] || {} : null; }
+
+  byHandGone(f) { return Boolean(this.settingsGone(f) || this.trackerGone(f)?.person_yaml); }
+
+  trackerBody(f, e) {
+    const name = this.findObject(this.findingKey(f))?.name || f.object_id;
+    const steps = [this.t("trackerStep1"), this.t(this.goneNewId(e) ? "trackerStep2New" : "trackerStep2", { name, old: f.affected_object, id: this.goneNewId(e) }), this.t("trackerStep3")];
+    return `<ol class="setsteps">${steps.map(s => `<li>${this.esc(s)}</li>`).join("")}</ol>`;
+  }
+
+  // The steps by hand on the page Fix, with the look afterwards.
+  settingsBody(f, e) {
+    const name = this.findObject(this.findingKey(f))?.name || f.object_id;
+    const newId = this.goneNewId(e), similar = !newId && f.suggestions?.length ? `<p class="factnote">${this.esc(this.t("settingsSimilar", { ids: f.suggestions.join(", ") }))}</p>` : "";
+    // One place with a name: the step says which entry it is.
+    const places = e.locations || [e.location], entry = places.length === 1 ? e.entry_names?.[places[0]] : "";
+    const step = this.t(`settingsStep2${newId ? "New" : ""}${entry ? "Entry" : ""}`, { old: f.affected_object, id: newId, n: Number(String(places[0]).split("/").pop()) + 1, name: entry });
+    return `<ol class="setsteps"><li>${this.esc(this.t("settingsStep1", { name }))}</li><li>${this.esc(step)}</li></ol>${similar}<div><button type="button" class="btn small" data-fix-self-done><ha-icon icon="mdi:check"></ha-icon>${this.t("settingsDone")}</button></div>`;
+  }
+
   // Tab and card of a reference as text; inside a group the part below the card, because the card is the heading.
   placeText(f, inGroup = false) {
     const e = f.evidence?.[0], p = e?.place;
-    if (!p) return e?.location || "";
+    if (this.cardGone(f)) return this.cardGoneText(e);
+    if (this.choiceGone(f)) return this.choicePlaces(e).join(", ");
+    if (this.looseGone(f)) return this.looseText(f, e);
+    if (!p) return this.settingsGone(f) && !this.findTech() ? this.settingsSpots(f, { ...e, locations: null })[0] : e?.location || "";
     if (inGroup && p.card_path && e.location.startsWith(`${p.card_path}/`)) return e.location.slice(p.card_path.length + 1);
     return this.placeParts(p).join(" · ");
   }
@@ -21704,14 +22391,16 @@ class BrokenCardsMixin {
 
   suggestText(f) {
     if (f.runtime_created) return this.t("brokenRuntimeScene");
-    return f.suggestions?.length ? this.t("brokenMaybe", { ids: f.suggestions.join(", ") }) : "";
+    const gone = this.settingsGone(f) || this.trackerGone(f);
+    if (gone) return this.settingsState(gone);
+    return f.suggestions?.length ? this.t(f.evidence?.[0]?.moved_to ? "brokenMoved" : "brokenMaybe", { ids: f.suggestions.join(", ") }) : "";
   }
 
   // The same as HTML: each suggestion opens the replacement with the missing ID and this one filled in.
   suggestHtml(f) {
-    if (f.runtime_created || !f.suggestions?.length || !f.affected_object) return this.esc(this.suggestText(f));
+    if (f.runtime_created || this.settingsGone(f) || this.trackerGone(f) || !f.suggestions?.length || !f.affected_object) return this.esc(this.suggestText(f));
     const ids = f.suggestions.map(id => `<button type="button" class="linkbtn" data-act-replace="${this.esc(f.affected_object)}" data-repl-new="${this.esc(id)}">${this.esc(id)}</button>`);
-    return this.t("brokenMaybe", { ids: ids.join(", ") });
+    return this.t(f.evidence?.[0]?.moved_to ? "brokenMoved" : "brokenMaybe", { ids: ids.join(", ") });
   }
 
   // One entry per card for broken dashboard references with a known card; a card with a single one stays a plain row.
@@ -21739,6 +22428,312 @@ class BrokenCardsMixin {
   }
 }
 
+// CardResourcesMixin: takes dashboard resources out that load nothing any more: picks and the three dots in the list of the
+// custom cards (Storage & system), and the rows of the plan (kind remove_resource, see card_resources.py). Mixed in by 99-register.js.
+Object.assign(TEXT.de, {
+  polRule_resource_dead: "Karten-Ressource ohne Nutzen", polDesc_resource_dead: "Ein Eintrag in den Dashboard-Ressourcen bringt nichts mehr: Die Datei fehlt, sie ist doppelt eingetragen, oder kein Dashboard benutzt eine Karte daraus. Externe Adressen und unbenutzte Karten aus HACS bleiben außen vor. Braucht ein Dashboard die fehlende Datei, ist das ein Befund.",
+  resDead_missing: "Datei fehlt", resDead_double: "doppelt eingetragen", resDead_unused: "von keinem Dashboard benutzt", resShowList: "In der Liste zeigen",
+  resDouble: "doppelt", resDoubleHint: "Dieselbe Datei ist weiter unten noch einmal eingetragen: {url}", resRemove: "Eintrag entfernen …", resRemoveOff: "Eintrag entfernen", resCopy: "Adresse kopieren",
+  resPickNote: "Ein Kästchen haben nur Einträge, die Housekeeper entfernen kann. Den Grund bei den übrigen nennt das Menü der Zeile.",
+  resYamlNote: "Die Ressourcen stehen in deiner YAML-Konfiguration. Housekeeper zeigt sie nur; entferne tote Einträge dort von Hand.",
+  resGone: "Die Datei gibt es nicht mehr.", resStays: "Dieselbe Datei ist noch einmal eingetragen: {url} bleibt.", resAck: "Geprüft, trotzdem entfernen", resAgain: "Karte neu herunterladen",
+  reason_resource_in_use: "Ein Dashboard benutzt die Karte noch. Sie ist dort schon jetzt defekt.",
+  reason_resource_unused: "Kein Dashboard benutzt eine Karte aus dieser Datei. Erweiterungen, die andere Karten verändern, erkennt Housekeeper nicht immer. Die Datei bleibt liegen.",
+  reason_resource_dashboards_unread: "Nicht alle Dashboards ließen sich lesen. Eines davon könnte die Karte benutzen.",
+  reason_resource_yaml: "Steht in der YAML-Konfiguration und lässt sich nur dort ändern.", reason_resource_external: "Externe Adresse: Housekeeper kann sie nicht prüfen.",
+  reason_resource_marketplace: "Kommt aus HACS: Entferne die Karte dort, dann gehen Datei und Eintrag zusammen.", reason_resource_used: "Wird benutzt.",
+  reason_resource_unknown: "Welche Karten die Datei mitbringt, lässt sich nicht erkennen.",
+  check_resource_gone: "Eintrag ist entfernt", actKind_remove_resource: "Karten-Ressource entfernt", undo_relisted: "wieder eingetragen", sim_resource_removed: "{count} Einträge verschwinden aus den Dashboard-Ressourcen",
+  goneKind_remove_resource: "Karten-Ressource entfernt", goneGroup_resource: "Karten-Ressourcen",
+  confirmedSummaryResource: "{count} Einträge werden aus den Dashboard-Ressourcen entfernt. Dateien bleiben liegen. Offene Dashboards merken es nach dem Neuladen im Browser. Rückgängig trägt die Adressen wieder ein, am Ende der Liste.",
+  confirmedSummaryResource1: "1 Eintrag wird aus den Dashboard-Ressourcen entfernt. Die Datei bleibt liegen. Offene Dashboards merken es nach dem Neuladen im Browser. Rückgängig trägt die Adresse wieder ein, am Ende der Liste.",
+});
+Object.assign(TEXT.en, {
+  polRule_resource_dead: "Card resource without use", polDesc_resource_dead: "An entry in the dashboard resources no longer does anything: the file is missing, it is listed twice, or no dashboard uses a card from it. External addresses and unused cards from HACS are left out. If a dashboard needs the missing file, that is a finding.",
+  resDead_missing: "file missing", resDead_double: "listed twice", resDead_unused: "used by no dashboard", resShowList: "Show in the list",
+  resDouble: "duplicate", resDoubleHint: "The same file is listed again further down: {url}", resRemove: "Remove entry …", resRemoveOff: "Remove entry", resCopy: "Copy address",
+  resPickNote: "Only entries that Housekeeper can remove have a checkbox. The menu of the row gives the reason for the others.",
+  resYamlNote: "The resources are in your YAML configuration. Housekeeper only shows them; remove dead entries there by hand.",
+  resGone: "The file no longer exists.", resStays: "The same file is listed a second time: {url} stays.", resAck: "Checked, remove anyway", resAgain: "Download the card again",
+  reason_resource_in_use: "A dashboard still uses the card. It is already broken there.",
+  reason_resource_unused: "No dashboard uses a card from this file. Housekeeper does not always recognise extensions that change other cards. The file stays.",
+  reason_resource_dashboards_unread: "Not every dashboard could be read. One of them may use the card.",
+  reason_resource_yaml: "It is in the YAML configuration and can only be changed there.", reason_resource_external: "External address: Housekeeper cannot check it.",
+  reason_resource_marketplace: "Comes from HACS: remove the card there, then the file and the entry go together.", reason_resource_used: "In use.",
+  reason_resource_unknown: "Which cards the file brings cannot be recognised.",
+  check_resource_gone: "Entry is removed", actKind_remove_resource: "Card resource removed", undo_relisted: "listed again", sim_resource_removed: "{count} entries leave the dashboard resources",
+  goneKind_remove_resource: "Card resource removed", goneGroup_resource: "Card resources",
+  confirmedSummaryResource: "{count} entries are removed from the dashboard resources. Files stay. Open dashboards notice it after reloading the browser. Undo lists the addresses again, at the end of the list.",
+  confirmedSummaryResource1: "1 entry is removed from the dashboard resources. The file stays. Open dashboards notice it after reloading the browser. Undo lists the address again, at the end of the list.",
+});
+
+class CardResourcesMixin {
+  // Whether a plan can take the entry out; the backend names the reasons, and these only ask for a look.
+  resRemovable(c) { return Boolean(c.id) && Array.isArray(c.reasons) && c.reasons.every(r => ["resource_in_use", "resource_unused", "resource_dashboards_unread"].includes(r)) && Boolean(c.stays || c.status === "missing" || c.status === "unused"); }
+
+  resState(c) { return c.stays ? "double" : c.status; }
+
+  resRowMenu(c) {
+    const repo = this.cardRepo({ file: c.url }), why = (c.reasons || []).map(r => this.t(`reason_${r}`)).join(" ");
+    return this.rowMenuHtml([
+      this.resRemovable(c) ? ["mdi:delete-outline", "resRemove", `data-res-one="${this.esc(c.id)}"`] : ["mdi:delete-off-outline", "resRemoveOff", "disabled", false, why],
+      ...(repo?.id ? [["mdi:store-outline", "cardStoreOpen", `data-ha-path="${this.esc(`/hacs/repository/${encodeURIComponent(repo.id)}`)}"`]] : []),
+      ["mdi:content-copy", "resCopy", `data-copy-id="${this.esc(c.url)}"`],
+    ]);
+  }
+
+  // The column with the boxes; nothing while Home Assistant reads the resources from YAML.
+  resPickColumn() {
+    const sel = (this.resSel ||= new Set());
+    const head = rows => {
+      const ids = (rows || []).filter(c => this.resRemovable(c)).map(c => c.id), n = ids.filter(id => sel.has(id)).length;
+      return ids.length ? `<input type="checkbox" class="selbox" data-res-page="${this.esc(ids.join(","))}" ${n === ids.length ? "checked" : ""} ${n && n < ids.length ? "data-partial" : ""} aria-label="${this.esc(this.t("selectPage"))}">` : "";
+    };
+    return { key: "sel", label: "selectPage", narrow: true, sortable: false, allBox: head, cell: c => (this.resRemovable(c) ? `<input type="checkbox" class="selbox" data-res-sel="${this.esc(c.id)}" ${sel.has(c.id) ? "checked" : ""} aria-label="${this.esc(c.url)}">` : "") };
+  }
+
+  // Picks of entries that are gone or can no longer go are dropped.
+  resPicked(cards) {
+    const open = new Set(cards.filter(c => this.resRemovable(c)).map(c => c.id));
+    this.resSel = new Set([...(this.resSel || [])].filter(id => open.has(id)));
+    return this.resSel.size;
+  }
+
+  resPickBar(cards) {
+    const n = this.resPicked(cards);
+    if (!n) return "";
+    return `<div class="toolbar pickbar">${this.selTools("syscards", n, "data-res-clear")}<span class="toolgap"></span><button class="btn primary" data-res-plan ${this.planBusy ? "disabled" : ""}>${this.planBusy ? this.t("planCreating") : this.t("createPlan", { count: n })}</button></div>`;
+  }
+
+  async resPlan(ids) {
+    try {
+      if (!await this.newPlan(this.capIds(ids).map(object_id => ({ kind: "remove_resource", object_id })))) return;
+      this.resSel = new Set();
+    } catch (err) { this.failed(err); }
+    this.render();
+  }
+
+  // An entry that needs a look runs only with its own tick, unlike the other plans, where the dialog is the answer.
+  resWaits(a) { return a.kind === "remove_resource" && a.verdict === "review" && !this.ack?.has(a.object_id); }
+
+  // The second line of a plan row: the address and why the entry is dead.
+  resPlanSub(a) { return [a.url, a.stays ? this.t("resStays", { url: a.stays }) : a.res_status === "missing" ? this.t("resGone") : ""].filter(Boolean).join(" · "); }
+
+  resPlanExtra(plan, a) {
+    if (a.kind !== "remove_resource" || a.verdict !== "review" || !this.isOpenPreview(plan)) return "";
+    const repo = a.res_status === "missing" ? this.cardRepo({ file: a.url }) : null;
+    const again = repo?.id ? `<button type="button" class="linkbtn" data-ha-path="${this.esc(`/hacs/repository/${encodeURIComponent(repo.id)}`)}">${this.t("resAgain")}</button>` : "";
+    return `<label class="resack"><input type="checkbox" class="selbox" data-res-ack="${this.esc(a.object_id)}" ${this.resWaits(a) ? "" : "checked"}><span>${this.t("resAck")}</span></label>${again}`;
+  }
+
+  // A row of the rule resource_dead leads to the list on the storage page, where a plan takes the entry out.
+  resJump(item) { return `data-jump="storage" data-jump-tab="misc" data-jump-clear="syscards" data-jump-lf="syscards|status|${this.esc(item.dead)}"`; }
+
+  resRuleDetail(item) {
+    const why = item.dead === "double" ? this.t("resStays", { url: item.stays }) : this.t(item.dead === "missing" ? "resGone" : "reason_resource_unused");
+    return `<p>${this.esc(why)}</p><div class="actions"><button type="button" class="btn" ${this.resJump(item)}>${this.t("resShowList")}</button></div>`;
+  }
+
+  // The list on the storage page and the rule are read again after a run or an undo that changed the resources.
+  resRefresh(plan) {
+    if (!plan?.actions?.some(a => a.kind === "remove_resource")) return;
+    if (this.sysState("storage").data) this.sysLoad("storage", false, false);
+    if (this.policies?.rules?.some(r => r.id === "resource_dead" && r.enabled)) this.loadPolicies();
+  }
+
+  bindCardResources(root) {
+    const pick = (id, on) => (on ? this.resSel.add(id) : this.resSel.delete(id));
+    root.querySelectorAll("[data-res-page]").forEach(el => { el.indeterminate = el.hasAttribute("data-partial"); el.onchange = () => { el.dataset.resPage.split(",").forEach(id => pick(id, el.checked)); this.render(); }; });
+    root.querySelectorAll("[data-res-sel]").forEach(el => el.onchange = () => { pick(el.dataset.resSel, el.checked); this.render(); });
+    root.querySelectorAll("[data-res-one]").forEach(el => el.onclick = () => this.resPlan([el.dataset.resOne]));
+    root.querySelectorAll("[data-res-ack]").forEach(el => el.onchange = () => { (this.ack ||= new Set())[el.checked ? "add" : "delete"](el.dataset.resAck); this.render(); });
+    root.querySelector("[data-res-clear]")?.addEventListener("click", () => { this.resSel = new Set(); this.render(); });
+    root.querySelector("[data-res-plan]")?.addEventListener("click", () => this.resPlan([...this.resSel]));
+  }
+}
+
+// CardSourcesMixin: the custom cards of a dashboard, which file brings each one, and what to do about a card nothing brings
+// (the finding dashboard.missing_card, see card_sources.py). Mixed into the panel in 99-register.js.
+Object.assign(TEXT.de, {
+  missing_card: "Eigene Karte", cardGoneTitle: "Karte {target} kann nicht angezeigt werden",
+  cardWhy_missing_file: "Datei der Ressource fehlt", cardWhy_unregistered: "Ressource nicht eingetragen", cardWhy_none: "Keine Quelle gefunden",
+  cardText_missing_file: "Die Ressource ist eingetragen, aber ihre Datei gibt es nicht mehr.", cardText_unregistered: "Die Datei liegt auf deinem System, ist aber nicht als Ressource eingetragen.", cardText_none: "Keine Ressource und keine Integration auf deinem System bringt diese Karte mit.",
+  cardPlaces: "{n} Stellen", cardPlaces1: "1 Stelle", cardWhere: "Steht in", cardInside: "in {card}", cardResource: "Ressource", cardFile: "Gefundene Datei", cardSimilar: "Ähnlicher Name", cardSimilarText: "{name} ist installiert. Vielleicht wurde die Karte umbenannt.",
+  fixWay_install_card: "Karte herunterladen", fixWayHint_install_card: "In HACS nach der Karte suchen und sie herunterladen.", fixWayHint_install_card_again: "Die Karte in HACS erneut herunterladen.", cardStoreOpen: "HACS öffnen",
+  fixWay_add_resource: "Ressource eintragen", fixWayHint_add_resource: "Die Datei in Home Assistant als Ressource eintragen.", cardStep1: "Öffne in Home Assistant die Ressourcen der Dashboards.", cardStep2: "Füge diese Adresse als JavaScript-Modul hinzu: {url}", cardStep3: "Lade die Seite im Browser neu.", cardOpenResources: "Ressourcen öffnen",
+  fixWay_remove_card: "Karte aus dem Dashboard nehmen", fixWayHint_remove_card: "Wenn du sie nicht mehr brauchst: löschen oder durch eine andere ersetzen.", cardOpenDash: "Dashboard öffnen",
+  fcRecFixCard: "Im Dashboard steht an dieser Stelle eine Fehlermeldung, bis die Karte wieder da ist oder du sie herausnimmst.",
+  plain_dashboard_missing_card_is: "Ein Dashboard benutzt eine Karte, die nicht geladen werden kann.", plain_dashboard_missing_card_may: "Gesucht wird {target}. Meist wurde die Karte entfernt, oder ihr Eintrag bei den Ressourcen fehlt.",
+  cardListTitle: "Eigene Karten", cardListCol: "Karte", cardListSource: "Quelle", cardListGone: "{n} ohne Quelle", cardListGone1: "1 ohne Quelle", cardListUnknown: "Nicht prüfbar", cardListFrom: "Integration {name}",
+  cardListUnknownNote: "Housekeeper kann nicht alle Quellen lesen, zum Beispiel weil eine Ressource aus dem Internet geladen wird. Für diese Karten gibt es deshalb keinen Befund.",
+});
+Object.assign(TEXT.en, {
+  missing_card: "Custom card", cardGoneTitle: "Card {target} cannot be shown",
+  cardWhy_missing_file: "File of the resource is missing", cardWhy_unregistered: "Resource not added", cardWhy_none: "No source found",
+  cardText_missing_file: "The resource is there, but its file no longer exists.", cardText_unregistered: "The file is on your system but not added as a resource.", cardText_none: "No resource and no integration on your system brings this card.",
+  cardPlaces: "{n} places", cardPlaces1: "1 place", cardWhere: "Found in", cardInside: "inside {card}", cardResource: "Resource", cardFile: "File found", cardSimilar: "Similar name", cardSimilarText: "{name} is installed. The card may have been renamed.",
+  fixWay_install_card: "Download the card", fixWayHint_install_card: "Look for the card in HACS and download it.", fixWayHint_install_card_again: "Download the card again in HACS.", cardStoreOpen: "Open HACS",
+  fixWay_add_resource: "Add the resource", fixWayHint_add_resource: "Add the file as a resource in Home Assistant.", cardStep1: "Open the dashboard resources in Home Assistant.", cardStep2: "Add this address as a JavaScript module: {url}", cardStep3: "Reload the page in your browser.", cardOpenResources: "Open resources",
+  fixWay_remove_card: "Take the card off the dashboard", fixWayHint_remove_card: "If you no longer need it: delete it or replace it with another one.", cardOpenDash: "Open dashboard",
+  fcRecFixCard: "The dashboard shows an error message in this place until the card is back or you take it out.",
+  plain_dashboard_missing_card_is: "A dashboard uses a card that cannot be loaded.", plain_dashboard_missing_card_may: "It looks for {target}. Usually the card was removed, or its entry in the resources is missing.",
+  cardListTitle: "Custom cards", cardListCol: "Card", cardListSource: "Source", cardListGone: "{n} without a source", cardListGone1: "1 without a source", cardListUnknown: "Cannot be checked", cardListFrom: "Integration {name}",
+  cardListUnknownNote: "Housekeeper cannot read every source, for example because a resource is loaded from the internet. These cards get no finding for that reason.",
+});
+
+const CARD_WAYS = { install_card: "cardStoreOpen", add_resource: "cardOpenResources", remove_card: "cardOpenDash" };
+const CARD_GONE = ["missing_file", "unregistered", "none"];
+
+class CardSourcesMixin {
+  // What the scan knows of a card nothing brings; null for any other finding.
+  cardGone(f) { return f?.rule_id === "dashboard.missing_card" ? f.evidence?.[0] || {} : null; }
+
+  cardPlace(p) {
+    return [p.view != null ? this.t("brokenView", { view: p.view }) : "", p.section ? this.t("brokenSection", { n: p.section }) : "", p.inside ? this.t("cardInside", { card: p.inside }) : ""].filter(Boolean).join(" · ");
+  }
+
+  // The second line of a row: why, and where (the tab of a single place, else their number).
+  cardGoneText(e) {
+    const one = e.count === 1 && e.places?.[0] ? this.cardPlace(e.places[0]) : "";
+    return [this.t(`cardWhy_${e.reason}`), one || this.tCount("cardPlaces", e.count || 1)].join(" · ");
+  }
+
+  // The lines below the head of the page Fix: the reason, what was found for it, and every place.
+  cardGoneLines(e, line) {
+    const places = new Map();
+    for (const p of e.places || []) { const text = this.cardPlace(p); if (text) places.set(text, (places.get(text) || 0) + 1); }
+    const list = [...places].map(([text, n]) => (n > 1 ? `${text} (${n}×)` : text)), more = (e.count || 0) - (e.places || []).length;
+    if (more > 0) list.push(`+ ${this.formatNumber(more)}`);
+    return [
+      line("alert-circle-outline", this.t(`cardWhy_${e.reason}`), this.esc(this.t(`cardText_${e.reason}`))),
+      e.file ? line("file-outline", this.t(e.reason === "unregistered" ? "cardFile" : "cardResource"), `<code>${this.esc(e.file)}</code>`) : "",
+      e.similar ? line("lightbulb-on-outline", this.t("cardSimilar"), this.esc(this.t("cardSimilarText", { name: `custom:${e.similar}` }))) : "",
+      list.length ? line("view-dashboard-outline", this.t("cardWhere"), list.map(x => this.esc(x)).join("<br>")) : "",
+    ];
+  }
+
+  // The repository a resource belongs to, when HACS still lists it as installed.
+  cardRepo(e) {
+    const folder = /^\/(?:hacsfiles|local\/community)\/([^/]+)\//.exec(e.file || "")?.[1]?.toLowerCase();
+    const store = folder && this.data?.meta?.hacs_available ? this.sysEnsure("hacs") : null;
+    return store ? (store.data?.repositories || []).find(r => r.category === "plugin" && String(r.full_name).split("/").pop().toLowerCase() === folder) : null;
+  }
+
+  // Slug, sentence, button and target of a way of this finding; null for any other.
+  cardWay(w, f) {
+    const e = this.cardGone(f), slug = w.way === "open_editor" ? "remove_card" : w.way;
+    if (!e || !CARD_WAYS[slug]) return null;
+    const repo = slug === "install_card" ? this.cardRepo(e) : null;
+    return { slug, hint: this.t(`fixWayHint_${slug}${slug === "install_card" && e.reason === "missing_file" ? "_again" : ""}`), label: this.t(CARD_WAYS[slug]), path: repo?.id ? `/hacs/repository/${encodeURIComponent(repo.id)}` : w.path };
+  }
+
+  cardResourceBody(e) {
+    return `<ol class="setsteps"><li>${this.esc(this.t("cardStep1"))}</li><li>${this.esc(this.t("cardStep2", { url: "\u0001" })).replace("\u0001", () => `<code>${this.esc(e.file || "")}</code>`)}</li><li>${this.esc(this.t("cardStep3"))}</li></ol>`;
+  }
+
+  // The custom cards of a dashboard with their sources; nothing for a dashboard without any.
+  cardSourcesCard(item) {
+    const order = c => (CARD_GONE.includes(c.state) ? 0 : c.state === "unknown" ? 1 : 2);
+    const list = [...(item.card_sources || [])].sort((a, b) => order(a) - order(b) || a.card.localeCompare(b.card));
+    if (!list.length) return "";
+    const gone = list.filter(c => CARD_GONE.includes(c.state)).length, unknown = list.some(c => c.state === "unknown");
+    const source = c => {
+      if (CARD_GONE.includes(c.state)) return `<span class="pill red">${this.t(`cardWhy_${c.state}`)}</span>`;
+      if (c.state === "unknown") return `<span class="pill mute">${this.t("cardListUnknown")}</span>`;
+      if (c.state === "resource") return `<span title="${this.esc(c.source)}">${this.esc(String(c.source).split(/[?#]/)[0].split("/").pop())}</span>`;
+      const known = this.findObject(`integration:${c.source}`), name = this.esc(this.t("cardListFrom", { name: known?.name || c.source }));
+      return known ? `<button type="button" class="linkbtn" data-object="${this.esc(`integration:${c.source}`)}">${name}</button>` : name;
+    };
+    return `<section class="panel"><div class="panelhead"><h2>${this.t("cardListTitle")}</h2>${gone ? `<span class="pill red">${this.tCount("cardListGone", gone)}</span>` : ""}</div>
+      <div class="tablewrap"><table><thead><tr><th scope="col">${this.t("cardListCol")}</th><th scope="col">${this.t("cardListSource")}</th></tr></thead><tbody>${list.map(c => `<tr><td><code>${this.esc(c.card)}</code></td><td>${source(c)}</td></tr>`).join("")}</tbody></table></div>
+      ${unknown ? `<div class="pad"><p class="factnote">${this.t("cardListUnknownNote")}</p></div>` : ""}</section>`;
+  }
+}
+
+// DeadChoicesMixin: a place that names something its target does not have: a button that opens a view that is gone, and an
+// automation that selects or compares an option its helper does not have (dead_choices.py). Mixed in in 99-register.js.
+Object.assign(TEXT.de, {
+  "dashboard.missing_view": "Navigation führt ins Leere",
+  "automation.option_gone": "Automation wählt eine Option, die es nicht gibt",
+  "automation.option_never": "Automation wartet auf eine Option, die es nicht gibt",
+  missing_view: "Ansicht",
+  choiceAction: "Aktion {n}",
+  choiceTrigger: "Auslöser {n}",
+  choiceCondition: "Bedingung {n}",
+  choiceWanted: "Gesucht", choiceViews: "Vorhandene Ansichten",
+  choiceOptions: "Vorhandene Optionen",
+  fixWay_add_option: "Option beim Helfer ergänzen",
+  fixWayHint_add_option: "Öffnet die Helfer. Trag die Option dort ein, wenn sie nur beim Helfer fehlt.",
+  fcRecFixView: "Wer darauf tippt, landet nicht am gewünschten Ort, bis das Ziel stimmt.",
+  fcRecFixOption: "Home Assistant bricht an dieser Stelle jedes Mal mit einem Fehler ab.",
+  fcRecFixOptionNever: "Dieser Vergleich trifft nie zu. Es kann ein alter Rest sein, der nicht mehr stört.",
+  plain_dashboard_missing_view_is: "Ein Dashboard öffnet eine Ansicht, die es nicht gibt.",
+  plain_dashboard_missing_view_may: "Gesucht wird {target}. Meist wurde die Ansicht umbenannt oder gelöscht.",
+  plain_automation_option_gone_is: "Eine Automation wählt bei einem Auswahl-Helfer eine Option, die er nicht hat.",
+  plain_automation_option_gone_may: "Es geht um {target}. Meist wurde die Option umbenannt oder gelöscht.",
+  plain_automation_option_never_is: "Eine Automation vergleicht einen Auswahl-Helfer mit einer Option, die er nicht hat.",
+  plain_automation_option_never_may: "Es geht um {target}. Meist wurde die Option umbenannt oder gelöscht.",
+});
+Object.assign(TEXT.en, {
+  "dashboard.missing_view": "Navigation leads nowhere",
+  "automation.option_gone": "Automation selects an option that does not exist",
+  "automation.option_never": "Automation waits for an option that does not exist",
+  missing_view: "View",
+  choiceAction: "Action {n}",
+  choiceTrigger: "Trigger {n}",
+  choiceCondition: "Condition {n}",
+  choiceWanted: "Looked for", choiceViews: "Existing views",
+  choiceOptions: "Existing options",
+  fixWay_add_option: "Add the option to the helper",
+  fixWayHint_add_option: "Opens the helpers. Add the option there if it is only missing in the helper.",
+  fcRecFixView: "Whoever taps it does not get to the right place until the target is correct.",
+  fcRecFixOption: "Home Assistant stops at this step with an error every time.",
+  fcRecFixOptionNever: "This comparison never applies. It may be a leftover that no longer matters.",
+  plain_dashboard_missing_view_is: "A dashboard opens a view that does not exist.",
+  plain_dashboard_missing_view_may: "It looks for {target}. Usually the view was renamed or deleted.",
+  plain_automation_option_gone_is: "An automation selects an option that a dropdown helper does not have.",
+  plain_automation_option_gone_may: "This is about {target}. Usually the option was renamed or deleted.",
+  plain_automation_option_never_is: "An automation compares a dropdown helper with an option it does not have.",
+  plain_automation_option_never_may: "This is about {target}. Usually the option was renamed or deleted.",
+});
+
+const CHOICE_RULES = { "dashboard.missing_view": "fcRecFixView", "automation.option_gone": "fcRecFixOption", "automation.option_never": "fcRecFixOptionNever" };
+
+class DeadChoicesMixin {
+  choiceGone(f) { return CHOICE_RULES[f?.rule_id] ? f.evidence?.[0] || {} : null; }
+
+  // The places as text, each once: tab, section and card of a dashboard, or the step of an automation.
+  choicePlaces(e) {
+    const step = path => {
+      const at = /^(action|trigger|condition)s\/(\d+)/.exec(path);
+      return at ? this.t(`choice${at[1][0].toUpperCase()}${at[1].slice(1)}`, { n: Number(at[2]) + 1 }) : path;
+    };
+    const texts = (e.places || []).map(p => (typeof p === "string" ? step(p) : this.placeParts(p).join(" · "))).filter(Boolean);
+    return [...new Set(texts)];
+  }
+
+  // The second line of a row: what is wrong, what it looks for and where.
+  choiceLine(f) {
+    const e = this.choiceGone(f), places = this.choicePlaces(e);
+    return [this.t(f.rule_id), f.affected_object, places.length === 1 ? places[0] : this.tCount("cardPlaces", e.count || 1)].filter(Boolean).join(" · ");
+  }
+
+  // The lines below the head of the page Fix: what it looks for, every place, what there is instead and a close name.
+  choiceLines(f, line) {
+    const e = this.choiceGone(f);
+    const places = this.choicePlaces(e).map(x => this.esc(x)), tags = names => `<span class="exptags">${names.map(n => `<span class="tag">${this.esc(n)}</span>`).join("")}</span>`;
+    const more = (e.count || 0) - (e.places || []).length;
+    if (more > 0) places.push(`+ ${this.formatNumber(more)}`);
+    return [
+      line("target", this.t("choiceWanted"), `<code>${this.esc(f.affected_object)}</code>`),
+      places.length ? line("map-marker-outline", this.t("cardWhere"), places.join("<br>")) : "",
+      e.views?.length ? line("view-dashboard-outline", this.t("choiceViews"), tags(e.views.map(v => (v.title === v.path ? v.path : `${v.title} (${v.path})`)))) : "",
+      e.options?.length ? line("form-dropdown", this.t("choiceOptions"), tags(e.options)) : "",
+      e.similar ? line("lightbulb-on-outline", this.t("cardSimilar"), `<code>/${this.esc(e.board)}/${this.esc(e.similar)}</code>`) : "",
+    ];
+  }
+}
+
 // Texts of the questions before a note, a decision, the display settings, a take-back of AI changes or the counters go.
 Object.assign(TEXT.de, {
   confirmMarkRemoveOne: "Die Objekt-Notiz wird entfernt. Befunde, die sie ausblendet, erscheinen wieder.", confirmDecisionRemoveOne: "Die Entscheidung wird aufgehoben. Der Befund ist danach wieder offen.", confirmPrefsReset: "Alle Anzeige-Einstellungen gehen auf die Standardwerte zurück, auch auf deinen anderen Geräten.", confirmMcpUndo: "Änderungen durch KI-Zugriff werden rückgängig gemacht (Zeitraum: {scope}).", confirmCovClear: "Die gesammelten Zähler dieser Abdeckung werden gelöscht.",
@@ -21747,11 +22742,153 @@ Object.assign(TEXT.en, {
   confirmMarkRemoveOne: "The object note will be removed. Findings it hides appear again.", confirmDecisionRemoveOne: "The decision will be removed. The finding is open again afterwards.", confirmPrefsReset: "All display settings go back to their defaults, on your other devices too.", confirmMcpUndo: "Changes made through AI access will be undone (period: {scope}).", confirmCovClear: "The counters collected for this coverage will be deleted.",
 });
 
+// LooseReferencesMixin: findings about things that are no object of the installation: includes of the configuration that lead
+// nowhere (yaml_structure.py), voice assistants with a part that is gone and voice commands on entities that are gone
+// (assist_check.py). Their objects exist only with a finding and are left out of the inventory. Mixed in in 99-register.js.
+Object.assign(TEXT.de, {
+  config_file: "Konfigurationsdatei", assistant: "Sprachassistent", intent: "Sprachbefehl",
+  missing_file: "Datei", missing_folder: "Ordner", missing_engine: "Bestandteil", missing_target: "Entität",
+  looseTitle_missing_file: "Eingebundene Datei fehlt", looseTitle_missing_folder: "Eingebundener Ordner fehlt", looseTitle_missing_target: "Sprachbefehl nennt eine fehlende Entität",
+  looseTitle_conversation: "Sprachassistent kann nicht antworten", looseTitle_stt: "Sprachassistent versteht nichts", looseTitle_tts: "Sprachassistent kann nicht sprechen", looseTitle_wake_word: "Aktivierungswort funktioniert nicht",
+  loosePart_conversation: "Konversationsagent", loosePart_stt: "Sprache zu Text", loosePart_tts: "Text zu Sprache", loosePart_wake_word: "Aktivierungswort",
+  looseState_missing: "fehlt", looseState_disabled: "deaktiviert", looseState_ok: "vorhanden", looseState_waiting: "gerade nicht geladen", looseState_unset: "nicht gesetzt",
+  looseChain: "So eingebunden", looseLine: "Zeile {n}", looseWanted: "Gesucht unter", looseSimilar: "Ähnlicher Name", looseSimilarText: "{path} ist vorhanden. Groß- und Kleinschreibung zählt.",
+  looseUsers: "Benutzt von", looseNoUsers: "Kein Gerät gefunden. Er kann trotzdem in der App gewählt sein.", loosePreferred: "bevorzugter Assistent", looseEntity: "Fehlende Entität",
+  fixWay_restore_include: "Wiederherstellen oder umbenennen", fixWayHint_restore_include: "Was fehlt, wieder unter dem gesuchten Pfad anlegen.", looseRestore: "Es muss genau unter diesem Pfad liegen. Etwas Gelöschtes findest du vielleicht im letzten Backup.", looseCopy: "Pfad kopieren",
+  fixWay_remove_include: "Zeile entfernen", fixWayHint_remove_include: "Wenn du den Inhalt nicht mehr brauchst: die Zeile aus der Konfiguration löschen.", looseRemove: "Lösche in {file} die Zeile {n}:",
+  fixWay_choose_engine: "Anderen Bestandteil wählen", fixWayHint_choose_engine: "In Home Assistant den Sprachassistenten öffnen und neu auswählen, was fehlt.",
+  fixWay_enable_engine: "Entität aktivieren", fixWayHint_enable_engine: "Die deaktivierte Entität in Home Assistant wieder einschalten.",
+  fixWay_return_engine: "Integration wieder einrichten", fixWayHint_return_engine: "Bekommt der Bestandteil dieselbe Entitäts-ID, läuft der Sprachassistent wieder.",
+  fixWay_edit_intent: "In der YAML-Konfiguration ersetzen", fixWayHint_edit_intent: "Der Sprachbefehl steht in deiner Konfiguration unter „intent_script“.", looseIntent1: "Trag beim Sprachbefehl „{name}“ die richtige Entität ein. Es gibt nicht mehr:", looseIntent2: "Lade in den Entwicklerwerkzeugen „Intent Script“ neu.",
+  fcRecFix_missing_file: "Nach dem nächsten Neustart startet Home Assistant sonst nur im Wiederherstellungsmodus, ohne deine Automationen und Integrationen.",
+  fcRecFix_missing_folder: "Home Assistant meldet das nicht: Es startet normal und lädt an dieser Stelle nichts.",
+  fcRecFix_missing_engine: "Das behebt sich nicht von selbst: Dieser Bestandteil ist gelöscht oder deaktiviert.",
+  fcRecFix_missing_target: "Dieser Schritt des Sprachbefehls bleibt ohne Wirkung, bis dort eine vorhandene Entität steht.",
+  plain_config_file_missing_file_is: "Deine Konfiguration bindet eine Datei ein, die es nicht gibt.", plain_config_file_missing_file_may: "Gesucht wird {target}. Im Moment läuft Home Assistant noch, nach einem Neustart nur im Wiederherstellungsmodus.",
+  plain_config_file_missing_folder_is: "Deine Konfiguration bindet einen Ordner ein, den es nicht gibt.", plain_config_file_missing_folder_may: "Gesucht wird {target}. Home Assistant startet normal, lädt an dieser Stelle aber nichts.",
+  plain_assistant_missing_engine_is: "Einem Sprachassistenten fehlt ein Bestandteil.", plain_assistant_missing_engine_may: "Gesucht wird {target}. Anfragen, die ihn brauchen, enden mit einem Fehler.",
+  plain_intent_missing_target_is: "Ein eigener Sprachbefehl nennt eine Entität, die es nicht mehr gibt.", plain_intent_missing_target_may: "Gesucht wird {target}. Vielleicht wurde sie umbenannt oder gelöscht.",
+  impactFact_no_restart: "verhindert den nächsten normalen Start", impactFact_silent_gap: "ein Teil der Konfiguration wird nicht geladen", impactFact_voice_assistant: "Sprachassistent gestört", impactFact_voice_devices: "Sprachassistent gestört, Geräte: {n}", impactFact_voice_command: "eigener Sprachbefehl",
+  pf_config_files: "Konfigurationsdateien", looseShow: "Ansehen", looseFileGone: "Datei fehlt: {name}", looseFolderGone: "Ordner fehlt: {name}", looseUnreadable: "Nicht lesbar: {name}", looseStops: "Home Assistant würde nur im Wiederherstellungsmodus starten.",
+});
+Object.assign(TEXT.en, {
+  config_file: "Configuration file", assistant: "Voice assistant", intent: "Voice command",
+  missing_file: "File", missing_folder: "Folder", missing_engine: "Part", missing_target: "Entity",
+  looseTitle_missing_file: "Included file is missing", looseTitle_missing_folder: "Included folder is missing", looseTitle_missing_target: "Voice command names a missing entity",
+  looseTitle_conversation: "Voice assistant cannot answer", looseTitle_stt: "Voice assistant understands nothing", looseTitle_tts: "Voice assistant cannot speak", looseTitle_wake_word: "Wake word does not work",
+  loosePart_conversation: "Conversation agent", loosePart_stt: "Speech-to-text", loosePart_tts: "Text-to-speech", loosePart_wake_word: "Wake word",
+  looseState_missing: "missing", looseState_disabled: "disabled", looseState_ok: "present", looseState_waiting: "not loaded right now", looseState_unset: "not set",
+  looseChain: "Included like this", looseLine: "Line {n}", looseWanted: "Looked for at", looseSimilar: "Similar name", looseSimilarText: "{path} is there. Upper and lower case matter.",
+  looseUsers: "Used by", looseNoUsers: "No device found. It may still be chosen in the app.", loosePreferred: "preferred assistant", looseEntity: "Missing entity",
+  fixWay_restore_include: "Restore or rename it", fixWayHint_restore_include: "Put what is missing back at the path it is looked for.", looseRestore: "It has to be at exactly this path. You may find something deleted in the latest backup.", looseCopy: "Copy path",
+  fixWay_remove_include: "Remove the line", fixWayHint_remove_include: "If you no longer need the content: delete the line from the configuration.", looseRemove: "In {file}, delete line {n}:",
+  fixWay_choose_engine: "Choose another part", fixWayHint_choose_engine: "Open the voice assistant in Home Assistant and choose again what is missing.",
+  fixWay_enable_engine: "Enable the entity", fixWayHint_enable_engine: "Switch the disabled entity on again in Home Assistant.",
+  fixWay_return_engine: "Set up the integration again", fixWayHint_return_engine: "If the part gets the same entity ID, the voice assistant works again.",
+  fixWay_edit_intent: "Replace it in the YAML configuration", fixWayHint_edit_intent: "The voice command is in your configuration under “intent_script”.", looseIntent1: "For the voice command “{name}”, enter the right entity. These no longer exist:", looseIntent2: "Reload “Intent Script” in the developer tools.",
+  fcRecFix_missing_file: "Otherwise Home Assistant only starts in recovery mode after the next restart, without your automations and integrations.",
+  fcRecFix_missing_folder: "Home Assistant does not report this: it starts normally and loads nothing in this place.",
+  fcRecFix_missing_engine: "This does not fix itself: the part is deleted or disabled.",
+  fcRecFix_missing_target: "This step of the voice command has no effect until an existing entity is named there.",
+  plain_config_file_missing_file_is: "Your configuration includes a file that does not exist.", plain_config_file_missing_file_may: "It looks for {target}. Home Assistant still runs for now, after a restart only in recovery mode.",
+  plain_config_file_missing_folder_is: "Your configuration includes a folder that does not exist.", plain_config_file_missing_folder_may: "It looks for {target}. Home Assistant starts normally but loads nothing in this place.",
+  plain_assistant_missing_engine_is: "A part of a voice assistant is missing.", plain_assistant_missing_engine_may: "It looks for {target}. Requests that need it end with an error.",
+  plain_intent_missing_target_is: "A voice command of your own names an entity that no longer exists.", plain_intent_missing_target_may: "It looks for {target}. It may have been renamed or deleted.",
+  impactFact_no_restart: "prevents the next normal start", impactFact_silent_gap: "a part of the configuration is not loaded", impactFact_voice_assistant: "voice assistant disturbed", impactFact_voice_devices: "voice assistant disturbed, devices: {n}", impactFact_voice_command: "voice command of your own",
+  pf_config_files: "Configuration files", looseShow: "View", looseFileGone: "File missing: {name}", looseFolderGone: "Folder missing: {name}", looseUnreadable: "Not readable: {name}", looseStops: "Home Assistant would only start in recovery mode.",
+});
+
+// Each rule with the way it recommends (fix_ways.py), and the types of objects that exist only with such a finding.
+const LOOSE_RULES = { "config_file.missing_file": "restore_include", "config_file.missing_folder": "restore_include", "assistant.missing_engine": "choose_engine", "intent.missing_target": "edit_intent" };
+const LOOSE_TYPES = ["config_file", "assistant", "intent"];
+
+class LooseReferencesMixin {
+  looseGone(f) { return LOOSE_RULES[f?.rule_id] ? f.evidence?.[0] || {} : null; }
+
+  // Such an object has no page of its own: it opens its finding, of which there is one for each.
+  looseOpen(obj) {
+    const f = LOOSE_TYPES.includes(obj.object_type) && (this.data?.findings || []).find(x => this.findingKey(x) === this.objectKey(obj));
+    if (f) this.openFix(f.key);
+    return Boolean(f);
+  }
+
+  looseTitle(f) {
+    const e = this.looseGone(f), rule = f.rule_id.split(".")[1];
+    if (rule === "missing_engine" && !e.location) return this.t("plain_assistant_missing_engine_is"); // a past finding no longer says which part
+    return this.t(`looseTitle_${rule === "missing_engine" ? e.location : rule}`);
+  }
+
+  // The second line of a row: the file and line, the part that is gone, or the place of the voice command.
+  looseText(f, e) {
+    if (f.rule_id.startsWith("config_file.")) return (e.chains || []).map(c => `${c.at(-1).file}, ${this.t("looseLine", { n: c.at(-1).line })}`).join(" · ");
+    return f.rule_id === "assistant.missing_engine" ? `${this.t(`loosePart_${e.location}`)}: ${this.t(`looseState_${e.reason}`)}` : (e.entities || []).map(x => x.entity_id).join(", ");
+  }
+
+  // The line below the name in the list of the findings: what is wrong and where. The name is already the path or the command.
+  looseLine(f) {
+    const e = this.looseGone(f);
+    return [this.looseTitle(f), f.rule_id === "assistant.missing_engine" ? f.affected_object : "", this.looseText(f, e)].filter(Boolean).join(" · ");
+  }
+
+  // Why it has its level: its one fact, as the general text speaks of automations and dashboards.
+  looseReach(f) {
+    const fact = this.looseGone(f) && f.impact_facts?.[0];
+    const text = fact ? this.t(`impactFact_${fact.fact}`, { n: fact.n ?? "" }) : "";
+    return text && text[0].toUpperCase() + text.slice(1);
+  }
+
+  // The line of an include as it stands in the file.
+  looseInclude(step) { return `${step.key ? `${step.key}: ` : ""}${step.tag} ${step.target}`; }
+
+  // The lines below the head of the page Fix.
+  looseLines(f, e, line) {
+    const code = text => `<code>${this.esc(text)}</code>`;
+    if (f.rule_id.startsWith("config_file.")) return [
+      line("file-tree-outline", this.t("looseChain"), (e.chains || []).flat().filter((s, i, all) => all.findIndex(x => x.file === s.file && x.line === s.line) === i).map(s => `${code(s.file)}, ${this.esc(this.t("looseLine", { n: s.line }))}: ${code(this.looseInclude(s))}`).join("<br>")),
+      line("map-marker-outline", this.t("looseWanted"), code(e.full_path)),
+      e.similar ? line("lightbulb-on-outline", this.t("looseSimilar"), this.esc(this.t("looseSimilarText", { path: e.similar }))) : "",
+    ];
+    const fate = e.platform || e.deleted_at ? ` · ${this.esc(this.settingsState(e))}` : "";
+    if (f.rule_id === "intent.missing_target") return [...(e.entities || []).map(x => line("shape-outline", this.t("looseEntity"), `${code(x.entity_id)}${x.platform ? ` · ${this.esc(this.settingsState(x))}` : ""}`)), line("map-marker-outline", this.t("cardWhere"), code(e.location))];
+    const tone = { missing: "red", disabled: "warn", ok: "ok" };
+    const users = [...(e.devices || []), e.preferred ? this.t("loosePreferred") : ""].filter(Boolean);
+    return [
+      ...(e.parts || []).map(p => line({ conversation: "robot-outline", stt: "microphone-outline", tts: "volume-high", wake_word: "bell-ring-outline" }[p.part], this.t(`loosePart_${p.part}`),
+        `<span class="pill ${tone[p.state] || "mute"}">${this.t(`looseState_${p.state}`)}</span>${p.engine ? ` ${code(p.engine)}` : ""}${p.engine === f.affected_object && p.part === e.location ? fate : ""}`)),
+      line("devices", this.t("looseUsers"), this.esc(users.join(", ") || this.t("looseNoUsers"))),
+    ];
+  }
+
+  // What to do by hand, beside the picked way.
+  looseBody(slug, f, e) {
+    const copy = (text, label) => `<div><button type="button" class="btn small" data-copy-id="${this.esc(text)}"><ha-icon icon="mdi:content-copy"></ha-icon>${this.t(label)}</button></div>`;
+    if (slug === "edit_intent") return `<ol class="setsteps"><li>${this.esc(this.t("looseIntent1", { name: f.object_id }))} ${(e.entities || []).map(x => `<code>${this.esc(x.entity_id)}</code>`).join(", ")}</li><li>${this.esc(this.t("looseIntent2"))}</li></ol>${copy(f.affected_object, "copyId")}`;
+    if (slug === "restore_include") return `<p class="factnote">${this.esc(this.t("looseRestore"))}</p><p><code>${this.esc(e.full_path)}</code></p>${copy(e.full_path || "", "looseCopy")}`;
+    return (e.chains || []).map(c => c.at(-1)).map(last => `<p class="factnote">${this.esc(this.t("looseRemove", { file: last.file, n: last.line }))}</p><p><code>${this.esc(this.looseInclude(last))}</code></p>`).join("");
+  }
+
+  // The line "Configuration files" before an update: what is missing, and what that means for the next start.
+  looseFilesText(items) {
+    const key = { missing_file: "looseFileGone", missing_folder: "looseFolderGone", unreadable: "looseUnreadable" };
+    const names = items.slice(0, 5).map(i => this.t(key[i.reason], { name: i.name })), more = items.length - names.length;
+    if (more > 0) names.push(`+ ${this.formatNumber(more)}`);
+    return this.esc(`${names.join(" · ")}${items.some(i => i.reason !== "missing_folder") ? ` · ${this.t("looseStops")}` : ""}`);
+  }
+
+  // The finding of the first of them, where the last scan has it already; a missing file goes before a folder.
+  looseFinding(items) {
+    const found = ["missing_file", "missing_folder"].flatMap(reason => items.filter(i => i.reason === reason))
+      .map(i => (this.data?.findings || []).find(f => f.rule_id === `config_file.${i.reason}` && f.object_id === i.name));
+    return found.find(Boolean) || null;
+  }
+}
+
 // "Apps & integrations": the installed apps and the integrations by domain in one place. It only gathers what the scan, the
 // reliability numbers and the storage page already know and links to the detail pages; it keeps no numbers of its own.
 Object.assign(TEXT.de, {
   components: "Apps & Integrationen", componentsSubtitle: "Was installiert ist und ob es läuft: Apps und Integrationen nach Domain, mit Version, Status und Umfang. Liest nur, die Zahlen kommen aus dem Scan.",
-  compTabApps: "Apps", compTabAppsHint: "Status, CPU, RAM, Daten", compTabCore: "Core-Integrationen", compTabCoreHint: "von Home Assistant, nach Domain", compTabCustom: "Custom-Integrationen", compTabCustomHint: "Version, Updates, Ordnergröße", compSumSize: "{size} belegt",
+  compTabApps: "Apps", compTabAppsHint: "Status, CPU, RAM, Daten", compTabCore: "Core-Integrationen", compTabCoreHint: "von Home Assistant, nach Domain", compTabCustom: "Custom-Integrationen", compTabCustomHint: "Version, Updates, Ordnergröße",
+  whyTitle: "Was ist los?", whyRetry: "Verbindung fehlgeschlagen, neuer Versuch läuft", whyApp: "App „{name}“ ist gestoppt", whyAppNote: "Diese Integration hängt vermutlich an der App. Starte die App, dann verbindet sich die Integration wieder.", whyOpenApp: "App ansehen", whyOpenEntry: "Eintrag ansehen", whySome: "{n} von {total} Einträgen: {text}", compSumSize: "{size} belegt",
   compEntries: "{n} Einträge", compNoApps: "Keine Apps (kein Supervisor oder keine installiert).", compNoIntegrations: "Keine Integrationen gefunden.",
   compSumApps: "Apps", compSumRunning: "laufen", compSumCore: "Core-Integrationen", compSumCustomInt: "Custom-Integrationen", compSumProblem: "mit Problem", compSumUpdates: "Updates über HACS", compSumAppUpdates: "Updates", compSumAppUpdates1: "1 Update", appFolders: "Belegung nach Ordnern", appFoldersHint: "Daten und Konfiguration dieser App, größte zuerst", appColFolder: "Ordner", appColArea: "Bereich", appColShare: "Anteil", appFolderFiles: "Dateien direkt im Ordner", appFolderMore: "{count} weitere Ordner", appFolderMore1: "1 weiterer Ordner", appFolderOpen: "{name} aufklappen", appFolderClose: "{name} zuklappen", compSumUpdates1: "1 Update über HACS", compColLatest: "Neueste Version", compFilterHacs: "HACS", compFilterUpdate: "Update verfügbar", compFilterViaHacs: "Über HACS",
   compColVersion: "Version", compColEntries: "Einträge", compColDevices: "Geräte", compColAvail: "Verfügbarkeit", compColOrigin: "Herkunft", compUpdate: "Update", compUpdateHint: "Neuere Version: {v}",
@@ -21763,14 +22900,15 @@ Object.assign(TEXT.de, {
   hacsStateRemoved: "Aus HACS entfernt", hacsStateRemovedIgnored: "Aus HACS entfernt (ignoriert)", hacsStateArchived: "Archiviert", hacsStateUpdate: "Update", hacsStateCurrent: "Aktuell",
   hacsTodoOne: "{name} wurde von HACS entfernt", hacsTodoMany: "{n} Repositories wurden von HACS entfernt", hacsTodoPill: "Prüfen",
   hacsTodoHint: "Sie laufen weiter, bekommen aber keine Updates mehr.", hacsWhatTitle: "Aus HACS entfernt: was tun?",
-  hacsStep1: "Den Grund in HACS ansehen (Zeile öffnen).", hacsStep2: "Prüfen, was daran hängt: bei einer Integration die Entitäten und Automationen, bei einer Karte die Dashboards.",
+  hacsStep1: "Den Grund in HACS ansehen (⋮-Menü der Zeile).", hacsStep2: "Prüfen, was daran hängt: bei einer Integration die Entitäten und Automationen, bei einer Karte die Dashboards.",
   hacsStep3: "Je nach Grund zu einem Nachfolger wechseln, weiter nutzen oder in HACS entfernen. Housekeeper ändert in HACS nichts.", hacsStep4: "Wer es bewusst weiter nutzt, ignoriert die Reparatur in Home Assistant. Sie steht dann hier als „ignoriert“.",
   hacsOpenRepairs: "Reparaturen in Home Assistant", hacsRemovedNote: "HACS hat dieses Repository aus seiner Liste genommen: {reason}. Es läuft weiter, bekommt aber keine Updates mehr. Was zu tun ist, steht unter Apps & Integrationen → HACS.",
-  hacsNone: "Keine installierten Repositories gefunden.", hacsLoading: "Die Repositories werden gelesen …", hacsOpenInHacs: "In HACS öffnen",
+  hacsNone: "Keine installierten Repositories gefunden.", hacsLoading: "Die Repositories werden gelesen …", hacsOpenInHacs: "In HACS öffnen", hacsOpenDetails: "Details öffnen",
 });
 Object.assign(TEXT.en, {
   components: "Apps & integrations", componentsSubtitle: "What is installed and whether it runs: apps and integrations by domain, with version, status and scope. Read-only; the numbers come from the scan.",
-  compTabApps: "Apps", compTabAppsHint: "state, CPU, RAM, data", compTabCore: "Core integrations", compTabCoreHint: "from Home Assistant, by domain", compTabCustom: "Custom integrations", compTabCustomHint: "version, updates, folder size", compSumSize: "{size} used",
+  compTabApps: "Apps", compTabAppsHint: "state, CPU, RAM, data", compTabCore: "Core integrations", compTabCoreHint: "from Home Assistant, by domain", compTabCustom: "Custom integrations", compTabCustomHint: "version, updates, folder size",
+  whyTitle: "What is wrong?", whyRetry: "Connection failed, trying again", whyApp: "App “{name}” is stopped", whyAppNote: "This integration probably depends on the app. Start the app and the integration connects again.", whyOpenApp: "View app", whyOpenEntry: "View entry", whySome: "{n} of {total} entries: {text}", compSumSize: "{size} used",
   compEntries: "{n} entries", compNoApps: "No apps (no Supervisor, or none installed).", compNoIntegrations: "No integrations found.",
   compSumApps: "Apps", compSumRunning: "running", compSumCore: "Core integrations", compSumCustomInt: "Custom integrations", compSumProblem: "with a problem", compSumUpdates: "Updates via HACS", compSumAppUpdates: "updates", compSumAppUpdates1: "1 update", appFolders: "Usage by folder", appFoldersHint: "data and configuration of this app, largest first", appColFolder: "Folder", appColArea: "Area", appColShare: "Share", appFolderFiles: "Files directly in the folder", appFolderMore: "{count} more folders", appFolderMore1: "1 more folder", appFolderOpen: "Expand {name}", appFolderClose: "Collapse {name}", compSumUpdates1: "1 update via HACS", compColLatest: "Latest version", compFilterHacs: "HACS", compFilterUpdate: "Update available", compFilterViaHacs: "Via HACS",
   compColVersion: "Version", compColEntries: "Entries", compColDevices: "Devices", compColAvail: "Availability", compColOrigin: "Origin", compUpdate: "Update", compUpdateHint: "Newer version: {v}",
@@ -21782,10 +22920,10 @@ Object.assign(TEXT.en, {
   hacsStateRemoved: "Removed from HACS", hacsStateRemovedIgnored: "Removed from HACS (ignored)", hacsStateArchived: "Archived", hacsStateUpdate: "Update", hacsStateCurrent: "Up to date",
   hacsTodoOne: "{name} was removed from HACS", hacsTodoMany: "{n} repositories were removed from HACS", hacsTodoPill: "Review",
   hacsTodoHint: "They keep running but get no more updates.", hacsWhatTitle: "Removed from HACS: what to do?",
-  hacsStep1: "Look up the reason in HACS (open the row).", hacsStep2: "Check what depends on it: for an integration the entities and automations, for a card the dashboards.",
+  hacsStep1: "Look up the reason in HACS (⋮ menu of the row).", hacsStep2: "Check what depends on it: for an integration the entities and automations, for a card the dashboards.",
   hacsStep3: "Depending on the reason, switch to a successor, keep using it or remove it in HACS. Housekeeper changes nothing in HACS.", hacsStep4: "If you keep using it on purpose, ignore the repair in Home Assistant. It then shows here as “ignored”.",
   hacsOpenRepairs: "Repairs in Home Assistant", hacsRemovedNote: "HACS took this repository out of its list: {reason}. It keeps running but gets no more updates. What to do is under Apps & integrations → HACS.",
-  hacsNone: "No installed repositories found.", hacsLoading: "Reading the repositories …", hacsOpenInHacs: "Open in HACS",
+  hacsNone: "No installed repositories found.", hacsLoading: "Reading the repositories …", hacsOpenInHacs: "Open in HACS", hacsOpenDetails: "Open details",
 });
 
 const COMP_RANK = { problem: 3, disabled: 2, active: 1, ignored: 0 };
@@ -21793,7 +22931,7 @@ const COMP_RANK = { problem: 3, disabled: 2, active: 1, ignored: 0 };
 class ComponentsMixin {
   // The config entries grouped by domain, with the sums the list shows.
   compIntegrations() {
-    return this.memo("compInt", [this.data?.objects, this.reliability?.entries, this.sysState("storage").data, this.lang], () => {
+    return this.memo("compInt", [this.data, this.reliability?.entries, this.sysState("storage").data, this.lang], () => {
       const sizes = new Map((this.sysState("storage").data?.custom_integrations || []).map(x => [x.domain, x.bytes]));
       const groups = new Map();
       for (const o of this.data?.objects || []) {
@@ -21810,8 +22948,42 @@ class ComponentsMixin {
         if (row && row.availability !== null && row.availability !== undefined) g.avail = g.avail === null ? row.availability : Math.min(g.avail, row.availability);
         groups.set(o.domain, g);
       }
+      // Installed without an entry: never set up, or set up in YAML.
+      for (const { domain } of this.data?.meta?.custom_installed || []) {
+        if (groups.has(domain)) continue;
+        const o = this.findObject(`integration:${domain}`);
+        if (o) groups.set(domain, { domain, name: o.name, custom: true, version: o.integration_version, entries: [], entities: o.entity_count, devices: 0, status: o.status, avail: null, hacs: o.hacs || null, bytes: sizes.get(domain) ?? null });
+      }
       return [...groups.values()];
     });
+  }
+
+  // Why an entry is marked as a problem: a new login, a stopped app it seems to hang on, or the state of its setup.
+  problemWhy(entry) {
+    if (entry?.object_type !== "config_entry" || entry.status !== "problem") return null;
+    if (entry.reauth) return { text: this.t("config_entry.reauth"), app: null };
+    const app = this.edgesFrom(this.objectKey(entry)).filter(e => e.relation === "CONNECTED").map(e => this.findObject(e.target)).find(a => a?.object_type === "app" && a.status === "stopped");
+    if (app) return { text: this.t("whyApp", { name: app.name || app.object_id }), app };
+    return { text: this.t(entry.state === "setup_retry" ? "whyRetry" : `cs_${entry.state || "not_loaded"}`), app: null };
+  }
+
+  // The same in one line below the pill; of several entries the first one counts, with how many are affected.
+  whyLine(entries) {
+    const bad = entries.filter(e => e.status === "problem"), why = this.problemWhy(bad[0]);
+    if (!why) return "";
+    const text = entries.length > 1 ? this.t("whySome", { n: bad.length, total: entries.length, text: why.text }) : why.text;
+    return `<small class="placeline whyline"${bad[0].error ? ` title="${this.esc(bad[0].error)}"` : ""}>${this.esc(text)}${why.app ? ` <button type="button" class="linkbtn" data-object="${this.esc(this.objectKey(why.app))}">${this.t("whyOpenApp")}</button>` : ""}</small>`;
+  }
+
+  // The card on top of the page of an integration: reason, message of Home Assistant and where to go.
+  whyCard(entries) {
+    const bad = entries.filter(e => e.status === "problem");
+    if (!bad.length) return "";
+    const rows = bad.map(e => {
+      const why = this.problemWhy(e), go = why.app || e;
+      return `<div class="whyrow"><div><strong>${entries.length > 1 ? `${this.esc(e.name || e.object_id)}: ` : ""}${this.esc(why.text)}</strong>${why.app ? `<p>${this.t("whyAppNote")}</p>` : ""}${e.error ? `<small>${this.t("entryError")}: ${this.esc(e.error)}</small>` : ""}</div><button type="button" class="btn" data-object="${this.esc(this.objectKey(go))}">${this.t(why.app ? "whyOpenApp" : "whyOpenEntry")}</button></div>`;
+    }).join("");
+    return `<section class="panel"><div class="panelhead"><h2>${this.t("whyTitle")}</h2></div>${rows}</section>`;
   }
 
   compRowAttrs(g) {
@@ -21828,18 +23000,20 @@ class ComponentsMixin {
   // The entries of an opened integration: one line each, a click opens the entry.
   compEntryRows(g, span) {
     if (!(this.compOpen || []).includes(g.domain)) return "";
-    return g.entries.map(o => `<tr data-object="${this.esc(this.objectKey(o))}" tabindex="0" role="button" class="compentry"><td colspan="${span}">${this.nameCell(o.name || g.name, o.title && o.title !== o.name ? o.title : "")}<span class="compentrymeta">${this.pill(o.status)} · ${this.esc(this.formatNumber(o.entity_count || 0))} ${this.t("entities")} · ${this.esc(this.formatNumber(o.device_count || 0))} ${this.t("compColDevices")}</span></td></tr>`).join("");
+    return g.entries.map(o => `<tr data-object="${this.esc(this.objectKey(o))}" tabindex="0" role="button" class="compentry"><td colspan="${span}">${this.nameCell(o.name || g.name, o.title && o.title !== o.name ? o.title : "")}<span class="compentrymeta">${this.pill(o.status)}${this.problemWhy(o) ? ` ${this.esc(this.problemWhy(o).text)}` : ""} · ${this.esc(this.formatNumber(o.entity_count || 0))} ${this.t("entities")} · ${this.esc(this.formatNumber(o.device_count || 0))} ${this.t("compColDevices")}</span></td></tr>`).join("");
   }
 
   compIntegrationsList(items, name) {
     const hasSize = items.some(g => g.bytes !== null);
     const hasAvail = items.some(g => g.avail !== null);
     const max = Math.max(0, ...items.map(g => g.bytes || 0));
+    const use = name === "custom" ? this.usageParts(items, g => this.usageOfDomain(g.domain, g.entries)) : null;
     const origin = g => this.t(g.custom ? "originKindCustom" : "originKindCore");
     const columns = [
       { key: "name", label: "sysColIntegration", cell: g => this.compNameCell(g) },
       { key: "version", label: "compColVersion", cell: g => `${this.esc(g.version || "–")}${g.hacs?.pending_update ? ` <span class="pill warn" title="${this.esc(this.t("compUpdateHint", { v: g.hacs.available_version || "" }))}">${this.t("compUpdate")}</span>` : ""}${g.hacs ? `<small class="placeline">${this.t("compFilterViaHacs")}</small>` : ""}` },
-      { key: "state", label: "sysColState", cell: g => this.pill(g.status) },
+      { key: "state", label: "sysColState", cell: g => `${this.pill(g.status)}${this.whyLine(g.entries)}` },
+      ...(use ? [use.column] : []),
       { key: "entities", label: "entities", dir: "desc", cell: g => this.esc(this.formatNumber(g.entities)) },
       { key: "devices", label: "compColDevices", dir: "desc", cell: g => this.esc(this.formatNumber(g.devices)) },
       ...(hasAvail ? [{ key: "avail", label: "compColAvail", dir: "asc", cell: g => (g.avail === null ? "–" : `${this.esc(this.formatNumber(Math.round(g.avail * 10) / 10))} %`) }] : []),
@@ -21852,6 +23026,7 @@ class ComponentsMixin {
         { key: "entities", label: "entities", dir: "desc", get: g => g.entities },
         { key: "version", label: "compColVersion", dir: "asc", get: g => g.version },
         { key: "state", label: "sysColState", dir: "desc", get: g => COMP_RANK[g.status] ?? 1 },
+        ...(use ? [use.sort] : []),
         { key: "devices", label: "compColDevices", dir: "desc", get: g => g.devices },
         ...(hasSize ? [{ key: "size", label: "sysColSize", dir: "desc", get: g => g.bytes }] : []),
         ...(hasAvail ? [{ key: "avail", label: "compColAvail", dir: "asc", get: g => g.avail }] : []),
@@ -21859,19 +23034,20 @@ class ComponentsMixin {
       filters: [
         ...(items.some(g => g.hacs) ? [{ name: "hacs", label: "compFilterHacs", all: this.t("compFilterHacs"), options: [["update", this.t("compFilterUpdate")], ["hacs", this.t("compFilterViaHacs")]] }] : []),
         { name: "state", label: "sysColState", all: this.t("ovFilterState"), options: [["problem", this.statusLabel("problem")], ["disabled", this.statusLabel("disabled")], ["active", this.statusLabel("active")]] },
+        ...(use ? [use.filter] : []),
       ],
-      filterFns: { state: (g, v) => g.status === v, hacs: (g, v) => (v === "update" ? Boolean(g.hacs?.pending_update) : Boolean(g.hacs)) },
+      filterFns: { ...(use ? { usage: use.fn } : {}), state: (g, v) => g.status === v, hacs: (g, v) => (v === "update" ? Boolean(g.hacs?.pending_update) : Boolean(g.hacs)) },
       text: g => `${g.name} ${g.domain}`, tie: g => g.domain, empty: "compNoIntegrations",
       rowAttrs: g => this.compRowAttrs(g), columns, after: g => this.compEntryRows(g, columns.length),
-      exportName: "integrations", header: [this.t("sysColIntegration"), "Domain", this.t("compColOrigin"), this.t("compColVersion"), this.t("sysColState"), this.t("compColEntries"), this.t("entities"), this.t("compColDevices"), this.t("intHacsAvailable"), this.t("compUpdate")],
-      rows: g => [g.name, g.domain, origin(g), g.version || "", this.statusLabel(g.status), g.entries.length, g.entities, g.devices, g.hacs ? g.hacs.available_version || "" : "", g.hacs ? (g.hacs.pending_update ? "yes" : "no") : ""],
+      exportName: "integrations", header: [this.t("sysColIntegration"), "Domain", this.t("compColOrigin"), this.t("compColVersion"), this.t("sysColState"), this.t("compColEntries"), this.t("entities"), this.t("compColDevices"), this.t("intHacsAvailable"), this.t("compUpdate"), ...(use ? [this.t("usageCol")] : [])],
+      rows: g => [g.name, g.domain, origin(g), g.version || "", this.statusLabel(g.status), g.entries.length, g.entities, g.devices, g.hacs ? g.hacs.available_version || "" : "", g.hacs ? (g.hacs.pending_update ? "yes" : "no") : "", ...(use ? [use.text(g)] : [])],
     });
   }
 
   // The state of one HACS repository: what HACS removed comes first, then archived, then an open update.
   hacsState(r) {
     if (r.removed) return { key: r.removed.ignored ? "hacsStateRemovedIgnored" : "hacsStateRemoved", tone: r.removed.ignored ? "mute" : "warn", rank: r.removed.ignored ? 2 : 4 };
-    if (r.archived) return { key: "hacsStateArchived", tone: "warn", rank: 3 };
+    if (r.archived) return { key: "hacsStateArchived", tone: "warn", rank: this.archOpen(r) ? 3.5 : 3 }; // what is still used first
     if (r.pending_update) return { key: "hacsStateUpdate", tone: "warn", rank: 1 };
     return { key: "hacsStateCurrent", tone: "ok", rank: 0 };
   }
@@ -21888,14 +23064,25 @@ class ComponentsMixin {
     return `<div class="hacsadvice"><div class="panelhead"><h2>${this.t("hacsWhatTitle")}</h2><div class="actions"><button class="btn" data-ha-path="/config/repairs"><ha-icon icon="mdi:open-in-new"></ha-icon>${this.t("hacsOpenRepairs")}</button></div></div><ol class="factnote">${[1, 2, 3, 4].map(n => `<li>${this.t(`hacsStep${n}`)}</li>`).join("")}</ol></div>`;
   }
 
+  // Every row opens a page in the panel: that of the integration, or a small one of the repository.
   compHacsList(rows) {
     const st = row => this.hacsState(row);
+    const page = r => (r.category === "integration" && r.domain && this.findObject(`integration:${r.domain}`) ? `integration:${r.domain}` : `repository:${r.id}`);
+    const use = this.usageParts(rows, r => this.usageOfRepo(r));
+    const path = r => `data-ha-path="${this.esc(`/hacs/repository/${encodeURIComponent(r.id)}`)}"`;
     const columns = [
       { key: "name", label: "hacsColRepo", cell: r => this.nameCell(r.name, r.full_name) },
       { key: "kind", label: "hacsColKind", cell: r => this.esc(this.hacsKind(r)) },
       { key: "installed", label: "hacsColInstalled", cell: r => this.esc(r.installed_version || "–") },
       { key: "latest", label: "hacsColLatest", cell: r => this.esc(r.available_version || "–") },
-      { key: "state", label: "hacsColState", cell: r => `<span class="pill ${st(r).tone}">${this.t(st(r).key)}</span>${r.removed?.reason ? `<small>${this.esc(r.removed.reason)}</small>` : ""}` },
+      { key: "state", label: "hacsColState", cell: r => `<span class="pill ${st(r).tone}">${this.t(st(r).key)}</span>${r.known ? `<small>${this.t("archKnown")}</small>` : ""}${r.removed?.reason ? `<small>${this.esc(r.removed.reason)}</small>` : ""}` },
+      use.column,
+      { key: "menu", label: "rowMenu", menu: true, narrow: true, sortable: false, cell: r => this.rowMenuHtml([
+        ["mdi:information-outline", "hacsOpenDetails", `data-object="${this.esc(page(r))}"`],
+        ["mdi:open-in-new", "hacsOpenInHacs", path(r)],
+        ["mdi:github", "intHacsGitHub", `href="${this.esc(`https://github.com/${r.full_name}`)}"`],
+        ...(this.archMenu(r) ? [null, this.archMenu(r)] : []),
+      ]) },
     ];
     const kinds = [...new Set(rows.map(r => r.category).filter(Boolean))];
     return this.sysList("hacsrepos", rows, {
@@ -21904,16 +23091,18 @@ class ComponentsMixin {
         { key: "state", label: "hacsColState", dir: "desc", get: r => st(r).rank },
         { key: "name", label: "hacsColRepo", dir: "asc", get: r => r.name },
         { key: "kind", label: "hacsColKind", dir: "asc", get: r => this.hacsKind(r) },
+        use.sort,
       ],
       filters: [
         { name: "kind", label: "hacsColKind", all: this.t("allKinds"), options: kinds.map(k => [k, this.hacsKind({ category: k })]) },
-        { name: "state", label: "hacsColState", all: this.t("allStatus"), options: [["removed", this.t("hacsStateRemoved")], ["update", this.t("hacsStateUpdate")], ["archived", this.t("hacsStateArchived")]] },
+        { name: "state", label: "hacsColState", all: this.t("allStatus"), options: [["removed", this.t("hacsStateRemoved")], ["update", this.t("hacsStateUpdate")], ["archived", this.t("hacsStateArchived")], ["archused", this.t("hacsStateArchUsed")]] },
+        use.filter,
       ],
-      filterFns: { kind: (r, v) => r.category === v, state: (r, v) => (v === "removed" ? Boolean(r.removed) : v === "update" ? Boolean(r.pending_update) : r.archived) },
+      filterFns: { usage: use.fn, kind: (r, v) => r.category === v, state: (r, v) => (v === "removed" ? Boolean(r.removed) : v === "update" ? Boolean(r.pending_update) : v === "archused" ? this.archUsed(r) : r.archived) },
       text: r => `${r.name} ${r.full_name}`, tie: r => r.id, empty: "hacsNone",
-      rowAttrs: r => `data-ha-path="${this.esc(`/hacs/repository/${encodeURIComponent(r.id)}`)}" tabindex="0" role="link" aria-label="${this.esc(`${r.name} · ${this.t("hacsOpenInHacs")}`)}"`,
-      columns, exportName: "hacs", header: [this.t("hacsColRepo"), "ID", this.t("hacsColKind"), this.t("hacsColInstalled"), this.t("hacsColLatest"), this.t("hacsColState")],
-      rows: r => [r.full_name, r.id, r.category || "", r.installed_version || "", r.available_version || "", this.t(st(r).key)],
+      rowAttrs: r => `data-object="${this.esc(page(r))}" tabindex="0" role="button" aria-label="${this.esc(r.name)}"`,
+      columns, exportName: "hacs", header: [this.t("hacsColRepo"), "ID", this.t("hacsColKind"), this.t("hacsColInstalled"), this.t("hacsColLatest"), this.t("hacsColState"), this.t("usageCol")],
+      rows: r => [r.full_name, r.id, r.category || "", r.installed_version || "", r.available_version || "", this.t(st(r).key), use.text(r)],
     });
   }
 
@@ -21925,9 +23114,11 @@ class ComponentsMixin {
     const hasLoad = has("cpu_percent") || has("memory_usage"), hasSize = has("size_bytes");
     const max = Math.max(0, ...[...usage.values()].map(u => u.size_bytes || 0));
     const running = a => a.state === "started";
+    const links = this.usageParts(apps, a => this.usageOfApp(a));
     const columns = [
       { key: "name", label: "sysColApp", cell: a => this.nameCell(a.name, a.object_id) },
       { key: "state", label: "sysColState", cell: a => `<span class="pill ${running(a) ? "ok" : "mute"}">${this.t(running(a) ? "sysAppRunning" : "sysAppStopped")}</span>` },
+      links.column,
       { key: "version", label: "compColVersion", cell: a => `${this.esc(a.version || "–")}${a.update_available ? ` <span class="pill warn" title="${this.esc(this.t("compUpdateHint", { v: a.version_latest || "" }))}">${this.t("compUpdate")}</span>` : ""}` },
       { key: "latest", label: "compColLatest", cell: a => this.esc(a.version_latest || "–") },
       ...(hasLoad ? [
@@ -21939,19 +23130,20 @@ class ComponentsMixin {
     return this.sysList("compapps", apps, {
       sort: "name", dir: "asc",
       sorts: [
-        { key: "name", label: "sysColApp", dir: "asc", get: a => a.name }, { key: "state", label: "sysColState", dir: "desc", get: a => (running(a) ? 1 : 0) }, { key: "version", label: "compColVersion", dir: "asc", get: a => a.version }, { key: "latest", label: "compColLatest", dir: "asc", get: a => a.version_latest },
+        { key: "name", label: "sysColApp", dir: "asc", get: a => a.name }, { key: "state", label: "sysColState", dir: "desc", get: a => (running(a) ? 1 : 0) }, links.sort, { key: "version", label: "compColVersion", dir: "asc", get: a => a.version }, { key: "latest", label: "compColLatest", dir: "asc", get: a => a.version_latest },
         ...(hasLoad ? [{ key: "ram", label: "sysColRam", dir: "desc", get: a => use(a)?.memory_usage ?? null }, { key: "cpu", label: "sysColCpu", dir: "desc", get: a => use(a)?.cpu_percent ?? null }] : []),
         ...(hasSize ? [{ key: "size", label: "sysColData", dir: "desc", get: a => use(a)?.size_bytes ?? null }] : []),
       ],
       filters: [
         { name: "state", label: "sysColState", all: this.t("ovFilterState"), options: [["on", this.t("sysAppRunning")], ["off", this.t("sysAppStopped")]] },
+        links.filter,
         ...(apps.some(a => a.update_available) ? [{ name: "update", label: "compColVersion", all: this.t("compUpdate"), options: [["yes", this.t("compFilterUpdate")]] }] : []),
       ],
-      filterFns: { state: (a, v) => running(a) === (v === "on"), update: a => Boolean(a.update_available) },
+      filterFns: { usage: links.fn, state: (a, v) => running(a) === (v === "on"), update: a => Boolean(a.update_available) },
       text: a => `${a.name} ${a.object_id}`, tie: a => a.object_id, empty: "compNoApps",
       rowAttrs: a => `data-object="${this.esc(this.objectKey(a))}" tabindex="0" role="button" aria-label="${this.esc(a.name)}"`, columns,
-      exportName: "apps", header: [this.t("sysColApp"), "Slug", this.t("sysColState"), this.t("compColVersion"), this.t("compColLatest"), "CPU %", "RAM bytes", "Data bytes"],
-      rows: a => [a.name, a.object_id, a.state || "", a.version || "", a.version_latest || "", use(a)?.cpu_percent ?? "", use(a)?.memory_usage ?? "", use(a)?.size_bytes ?? ""],
+      exportName: "apps", header: [this.t("sysColApp"), "Slug", this.t("sysColState"), this.t("compColVersion"), this.t("compColLatest"), "CPU %", "RAM bytes", "Data bytes", this.t("usageCol")],
+      rows: a => [a.name, a.object_id, a.state || "", a.version || "", a.version_latest || "", use(a)?.cpu_percent ?? "", use(a)?.memory_usage ?? "", use(a)?.size_bytes ?? "", links.text(a)],
     });
   }
 
@@ -21985,19 +23177,19 @@ class ComponentsMixin {
       { id: "core", icon: "mdi:puzzle-outline", label: this.t("compTabCore"), hint: this.t("compTabCoreHint"), count: core.length,
         facts: [fact(bad(core), "compSumProblem", "red")] },
       { id: "custom", icon: "mdi:puzzle-plus-outline", label: this.t("compTabCustom"), hint: this.t("compTabCustomHint"), count: custom.length,
-        facts: [fact(bad(custom), "compSumProblem", "red"), fact(custom.filter(g => g.hacs?.pending_update).length, "compSumUpdates", "warn"), sizeFact(customBytes)] },
+        facts: [fact(bad(custom), "compSumProblem", "red"), fact(custom.filter(g => this.usageOfDomain(g.domain, g.entries).key === "idle").length, "compSumIdle", "warn"), fact(custom.filter(g => g.hacs?.pending_update).length, "compSumUpdates", "warn"), sizeFact(customBytes)] },
     ];
     const hacsSt = this.data?.meta?.hacs_available ? this.sysEnsure("hacs") : null;
     const repos = hacsSt?.data?.repositories || [];
     if (hacsSt) {
       tabs.push({ id: "hacs", icon: "mdi:store-outline", label: this.t("compTabHacs"), hint: this.t("compTabHacsHint"), count: hacsSt.data ? repos.length : null,
-        facts: [fact(repos.filter(r => r.removed && !r.removed.ignored).length, "compSumHacsRemoved", "warn"), fact(repos.filter(r => r.pending_update).length, "compSumHacsUpdates", "warn")] });
+        facts: [fact(repos.filter(r => r.removed && !r.removed.ignored).length, "compSumHacsRemoved", "warn"), fact(repos.filter(r => this.archOpen(r)).length, "compSumArchUsed", "warn"), fact(repos.filter(r => r.pending_update).length, "compSumHacsUpdates", "warn"), fact(repos.filter(r => r.category === "integration" && this.usageOfRepo(r).key === "idle").length, "compSumIdle", "warn")] });
     }
     tabs.forEach((t, i) => { tabs[i] = { ...t, facts: t.facts.filter(Boolean), tone: t.facts.some(f => f?.tone === "red") ? "red" : "mute" }; });
     const open = this.viewTabOf("components", tabs, "core");
-    if (apps.length || custom.length) this.sysEnsure("storage"); // CPU, RAM and data of the apps, folder sizes of custom integrations
+    if (apps.length || custom.length || repos.length) this.sysEnsure("storage"); // CPU, RAM and data of the apps, folder sizes of custom integrations, the files of the cards
     this.sysEnsure("flows");
-    const hacsBody = !hacsSt?.data ? (hacsSt?.error ? `${this.notice("err", hacsSt.error)}` : this.skeleton("hacsLoading")) : `${this.hacsAdvice(repos)}${this.compHacsList(repos)}`;
+    const hacsBody = !hacsSt?.data ? (hacsSt?.error ? `${this.notice("err", hacsSt.error)}` : this.skeleton("hacsLoading")) : `${this.hacsAdvice(repos)}${this.archHint(repos)}${this.compHacsList(repos)}`;
     const body = open === "apps" ? this.compAppsList(apps) : open === "hacs" ? hacsBody : this.compIntegrationsList(open === "custom" ? custom : core, open);
     const st = this.sysState(open === "hacs" ? "hacs" : "storage");
     const bar = this.pageBar({ at: st.at, loading: st.loading, attr: `data-sys-refresh="${open === "hacs" ? "hacs" : "storage"}"` });
@@ -22067,6 +23259,102 @@ Object.assign(TEXT.en, {
   watchSamples1: "1 check",
 });
 
+// ArchivedMixin: integrations and cards whose repository is archived although something still uses them: the line above the
+// list of HACS, the block on the detail page and the opened row of the rule hacs_archived. Who uses them comes with the
+// repositories (see archived.py), so the list and the rule always agree. Mixed into the panel in 99-register.js.
+Object.assign(TEXT.de, {
+  compSumArchUsed: "archiviert, benutzt", hacsStateArchUsed: "Archiviert, in Verwendung",
+  archHintOne: "1 archiviertes Repository wird noch benutzt", archHintMany: "{n} archivierte Repositories werden noch benutzt",
+  archHintX: "Sie funktionieren weiter, werden aber nicht mehr gepflegt. Such dir in Ruhe einen Ersatz, bevor ein Update von Home Assistant sie stört.", archOnly: "Nur diese zeigen",
+  archTitle: "Wird nicht mehr gepflegt", archWhat: "Das Repository ist archiviert. Es kommen keine Updates mehr, auch keine für neue Versionen von Home Assistant. Installiertes läuft vorerst weiter.",
+  archRiskInt: "Nach einem Update von Home Assistant kann die Integration ausfallen, ohne dass sie noch jemand anpasst. Dann fehlen den Stellen, die sie benutzen, die Werte.",
+  archRiskCard: "Nach einem Update von Home Assistant kann die Karte einen Fehler zeigen. Automationen sind davon nicht betroffen.",
+  archNone: "Housekeeper findet keine Stelle, die es benutzt. Brauchst du es nicht mehr, kannst du es entfernen.", archNa: "Ob es noch benutzt wird, kann Housekeeper nicht feststellen.",
+  archNext: "Ein Nachfolger steht oft in der Beschreibung des Repositorys. Housekeeper kennt ihn nicht.",
+  archKnow: "Ist mir bekannt", archKnown: "Bekannt", archKnownNote: "Du hast das als bekannt vermerkt. Es zählt nicht mehr mit.", archUnknow: "Wieder melden", archUsers: "Wird benutzt von", archUsed: "verwendet",
+});
+Object.assign(TEXT.en, {
+  compSumArchUsed: "archived, in use", hacsStateArchUsed: "Archived, in use",
+  archHintOne: "1 archived repository is still in use", archHintMany: "{n} archived repositories are still in use",
+  archHintX: "They keep working but are no longer maintained. Take your time to find a replacement before an update of Home Assistant breaks them.", archOnly: "Show only these",
+  archTitle: "No longer maintained", archWhat: "The repository is archived. There will be no more updates, not even for new versions of Home Assistant. What is installed keeps running for now.",
+  archRiskInt: "After an update of Home Assistant the integration can fail, and nobody will fix it. The places that use it then miss their values.",
+  archRiskCard: "After an update of Home Assistant the card can show an error. Automations are not affected.",
+  archNone: "Housekeeper finds no place that uses it. If you no longer need it, you can remove it.", archNa: "Housekeeper cannot tell whether it is still in use.",
+  archNext: "A successor is often named in the description of the repository. Housekeeper does not know it.",
+  archKnow: "I know about this", archKnown: "Known", archKnownNote: "You marked this as known. It no longer counts.", archUnknow: "Report again", archUsers: "Used by", archUsed: "used",
+});
+
+class ArchivedMixin {
+  // Archived and used by something; `open` leaves out what the person marked as known.
+  archUsed(r) { return Boolean(r?.archived && r.used_by?.length); }
+
+  archOpen(r) { return this.archUsed(r) && !r.known; }
+
+  archHint(rows) {
+    const n = rows.filter(r => this.archOpen(r)).length;
+    if (!n || this.lfList(this.lv?.hacsrepos?.f?.state).includes("archused")) return "";
+    return `<div class="archhint"><div><strong>${n === 1 ? this.t("archHintOne") : this.t("archHintMany", { n: this.formatNumber(n) })}</strong><small>${this.t("archHintX")}</small></div><button type="button" class="btn" data-lf-set="hacsrepos|state|archused">${this.t("archOnly")}</button></div>`;
+  }
+
+  // "I know about this" or its way back; the key is the one of the rule, so both places follow.
+  archKnowAttr(key, on) { return `data-arch-know="${this.esc(key)}" data-arch-value="${on ? 1 : 0}"`; }
+
+  archMenu(r) {
+    if (!this.archUsed(r) || !r.known_key) return null;
+    return r.known ? ["mdi:eye-outline", "archUnknow", this.archKnowAttr(r.known_key, false)] : ["mdi:check", "archKnow", this.archKnowAttr(r.known_key, true)];
+  }
+
+  archGitHub(name) {
+    return name ? `<a class="btn" href="${this.esc(`https://github.com/${name}`)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:github"></ha-icon>${this.t("intHacsGitHub")}</a>` : "";
+  }
+
+  // The block on top of the page of an integration or a repository; nothing while it is maintained.
+  archCard(r) {
+    if (!r?.archived) return "";
+    const used = this.archUsed(r), card = r.category === "plugin";
+    const text = [this.t("archWhat"), used ? this.t(card ? "archRiskCard" : "archRiskInt") : this.t(r.used_by ? "archNone" : "archNa"), ...(used ? [this.t("archNext")] : []), ...(r.known ? [this.t("archKnownNote")] : [])];
+    const know = used && r.known_key ? `<button type="button" class="btn" ${this.archKnowAttr(r.known_key, !r.known)}>${this.t(r.known ? "archUnknow" : "archKnow")}</button>` : "";
+    return `<section class="panel"><div class="panelhead"><h2>${this.t("archTitle")}</h2><span class="pill ${r.known ? "mute" : "warn"}">${this.t(r.known ? "archKnown" : "hacsStateArchived")}</span></div><div class="pad archtext">${text.map(x => `<p>${x}</p>`).join("")}<div class="actions">${this.archGitHub(r.full_name)}${r.used_by ? `<button type="button" class="btn" data-removal>${this.t("rmTitle")}</button>` : ""}${know}</div></div></section>`;
+  }
+
+  // The same for an integration: its repository is found in the list of HACS, which is read once when it is needed.
+  archOfIntegration(item) {
+    if (!item.hacs?.archived) return "";
+    const rows = this.sysEnsure("hacs").data?.repositories || [];
+    return this.archCard(rows.find(r => r.category === "integration" && r.domain === item.domain));
+  }
+
+  // A row of the rule: what it is and how many places use it, and folded open who they are.
+  archPlaces(item) {
+    const n = item.used_by.length, unit = item.category === "plugin" ? "usageDash" : "usagePlaces";
+    return `${this.hacsKind(item)} · ${this.t("archUsed")} ${n === 1 ? this.t(`${unit}1`) : this.t(unit, { n: this.formatNumber(n) })}`;
+  }
+
+  archRuleDetail(item) {
+    const users = item.used_by.map(key => this.findObject(key)).filter(Boolean);
+    const list = users.length ? `<strong>${this.t("archUsers")}</strong>${users.slice(0, USAGE_SHOWN).map(o => this.usageRow(o, this.t(o.object_type))).join("")}${users.length > USAGE_SHOWN ? `<button type="button" class="link" data-object="${this.esc(this.objectKey(item))}">${this.t("usageAll", { n: this.formatNumber(users.length) })}</button>` : ""}` : "";
+    const know = `<button type="button" class="btn" ${this.archKnowAttr(item.key, !item.ignored)}>${this.t(item.ignored ? "archUnknow" : "archKnow")}</button>`;
+    return `${list}<div class="actions">${this.archGitHub(item.repository)}<button type="button" class="btn" data-arch-removal="${this.esc(this.objectKey(item))}">${this.t("rmTitle")}</button>${item.by === "label" || item.by === "rule" ? "" : know}</div>`;
+  }
+
+  async archKnowSet(key, on) {
+    try { await this._hass.callWS({ type: "ha_housekeeper/ignore", finding_key: key, ignored: on, ...(on ? { kind: "ignore" } : {}) }); }
+    catch (err) { this.toast(this.errText(err), true); return; }
+    await Promise.all([this.sysLoad("hacs"), ...(this.policies ? [this.loadPolicies()] : [])]);
+  }
+
+  bindArchived(root) {
+    root.querySelectorAll("[data-arch-know]").forEach(el => el.onclick = () => this.archKnowSet(el.dataset.archKnow, el.dataset.archValue === "1"));
+    root.querySelectorAll("[data-arch-removal]").forEach(el => el.onclick = async () => {
+      const item = this.findObject(el.dataset.archRemoval);
+      if (!item) return;
+      await this.openObject(item);
+      this.detailTab = "removal"; this.render();
+    });
+  }
+}
+
 // The card recommends the object note for a quiet outage, as the page "Fix" does.
 Object.assign(TEXT.de, { fcRecQuiet: "Seit {span} aus, und kaum etwas hängt daran. Ist das so gewollt, passt eine Objekt-Notiz." });
 Object.assign(TEXT.en, { fcRecQuiet: "Down for {span}, and hardly anything depends on it. If it is off on purpose, an object note fits." });
@@ -22112,8 +23400,9 @@ Object.assign(TEXT.en, {
 const INT_RANK = { problem: 3, disabled: 2, active: 1, ignored: 0 };
 
 class IntegrationPageMixin {
-  // One synthetic object per domain that has config entries; they are not part of the inventory list.
-  buildIntegrationObjects(objects) {
+  // One synthetic object per domain that has config entries, and per installed custom integration without one
+  // (never set up, or set up in YAML); they are not part of the inventory list.
+  buildIntegrationObjects(objects, installed = null) {
     const groups = new Map();
     for (const o of objects) {
       if (o.object_type !== "config_entry") continue;
@@ -22129,7 +23418,20 @@ class IntegrationPageMixin {
       if ((INT_RANK[o.status] ?? 1) > (INT_RANK[g.status] ?? 1)) g.status = o.status;
       groups.set(o.domain, g);
     }
+    for (const c of installed || []) {
+      if (groups.has(c.domain)) continue;
+      const entities = objects.filter(o => o.object_type === "entity" && o.platform === c.domain).length;
+      groups.set(c.domain, { object_type: "integration", object_id: c.domain, domain: c.domain, name: c.name, custom: true, integration_version: c.version, integration_dir: null, documentation: c.documentation, hacs: c.hacs, entries: [], entity_count: entities, device_count: 0, status: c.loaded ? "active" : "not_loaded" });
+    }
     return groups;
+  }
+
+  // Row attributes that open the page of an integration; without config entries there is none, then its page in Home Assistant.
+  integrationRowAttrs(domain, name) {
+    const label = `tabindex="0" aria-label="${this.esc(name || domain)}"`;
+    return this.findObject(`integration:${domain}`)
+      ? `data-object="${this.esc(`integration:${domain}`)}" role="button" ${label}`
+      : `data-ha-path="${this.esc(`/config/integrations/integration/${encodeURIComponent(domain)}`)}" role="link" ${label}`;
   }
 
   intEntries(item) { return item.entries || []; }
@@ -22138,21 +23440,11 @@ class IntegrationPageMixin {
   intMembers(item) {
     const ids = new Set(this.intEntries(item).map(e => e.object_id));
     return this.memo("intMembers", [this.data?.objects, item.object_id], () => (this.data?.objects || []).filter(o =>
-      (o.object_type === "entity" && ids.has(o.config_entry_id)) || (o.object_type === "device" && (o.config_entry_ids || []).some(id => ids.has(id)))));
+      (o.object_type === "entity" && (ids.has(o.config_entry_id) || (!ids.size && o.platform === item.domain))) || (o.object_type === "device" && (o.config_entry_ids || []).some(id => ids.has(id)))));
   }
 
-  // Automations, scripts and scenes that use an entity of the integration.
-  intUsedBy(item) {
-    const found = new Map();
-    for (const m of this.intMembers(item)) {
-      if (m.object_type !== "entity") continue;
-      for (const edge of this.edgesTo(`entity:${m.object_id}`)) {
-        const src = this.findObject(edge.source);
-        if (src && ["automation", "script", "scene"].includes(src.object_type)) found.set(edge.source, src);
-      }
-    }
-    return [...found.values()];
-  }
+  // Everything outside the integration that uses one of its entities, devices or actions (see 79-usage.js).
+  intUsedBy(item) { return this.usageSources(item.domain); }
 
   intAccessTone(item) {
     const tones = this.intEntries(item).map(e => this.accessTone(e));
@@ -22160,11 +23452,13 @@ class IntegrationPageMixin {
   }
 
   intTabs(item) {
-    const used = this.intUsedBy(item).length;
-    const tabs = [["overview", "tabOverview"], ["members", "intTabMembers", this.intMembers(item).length]];
+    const used = this.intUsedBy(item).length, entries = this.intEntries(item).length;
+    const tabs = [["overview", "tabOverview"]];
+    if (entries || item.entity_count) tabs.push(["members", "intTabMembers", this.intMembers(item).length]);
     if (used) tabs.push(["used", "intTabUsed", used]);
     if (this.intEntries(item).some(e => this.reliabilityRow(e))) tabs.push(["reliability", "intTabRel"]);
-    tabs.push(["access", "accTab", null, this.intAccessTone(item)], ["technical", "tabTechnical"]);
+    if (entries) tabs.push(["access", "accTab", null, this.intAccessTone(item)]);
+    tabs.push(["technical", "tabTechnical"]);
     return tabs;
   }
 
@@ -22200,7 +23494,7 @@ class IntegrationPageMixin {
     const docs = this.safeUrl(item.documentation) ? `<a class="btn" href="${this.esc(item.documentation)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="mdi:book-open-variant"></ha-icon>${this.t("intDocs")}</a>` : "";
     const folder = item.custom ? `<section class="panel"><div class="panelhead"><h2>${this.t("intFolder")}</h2></div><div class="facts">${fact("intFolder", this.esc(item.integration_dir || `custom_components/${item.domain}`))}${size ? fact("intFolderSize", this.esc(this.formatBytes(size.bytes))) : ""}</div></section>` : "";
     const hacs = item.hacs ? this.intHacsCard(item.hacs) : "";
-    const rows = this.objectTable(`intentries-${item.object_id}`, this.intEntries(item).map(e => ({ key: `config_entry:${e.object_id}`, type: "config_entry", name: e.name || e.object_id, sub: "", tone: this.tone(e.status), state: e.status, stateLabel: this.statusLabel(e.status), pill: this.pill(e.status), pause: this.apCanPause(e.object_id, e.state) ? e.object_id : "", entities: e.entity_count || 0, devices: e.device_count || 0 })), {
+    const rows = this.objectTable(`intentries-${item.object_id}`, this.intEntries(item).map(e => ({ key: `config_entry:${e.object_id}`, type: "config_entry", name: e.name || e.object_id, sub: "", tone: this.tone(e.status), state: e.status, stateLabel: this.statusLabel(e.status), pill: `${this.pill(e.status)}${this.whyLine([e])}`, pause: this.apCanPause(e.object_id, e.state) ? e.object_id : "", entities: e.entity_count || 0, devices: e.device_count || 0 })), {
       min: 8, sort: "status", statusFirst: true, stripe: true,
       menu: r => [["mdi:open-in-new", "polOpenObject", `data-object="${this.esc(r.key)}"`], ["mdi:home-outline", "openInHA", `data-ha-path="${this.esc(this.haPath({ object_type: "config_entry", domain: item.domain }))}"`], ...(r.pause ? [null, ["mdi:pause-circle-outline", "apSend", `data-ap-send="${this.esc(r.pause)}"`]] : [])],
       extras: [
@@ -22208,7 +23502,9 @@ class IntegrationPageMixin {
         { key: "devices", label: "objColDevices", dir: "desc", get: r => r.devices, cell: r => this.formatNumber(r.devices) },
       ],
     });
-    return `<div class="stack"><section class="panel"><div class="panelhead"><h2>${this.t("intEntriesTitle")}</h2>${docs ? `<div class="actions">${docs}</div>` : ""}</div>${rows}</section>${hacs}${folder}</div>`;
+    const usage = item.custom ? this.usageCard(this.usageOfDomain(item.domain, this.intEntries(item)), "used") : "";
+    const entries = rows || docs ? `<section class="panel"><div class="panelhead"><h2>${this.t(rows ? "intEntriesTitle" : "intDocs")}</h2>${docs ? `<div class="actions">${docs}</div>` : ""}</div>${rows}</section>` : "";
+    return `<div class="stack">${this.whyCard(this.intEntries(item))}${this.archOfIntegration(item)}${usage}${entries}${hacs}${folder}</div>`;
   }
 
   // What HACS says about the integration, for custom integrations that HACS installed.
@@ -22253,6 +23549,819 @@ class IntegrationPageMixin {
       row(this.t("intFirstCreated"), dates("created_at")[0] ? this.formatDate(dates("created_at")[0]) : ""), row(this.t("intLastModified"), dates("modified_at").slice(-1)[0] ? this.formatDate(dates("modified_at").slice(-1)[0]) : ""),
       row(this.t("intIds"), entries.map(e => e.object_id).join(", ")),
     ].join("")}</dl></div></section></div>`;
+  }
+}
+
+// The checklist "Person leaves" on the page Persons & accounts: switch the account off, change what uses the person and
+// the phones, delete last. Housekeeper reads the steps off the last scan and ticks them; accounts it never changes.
+// Mixed into the panel in 99-register.js.
+Object.assign(TEXT.de, {
+  plvMenu: "Person geht …", plvFor: "Person geht: {name}", plvHint: "In dieser Reihenfolge geht nichts unbemerkt kaputt. Housekeeper hakt ab, was erledigt ist, sobald du neu scannst.",
+  plvLast: "Lösche das Konto erst zum Schluss. Mit dem Konto verschwindet aus Home Assistant auch: {list}.",
+  plvOff: "Konto abschalten", plvOffTodo: "Schalte „Aktiv“ beim Benutzer aus. Anmeldung und Tokens wirken dann nicht mehr, die Handys bleiben eingetragen. Das lässt sich rückgängig machen.",
+  plvOffDone: "{name} kann sich nicht mehr anmelden.", plvOffNone: "Die Person hat kein Konto.", plvOffOwner: "Das Konto des Besitzers lässt sich nicht abschalten oder löschen.", plvOffUnknown: "Housekeeper konnte die Konten nicht lesen.",
+  plvUses: "Verwendungen ändern", plvUsesTodo: "Ersetze jede Stelle unten in der Liste oder entferne sie selbst.", plvUsesDone: "Der letzte Scan findet keine Verwendung mehr.", plvUsesMaybe: "Übrig sind nur unsichere Stellen. Sieh sie dir kurz an.",
+  plvDelete: "Person und Konto löschen", plvDeleteWait: "Das machst du in Home Assistant, sobald Schritt 2 erledigt ist.", plvDeleteTodo: "Lösche in Home Assistant zuerst die Person, dann das Konto. Scanne danach neu.",
+  plvDeleteYaml: "Nimm die Person in der YAML-Datei heraus und lösche dann das Konto. Scanne danach neu.", plvDeleteAccount: "Die Person ist gelöscht, das Konto gibt es noch.", plvDeletePerson: "Das Konto ist gelöscht, die Person gibt es noch.",
+  plvDeleteOwner: "Lösche in Home Assistant nur die Person, das Konto des Besitzers bleibt.", plvDeleteDone: "Person und Konto sind gelöscht.",
+  plvDone: "erledigt", plvOpen: "{n} offen", plvTodo: "offen", plvWaits: "wartet auf Schritt 2", plvNot: "entfällt", plvCheck: "prüfen",
+  plvList: "Wo die Person noch verwendet wird", plvListHint: "Person, Handys und ihre Entitäten in Automationen, Skripten und Dashboards", plvColWhere: "Stelle", plvColWhat: "Benutzt", plvAll: "Benutzt: alle", plvKind_person: "Person", plvKind_notify: "Benachrichtigung", plvKind_entity: "Entität", plvKind_device: "Handy als Gerät",
+  plvReplace: "Ersetzen …", plvUnsure: "unsicher", plvLimits: "Templates in YAML-Dateien, externe Programme und Node-RED sieht Housekeeper nicht. Prüfe sie selbst.", plvOpenPersons: "Personen öffnen",
+});
+Object.assign(TEXT.en, {
+  plvMenu: "Person leaves …", plvFor: "Person leaves: {name}", plvHint: "In this order nothing breaks unnoticed. Housekeeper ticks off what is done as soon as you scan again.",
+  plvLast: "Delete the account last. With the account, this also disappears from Home Assistant: {list}.",
+  plvOff: "Switch off the account", plvOffTodo: "Switch off “Active” for the user. Login and tokens then no longer work, the phones stay listed. This can be undone.",
+  plvOffDone: "{name} can no longer sign in.", plvOffNone: "The person has no account.", plvOffOwner: "The account of the owner cannot be switched off or deleted.", plvOffUnknown: "Housekeeper could not read the accounts.",
+  plvUses: "Change the uses", plvUsesTodo: "Replace each place in the list below or remove it yourself.", plvUsesDone: "The last scan finds no more use.", plvUsesMaybe: "Only uncertain places are left. Have a quick look at them.",
+  plvDelete: "Delete person and account", plvDeleteWait: "You do this in Home Assistant as soon as step 2 is done.", plvDeleteTodo: "In Home Assistant, delete the person first, then the account. Then scan again.",
+  plvDeleteYaml: "Take the person out of the YAML file, then delete the account. Then scan again.", plvDeleteAccount: "The person is deleted, the account still exists.", plvDeletePerson: "The account is deleted, the person still exists.",
+  plvDeleteOwner: "In Home Assistant, delete only the person; the account of the owner stays.", plvDeleteDone: "Person and account are deleted.",
+  plvDone: "done", plvOpen: "{n} open", plvTodo: "open", plvWaits: "waits for step 2", plvNot: "not needed", plvCheck: "check",
+  plvList: "Where the person is still used", plvListHint: "Person, phones and their entities in automations, scripts and dashboards", plvColWhere: "Place", plvColWhat: "Uses", plvAll: "Uses: all", plvKind_person: "Person", plvKind_notify: "Notification", plvKind_entity: "Entity", plvKind_device: "Phone as a device",
+  plvReplace: "Replace …", plvUnsure: "uncertain", plvLimits: "Housekeeper does not see templates in YAML files, external programs and Node-RED. Check them yourself.", plvOpenPersons: "Open persons",
+});
+
+class PersonLeavesMixin {
+  // What goes is noted at the start: once person and account are deleted, only this says what to look for.
+  personLeavesStart(id) {
+    const p = this.personRows(this.sysState("persons").data).find(x => x.id === id);
+    if (!p) return;
+    // Home Assistant deletes the phones signed in with the account; a tracker of a router or of another account stays.
+    const phones = p.phones.filter(x => p.account_id && x.account_id === p.account_id), devices = new Set(phones.map(x => x.device_id).filter(Boolean));
+    const entities = (this.data?.objects || []).filter(o => o.object_type === "entity" && devices.has(o.device_id)).map(o => o.object_id);
+    this.personLeaves = {
+      id, name: p.name, yaml: p.yaml, account_id: p.account_id, scan: this.data?.meta?.scanned_at || "",
+      goes: [...phones.map(x => x.name), ...(p.tokens.length ? [this.tCount("persTokens", p.tokens.length)] : [])],
+      targets: [["person", id], ...phones.filter(x => x.notify).map(x => ["notify", x.notify]), ...entities.map(e => ["entity", e]), ...[...devices].map(d => ["device", d])],
+    };
+    this.render();
+  }
+
+  // One row per place and thing it uses. The person itself goes too, so what it uses does not count.
+  personLeavesUses() {
+    const lv = this.personLeaves, rows = new Map();
+    const add = (kind, target, source, sure) => {
+      if (source === `entity:${lv.id}`) return;
+      const key = `${source}|${target}`, known = rows.get(key);
+      if (known) known.sure ||= sure; else rows.set(key, { id: key, kind, target, source, sure });
+    };
+    for (const [kind, target] of lv.targets) {
+      if (kind === "notify") for (const source of this.data?.action_calls?.[target] || []) add(kind, target, source, true);
+      else for (const e of this.edgesTo(`${kind === "device" ? "device" : "entity"}:${target}`)) if (USAGE_RELATIONS.includes(e.relation)) add(kind, target, e.source, (e.confidence || "certain") === "certain");
+    }
+    return [...rows.values()].map(u => { const object = this.findObject(u.source); return { ...u, object, name: object?.name || u.source.split(":").slice(1).join(":"), what: u.kind === "device" ? this.findObject(`device:${u.target}`)?.name || u.target : u.target }; });
+  }
+
+  personLeavesList(uses) {
+    const kinds = [...new Set(uses.map(u => u.kind))];
+    const type = u => this.t(this.isHelper(u.object || {}) || u.source.startsWith("config_entry:") ? "helperKind" : u.object?.object_type || u.source.split(":")[0]);
+    const menu = u => [
+      // A phone named as a device is the one thing no plan can replace.
+      u.kind === "device" ? null : ["mdi:swap-horizontal", "plvReplace", u.kind === "notify" ? `data-leaves-call="${this.esc(u.target)}"` : `data-act-replace="${this.esc(u.target)}"`],
+      ...(u.object ? this.objectRowMenu({ key: u.source }) : []),
+    ].filter(Boolean);
+    return this.sysList("personleaves", uses, {
+      sort: "name", dir: "asc", tie: u => u.id, empty: "plvUsesDone",
+      sorts: [{ key: "name", label: "plvColWhere", dir: "asc", get: u => u.name }, { key: "what", label: "plvColWhat", dir: "asc", get: u => `${u.kind} ${u.what}` }],
+      filters: kinds.length > 1 ? [{ name: "kind", label: "plvColWhat", all: this.t("plvAll"), options: kinds.map(k => [k, this.t(`plvKind_${k}`)]) }] : [],
+      filterFns: { kind: (u, v) => u.kind === v },
+      text: u => `${u.name} ${u.source} ${u.what}`,
+      columns: [
+        { key: "name", label: "plvColWhere", cell: u => `<strong>${this.esc(u.name)}</strong><small class="u-dim u-block">${this.esc(type(u))}</small>` },
+        { key: "what", label: "plvColWhat", cell: u => `${this.t(`plvKind_${u.kind}`)}${u.sure ? "" : ` <span class="pill warn">${this.t("plvUnsure")}</span>`}<small class="u-dim u-block">${this.esc(u.what)}</small>` },
+        { key: "menu", label: "rowMenu", menu: true, narrow: true, sortable: false, cell: u => this.rowMenuHtml(menu(u)) },
+      ],
+    });
+  }
+
+  // A new scan may have ticked a step: accounts and persons are then read again.
+  personLeavesRefresh() {
+    const lv = this.personLeaves, scan = this.data?.meta?.scanned_at || "";
+    if (lv.scan === scan) return;
+    lv.scan = scan;
+    setTimeout(() => this.sysLoad("persons"), 0);
+  }
+
+  personLeavesView(r) {
+    this.personLeavesRefresh();
+    const lv = this.personLeaves, uses = this.personLeavesUses(), sure = uses.filter(u => u.sure).length;
+    const here = r.persons.some(p => p.entity_id === lv.id), unread = !r.accounts, user = (r.accounts || []).find(u => u.id === lv.account_id);
+    const button = (path, label) => `<button class="btn" data-ha-path="${path}"><ha-icon icon="mdi:home-outline"></ha-icon>${this.t(label)}</button>`;
+    const users = button("/config/users", "secOpenUsers"), persons = button("/config/person", "plvOpenPersons");
+    const step = (n, title, text, pill, tone, buttons = "") => `<div class="row static leavestep"><span class="tile ${tone}">${tone === "ok" ? '<ha-icon icon="mdi:check"></ha-icon>' : n}</span><span class="row-text"><strong>${this.t(title)}</strong><small>${text}</small>${buttons ? `<span class="leavebtns">${buttons}</span>` : ""}</span><span class="pill ${tone}">${pill}</span></div>`;
+    const off = !lv.account_id ? [this.t("plvOffNone"), this.t("plvNot"), "ok"]
+      : unread ? [this.t("plvOffUnknown"), this.t("plvCheck"), "warn", users]
+        : !user || !user.active ? [this.esc(this.t("plvOffDone", { name: lv.name })), this.t("plvDone"), "ok"]
+          : user.owner ? [this.t("plvOffOwner"), this.t("plvNot"), "mute"]
+            : [this.t("plvOffTodo"), this.t("plvTodo"), "warn", users];
+    const change = sure ? [this.t("plvUsesTodo"), this.t("plvOpen", { n: this.formatNumber(uses.length) }), "warn"] : uses.length ? [this.t("plvUsesMaybe"), this.t("plvCheck"), "warn"] : [this.t("plvUsesDone"), this.t("plvDone"), "ok"];
+    const account = Boolean(user && !user.owner) || (unread && Boolean(lv.account_id));
+    const remove = !here && !account ? [this.t("plvDeleteDone"), this.t("plvDone"), "ok"]
+      : sure ? [this.t("plvDeleteWait"), this.t("plvWaits"), "mute"]
+        : [this.t(!here ? "plvDeleteAccount" : lv.yaml ? "plvDeleteYaml" : user?.owner ? "plvDeleteOwner" : lv.account_id && !account ? "plvDeletePerson" : "plvDeleteTodo"), this.t("plvTodo"), "warn", `${here && !lv.yaml ? persons : ""}${account ? users : ""}`];
+    const warn = account && lv.goes.length ? this.notice("warn", this.t("plvLast", { list: lv.goes.join(", ") })) : "";
+    const list = uses.length ? `<div class="panel"><div class="panelhead"><div><h2>${this.t("plvList")}</h2><p>${this.t("plvListHint")}</p></div></div>${this.personLeavesList(uses)}</div>` : "";
+    return `<div class="stack"><div class="crumbs"><button class="btn" data-leaves-close><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("nphBack")}</button></div>${warn}
+      <div class="panel"><div class="panelhead"><div><h2>${this.esc(this.t("plvFor", { name: lv.name }))}</h2><p>${this.t("plvHint")}</p></div></div>${step(1, "plvOff", ...off)}${step(2, "plvUses", ...change)}${step(3, "plvDelete", ...remove)}<p class="factnote pad">${this.t("plvLimits")}</p></div>${list}</div>`;
+  }
+
+  bindPersonLeaves(root) {
+    root.querySelectorAll("[data-person-leaves]").forEach(el => el.onclick = ev => { ev.stopPropagation(); this.personLeavesStart(el.dataset.personLeaves); });
+    root.querySelector("[data-leaves-close]")?.addEventListener("click", () => { this.personLeaves = null; this.render(); });
+    root.querySelectorAll("[data-leaves-call]").forEach(el => el.onclick = () => this.startCleanup("replace_wizard", () => { this.rw = null; Object.assign(this.rwState(), { call: true, calls: [{ old: el.dataset.leavesCall, target: "" }] }); }));
+  }
+}
+
+// PersonsMixin: the page "Persons & accounts" under Security. Who belongs to which account, phone and tracker, what to check
+// about them, and the long-lived tokens. It only reads, and never says where somebody is or whether somebody is at home.
+Object.assign(TEXT.de, {
+  persons: "Personen & Konten",
+  personsSubtitle: "Wer zu welchem Konto, Handy und Tracker gehört, mit Rolle, Zwei-Faktor und Langzeit-Tokens. Ohne Standorte. Liest nur.",
+  persHint: "Personen, Konten, Handys und Tracker, ohne Standorte",
+  persLoading: "Personen und Konten werden gelesen …",
+  persTabHint: "Personen: {persons} · Konten ohne Person: {accounts}",
+  persListHint: "Eine Zeile je Person oder Konto; aufgeklappt steht, was zusammengehört",
+  persNone: "Keine Personen und Konten gefunden.",
+  persFindNone: "Nichts Auffälliges bei Personen und Konten.",
+  persFindT_tracker: "Tracker fehlt",
+  persFindX_tracker: "Personen mit einem Tracker, den es nicht mehr gibt: {n}",
+  persFindA_tracker: "Über einen fehlenden Tracker erkennt Home Assistant nicht, ob jemand zu Hause ist. Ersetzen geht über das Menü ⋮ der Zeile.",
+  persFindT_account_gone: "Konto gibt es nicht mehr",
+  persFindX_account_gone: "Personen mit einem gelöschten Konto: {n}",
+  persFindA_account_gone: "Weise der Person in Home Assistant ein anderes Konto zu oder nimm es heraus. Bei Personen aus YAML änderst du user_id in der Datei; sonst lädt Home Assistant die Person beim nächsten Start nicht.",
+  persFindT_account_off: "Konto abgeschaltet, Person noch benutzt",
+  persFindX_account_off: "Personen mit abgeschaltetem Konto, die noch verwendet werden: {n}",
+  persFindA_account_off: "Wohnt die Person nicht mehr hier, führt dich „Person geht“ im Menü ⋮ der Zeile. Lösche das Konto zuletzt, denn damit entfernt Home Assistant auch die Handys des Kontos.",
+  persFindT_old_phone: "Altes Handy noch eingetragen",
+  persFindX_old_phone: "Personen, bei denen ein Handy still ist und ein anderes sich meldet: {n}",
+  persFindA_old_phone: "Nach einem Handywechsel bleibt das alte Handy bei der Person und in Benachrichtigungen stehen. „Neues Handy“ im Menü ⋮ der Zeile hilft beim Umstellen.",
+  persFindT_silent: "Kein Handy meldet sich",
+  persFindX_silent: "Personen, deren Tracker alle zu stillen Handys gehören: {n}",
+  persFindA_silent: "Öffne die Companion App auf dem Handy und prüfe, ob sie noch angemeldet ist und Sensoren senden darf.",
+  persFindT_views: "Ansicht nur für gelöschte Konten",
+  persFindX_views: "Teile von Dashboards, die nur gelöschte Konten sehen dürfen: {n}",
+  persFindA_views: "Diese Teile sieht niemand mehr. Ändere die Sichtbarkeit im Dashboard oder entferne sie.",
+  persS_tracker: "Tracker fehlt",
+  persS_account_gone: "Konto fehlt",
+  persS_account_off: "Konto aus",
+  persS_old_phone: "altes Handy",
+  persS_silent: "still",
+  persS_token: "altes Token",
+  persS_ok: "in Ordnung",
+  persFromUi: "Person aus der Oberfläche",
+  persFromYaml: "Person aus YAML",
+  persOnlyTokens: "nur Tokens, meldet sich nie an",
+  persOnlyAccount: "Konto ohne Person",
+  persGroupPersons: "Personen",
+  persGroupAccounts: "Konten ohne Person",
+  persColName: "Person",
+  persColThings: "Handy und Tracker",
+  persAllState: "Zustand: alle",
+  persAllRole: "Rolle: alle",
+  persNoAccount: "kein Konto",
+  persNoPhone: "kein Handy",
+  persPhones: "{n} Handys",
+  persTrackers: "{n} Tracker",
+  persTrackers1: "1 Tracker",
+  persTokens: "{n} Langzeit-Tokens",
+  persTokens1: "1 Langzeit-Token",
+  persPhone: "Handy",
+  persUsedIn: "Verwendet in",
+  persNotify: "Benachrichtigung",
+  persCallers: "Aufrufer: {n}",
+  persP_ok: "meldet sich",
+  persP_quiet: "still seit mindestens {n} Tagen",
+  persP_off: "abgeschaltet",
+  persP_unknown: "nicht beobachtet",
+  persPresent: "vorhanden",
+  persAccountUnknown: "Dieses Konto gibt es nicht mehr",
+  persShowUses: "Verwendungen anzeigen",
+  persShowTokens: "Langzeit-Tokens anzeigen",
+  persMoved: "Konten und Langzeit-Tokens stehen unter",
+  persFootnote: "Die Verbindungen sind belegt, nicht geraten: Eine Person nennt ihr Konto und ihre Tracker, die Companion App das Konto, mit dem sie angemeldet ist. „Still“ heißt: Kein beobachteter Sensor des Handys hat seit mindestens {days} Tagen etwas gemeldet; die Grenze stellst du unter Regeln & Ziele bei „Companion-App-Gerät meldet sich nicht mehr“ ein. „Nicht beobachtet“ heißt: Housekeeper kann es nicht sagen. Konten ohne Person sind kein Fehler, zum Beispiel für Geräte und Dienste; Konten, die Home Assistant für sich selbst anlegt, fehlen. Die letzte Anmeldung ist die jüngste Nutzung einer Anmeldung im Browser oder in der App, ohne Langzeit-Tokens. Housekeeper zeigt nie, wo jemand ist oder ob jemand zu Hause ist, und liest keine Tokens oder Adressen. Konten ändert nur Home Assistant.",
+});
+Object.assign(TEXT.en, {
+  persons: "Persons & accounts",
+  personsSubtitle: "Who belongs to which account, phone and tracker, with role, two-factor and long-lived tokens. No locations. Only reads.",
+  persHint: "Persons, accounts, phones and trackers, without locations",
+  persLoading: "Reading persons and accounts …",
+  persTabHint: "Persons: {persons} · accounts without a person: {accounts}",
+  persListHint: "One row per person or account; unfolded it shows what belongs together",
+  persNone: "No persons and accounts found.",
+  persFindNone: "Nothing unusual about persons and accounts.",
+  persFindT_tracker: "Tracker missing",
+  persFindX_tracker: "Persons with a tracker that no longer exists: {n}",
+  persFindA_tracker: "Through a missing tracker Home Assistant cannot tell whether somebody is at home. Replace it through the menu ⋮ of the row.",
+  persFindT_account_gone: "Account no longer exists",
+  persFindX_account_gone: "Persons with a deleted account: {n}",
+  persFindA_account_gone: "Give the person another account in Home Assistant or take it out. For persons from YAML, change user_id in the file; otherwise Home Assistant does not load the person at the next start.",
+  persFindT_account_off: "Account switched off, person still used",
+  persFindX_account_off: "Persons with a switched-off account that are still used: {n}",
+  persFindA_account_off: "If the person no longer lives here, “Person leaves” in the menu ⋮ of the row guides you. Delete the account last, because Home Assistant then also removes the phones of the account.",
+  persFindT_old_phone: "Old phone still listed",
+  persFindX_old_phone: "Persons with one phone that is silent and another that reports: {n}",
+  persFindA_old_phone: "After changing phones, the old one stays with the person and in notifications. “New phone” in the menu ⋮ of the row helps you move over.",
+  persFindT_silent: "No phone reports",
+  persFindX_silent: "Persons whose trackers all belong to silent phones: {n}",
+  persFindA_silent: "Open the companion app on the phone and check that it is still signed in and may send sensors.",
+  persFindT_views: "View only for deleted accounts",
+  persFindX_views: "Parts of dashboards only deleted accounts may see: {n}",
+  persFindA_views: "Nobody sees these parts any more. Change their visibility in the dashboard or remove them.",
+  persS_tracker: "Tracker missing",
+  persS_account_gone: "Account missing",
+  persS_account_off: "Account off",
+  persS_old_phone: "old phone",
+  persS_silent: "silent",
+  persS_token: "old token",
+  persS_ok: "fine",
+  persFromUi: "Person from the interface",
+  persFromYaml: "Person from YAML",
+  persOnlyTokens: "tokens only, never signs in",
+  persOnlyAccount: "Account without a person",
+  persGroupPersons: "Persons",
+  persGroupAccounts: "Accounts without a person",
+  persColName: "Person",
+  persColThings: "Phone and tracker",
+  persAllState: "State: all",
+  persAllRole: "Role: all",
+  persNoAccount: "no account",
+  persNoPhone: "no phone",
+  persPhones: "{n} phones",
+  persTrackers: "{n} trackers",
+  persTrackers1: "1 tracker",
+  persTokens: "{n} long-lived tokens",
+  persTokens1: "1 long-lived token",
+  persPhone: "Phone",
+  persUsedIn: "Used in",
+  persNotify: "Notification",
+  persCallers: "Callers: {n}",
+  persP_ok: "reports",
+  persP_quiet: "silent for at least {n} days",
+  persP_off: "switched off",
+  persP_unknown: "not watched",
+  persPresent: "present",
+  persAccountUnknown: "This account no longer exists",
+  persShowUses: "Show uses",
+  persShowTokens: "Show long-lived tokens",
+  persMoved: "Accounts and long-lived tokens are under",
+  persFootnote: "The links are proven, not guessed: a person names its account and its trackers, the companion app the account it is signed in with. “Silent” means no watched sensor of the phone has reported anything for at least {days} days; set the limit under Rules & goals at “Companion app device no longer reports”. “Not watched” means Housekeeper cannot say. Accounts without a person are no mistake, for example for devices and services; accounts Home Assistant makes for itself are left out. The last login is the latest use of a login in the browser or the app, without long-lived tokens. Housekeeper never shows where somebody is or whether somebody is at home, and reads no tokens or addresses. Only Home Assistant changes accounts.",
+});
+
+// What stands out about a person, the worst first, and the tone of its pill; the server finds the first five.
+const PERSON_STATES = { tracker: "red", account_gone: "red", account_off: "warn", old_phone: "warn", silent: "warn", nomfa: "warn", inactive: "warn", token: "warn" };
+
+class PersonsMixin {
+  // One row per person, then one per account without a person, each with its account, phones and tokens.
+  personRows(r) {
+    const users = new Map((r.accounts || []).map(u => [u.id, u])), phones = new Map(r.phones.map(p => [p.entry_id, p])), taken = new Set(r.persons.map(p => p.account_id).filter(Boolean));
+    const tokens = id => (r.tokens || []).filter(x => id && x.account_id === id);
+    return [
+      ...r.persons.map(p => ({ ...p, id: p.entity_id, person: true, user: users.get(p.account_id) || null, phones: p.phones.map(id => phones.get(id)).filter(Boolean), tokens: tokens(p.account_id) })),
+      ...(r.accounts || []).filter(u => !taken.has(u.id)).map(u => ({ id: `user:${u.id}`, person: false, name: u.name, user: u, trackers: [], used: {}, flags: [], phones: r.phones.filter(p => p.account_id === u.id), tokens: tokens(u.id) })),
+    ];
+  }
+
+  personStates(p) {
+    const u = p.user;
+    return [
+      ...p.flags,
+      ...(u?.active && u.admin && !u.mfa ? ["nomfa"] : []),
+      ...(u?.inactive && (u.admin || u.token_count > 0) ? ["inactive"] : []),
+      ...(p.tokens.some(x => x.old || !x.account_active) ? ["token"] : []),
+    ];
+  }
+
+  personStateName(state) { return this.t(state === "nomfa" ? "secStateNoMfa" : state === "inactive" ? "secStateInactive" : `persS_${state}`); }
+
+  personsView() {
+    return this.sysFrame("persons", "persLoading", (r, head) => {
+      if (this.phoneSwap) return this.phoneSwapView(r);
+      if (this.personLeaves) return this.personLeavesView(r);
+      const rows = this.personRows(r), persons = rows.filter(p => p.person), users = r.accounts || [], tokens = r.tokens || [];
+      const admins = users.filter(u => u.active && u.admin), noMfa = admins.filter(u => !u.mfa), oldTokens = tokens.filter(x => x.old || !x.account_active);
+      const flagged = flag => persons.filter(p => p.flags.includes(flag));
+      const finds = [
+        ...["tracker", "account_gone", "account_off", "old_phone", "silent"].map(kind => ({ kind, tone: PERSON_STATES[kind], list: flagged(kind), key: "persFind", body: list => this.personList(`persfind_${kind}`, list, true) })),
+        { kind: "nomfa_out", tone: "red", list: noMfa.filter(u => !u.local_only), key: "secFind", body: list => this.secAccounts(list, "secfind_nomfa_out", true) },
+        { kind: "nomfa", tone: "warn", list: noMfa.filter(u => u.local_only), key: "secFind", body: list => this.secAccounts(list, "secfind_nomfa", true) },
+        { kind: "inactive", tone: "warn", list: users.filter(u => u.inactive && (u.admin || u.token_count > 0)), key: "secFind", body: list => this.secAccounts(list, "secfind_inactive", true) },
+        { kind: "tokens", tone: "warn", list: oldTokens, key: "secFind", body: list => this.secTokens(list, "secfind_tokens", true) },
+        { kind: "views", tone: "warn", list: r.hidden_views || [], key: "persFind", body: list => list.map(v => `<button class="row rel" data-object="${this.esc(`dashboard:${v.dashboard}`)}">${this.tile("dashboard", "warn")}<span class="row-text"><strong>${this.esc(v.view)}</strong><small>${this.esc(this.findObject(`dashboard:${v.dashboard}`)?.name || v.dashboard)}</small></span></button>`).join("") },
+      ].filter(f => f.list.length);
+      const red = finds.some(f => f.tone === "red");
+      const tabs = [
+        { id: "findings", icon: "mdi:shield-alert-outline", label: this.t("secTabFindings"), hint: this.t("secTabFindingsHint"), count: finds.length, tone: red ? "red" : finds.length ? "warn" : "ok" },
+        { id: "people", icon: "mdi:account-group-outline", label: this.t("persons"), hint: this.t("persTabHint", { persons: this.formatNumber(persons.length), accounts: this.formatNumber(rows.length - persons.length) }), count: rows.length, tone: "ok" },
+        ...(r.tokens ? [{ id: "tokens", icon: "mdi:key-chain-variant", label: this.t("secTabTokens"), hint: this.t("secSumTokensSub", { n: this.formatNumber(oldTokens.length) }), count: tokens.length, tone: oldTokens.length ? "warn" : "ok" }] : []),
+      ];
+      const open = this.viewTabOf("persons", tabs, finds.length ? "findings" : "people");
+      const nav = this.navTiles("persons", tabs, open, this.t("persons"), true), note = { days: this.formatNumber(open === "tokens" ? r.token_days ?? 90 : r.quiet_days) };
+      const panel = (title, hint, body, key) => `<div class="panel"><div class="panelhead"><div><h2>${this.t(title)}</h2><p>${this.t(hint)}</p></div></div>${body}${this.howCounted(key, note)}</div>`;
+      if (open === "tokens") return `<div class="stack">${head}${nav}${panel("secTabTokens", "secTokHint", this.secTokens(tokens), "secTokFootnote")}</div>`;
+      if (open === "people") return `<div class="stack">${head}${nav}${panel("persons", "persListHint", this.personList("persons", rows), "persFootnote")}</div>`;
+      const folds = finds.map(f => this.fold(`pers_${f.kind}`, { tone: f.tone, title: this.t(`${f.key}T_${f.kind}`), sub: this.t(`${f.key}X_${f.kind}`, { n: this.formatNumber(f.list.length), admins: this.formatNumber(admins.length) }), pill: this.t("expoWarn") }, `<p class="factnote foldadvice">${this.t(`${f.key}A_${f.kind}`)}</p>${f.body(f.list)}`, false)).join("");
+      const body = finds.length ? `<h3 class="expohd">${this.t("expoToCheck")}</h3>${folds}` : `<div class="emptymsg"><ha-icon icon="mdi:check-circle-outline"></ha-icon>${this.t("persFindNone")}</div>`;
+      return `<div class="stack">${head}${nav}<div class="panel">${body}${this.howCounted("persFootnote", note)}</div></div>`;
+    });
+  }
+
+  personList(id, rows, bare = false) {
+    const roles = p => (p.user ? this.accountRoles(p.user) : []), states = p => this.personStates(p), all = [...Object.keys(PERSON_STATES), "ok"];
+    const fold = p => `per:${id}:${p.id}`, isOpen = p => this.foldOpen(fold(p), false);
+    const origin = p => this.t(p.person ? (p.yaml ? "persFromYaml" : "persFromUi") : !p.user.logins && p.user.token_count ? "persOnlyTokens" : "persOnlyAccount");
+    const things = p => [
+      p.phones.length > 1 ? this.t("persPhones", { n: this.formatNumber(p.phones.length) }) : p.phones[0]?.name || this.t("persNoPhone"),
+      p.trackers.length ? this.tCount("persTrackers", p.trackers.length) : "", !p.person && p.tokens.length ? this.tCount("persTokens", p.tokens.length) : "",
+    ].filter(Boolean);
+    const columns = [
+      { key: "name", label: "persColName", cell: p => `<div class="statcell">${this.expandBtn("data-inc-more", fold(p), isOpen(p), this.t(isOpen(p) ? "incClose" : "incOpen"))}<ha-icon class="incicon" icon="${p.person ? "mdi:account-outline" : "mdi:account-key-outline"}"></ha-icon><div><strong>${this.esc(p.name)}</strong><small class="u-dim u-block">${this.esc(origin(p))}</small></div></div>` },
+      { key: "account", label: "secColAccount", sortable: false, cell: p => (p.user ? `${this.accPills(roles(p))}<small class="u-dim u-block">${this.esc(this.t("secColMfa"))}: ${this.t(p.user.mfa ? "secMfaOn" : "secMfaOff")}</small>` : `<span class="muted">${this.t(p.account_id ? "persAccountUnknown" : "persNoAccount")}</span>`) },
+      { key: "things", label: "persColThings", sortable: false, cell: p => { const [first, ...rest] = things(p); return `${this.esc(first)}${rest.length ? `<small class="u-dim u-block">${this.esc(rest.join(" · "))}</small>` : ""}`; } },
+      { key: "state", label: "sortStatus", dir: "asc", cell: p => states(p).map(s => `<span class="pill ${PERSON_STATES[s]}">${this.esc(this.personStateName(s))}</span>`).join(" ") || `<span class="pill ok">${this.t("persS_ok")}</span>` },
+      { key: "menu", label: "rowMenu", menu: true, narrow: true, sortable: false, cell: p => this.rowMenuHtml(this.personMenu(p)) },
+    ];
+    const groups = !bare && rows.some(p => p.person) && rows.some(p => !p.person);
+    return this.sysList(id, rows, {
+      sort: "name", dir: "asc", cls: "acc", tie: p => p.id, bare,
+      rank: p => (p.person ? 0 : 1),
+      before: groups ? (p, cols, i, page) => (i && page[i - 1].person === p.person ? "" : `<tr class="static daygroup"><td colspan="${cols}">${this.t(p.person ? "persGroupPersons" : "persGroupAccounts")}</td></tr>`) : null,
+      after: p => (isOpen(p) ? `<tr class="static remhist"><td colspan="${columns.length}"><div class="incdetail perchain">${this.personChain(p)}</div></td></tr>` : ""),
+      sorts: [{ key: "name", label: "persColName", dir: "asc", get: p => p.name }, { key: "state", label: "sortStatus", dir: "asc", get: p => all.indexOf(states(p)[0] || "ok") }],
+      filters: [
+        { name: "state", label: "sortStatus", all: this.t("persAllState"), options: all.map(s => [s, this.personStateName(s)]) },
+        { name: "role", label: "secColRole", all: this.t("persAllRole"), options: [["admin", this.t("secRoleAdmin")], ["user", this.t("secRoleUser")], ["none", this.t("persNoAccount")]] },
+      ],
+      filterFns: { state: (p, v) => (v === "ok" ? !states(p).length : states(p).includes(v)), role: (p, v) => (p.user ? (p.user.admin ? "admin" : "user") : "none") === v },
+      text: p => [p.name, p.id, p.user?.name, ...roles(p), ...p.phones.map(x => x.name), ...p.trackers.map(x => x.entity_id)].join(" "), empty: "persNone",
+      rowAttrs: p => `data-inc-row="${this.esc(fold(p))}" tabindex="0" role="button" aria-expanded="${isOpen(p)}"`, columns,
+      exportName: bare ? undefined : "persons-accounts", header: [this.t("persColName"), this.t("secColAccount"), this.t("secColRole"), this.t("secColMfa"), this.t("secColLogin"), this.t("persPhone"), this.t("missing_tracker"), this.t("sortStatus")],
+      rows: p => [p.name, p.user?.name || "", roles(p).join("; "), p.user ? this.t(p.user.mfa ? "secMfaOn" : "secMfaOff") : "", p.user?.last_login || "", p.phones.map(x => x.name).join("; "), p.trackers.map(x => x.entity_id).join("; "), states(p).map(s => this.personStateName(s)).join("; ") || this.t("persS_ok")],
+    });
+  }
+
+  personMenu(p) {
+    const users = ["mdi:home-outline", "secOpenUsers", 'data-ha-path="/config/users"'], known = p.person && this.findObject(`entity:${p.id}`), key = this.esc(`entity:${p.id}`);
+    const tracker = p.trackers.find(x => x.finding && this.findingByKey(x.finding));
+    return [
+      tracker ? ["mdi:wrench-outline", this.byHandGone(this.findingByKey(tracker.finding)) ? "fixWay_person_yaml" : "fixWay_replace_tracker", `data-fix-open="${this.esc(tracker.finding)}"`] : null,
+      this.phoneSwapFits(p) ? ["mdi:cellphone-arrow-down", "nphMenu", `data-phone-swap="${this.esc(p.id)}"`] : null,
+      p.person ? ["mdi:account-arrow-right-outline", "plvMenu", `data-person-leaves="${this.esc(p.id)}"`] : null,
+      known ? ["mdi:open-in-new", "polOpenObject", `data-object="${key}"`] : null,
+      known && Object.keys(p.used).length ? ["mdi:source-fork", "persShowUses", `data-graph-open="${key}"`] : null,
+      p.tokens.length ? ["mdi:key-chain-variant", "persShowTokens", 'data-view-tab="persons|tokens"'] : null,
+      p.person ? ["mdi:home-outline", "fixWay_open_person", 'data-ha-path="/config/person"'] : null,
+      p.user ? users : null,
+    ].filter(Boolean);
+  }
+
+  // Unfolded: the account, each phone and tracker with its state, the tokens, and what uses the person. Never where somebody is.
+  personChain(p) {
+    const line = (label, title, sub, pill = "", tone = "mute") => `<div class="row static"><span class="row-text"><strong>${this.esc(label)}: ${title}</strong>${sub ? `<small>${sub}</small>` : ""}</span>${pill ? `<span class="pill ${tone}">${this.esc(pill)}</span>` : ""}</div>`;
+    const u = p.user, login = u && (!u.logins && u.token_count ? this.t("secLoginTokens") : u.last_login ? this.formatDate(u.last_login) : this.t("secLoginNever"));
+    const account = u
+      ? line(this.t("secColAccount"), this.esc(u.name), this.esc([...this.accountRoles(u), `${this.t("secColMfa")}: ${this.t(u.mfa ? "secMfaOn" : "secMfaOff")}`, `${this.t("secColLogin")}: ${login}`].join(" · ")), u.active ? "" : this.t("secRoleOff"), "warn")
+      : line(this.t("secColAccount"), this.t(p.account_id ? "persAccountUnknown" : "persNoAccount"), "", p.account_id ? this.t("missing") : "", "red");
+    const name = x => (x.device_id && this.findObject(`device:${x.device_id}`) ? `<button class="link" data-object="${this.esc(`device:${x.device_id}`)}">${this.esc(x.name)}</button>` : this.esc(x.name));
+    const phones = p.phones.map(x => line(this.t("persPhone"), name(x), x.notify ? this.esc([`${this.t("persNotify")}: ${x.notify}`, x.notify_used ? this.t("persCallers", { n: this.formatNumber(x.notify_used) }) : ""].filter(Boolean).join(" · ")) : "", this.t(`persP_${x.state}`, { n: this.formatNumber(x.days || 0) }), { ok: "ok", quiet: "warn" }[x.state] || "mute")).join("");
+    const trackers = p.trackers.map(x => {
+      const f = x.finding && this.findingByKey(x.finding);
+      return line(this.t("missing_tracker"), this.esc(x.entity_id), f ? this.esc(this.suggestText(f)) : "", this.t(x.present ? "persPresent" : "missing"), x.present ? "ok" : f ? "red" : "warn");
+    }).join("");
+    const tokens = p.tokens.map(x => line(this.t("secColToken"), this.esc(x.name), "", this.t("secTokDays", { n: this.formatNumber(x.days) }), x.old || !x.account_active ? "warn" : "mute")).join("");
+    const used = Object.keys(p.used).length ? line(this.t("persUsedIn"), this.esc(this.stormUsedText(p.used)), "") : "";
+    return account + phones + trackers + tokens + used;
+  }
+}
+
+// The assistant "New phone" on the page Persons & accounts: notifications, entities and trackers of the old phone move to
+// the new one in one ordinary plan (see persons.py phone_matches, 44-exchange.js); mixed into the panel in 99-register.js.
+Object.assign(TEXT.de, {
+  nphMenu: "Neues Handy …", nphFor: "Neues Handy: {name}",
+  nphHint: "Stellt Benachrichtigungen, Entitäten und Tracker vom alten auf das neue Handy um. Daraus wird eine Vorschau mit Backup, Prüfung und Rückgängig.",
+  nphOld: "Altes Handy", nphNew: "Neues Handy", nphPick: "Handy wählen", nphBack: "Zurück zu Personen & Konten",
+  nphPickFirst: "Wähle das alte und das neue Handy.",
+  nphWhat: "Was umgestellt wird", nphReady: "bereit", nphNothing: "nichts umzustellen", nphOpen: "offen", nphByHand: "von Hand",
+  nphNotify: "Benachrichtigungen", nphNotifyNone: "Keine Automation und kein Dashboard ruft die Benachrichtigung des alten Handys auf.",
+  nphNotifyMissing: "Das neue Handy hat noch keine Benachrichtigung. Erlaube sie in der Companion App und starte Home Assistant neu.",
+  nphNotifySame: "Beide Handys benutzen dieselbe Benachrichtigung.",
+  nphEntities: "Entitäten", nphEntitiesSub: "{n} von {all} benutzten Entitäten zugeordnet", nphEntitiesNone: "Keine Entität des alten Handys wird benutzt.",
+  nphMatchHint: "Gleiche Sensoren der Companion App sind schon zugeordnet. Prüfe den Rest selbst.",
+  nphTracker: "Tracker bei {name}", nphTrackerKept: "Das neue Handy ist schon eingetragen, das alte wird herausgenommen.",
+  nphTrackerOpen: "{id} hat noch kein Gegenstück. Wähle es unten in der Liste.", nphTrackerYaml: "Die Person steht in YAML. Ändere den Tracker dort selbst.",
+  nphDevice: "Direkt als Gerät angesprochen", nphDeviceSub: "Diese Stellen nennen das alte Handy als Gerät. Wähle dort selbst das neue Handy.",
+  nphCreate: "Vorschau: {n} Umstellungen", nphCreate1: "Vorschau: 1 Umstellung", nphAfter: "Danach",
+  nphStay: "Das alte Handy bleibt bestehen. Sobald der letzte Scan keine Verwendung mehr findet, steht hier der Weg zum Entfernen.",
+  nphClear: "Der letzte Scan findet keine Verwendung von {name} mehr. Templates solltest du vorher selbst prüfen. Das Handy entfernst du in Home Assistant.",
+  nphRemove: "Companion App in Home Assistant öffnen",
+});
+Object.assign(TEXT.en, {
+  nphMenu: "New phone …", nphFor: "New phone: {name}",
+  nphHint: "Moves notifications, entities and trackers from the old phone to the new one. This becomes a preview with backup, check and undo.",
+  nphOld: "Old phone", nphNew: "New phone", nphPick: "Choose a phone", nphBack: "Back to Persons & accounts",
+  nphPickFirst: "Choose the old and the new phone.",
+  nphWhat: "What is moved", nphReady: "ready", nphNothing: "nothing to move", nphOpen: "open", nphByHand: "by hand",
+  nphNotify: "Notifications", nphNotifyNone: "No automation and no dashboard calls the notification of the old phone.",
+  nphNotifyMissing: "The new phone has no notification yet. Allow it in the companion app and restart Home Assistant.",
+  nphNotifySame: "Both phones use the same notification.",
+  nphEntities: "Entities", nphEntitiesSub: "{n} of {all} used entities assigned", nphEntitiesNone: "No entity of the old phone is used.",
+  nphMatchHint: "Identical sensors of the companion app are already assigned. Check the rest yourself.",
+  nphTracker: "Tracker of {name}", nphTrackerKept: "The new phone is already listed, the old one is taken out.",
+  nphTrackerOpen: "{id} has no counterpart yet. Choose it in the list below.", nphTrackerYaml: "The person is in YAML. Change the tracker there yourself.",
+  nphDevice: "Addressed directly as a device", nphDeviceSub: "These places name the old phone as a device. Choose the new phone there yourself.",
+  nphCreate: "Preview: {n} changes", nphCreate1: "Preview: 1 change", nphAfter: "Afterwards",
+  nphStay: "The old phone stays. As soon as the last scan finds no more use of it, the way to remove it appears here.",
+  nphClear: "The last scan finds no more use of {name}. Check templates yourself first. You remove the phone in Home Assistant.",
+  nphRemove: "Open the companion app in Home Assistant",
+});
+
+class PhoneSwapMixin {
+  // Both phones need a device: without one there are no entities to pair.
+  phoneChoices() { return (this.sysState("persons").data?.phones || []).filter(x => x.device_id); }
+
+  phoneSwapFits(p) { return this.phoneChoices().length > 1 && p.phones.some(x => x.device_id); }
+
+  // The silent phone is the old one and the only one that reports the new one; anything less clear is left to the person.
+  phoneSwapStart(id) {
+    const p = this.personRows(this.sysState("persons").data).find(x => x.id === id);
+    if (!p) return;
+    const own = p.phones.filter(x => x.device_id), quiet = own.filter(x => x.state === "quiet"), live = own.filter(x => x.state === "ok");
+    this.phoneSwap = { id, name: p.name, own: own.map(x => x.entry_id), old: quiet.length === 1 ? quiet[0].entry_id : "", new: live.length === 1 ? live[0].entry_id : "", notify: true, planned: false, scan: "" };
+    this.phoneSwapLoad();
+  }
+
+  async phoneSwapLoad() {
+    const sw = this.phoneSwap, of = id => this.phoneChoices().find(x => x.entry_id === id);
+    this.ex = null;
+    const old = of(sw.old), fresh = of(sw.new);
+    if (!old || !fresh) return this.render();
+    const ex = this.exchangeState();
+    ex.oldDev = old.device_id; ex.newDev = fresh.device_id;
+    await this.loadPairs();
+    // The same sensor of the same app is proven, so it is assigned; a mere likeness stays a suggestion.
+    for (const pair of ex.result?.pairs || []) if (pair.used && pair.match) ex.choices[pair.object_id] = { target: pair.match };
+    this.render();
+  }
+
+  phoneSwapClose() { this.phoneSwap = null; this.ex = null; }
+
+  phoneSwapNotify(old, fresh) { return Boolean(old?.notify && old.notify_used && fresh?.notify && fresh.notify !== old.notify); }
+
+  phoneSwapActions() {
+    const sw = this.phoneSwap, of = id => this.phoneChoices().find(x => x.entry_id === id), old = of(sw.old), fresh = of(sw.new);
+    const notify = sw.notify && this.phoneSwapNotify(old, fresh) ? [{ kind: "replace_references", object_id: old.notify, target: fresh.notify, target_kind: "action" }] : [];
+    return [...notify, ...this.exchangeActions()];
+  }
+
+  async phoneSwapCreate() {
+    const actions = this.phoneSwapActions();
+    if (!actions.length || this.cleanupBusy) return;
+    this.cleanupBusy = true; this.cleanupError = ""; this.render();
+    try {
+      const plan = await this._hass.callWS({ type: "ha_housekeeper/plan_create", actions });
+      Object.assign(this.phoneSwap, { planned: true, scan: this.data?.meta?.scanned_at || "" });
+      this.openNewPlan(plan, null);
+    } catch (err) { this.cleanupError = this.errText(err); }
+    this.cleanupBusy = false; this.render();
+  }
+
+  // After a plan from here, a new scan says what still uses the old phone.
+  phoneSwapRefresh() {
+    const sw = this.phoneSwap, scan = this.data?.meta?.scanned_at || "";
+    if (!sw.planned || sw.scan === scan) return;
+    sw.scan = scan;
+    setTimeout(async () => { await this.sysLoad("persons"); if (this.phoneSwap === sw) this.phoneSwapLoad(); }, 0);
+  }
+
+  phoneSwapView(r) {
+    this.phoneSwapRefresh();
+    const sw = this.phoneSwap, phones = this.phoneChoices(), old = phones.find(x => x.entry_id === sw.old), fresh = phones.find(x => x.entry_id === sw.new);
+    const ex = this.exchangeState(), esc = v => this.esc(v), num = n => this.formatNumber(n);
+    const option = (x, side) => `<option value="${esc(x.entry_id)}" ${sw[side] === x.entry_id ? "selected" : ""}>${esc(x.name)} (${esc(this.t(`persP_${x.state}`, { n: num(x.days || 0) }))})</option>`;
+    const select = (side, list) => `<div><label for="nph-${side}">${this.t(side === "old" ? "nphOld" : "nphNew")}</label><select id="nph-${side}" data-phone-side="${side}"><option value="">${this.t("nphPick")}</option>${list.map(x => option(x, side)).join("")}</select></div>`;
+    // The old phone is one of this person; the new one may not be signed in with the same account yet.
+    const top = `<div class="crumbs"><button class="btn" data-phone-close><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("nphBack")}</button></div>
+      <div class="panel"><div class="panelhead"><div><h2>${esc(this.t("nphFor", { name: sw.name }))}</h2><p>${this.t("nphHint")}</p></div></div><div class="exgrid">${select("old", phones.filter(x => sw.own.includes(x.entry_id) && x.entry_id !== sw.new))}<ha-icon icon="mdi:arrow-right" aria-hidden="true"></ha-icon>${select("new", phones.filter(x => x.entry_id !== sw.old))}</div>${ex.error ? this.notice("err", ex.error) : ""}${this.cleanupError ? this.notice("err", this.cleanupError) : ""}`;
+    if (!old || !fresh) return `<div class="stack">${top}<p class="factnote pad">${this.t("nphPickFirst")}</p></div></div>`;
+    if (ex.loading) return `<div class="stack">${top}${this.skeleton("exLoading")}</div></div>`;
+    if (!ex.result) return `<div class="stack">${top}</div></div>`;
+
+    const task = (icon, title, sub, state, tone, extra = "") => `<div class="row static">${extra || `<ha-icon icon="${icon}"></ha-icon>`}<span class="row-text"><strong>${title}</strong><small>${sub}</small></span><span class="pill ${tone}">${this.t(state)}</span></div>`;
+    const moves = this.phoneSwapNotify(old, fresh), used = ex.result.pairs.filter(x => x.used), chosen = used.filter(x => ex.choices[x.object_id]?.target);
+    const noPush = old.notify_used && !fresh.notify;
+    const notify = moves
+      ? task("", this.t("nphNotify"), `${esc(this.t("persCallers", { n: num(old.notify_used) }))} · ${esc(old.notify)} → ${esc(fresh.notify)}`, sw.notify ? "nphReady" : "nphOpen", sw.notify ? "ok" : "mute", `<input type="checkbox" data-phone-notify aria-label="${this.t("nphNotify")}" ${sw.notify ? "checked" : ""}>`)
+      : task("mdi:bell-outline", this.t("nphNotify"), this.t(noPush ? "nphNotifyMissing" : old.notify_used ? "nphNotifySame" : "nphNotifyNone"), noPush ? "nphOpen" : "nphNothing", noPush ? "warn" : "mute");
+    const entities = used.length
+      ? task("mdi:format-list-bulleted", this.t("nphEntities"), this.t("nphEntitiesSub", { n: num(chosen.length), all: num(used.length) }), chosen.length === used.length ? "nphReady" : "nphOpen", chosen.length === used.length ? "ok" : "warn")
+      : task("mdi:format-list-bulleted", this.t("nphEntities"), this.t("nphEntitiesNone"), "nphNothing", "mute");
+    const trackers = r.persons.flatMap(p => p.trackers.filter(x => x.phone === old.entry_id).map(x => {
+      const target = ex.choices[x.entity_id]?.target, title = esc(this.t("nphTracker", { name: p.name }));
+      if (p.yaml) return task("mdi:map-marker-account-outline", title, this.t("nphTrackerYaml"), "nphByHand", "warn");
+      if (!target) return task("mdi:map-marker-account-outline", title, esc(this.t("nphTrackerOpen", { id: x.entity_id })), "nphOpen", "warn");
+      const there = p.trackers.some(y => y.entity_id === target);
+      return task("mdi:map-marker-account-outline", title, `${esc(x.entity_id)} → ${esc(target)}${there ? ` · ${this.t("nphTrackerKept")}` : ""}`, "nphReady", "ok");
+    })).join("");
+    const users = old.device_users || [];
+    const direct = users.length ? `${task("mdi:hand-back-right-outline", this.t("nphDevice"), this.t("nphDeviceSub"), "nphByHand", "warn")}<div class="chips pad">${users.map(key => `<button class="chip" data-object="${esc(key)}">${esc(this.findObject(key)?.name || key.split(":").slice(1).join(":"))}</button>`).join("")}</div>` : "";
+    const n = this.phoneSwapActions().length, left = used.length + (old.notify_used || 0) + users.length;
+    const create = `<div class="setrow planfoot"><small class="u-m0">${this.t("repairDryRun")}</small><button class="btn primary" data-phone-create ${n && !this.cleanupBusy ? "" : "disabled"}>${this.cleanupBusy ? this.t("planCreating") : this.tCount("nphCreate", n)}</button></div>`;
+    const list = used.length ? `<div class="panel"><div class="panelhead"><div><h2>${this.t("nphEntities")}</h2><p>${this.t("nphMatchHint")}</p></div></div>${this.pairsList(used)}</div>` : "";
+    const after = `<div class="panel"><div class="panelhead"><div><h2>${this.t("nphAfter")}</h2><p>${left ? this.t("nphStay") : esc(this.t("nphClear", { name: old.name }))}</p></div>${left ? "" : `<button class="btn" data-ha-path="/config/integrations/integration/mobile_app"><ha-icon icon="mdi:home-outline"></ha-icon>${this.t("nphRemove")}</button>`}</div></div>`;
+    return `<div class="stack">${top}</div><div class="panel"><div class="panelhead"><h2>${this.t("nphWhat")}</h2></div>${notify}${entities}${trackers}${direct}${create}</div>${list}${after}</div>`;
+  }
+
+  bindPhoneSwap(root) {
+    root.querySelectorAll("[data-phone-swap]").forEach(el => el.onclick = ev => { ev.stopPropagation(); this.phoneSwapStart(el.dataset.phoneSwap); });
+    root.querySelector("[data-phone-close]")?.addEventListener("click", () => { this.phoneSwapClose(); this.render(); });
+    root.querySelectorAll("[data-phone-side]").forEach(el => el.onchange = () => { Object.assign(this.phoneSwap, { [el.dataset.phoneSide]: el.value, planned: false }); this.phoneSwapLoad(); });
+    root.querySelector("[data-phone-notify]")?.addEventListener("change", ev => { this.phoneSwap.notify = ev.target.checked; this.render(); });
+    root.querySelector("[data-phone-create]")?.addEventListener("click", () => this.phoneSwapCreate());
+  }
+}
+
+// "What happens when you remove it?": a page below an integration, a card or an app. It says what is known to break, what
+// goes, what stays and what cannot be seen, then the steps. It only explains: Housekeeper removes nothing here.
+// Built from the usage (79-usage.js), so "nothing found" is grey and never a promise.
+Object.assign(TEXT.de, {
+  rmTitle: "Was passiert beim Entfernen?", rmHit: "Geht danach nicht mehr richtig", rmGone: "Verschwindet", rmStay: "Bleibt zurück", rmUnsure: "Nicht prüfbar", rmSteps: "So entfernst du es", rmNote: "Housekeeper entfernt hier nichts selbst.", rmNoHit: "Keine betroffene Stelle gefunden.",
+  rmVPlaces: "{n} Stellen sind betroffen", rmVPlaces1: "1 Stelle ist betroffen", rmVPlacesX: "Ändere sie zuerst, sonst laufen sie nach dem Entfernen ins Leere.",
+  rmVDash: "{n} Dashboards sind betroffen", rmVDash1: "1 Dashboard ist betroffen", rmVDashX: "An der Stelle der Karte erscheint danach eine Fehlermeldung.",
+  rmVLink: "{n} Einträge hängen vermutlich daran", rmVLink1: "1 Eintrag hängt vermutlich daran", rmVLinkX: "Ohne die App funktioniert die Verbindung wahrscheinlich nicht mehr.",
+  rmVNone: "Keine betroffene Stelle gefunden", rmVNoneX: "Das ist keine Garantie. Sieh dir vorher an, was verschwindet.", rmVIdle: "Es ändert sich voraussichtlich nichts", rmVIdleX: "Die Integration ist nicht geladen und hat keinen Eintrag.",
+  rmEnt: "{n} Entitäten", rmEnt1: "1 Entität", rmDev: "{n} Geräte", rmDev1: "1 Gerät", rmEntry: "{n} Einträge", rmEntry1: "1 Eintrag",
+  rmR_TRIGGERS_ON: "{what} als Auslöser", rmR_USES_AS_CONDITION: "{what} als Bedingung", rmR_TARGETS: "steuert {what}", rmR_REFERENCES: "benutzt {what}", rmR_SHOWS: "zeigt {what}", rmR_INCLUDES: "enthält {what}", rmCalls: "ruft eine Aktion der Integration auf", rmCard: "benutzt eine Karte daraus", rmAssumed: "vermutet aus den Einstellungen",
+  rmUsedOf: "{n} davon werden oben verwendet", rmUsedOf1: "1 davon wird oben verwendet", rmFolder: "Ordner {path}", rmFiles: "Dateien der Karte und ihre Dashboard-Ressource", rmApp: "Die App und ihre Einstellungen", rmAppX: "Je nach App auch ihre Daten.",
+  rmShared: "Gehören auch zu einer anderen Integration.", rmKeepStats: "Langzeitstatistik von {what}", rmStatsX: "Home Assistant behält die Werte, bis du sie löschst.", rmEntryStay: "Meldet danach wahrscheinlich einen Fehler.",
+  rmU_int: "Templates in YAML-Dateien, externe Programme und Node-RED sieht Housekeeper nicht. Auch eine eigene Oberfläche der Integration zählt nicht als Verwendung.", rmU_idle: "Steht die Integration in der YAML-Konfiguration, entferne dort auch ihren Abschnitt.",
+  rmU_card: "Dashboards, die ihre Karten erst im Browser erzeugen, sieht Housekeeper nicht. Hast du die Ressource in YAML eingetragen, entferne sie dort selbst.", rmU_app: "Geräte und Programme, die direkt mit der App sprechen, sieht Home Assistant nicht.",
+  rmS_places: "Betroffene Stellen ändern", rmS_placesX: "Entitäten kannst du mit dem Assistenten ersetzen.", rmS_entry: "Eintrag in Home Assistant löschen", rmS_entryX: "Damit verschwinden auch die Entitäten.", rmS_yaml: "Abschnitt der Integration aus der YAML-Konfiguration nehmen",
+  rmS_hacs: "In HACS entfernen", rmS_folder: "Ordner {path} löschen", rmS_restart: "Home Assistant neu starten", rmS_cards: "Karte in den Dashboards ersetzen oder löschen", rmS_reload: "Seite im Browser neu laden",
+  rmS_backup: "Backup mit dieser App anlegen", rmS_backupX: "Nur so lassen sich ihre Daten zurückholen.", rmS_backupGo: "Backups öffnen", rmS_linked: "Verbundene Integration umstellen oder löschen", rmS_app: "App in Home Assistant deinstallieren",
+});
+Object.assign(TEXT.en, {
+  rmTitle: "What happens when you remove it?", rmHit: "No longer works properly", rmGone: "Goes away", rmStay: "Stays behind", rmUnsure: "Cannot be checked", rmSteps: "How to remove it", rmNote: "Housekeeper removes nothing here itself.", rmNoHit: "No affected place found.",
+  rmVPlaces: "{n} places are affected", rmVPlaces1: "1 place is affected", rmVPlacesX: "Change them first, or they will point to nothing after the removal.",
+  rmVDash: "{n} dashboards are affected", rmVDash1: "1 dashboard is affected", rmVDashX: "An error message will appear in place of the card.",
+  rmVLink: "{n} entries probably depend on it", rmVLink1: "1 entry probably depends on it", rmVLinkX: "Without the app the connection will probably stop working.",
+  rmVNone: "No affected place found", rmVNoneX: "This is no guarantee. Look at what goes away first.", rmVIdle: "Nothing is expected to change", rmVIdleX: "The integration is not loaded and has no entry.",
+  rmEnt: "{n} entities", rmEnt1: "1 entity", rmDev: "{n} devices", rmDev1: "1 device", rmEntry: "{n} entries", rmEntry1: "1 entry",
+  rmR_TRIGGERS_ON: "{what} as trigger", rmR_USES_AS_CONDITION: "{what} as condition", rmR_TARGETS: "controls {what}", rmR_REFERENCES: "uses {what}", rmR_SHOWS: "shows {what}", rmR_INCLUDES: "contains {what}", rmCalls: "calls an action of the integration", rmCard: "uses a card from it", rmAssumed: "assumed from the settings",
+  rmUsedOf: "{n} of them are used above", rmUsedOf1: "1 of them is used above", rmFolder: "Folder {path}", rmFiles: "Files of the card and its dashboard resource", rmApp: "The app and its settings", rmAppX: "Depending on the app, its data too.",
+  rmShared: "Also belong to another integration.", rmKeepStats: "Long-term statistics of {what}", rmStatsX: "Home Assistant keeps the values until you delete them.", rmEntryStay: "Will probably report an error.",
+  rmU_int: "Housekeeper does not see templates in YAML files, external programs and Node-RED. An interface of the integration itself does not count as usage either.", rmU_idle: "If the integration is in the YAML configuration, remove its section there too.",
+  rmU_card: "Housekeeper does not see dashboards that create their cards in the browser. If you added the resource in YAML, remove it there yourself.", rmU_app: "Home Assistant does not see devices and programs that talk to the app directly.",
+  rmS_places: "Change the affected places", rmS_placesX: "You can replace entities with the assistant.", rmS_entry: "Delete the entry in Home Assistant", rmS_entryX: "Its entities go with it.", rmS_yaml: "Take the section of the integration out of the YAML configuration",
+  rmS_hacs: "Remove it in HACS", rmS_folder: "Delete the folder {path}", rmS_restart: "Restart Home Assistant", rmS_cards: "Replace or delete the card on the dashboards", rmS_reload: "Reload the page in the browser",
+  rmS_backup: "Create a backup with this app", rmS_backupX: "Only then can its data be brought back.", rmS_backupGo: "Open backups", rmS_linked: "Change or delete the connected integration", rmS_app: "Uninstall the app in Home Assistant",
+});
+
+const RM_SHOWN = 20;
+
+class RemovalMixin {
+  // "1 entity", "3 entities"
+  rmCount(key, n) { return n === 1 ? this.t(`${key}1`) : this.t(key, { n: this.formatNumber(n) }); }
+
+  // How one object uses the integration, in words: each target counts once, under the most telling kind of reference.
+  rmReason(use) {
+    const seen = new Set(), parts = [];
+    for (const relation of USAGE_RELATIONS.filter(r => r !== "REFERENCES").concat("REFERENCES")) {
+      const left = [...(use.targets[relation] || [])].filter(k => !seen.has(k));
+      left.forEach(k => seen.add(k));
+      const what = [["entity:", "rmEnt"], ["device:", "rmDev"], ["config_entry:", "rmEntry"]].map(([type, key]) => [key, left.filter(k => k.startsWith(type)).length]).filter(([, n]) => n).map(([key, n]) => this.rmCount(key, n)).join(", ");
+      if (what) parts.push(this.t(`rmR_${relation}`, { what }));
+    }
+    if (use.calls) parts.push(this.t("rmCalls"));
+    return parts.join(", ");
+  }
+
+  rmHacsButton(repo) { return repo?.id ? `<button type="button" class="link" data-ha-path="${this.esc(`/hacs/repository/${encodeURIComponent(repo.id)}`)}">${this.t("intHacsOpen")}</button>` : ""; }
+
+  rmHaButton(item) { const path = this.haPath(item); return path ? `<button type="button" class="link" data-ha-path="${this.esc(path)}">${this.t("openInHA")}</button>` : ""; }
+
+  // { tone, head, text, hits: [[object, reason]], gone/stay: [[text, note]], unsure, steps: [[text, note, button]] }, or null when the usage is not known.
+  removalOf(item) {
+    if (item.object_type === "integration") return item.custom ? this.removalOfIntegration(item) : null;
+    if (item.object_type === "repository") return this.removalOfCard(item.repo);
+    return item.object_type === "app" ? this.removalOfApp(item) : null;
+  }
+
+  removalOfIntegration(item) {
+    const entries = this.intEntries(item), idle = this.usageOfDomain(item.domain, entries).key === "idle";
+    const path = item.integration_dir || `custom_components/${item.domain}`, restart = [this.t("rmS_restart")];
+    const remove = item.hacs?.id ? [this.t("rmS_hacs"), "", this.rmHacsButton(item.hacs)] : [this.t("rmS_folder", { path })];
+    const folder = [this.t("rmFolder", { path })];
+    if (idle) return { tone: "ok", head: this.t("rmVIdle"), text: this.t("rmVIdleX"), hits: [], gone: [folder], stay: [], unsure: "rmU_idle", steps: [remove, restart] };
+    const uses = this.usageUses(item.domain), members = this.intMembers(item), ids = new Set(entries.map(e => e.object_id));
+    const entities = members.filter(o => o.object_type === "entity"), devices = members.filter(o => o.object_type === "device");
+    const shared = devices.filter(d => d.config_entry_ids.some(id => !ids.has(id))).length;
+    const targets = new Set(uses.flatMap(u => Object.values(u.targets).flatMap(s => [...s])));
+    const used = entities.filter(o => targets.has(this.objectKey(o))), stats = entities.filter(o => o.has_statistics).length;
+    const replace = used.length ? `<button type="button" class="link" data-act-replace-many="${this.esc(used.map(o => o.object_id).join(","))}">${this.t("actReplaceMany")}</button>` : "";
+    const row = (key, n, note = "") => (n ? [[this.rmCount(key, n), note]] : []);
+    return {
+      ...(uses.length ? { tone: "red", head: this.rmCount("rmVPlaces", uses.length), text: this.t("rmVPlacesX") } : { tone: "mute", head: this.t("rmVNone"), text: this.t("rmVNoneX") }),
+      hits: uses.map(u => [u.source, this.rmReason(u)]), all: "used",
+      gone: [...row("rmEnt", entities.length, used.length ? this.rmCount("rmUsedOf", used.length) : ""), ...row("rmDev", devices.length - shared), ...row("rmEntry", entries.length), folder],
+      stay: [...row("rmDev", shared, this.t("rmShared")), ...(stats ? [[this.t("rmKeepStats", { what: this.rmCount("rmEnt", stats) }), this.t("rmStatsX")]] : [])],
+      unsure: "rmU_int",
+      steps: [...(uses.length ? [[this.t("rmS_places"), replace ? this.t("rmS_placesX") : "", replace]] : []), entries.length ? [this.t("rmS_entry"), entities.length ? this.t("rmS_entryX") : "", this.rmHaButton(item)] : [this.t("rmS_yaml")], remove, restart],
+    };
+  }
+
+  removalOfCard(repo) {
+    const u = repo.category === "plugin" ? this.usageOfRepo(repo) : null;
+    if (!u || u.key === "na") return null;
+    const n = u.sources.length;
+    return {
+      ...(n ? { tone: "red", head: this.rmCount("rmVDash", n), text: this.t("rmVDashX") } : { tone: "mute", head: this.t("rmVNone"), text: this.t("rmVNoneX") }),
+      hits: u.sources.map(o => [o, this.t("rmCard")]), gone: [[this.t("rmFiles")]], stay: [], unsure: "rmU_card",
+      steps: [...(n ? [[this.t("rmS_cards")]] : []), [this.t("rmS_hacs"), "", this.rmHacsButton(repo)], [this.t("rmS_reload")]],
+    };
+  }
+
+  removalOfApp(item) {
+    const sources = this.usageOfApp(item).sources, n = sources.length;
+    const reason = o => { const places = this.usageSources(o.domain).length; return [this.t("rmAssumed"), places ? this.usageNote({ key: "used", unit: "usagePlaces", sources: { length: places } }) : ""].filter(Boolean).join(" · "); };
+    return {
+      ...(n ? { tone: "red", head: this.rmCount("rmVLink", n), text: this.t("rmVLinkX") } : { tone: "mute", head: this.t("rmVNone"), text: this.t("rmVNoneX") }),
+      hits: sources.map(o => [o, reason(o)]), gone: [[this.t("rmApp"), this.t("rmAppX")]], stay: n ? [[this.rmCount("rmEntry", n), this.t("rmEntryStay")]] : [], unsure: "rmU_app",
+      steps: [[this.t("rmS_backup"), this.t("rmS_backupX"), `<button type="button" class="link" data-jump="maintenance" data-jump-tab="backup">${this.t("rmS_backupGo")}</button>`], ...(n ? [[this.t("rmS_linked"), "", n === 1 ? this.rmHaButton(sources[0]) : ""]] : []), [this.t("rmS_app"), "", this.rmHaButton(item)]],
+    };
+  }
+
+  // The page, or "" when there is nothing to say; then the page of the object itself is shown.
+  removalPage(item) {
+    if (item.object_type === "repository" && item.repo.category === "plugin") this.sysEnsure("storage");
+    const r = this.removalOf(item);
+    if (!r) return "";
+    const line = ([text, note]) => `<div class="row static"><span class="row-text"><strong>${this.esc(text)}</strong>${note ? `<small>${this.esc(note)}</small>` : ""}</span></div>`;
+    const card = (title, body) => `<section class="panel"><div class="panelhead"><h2>${this.t(title)}</h2></div>${body}</section>`;
+    const hits = r.hits.slice(0, r.all ? RM_SHOWN : undefined).map(([o, why]) => this.usageRow(o, `${this.t(o.object_type)} · ${why}`)).join("");
+    const all = r.all && r.hits.length > RM_SHOWN ? `<div class="pad"><button type="button" class="link" data-detail-tab-go="${r.all}">${this.t("usageAll", { n: this.formatNumber(r.hits.length) })}</button></div>` : "";
+    const icon = { red: "mdi:alert-outline", ok: "mdi:check-circle-outline", mute: "mdi:help-circle-outline" }[r.tone];
+    const steps = r.steps.map(([text, note, button]) => `<li><strong>${this.esc(text)}</strong>${button ? ` · ${button}` : ""}${note ? `<small>${this.esc(note)}</small>` : ""}</li>`).join("");
+    return `<div class="crumbs"><button class="btn" data-goto-tab="overview"><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("backToName", { name: this.esc(item.name) })}</button><span class="trail">${this.t(this.view)} › ${this.esc(item.name)}</span></div>
+      <div class="rmpage"><h1>${this.t("rmTitle")}</h1>
+      <div class="outcome ${r.tone}"><ha-icon icon="${icon}"></ha-icon><span><strong>${this.esc(r.head)}</strong><small>${this.esc(r.text)}</small></span></div>
+      <div class="stack">${card("rmHit", hits ? hits + all : `<div class="pad"><p class="factnote">${this.t("rmNoHit")}</p></div>`)}${card("rmGone", r.gone.map(line).join(""))}${r.stay.length ? card("rmStay", r.stay.map(line).join("")) : ""}${card("rmUnsure", `<div class="pad"><p class="factnote">${this.esc(this.t(r.unsure))}</p></div>`)}${card("rmSteps", `<ol class="rmsteps">${steps}</ol><p class="factnote">${this.t("rmNote")}</p>`)}</div></div>`;
+  }
+}
+
+// "Usage" of custom integrations, HACS repositories and apps: who uses them, as far as Home Assistant shows it. A display
+// only: no finding, no count, no suggestion to remove anything. "None found" never means "not needed", and the page of each
+// object says why. Everything comes from the scan (edges, calls of actions, card types) and the storage report (card files).
+Object.assign(TEXT.de, {
+  usageCol: "Verwendung", usage_used: "Verwendet", usage_idle: "Nicht eingerichtet", usage_none: "Keine Verwendung gefunden", usage_na: "Nicht prüfbar", usage_link: "Verbunden", usage_nolink: "Keine Verbindung gefunden",
+  usagePlaces: "an {n} Stellen", usagePlaces1: "an 1 Stelle", usageDash: "auf {n} Dashboards", usageDash1: "auf 1 Dashboard", usageWith: "mit {names}", usageAll: "Alle {n} ansehen",
+  usageX_idle: "Die Integration ist installiert, aber nicht geladen, und es gibt keinen Eintrag. Entweder wurde sie nie eingerichtet, oder nach der Installation fehlt noch ein Neustart. Steht sie in der YAML-Konfiguration, konnte sie nicht starten.",
+  usageX_none: "Keine Automation, kein Skript, keine Szene und kein Dashboard nutzt eine Entität, ein Gerät oder eine Aktion dieser Integration. Sie kann trotzdem nützlich sein, zum Beispiel über Benachrichtigungen oder eine eigene Oberfläche.",
+  usageX_card: "Kein Dashboard nutzt eine Karte aus diesem Repository. Erweiterungen, die andere Karten oder die Oberfläche verändern, erkennt Housekeeper nicht immer.",
+  usageX_naCard: "Housekeeper kann nicht erkennen, welche Karten dieses Repository mitbringt.", usageX_naTheme: "Das gewählte Theme kann pro Gerät im Browser gespeichert sein. Das sieht Housekeeper nicht.", usageX_na: "Für diese Art kann Housekeeper die Verwendung nicht feststellen.",
+  usageX_link: "Vermutet aus den Einstellungen der Integration.", usageX_nolink: "Keine Integration verweist auf diese App. Viele Apps werden direkt genutzt, zum Beispiel Dateifreigaben oder Editoren. Das sieht Home Assistant nicht.",
+  compSumIdle: "nicht eingerichtet", not_loaded: "Nicht geladen",
+});
+Object.assign(TEXT.en, {
+  usageCol: "Usage", usage_used: "Used", usage_idle: "Not set up", usage_none: "No usage found", usage_na: "Cannot be checked", usage_link: "Connected", usage_nolink: "No connection found",
+  usagePlaces: "in {n} places", usagePlaces1: "in 1 place", usageDash: "on {n} dashboards", usageDash1: "on 1 dashboard", usageWith: "with {names}", usageAll: "Show all {n}",
+  usageX_idle: "The integration is installed but not loaded, and it has no entry. Either it was never set up, or a restart is still missing after the installation. If it is in the YAML configuration, it could not start.",
+  usageX_none: "No automation, script, scene or dashboard uses an entity, a device or an action of this integration. It can still be useful, for example through notifications or an interface of its own.",
+  usageX_card: "No dashboard uses a card from this repository. Housekeeper does not always recognise extensions that change other cards or the interface.",
+  usageX_naCard: "Housekeeper cannot tell which cards this repository brings.", usageX_naTheme: "The chosen theme can be stored per device in the browser. Housekeeper does not see that.", usageX_na: "Housekeeper cannot determine the usage of this kind.",
+  usageX_link: "Assumed from the settings of the integration.", usageX_nolink: "No integration refers to this app. Many apps are used directly, for example file shares or editors. Home Assistant does not see that.",
+  compSumIdle: "not set up", not_loaded: "Not loaded",
+});
+
+const USAGE_TONE = { used: "ok", link: "ok", idle: "warn", none: "mute", nolink: "mute", na: "mute" };
+const USAGE_ORDER = ["idle", "none", "nolink", "na", "link", "used"];
+const USAGE_SHOWN = 5; // places on the overview of a page; the tab "Usage" lists all
+
+class UsageMixin {
+  // domain -> the objects outside it that use one of its entities, devices or entries, or call one of its actions,
+  // each with how: the targets per kind of reference, and whether it calls an action.
+  usageIndex() {
+    return this.memo("usageIndex", [], () => {
+      const found = new Map(), entryDomain = new Map();
+      const objects = this.data?.objects || [];
+      for (const o of objects) if (o.object_type === "config_entry") entryDomain.set(o.object_id, o.domain);
+      const domainsOf = o => {
+        if (!o) return [];
+        if (o.object_type === "config_entry") return [o.domain];
+        if (o.object_type === "device") return (o.config_entry_ids || []).map(id => entryDomain.get(id)).filter(Boolean);
+        return o.object_type === "entity" ? [entryDomain.get(o.config_entry_id) || o.platform].filter(Boolean) : [];
+      };
+      const add = (domain, key, relation, target) => {
+        const source = this.findObject(key);
+        if (!source || domainsOf(source).includes(domain)) return; // a group of the integration itself is no use from outside
+        if (!found.has(domain)) found.set(domain, new Map());
+        const use = found.get(domain).get(key) || { source, targets: {}, calls: false };
+        found.get(domain).set(key, use);
+        if (relation) (use.targets[relation] ||= new Set()).add(target); else use.calls = true;
+      };
+      for (const o of objects) {
+        const domains = domainsOf(o);
+        if (!domains.length) continue;
+        for (const edge of this.edgesTo(this.objectKey(o))) if (USAGE_RELATIONS.includes(edge.relation)) domains.forEach(d => add(d, edge.source, edge.relation, this.objectKey(o)));
+      }
+      for (const [action, keys] of Object.entries(this.data?.action_calls || {})) for (const key of keys) add(action.split(".")[0], key);
+      return found;
+    });
+  }
+
+  usageUses(domain) { return [...(this.usageIndex().get(domain)?.values() || [])]; }
+
+  usageSources(domain) { return this.usageUses(domain).map(u => u.source); }
+
+  // The custom integrations Home Assistant found in the folder, by domain; null when that is unknown.
+  customInstalled() {
+    const list = this.data?.meta?.custom_installed;
+    return Array.isArray(list) && list.length ? this.memo("customInstalled", [list], () => new Map(list.map(c => [c.domain, c]))) : null;
+  }
+
+  // { key, sources, why, unit }: what is known about the use of an integration.
+  usageOfDomain(domain, entries) {
+    const installed = this.customInstalled();
+    if (installed && !installed.get(domain)?.loaded && !entries.some(e => e.status !== "ignored")) return { key: "idle", sources: [], why: "idle" };
+    const sources = this.usageSources(domain);
+    return sources.length ? { key: "used", sources, unit: "usagePlaces" } : { key: "none", sources, why: "none" };
+  }
+
+  // The same for a repository; null while the storage report that names the card files is still being read.
+  usageOfRepo(r) {
+    const na = why => ({ key: "na", sources: [], why });
+    // For an archived repository the list of HACS says itself who uses it, so that it agrees with the rule.
+    const known = r.archived ? (r.used_by || []).map(k => this.findObject(k)).filter(Boolean) : [];
+    if (known.length) return { key: "used", sources: known, unit: r.category === "integration" ? "usagePlaces" : "usageDash" };
+    if (r.category === "integration") {
+      if (!r.domain || !this.customInstalled()) return na("na");
+      return this.usageOfDomain(r.domain, this.findObject(`integration:${r.domain}`)?.entries || []);
+    }
+    if (r.category !== "plugin") return na(r.category === "theme" ? "naTheme" : "na");
+    const st = this.sysState("storage");
+    if (!st.data) return st.error ? na("naCard") : null;
+    const folder = `/${String(r.full_name).split("/").pop().toLowerCase()}/`;
+    const own = (st.data.cards || []).filter(c => ["/hacsfiles", "/local/community"].some(base => String(c.url).toLowerCase().startsWith(base + folder)));
+    const names = new Set(own.flatMap(c => c.elements || []));
+    const dashboards = (this.data?.objects || []).filter(o => o.object_type === "dashboard" && o.health);
+    // The scan reads a script more closely than the list of its elements, so what it found counts as well.
+    const seen = new Set(own.flatMap(c => c.used_by || []));
+    const sources = dashboards.filter(d => seen.has(this.objectKey(d)) || (d.health.custom_types || []).some(x => names.has(x)));
+    if (!sources.length && (!names.size || !dashboards.length || own.some(c => c.status === "unknown"))) return na("naCard");
+    return sources.length ? { key: "used", sources, unit: "usageDash" } : { key: "none", sources, why: "card" };
+  }
+
+  // An app: only whether an integration seems to hang on it. Home Assistant sees nothing of its direct use.
+  usageOfApp(a) {
+    const sources = this.edgesTo(this.objectKey(a)).filter(e => e.relation === "CONNECTED").map(e => this.findObject(e.source)).filter(Boolean);
+    return sources.length ? { key: "link", sources, why: "link" } : { key: "nolink", sources, why: "nolink" };
+  }
+
+  usageNote(u) {
+    const n = u.sources.length;
+    if (u.key === "link") return this.t("usageWith", { names: [...new Set(u.sources.map(s => s.name || s.object_id))].join(", ") });
+    return u.key === "used" ? (n === 1 ? this.t(`${u.unit}1`) : this.t(u.unit, { n: this.formatNumber(n) })) : "";
+  }
+
+  usagePill(u) { return `<span class="pill ${USAGE_TONE[u.key]}">${this.t(`usage_${u.key}`)}</span>`; }
+
+  // Column, sort and filter of a list; `of` gives the usage of a row, or null while it is not known yet.
+  usageParts(items, of) {
+    const key = item => of(item)?.key || "", present = new Set(items.map(key));
+    return {
+      column: { key: "usage", label: "usageCol", cell: item => { const u = of(item), note = u && this.usageNote(u); return u ? `${this.usagePill(u)}${note ? `<small class="placeline">${this.esc(note)}</small>` : ""}` : "–"; } },
+      sort: { key: "usage", label: "usageCol", dir: "asc", get: item => USAGE_ORDER.indexOf(key(item)) * 1e6 + (of(item)?.sources.length || 0) },
+      filter: { name: "usage", label: "usageCol", all: this.t("usageCol"), options: USAGE_ORDER.filter(k => present.has(k)).map(k => [k, this.t(`usage_${k}`)]) },
+      fn: (item, v) => key(item) === v,
+      text: item => { const u = of(item); return u ? [this.t(`usage_${u.key}`), this.usageNote(u)].filter(Boolean).join(", ") : ""; },
+    };
+  }
+
+  usageRow(o, note) { return `<div class="row usagerow" data-object="${this.esc(this.objectKey(o))}" tabindex="0" role="button">${this.tile(o.object_type)}<span class="row-text"><strong>${this.esc(o.name || o.object_id)}</strong><small>${this.esc(note)}</small></span></div>`; }
+
+  // The card on top of a page: the places, or why there are none. `tab` names the tab that lists all of them.
+  usageCard(u, tab = "") {
+    if (!u) return `<section class="panel"><div class="panelhead"><h2>${this.t("usageCol")}</h2></div><div class="pad">–</div></section>`;
+    const n = u.sources.length, shown = tab ? u.sources.slice(0, USAGE_SHOWN) : u.sources;
+    const rows = shown.map(o => this.usageRow(o, this.t(o.object_type))).join("");
+    const all = tab && n > shown.length ? `<div class="pad"><button type="button" class="link" data-detail-tab-go="${tab}">${this.t("usageAll", { n: this.formatNumber(n) })}</button></div>` : "";
+    const why = u.why ? `<div class="pad"><p class="factnote">${this.esc(this.t(`usageX_${u.why}`))}</p></div>` : "";
+    const note = u.key === "used" ? `<p>${this.esc(this.usageNote(u))}</p>` : "";
+    return `<section class="panel"><div class="panelhead"><div><h2>${this.t("usageCol")}</h2>${note}</div>${this.usagePill(u)}</div>${why}${rows}${all}${u.key === "na" ? "" : `<div class="pad"><button type="button" class="link" data-removal>${this.t("rmTitle")}</button></div>`}</section>`;
+  }
+
+  // The page of a repository without a page of its own (card, theme, ...): an object made from the list of HACS.
+  repositoryObject(id) {
+    const r = (this.sysState("hacs").data?.repositories || []).find(x => x.id === id);
+    return r ? { object_type: "repository", object_id: r.id, name: r.name, repo: r } : undefined;
+  }
+
+  repositoryDetail(item) {
+    if (this.detailTab === "removal") { const page = this.removalPage(item); if (page) return page; }
+    const r = item.repo, back = this.trail.length ? this.trail[this.trail.length - 1].name : this.t(this.view);
+    if (r.category === "plugin") this.sysEnsure("storage");
+    return `<div class="crumbs"><button class="btn" data-action="back"><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("backToName", { name: this.esc(back) })}</button><span class="trail">${this.t(this.view)} › ${this.t("hacsColRepo")}</span></div>
+      <div class="panel detailhead">${this.tile("repository")}<div><div class="headpills"><span class="pill mute">${this.esc(this.hacsKind(r))}</span></div><h1>${this.esc(r.name)}</h1><span class="id">${this.esc(r.full_name)}</span></div></div>
+      <div class="stack">${this.archCard(r)}${this.usageCard(this.usageOfRepo(r))}${this.intHacsCard(r)}</div>`;
   }
 }
 
@@ -22388,7 +24497,7 @@ Object.assign(TEXT.de, {
   monitorSaveFailed: "Funktion konnte nicht gespeichert werden: {reason}", monitorDeleteFailed: "Funktion konnte nicht gelöscht werden: {reason}",
   monitorConfirmDelete: "Die Funktion „{name}“, ihr HA-Sensor und ihre Mitteilung werden entfernt.",
   monitorChoose: "Mindestens ein Objekt auswählen.", monitorRequiredCount: "{n} erforderlich · {m} zusätzlich",
-  monitorOverviewProblem: "{n} wichtige Funktion(en) beeinträchtigt", monitorOverviewUnknown: "Prüfung unvollständig: {n} Funktion(en)",
+  monitorOverviewProblem: "{n} wichtige Funktionen beeinträchtigt", monitorOverviewProblem1: "1 wichtige Funktion beeinträchtigt", monitorOverviewUnknown: "Prüfung unvollständig: {n} Funktionen", monitorOverviewUnknown1: "Prüfung unvollständig: 1 Funktion",
   monitorOverviewUnresolved: "Letzter Defekt ungeklärt", monitorFindingAt: "Befund: {date}",
   monitorReason_missing: "Objekt fehlt", monitorReason_source_unread: "Quelle nicht gelesen",
   monitorReason_scan_unverified: "Scan nicht verlässlich", monitorReason_no_required_members: "Kein erforderliches Objekt",
@@ -22429,7 +24538,7 @@ Object.assign(TEXT.en, {
   monitorSaveFailed: "Could not save function: {reason}", monitorDeleteFailed: "Could not delete function: {reason}",
   monitorConfirmDelete: "The function “{name}”, its HA sensor and notification will be removed.",
   monitorChoose: "Select at least one object.", monitorRequiredCount: "{n} required · {m} additional",
-  monitorOverviewProblem: "{n} important function(s) impaired", monitorOverviewUnknown: "Check incomplete: {n} function(s)",
+  monitorOverviewProblem: "{n} important functions impaired", monitorOverviewProblem1: "1 important function impaired", monitorOverviewUnknown: "Check incomplete: {n} functions", monitorOverviewUnknown1: "Check incomplete: 1 function",
   monitorOverviewUnresolved: "Last fault unresolved", monitorFindingAt: "Finding: {date}",
   monitorReason_missing: "Object missing", monitorReason_source_unread: "Source not read",
   monitorReason_scan_unverified: "Scan not reliable", monitorReason_no_required_members: "No required object",
@@ -22890,22 +24999,24 @@ class MonitorMixin {
 }
 
 // ObjectGroupsMixin: the grouped findings list. Every finding stands below the object it belongs to (an entity with a
-// device below the device, everything else below itself), from one finding on. A cause (integration, app, device that
-// is down, missing target) is the head of its object, and the objects it explains hang below it:
-// app › integration › device › findings. Mixed into the panel in 99-register.js.
+// device below the device, everything else below itself), from one finding on: at the top stands what a person repairs.
+// Only an outage (integration, app, device that is down) stands above what it explains: app › integration › device ›
+// findings. A missing target is no head: it cannot be opened or repaired, its callers are. Mixed in by 99-register.js.
 Object.assign(TEXT.de, {
   ogOutside: "{n} Folgen passen nicht zu dieser Liste und stehen nur zur Orientierung hier.", ogOutside1: "1 Folge passt nicht zu dieser Liste und steht nur zur Orientierung hier.",
   ogNoValue: "{n} von {m} Entitäten ohne Wert", ogNoValue1: "1 von {m} Entitäten ohne Wert", ogKind: "{label} ({n})",
   ogMatch: "{n} von {m} Befunden der Gruppe passen zum Filter", ogMatch1: "{n} von {m} Befunden der Gruppe passt zum Filter", ogMarkHides: "{mark} · {n} Ausfälle ausgeblendet", ogMarkHides1: "{mark} · 1 Ausfall ausgeblendet",
   ogFindings: "{n} Befunde", ogFindings1: "1 Befund", ogViewCount: "{m} Objekte mit {n} Befunden", ogViewCount1: "1 Objekt mit {n} Befunden", ogViewCountOne: "1 Objekt mit 1 Befund", ogViewOutages: "{o} Ausfälle mit {n} Befunden", ogViewOutage1: "1 Ausfall mit {n} Befunden", ogViewOutageOne: "1 Ausfall mit 1 Befund",
-  ogNew: "jüngster: {age}", selectObjectFindings: "Alle Befunde von {name} auswählen", certSpanHint: "Sicherheit des unsichersten bis zum sichersten Befund dieses Objekts", ogOf: "Gerät {name}", fselPart: "{n} von {m}",
+  ogNew: "jüngster: {age}", selectObjectFindings: "Alle Befunde von {name} auswählen", certSpanHint: "Sicherheit des unsichersten bis zum sichersten Befund dieses Objekts", ogOf: "Gerät {name}", ogApart: "{n} weitere Folgen stehen bei „{name}“: Dort ist noch etwas anderes offen.", ogApart1: "1 weitere Folge steht bei „{name}“: Dort ist noch etwas anderes offen.", ogGoto: "Anzeigen",
+  sharedTarget: "auch in {n} weiteren", sharedTargetHint: "Alle zeigen, denen dasselbe fehlt", rowStepAction: "{n}. Aktion", rowStepTrigger: "{n}. Auslöser", rowStepCondition: "{n}. Bedingung", fselPart: "{n} von {m}",
 });
 Object.assign(TEXT.en, {
   ogOutside: "{n} follow-ups do not belong to this list and are only shown here for orientation.", ogOutside1: "1 follow-up does not belong to this list and is only shown here for orientation.",
   ogNoValue: "{n} of {m} entities without a value", ogNoValue1: "1 of {m} entities without a value", ogKind: "{label} ({n})",
   ogMatch: "{n} of {m} findings of the group match the filter", ogMatch1: "{n} of {m} findings of the group matches the filter", ogMarkHides: "{mark} · {n} outages hidden", ogMarkHides1: "{mark} · 1 outage hidden",
   ogFindings: "{n} findings", ogFindings1: "1 finding", ogViewCount: "{m} objects with {n} findings", ogViewCount1: "1 object with {n} findings", ogViewCountOne: "1 object with 1 finding", ogViewOutages: "{o} outages with {n} findings", ogViewOutage1: "1 outage with {n} findings", ogViewOutageOne: "1 outage with 1 finding",
-  ogNew: "latest: {age}", selectObjectFindings: "Select all findings of {name}", certSpanHint: "Certainty of the least to the most certain finding of this object", ogOf: "Device {name}", fselPart: "{n} of {m}",
+  ogNew: "latest: {age}", selectObjectFindings: "Select all findings of {name}", certSpanHint: "Certainty of the least to the most certain finding of this object", ogOf: "Device {name}", ogApart: "{n} more follow-ups are listed at “{name}”, which has another open problem.", ogApart1: "1 more follow-up is listed at “{name}”, which has another open problem.", ogGoto: "Show",
+  sharedTarget: "also in {n} more", sharedTargetHint: "Show everything that misses the same", rowStepAction: "Action {n}", rowStepTrigger: "Trigger {n}", rowStepCondition: "Condition {n}", fselPart: "{n} of {m}",
 });
 
 const OG_NO_VALUE = ["unavailable", "unknown"];
@@ -22975,26 +25086,36 @@ class ObjectGroupsMixin {
     return ` · ${this.esc(this.t("ogOf", { name: this.findObject(owner)?.name || owner.slice(7) }))}`;
   }
 
-  // The tree of the grouped list: the visible findings below their objects, the objects below their causes.
+  // The outage a finding follows, undefined for one that stands for itself (a missing target explains, but is no outage).
+  outageOf(f) { const c = f.cause_id ? this.causeById(f.cause_id) : null; return c && !c.virtual ? c : undefined; }
+
+  // The tree of the grouped list: the visible findings below their objects, the objects below their outages.
+  // An automation or script hangs below an outage only while that explains all its findings; with another problem it
+  // stands for itself, and the outage names it (`apart`). That goes by all findings, so a filter never moves it.
   // `all` is the list without the filters, for "2 of 6 findings match"; `keepCauses` keeps a cause that explains
   // nothing visible (the open list without filters shows every outage). A watched one with nothing visible is not open.
   objectTree(list, all, keepCauses) {
     const nodes = new Map();
     const node = key => {
       let n = nodes.get(key);
-      if (!n) { n = { key, findings: [], kids: [], parent: null, cause: null, total: 0 }; nodes.set(key, n); }
+      if (!n) { n = { key, findings: [], kids: [], parent: null, cause: null, total: 0, causes: new Set(), apart: [] }; nodes.set(key, n); }
       return n;
     };
-    const causeKey = c => (c.virtual ? `cause:${c.id}` : `${c.object_type}:${c.object_id}`);
+    const causeKey = c => `${c.object_type}:${c.object_id}`;
     for (const f of list) node(this.ownerKey(f)).findings.push(f);
-    for (const f of all) node(this.ownerKey(f)).total += 1;
-    for (const c of this.causeList()) node(causeKey(c)).cause = c;
+    for (const f of list) node(this.ownerKey(f)).causes.add(this.outageOf(f)?.id);
+    for (const f of all) { const n = node(this.ownerKey(f)); n.total += 1; n.causes.add(this.outageOf(f)?.id); }
+    for (const c of this.causeList()) if (!c.virtual) node(causeKey(c)).cause = c;
     for (const n of nodes.values()) {
       let above = n.cause?.parent_id && this.causeById(n.cause.parent_id);
       if (!above) {
         // An object whose findings a cause explains hangs below it; with several, below the one that explains most.
-        const ids = [...new Set(n.findings.map(f => f.cause_id).filter(id => id && id !== n.cause?.id))];
-        above = ids.map(id => this.causeById(id)).filter(Boolean).sort((a, b) => this.causeTotal(b) - this.causeTotal(a))[0];
+        const outages = [...new Set(n.findings.map(f => this.outageOf(f)).filter(c => c && c !== n.cause))];
+        if (/^(automation|script):/.test(n.key) && n.causes.size > 1) {
+          for (const c of outages) node(causeKey(c)).apart.push({ key: n.key, count: n.findings.filter(f => f.cause_id === c.id).length });
+          continue;
+        }
+        above = outages.sort((a, b) => this.causeTotal(b) - this.causeTotal(a))[0];
       }
       if (!above) continue;
       const parent = node(causeKey(above));
@@ -23112,7 +25233,7 @@ class ObjectGroupsMixin {
   // The rows of a node in the findings table: its head, and while open the nodes and findings below it, indented.
   nodeRows(n, depth = 0) {
     // An object with a single finding of its own is that finding's row: no head that says the same again.
-    if (!n.cause && !n.kids.length && n.findings.length === 1 && this.findingKey(n.findings[0]) === n.key && !n.key.startsWith("dashboard:")) return this.findingTableRow(n.findings[0], depth, false, true);
+    if (!n.cause && !n.kids.length && n.findings.length === 1 && this.findingKey(n.findings[0]) === n.key && !n.key.startsWith("dashboard:")) return this.findingTableRow(n.findings[0], depth, false, true, null, { own: true, follow: this.standsApart(n, n.findings[0]) }).replace(/^<tr class="[^"]*"/, m => `${m} data-og="${this.esc(n.key)}"`);
     const f = this.nodeFacts(n), id = `og:${n.key}`, open = this.foldOpen(id, false), object = this.findObject(n.key);
     const keys = f.list.map(x => x.key);
     (this._findGroups ||= {})[id] = keys;
@@ -23131,7 +25252,7 @@ class ObjectGroupsMixin {
     // What a person reads first: the reason in words, or how many findings the object has; the rule ID small below.
     const rule = f.own ? `<span class="finding-label" title="${this.esc(f.own.rule_id)}">${this.t("chip_outage")}</span>` : `<span class="finding-label">${this.esc(this.t(f.list.length === 1 ? "ogFindings1" : "ogFindings", { n: this.formatNumber(f.list.length) }))}</span>`;
     const menu = n.cause ? this.causeMenu(n.cause, f.own) : f.list.length === 1 ? this.rowMenu(f.list[0]) : object ? this.objectMenu(n.key, MARK_TYPES.includes(type) && !object.mark, true, { id, list: f.list }) : "";
-    const head = `<tr class="finding-data finding-cause og lvl${Math.min(depth, 3)}"><td class="selcol">${pick}</td><td><div class="finding-link-group">${fold}${link}</div></td><td class="tech" data-label="${this.t("sortTopic")}">${f.topic ? this.esc(this.t(`topic_${f.topic}`)) : `<span class="muted">–</span>`}</td><td data-label="${this.t("sortImpact")}">${this.impactChip(f.level) || `<span class="muted">–</span>`}</td><td class="tech" data-label="${this.t("sortCertainty")}">${conf}</td><td data-label="${this.t("sortSince")}">${since}</td><td class="tech" data-label="${this.t("sortRuleGrouped")}">${rule}</td><td class="finding-action">${menu}</td></tr>`;
+    const head = `<tr class="finding-data finding-cause og lvl${Math.min(depth, 3)}" data-og="${this.esc(n.key)}"><td class="selcol">${pick}</td><td><div class="finding-link-group">${fold}${link}</div></td><td class="tech" data-label="${this.t("sortTopic")}">${f.topic ? this.esc(this.t(`topic_${f.topic}`)) : `<span class="muted">–</span>`}</td><td data-label="${this.t("sortImpact")}">${this.impactChip(f.level) || `<span class="muted">–</span>`}</td><td class="tech" data-label="${this.t("sortCertainty")}">${conf}</td><td data-label="${this.t("sortSince")}">${since}</td><td class="tech" data-label="${this.t("sortRuleGrouped")}">${rule}</td><td class="finding-action">${menu}</td></tr>`;
     const decision = n.cause && f.own ? this.rowDecide(f.own) : "";
     const decide = decision ? `<tr class="finding-detail"><td colspan="8">${decision}</td></tr>` : "";
     if (!open) return head + decide;
@@ -23139,8 +25260,34 @@ class ObjectGroupsMixin {
     const cards = n.key.startsWith("dashboard:") ? this.groupBroken(own) : own;
     // What the head already says (topic, level, one certainty, one date) is dimmed in the rows below it.
     const same = { topic: f.topic, level: f.level, conf: f.conf[0] != null && f.conf[0] === f.conf[1] ? f.conf[0] : undefined, since: f.since[0] && (!f.since[1] || f.since[0] === f.since[1]) ? this.ageCell(f.since[0]) : undefined };
-    const below = cards.map(x => (x.members ? this.cardRows(x, depth + 1) : this.findingTableRow(x, depth + 1, false, false, same))).join("");
-    return head + decide + this.sortNodes(n.kids).map(k => this.nodeRows(k, depth + 1)).join("") + below + this.outsideRows(n, depth + 1);
+    const below = cards.map(x => (x.members ? this.cardRows(x, depth + 1) : this.findingTableRow(x, depth + 1, false, false, same, { problem: this.findingKey(x) === n.key, follow: this.standsApart(n, x) }))).join("");
+    return head + decide + this.sortNodes(n.kids).map(k => this.nodeRows(k, depth + 1)).join("") + below + this.apartRows(n) + this.outsideRows(n, depth + 1);
+  }
+
+  // A follow-up of an outage whose object does not hang below that outage.
+  standsApart(n, f) { const c = this.outageOf(f); return Boolean(c && !n.parent && c !== n.cause); }
+
+  // The follow-ups of an outage that stand at an object with another problem: the red counter counts them, so the open
+  // outage says where they are.
+  apartRows(n) {
+    return (n.apart || []).map(x => {
+      const name = this.findObject(x.key)?.name || x.key.slice(x.key.indexOf(":") + 1);
+      return `<tr class="finding-detail ctxnote"><td colspan="8"><span class="factnote">${this.esc(this.tCount("ogApart", x.count, { name }))} <button type="button" class="link" data-og-goto="${this.esc(x.key)}">${this.t("ogGoto")}</button></span></td></tr>`;
+    }).join("");
+  }
+
+  // Opens the head of an object in the grouped list, on the page it is on, and brings it into view.
+  gotoObjectGroup(key) {
+    const at = (this._nodeOrder || []).indexOf(key);
+    if (at < 0) return;
+    this.pages.findings = Math.floor(at / this.pageSize) + 1;
+    this.folds = { ...this.folds, [`og:${key}`]: true };
+    this.render();
+    requestAnimationFrame(() => {
+      const row = [...(this.shadowRoot?.querySelectorAll("[data-og]") || [])].find(el => el.dataset.og === key);
+      row?.scrollIntoView?.({ block: "center" });
+      row?.querySelector(".finding-fold, .finding-link")?.focus?.({ preventScroll: true });
+    });
   }
 
   // The follow-ups of an outage that the list leaves out (a status or a filter is set): the red counter on the head counts them, so
@@ -23166,7 +25313,7 @@ class ObjectGroupsMixin {
     const fold = `<button type="button" class="finding-fold" data-fold="${this.esc(id)}" aria-expanded="${open}" aria-label="${this.esc(this.t(open ? "foldGroupClose" : "foldGroupOpen", { name: title }))}"><ha-icon class="foldarrow" icon="mdi:chevron-${open ? "down" : "right"}"></ha-icon></button>`;
     const head = `<tr class="finding-data finding-cause og lvl${Math.min(depth, 3)}"><td class="selcol"><input type="checkbox" class="selbox" data-fsel-group="${this.esc(id)}" ${keys.every(k => this.findSel.has(k)) ? "checked" : ""} aria-label="${this.esc(title)}"></td><td><div class="finding-link-group">${fold}<button type="button" class="finding-link" data-fold="${this.esc(id)}">${this.tile("dashboard", this.levelTone(this.levelOf(f), "red"))}<span class="finding-name"><strong>${this.esc(title)}</strong><small>${this.esc(sub)}</small></span></button></div></td><td class="tech" data-label="${this.t("sortTopic")}">${this.esc(this.t(`topic_${this.findingTopic(f)}`))}</td><td data-label="${this.t("sortImpact")}">${this.impactChip(this.levelOf(f)) || "–"}</td><td class="tech" data-label="${this.t("sortCertainty")}">${f.confidence == null ? "–" : `${Math.round(f.confidence * 100)} %`}</td><td data-label="${this.t("sortSince")}">${this.ageCell(f.first_detected_at)}</td><td class="tech" data-label="${this.t("sortRuleGrouped")}"><span class="finding-label" title="${this.esc(f.rule_id)}">${this.esc(this.reasonLabel(this.findingReason(f)))}</span></td><td class="finding-action"></td></tr>`;
     const hint = open && this.isOrphan(p) ? `<tr class="finding-detail"><td colspan="8"><div class="hintbox"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon><div><p>${this.esc(this.t("brokenOrphan", { missing: p.card_missing, total: p.card_refs }))}</p></div></div></td></tr>` : "";
-    return head + hint + (open ? g.members.map(m => this.findingTableRow(m, depth + 1, true)).join("") : "");
+    return head + hint + (open ? g.members.map(m => this.findingTableRow(m, depth + 1, true, false, null, { problem: true })).join("") : "");
   }
 }
 
@@ -23176,7 +25323,7 @@ class ObjectGroupsMixin {
 // The ways that act on the object itself: they are shown as its plans; every other way has a card of its own.
 const FIX_OBJECT_WAYS = ["reload", "exchange", "replace_entity", "object_actions"];
 const FIX_SHOWN = 4; // the ways of a finding in view; the rest is in the menu "More ways"
-const FIX_WAY_ICONS = { replace_target: ACTION_LOOK.replace.icon, replace_entity: ACTION_LOOK.replace.icon, replace_action: ACTION_LOOK.replace.icon, remove_reference: "mdi:link-variant-minus", open_editor: "mdi:open-in-new", catch_error: "mdi:shield-check-outline", fix_cause: "mdi:arrow-right", cleanup_round: "mdi:broom", disable_automation: ACTION_LOOK.disableAuto.icon, delete_automation: ACTION_LOOK.deleteAuto.icon, object_actions: "mdi:tools", wait_more: "mdi:clock-plus-outline", mark_clear: "mdi:bookmark-remove-outline", reload: ACTION_LOOK.reload.icon, exchange: ACTION_LOOK.exchange.icon, mark: ACTION_LOOK.mark.icon };
+const FIX_WAY_ICONS = { open_device: "mdi:open-in-new", replace_target: ACTION_LOOK.replace.icon, replace_entity: ACTION_LOOK.replace.icon, replace_action: ACTION_LOOK.replace.icon, remove_reference: "mdi:link-variant-minus", open_editor: "mdi:open-in-new", install_card: "mdi:download-outline", add_option: "mdi:playlist-plus", add_resource: "mdi:playlist-plus", choose_engine: "mdi:account-voice", enable_engine: "mdi:toggle-switch-outline", return_engine: "mdi:puzzle-plus-outline", edit_intent: "mdi:file-document-edit-outline", restore_include: "mdi:file-restore-outline", remove_include: "mdi:playlist-remove", catch_error: "mdi:shield-check-outline", fix_cause: "mdi:arrow-right", cleanup_round: "mdi:broom", disable_automation: ACTION_LOOK.disableAuto.icon, delete_automation: ACTION_LOOK.deleteAuto.icon, object_actions: "mdi:tools", wait_more: "mdi:clock-plus-outline", mark_clear: "mdi:bookmark-remove-outline", reload: ACTION_LOOK.reload.icon, exchange: ACTION_LOOK.exchange.icon, mark: ACTION_LOOK.mark.icon, open_person: "mdi:open-in-new", person_yaml: "mdi:file-edit-outline" };
 const FIX_WATCH_MS = 15 * 60 * 1000, FIX_WATCH_STEP_MS = 30 * 1000;
 const FIX_COMMON_WORDS = new Set(["mobile", "app", "phone", "handy", "iphone", "ipad"]);
 class FixMixin {
@@ -23278,7 +25425,7 @@ class FixMixin {
     const kinds = ["automation", "script", "dashboard", "config_entry"].map(k => [k, all.filter(x => x.rule_id.startsWith(`${k}.`)).length]).filter(([, n]) => n).map(([k, n]) => this.tCount(`fixAllKind_${k}`, n)).join(", ");
     const [R, A, B, G, M] = ["alert-circle-outline:red", "progress-wrench:amber", "clock-outline:blue", "eye-off-outline:green", "link-variant:blue"];
     const certainty = f.confidence_level ? this.esc(this.certaintyText(f).replace(/^[^.]*\d+\s*%\.\s*/, "")) : "";
-    const object = this.findObject(this.findingKey(f));
+    const object = this.findObject(this.findingKey(f)), settings = this.settingsGone(f), gone = settings || this.trackerGone(f);
     const outage = OUTAGE_RULES.includes(f.rule_id) && Boolean(since), lead = !allCause && object;
     const span = since ? this.spanText(Math.max(0, (Date.now() - Date.parse(since)) / 3600000)) : "";
     // The question names the object once, as the link to its page (a placeholder stands for it until the name is set in).
@@ -23299,6 +25446,12 @@ class FixMixin {
         this.fixFailure?.failure ? line("alert-circle-outline", this.t("fixLastFailure"), this.esc(this.fixFailureText(this.fixFailure.failure))) : "",
         this.fixFailure?.hint ? line("lightbulb-on-outline", this.t("fixFailureHint"), `${this.esc(this.t("fixFailureHintText", { entity: this.fixFailure.hint.entity_id }))} <button type="button" class="link" data-fix-open="${this.esc(this.fixFailure.hint.finding_key)}">${this.t("fixToFinding")}</button>`) : "",
         f.rule_id === "config_entry.missing_attribute" ? line("eye-outline", this.t("fixAttrSeen"), this.fixAttrSeen(f)) : "",
+        ...(this.looseGone(f) ? this.looseLines(f, this.looseGone(f), line) : []),
+        ...(object.mqtt && ["device.mqtt_silent", "device.down"].includes(f.rule_id) ? this.mqttRows(object).map(([label, value, icon]) => line(icon, label, icon === "broadcast" && f.rule_id === "device.mqtt_silent" ? `${value}<small class="factnote">${this.esc(this.t("plain_device_mqtt_silent_may"))}</small>` : value)) : []),
+        ...(this.choiceGone(f) ? this.choiceLines(f, line) : []),
+        ...(this.cardGone(f) ? this.cardGoneLines(this.cardGone(f), line) : []),
+        gone ? line({ renamed: "rename-outline", missing: "clock-outline" }[gone.gone] || "delete-outline", this.goneLabel(gone), this.esc(this.settingsFate(gone))) : "",
+        settings ? line("map-marker-outline", this.t("settingsPlace"), this.esc((this.findTech() ? settings.locations || [settings.location] : this.settingsSpots(f, settings)).join("; "))) : "",
       ].join("");
       return this.fixHead(f, object, this.fixChips(f, object, { since, outage, cause, own, asked: Boolean(question), quiet: true }) + extra, question, lines);
     }
@@ -23366,8 +25519,8 @@ class FixMixin {
   // The object and the chips below it, instead of a row for each fact: one band at the top of the card.
   // With a question (a device that is down) the name is the link inside the question; a long id (device, entry) is only a hint on the name.
   fixHead(f, object, chips, question = "", lines = "") {
-    const plainId = !["config_entry", "device"].includes(object.object_type);
-    const name = `<button type="button" class="link" data-object="${this.esc(this.findingKey(f))}"${plainId ? "" : ` title="${this.esc(`${object.object_type} · ${object.object_id}`)}"`}>${this.esc(object.name || object.object_id)}</button>`;
+    const plainId = !["config_entry", "device", ...LOOSE_TYPES].includes(object.object_type);
+    const name = LOOSE_TYPES.includes(object.object_type) ? this.esc(object.name) : `<button type="button" class="link" data-object="${this.esc(this.findingKey(f))}"${plainId ? "" : ` title="${this.esc(`${object.object_type} · ${object.object_id}`)}"`}>${this.esc(object.name || object.object_id)}</button>`;
     const id = plainId ? `<small>${this.esc(object.object_id)}</small>` : "";
     const top = question ? this.esc(question).replace("\u0001", name) : `${name}${id}`;
     return `<div class="fixhead"><span class="fcii fcii-blue"><ha-icon icon="mdi:puzzle-outline"></ha-icon></span><div><b class="fixheadq">${top}</b><div class="fixchips">${chips}</div>${lines}</div></div>`;
@@ -23432,9 +25585,12 @@ class FixMixin {
     const key = this.findingKey(f), object = this.findObject(key);
     let action = "";
     // Replacing a called action is the way "replace the target" with a name and a sentence of its own.
-    const slug = w.way === "replace_target" && w.target_kind === "action" ? "replace_action" : w.way;
+    const gone = w.way === "open_integration" ? this.settingsGone(f) : null;
+    const card = this.cardWay(w, f);
+    const slug = card ? card.slug : w.way === "replace_target" && w.target_kind === "action" ? "replace_action" : w.way === "replace_target" && this.trackerGone(f) ? "replace_tracker" : gone ? "open_settings" : w.way;
+    const hint = card ? card.hint : this.goneNewId(gone) ? this.t("fixWayHint_open_settings_new", { id: this.goneNewId(gone) }) : this.t(`fixWayHint_${slug}`);
     const name = this.t(`fixWay_${slug}`), planName = opts.queue ? this.t("fcQueueBtn", { label: name }) : name;
-    if (w.kind === "link") action = `<button type="button" class="btn" data-ha-path="${this.esc(w.path)}"><ha-icon icon="mdi:open-in-new"></ha-icon>${name}</button>`;
+    if (w.kind === "link") action = `<button type="button" class="btn" data-ha-path="${this.esc(card?.path || w.path)}"><ha-icon icon="mdi:open-in-new"></ha-icon>${card ? card.label : gone ? this.t("settingsOpen") : name}</button>`;
     else if (w.way === "catch_error") {
       const step = this.fixFailure?.failure?.step;
       action = this.fixFailure?.failed ? `<small class="factnote">${this.t("fixCatchLoadFailed")}</small><button type="button" class="btn small" data-fix-failure-retry>${this.t("actRetry")}</button>`
@@ -23455,7 +25611,7 @@ class FixMixin {
     else if (w.way === "remove_reference") action = w.enabled
       ? `<button type="button" class="btn" data-fix-remove="${this.esc(w.target)}"><ha-icon icon="mdi:link-variant-minus"></ha-icon>${name}</button>`
       : `<button type="button" class="btn" data-fix-refactor-on><ha-icon icon="mdi:toggle-switch-outline"></ha-icon>${this.t("fixRefactorOn")}</button>`;
-    else if (w.way === "open_editor" && object && this.haPath(object)) action = `<button type="button" class="btn" data-ha-path="${this.esc(this.haPath(object))}"><ha-icon icon="mdi:open-in-new"></ha-icon>${name}</button>`;
+    else if (w.way === "open_editor" && object && this.haPath(object)) action = `<button type="button" class="btn" data-ha-path="${this.esc(this.haPath(object))}"><ha-icon icon="mdi:open-in-new"></ha-icon>${card ? card.label : name}</button>`;
     else if (w.way === "disable_automation" && object) action = `<button type="button" class="btn" data-fc-plan="${this.esc(JSON.stringify({ kind: "disable_entity", object_id: object.object_id }))}" data-key="${this.esc(key)}" data-label="${this.esc(name)}"${this.planBusy ? " disabled" : ""}><ha-icon icon="mdi:cancel"></ha-icon>${planName}</button>`;
     else if (w.way === "delete_automation" && object) action = `<button type="button" class="btn dangersoft" data-fc-plan="${this.esc(JSON.stringify({ kind: "delete_automation", object_id: object.object_id }))}" data-key="${this.esc(key)}" data-label="${this.esc(name)}"${this.planBusy ? " disabled" : ""}><ha-icon icon="mdi:delete-outline"></ha-icon>${planName}</button>`;
     else if (w.way === "wait_more" && object?.mark) action = `<button type="button" class="btn" data-mark-wait="${this.esc(key)}"><ha-icon icon="${FIX_WAY_ICONS.wait_more}"></ha-icon>${name}</button>`;
@@ -23463,23 +25619,23 @@ class FixMixin {
     // On the page Fix the note is the field "objects" of the dialog below the ways, as in the menu of a row.
     else if (w.way === "mark" && object && MARK_TYPES.includes(object.object_type)) action = `<button type="button" class="btn" ${this.view === "fix" && f?.key ? this.dsegAttrs([f.key], "object", "note") : `data-watch-mark="${this.esc(key)}"`}><ha-icon icon="${FSEL_ICONS.mark}"></ha-icon>${name}</button>`;
     else if (w.kind === "panel" && object) action = `<button type="button" class="btn" data-fix-object="${this.esc(key)}"><ha-icon icon="mdi:tools"></ha-icon>${name}</button>`;
-    return { action, name, slug };
+    return { action, name, slug, hint };
   }
 
   // One way as a card: its name, what it does, and the button that starts it; the recommended one is marked.
   // ``opts.queue``: the plans of the way are marked for the end of the stage (the cleanup); ``opts.badge`` false leaves the "recommended" badge out.
   fixWayCard(w, f, list = false, opts = {}) {
-    const { action, name, slug } = this.fixWayAction(w, f, opts);
+    const { action, name, hint } = this.fixWayAction(w, f, opts);
     const badge = opts.badge ?? w.recommended;
     // A way with a button says what it does once, on the button; the explanation stands beside it. One without (wait, restart) keeps its name as the title.
     // In the cleanup every way is one row: icon, what it does, and the button; only the recommended button is filled.
     if (list) {
-      if (!action) return `<div class="fcway"><span class="fcii fcii-mute"><ha-icon icon="mdi:information-outline"></ha-icon></span><span class="fctxt"><strong>${this.esc(name)}${badge ? ` <span class="pill ok">${this.t("fixRecommended")}</span>` : ""}</strong><small>${this.esc(this.t(`fixWayHint_${slug}`))}</small></span></div>`;
+      if (!action) return `<div class="fcway"><span class="fcii fcii-mute"><ha-icon icon="mdi:information-outline"></ha-icon></span><span class="fctxt"><strong>${this.esc(name)}${badge ? ` <span class="pill ok">${this.t("fixRecommended")}</span>` : ""}</strong><small>${this.esc(hint)}</small></span></div>`;
       const icon = FIX_WAY_ICONS[w.way] || "mdi:wrench-outline";
-      return this.fixRow(icon, this.t(`fixWayHint_${slug}`), action.replace('class="btn', w.recommended ? 'class="btn primary' : 'class="btn'), w.recommended, badge);
+      return this.fixRow(icon, hint, action.replace('class="btn', w.recommended ? 'class="btn primary' : 'class="btn'), w.recommended, badge);
     }
     const pill = w.recommended ? `<span class="pill ok">${this.t("fixRecommended")}</span> ` : "";
-    const text = action ? `${pill}<span class="fixwayhint">${this.esc(this.t(`fixWayHint_${slug}`))}</span>` : `<strong>${this.esc(name)}${pill ? ` ${pill.trim()}` : ""}</strong><small>${this.esc(this.t(`fixWayHint_${slug}`))}</small>`;
+    const text = action ? `${pill}<span class="fixwayhint">${this.esc(hint)}</span>` : `<strong>${this.esc(name)}${pill ? ` ${pill.trim()}` : ""}</strong><small>${this.esc(hint)}</small>`;
     return `<div class="row fixway"><span class="row-text">${text}</span>${action}</div>`;
   }
 
@@ -23501,7 +25657,7 @@ class FixMixin {
 
   // A way that opens Home Assistant says so under its sentence, as in the cleanup.
   fixNewTab(html, w, f) {
-    if (!["open_editor", "open_integration", "reauth", "start_app"].includes(w.way)) return html;
+    if (!["open_editor", "open_integration", "open_device", "open_person", "reauth", "start_app", "install_card", "add_resource", "choose_engine", "enable_engine", "return_engine", "add_option"].includes(w.way)) return html;
     return this.fixLine(html, "fcleaves", this.t(w.way === "open_editor" && f.topic === "broken_references" ? "fcNewTabHintCheck" : "fcNewTabHint"));
   }
 
@@ -23511,17 +25667,21 @@ class FixMixin {
   // One way of the finding as an entry of the choice: the row (icon, name, its first sentence), the details beside it
   // (what it does, a select it needs) and the button of the foot that starts it.
   fixWayEntry(w, f) {
-    const found = this.fixWayAction(w, f), { name, slug } = found;
+    const found = this.fixWayAction(w, f), { name, slug, hint } = found;
     let body = "", action = found.action;
     if (w.way === "replace_target" && w.target_kind) {
       const pick = this.fixReplacePick(w, name);
       body = pick.select ? `<label class="mfield fixpick"><span>${this.t("fixReplaceWith")}</span>${pick.select}</label>` : pick.none;
       action = pick.button;
     } else if (action && !action.startsWith("<button")) { body = action; action = ""; }
+    if (slug === "open_settings") body = this.settingsBody(f, this.settingsGone(f));
+    if (["restore_include", "remove_include", "edit_intent"].includes(slug)) body = this.looseBody(slug, f, this.looseGone(f));
+    if (slug === "add_resource") body = this.cardResourceBody(this.cardGone(f));
+    if (slug === "person_yaml") body = this.trackerBody(f, this.trackerGone(f));
     // A way that is only advice (wait, restart) is done by the person: its button leads to the check.
     if (!action && w.kind === "info") action = `<button type="button" class="btn" data-fix-self-done><ha-icon icon="mdi:check"></ha-icon>${this.t("fixFootDone")}</button>`;
     const effect = /data-fix-self-done/.test(action) ? "check" : /data-fc-plan|data-fix-id-replace|data-fix-remove|data-fix-catch/.test(action) ? "preview" : /data-ha-path/.test(action) ? "tab" : /data-fix-object|data-fix-replace|data-fix-round|data-fix-open/.test(action) ? "page" : "";
-    return { id: `way:${slug}`, way: w.way, rec: Boolean(w.recommended), icon: FIX_WAY_ICONS[w.way] || (w.kind === "info" ? "mdi:information-outline" : "mdi:wrench-outline"), name, hint: this.t(`fixWayHint_${slug}`), body, action, effect, off: FC_PLAN_WAYS.includes(w.way) && this.fcReadOnly(), leaves: ["open_editor", "open_integration", "reauth", "start_app"].includes(w.way) ? this.t(w.way === "open_editor" && f.topic === "broken_references" ? "fcNewTabHintCheck" : "fcNewTabHint") : "" };
+    return { id: `way:${slug}`, way: w.way, rec: Boolean(w.recommended), icon: FIX_WAY_ICONS[w.way] || (w.kind === "info" ? "mdi:information-outline" : "mdi:wrench-outline"), name, hint, body, action, effect, off: FC_PLAN_WAYS.includes(w.way) && this.fcReadOnly(), leaves: ["open_editor", "open_integration", "open_device", "open_person", "reauth", "start_app", "install_card", "add_resource", "choose_engine", "enable_engine", "return_engine", "add_option"].includes(w.way) ? this.t(w.way === "open_editor" && f.topic === "broken_references" ? "fcNewTabHintCheck" : "fcNewTabHint") : "" };
   }
 
   // A step the object itself offers (a plan with its preview, the auto-pause) as an entry of the choice.
@@ -23557,7 +25717,7 @@ class FixMixin {
       // What the cleanup recommends for the same finding is what this page recommends: one rule (fcRecCard), two places.
       rec = object ? this.fcRecCard(f, key) : null; asked = ["mark", "editor", "later", "limit", "check", "unknown", "look"].includes(rec?.act) ? rec.act : "fix";
       // The reason of a plain "fix" is written for broken references and outages; for anything else the page says none.
-      const whyOk = !["limit", "check"].includes(asked) && (asked !== "fix" || f.topic === "broken_references" || OUTAGE_RULES.includes(f.rule_id));
+      const whyOk = !["limit", "check"].includes(asked) && (asked !== "fix" || f.topic === "broken_references" || this.choiceGone(f) || OUTAGE_RULES.includes(f.rule_id));
       const pick = w => (asked === "mark" ? w.way === "mark" : asked === "editor" ? w.way === "open_editor" : asked === "fix" ? Boolean(w.recommended) && rec?.way !== "pause" : false);
       // A possible duplicate with a working twin: replacing it is the answer, ahead of the general round.
       const twinItem = own.find(it => it.plan?.kind === "replace_references");
@@ -23579,23 +25739,23 @@ class FixMixin {
       }
       // A sensor that reports rarely on purpose: a longer limit, the same form as in the cleanup.
       if (f.rule_id === "entity.stale" && object && !this.fixAll && (f.evidence?.[0]?.idle_hours || 0) < 8760) {
-        const hours = Math.min(8760, Math.max(FC_STALE_HOURS, (f.evidence?.[0]?.idle_hours || 0) + 24));
-        entries.push({ id: "stale", rec: asked === "limit", icon: "mdi:timer-cog-outline", name: this.t("fcStaleHead"), hint: asked === "limit" && rec?.body ? rec.body : this.t("fcStaleSub"),
-          body: `<form class="polform" id="fixwayform" data-fc-stale="${this.esc(f.object_id)}" data-key="${this.esc(f.key)}"><span class="unitfield"><input type="number" min="1" max="8760" data-fc-stale-hours value="${hours}" aria-label="${this.esc(this.t("staleHours"))}"><span>${this.t("staleHours")}</span></span></form>`,
+        // It changes only Housekeeper and is saved at once: it stands under "Sort it out", with the limit the cleanup suggests.
+        entries.push({ id: "stale", own: true, rec: asked === "limit", icon: "mdi:timer-cog-outline", name: this.t("fcStaleHead"), hint: asked === "limit" && rec?.body ? rec.body : this.t("fcStaleSub"),
+          body: this.fcStaleForm(f, null, "fixwayform"),
           action: `<button type="submit" form="fixwayform" class="btn"${this.busy ? " disabled" : ""}>${this.t("staleSet")}</button>`, effect: "" });
       }
       if (lookTile) entries.push({ id: "check", rec: asked === "check", icon: "mdi:magnify", name: this.t("fcCheckHead"), hint: asked === "check" && rec?.body ? rec.body : this.t("fcCheckSub"), body: this.fcCheckBody(f, shown, object),
         action: `<button type="button" class="btn" data-fix-self-done><ha-icon icon="mdi:check"></ha-icon>${this.t("fixFootDone")}</button>`, effect: "check" });
       // Unknown while the device delivers other values: the rule for exactly that, as in the cleanup.
-      if (!sorting && f.rule_id === "entity.state_unknown" && object && !this.fixAll && this.excTargetOf(object)) entries.push({ id: "unknown", rec: asked === "unknown", icon: FSEL_ICONS.exc, name: this.t("unknownNormal"), hint: this.t("fcUnknownHint"), body: "", action: `<button type="button" class="btn" ${this.dsegAttrs([f.key], "object", "unknown")}>${this.t("excUnknownFor")}</button>`, effect: "" });
+      if (!sorting && f.rule_id === "entity.state_unknown" && object && !this.fixAll && this.excTargetOf(object)) entries.push({ id: "unknown", own: true, rec: asked === "unknown", icon: FSEL_ICONS.exc, name: this.t("unknownNormal"), hint: this.t("fcUnknownHint"), body: "", action: `<button type="button" class="btn" ${this.dsegAttrs([f.key], "object", "unknown")}>${this.t("excUnknownFor")}</button>`, effect: "" });
       // The rest of the object's actions has a page of its own: an entry of the menu.
-      if (object && !this.fixAll && (items.length > items.filter(it => it.plan || it.ap).length || !items.length)) menu.push({ icon: "mdi:tools", name: this.t("fixOpenActions"), hint: this.t("fixMoreActionsHint"), attrs: `data-fix-object="${this.esc(key)}"` });
+      if (object && !this.looseGone(f) && !this.fixAll && (items.length > items.filter(it => it.plan || it.ap).length || !items.length)) menu.push({ icon: "mdi:tools", name: this.t("fixOpenActions"), hint: this.t("fixMoreActionsHint"), attrs: `data-fix-object="${this.esc(key)}"` });
       // The reason stands with the recommended way; an answer that is no way here (later, look yourself) stands as a line above the choice.
       lead = entries.find(e => e.rec);
       if (lead && whyOk && rec?.body && !["stale", "check"].includes(lead.id)) whyText = rec.body;
       else if (!lead && rec?.body && asked !== "fix" && !this.fixSortRec(asked, sortEntries)) recLine = `<p class="fixwhy fixrecline"><b>${this.esc(this.t("fcRecLabel"))}: ${this.esc(rec.head)}</b> ${this.esc(rec.body)}</p>`;
       // After a reference was repaired by hand, Housekeeper looks again: an entry of the menu, which stays whatever the list does.
-      if (!this.fixAll && f.topic === "broken_references") menu.push({ icon: "mdi:check", name: this.t("fcRecheckBtn"), hint: this.t("fcRecheckAsk"), attrs: "data-fix-self-done" });
+      if (!this.fixAll && f.topic === "broken_references" && !this.byHandGone(f)) menu.push({ icon: "mdi:check", name: this.t("fcRecheckBtn"), hint: this.t("fcRecheckAsk"), attrs: "data-fix-self-done" });
       if (roundLink && !this.fixAll) menu.push({ icon: "mdi:broom", name: this.t("fixRoundLink"), hint: this.t("fixRoundMore"), attrs: "data-fix-round" });
       if (!entries.length) note = this.fixWaysFailed ? `<p class="factnote">${this.t("fixWaysFailed")}</p><button type="button" class="btn small" data-fix-ways-retry>${this.t("actRetry")}</button>` : `<p class="factnote">${this.t("fixNoWays")}</p>`;
     }
@@ -23610,7 +25770,7 @@ class FixMixin {
     const due = f.resurfaced && !this.fixAll && !object ? this.notice("warn", `${this.t("dueLabel")}: ${this.dueLine(f)}`) : "";
     const sortRec = f.ignored ? "" : this.fixSortRec(asked, sortEntries);
     // The group with the recommendation comes first; without one, sorting it out does.
-    return `${error}${decided}${due}${recLine}${this.fixChoice(f, { sort: sorting ? sortEntries : null, sortRec, recBody: f.ignored ? "" : rec?.body || "", ways: entries, menu, note, why: whyText, fixFirst: Boolean(lead) })}`;
+    return `${error}${decided}${due}${recLine}${this.fixChoice(f, { sort: sorting ? sortEntries : null, sortRec, recBody: f.ignored ? "" : rec?.body || "", ways: entries, menu, note, why: whyText, fixFirst: Boolean(lead && !lead.own) })}`;
   }
 
   // The entries of "Sort it out": each one says what it does, and its fields open below it when it is picked.
@@ -23664,7 +25824,7 @@ class FixMixin {
   }
 
   // The choice of step 1. ``sort``: the entries of "Sort it out" (null where the finding is changed elsewhere), ``ways``: the
-  // entries of "Fix", ``menu``: what only the menu "More ways" holds (it acts at once), ``note``: a line under the ways.
+  // entries of "Fix" (one with ``own`` changes only Housekeeper and stands under "Sort it out"), ``menu``: what only the menu "More ways" holds (it acts at once), ``note``: a line under the ways.
   // The picked entry is the open form of "Sort it out", else the way picked last, else the recommended way.
   fixChoice(f, { sort = null, sortRec = "", recBody = "", ways = [], menu = [], note = "", why = "", fixFirst = false }) {
     const on = this.fixSortOn(f), sorts = (sort || []).map(e => ({ id: `sort:${e.k}`, k: e.k, rec: e.k === sortRec, icon: e.icon, tone: e.tone, name: this.esc(e.name), hint: e.k === sortRec && recBody ? recBody : e.sub, short: e.short ?? this.fixShort(e.sub), paneName: e.paneName ? this.esc(e.paneName) : "", paneHint: e.k === sortRec && recBody ? "" : e.paneHint || "", noHint: Boolean(e.noHint) && !(e.k === sortRec && recBody) }));
@@ -23672,17 +25832,19 @@ class FixMixin {
     // Without anything to sort out (the page for all places of a missing target) the first way is picked.
     const picked = on ? `sort:${on}` : [...sorts, ...ways].some(e => e.id === this.fixPick) ? this.fixPick : lead && !sortRec ? lead.id : !sort?.length && ways.length ? [...ways].sort((a, b) => Number(b.rec) - Number(a.rec))[0].id : "";
     // Four ways stay in view, the recommended one first; the rest goes into the menu, unless it is the one picked from there.
-    const fixList = [...ways].sort((a, b) => Number(b.rec) - Number(a.rec));
+    const fixList = ways.filter(e => !e.own).sort((a, b) => Number(b.rec) - Number(a.rec)), own = ways.filter(e => e.own);
     const visible = fixList.slice(0, FIX_SHOWN), over = fixList.slice(FIX_SHOWN).filter(e => e.id !== picked);
     if (over.length < fixList.length - FIX_SHOWN) visible.push(fixList.find(e => e.id === picked));
     const more = [...over.map(e => ({ icon: e.icon, name: e.name, hint: e.hint, attrs: `data-fix-way="${this.esc(e.id)}"` })), ...menu];
     const rows = list => list.map(e => ({ ...e, attr: e.k ? `data-fix-sort="${e.k}"` : `data-fix-way="${this.esc(e.id)}"` }));
-    const sortRows = rows(sorts), wayRows = rows(visible);
+    const sortRows = rows([...own.filter(e => e.rec), ...sorts, ...own.filter(e => !e.rec)]), wayRows = rows(visible);
     const sortPart = sortRows.length ? { id: "fxg-sort", name: this.t("fixGroupSort"), sub: this.t("fixGroupSortSub"), rows: sortRows } : null;
-    const fixPart = { id: "fxg-fix", name: this.t("fixGroupFix"), sub: this.t("fixGroupFixShort"), rows: wayRows, more, note, always: true };
+    const fixPart = { id: "fxg-fix", name: this.t("fixGroupFix"), sub: this.t("fixGroupFixShort"), rows: wayRows, more, note, always: !own.length || Boolean(note) };
     const groups = (fixFirst ? [fixPart, sortPart] : [sortPart, fixPart]).filter(Boolean);
     // The details of the picked entry: its name, what it does, why it is recommended; then its fields. The buttons go to the foot.
     const sel = [...sortRows, ...wayRows].find(e => e.id === picked) || (on ? { id: picked, k: on, icon: on === "note" ? FSEL_ICONS.mark : STATUS_TONES[on]?.icon || FSEL_ICONS.exc, tone: STATUS_TONES[on]?.tone || "", name: this.esc(on === "note" ? this.t("fixWay_mark") : on === "unknown" ? this.t("unknownNormal") : this.t(`decideKind_${on}`)), hint: "" } : null);
+    // What is saved at once has no steps: the head of the page shows them only for a way that goes on, or once one was begun.
+    this._fixNoSteps = (this.fixMax || 1) < 2 && (!sel || Boolean(sel.k || sel.own)) ? "idle" : "";
     let body = "", foot = "";
     if (sel?.k === "keepon") foot = `<div class="fixfoot"><span class="fcprogress"></span><button type="button" class="btn quiet" data-action="view-back">${this.t("cancelRun")}</button><button type="button" class="btn primary" data-fix-keepon>${this.t("dueKeepOn")}</button></div>`;
     else if (sel?.k) {
@@ -23806,14 +25968,16 @@ class FixMixin {
     this.render();
   }
 
-  // The three steps as small pills in the head of the page; a step reached once can be gone back to.
+  // The three steps as small pills in the head of the page; a step reached once can be gone back to. The page says before
+  // whether there are any (``_fixNoSteps``): "idle" keeps their room, so that picking another answer moves nothing.
   fixSteps() {
+    if (this._fixNoSteps === "gone") return "";
     const cur = Math.min(this.fixStep || 1, this.fixMax || 1), max = this.fixMax || 1;
     const items = ["fixStepUnderstand", "fixStepRun", "fixStepCheck"].map((name, i) => {
       const n = i + 1, label = this.t(name);
       return `${i ? '<li class="sep" aria-hidden="true"></li>' : ""}<li><button type="button" class="fixstep${n === cur ? " on" : n < cur ? " past" : ""}" data-fix-step="${n}" aria-label="${this.esc(`${this.t("stepNOfM", { n, total: 3 })} · ${label}`)}"${n === cur ? ' aria-current="step"' : ""}${n > max ? " disabled" : ""}><b aria-hidden="true">${n < cur ? "✓" : n}</b><span>${this.esc(label)}</span></button></li>`;
     });
-    return `<ol class="fixsteps" aria-label="${this.esc(this.t(this.fixMany ? "fixTitleN" : "fixTitle"))}">${items.join("")}</ol>`;
+    return `<ol class="fixsteps${this._fixNoSteps === "idle" ? " idle" : ""}" aria-label="${this.esc(this.t(this.fixMany ? "fixTitleN" : "fixTitle"))}">${items.join("")}</ol>`;
   }
 
   // W3: the recommendation is picked when the page opens, where it is an entry of "Sort it out"; the focus stays at the heading.
@@ -24029,10 +26193,16 @@ class FixMixin {
   fixView() {
     const f = this.data?.findings?.find(x => x.key === this.fixKey);
     const step = (n, title, body) => `<section class="panel fccard fixcard"><div class="pad"><small class="fceyebrow">${this.t("fixStepOf", { n })}</small><h3>${this.t(title)}</h3><div class="fixbody">${body}</div></div></section>`;
+    this._fixNoSteps = "";
     this.fcPlanOwn();
     if (this.fixMany) return this.fixManyView();
     // The plan of this page outlives its finding: once it has fixed it, the result and "undo" stay until the plan is closed.
     if (!f && this.fcPlanKey && this.plan) return `<div class="stack">${this.fcPlanBlock()}</div>`;
+    // Gone while the check ran: its result. Gone otherwise (a scan): only that, without a step nobody took.
+    if (!f && this.fixStep !== 3) {
+      this._fixNoSteps = "gone";
+      return `<div class="stack"><section class="panel fccard fixcard"><div class="pad"><div class="fixbody">${this.notice("info", this.t("fixGone"))}</div></div></section><div class="pad"><button class="btn" data-action="view-back">${this.viewBackLabel()}</button></div></div>`;
+    }
     if (!f) return `<div class="stack">${step(3, "fixStepCheck", `${this.fixCheckedFrom ? this.notice("info", this.t("fixDone")) : this.notice("info", this.t("fixGone"))}`)}<div class="pad"><button class="btn" data-action="view-back">${this.viewBackLabel()}</button></div></div>`;
     const cur = Math.min(this.fixStep || 1, this.fixMax || 1), planOpen = Boolean(this.fcPlanKey && this.plan);
     const nav = (back, next) => !back && !next ? "" : `<div class="panel fcfoot"><button type="button" class="btn" ${back ? `data-fix-step="${back}"` : "disabled"}><ha-icon icon="mdi:arrow-left"></ha-icon>${this.t("fixBack")}</button><span class="fcprogress"></span>${next ? `<button type="button" class="btn primary" data-fix-step="${next}">${this.t("fixNext")}</button>` : ""}</div>`;
@@ -24115,7 +26285,6 @@ Object.assign(TEXT.de, {
   fixRoundMore: "Mehr Objekte aufräumen?", fixRoundLink: "Alles Überflüssige durchgehen (Aufräum-Runde)",
   fixWhat: "Was los ist", fixObject: "Objekt", fixFollowers: "{n} abhängige Entitäten", fixFollowers1: "1 abhängige Entität", fixAffects: "Betroffen", fixPattern: "Muster", fixPatternAt: "Fällt immer gegen {hour} Uhr aus", fixRecommended: "empfohlen", fixNoWays: "Für diese Art von Befund gibt es noch keine geführten Wege. Du kannst ihn entscheiden oder das Objekt öffnen.", fixWaysFailed: "Die Wege konnten nicht geladen werden.", fixLiveError: "Die Prüfung ist fehlgeschlagen. Versuche es noch einmal.",
   fixOpenActions: "Alle Aktionen des Objekts", fixCollectTitle: "Gesammelt beheben", fixPickAll: "Alle wählen",
-  
   fixCheckHint: "Housekeeper schaut sich das Objekt jetzt an und danach 15 Minuten lang alle 30 Sekunden, solange diese Seite offen ist. Entscheiden tut erst der nächste reguläre Scan; der Befund bleibt bis dahin „In Arbeit“.", fixLookNow: "Jetzt ansehen", fixCheckNow: "Ganz neu scannen", fixLooksFixed: "Sieht behoben aus. Vorläufig: der nächste reguläre Scan entscheidet.", fixLiveOpen: "Noch nicht behoben ({detail}).", fixLiveUnknown: "Für diese Art von Befund lässt sich das nicht auf einen Blick sagen; der nächste Scan zeigt es.", fixWatching: "Schaut 15 Minuten lang nach, solange diese Seite offen ist.", fixDone: "Behoben: der Befund ist im neuen Scan nicht mehr da.", fixStillOpen: "Bleibt offen: der Befund ist im neuen Scan noch da. Prüfe, ob der gewählte Weg schon durchgelaufen ist, oder warte auf den nächsten Scan.", fixGone: "Der Befund ist nicht mehr da.",
   fixWay_wait: "Abwarten", fixWayHint_wait: "Die Integration versucht es von selbst noch einmal.",
   fixWay_restart_or_update: "Home Assistant neu starten oder aktualisieren", fixWayHint_restart_or_update: "Eine Migration oder das Entladen ist hängen geblieben; meist hilft ein Neustart oder ein Update der Integration.",
@@ -24151,7 +26320,6 @@ Object.assign(TEXT.en, {
   fixRoundMore: "Clean up more objects?", fixRoundLink: "Go through everything unneeded (cleanup round)",
   fixWhat: "What is wrong", fixObject: "Object", fixFollowers: "{n} dependent entities", fixFollowers1: "1 dependent entity", fixAffects: "Affects", fixPattern: "Pattern", fixPatternAt: "Always fails around {hour}:00", fixRecommended: "recommended", fixNoWays: "There are no guided ways for this kind of finding yet. You can decide it or open the object.", fixWaysFailed: "The ways could not be loaded.", fixLiveError: "The check failed. Try again.",
   fixOpenActions: "All actions of this object", fixCollectTitle: "Fix together", fixPickAll: "Pick all",
-  
   fixCheckHint: "Housekeeper looks at the object now and then every 30 seconds for 15 minutes while this page is open. Only the next regular scan decides; until then the finding stays “In work”.", fixLookNow: "Look now", fixCheckNow: "Scan everything again", fixLooksFixed: "Looks fixed. Provisional: the next regular scan decides.", fixLiveOpen: "Not fixed yet ({detail}).", fixLiveUnknown: "For this kind of finding that cannot be told at a glance; the next scan shows it.", fixWatching: "Looks for 15 minutes while this page is open.", fixDone: "Fixed: the finding is gone in the new scan.", fixStillOpen: "Still open: the finding is still there in the new scan. Check whether the chosen way has finished, or wait for the next scan.", fixGone: "The finding is gone.",
   fixWay_wait: "Wait", fixWayHint_wait: "The integration tries again by itself.",
   fixWay_restart_or_update: "Restart or update Home Assistant", fixWayHint_restart_or_update: "A migration or an unload got stuck; a restart or an update of the integration usually helps.",
@@ -24222,7 +26390,7 @@ Object.assign(TEXT.en, {
 Object.assign(TEXT.de, {
   rwOldTitle: "Alte Entität danach", rwOld_none: "Nichts tun", rwOld_disable: "Deaktivieren (Quarantäne)", rwOld_delete: "Löschen", rwOldHint: "Deaktivieren lässt sich rückgängig machen. Bei „ID übernehmen“ entfällt das, die alte Entität bekommt dort ohnehin eine andere ID.", rwOldWarn: "Nur bei einer Entität, die ihre Integration nicht mehr liefert; sonst käme sie zurück. Gehört sie einem Helfer, wird der ganze Helfer gelöscht. „Rückgängig“ stellt nur den Eintrag wieder her. Vorher entsteht ein Backup.", reason_delete_old: "Die alte Entität wird gelöscht. Rückgängig stellt nur den Eintrag wieder her.",
   rwRecTitle: "Verlauf der alten Entität", rwRecHint: "„Behalten“ lässt ihn als verwaiste Statistik im Recorder, später einzeln löschbar.", rwRecHintMixed: "Gilt nur für Paare, bei denen die Statistik nicht übernommen wird. Behalten lässt ihn als verwaiste Statistik im Recorder.", rwRecCarried: "Die Statistik wird in die neue Entität übernommen, es bleibt kein Verlauf zurück.", rwRecWarn: "Gelöschter Verlauf lässt sich nur mit dem Backup zurückholen, auch wenn du das Löschen rückgängig machst.",
-  planOldDisabled: "Alte Entität: deaktiviert", planOldDeleted: "Alte Entität: gelöscht", planOldHelper: "Alter Helfer: gelöscht", reason_delete_old_helper: "Die alte Entität gehört einem Helfer: er wird mit allen seinen Entitäten gelöscht.", reason_delete_old_provided: "Die Integration liefert die alte Entität noch, sie käme zurück. Sie lässt sich nur deaktivieren.",
+  planOldDisabled: "Alte Entität: deaktiviert", planOldDeleted: "Alte Entität: gelöscht", planOldHelper: "Alter Helfer: gelöscht", reason_delete_old_helper: "Die alte Entität gehört einem Helfer: er wird mit allen seinen Entitäten gelöscht.", reason_old_kept_manual: "Die alte Entität bleibt: An Stellen, die du von Hand anpassen musst, wird sie noch genannt. Entferne sie danach.", reason_delete_old_provided: "Die Integration liefert die alte Entität noch, sie käme zurück. Sie lässt sich nur deaktivieren.",
   repairTaskWizard: "Verweise ersetzen", repairTaskWizardHint: "Entitäten oder eine Aktion durch neue ersetzen: Verweise umstellen, bei Entitäten auch Statistik und ID übernehmen. Zum Beispiel beim Wechsel eines Zählers, einer Integration oder des Handys.",
   rwOneHint: "Ersetzt eine Entität durch eine andere. Was dabei geschieht, wählst du unten; bis du die Vorschau bestätigst, ändert sich nichts.",
   rwModeOne: "Eine Entität", rwModeMany: "Mehrere Entitäten", rwGroupKeep: "Die neue Entität behält ihre ID", rwGroupTake: "Die neue Entität übernimmt die alte ID",
@@ -24257,7 +26425,7 @@ Object.assign(TEXT.de, {
 Object.assign(TEXT.en, {
   rwOldTitle: "Old entity afterwards", rwOld_none: "Do nothing", rwOld_disable: "Disable (quarantine)", rwOld_delete: "Delete", rwOldHint: "Disabling can be undone. Not needed for \"take over the ID\": the old entity gets another ID there anyway.", rwOldWarn: "Only for an entity its integration no longer provides; otherwise it would come back. If it belongs to a helper, the whole helper is deleted. \"Undo\" only restores the entry. A backup is made first.", reason_delete_old: "The old entity is deleted. Undo only restores the entry.",
   rwRecTitle: "History of the old entity", rwRecHint: "\"Keep\" leaves it as an orphaned statistic in the recorder, deletable one by one later.", rwRecHintMixed: "Only for pairs whose statistics are not carried over. Keep leaves it as an orphaned statistic in the recorder.", rwRecCarried: "The statistics are carried over to the new entity, no history is left behind.", rwRecWarn: "Deleted history can only be restored from the backup, even if you undo the deletion.",
-  planOldDisabled: "Old entity: disabled", planOldDeleted: "Old entity: deleted", planOldHelper: "Old helper: deleted", reason_delete_old_helper: "The old entity belongs to a helper: it is deleted with all its entities.", reason_delete_old_provided: "The integration still provides the old entity, it would come back. It can only be disabled.",
+  planOldDisabled: "Old entity: disabled", planOldDeleted: "Old entity: deleted", planOldHelper: "Old helper: deleted", reason_delete_old_helper: "The old entity belongs to a helper: it is deleted with all its entities.", reason_old_kept_manual: "The old entity stays: places you have to adjust by hand still name it. Remove it afterwards.", reason_delete_old_provided: "The integration still provides the old entity, it would come back. It can only be disabled.",
   repairTaskWizard: "Replace references", repairTaskWizardHint: "Replace entities or an action with new ones: switch references, for entities also take over statistics and ID. For example when changing a meter, an integration or your phone.",
   rwOneHint: "Replaces one entity with another. You choose below what happens; nothing changes until you confirm the preview.",
   rwModeOne: "One entity", rwModeMany: "Several entities", rwGroupKeep: "The new entity keeps its ID", rwGroupTake: "The new entity takes over the old ID",
@@ -24502,12 +26670,22 @@ class ReplaceWizardMixin {
     return `<button type="button" class="linklike usetoggle" data-use-more="${this.esc(pair.object_id)}" aria-expanded="${open}" title="${this.esc(label)}"><ha-icon icon="mdi:chevron-${open ? "down" : "right"}"></ha-icon>${this.esc(this.t(pair.used === 1 ? "exUsedOne" : "exUsed", { count: pair.used }))}</button>`;
   }
 
+  // The settings of an integration (no helper) or of one of its sub-entries: only the integration itself changes them.
+  settingsSource(key) {
+    const obj = this.findObject(key);
+    return Boolean(obj) && ["config_entry", "device"].includes(obj.object_type) && !this.isHelper(obj);
+  }
+
+  // A place Housekeeper does not write to, as references.py decides it for the plan.
+  useByHand(key) { return this.settingsSource(key) || this.data.findings.some(f => this.findingKey(f) === key && this.trackerGone(f)?.person_yaml); }
+
   // The places that use an entity, one line each, and whether Housekeeper rewrites them or leaves them for a manual check.
   usesList(objectId, cap = 0) {
     const uses = this.mergePlaces(this.edgesTo(`entity:${objectId}`).filter(e => USAGE_RELATIONS.includes(e.relation)).map(e => ({ other: e.source, label: this.t(e.relation), edge: e })));
-    const sure = x => (x.edge.confidence || "certain") === "certain";
+    const sure = x => (x.edge.confidence || "certain") === "certain" && !this.useByHand(x.other);
     const row = x => {
-      const places = x.places.filter(Boolean).map(pl => `<code>${this.esc(pl)}</code>`).join("");
+      const spot = this.settingsSource(x.other) && !this.findTech();
+      const places = x.places.filter(Boolean).map(pl => (spot ? `<span title="${this.esc(pl)}">${this.esc(this.settingsSpot(pl, { domain: this.findObject(x.other)?.domain }))}</span>` : `<code>${this.esc(pl)}</code>`)).join("");
       return `<li class="useitem"><span class="userole">${this.esc(x.label)}</span><span class="useplace">${places}</span><span class="pill ${sure(x) ? "ok" : "warn"}">${this.t(sure(x) ? "rwUseReplaced" : "rwUseManual")}</span></li>`;
     };
     // One head per object (an automation that uses the entity twice is named once), its places below.
@@ -24749,7 +26927,7 @@ class ReplaceWizardMixin {
     root.querySelector("[data-rw-call-create]")?.addEventListener("click", () => this.rwCallCreate());
     root.querySelectorAll("[data-rw-one-how]").forEach(el => el.onclick = () => { if (el.hasAttribute("data-off")) return; this.replHow = el.dataset.rwOneHow; this.render(); });
     this.bindReplaceCsv(root);
-    root.querySelectorAll("[data-act-replace-many]").forEach(el => el.onclick = () => this.rwStart([el.dataset.actReplaceMany]));
+    root.querySelectorAll("[data-act-replace-many]").forEach(el => el.onclick = () => this.rwStart(el.dataset.actReplaceMany.split(",")));
   }
 }
 Object.assign(TEXT.de, {
@@ -25135,7 +27313,7 @@ const FC_BULK_LIMIT = 1000;
 const FC_FINAL_ACTIONS = ["fixed", "limit", "ran", "rule"];
 
 Object.assign(TEXT.de, {
-  fcWelAsk: "Wie willst du vorgehen?", fcForFindings1: "für {n} Befund.", fcForFindings: "für {n} Befunde.", fcTogether: "Ähnliches steht zusammen auf einer Karte.", fcAllSuggest1: "Dazu {n} Vorschlag für eine Notiz.", fcAllSuggest: "Dazu {n} Vorschläge für Notizen.", fcPauseAny: "Pause jederzeit.",
+  fcWelAsk: "Wie willst du vorgehen?", fcForFindings1: "für {n} Befund.", fcForFindings: "für {n} Befunde.", fcSimilarTogether: "Ähnliches steht zusammen auf einer Karte.", fcAllSuggest1: "Dazu {n} Vorschlag für eine Notiz.", fcAllSuggest: "Dazu {n} Vorschläge für Notizen.", fcPauseAny: "Pause jederzeit.",
   fcPosSkipped: "{n} übersprungen", fcPosSkippedOf: "davon {n} übersprungen", fcPosAgain: "wieder zeigen", fcSkippedShow: "Die übersprungenen Karten zeigen",
   fcCardsOpen1: "{n} Karte offen", fcCardsOpen: "{n} Karten offen", fcCardsAnswered: "{n} erledigt", fcCardsNew: "{n} davon neu", fcImportantDone: "Alles Wichtige erledigt", fcAllDone: "Alles erledigt", fcCardsTotal1: "{n} Karte", fcCardsTotal: "{n} Karten",
   fcFollowsHead1: "Daran hängt {n} Folgebefund", fcFollowsHead: "Daran hängen {n} Folgebefunde", fcFollowsCover: "„Später“ und „Passt so“ gelten auch dafür", fcLogFollows1: "{n} Folge", fcLogFollows: "{n} Folgen",
@@ -25143,7 +27321,7 @@ Object.assign(TEXT.de, {
   fcReleasedLike: "Wie ihren Ausfall behandeln", fcReleasedLikeHint: "Gleiche Antwort und Frist wie beim Gerät oder der Integration. Lässt sich zurücknehmen.", fcReleasedCards: "Einzeln ansehen", fcReleasedCardsHint: "Sie bleiben als Karten im Rundgang.",
 });
 Object.assign(TEXT.en, {
-  fcWelAsk: "How do you want to go about it?", fcForFindings1: "for {n} finding.", fcForFindings: "for {n} findings.", fcTogether: "What belongs together is on one card.", fcAllSuggest1: "Plus {n} suggestion for a note.", fcAllSuggest: "Plus {n} suggestions for notes.", fcPauseAny: "Pause at any time.",
+  fcWelAsk: "How do you want to go about it?", fcForFindings1: "for {n} finding.", fcForFindings: "for {n} findings.", fcSimilarTogether: "What belongs together is on one card.", fcAllSuggest1: "Plus {n} suggestion for a note.", fcAllSuggest: "Plus {n} suggestions for notes.", fcPauseAny: "Pause at any time.",
   fcPosSkipped: "{n} skipped", fcPosSkippedOf: "{n} of them skipped", fcPosAgain: "show again", fcSkippedShow: "Show the skipped cards",
   fcCardsOpen1: "{n} card open", fcCardsOpen: "{n} cards open", fcCardsAnswered: "{n} done", fcCardsNew: "{n} of them new", fcImportantDone: "All that matters is done", fcAllDone: "All done", fcCardsTotal1: "{n} card", fcCardsTotal: "{n} cards",
   fcFollowsHead1: "{n} follow-up hangs on it", fcFollowsHead: "{n} follow-ups hang on it", fcFollowsCover: "“Later” and “Fine as is” cover them too", fcLogFollows1: "{n} follow-up", fcLogFollows: "{n} follow-ups",
@@ -27849,6 +30027,7 @@ Object.assign(TEXT.de, {
   fcRecFixBroken: "Ein kaputter Verweis oder Fehler geht nicht von selbst weg.",
   fcRecFixLoneAdvised: "Der Aufruf ist ihre einzige Aktion, und Housekeeper findet nichts, das sie verwendet. Ohne den Aufruf tut sie nichts mehr.",
   fcRecFixLoneUsed: "Andere Stellen verwenden diese Automation. Passe sie lieber selbst an, statt sie zu löschen.",
+  fcRecFixReplace: "Die Aktion gibt es nicht mehr. Mit einer vorhandenen funktioniert der Aufruf wieder.",
   fcRecFixNotLone: "Housekeeper kann nicht sicher sagen, dass dieser Aufruf ihre einzige Aufgabe ist. Passe die Stelle selbst an.",
   fcRecFixLoneFile: "Der Aufruf ist ihre einzige Aktion, aber sie steht nicht in der Datei automations.yaml, aus der Housekeeper löschen kann. Passe sie im Editor an.",
   fcRecFixDead: "Es hängt an ausgefallenen Entitäten und tut deshalb nichts.",
@@ -27863,7 +30042,6 @@ Object.assign(TEXT.de, {
   fcRecLaterLookNone: "Hier spricht etwas dagegen. Erst ansehen, später entscheiden.",
   fcRecMergeText: "Es ist ein Duplikat von {name}; Zusammenführen räumt es sauber auf.",
   fcRecPickAllText: "Nichts verweist darauf. Es läuft erst am Ende als ein Plan mit Vorschau und Backup.",
- 
   fcPlanPreviewHead: "Das wird geändert", fcPlanNothingYet: "Noch ist nichts geändert. Erst „Ausführen“ ändert etwas; vorher wird ein Backup gemacht, und du kannst es danach rückgängig machen.", fcPlanRun: "Ausführen", fcPlanRunning: "Läuft …", fcPlanRunningText: "Housekeeper führt es aus und prüft danach nach.", fcPlanDone: "Erledigt und nachgeprüft", fcPlanPartial: "Nur teilweise ausgeführt", fcPlanCheckFailed: "Ausgeführt, aber die Nachprüfung meldet eine Abweichung", fcPlanAborted: "Nichts geändert", fcPlanUndone: "Rückgängig gemacht", fcPlanOk: "Weiter",
   fcCheckSub: "Wenn es eigentlich laufen sollte: kurz nachsehen.", fcCheck3Power: "Hilft es, das Gerät kurz stromlos zu machen?", fcCheckOpen: "Integration öffnen", fcCheckNewTab: "Was du öffnest, erscheint in einem neuen Tab.", fcCheckOpenDevice: "Gerät öffnen", fcRecSelf1: "{n} Objekt verwendet es, es sollte also laufen.", fcRecSelf: "{n} Objekte verwenden es, es sollte also laufen.", fcCheckAgain: "Erneut prüfen", fcRecSilentUsed1: "{n} Objekt verwendet diese Entitäten.", fcRecSilentUsed: "{n} Objekte verwenden diese Entitäten.", fcRecSilentAlive: "Das Gerät meldet sich, und nichts verwendet diese Entitäten.", fcRecSilentDead: "Nichts kommt mehr an, und nichts verwendet das Gerät. Ist es absichtlich aus? Dann halte das hier fest.", fcRecManyEditor: "Dort behebst du die {n} Befunde selbst.", fcCheckPartSub: "Wenn die Funktionen da sein sollten: kurz nachsehen.", fcCheckPart1: "Ist das normal, solange das Gerät aus ist oder nichts läuft?", fcCheckPart2: "Zeigt die App des Herstellers diese Funktionen gerade an?", fcMarkHintDevice: "Für das Objekt, auch künftig: Die Notiz am Gerät stellt alle seine Ausfälle still, auch wenn es einmal ganz wegbleibt.",
   fcRecNoFixLongLook: "Seit {span} aus, und Housekeeper kann das nicht reparieren. Sollte es laufen, sieh selbst nach.",
@@ -27882,7 +30060,6 @@ Object.assign(TEXT.de, {
   fcOffRow: "Gerade nicht ausführbar", fcOffNote: "Schutzmodus „{mode}“: Housekeeper führt keine Pläne aus. Vormerken und Vorschau gehen, ausführen nicht.",
   fcOffWelcome: "Housekeeper führt gerade keine Pläne aus (Schutzmodus „{mode}“). „Später“, „Passt so“ und Objekt-Notizen gehen.",
   fcRecPause: "Auto-Pause.", fcRecPauseText: "Die Integration lässt sich immer wieder nicht einrichten. Auto-Pause schaltet sie ab und versucht es nach 1, 3 und 6 Stunden und dann täglich wieder, höchstens 7 Tage lang.",
- 
 });
 Object.assign(TEXT.en, {
   fcRecLabel: "Recommendation", fcRecTag: "Recommended",
@@ -27893,6 +30070,7 @@ Object.assign(TEXT.en, {
   fcRecFixBroken: "A broken reference or a fault does not go away by itself.",
   fcRecFixLoneAdvised: "The call is its only action, and Housekeeper finds nothing that uses it. Without the call it does nothing any more.",
   fcRecFixLoneUsed: "Other places use this automation. Better adjust it yourself than delete it.",
+  fcRecFixReplace: "The action no longer exists. With an existing one the call works again.",
   fcRecFixNotLone: "Housekeeper cannot say for sure that this call is all it does. Adjust the spot yourself.",
   fcRecFixLoneFile: "The call is its only action, but it is not in the file automations.yaml that Housekeeper can delete from. Adjust it in the editor.",
   fcRecFixDead: "It depends on entities that are down and therefore does nothing.",
@@ -27907,7 +30085,6 @@ Object.assign(TEXT.en, {
   fcRecLaterLookNone: "Something speaks against it. Look at it first, decide later.",
   fcRecMergeText: "It is a duplicate of {name}; merging tidies it up cleanly.",
   fcRecPickAllText: "Nothing refers to them. It only runs at the end as one plan with preview and backup.",
- 
   fcPlanPreviewHead: "This will be changed", fcPlanNothingYet: "Nothing is changed yet. Only “Run” changes something; a backup is made first, and you can undo it afterwards.", fcPlanRun: "Run", fcPlanRunning: "Running …", fcPlanRunningText: "Housekeeper is running it and checks afterwards.", fcPlanDone: "Done and checked", fcPlanPartial: "Run only in part", fcPlanCheckFailed: "Run, but the check afterwards reports a difference", fcPlanAborted: "Nothing changed", fcPlanUndone: "Undone", fcPlanOk: "Continue",
   fcCheckSub: "If it should be running: take a look.", fcCheck3Power: "Does it help to cut the power for a moment?", fcCheckOpen: "Open the integration", fcCheckNewTab: "What you open shows in a new tab.", fcCheckOpenDevice: "Open the device", fcRecSelf1: "{n} object uses it, so it should be running.", fcRecSelf: "{n} objects use it, so it should be running.", fcCheckAgain: "Check again", fcRecSilentUsed1: "{n} object uses these entities.", fcRecSilentUsed: "{n} objects use these entities.", fcRecSilentAlive: "The device answers, and nothing uses these entities.", fcRecSilentDead: "Nothing arrives any more, and nothing uses the device. Is it off on purpose? Then record that here.", fcRecManyEditor: "There you repair the {n} findings yourself.", fcCheckPartSub: "If these functions should be there: take a look.", fcCheckPart1: "Is that normal while the device is off or nothing is running?", fcCheckPart2: "Does the maker's app offer these functions right now?", fcMarkHintDevice: "For the object, from now on: a note on the device silences all of its outages, even if it is gone altogether one day.",
   fcRecNoFixLongLook: "Down for {span}, and Housekeeper cannot repair this. If it should be running, check it yourself.",
@@ -27926,13 +30103,12 @@ Object.assign(TEXT.en, {
   fcOffRow: "Cannot run right now", fcOffNote: "Protection mode “{mode}”: Housekeeper runs no plans. Adding to a plan and the preview work, running does not.",
   fcOffWelcome: "Housekeeper runs no plans right now (protection mode “{mode}”). “Later”, “Fine as is” and object notes work.",
   fcRecPause: "Auto-pause.", fcRecPauseText: "The integration keeps failing to set up. Auto-pause switches it off and tries again after 1, 3 and 6 hours and then daily, for up to 7 days.",
- 
 });
 
 // The ways of a finding that end in a plan.
 const FC_PLAN_WAYS = ["replace_target", "remove_reference", "disable_automation", "delete_automation", "catch_error", "reload"];
 // The ways of an outage that the tile "Check it yourself" holds.
-const FC_CHECK_WAYS = ["wait", "restart_or_update", "open_integration"];
+const FC_CHECK_WAYS = ["wait", "restart_or_update", "check_mqtt", "open_integration"];
 
 Object.assign(TEXT.de, {
   fcWayReplace: "Durch eine andere Entität ersetzen", fcWayReplaceText: "Alle Stellen zeigen danach auf die neue. Verlässt kurz den Rundgang.", fcWayOff: "Abschalten", fcWayOffText: "Wird deaktiviert; nach {days} Tagen kannst du sie entfernen.",
@@ -28041,8 +30217,17 @@ class FcRecommendMixin {
     // Judged from the runs of the last days: it can end on its own, so it is not called permanent.
     if (/\.(run_failing|never_ok|goal_missed)$/.test(f.rule_id)) return "fcRecFixRuns";
     if (this.fixDead(f)) return "fcRecFixDead";
+    if (this.settingsGone(f)) return "fcRecFixSettings";
+    if (this.trackerGone(f)) return this.byHandGone(f) ? "fcRecFixTrackerYaml" : "fcRecFixTracker";
+    if (this.choiceGone(f)) return CHOICE_RULES[f.rule_id];
+    if (this.cardGone(f)) return "fcRecFixCard";
+    if (this.looseGone(f)) return `fcRecFix_${f.rule_id.split(".")[1]}`;
+    if (f.rule_id === "device.mqtt_silent") return "fcRecFixMqtt";
     if (f.rule_id !== "automation.missing_service") return "fcRecFixBroken";
-    return f.delete_advised ? "fcRecFixLoneAdvised" : f.delete_held === "file" ? "fcRecFixLoneFile" : f.lone_call ? "fcRecFixLoneUsed" : "fcRecFixNotLone";
+    if (f.delete_advised) return "fcRecFixLoneAdvised";
+    // Replacing the action is recommended wherever there is one to switch to (see fixWaysFit); the texts below speak for the editor.
+    if (f.affected_object && this.fixActionOptions(f.affected_object).length) return "fcRecFixReplace";
+    return f.delete_held === "file" ? "fcRecFixLoneFile" : f.lone_call ? "fcRecFixLoneUsed" : "fcRecFixNotLone";
   }
 
   async fcRecheck(key) {
@@ -28107,7 +30292,8 @@ class FcRecommendMixin {
     if (!still && f && this.data && !this.error) {
       this.toast(this.t("fcStaleDone"));
       if (this.view !== "fix") this.fcLogAdd({ stage, key: f.key, keys: [f.key], n: 1, action: "limit", name });
-      this.render();
+      // Saved on the page Fix: back to the list, as after sorting in.
+      if (this.view === "fix" && !this.fixMany && !this.selected && this.fixKey === f.key) this.fixOneDone(); else this.render();
     }
   }
 
@@ -28292,7 +30478,7 @@ class FcRecommendMixin {
   fcMarkLeaves(html, way, finding = null) {
     // A broken reference has the row "Check" under its answers: after the editor, that is where the person goes on.
     if (way.way === "open_editor" && finding?.topic === "broken_references") return this.fcAddLine(html, "fcleaves", "fcNewTabHintCheck");
-    if (["open_editor", "open_integration", "reauth", "start_app"].includes(way.way)) return this.fcAddLine(html, "fcleaves", "fcNewTabHint");
+    if (["open_editor", "open_integration", "open_device", "open_person", "reauth", "start_app", "install_card", "add_resource", "choose_engine", "enable_engine", "return_engine", "add_option"].includes(way.way)) return this.fcAddLine(html, "fcleaves", "fcNewTabHint");
     const out = ["replace_entity", "exchange", "object_actions", "cleanup_round"].includes(way.way) || (way.way === "replace_target" && !way.target_kind);
     return out ? this.fcAddLine(html, "fcleaves", "fcLeaves") : html;
   }
@@ -28502,7 +30688,7 @@ Object.assign(TEXT.de, {
   err_not_helper: "Das ist kein Helfer, den Housekeeper exportieren darf.",
   undo_conflict_helper_flow: "nicht wiederhergestellt: Home Assistant konnte den Helfer nicht neu anlegen. Das Backup bringt ihn zurück",
   reason_invalid_helper: "Die Datei enthält für diesen Helfer keine brauchbaren Angaben.",
-  sim_helper_created: "{count} Helfer werden erstellt (rückgängig: werden gelöscht)", check_helper_created: "Helfer ist erstellt", actKind_import_helper: "Helfer erstellt",
+  sim_helper_created: "{count} Helfer werden erstellt (rückgängig: werden gelöscht)", sim_helper_created1: "1 Helfer wird erstellt (rückgängig: wird gelöscht)", check_helper_created: "Helfer ist erstellt", actKind_import_helper: "Helfer erstellt",
   confirmedSummaryHelperImport: "Der Helfer wird aus der Datei neu erstellt, mit den alten Entitäts-IDs und Einstellungen. Das lässt sich rückgängig machen: der neue Helfer wird gelöscht.",
 });
 Object.assign(TEXT.en, {
@@ -28514,7 +30700,7 @@ Object.assign(TEXT.en, {
   err_not_helper: "This is not a helper Housekeeper may export.",
   undo_conflict_helper_flow: "not restored: Home Assistant could not create the helper anew. The backup brings it back",
   reason_invalid_helper: "The file holds no usable details for this helper.",
-  sim_helper_created: "{count} helper(s) are created (undo deletes them)", check_helper_created: "Helper is created", actKind_import_helper: "Helper created",
+  sim_helper_created: "{count} helpers are created (undo deletes them)", sim_helper_created1: "1 helper is created (undo deletes it)", check_helper_created: "Helper is created", actKind_import_helper: "Helper created",
   confirmedSummaryHelperImport: "The helper is created anew from the file, with the old entity IDs and settings. This can be undone: the new helper is deleted.",
 });
 
@@ -28593,7 +30779,7 @@ class HAHousekeeperPanel extends HTMLElement {
     this.cleanupKind = "disable_entity";
     this.replOld = ""; this.replNew = ""; this.replHow = "";
     this.ex = null; this.report = null; this.reportClear = true; this.reportMessage = "";
-    this.runs = null; this.runsLoading = false; this.runsError = ""; this.exposure = null; this.exposureLoading = false; this.exposureError = ""; this._exposureRequested = false; this.policies = null; this.policiesLoading = false; this.policiesError = ""; this._policiesRequested = false; this.policyShowHidden = false; this.orphanLast = null; this.orphanLastLoading = false; this._orphanLastRequested = false; this.dbHealth = null; this.dbLoading = false; this.dbError = ""; this._dbRequested = false; this.storms = null; this.stormsLoading = false; this.stormsError = ""; this.stormsWindow = 1; this._stormsRequested = null; this.reliability = null; this.relLoading = false; this.relError = ""; this.relWindow = 7; this.relCompare = false; this.quickQuery = ""; this.quickOpen = false; this.quickIndex = 0; this.backup = null; this.backupLoading = false; this.backupError = ""; this.preflight = null; this.costs = null; this.costsLoading = false; this.preflightLoading = false;
+    this.runs = null; this.runsLoading = false; this.runsError = ""; this.exposure = null; this.exposureLoading = false; this.exposureError = ""; this._exposureRequested = false; this.policies = null; this.policiesLoading = false; this.policiesError = ""; this.polErr = null; this.polDrafts = {}; this.polPreview = null; this._policiesRequested = false; this.policyShowHidden = false; this.orphanLast = null; this.orphanLastLoading = false; this._orphanLastRequested = false; this.dbHealth = null; this.dbLoading = false; this.dbError = ""; this._dbRequested = false; this.storms = null; this.stormsLoading = false; this.stormsError = ""; this.stormsWindow = 1; this._stormsRequested = null; this.reliability = null; this.relLoading = false; this.relError = ""; this.relWindow = 7; this.relCompare = false; this.quickQuery = ""; this.quickOpen = false; this.quickIndex = 0; this.backup = null; this.backupLoading = false; this.backupError = ""; this.preflight = null; this.costs = null; this.costsLoading = false; this.preflightLoading = false;
     this.ack = new Set();
     this.confirmation = null;
     this.confirmWord = "";
@@ -28758,7 +30944,7 @@ class HAHousekeeperPanel extends HTMLElement {
     const lang = this.lang;
     let text = TEXT[lang]?.[key] || TEXT.en[key] || key;
     if (text && typeof text === "object") text = pluralText(text, lang, vars);
-    if (this.data?.meta?.hacs_store === "marketplace" && text.includes("HACS")) text = forMarketplace(text, lang);
+    if (this.data?.meta?.hacs_store === "marketplace" && text.includes("HACS")) text = forMarketplace(text, TEXT[lang]?.[key] ? lang : "en"); // a missing text is the English one
     return vars ? text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "") : text;
   }
 
@@ -28889,12 +31075,13 @@ class HAHousekeeperPanel extends HTMLElement {
   }
 
   async openObject(obj) {
+    if (this.looseOpen(obj)) return;
     if (this.selected && this.selected !== obj) { this.trail.push(this.selected); this._tabOf.set(this.objectKey(this.selected), this.detailTab); }
     else if (!this.selected) { this._listScroll = this.rememberScroll(); this.trail = []; }  // a page opened from a list starts a new trail
     if (this.selected !== obj) { this.detailTab = this._pendingTab || "overview"; this._pendingTab = null; }
     this.selected = obj;
     const key = this.objectKey(obj);
-    if (obj.object_type === "integration" && !this.details.has(key)) this.details.set(key, {}); // made in the panel, nothing to ask the backend
+    if (["integration", "repository"].includes(obj.object_type) && !this.details.has(key)) this.details.set(key, {}); // made in the panel, nothing to ask the backend
     // A failed read is kept as a gap, not as an object without relations: opening the page again asks again.
     if (this.details.has(key) && !this.details.get(key)?._failed) { this.render(); this.scrollIntoView?.({ block: "start" }); return; }
     this.detailLoading = true;
@@ -28910,6 +31097,7 @@ class HAHousekeeperPanel extends HTMLElement {
   }
 
   goBack() {
+    if (this.selected && this.detailTab === "removal") { this.detailTab = "overview"; this.render(); return; } // a page below the page of the object
     this.selected = this.trail.pop() || null;
     this.detailTab = (this.selected && this._tabOf.get(this.objectKey(this.selected))) || "overview";
     this.render();
@@ -29017,9 +31205,10 @@ class HAHousekeeperPanel extends HTMLElement {
 
   findObject(key) {
     if (!this.data) return undefined;
+    if (String(key).startsWith("repository:")) return this.repositoryObject(key.slice(11)); // from the list of HACS, not of the scan
     if (!this._index || this._indexSource !== this.data) {
       this._index = new Map(this.data.objects.map(item => [this.objectKey(item), item]));
-      for (const g of this.buildIntegrationObjects(this.data.objects).values()) this._index.set(this.objectKey(g), g); // pages of whole integrations, not inventory rows
+      for (const g of this.buildIntegrationObjects(this.data.objects, this.data.meta?.custom_installed).values()) this._index.set(this.objectKey(g), g); // pages of whole integrations, not inventory rows
       this._indexSource = this.data;
     }
     return this._index.get(key);
@@ -29042,7 +31231,8 @@ class HAHousekeeperPanel extends HTMLElement {
         : item.device_id ? `/config/devices/device/${encodeURIComponent(item.device_id)}` : `/config/entities?search=${encodeURIComponent(item.object_id)}`;
       case "dashboard": return `/${encodeURIComponent(item.url_path || "lovelace")}`;
       case "app": return `/hassio/addon/${encodeURIComponent(item.slug || item.object_id)}/info`;
-      case "config_entry": case "integration": return `/config/integrations/integration/${encodeURIComponent(item.domain)}`;
+      case "repository": return null;
+      case "config_entry": case "integration": return item.entries && !item.entries.length ? null : `/config/integrations/integration/${encodeURIComponent(item.domain)}`;
       case "floor": return "/config/areas/dashboard";
       case "label": return "/config/labels";
       default: return null;
@@ -29295,7 +31485,7 @@ class HAHousekeeperPanel extends HTMLElement {
     // A view that throws shows a message under the top bar instead of freezing the panel on the last page.
     let page;
     if (this.view !== "maintenance") this.bpOpen = "";
-    try { page = this.fcBand() + this.loadErrorBar() + (this.selected && this.data ? this.detail() : this.bpOpen ? this.blueprintPage() : `${this.heading()}${this.content()}`); } catch (err) { page = this.renderFailed(err); }
+    try { page = this.fcBand() + this.loadErrorBar() + (this.selected && this.data ? this.detail() : this.bpOpen ? this.blueprintPage() : this.headAndContent()); } catch (err) { page = this.renderFailed(err); }
     const shell = `<div class="shell${this.prefs.details ? "" : " nodetails"}"><div class="stickyhead">${this.topbar()}${this.safetyBar()}${this.vacationBar()}</div><main class="main">${page}</main>${this.confirmDialog()}<div class="sr-only" role="status" aria-live="polite" data-live>${this.esc(this.liveStatus())}</div></div>`;
     // The style sheet is only parsed again when the theme changed; otherwise just the page is replaced.
     const root = this.shadowRoot, css = this.themeCss(), current = root.querySelector?.(".shell");
@@ -29346,7 +31536,7 @@ class HAHousekeeperPanel extends HTMLElement {
     // A link into the findings (a notification, a repair issue) starts from the plain open list, like a jump in the panel:
     // the filters this browser kept from before would change what the link promised.
     if (this.view === "findingsNav") { this.clearFindingFilters(); this.findingStatus = ""; }
-    if (params.get("filter")) { if (this.view === "monitor") this.monitorFilter = params.get("filter"); else this.findingFilter = params.get("filter"); }
+    if (params.get("filter")) { if (this.view === "monitor") this.monitorFilter = params.get("filter"); else if (this.view === "policies") this.setListFilter("polviol", "age", params.get("filter")); else this.findingFilter = params.get("filter"); }
     if (this.view === "monitor" && this.monitorFunctions().some(item => item.id === params.get("function"))) this.monitorSelected = params.get("function");
     this._pendingTab = params.get("tab");
     if (view && params.get("tab") && !params.get("object")) (this.viewTab ||= {})[this.view] = params.get("tab");
@@ -29355,6 +31545,8 @@ class HAHousekeeperPanel extends HTMLElement {
     // Auto-pause became a page of its own, the goals moved from Maintenance to Rules & goals.
     if (this.view === "reliability" && this.viewTab?.reliability === "autopause") { delete this.viewTab.reliability; this.view = "autopause"; }
     if (this.view === "maintenance" && this.viewTab?.maintenance === "goals") { delete this.viewTab.maintenance; this.view = "policies"; this.viewTab.policies = "goals"; }
+    // The accounts and the tokens moved from the credentials to a page of their own.
+    if (this.view === "secrets" && ["accounts", "tokens"].includes(this.viewTab?.secrets)) { this.view = "persons"; this.viewTab.persons = this.viewTab.secrets === "tokens" ? "tokens" : "people"; delete this.viewTab.secrets; }
     const obj = this.findObject(params.get("object") || "");
     if (obj) this.openObject(obj);
     else if (this.view === "changes" && !this.compare) this.loadCompare();
@@ -29382,7 +31574,7 @@ class HAHousekeeperPanel extends HTMLElement {
   // What the scan counted for the views that cost nothing to read; a view without a number is not counted.
   viewCounts() {
     const found = this.data?.meta?.view_counts || {};
-    return Object.fromEntries(["exposure", "dataflow", "secrets", "runs"].map(v => [v, found[v] || undefined]));
+    return Object.fromEntries(["exposure", "dataflow", "secrets", "persons", "runs"].map(v => [v, found[v] || undefined]));
   }
 
   // What the number beside a page in the menu counts: the page opens as it was left, the number names its part.
@@ -29433,8 +31625,10 @@ class HAHousekeeperPanel extends HTMLElement {
     if (counts.autopause) st.autopause = { tone: "warn", text: this.t("navSt_autopause", { n: n("autopause") }), hint: this.t("navStHint_autopause", { n: n("autopause") }) };
     else if (this.autoPause?.settings && !this.autoPause.settings.enabled) st.autopause = { tone: "mute", text: this.t("navStOff"), hint: this.t("navStHintOff_autopause") };
     if (counts.reminders) st.reminders = { tone: "warn", text: this.t("navSt_reminders", { n: n("reminders") }), hint: this.navCountHint("reminders", counts.reminders) };
-    if (violations) st.policies = { tone: "warn", text: this.t(violations === 1 ? "navSt_policies_1" : "navSt_policies_n", { n: this.formatNumber(violations) }), hint: this.navCountHint("policies", counts.policies) };
-    else if (missedGoals) st.policies = { tone: "red", text: this.t(missedGoals === 1 ? "navSt_goals_1" : "navSt_goals_n", { n: this.formatNumber(missedGoals) }), hint: this.navCountHint("policies", counts.policies) };
+    // A missed goal goes before violations: it is the limit the person set. The hint names both.
+    const broken = violations ? this.t(violations === 1 ? "navSt_policies_1" : "navSt_policies_n", { n: this.formatNumber(violations) }) : "";
+    const missed = missedGoals ? this.t(missedGoals === 1 ? "navSt_goals_1" : "navSt_goals_n", { n: this.formatNumber(missedGoals) }) : "";
+    if (missed || broken) st.policies = { tone: missed ? "red" : "warn", text: missed || broken, hint: [missed, broken].filter(Boolean).join(" · ") };
     if (counts.exceptions) st.exceptions = { tone: "warn", text: this.t("navSt_exceptions", { n: n("exceptions") }), hint: this.navCountHint("exceptions", counts.exceptions) };
     else if (this.data?.meta?.vacation?.active) st.exceptions = { tone: "blue", text: this.t("navStVacation"), hint: this.t("navStHintVacation") };
     return st;
@@ -29494,6 +31688,12 @@ class HAHousekeeperPanel extends HTMLElement {
     return `<div class="head-actions">${ago}<button class="btn primary" data-action="scan" ${this.busy || this.cleanupRunning() ? 'disabled aria-busy="true"' : ""} title="${this.esc(this.t("scanHint"))}">${this.scanButtonInner()}</button></div>`;
   }
 
+  // The page Fix is built before its head, which shows the steps only where the picked answer has any.
+  headAndContent() {
+    const content = this.view === "fix" ? this.content() : null, head = this.heading();
+    return `${head}${content ?? this.content()}`;
+  }
+
   heading() {
     const titles = {
       overview: [this.t("health"), this.t("subtitle")],
@@ -29507,7 +31707,7 @@ class HAHousekeeperPanel extends HTMLElement {
       batteries: [this.t("batteries"), this.t("batteriesSubtitle")],
       reminders: [this.t("reminders"), this.t("remindersSubtitle")],
       unreferenced: [this.t("unreferenced"), this.t("unreferencedSubtitle")],
-      graph: [this.t("pathTitle"), this.t("pathSubtitle")],
+      graph: [this.t("graph"), this.t("pathSubtitle")],
       settings: [this.t("settings"), this.t("settingsSubtitle")],
       cleanup: [this.t("cleanup"), this.t("cleanupSubtitle")],
       repair: [this.t("repair"), this.t("repairSubtitle")],
@@ -29525,6 +31725,7 @@ class HAHousekeeperPanel extends HTMLElement {
       storage: [this.t("storage"), this.t("storageSubtitle")],
       dataflow: [this.t("dataflow"), this.t("dataflowSubtitle")],
       secrets: [this.t("secrets"), this.t("secretsSubtitle")],
+      persons: [this.t("persons"), this.t("personsSubtitle")],
       exceptions: [this.t("exceptions"), this.t("exceptionsSubtitle")],
     };
     const [title, sub] = titles[this.fcWizOn() ? "firstcleanup" : this.view] || titles.overview;
@@ -29584,6 +31785,7 @@ class HAHousekeeperPanel extends HTMLElement {
     if (this.view === "storage") return this.storageView();
     if (this.view === "dataflow") return this.dataflowView();
     if (this.view === "secrets") return this.secretsView();
+    if (this.view === "persons") return this.personsView();
     if (this.view === "graph") return this.graph();
     return this.overview();
   }
@@ -29602,7 +31804,7 @@ class HAHousekeeperPanel extends HTMLElement {
 
   bind() {
     const root = this.shadowRoot;
-    root.querySelectorAll("[data-view]").forEach(el => el.onclick = () => { const wasFindings = this.view === "findingsNav"; this.fcWizEnd(); this.fixFormsClose(); this.menuOpen = null; this.navOpen = false; this.view = el.dataset.view; if (this.view === "findingsNav" && !wasFindings) { this.findingStatus = this.defaultFindingStatus(); this.findingLevel = ""; } this.pages = {}; this.findingOutages = false; this.findingHeld = false; this.findingStage = 0; this.findingCause = ""; this.findingCorr = ""; this.selected = null; this.trail = []; this.viewTrail = []; this.graphTrail = []; this.graphOrigin = null; this.render(); if (this.view === "changes" && !this.compare) this.loadCompare(); });
+    root.querySelectorAll("[data-view]").forEach(el => el.onclick = () => { const wasFindings = this.view === "findingsNav"; this.fcWizEnd(); this.fixFormsClose(); this.menuOpen = null; this.navOpen = false; this.view = el.dataset.view; if (this.phoneSwap) this.phoneSwapClose(); this.personLeaves = null; if (this.view === "findingsNav" && !wasFindings) { this.findingStatus = this.defaultFindingStatus(); this.findingLevel = ""; } this.pages = {}; this.findingOutages = false; this.findingHeld = false; this.findingStage = 0; this.findingCause = ""; this.findingCorr = ""; this.selected = null; this.trail = []; this.viewTrail = []; this.graphTrail = []; this.graphOrigin = null; this.render(); if (this.view === "changes" && !this.compare) this.loadCompare(); });
     root.querySelectorAll("[data-menu]").forEach(el => el.onclick = () => { this.menuOpen = this.menuOpen === el.dataset.menu ? null : el.dataset.menu; this.render(); });
     this.bindQuick(root);
     root.querySelector("[data-navtoggle]")?.addEventListener("click", () => { this.navOpen = !this.navOpen; this.render(); });
@@ -29700,6 +31902,7 @@ class HAHousekeeperPanel extends HTMLElement {
       };
     });
     root.querySelectorAll("[data-goto-tab]").forEach(el => el.onclick = () => { this.detailTab = el.dataset.gotoTab; this.render(); });
+    root.querySelectorAll("[data-removal]").forEach(el => el.onclick = () => { this.detailTab = "removal"; this.render(); this.scrollIntoView?.({ block: "start" }); });
     root.querySelectorAll("[data-graph-open]").forEach(el => el.onclick = () => this.openGraph(this.findObject(el.dataset.graphOpen)));
     root.querySelectorAll("[data-goto-protection]").forEach(el => el.onclick = () => { this.settingsTab = "protection"; this.noteJump?.("settings"); this.view = "settings"; this.pages = {}; this.selected = null; this.render(); });
     root.querySelectorAll("[data-safe]").forEach(el => el.onclick = () => {
@@ -29734,6 +31937,7 @@ class HAHousekeeperPanel extends HTMLElement {
       // The quarantine tab shows one kind at a time: the one that has something, entities first.
       if (el.dataset.jumpTab === "quarantine") { this.quarantineType = this.quarantineRows("entity").length || !this.quarantineRows("device").length ? "entity" : "device"; this.cleanupKind = this.quarantineType === "device" ? "remove_device" : "remove_entity"; this.cleanupSel = new Set(); }
       if (el.dataset.jumpTab === "provided") { this.cleanupKind = "remove_entity"; this.cleanupSel = new Set(); }
+      if (el.dataset.policyHiddenOn !== undefined) this.policyShowHidden = true;
       if (el.dataset.jumpLf) { const [id, name, value] = el.dataset.jumpLf.split("|"); this.setListFilter(id, name, value); }
       if (el.dataset.jumpBattery) this.batteryFilter = el.dataset.jumpBattery;
       // A row of "since the last scan" shows its own section against the last scan, whatever base was chosen there before.
@@ -29810,6 +32014,8 @@ class HAHousekeeperPanel extends HTMLElement {
     this.bindKnown(root);
     this.bindGoals(root);
     this.bindExchange(root);
+    this.bindPhoneSwap(root);
+    this.bindPersonLeaves(root);
     this.bindReplaceWizard(root);
     this.bindDiagnostics(root);
     this.bindTraceDiag(root);
@@ -29817,6 +32023,8 @@ class HAHousekeeperPanel extends HTMLElement {
     this.bindBatteryCare(root);
     this.bindCriteriaHistory(root);
     this.bindBackupCleanup(root);
+    this.bindCardResources(root);
+    this.bindArchived(root);
     this.bindDetailEdit(root);
     this.bindPolSel(root);
     this.bindPolExempt(root);
@@ -29848,6 +32056,8 @@ class HAHousekeeperPanel extends HTMLElement {
       input.focus();
     });
     root.querySelectorAll("[data-decide-cancel]").forEach(el => el.onclick = () => this.closeDecide());
+    root.querySelectorAll("[data-og-goto]").forEach(el => el.onclick = () => this.gotoObjectGroup(el.dataset.ogGoto));
+    root.querySelectorAll(".sharedlink").forEach(el => el.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ev.stopPropagation(); el.onclick(ev); } });
     root.querySelectorAll("[data-fold-all]").forEach(el => el.onclick = () => this.foldAllFindings(el.dataset.foldAll === "open"));
     root.querySelectorAll("[data-finding-after]").forEach(el => el.onclick = () => { this.findingAfter = !this.findingAfter; this.pages = {}; this.render(); this.showList(); });
     root.querySelectorAll("[data-lf-set]").forEach(el => el.onclick = () => {
@@ -29887,6 +32097,8 @@ class HAHousekeeperPanel extends HTMLElement {
       if (el.click) el.click(); else el.onclick?.();
     };
     root.querySelectorAll("tr[data-object], g[data-graph]").forEach(openByKey);
+    root.querySelectorAll("tr[data-ha-path]").forEach(openByKey);
+    root.querySelectorAll("div.usagerow[data-object]").forEach(openByKey);
     root.querySelectorAll("div.startint[data-object]").forEach(openByKey);
     root.querySelectorAll("tr[data-plan-open], tr[data-rem-row], tr[data-note-edit], tr[data-inc-row], tr[data-bh-row], tr[data-mcp-row], tr[data-space-toggle], tr[data-space-ent]").forEach(openByKey);
     root.querySelectorAll("g[data-graph-group]").forEach(openByKey);
@@ -29900,7 +32112,7 @@ class HAHousekeeperPanel extends HTMLElement {
     root.querySelector("[data-graph-regroup]")?.addEventListener("click", () => { this.graphOpen = new Set(); this.render(); });
     root.querySelectorAll("[data-graph]").forEach(el => el.onclick = () => { const obj = this.findObject(el.dataset.graph); if (obj) { this.noteGraphStep(obj); this.graphSelected = obj; this.graphQuery = ""; this.graphLimit = GRAPH_NODE_STEP; this.render(); } });
     root.querySelectorAll("[data-more-info]").forEach(el => el.onclick = () => this.moreInfo(el.dataset.moreInfo));
-    root.querySelectorAll("[data-ha-path]").forEach(el => el.onclick = () => this.navigateHA(el.dataset.haPath));
+    root.querySelectorAll("[data-ha-path]").forEach(el => el.onclick = ev => { const inner = ev?.target?.closest?.("button, a, summary, .menupop"); if (inner && inner !== el && el.contains(inner)) return; this.navigateHA(el.dataset.haPath); });
     root.querySelectorAll("[data-pref]").forEach(el => el.onclick = () => { const [key, value] = el.dataset.pref.split("|"); if ("findtechOn" in el.dataset && key === "details") this.prefs = { ...this.prefs, findings_tech: true }; this.setPref(key, value); });
     root.querySelectorAll("[data-view-ask]").forEach(el => el.onclick = () => this.answerViewAsk(el.dataset.viewAsk));
     root.querySelectorAll("[data-pref-switch]").forEach(el => el.onchange = () => this.setPref(el.dataset.prefSwitch, el.checked));
@@ -29910,12 +32122,13 @@ class HAHousekeeperPanel extends HTMLElement {
     root.querySelector("[data-diagnostics]")?.addEventListener("click", () => this.downloadText("diagnostics.json", JSON.stringify(this.diagnosticsData(), null, 2), "application/json"));
     root.querySelectorAll("[data-view-radio]").forEach(el => el.addEventListener("change", ev => this.setPref("view", ev.target.value)));
     root.querySelectorAll("[data-protection]").forEach(el => el.addEventListener("change", ev => this.setProtection(ev.target.value)));
-    root.querySelector("[data-notify]")?.addEventListener("change", async ev => {
+    root.querySelectorAll("[data-notify]").forEach(el => el.addEventListener("change", async ev => {
       const enabled = ev.target.checked; // after the await a browser has cleared ev.target (shadow DOM)
-      try { await this._hass.callWS({ type: "ha_housekeeper/notify_set", enabled }); this.data.meta.notify = enabled; }
+      const about = el.dataset.notify;
+      try { await this._hass.callWS({ type: "ha_housekeeper/notify_set", enabled, about }); this.data.meta[about === "policies" ? "notify_policies" : "notify"] = enabled; }
       catch (err) { this.failed(err); }
       this.render();
-    });
+    }));
     root.querySelectorAll("[data-bp-open]").forEach(el => el.onclick = ev => { const inner = ev?.target?.closest?.("button, select, input, a, label"); if (inner && inner !== el && el.contains(inner)) return; this.bpOpen = el.dataset.bpOpen; (this.viewTab ||= {}).blueprint = "overview"; this.render(); });
     root.querySelectorAll("tr[data-bp-open]").forEach(openByKey);
     root.querySelector("[data-bp-back]")?.addEventListener("click", () => { this.bpOpen = ""; this.render(); });
@@ -29999,11 +32212,22 @@ class HAHousekeeperPanel extends HTMLElement {
     root.querySelectorAll("[data-expo-plan]").forEach(el => el.addEventListener("click", () => this.makeExposurePlan(el.dataset.expoPlan)));
     root.querySelector("[data-policy-refresh]")?.addEventListener("click", () => this.loadPolicies());
     root.querySelector("[data-policy-hidden]")?.addEventListener("click", () => { this.policyShowHidden = !this.policyShowHidden; this.render(); });
-    root.querySelectorAll("[data-policy-toggle]").forEach(el => el.onchange = () => this.changePolicy({ type: "ha_housekeeper/set_policy", rule: el.dataset.policyToggle, enabled: el.checked }));
+    root.querySelectorAll("[data-policy-toggle]").forEach(el => el.onchange = () => this.changePolicy({ type: "ha_housekeeper/set_policy", rule: el.dataset.policyToggle, enabled: el.checked }, el.dataset.policyToggle));
+    root.querySelectorAll("[data-pol-state]").forEach(el => el.onclick = () => { this.lv.polrules.f = el.dataset.polState ? { state: el.dataset.polState } : {}; this.persistLv("polrules"); this.render(); });
+    root.querySelectorAll("[data-pol-would]").forEach(el => el.onclick = () => { this.polWould = this.polWould === el.dataset.polWould ? "" : el.dataset.polWould; this.render(); });
+    root.querySelectorAll("[data-pol-switch]").forEach(el => el.onclick = () => this.changePolicy({ type: "ha_housekeeper/set_policy", rule: el.dataset.polSwitch, enabled: true }, el.dataset.polSwitch));
+    root.querySelectorAll("[data-pol-viol]").forEach(el => el.onclick = () => { const st = this.lvState("polviol", "name", "asc"); st.q = ""; st.f = { rule: el.dataset.polViol }; this.pages = {}; (this.viewTab ||= {}).policies = "violations"; this.render(); });
+    root.querySelectorAll("[data-pol-age]").forEach(el => el.onclick = () => { const f = this.lv.polviol.f; if (el.dataset.polAge) f.age = el.dataset.polAge; else delete f.age; this.pages = {}; this.persistLv("polviol"); this.render(); });
+    root.querySelectorAll("[data-pol-start]").forEach(el => el.onchange = () => { (this.polStartOff ||= new Set())[el.checked ? "delete" : "add"](el.dataset.polStart); this.render(); });
+    root.querySelector("[data-pol-start-go]")?.addEventListener("click", () => this.polStart());
+    root.querySelectorAll("[data-pol-draft]").forEach(el => {
+      el.oninput = () => { (this.polDrafts ||= {})[el.dataset.polDraft] = el.value; };
+      el.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); el.closest(".polform")?.querySelector("button")?.click(); } };
+    });
     root.querySelectorAll("[data-policy-limit-save]").forEach(el => el.onclick = () => this.setPolicyLimit(root.querySelector(`#polLimit-${el.dataset.policyLimitSave}`)?.value, el.dataset.policyLimitSave));
     root.querySelector("[data-policy-prefix-add]")?.addEventListener("click", () => this.addPolicyPrefix(root.querySelector("#polDomain")?.value, root.querySelector("#polPrefix")?.value));
     root.querySelectorAll("[data-policy-prefix-remove]").forEach(el => el.onclick = () => this.removePolicyPrefix(el.dataset.policyPrefixRemove));
-    root.querySelectorAll("[data-policy-ignore]").forEach(el => el.onclick = () => this.changePolicy({ type: "ha_housekeeper/ignore", finding_key: el.dataset.policyIgnore, ignored: el.dataset.policyValue === "1" }));
+    root.querySelectorAll("[data-policy-ignore]").forEach(el => el.onclick = () => this.polTakeBack([el.dataset.policyIgnore]));
     root.querySelector("[data-db-refresh]")?.addEventListener("click", () => this.loadDbHealth(true));
     root.querySelector("[data-db-check]")?.addEventListener("click", () => this.loadDbHealth(false, true));
     root.querySelector("[data-bh-refresh]")?.addEventListener("click", () => this.loadBackup());
@@ -30085,7 +32309,7 @@ class HAHousekeeperPanel extends HTMLElement {
     root.querySelectorAll("[data-plan-close]").forEach(el => el.addEventListener("click", () => this.leavePlan()));
     root.querySelectorAll("[data-plan-disable-instead]").forEach(el => el.addEventListener("click", () => this.planDisableMany(el.dataset.planDisableInstead.split(" ").filter(Boolean))));
     root.querySelector("[data-journal-refresh]")?.addEventListener("click", () => this.refreshJournal());
-    root.querySelectorAll("[data-plan-open]").forEach(el => el.onclick = ev => { if (el.tagName === "BUTTON") ev?.stopPropagation?.(); const inner = ev?.target?.closest?.("button, select, input, a, label"); if (inner && inner !== el && el.contains(inner)) return; this.openPlan(el.dataset.planOpen); });
+    root.querySelectorAll("[data-plan-open]").forEach(el => el.onclick = ev => { if (el.tagName === "BUTTON") ev?.stopPropagation?.(); const inner = ev?.target?.closest?.("button, select, input, a, label, summary, .menupop"); if (inner && inner !== el && el.contains(inner)) return; this.openPlan(el.dataset.planOpen); });
     root.querySelectorAll("[data-merge-sel]").forEach(el => el.onchange = () => { this.mergeSel = new Set(this.mergeSel || []); el.checked ? this.mergeSel.add(el.dataset.mergeSel) : this.mergeSel.delete(el.dataset.mergeSel); this.render(); });
     root.querySelector("[data-merge]")?.addEventListener("click", () => this.mergePlans());
     root.querySelector("[data-merge-clear]")?.addEventListener("click", () => { this.mergeSel = new Set(); this.render(); });
@@ -30209,7 +32433,7 @@ class HAHousekeeperPanel extends HTMLElement {
 }
 
 // Mix the grouped methods into the panel element and register it.
-for (const mixin of [ThemeMixin, StylesMixin, ListsMixin, OverviewMixin, FindingsMixin, ChangesMixin, SettingsMixin, CleanupMixin, InventoryMixin, GraphMixin, UnusedMixin, DiagnosisMixin, PropertiesMixin, MaintenanceMixin, BackupMixin, ReliabilityMixin, RunsMixin, StormsMixin, DbHealthMixin, ExposureMixin, PoliciesMixin, SearchMixin, SearchPagesMixin, LayoutMixin, FlowMixin, CorrelationMixin, WatchMixin, LifecycleMixin, BlueprintsMixin, MarksMixin, ExceptionsMixin, McpMixin, AiProposalsMixin, OftenMixin, CausesMixin, GoalsMixin, ExchangeMixin, ReplaceWizardMixin, ReplaceCsvMixin, DiagnosticsMixin, TraceDiagMixin, DryRunMixin, RefactorMixin, SafetyMixin, BatteryCareMixin, BatteryTypeMixin, BatteryKindMixin, BatteryTableMixin, PolicyRowMixin, HistoryTabMixin, ConfirmMixin, CriteriaHistoryMixin, BackupCleanupMixin, AreaAssignMixin, EntityStateMixin, HelperIoMixin, DetailEditMixin, FindingStatusMixin, DetailActionsMixin, CounterMixin, PickerMixin, StaleMixin, EntityRecorderMixin, EntitySpaceMixin, EntityTrimMixin, ExcludeMixin, PlanWizardMixin, ExportMixin, NotesMixin, KnownMixin, ScanPointsMixin, ScanCoverageMixin, ScanTimingMixin, SparklineMixin, BrokenCardsMixin, SystemMixin, StartsMixin, AutoPauseMixin, CheckLogMixin, ComponentsMixin, IntegrationPageMixin, MonitorMixin, ObjectGroupsMixin, FixMixin, RoundMixin, ActivityMixin, FcInfoMixin, FcRecommendMixin, FcQueueMixin, FcRoundMixin, FirstCleanupMixin]) {
+for (const mixin of [ThemeMixin, StylesMixin, ListsMixin, OverviewMixin, FindingsMixin, ChangesMixin, SettingsMixin, CleanupMixin, InventoryMixin, GraphMixin, UnusedMixin, DiagnosisMixin, PropertiesMixin, MaintenanceMixin, BackupMixin, ReliabilityMixin, RunsMixin, StormsMixin, DbHealthMixin, ExposureMixin, PoliciesMixin, SearchMixin, SearchPagesMixin, LayoutMixin, FlowMixin, CorrelationMixin, WatchMixin, LifecycleMixin, BlueprintsMixin, MarksMixin, ExceptionsMixin, McpMixin, AiProposalsMixin, OftenMixin, CausesMixin, GoalsMixin, ExchangeMixin, ReplaceWizardMixin, ReplaceCsvMixin, DiagnosticsMixin, TraceDiagMixin, DryRunMixin, RefactorMixin, SafetyMixin, BatteryCareMixin, BatteryTypeMixin, BatteryKindMixin, BatteryTableMixin, PolicyRowMixin, HistoryTabMixin, ConfirmMixin, CriteriaHistoryMixin, BackupCleanupMixin, AreaAssignMixin, EntityStateMixin, HelperIoMixin, DetailEditMixin, FindingStatusMixin, DetailActionsMixin, CounterMixin, PickerMixin, StaleMixin, EntityRecorderMixin, EntitySpaceMixin, EntityTrimMixin, ExcludeMixin, PlanWizardMixin, ExportMixin, NotesMixin, KnownMixin, ScanPointsMixin, ScanCoverageMixin, ScanTimingMixin, SparklineMixin, BrokenCardsMixin, CardSourcesMixin, DeadChoicesMixin, LooseReferencesMixin, CardResourcesMixin, SystemMixin, StartsMixin, AutoPauseMixin, CheckLogMixin, ComponentsMixin, IntegrationPageMixin, UsageMixin, PersonsMixin, PhoneSwapMixin, PersonLeavesMixin, RemovalMixin, ArchivedMixin, MonitorMixin, ObjectGroupsMixin, FixMixin, RoundMixin, ActivityMixin, FcInfoMixin, FcRecommendMixin, FcQueueMixin, FcRoundMixin, FirstCleanupMixin]) {
   for (const name of Object.getOwnPropertyNames(mixin.prototype)) {
     if (name !== "constructor") Object.defineProperty(HAHousekeeperPanel.prototype, name, Object.getOwnPropertyDescriptor(mixin.prototype, name));
   }

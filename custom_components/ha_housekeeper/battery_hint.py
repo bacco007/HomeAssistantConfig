@@ -17,7 +17,13 @@ from .battery_kind import excluded
 from .hygiene import battery_level, battery_word
 
 RULES: Final = frozenset(
-    {"device.down", "entity.state_unavailable", "entity.state_unknown", "entity.stale"}
+    {
+        "device.down",
+        "device.mqtt_silent",
+        "entity.state_unavailable",
+        "entity.state_unknown",
+        "entity.stale",
+    }
 )
 
 # A battery reading: a level in percent, or whether a "battery low" flag is on.
@@ -68,7 +74,7 @@ def apply_battery_hints(
             continue
         device = (
             finding["object_id"]
-            if finding["rule_id"] == "device.down"
+            if finding["rule_id"].startswith("device.")
             else (entities.get(finding["object_id"]) or {}).get("device_id")
         )
         levels: list[tuple[float, str]] = []

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import DEFAULT_HISTORY_DAYS, HISTORY_STORAGE_KEY, STORAGE_VERSION
+from .const import DEFAULT_HISTORY_DAYS, HISTORY_STORAGE_KEY, LOOSE_TYPES, STORAGE_VERSION
 from .finding_topics import topic_of
 from .hygiene import finding_key as _finding_key
 from .urgency import quiet
@@ -57,6 +57,7 @@ SETTING_RULES = {
         "automation.never_triggered",
     },
     "stale_hours": {"entity.stale"},
+    "mqtt_silent_days": {"device.mqtt_silent"},
 }
 
 
@@ -206,6 +207,8 @@ def make_checkpoint(snapshot: dict[str, Any]) -> dict[str, Any]:
     """Reduce a snapshot to what a later comparison needs."""
     objects: dict[str, dict[str, str]] = {}
     for item in snapshot["objects"]:
+        if item["object_type"] in LOOSE_TYPES:
+            continue  # it comes and goes with its finding, which is the change
         objects.setdefault(item["object_type"], {})[item["object_id"]] = item["status"]
     # A finding that still waits (a hint watched for less than its time) is listed but not counted.
     open_findings = [
@@ -354,6 +357,8 @@ def diff_checkpoints(base: dict[str, Any], snapshot: dict[str, Any]) -> dict[str
         # same and a source that was read. Otherwise the end is listed with its reason, not counted.
         if owner[0] in unchecked or f"{owner[0]}:{owner[1]}" in unchecked:
             ended_findings.append({**item, "reason": "unchecked"})
+        elif owner[0] in LOOSE_TYPES:
+            resolved_findings.append(item)  # read again and nothing is missing any more
         elif owner not in now:
             ended_findings.append(
                 {**item, "reason": "object_removed" if owner in old else "unknown"}

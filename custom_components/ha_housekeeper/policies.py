@@ -9,7 +9,7 @@ list of Housekeeper (the key is ``policy.<rule>|<object id>|``).
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,13 +17,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from . import policy_rules as rules_more
+from .archived import archived_items
 from .const import DOMAIN, IGNORE_LABEL, POLICIES_STORAGE_KEY, STORAGE_VERSION
 from .dashboard_analysis import HELPER_DOMAINS
+from .hacs import hacs_repositories, store_kind
 from .hygiene import finding_key
 from .payloads import PoliciesResult
 
 SAVE_DELAY = 10
-ITEM_LIMIT = 200
+PREVIEW_ITEMS = 5  # examples of a rule that is off
+ITEM_LIMIT = 1000  # violations listed per rule; the count stays exact
 RULES = (
     "entity_area",
     "device_area",
@@ -41,22 +44,17 @@ RULES = (
     "device_model",
     "area_empty",
     "label_unused",
-    "automation_error_handling",
     "automation_triggers",
     "automation_literal_ids",
     "template_unused",
     "helper_write_only",
     "helper_area",
-    "input_select_options",
     "statistic_helper_source",
     "helper_cycle",
     "helper_duplicate",
     "group_members",
-    "input_number_config",
     "template_guard",
-    "template_attribute",
     "template_no_unique_id",
-    "automation_self_trigger",
     "turn_on_only",
     "exposure_sensitive",
     "battery_no_automation",
@@ -64,20 +62,40 @@ RULES = (
     "recorder_retention",
     "statistics_unit",
     "statistics_class",
-    "dashboard_navigation",
     "dashboard_disabled_entities",
     "dashboard_duplicate_cards",
     "dashboard_size",
-    "dashboard_custom_cards",
-    "http_trusted_networks",
-    "http_external_url",
-    "http_proxies",
     "user_inactive",
     "user_old_tokens",
     "user_dead_tokens",
     "companion_silent",
     "hacs_archived",
     "hacs_blocked",
+    "resource_dead",
+)
+# Rules that conclude from signs instead of reading a fact, so they can be wrong.
+ESTIMATES = frozenset(
+    {
+        "automation_literal_ids",
+        "turn_on_only",
+        "battery_no_automation",
+        "template_unused",
+        "template_guard",
+        "helper_write_only",
+        "statistic_helper_source",
+    }
+)
+# Rules that are on until somebody switches them off; all others start off.
+DEFAULT_ON = frozenset(
+    {
+        "hacs_archived",
+        "hacs_blocked",
+        "dashboard_disabled_entities",
+        "statistics_unit",
+        "statistics_class",
+        "resource_dead",
+        "user_dead_tokens",
+    }
 )
 # Rules that wait for numbers the Recorder views keep; they never start a recorder query themselves.
 NEEDS_LOAD = ("state_rate", "recorder_unused")
@@ -91,7 +109,7 @@ LIMITS: dict[str, tuple[int, int, int]] = {
     "recorder_unused": (rules_more.RECORDER_MIN_PER_DAY, 10, 100000),
     "recorder_retention": (rules_more.RETENTION_DAYS, 1, 3650),
     "recorder_retention_gb": (rules_more.RETENTION_BYTES // 1024**3, 1, 1000),
-    "user_inactive": (rules_more.ACCOUNT_DAYS, 1, 3650),
+    "user_inactive": (rules_more.ACCOUNT_DAYS, 1, rules_more.ACCOUNT_DAYS),
     "user_old_tokens": (rules_more.ACCOUNT_DAYS, 1, 3650),
     "companion_silent": (rules_more.COMPANION_DAYS, 1, 3650),
 }
@@ -100,6 +118,45 @@ DOMAIN_SHAPE = re.compile(r"^[a-z0-9_]{1,40}$")
 PREFIX_SHAPE = re.compile(r"^[a-z0-9_]{1,30}$")
 ALSO_LIMIT = 3
 KEY_PREFIX = "policy."
+# Rules that read the configuration of an object, which the scan keeps apart from the snapshot.
+NEEDS_DETAILS = {
+    "automation_literal_ids": ("automation",),
+    "turn_on_only": ("automation", "script"),
+    "battery_no_automation": ("automation", "script"),
+    "dashboard_disabled_entities": ("dashboard",),
+}
+# Rules that no longer exist: what was decided about them is cleared away.
+REMOVED_KEYS = tuple(
+    f"{KEY_PREFIX}{rule}|"
+    for rule in (
+        "template_attribute",
+        "dashboard_custom_cards",
+        "automation_self_trigger",
+        "input_number_config",
+        "automation_error_handling",
+    )
+)
+
+
+# Rules about objects that are not among those a scan lists: accounts, repositories, files, the system.
+NOT_SCANNED = frozenset(
+    {
+        "user_inactive",
+        "user_old_tokens",
+        "user_dead_tokens",
+        "hacs_archived",
+        "resource_dead",
+        "recorder_retention",
+        "http_trusted_networks",
+        "http_external_url",
+        "http_proxies",
+    }
+)
+
+
+def object_known(there: set[str], rule: str, object_id: str) -> bool | None:
+    """Whether the object of an exemption is still there; ``None`` when a scan cannot tell."""
+    return None if rule in NOT_SCANNED else rule in RULES and object_id in there
 
 
 def policy_key(rule: str, object_id: str) -> str:
@@ -117,19 +174,22 @@ class PolicyStore:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, POLICIES_STORAGE_KEY)
-        self.enabled: set[str] = set()
+        self.enabled: set[str] = set(DEFAULT_ON)
         self.prefixes: dict[str, str] = {}  # domain -> the prefix its entity ids must start with
         self.limits = {rule: default for rule, (default, _, _) in LIMITS.items()}
 
     async def async_load(self) -> None:
-        """Load the switches; anything that is not a known rule set to ``true`` is dropped."""
+        """Load the switches; anything that is not a known rule set to ``true`` is dropped.
+
+        A rule of ``DEFAULT_ON`` is off only where that was stored.
+        """
         data = await self._store.async_load()
         if not isinstance(data, dict):
             return
         if isinstance(data.get("enabled"), dict):
             self.enabled = {
                 rule for rule, on in data["enabled"].items() if rule in RULES and on is True
-            }
+            } | {rule for rule in DEFAULT_ON if data["enabled"].get(rule) is not False}
         stored = data.get("limits")
         stored = dict(stored) if isinstance(stored, dict) else {}
         stored["state_rate"] = data.get("limit")  # the key of the one limit older versions know
@@ -155,6 +215,13 @@ class PolicyStore:
             return
         (self.enabled.add if on else self.enabled.discard)(rule)
         self._store.async_delay_save(self._data, SAVE_DELAY)
+
+    def set_many(self, rules: list[str], enabled: bool) -> list[str]:
+        """Switch several rules; returns the ones that changed, so that just these can be undone."""
+        changed = [rule for rule in rules if (rule in self.enabled) != enabled]
+        for rule in changed:
+            self.set_enabled(rule, enabled)
+        return changed
 
     def set_prefix(self, domain: str, prefix: str) -> None:
         """Set the prefix for a domain; an empty prefix removes it. Raises ``ValueError`` on bad input."""
@@ -193,17 +260,26 @@ class PolicyStore:
                 for rule, value in sorted(self.limits.items())
                 if rule != "state_rate" and value != LIMITS[rule][0]
             },
-            "enabled": {rule: True for rule in sorted(self.enabled)},
+            "enabled": {rule: rule in self.enabled for rule in sorted(self.enabled | DEFAULT_ON)},
             "prefixes": dict(sorted(self.prefixes.items())),
         }
 
 
-def _entity_area(objects: dict[str, dict[str, Any]], devices: dict[str, dict[str, Any]]):
-    """Physical entities: with a device, no category, not disabled, and no area of their own or from the device."""
+def _entity_area(
+    objects: dict[str, dict[str, Any]],
+    devices: dict[str, dict[str, Any]],
+    reported: set[str] | frozenset[str] = frozenset(),
+):
+    """Physical entities: with a device, no category, not disabled, and no area of their own or from the device.
+
+    ``reported`` are the devices the rule ``device_area`` names already: one area there settles their
+    entities too, so these are not listed a second time.
+    """
     for item in objects.values():
         device = devices.get(item.get("device_id") or "")
         if (
             device is None
+            or item["device_id"] in reported
             or item.get("disabled_by")
             or item.get("entity_category")
             or device.get("entry_type") == "service"
@@ -342,55 +418,50 @@ def evaluate(
         "label_unused": lambda: rules_more.label_unused(
             by_type.get("label", []), extra.get("used_labels") or set(), IGNORE_LABEL
         ),
-        "automation_error_handling": lambda: rules_more.automation_error_handling(automations),
         "automation_triggers": lambda: rules_more.automation_triggers(
             automations, limits["automation_triggers"]
         ),
         "automation_literal_ids": lambda: rules_more.automation_literal_ids(automations),
-        "automation_self_trigger": lambda: rules_more.automation_self_trigger(automations),
         "helper_cycle": lambda: rules_more.helper_cycle(
             integrations, entities, snapshot.get("edges", [])
         ),
-        "input_select_options": lambda: rules_more.input_select_options(entities, automations),
         "statistic_helper_source": lambda: rules_more.statistic_helper_source(
             extra.get("statistic_helpers") or [], entities
         ),
         "helper_area": lambda: rules_more.helper_area(entities, devices),
         "helper_duplicate": lambda: rules_more.helper_duplicate(extra.get("helper_entries") or []),
-        "group_members": lambda: rules_more.group_members(
-            extra.get("helper_entries") or [], entities, extra.get("state_ids") or frozenset()
-        ),
-        "input_number_config": lambda: rules_more.input_number_config(entities),
+        "group_members": lambda: rules_more.group_members(extra.get("helper_entries") or []),
         "helper_write_only": lambda: rules_more.helper_write_only(
             entities, snapshot.get("edges", [])
         ),
         "template_unused": lambda: rules_more.template_unused(integrations, entities, used),
         "template_guard": lambda: rules_more.template_guard(extra.get("templates") or []),
-        "template_attribute": lambda: rules_more.template_attribute(
-            extra.get("templates") or [], extra.get("template_attributes") or {}
-        ),
         "template_no_unique_id": lambda: rules_more.template_no_unique_id(
             extra.get("template_no_unique_id") or []
         ),
-        "turn_on_only": lambda: rules_more.turn_on_only(automations, scripts, entities),
-        "exposure_sensitive": lambda: rules_more.exposure_sensitive(exposed, entities),
-        "battery_no_automation": lambda: rules_more.battery_no_automation(
-            entities,
-            reacted,
-            extra.get("battery_percent", 20),
-            extra.get("battery_low_volts") or [],
+        "turn_on_only": lambda: rules_more.turn_on_only(
+            automations, scripts, entities, devices, by_type.get("area", []), edges
         ),
-        "http_trusted_networks": lambda: rules_more.http_trusted_networks(extra.get("http") or {}),
-        "http_external_url": lambda: rules_more.http_external_url(extra.get("http") or {}),
-        "http_proxies": lambda: rules_more.http_proxies(extra.get("http") or {}),
+        "exposure_sensitive": lambda: rules_more.exposure_sensitive(exposed, entities),
+        "battery_no_automation": lambda: (
+            []
+            if rules_more.watches_batteries([*automations, *scripts])
+            else rules_more.battery_no_automation(
+                entities,
+                reacted,
+                extra.get("battery_percent", 20),
+                extra.get("battery_low_volts") or [],
+            )
+        ),
         "user_inactive": lambda: rules_more.user_inactive(auth, now, limits["user_inactive"]),
         "user_old_tokens": lambda: rules_more.user_old_tokens(auth, now, limits["user_old_tokens"]),
         "user_dead_tokens": lambda: rules_more.user_dead_tokens(auth, now),
         "companion_silent": lambda: rules_more.companion_silent(
             devices, entities, now, limits["companion_silent"]
         ),
-        "hacs_archived": lambda: rules_more.hacs_archived(integrations),
+        "hacs_archived": lambda: rules_more.hacs_archived(extra.get("archived") or []),
         "hacs_blocked": lambda: rules_more.hacs_blocked(integrations),
+        "resource_dead": lambda: extra.get("resources") or [],
         "recorder_unused": lambda: rules_more.recorder_unused(
             entities, rates or {}, used, limits["recorder_unused"]
         ),
@@ -405,14 +476,18 @@ def evaluate(
         "statistics_class": lambda: rules_more.statistics_issue(
             "class", snapshot.get("statistic_issues") or [], entities
         ),
-        "dashboard_navigation": lambda: rules_more.dashboard_navigation(dashboards),
         "dashboard_disabled_entities": lambda: rules_more.dashboard_disabled_entities(
             dashboards, entities
         ),
         "dashboard_duplicate_cards": lambda: rules_more.dashboard_duplicate_cards(dashboards),
         "dashboard_size": lambda: rules_more.dashboard_size(dashboards, limits["dashboard_size"]),
-        "dashboard_custom_cards": lambda: rules_more.dashboard_custom_cards(dashboards),
-        "entity_area": lambda: _entity_area(entities, devices),
+        "entity_area": lambda: _entity_area(
+            entities,
+            devices,
+            {i["object_id"] for i in _device_area(devices)}
+            if "device_area" in extra.get("active", enabled)
+            else frozenset(),
+        ),
         "device_area": lambda: _device_area(devices),
         "automation_description": lambda: _automation_description(by_type.get("automation", [])),
         "battery_device": lambda: _battery_device(entities),
@@ -441,9 +516,27 @@ def evaluate(
                 }
             )
             continue
+        if rule in (
+            extra.get("unread") or ()
+        ):  # its source cannot be read right now: no "all fine"
+            rules.append(
+                {
+                    "id": rule,
+                    "enabled": True,
+                    "count": 0,
+                    "ignored": 0,
+                    "items": [],
+                    "unread": True,
+                }
+            )
+            continue
         items, ignored = [], 0
         for item in found[rule]():
             key = policy_key(rule, item["object_id"])
+            # A decision made when the rule named the object by another id still counts.
+            older = [policy_key(rule, alias) for alias in item.get("aliases") or ()]
+            due = extra.get("due") or ()
+            key = next((k for k in (key, *older) if k in ignored_keys or k in due), key)
             hidden = (
                 item["object_id"] in labelled
                 or item["object_id"] in excepted
@@ -465,17 +558,24 @@ def evaluate(
                     if hidden
                     else None,
                     "ignore_info": (extra.get("decisions") or {}).get(key),
-                    "resurfaced": key in (extra.get("due") or ()),
+                    "resurfaced": key in due,
                     **{
                         k: item[k]
                         for k in (
                             "also",
+                            "count",
                             "expected",
                             "rate",
                             "keep_days",
                             "db_bytes",
                             "days",
                             "idle_days",
+                            "used_by",
+                            "category",
+                            "repository",
+                            "url",
+                            "dead",
+                            "stays",
                         )
                         if k in item
                     },
@@ -488,9 +588,12 @@ def evaluate(
                 "enabled": True,
                 "count": len(items) - ignored,
                 "ignored": ignored,
-                "items": items[:ITEM_LIMIT],
+                "items": items if extra.get("full") else items[:ITEM_LIMIT],
             }
         )
+    for item in rules:
+        if item["id"] in ESTIMATES:
+            item["estimate"] = True
     return {
         "available": True,
         "rules": rules,  # type: ignore[typeddict-item]
@@ -513,10 +616,33 @@ def policies(
     replies: Any = None,
     battery_percent: int = 20,
     auth: dict[str, Any] | None = None,
+    resources: list[dict[str, Any]] | None = None,
+    only: frozenset[str] | None = None,
+    details: Callable[[str, str], dict[str, Any] | None] | None = None,
+    full: bool = False,
 ) -> PoliciesResult:
-    """The result for the panel: the rules, how many objects break each, and which are hidden."""
+    """The result for the panel: the rules, how many objects break each, and which are hidden.
+
+    ``details`` gives the triggers, conditions, actions and references of an object, which the
+    snapshot leaves out; without it the rules in ``NEEDS_DETAILS`` find nothing.
+
+    ``only`` evaluates these rules, switched on or not, instead of the ones that are on.
+    ``full`` lists every violation instead of the first ``ITEM_LIMIT`` of a rule.
+    """
     from homeassistant.helpers import entity_registry as er
 
+    enabled = store.enabled if only is None else only
+    wanted = {kind for rule in enabled for kind in NEEDS_DETAILS.get(rule, ())}
+    if details is not None and wanted:
+        snapshot = {
+            **snapshot,
+            "objects": [
+                {**item, **(details(item["object_type"], item["object_id"]) or {})}
+                if item["object_type"] in wanted
+                else item
+                for item in snapshot["objects"]
+            ],
+        }
     registry = er.async_get(hass)
     labelled = {
         item["object_id"]
@@ -540,17 +666,19 @@ def policies(
             entry = registry.async_get(item["object_id"])
             if entry is not None:
                 with_labels[item["object_id"]] = bool(entry.labels)
-    facts = _extra(hass, snapshot, store, registry, replies, battery_percent)
+    facts = _extra(hass, snapshot, enabled, registry, replies, battery_percent)
     object_ids = (
         [item["object_id"] for item in snapshot["objects"]]
         # YAML template entities without a unique id are in no registry, so not in the snapshot.
         + [item["object_id"] for item in facts.get("template_no_unique_id") or []]
         + list(rules_more.SYSTEM_OBJECTS)
         + [user["id"] for user in (auth or {}).get("users") or []]
+        + [item["object_id"] for item in facts.get("archived") or []]
+        + [item["object_id"] for item in resources or []]
     )
     keys: set[str] = set()
     due: set[str] = set()
-    for rule in RULES:
+    for rule in enabled:
         for object_id in object_ids:
             key = policy_key(rule, object_id)  # built once: two lookups share it
             if ignored.is_ignored(key):
@@ -558,9 +686,14 @@ def policies(
             elif ignored.is_due(key):
                 due.add(key)
     decisions = {key: ignored.info(key) for key in keys}
+    unread = set(facts.get("unread") or ())
+    if auth is None:
+        unread |= USER_RULES & set(enabled)
+    if resources is None:
+        unread |= {"resource_dead"} & set(enabled)
     return evaluate(
         snapshot,
-        store.enabled,
+        enabled,
         keys,
         labelled,
         with_labels,
@@ -571,17 +704,55 @@ def policies(
             **facts,
             "limits": dict(store.limits),
             "auth": auth,
+            "resources": resources,
             "decisions": decisions,
             "due": due,
+            "unread": unread,
+            "full": full,
             "excepted": excepted,
+            "active": store.enabled,  # what a rule leaves to another one depends on the switches
         },
     )
+
+
+async def preview(
+    hass: HomeAssistant,
+    snapshot: dict[str, Any],
+    store: PolicyStore,
+    ignored: Any,
+    replies: Any,
+    battery_percent: int,
+    details: Callable[[str, str], dict[str, Any] | None],
+) -> dict[str, dict[str, Any]]:
+    """What each rule that is off would report: how many, and a few examples. Changes nothing."""
+    from .card_resources import resource_facts
+
+    off = frozenset(RULES) - store.enabled
+    result = policies(
+        hass, snapshot, store, ignored, replies, battery_percent,
+        await auth_facts(hass, off), await resource_facts(hass, off, snapshot),
+        only=off, details=details,
+    )  # fmt: skip
+    return {
+        rule["id"]: {"pending": True}
+        if rule.get("pending") or rule.get("unread")
+        else {
+            "count": rule["count"],
+            "items": [
+                {key: item[key] for key in ("object_type", "object_id", "name")}
+                for item in rule["items"][:PREVIEW_ITEMS]
+                if not item["ignored"]
+            ],
+        }
+        for rule in result["rules"]
+        if rule["id"] in off
+    }
 
 
 def _extra(
     hass: HomeAssistant,
     snapshot: dict[str, Any],
-    store: PolicyStore,
+    enabled: set[str] | frozenset[str],
     registry: Any,
     replies: Any,
     battery_percent: int,
@@ -597,19 +768,27 @@ def _extra(
         "battery_percent": battery_percent,
         "battery_low_volts": snapshot["meta"].get("low_voltage_ids") or [],
     }
-    if "label_unused" in store.enabled:
+    if enabled & {"hacs_archived", "hacs_blocked"}:
+        repositories = hacs_repositories(hass)
+        if repositories is None and store_kind(
+            hass
+        ):  # there is a store, but it gives no list (yet)
+            extra["unread"] = {"hacs_archived", "hacs_blocked"}
+        if "hacs_archived" in enabled:
+            extra["archived"] = archived_items(snapshot, repositories or [])
+    if "label_unused" in enabled:
         used = {label for entry in registry.entities.values() for label in entry.labels}
         used |= {
             label for dev in _registry_entries(dr.async_get(hass).devices) for label in dev.labels
         }
         used |= {label for area in ar.async_get(hass).async_list_areas() for label in area.labels}
         extra["used_labels"] = used
-    if store.enabled & {"exposure_sensitive", "template_unused", "recorder_unused"}:
+    if enabled & {"exposure_sensitive", "template_unused", "recorder_unused"}:
         result = exposure(hass, snapshot)
         extra["exposed"] = {
             row["entity_id"]: row["assistants"] for row in result["exposed_entities"]
         }
-    if store.enabled & {"helper_duplicate", "group_members"}:
+    if enabled & {"helper_duplicate", "group_members"}:
         extra["helper_entries"] = [
             {
                 "object_type": "config_entry",
@@ -621,11 +800,9 @@ def _extra(
             for domain in HELPER_DOMAINS - {DOMAIN}
             for entry in hass.config_entries.async_entries(domain)
         ]
-    if "group_members" in store.enabled:
-        extra["state_ids"] = set(hass.states.async_entity_ids())
-    if "duplicate_name" in store.enabled:
+    if "duplicate_name" in enabled:
         extra["display_names"] = {state.entity_id: state.name for state in hass.states.async_all()}
-    if "statistic_helper_source" in store.enabled:
+    if "statistic_helper_source" in enabled:
         extra["statistic_helpers"] = [
             {
                 "object_type": "config_entry",
@@ -637,10 +814,8 @@ def _extra(
             for domain in ("utility_meter", "integration", "derivative")
             for entry in hass.config_entries.async_entries(domain)
         ]
-    if store.enabled & {"template_guard", "template_attribute", "template_no_unique_id"}:
-        extra.update(template_facts(hass, store.enabled))
-    if store.enabled & {"http_trusted_networks", "http_external_url", "http_proxies"}:
-        extra["http"] = http_facts(hass)
+    if enabled & {"template_guard", "template_no_unique_id"}:
+        extra.update(template_facts(hass, enabled))
     kept = getattr(replies, "replies", {}).get("db_health")
     if isinstance(kept, dict) and "db_bytes" in kept:
         extra["db"] = kept
@@ -660,28 +835,10 @@ def _template_strings(value: Any) -> list[str]:
     return []
 
 
-def _live_attributes(hass: HomeAssistant, templates: list[dict[str, Any]]) -> dict[str, set[str]]:
-    """The attribute names of the entities the templates read an attribute of.
-
-    Left out: an entity that is off, unavailable, unknown or missing, and one with nothing besides its
-    name; their attributes may only be absent for the moment.
-    """
-    found: dict[str, set[str]] = {}
-    for item in templates:
-        for entity_id, _ in rules_more.attribute_refs(item.get("text") or ""):
-            state = hass.states.get(entity_id)
-            if state is None or state.state in ("off", "unavailable", "unknown"):
-                continue
-            names = set(state.attributes) - {"friendly_name"}
-            if names:
-                found[entity_id] = names
-    return found
-
-
 def template_facts(hass: HomeAssistant, enabled: Any) -> dict[str, Any]:
     """The state templates of template helpers and the template entities that have no unique id."""
     facts: dict[str, Any] = {}
-    if enabled & {"template_guard", "template_attribute"}:
+    if "template_guard" in enabled:
         facts["templates"] = [
             {
                 "object_type": "config_entry",
@@ -692,8 +849,6 @@ def template_facts(hass: HomeAssistant, enabled: Any) -> dict[str, Any]:
             }
             for entry in hass.config_entries.async_entries("template")
         ]
-    if "template_attribute" in enabled:
-        facts["template_attributes"] = _live_attributes(hass, facts.get("templates") or [])
     if "template_no_unique_id" in enabled:
         from homeassistant.helpers import entity_platform
 
@@ -717,23 +872,27 @@ def template_facts(hass: HomeAssistant, enabled: Any) -> dict[str, Any]:
     return facts
 
 
-def http_facts(hass: HomeAssistant) -> dict[str, Any]:
-    """What the running Home Assistant says about how it can be reached; a key is left out when
-    it cannot be read, so its rule reports nothing. Only networks and the host are kept."""
-    facts: dict[str, Any] = {"external_url": getattr(hass.config, "external_url", None)}
-    proxies = getattr(getattr(hass, "http", None), "trusted_proxies", None)
-    if proxies is not None:
-        facts["trusted_proxies"] = [str(net) for net in proxies]
-    providers = getattr(getattr(hass, "auth", None), "auth_providers", None)
-    if providers is not None:
-        trusted = [p for p in providers if getattr(p, "type", None) == "trusted_networks"]
-        facts["trusted_networks"] = [
-            str(net) for p in trusted for net in getattr(p, "trusted_networks", [])
-        ]
-        facts["bypass_login"] = any(
-            (getattr(p, "config", None) or {}).get("allow_bypass_login") for p in trusted
-        )
-    return facts
+async def evaluated(
+    hass: HomeAssistant, snapshot: dict[str, Any], scanner: Any, only: frozenset[str] | None = None
+) -> PoliciesResult:
+    """The rules with everything they read, every violation listed. Read-only."""
+    from .card_resources import resource_facts
+
+    rules = scanner.policies.enabled if only is None else only
+    return policies(
+        hass, snapshot, scanner.policies, scanner.ignored, scanner.replies,
+        scanner.low_battery_percent,
+        await auth_facts(hass, rules), await resource_facts(hass, rules, snapshot),
+        only=only, details=scanner.get_details, full=True,
+    )  # fmt: skip
+
+
+def devices_without_area(
+    hass: HomeAssistant, snapshot: dict[str, Any], store: PolicyStore, ignored: Any
+) -> list[dict[str, Any]]:
+    """The rule ``device_area`` for the goal of the same thing, also while the rule is off."""
+    only = frozenset({"device_area"})
+    return [dict(r) for r in policies(hass, snapshot, store, ignored, only=only)["rules"]]
 
 
 USER_RULES = frozenset({"user_inactive", "user_old_tokens", "user_dead_tokens"})
@@ -763,13 +922,13 @@ def stored_rates(replies: Any) -> dict[str, int] | None:
     kept = [
         reply
         for key, reply in getattr(replies, "replies", {}).items()
-        if key.startswith("storms:") and isinstance(reply.get("entities"), list)
+        if key.startswith("storms:") and isinstance(reply.get("rates"), dict)
     ]
     if not kept:
         return None
     newest = max(kept, key=lambda r: r.get("computed_at", 0))
     return {
-        row["entity_id"]: int(row["per_day"])
-        for row in newest["entities"]
-        if isinstance(row.get("entity_id"), str) and isinstance(row.get("per_day"), (int, float))
+        entity_id: int(per_day)
+        for entity_id, per_day in newest["rates"].items()
+        if isinstance(per_day, (int, float))
     }

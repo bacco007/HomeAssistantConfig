@@ -88,6 +88,10 @@
   "impaired": "Нарушена важная функция: {reason}",
   "link": "Открыть домашние функции"
  },
+ "policy_watch.TEXTS": [
+  "HA Housekeeper: новые нарушения правил",
+  "Новых нарушений: {count}. Затронуто: {names}. [Открыть новые нарушения](/{url}?view=policies&tab=violations&filter=new)"
+ ],
  "notify.TEXTS": [
   "HA Housekeeper: новые битые ссылки",
   "Новых битых ссылок: {count}: {names}. [Открыть все битые ссылки](/{url}?view=findingsNav&filter=broken_reference)"

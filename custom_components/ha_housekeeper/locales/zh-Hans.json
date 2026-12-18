@@ -88,6 +88,10 @@
   "impaired": "重要功能受损：{reason}",
   "link": "打开家庭功能"
  },
+ "policy_watch.TEXTS": [
+  "HA Housekeeper：新的规则违规",
+  "新增违规项：{count}。涉及：{names}。[打开新增违规项](/{url}?view=policies&tab=violations&filter=new)"
+ ],
  "notify.TEXTS": [
   "HA Housekeeper：新的失效引用",
   "新增 {count} 个失效引用：{names}。[打开所有失效引用](/{url}?view=findingsNav&filter=broken_reference)"

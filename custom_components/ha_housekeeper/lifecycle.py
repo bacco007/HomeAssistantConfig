@@ -34,6 +34,7 @@ GONE_KINDS = {
     "purge_statistics": "statistics",
     "trim_history": "statistics",
     "delete_backup": "backup",
+    "remove_resource": "resource",
 }
 IRREVERSIBLE = frozenset({"purge_statistics", "trim_history", "delete_backup"})
 

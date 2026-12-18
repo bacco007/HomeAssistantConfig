@@ -39,6 +39,7 @@ from .const import (
 from .database_card import database_view
 from .house_health import STATES as HOUSE_STATES
 from .house_health import house_health
+from .hygiene import counted_findings
 from .runtime import HousekeeperConfigEntry
 from .scan_coverage import gaps
 from .scan_health import STATES
@@ -76,7 +77,7 @@ def compute_values(snapshot: dict[str, Any] | None) -> dict[str, Any]:
     # A chain counts once, at its cause, as the panel's tabs and menu number do.
     causes = {c["id"]: c for c in snapshot.get("causes", [])}
     active = [f for f in shown if asks_attention(f) and not follows_cause(f, causes)]
-    by_class = Counter(f["classification"] for f in shown if not f.get("runtime_created"))
+    by_class = Counter(f["classification"] for f in counted_findings(snapshot))
     scanned = datetime.fromisoformat(snapshot["meta"]["scanned_at"])
     fresh = [
         f

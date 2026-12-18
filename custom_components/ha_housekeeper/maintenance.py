@@ -424,14 +424,19 @@ def broken_findings(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         (
             {"key": f["key"], "object_id": f["object_id"], "name": f.get("name") or f["object_id"]}
             for f in snapshot["findings"]
-            if f["classification"] == "broken_reference" and not f["ignored"]
+            if f["classification"] == "broken_reference"
+            and not f["ignored"]
+            and not f["rule_id"].startswith("config_file.")  # they have a line of their own
         ),
         key=lambda f: f["key"],
     )
 
 
 async def collect_preflight(
-    hass: HomeAssistant, snapshot: dict[str, Any], backup: dict[str, Any] | None = None
+    hass: HomeAssistant,
+    snapshot: dict[str, Any],
+    backup: dict[str, Any] | None = None,
+    structure: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The state of the installation that matters right before an update."""
     return {
@@ -443,6 +448,12 @@ async def collect_preflight(
         "failed_entries": _failed_entries(hass),
         "updates": pending_updates(hass),
         "broken": broken_findings(snapshot),
+        "config_files": None
+        if structure is None
+        else [
+            *({"name": path, "reason": "unreadable"} for path in structure["unreadable"]),
+            *({"name": item["path"], "reason": item["reason"]} for item in structure["missing"]),
+        ],
     }
 
 
@@ -473,6 +484,12 @@ def judge_preflight(state: dict[str, Any]) -> list[dict[str, Any]]:
         # Integrations that cannot start are the one thing that turns a system update into a stop.
         bad = "red" if key == "failed_entries" and system_pending else "warn"
         checks.append({"check": key, "level": "ok" if not count else bad, "count": count})
+    files = state.get("config_files")
+    if files is not None:
+        # A missing folder loads nothing; anything else stops the next start in recovery mode.
+        stops = any(item["reason"] != "missing_folder" for item in files)
+        level = "ok" if not files else "red" if stops else "warn"
+        checks.append({"check": "config_files", "level": level, "count": len(files)})
     return checks
 
 
@@ -483,10 +500,13 @@ def preflight_verdict(checks: list[dict[str, Any]]) -> str:
 
 
 async def preflight_report(
-    hass: HomeAssistant, snapshot: dict[str, Any], backup: dict[str, Any] | None = None
+    hass: HomeAssistant,
+    snapshot: dict[str, Any],
+    backup: dict[str, Any] | None = None,
+    structure: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The state right before an update and its judgement; the time after belongs to the watch."""
-    state = await collect_preflight(hass, snapshot, backup)
+    state = await collect_preflight(hass, snapshot, backup, structure)
     checks = judge_preflight(state)
     return {
         "state": state,

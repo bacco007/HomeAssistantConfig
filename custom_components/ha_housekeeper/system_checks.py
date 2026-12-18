@@ -82,16 +82,24 @@ def goal_checks(evaluated: dict[str, Any]) -> list[dict[str, Any]]:
     """The goals the person set, as checks: met is ``ok``, missed a hint; unknown or off are left out.
 
     Left out, so a goal whose figure is not known yet does not look like a change when it becomes known.
+    "Never done" has no figure but is missed all the same.
     """
     return [
         {
             "id": goal["id"],
             "level": "ok" if goal["state"] == "met" else "note",
-            "values": {"value": goal["value"], "limit": goal["limit"]},
+            "values": {} if goal.get("never") else {"value": goal["value"], "limit": goal["limit"]},
         }
         for goal in evaluated.get("goals", [])
-        if goal["state"] in ("met", "missed") and goal.get("value") is not None
+        if goal["state"] in ("met", "missed")
+        and (goal.get("value") is not None or goal.get("never"))
     ]
+
+
+def goals_in_use(evaluated: dict[str, Any]) -> list[dict[str, Any]]:
+    """The goals that keep their last level in the log: also one whose figure is missing for the moment,
+    not one that is switched off or whose backups are made out of sight."""
+    return [g for g in evaluated.get("goals", []) if g["state"] != "off" and not g.get("external")]
 
 
 def scan_check(report: dict[str, Any]) -> list[dict[str, Any]]:

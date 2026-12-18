@@ -88,6 +88,10 @@
   "impaired": "Função importante afetada: {reason}",
   "link": "Abrir funções da casa"
  },
+ "policy_watch.TEXTS": [
+  "HA Housekeeper: novas violações de regras",
+  "Novas violações: {count}. Afetados: {names}. [Abrir as novas violações](/{url}?view=policies&tab=violations&filter=new)"
+ ],
  "notify.TEXTS": [
   "HA Housekeeper: novas referências quebradas",
   "{count} nova(s) referência(s) quebrada(s): {names}. [Abrir todas as referências quebradas](/{url}?view=findingsNav&filter=broken_reference)"

@@ -88,6 +88,10 @@
     "impaired": "Σημαντική λειτουργία επηρεασμένη: {reason}",
     "link": "Άνοιγμα λειτουργιών σπιτιού"
   },
+  "policy_watch.TEXTS": [
+    "HA Housekeeper: νέες παραβάσεις κανόνων",
+    "Νέες παραβάσεις: {count}. Αφορά: {names}. [Άνοιγμα των νέων παραβάσεων](/{url}?view=policies&tab=violations&filter=new)"
+  ],
   "notify.TEXTS": [
     "HA Housekeeper: νέες σπασμένες αναφορές",
     "{count} νέα σπασμένη(ες) αναφορά(ές): {names}. [Άνοιγμα όλων των σπασμένων αναφορών](/{url}?view=findingsNav&filter=broken_reference)"

@@ -18,6 +18,16 @@ def finding_key(finding: dict[str, Any]) -> str:
     return f"{finding['rule_id']}|{finding['object_id']}|{finding.get('affected_object') or ''}"
 
 
+def counted_findings(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
+    """The findings a count per kind takes, for the sensors and the goals alike: not hidden, not
+    waiting for an outage to pass, and no scene an automation creates while it runs."""
+    return [
+        f
+        for f in snapshot["findings"]
+        if not (f.get("ignored") or f.get("watching") or f.get("runtime_created"))
+    ]
+
+
 def mark_duplicates(entities: list[dict[str, Any]]) -> None:
     """Set ``duplicate_of`` on entities that look like leftovers of an active twin.
 

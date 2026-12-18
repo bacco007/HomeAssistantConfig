@@ -22,11 +22,25 @@ QUERY_WAIT = 30  # seconds to wait for a running recorder query before giving up
 PURGE_WAIT = 600  # seconds one purge_entities may take for all its batches
 
 
+async def wait_for_recorder(instance: Any) -> None:
+    """Wait until the recorder has finished everything queued so far.
+
+    ``async_block_till_done`` returns at once when the queue is empty, also while the recorder
+    still runs the task it took out last. Whoever reads then sees the rows from before the write.
+    A task of our own always runs behind that one.
+    """
+    from homeassistant.components.recorder.tasks import SynchronizeTask
+
+    future: asyncio.Future[None] = instance.hass.loop.create_future()
+    instance.queue_task(SynchronizeTask(future))
+    await future
+
+
 async def _settle(instance: Any, remaining: Any) -> int | None:
     """Wait until ``purge_entities`` has deleted everything; returns the rows still left.
 
     The recorder deletes in batches of a few thousand rows and queues the next batch behind
-    whoever waits, so one ``async_block_till_done`` only covers the first batch. Each round waits
+    whoever waits, so one ``wait_for_recorder`` only covers the first batch. Each round waits
     for one more and counts again (``remaining`` is an async count, None when it cannot count). It
     stops when nothing is left, when a round deletes nothing or after ``PURGE_WAIT`` seconds.
     """
@@ -34,7 +48,7 @@ async def _settle(instance: Any, remaining: Any) -> int | None:
     try:
         async with asyncio.timeout(PURGE_WAIT):
             while True:
-                await instance.async_block_till_done()
+                await wait_for_recorder(instance)
                 now = await remaining()
                 if not now or now == left:
                     return now
@@ -75,7 +89,7 @@ async def delete_statistics(
     try:
         instance = get_instance(hass)
         instance.async_clear_statistics(statistic_ids)
-        await instance.async_block_till_done()
+        await wait_for_recorder(instance)
         states_left: dict[str, dict[str, Any]] = {}
         states_failed = False
         if states:

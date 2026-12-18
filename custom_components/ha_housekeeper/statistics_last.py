@@ -10,7 +10,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
-from .meter import recorder_ready
+from .meter import recorder_ready, unit_family
 from .payloads import StatisticsLastResult
 from .queries import cached_query
 
@@ -37,8 +37,9 @@ def query_last(hass: HomeAssistant) -> dict[str, float]:
     return {statistic_id: float(last) for statistic_id, last in rows if last is not None}
 
 
-def query_span(hass: HomeAssistant) -> dict[str, tuple[float, int]]:
-    """Blocking: the start of the oldest hourly row and the number of hourly rows per recorder statistic."""
+def query_span(hass: HomeAssistant) -> dict[str, tuple[float, int, str | None, str | None]]:
+    """Blocking: per recorder statistic the start of the oldest hourly row, the number of hourly rows,
+    the stored unit and what that unit can be converted within."""
     from homeassistant.components.recorder.db_schema import Statistics, StatisticsMeta
     from homeassistant.components.recorder.util import session_scope
     from sqlalchemy import func, select
@@ -54,11 +55,21 @@ def query_span(hass: HomeAssistant) -> dict[str, tuple[float, int]]:
             .subquery()
         )
         rows = session.execute(
-            select(StatisticsMeta.statistic_id, span.c.first, span.c.rows)
+            select(
+                StatisticsMeta.statistic_id,
+                span.c.first,
+                span.c.rows,
+                StatisticsMeta.unit_of_measurement,
+                StatisticsMeta.unit_class,
+            )
             .join(span, span.c.metadata_id == StatisticsMeta.id)
             .where(StatisticsMeta.source == "recorder")
         ).all()
-    return {sid: (float(first), int(count)) for sid, first, count in rows if first is not None}
+    return {
+        sid: (float(first), int(count), unit, unit_family(unit, unit_class))
+        for sid, first, count, unit, unit_class in rows
+        if first is not None
+    }
 
 
 async def statistics_last(
@@ -73,7 +84,7 @@ async def statistics_last(
     Without ``ids`` the orphaned statistics of the snapshot are answered.
     """
     if not recorder_ready(hass):
-        return {"available": False, "busy": False, "last": {}, "first": {}, "rows": {}}
+        return {"available": False, "busy": False, "last": {}, "first": {}, "rows": {}, "units": {}}
     found = await cached_query(
         hass, "statistics_last", CACHE_SECONDS, lambda: query_last(hass), refresh=refresh
     )
@@ -81,7 +92,7 @@ async def statistics_last(
         hass, "statistics_span", CACHE_SECONDS, lambda: query_span(hass), refresh=refresh
     )
     if found.busy or spans.busy:
-        return {"available": True, "busy": True, "last": {}, "first": {}, "rows": {}}
+        return {"available": True, "busy": True, "last": {}, "first": {}, "rows": {}, "units": {}}
     if ids is None:
         ids = [item["statistic_id"] for item in snapshot.get("orphaned_statistics", [])]
     return {
@@ -93,5 +104,10 @@ async def statistics_last(
         },
         "rows": {
             statistic_id: (spans.raw.get(statistic_id) or (None, 0))[1] for statistic_id in ids
+        },
+        "units": {
+            statistic_id: {"unit": span[2], "family": span[3]}
+            for statistic_id in ids
+            if (span := spans.raw.get(statistic_id))
         },
     }

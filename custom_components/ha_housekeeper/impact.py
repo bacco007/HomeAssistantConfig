@@ -31,6 +31,16 @@ APP_RULE = "app.stopped_in_use"
 ENTITY_OUTAGE_RULES = ("entity.state_unavailable", "entity.state_unknown")
 # An automation that does not fire is not broken: guarding something critical (an alarm, a leak
 # warning) is a reason for it to stay quiet, so criticality and many dependents do not raise these.
+# References of things no object of the installation uses: what they break is known from the rule.
+LOOSE_RULES = {
+    "config_file.missing_file": ("high", "no_restart"),
+    "config_file.missing_folder": ("medium", "silent_gap"),
+    "assistant.missing_engine": ("medium", "voice_assistant"),
+    "intent.missing_target": ("medium", "voice_command"),
+}
+DASHBOARD_RULES = frozenset(
+    {"dashboard.missing_entity", "dashboard.missing_card", "dashboard.missing_service"}
+)
 IDLE_RULES = ("automation.never_triggered", "automation.stale")
 
 
@@ -100,9 +110,14 @@ def apply_impact(
             sharing[key] = sharing.get(key, 0) + 1
     for finding in findings:
         used = users
-        if finding["rule_id"] == "config_entry.missing_service":
+        helper = f"config_entry:{finding['object_id']}"
+        if finding["rule_id"] == "config_entry.missing_service" or (
+            # The same for a gone entity in its settings, while the entry runs: it counts as far as what it
+            # provides is used. An entry that is off or not loaded has no use.
+            finding["rule_id"] == "config_entry.missing_entity"
+            and (by_key.get(helper) or {}).get("status") == "active"
+        ):
             # Nothing uses a helper itself: a dead action matters as much as the use of its entities.
-            helper = f"config_entry:{finding['object_id']}"
             used = {helper: [s for e in provided.get(helper, []) for s in users.get(e, [])]}
         level, facts = _judge(finding, by_key, used, controls, critical)
         if finding["rule_id"].endswith(".missing_blueprint"):
@@ -202,8 +217,21 @@ def _judge(
     controls: dict[str, list[str]],
     critical: dict[str, str],
 ) -> tuple[str, list[dict[str, Any]]]:
-    if finding["rule_id"] in ("config_entry.missing_attribute", "device.not_seen"):
+    if finding["rule_id"] in (
+        "config_entry.missing_attribute",
+        "device.not_seen",
+        "device.mqtt_silent",
+    ):
         return "low", []  # an observation, not a proof: never more than a hint
+    if finding["rule_id"] == "dashboard.missing_view":
+        # Nothing uses a dashboard, but whoever looks at it finds the button.
+        return "low", [{"fact": "on_dashboards", "n": 1}]
+    if finding["rule_id"] in LOOSE_RULES:
+        level, fact = LOOSE_RULES[finding["rule_id"]]
+        devices = (finding.get("evidence") or [{}])[0].get("devices") or []
+        if devices:
+            return level, [{"fact": "voice_devices", "n": len(devices)}]
+        return level, [{"fact": fact}]
     kind = finding["rule_id"].split(".", 1)[0]
     key = f"{kind}:{finding['object_id']}"
     item = by_key.get(key)
@@ -235,6 +263,10 @@ def _judge(
         facts.append({"fact": "used_by_active", "n": len(active)})
     if boards:
         facts.append({"fact": "on_dashboards", "n": len(boards)})
+    elif finding["rule_id"] in DASHBOARD_RULES:
+        # Nothing uses a dashboard, but whoever looks at it sees the card or finds the button.
+        boards = [key]
+        facts.append({"fact": "on_dashboards", "n": 1})
     # A voice assistant that may use it: seen like a dashboard, not more (exposed is not yet spoken to).
     voice = (item or {}).get("exposed_to") or []
     if voice:
@@ -252,6 +284,6 @@ def _judge(
         return "high", facts
     if active or own_active:
         return "medium", facts
-    if sources or voice or kind in CONSUMERS:
+    if sources or boards or voice or kind in CONSUMERS:
         return "low", facts
     return "info", facts

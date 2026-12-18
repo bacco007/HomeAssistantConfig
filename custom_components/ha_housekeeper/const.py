@@ -47,6 +47,7 @@ HINTS_STORAGE_KEY: Final = f"{DOMAIN}.hints"
 BACKUP_AUTO_STORAGE_KEY: Final = f"{DOMAIN}.backup_auto"
 MCP_STORAGE_KEY: Final = f"{DOMAIN}.mcp"
 STALE_STORAGE_KEY: Final = f"{DOMAIN}.stale"
+MQTT_SILENT_STORAGE_KEY: Final = f"{DOMAIN}.mqtt_silent"
 SCAN_HEALTH_STORAGE_KEY: Final = f"{DOMAIN}.scan_health"
 MONITOR_STORAGE_KEY: Final = f"{DOMAIN}.monitor"
 LOAD_STORAGE_KEY: Final = f"{DOMAIN}.load"
@@ -56,6 +57,7 @@ WORK_STORAGE_KEY: Final = f"{DOMAIN}.work"
 VISITS_STORAGE_KEY: Final = f"{DOMAIN}.visits"
 FIRST_CLEANUP_STORAGE_KEY: Final = f"{DOMAIN}.first_cleanup"
 WATCH_STORAGE_KEY: Final = f"{DOMAIN}.watch"
+POLICY_WATCH_STORAGE_KEY: Final = f"{DOMAIN}.policy_watch"
 STARTS_STORAGE_KEY: Final = f"{DOMAIN}.starts"
 STORAGE_VERSION: Final = 1
 
@@ -79,6 +81,8 @@ CONF_LOW_BATTERY_PERCENT: Final = "low_battery_percent"
 DEFAULT_LOW_BATTERY_PERCENT: Final = 20
 CONF_STALE_HOURS: Final = "stale_hours"
 DEFAULT_STALE_HOURS: Final = 48
+CONF_MQTT_SILENT_DAYS: Final = "mqtt_silent_days"
+DEFAULT_MQTT_SILENT_DAYS: Final = 30
 CONF_HISTORY_DAYS: Final = "history_days"
 CONF_ORPHAN_STAT_DAYS: Final = "orphan_stat_days"
 DEFAULT_ORPHAN_STAT_DAYS: Final = (
@@ -112,6 +116,7 @@ OPTION_LIMITS: Final = {
     CONF_SCAN_INTERVAL_HOURS: (0, 720),
     CONF_LOW_BATTERY_PERCENT: (1, 100),
     CONF_STALE_HOURS: (0, 8760),
+    CONF_MQTT_SILENT_DAYS: (0, 365),
     CONF_HISTORY_DAYS: (1, 365),
     CONF_ORPHAN_STAT_DAYS: (0, 90),
     CONF_WATCH_HOURS: (0, 168),
@@ -142,3 +147,6 @@ MAX_PLAN_SNAPSHOTS: Final = 2 * 1024 * 1024
 
 # Domains whose entities say "unknown" until something happens to them; that is no lost value.
 NO_VALUE_DOMAINS: Final = frozenset({"button", "input_button", "scene", "event", "notify"})
+
+# Objects that exist only to carry a finding: they are listed nowhere and leave with it.
+LOOSE_TYPES: Final = ("config_file", "assistant", "intent")

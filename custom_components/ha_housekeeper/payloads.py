@@ -181,6 +181,7 @@ class StatisticsLastResult(TypedDict):
     last: dict[str, float | None]  # statistic_id -> start of the newest hourly row (epoch seconds)
     first: dict[str, float | None]  # statistic_id -> start of the oldest hourly row
     rows: dict[str, int]  # statistic_id -> number of hourly rows
+    units: dict[str, dict[str, str | None]]  # statistic_id -> stored unit, family it converts in
 
 
 class StatisticDetailResult(TypedDict):
@@ -220,6 +221,14 @@ class PolicyItem(TypedDict):
     db_bytes: NotRequired[int]  # recorder_retention: size of the database
     days: NotRequired[int]  # user_inactive: days since the last login (absent: never)
     idle_days: NotRequired[int]  # companion_silent: days without a report, at least
+    used_by: NotRequired[list[str]]  # hacs_archived: the objects that use it
+    category: NotRequired[str]  # hacs_archived: integration or plugin (a card)
+    repository: NotRequired[str]  # hacs_archived: owner/name on GitHub
+    url: NotRequired[str]  # resource_dead: the address of the resource
+    dead: NotRequired[str]  # resource_dead: missing, double or unused
+    stays: NotRequired[str | None]  # resource_dead: the later entry with the same file
+    since: NotRequired[str]  # when a scan first saw it (empty: before the rule was watched)
+    new: NotRequired[bool]
 
 
 class PolicyRule(TypedDict):
@@ -229,6 +238,13 @@ class PolicyRule(TypedDict):
     ignored: int
     items: list[PolicyItem]
     pending: NotRequired[bool]  # the numbers the rule reads were never calculated
+    unread: NotRequired[bool]  # the source the rule reads gave no answer
+    estimate: NotRequired[bool]  # concludes from signs and can be wrong
+    new: NotRequired[int]  # violations first seen within the last days
+    fixed: NotRequired[int]  # violations that went within the last days
+    since: NotRequired[str]  # when scans began to watch the rule
+    last: NotRequired[int]  # the count of the last scan that could tell
+    days: NotRequired[list[list[Any]]]  # day and count, oldest first
 
 
 class PoliciesResult(TypedDict):

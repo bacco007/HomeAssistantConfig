@@ -12,7 +12,7 @@ the panel adds the words, so the backend sends only numbers and ids.
 from __future__ import annotations
 
 import statistics
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
 from homeassistant.core import HomeAssistant
@@ -522,12 +522,26 @@ def executed_plan_backups(journal_plans: list[dict[str, Any]]) -> list[dict[str,
     ]
 
 
+REPORT_MAX_AGE = timedelta(hours=3)  # the central log makes a new one about every 45 minutes
+
+
 class AttestStore:
     """Housekeeper's own record of what only the person can confirm."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, ATTEST_STORAGE_KEY)
         self.record: dict[str, str | None] = {kind: None for kind in ATTEST_KINDS}
+        self._report: tuple[datetime, dict[str, Any]] | None = None  # only in memory
+
+    def keep_report(self, report: dict[str, Any], now: datetime) -> None:
+        """Remember the last full report, so a scan can read it without asking the targets again."""
+        self._report = (now, report)
+
+    def recent_report(self, now: datetime) -> dict[str, Any] | None:
+        """The last report, or ``None`` when there is none or it is too old to speak for now."""
+        if self._report is None or now - self._report[0] > REPORT_MAX_AGE:
+            return None
+        return self._report[1]
 
     async def async_load(self) -> None:
         data = await self._store.async_load()
@@ -560,6 +574,8 @@ async def backup_health(
     state = await collect(hass)
     now = datetime.now(UTC)
     report = evaluate(state, now, attest.record, executed_plan_backups(journal_plans))
+    if report.get("available"):
+        attest.keep_report(report, now)
     if events is not None and report.get("available"):
         events.observe_backup_run(state.get("running"), now)
         events.observe_checks("backup", report["checks"], now)
