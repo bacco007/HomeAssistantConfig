@@ -97,7 +97,9 @@
   },
   "brisbane_qld_gov_au": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/brisbane_qld_gov_au.md",
-    "howto": {},
+    "howto": {
+      "en": "Enter the suburb, the street name with its abbreviated type (e.g. 'Park Rd') and the street number as listed in the council's open data at https://data.brisbane.qld.gov.au/explore/dataset/waste-collection-days-collection-days/. Put a unit number before the house number ('8/1') and any suffix after it ('12A'). Green bin days are listed for every address, including units without a green bin."
+    },
     "urls": {}
   },
   "bundaberg_qld_gov_au": {
@@ -1372,6 +1374,14 @@
     },
     "urls": {}
   },
+  "mauerkirchen_ooe_gv_at": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/mauerkirchen_ooe_gv_at.md",
+    "howto": {
+      "de": "Mauerkirchen veröffentlicht einen einzigen gemeindeweiten Müllkalender: alle Adressen folgen demselben Plan, daher gibt es nichts nachzuschlagen. Beim Restabfall haben Sie eine Auswahl zu treffen: Er wird entweder zweiwöchentlich oder vierwöchentlich abgeholt, je nachdem, welchen Dienst Ihr Haushalt gebucht hat (d. h. wofür Sie zahlen) — das ist keine Eigenschaft Ihrer Adresse. Wählen Sie '2-wöchentlich' oder '4-wöchentlich' für den Restabfall-Service, für den Sie zahlen. Alle anderen Abfallarten (Gelber Sack, Altpapier, Bioabfall) gelten für jeden Haushalt.",
+      "en": "Mauerkirchen publishes one town-wide waste calendar: every address follows the same schedule, so there is nothing to look up. Residual waste (Restabfall) is the one choice you have to make: it is collected either every two weeks or every four weeks, depending on which service your household subscribes to (i.e. pays for) — it is not a property of your address. Select '2-wöchentlich' (fortnightly) or '4-wöchentlich' (every four weeks) for the Restabfall service you pay for. All other waste types (Gelber Sack, Altpapier, Bioabfall) apply to every household."
+    },
+    "urls": {}
+  },
   "ics_mayer_recycling_at": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/ics/mayer_recycling_at.md",
     "howto": {
@@ -2609,8 +2619,8 @@
   "nuernberger_land_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/nuernberger_land_de.md",
     "howto": {
-      "de": "Ort, Straße und Hausnummer genau wie im Abfuhrkalender unter https://abfall.nuernberger-land.de/WasteManagementNuernbergerLand/WasteManagementServlet?SubmitAction=wasteDisposalServices&InFrameMode=TRUE angeben. Straßennamen können abgekürzt sein (z. B. 'Mühlbergstr.'); Hausnummernzusätze werden mit Leerzeichen direkt in der Hausnummer angegeben (z. B. '5 a').",
-      "en": "Enter city, street, and house number exactly as listed in the calendar at https://abfall.nuernberger-land.de/WasteManagementNuernbergerLand/WasteManagementServlet?SubmitAction=wasteDisposalServices&InFrameMode=TRUE. Street names may be abbreviated (e.g. 'Mühlbergstr.'); house number additions are entered directly in the house number with a space (e.g. '5 a')."
+      "de": "Ort, Straße und Hausnummer genau wie im Abfuhrkalender unter https://abfall.nuernberger-land.de/WasteManagementNuernbergerLand/WasteManagementServlet?SubmitAction=wasteDisposalServices&InFrameMode=TRUE angeben. Straßennamen können abgekürzt sein (z. B. 'Mühlbergstr.'); Hausnummernzusätze werden mit Leerzeichen direkt in der Hausnummer angegeben (z. B. '5 a'). Umstieg von 2.x: Die frühere Kalender-ID (`id`) gibt es im neuen Portal nicht mehr und lässt sich nicht automatisch umrechnen. Eine Konfiguration mit `id` muss mit Ort, Straße und Hausnummer neu eingerichtet werden.",
+      "en": "Enter city, street, and house number exactly as listed in the calendar at https://abfall.nuernberger-land.de/WasteManagementNuernbergerLand/WasteManagementServlet?SubmitAction=wasteDisposalServices&InFrameMode=TRUE. Street names may be abbreviated (e.g. 'Mühlbergstr.'); house number additions are entered directly in the house number with a space (e.g. '5 a'). Upgrading from 2.x: the former calendar id (`id`) no longer exists in the new portal and cannot be converted automatically. A configuration using `id` has to be set up again with city, street and house number."
     },
     "urls": {}
   },
@@ -2794,17 +2804,17 @@
     },
     "urls": {}
   },
+  "app_abfallplus_de": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/app_abfallplus_de.md",
+    "howto": {},
+    "urls": {}
+  },
   "buergerportal_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/buergerportal_de.md",
     "howto": {
       "de": "1. Öffne das Bürgerportal deines Betreibers und wähle 'Abfuhrkalender'.\n2. Wähle deinen Ort (district). Enthält er ein Komma (z. B. 'Bullay, Bullay'), trenne ihn auf: der Teil vor dem Komma ist `district`, der Teil danach `subdistrict` — auch wenn beide gleich sind. Lasse `subdistrict` nur leer, wenn kein Komma vorhanden ist.\n3. Wähle Straße und Hausnummer.",
       "en": "1. Open your operator's Bürgerportal and select 'Abfuhrkalender'.\n2. Choose your district (Ort). If it contains a comma (e.g. 'Bullay, Bullay'), split it: the part before the comma is `district`, the part after is `subdistrict` — even if both parts are identical. Leave `subdistrict` empty only if there is no comma.\n3. Choose your street and house number."
     },
-    "urls": {}
-  },
-  "app_abfallplus_de": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/app_abfallplus_de.md",
-    "howto": {},
     "urls": {}
   },
   "lobbe_app": {
@@ -3995,6 +4005,14 @@
     },
     "urls": {}
   },
+  "waldeck_stadt_de": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/waldeck_stadt_de.md",
+    "howto": {
+      "de": "Wählen Sie Ihren Ortsteil und anschließend Ihre Straße aus der Liste, die für diesen Ortsteil geladen wird.",
+      "en": "Select your district (Ortsteil), then your street from the list that loads for that district."
+    },
+    "urls": {}
+  },
   "ics_wetzlar_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/ics/wetzlar_de.md",
     "howto": {
@@ -4663,6 +4681,13 @@
     "howto": {
       "en": "Visit [https://araccolta.it/#calendario](https://araccolta.it/#calendario) and select your district (Quartiere) write the argument exactly like in the URL after clicking on your district.",
       "it": "Visita [https://araccolta.it/#calendario](https://araccolta.it/#calendario) e seleziona il tuo quartiere, scrivi l'argomento esattamente come nell'URL dopo aver cliccato sul tuo quartiere."
+    },
+    "urls": {}
+  },
+  "gomisuke_jp": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/gomisuke_jp.md",
+    "howto": {
+      "en": "Select your municipality and then your collection area. The area is shown in the municipality's Gomisuke app after selecting your neighbourhood (e.g. `1` for the first area, or the neighbourhood name like `本町、中藤、中央、神明、学園3丁目`)."
     },
     "urls": {}
   },
