@@ -55,11 +55,12 @@ from ..dashboards.extraction import (
     noting_where_read,
     parts_read,
 )
-from ..references.attribute_checking import async_unknown_attributes
+from ..references.attribute_checking import async_unknown_attributes, attribute_of
 from ..references.entity_filtering import (
     async_filter_known_device_ids,
     async_filter_known_entity_ids,
     async_filter_known_services,
+    async_get_all_area_ids,
     async_get_all_entity_ids,
     async_template_areas_not_found,
     async_template_floors_not_found,
@@ -86,6 +87,7 @@ from ..templates.reading import (
     ComparedState,
     Finding,
     Pair,
+    ProbedAttribute,
     StateAsNumber,
     StateComparedWithNumber,
     StateLookup,
@@ -1270,8 +1272,22 @@ def _registry_lookups(hass: HomeAssistant, templates: list[_Template]) -> list[P
             )
 
     where = _per_value(
-        templates, lambda alone, given: device_ids_in_reading(alone, given=given)
+        templates,
+        lambda alone, given: device_ids_in_reading(alone, "devices", given=given),
     )
+
+    # `area_name` and `labels` take an area by its ID, before or after a
+    # device: what an area has is that area.
+    area_ids = async_get_all_area_ids(hass)
+    for device_id, found in _per_value(
+        templates,
+        lambda alone, given: device_ids_in_reading(
+            alone, "devices_or_areas", given=given
+        ),
+    ).items():
+        if device_id not in area_ids:
+            where.setdefault(device_id, []).extend(found)
+
     for device_id in async_filter_known_device_ids(hass, device_ids=set(where)):
         placed.extend(
             Placed(
@@ -1349,7 +1365,7 @@ async def _async_attributes(
     hass: HomeAssistant, templates: list[_Template]
 ) -> list[Placed]:
     """Return the attributes the templates read that their entity does not have."""
-    where: dict[tuple[str, str], list[tuple[_Template, Pair]]] = {}
+    where: dict[tuple[str, str | ProbedAttribute], list[tuple[_Template, Pair]]] = {}
     for template in templates:
         for pair in template.references.attributes:
             for named in attribute_pairs_in_reading(
@@ -1361,14 +1377,15 @@ async def _async_attributes(
 
     placed: list[Placed] = []
     for unknown in await async_unknown_attributes(hass, where):
-        placeholders = {"entity_id": unknown.entity_id, "attribute": unknown.attribute}
+        attribute = attribute_of(unknown.attribute)
+        placeholders = {"entity_id": unknown.entity_id, "attribute": attribute}
         key = "unknown_attribute"
         if unknown.suggestion:
             placeholders["suggestion"] = unknown.suggestion
             key = "unknown_attribute_suggestion"
         placed.extend(
             Placed(
-                *_pair_place(template, pair, unknown.attribute),
+                *_pair_place(template, pair, attribute),
                 "warning",
                 "unknown_attribute",
                 key,

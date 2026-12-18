@@ -29,7 +29,6 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Final, override
 from urllib.parse import urlencode
 
-from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import (
@@ -59,8 +58,13 @@ from ..energy_dashboard.home_batteries import (
     SIGNAL_HOME_BATTERIES_CHANGED,
     async_home_battery_devices,
 )
-from ..happiness.sources.batteries import async_battery_devices, async_battery_is_low
+from ..happiness.sources.batteries import (
+    async_battery_is_low,
+    async_every_battery_device,
+    async_judged_battery_devices,
+)
 from ..house.outside import async_outside
+from ..issues.exclusions import SIGNAL_EXCLUDED_CHANGED
 from ..llm_tools.base import async_on_put_away
 from ..search.word_search import KeptIndex
 from .links import SIGNAL_XRAY_LINKS_CHANGED
@@ -74,6 +78,7 @@ if TYPE_CHECKING:
     from homeassistant.core import CALLBACK_TYPE
 
     from ..happiness.sources.batteries import BatteryDevice
+    from ..issues.exclusions import ExcludedKind
 
 DATA_XRAY: HassKey[Xray] = HassKey("spook_xray")
 
@@ -202,6 +207,8 @@ class ModelFloor:
     name: str
     level: int | None
     icon: str | None
+    #: Its place in Home Assistant's own order, the one a list keeps.
+    position: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +232,7 @@ class ModelEntity:
     disabled: bool
     #: What it is about: not hidden, not a setting or a diagnostic.
     main: bool
+    #: Says how full a battery of its device is.
     battery: bool
 
 
@@ -284,6 +292,7 @@ class ModelDevice:  # pylint: disable=too-many-instance-attributes
 class Model:  # pylint: disable=too-many-instance-attributes
     """The home, read from the registries at one moment."""
 
+    #: Top down, see `_async_read_floors`.
     floors: dict[str, ModelFloor]
     areas: dict[str, ModelArea]
     devices: dict[str, ModelDevice]
@@ -353,15 +362,6 @@ def _same_things(devices: Iterable[dr.DeviceEntry]) -> dict[str, tuple[str, ...]
         if len(group) > 1
         for device_id in group
     }
-
-
-def _is_battery(entry: er.RegistryEntry) -> bool:
-    """Return whether an entity says how full a battery is."""
-    return (
-        entry.domain == "sensor"
-        and (entry.device_class or entry.original_device_class)
-        == SensorDeviceClass.BATTERY
-    )
 
 
 def _areas_of(
@@ -574,6 +574,51 @@ async def async_integration_names(hass: HomeAssistant) -> dict[str, str]:
 
 
 @callback
+def _async_read_floors(hass: HomeAssistant) -> dict[str, ModelFloor]:
+    """Return the floors top down: the highest level first.
+
+    The one place that says which floor is above which, for the picture of
+    the house and for the words about it. Home Assistant lists floors as they
+    were made, or as somebody put them, which can be from the ground up.
+
+    A floor does not need a level. With one missing, nothing says where that
+    floor goes, so all of them stay in Home Assistant's order. Floors on the
+    same level keep that order among themselves.
+
+    A floor marked outside, like the garden, is no storey of the house, so
+    it needs no level. Without one, it keeps its place in Home Assistant's
+    order and the others are sorted around it.
+    """
+    floors = [
+        ModelFloor(
+            id=floor.floor_id,
+            name=floor.name,
+            level=floor.level,
+            icon=floor.icon,
+            position=position,
+        )
+        for position, floor in enumerate(fr.async_get(hass).async_list_floors())
+    ]
+
+    outside = async_outside(hass)
+    storeys = [
+        floor
+        for floor in floors
+        if floor.level is not None or not outside.floor_is_outside(floor.id)
+    ]
+    levels = {floor.id: floor.level for floor in storeys if floor.level is not None}
+    if len(levels) < len(storeys):
+        return {floor.id: floor for floor in floors}
+
+    # The storeys fill the places they had, top down. An outside floor
+    # without a level stays where it is.
+    top_down = iter(sorted(storeys, key=lambda floor: -levels[floor.id]))
+    floors = [next(top_down) if floor.id in levels else floor for floor in floors]
+
+    return {floor.id: floor for floor in floors}
+
+
+@callback
 def async_read_model(  # pylint: disable=too-many-locals
     hass: HomeAssistant, integration_names: Mapping[str, str] | None = None
 ) -> Model:
@@ -583,12 +628,7 @@ def async_read_model(  # pylint: disable=too-many-locals
     between two other things on the event loop, and nothing changes halfway.
     The names of the integrations are looked up before, as that may wait.
     """
-    floors = {
-        floor.floor_id: ModelFloor(
-            id=floor.floor_id, name=floor.name, level=floor.level, icon=floor.icon
-        )
-        for floor in fr.async_get(hass).async_list_floors()
-    }
+    floors = _async_read_floors(hass)
     areas = {
         area.id: ModelArea(
             id=area.id, name=area.name, floor_id=area.floor_id, icon=area.icon
@@ -596,6 +636,14 @@ def async_read_model(  # pylint: disable=too-many-locals
         for area in ar.async_get(hass).async_list_areas()
     }
     devices = _async_read_devices(hass, areas, integration_names or {})
+
+    every_battery = async_every_battery_device(hass)
+    batteries = async_judged_battery_devices(hass, every_battery)
+    levels = {
+        entity_id
+        for battery in every_battery.values()
+        for entity_id in battery.level_sensors
+    }
 
     entities: dict[str, ModelEntity] = {}
     of_device: dict[str, list[str]] = defaultdict(list)
@@ -616,7 +664,7 @@ def async_read_model(  # pylint: disable=too-many-locals
             area_id=area_id,
             disabled=entry.disabled_by is not None,
             main=entry.entity_category is None and entry.hidden_by is None,
-            battery=_is_battery(entry),
+            battery=entry.entity_id in levels,
         )
 
         if device is not None:
@@ -647,7 +695,6 @@ def async_read_model(  # pylint: disable=too-many-locals
     for device in sorted(devices.values(), key=lambda device: device.name.casefold()):
         in_area[device.area_id].append(device)
 
-    batteries = async_battery_devices(hass)
     home_batteries = async_home_battery_devices(hass)
     return Model(
         floors=floors,
@@ -726,10 +773,9 @@ def async_device_battery_low(
     """Return whether a device's battery is low right now, at Spook's level.
 
     Read the way Spook's happiness and its batteries card read it: one that
-    charges itself, like a phone, is never low, nor is a home battery of the
-    energy dashboard, and a device that says low on its own is. One that
-    cannot say right now is not low. Its level still shows, see
-    `async_device_battery`.
+    charges itself, like a phone, is never low, nor is a home battery, and a
+    device that says low on its own is. One that cannot say right now is not
+    low. Its level still shows, see `async_device_battery`.
     """
     if (battery := model.batteries.get(device.id)) is None:
         return False
@@ -761,18 +807,32 @@ def _async_device_row(
     }
 
 
+def _switched_off(model: Model, device: ModelDevice) -> bool:
+    """Return whether a device is disabled, and every twin of it too.
+
+    One whose twin still works is a thing that works, the way the panel's
+    `withTwins` reads it.
+    """
+    return device.disabled and all(
+        model.devices[twin_id].disabled for twin_id in device.same_as
+    )
+
+
 def _in_no_room(model: Model) -> tuple[list[str], list[str]]:
     """Return the devices without an area: the ones in a home, and services.
 
     A service, like a weather forecast, is nowhere, so it is no room to
-    assign yet either.
+    assign yet either. Nor is a device somebody disabled: it asks for
+    nothing, like the mowers of a cloud account that are not used here.
+    It is not drawn. One with a room stays in it, switched off.
     """
     no_room: list[str] = []
     services: list[str] = []
     for device_id in model.devices_in.get(None, ()):
-        if model.devices[device_id].service:
+        device = model.devices[device_id]
+        if device.service:
             services.append(device_id)
-        else:
+        elif not _switched_off(model, device):
             no_room.append(device_id)
     return no_room, services
 
@@ -781,8 +841,9 @@ def _in_no_room(model: Model) -> tuple[list[str], list[str]]:
 def async_overview(hass: HomeAssistant, model: Model) -> dict[str, Any]:
     """Return the whole home: floors, areas, a row per device, and counts.
 
-    Floors and areas come in the order the user put them in. The devices of
-    an area come by name. The states are read now, the rest is the model.
+    Floors come top down, each with its place in Home Assistant's own order.
+    Areas come in the order the user put them in. The devices of an area come
+    by name. The states are read now, the rest is the model.
     What is outside too: Spook's setting, not the registries.
     """
     no_room, services = _in_no_room(model)
@@ -794,6 +855,8 @@ def async_overview(hass: HomeAssistant, model: Model) -> dict[str, Any]:
         device.id: _async_device_row(hass, model, device, low_at)
         for device in model.devices.values()
     }
+    # Switched off with no room: drawn nowhere, so not counted as off.
+    not_drawn = set(model.devices_in.get(None, ())) - {*no_room, *services}
     return {
         "floors": [
             {
@@ -802,6 +865,7 @@ def async_overview(hass: HomeAssistant, model: Model) -> dict[str, Any]:
                 "level": floor.level,
                 "icon": floor.icon,
                 "outside": outside.floor_is_outside(floor.id),
+                "position": floor.position,
                 "areas": [
                     area.id
                     for area in model.areas.values()
@@ -840,7 +904,9 @@ def async_overview(hass: HomeAssistant, model: Model) -> dict[str, Any]:
                 for row in rows.values()
             ),
             "disabled": sum(
-                row["state"] == STATE_DISABLED and row["kind"] != KIND_SERVICE
+                row["state"] == STATE_DISABLED
+                and row["kind"] != KIND_SERVICE
+                and row["id"] not in not_drawn
                 for row in rows.values()
             ),
         },
@@ -861,15 +927,16 @@ def _async_entity_row(hass: HomeAssistant, entity_id: str) -> dict[str, Any]:
     }
 
 
-def _links_leaving(
-    model: Model, area_id: str | None, device_ids: Iterable[str]
-) -> list[dict[str, Any]]:
+def _links_leaving(model: Model, device_ids: list[str]) -> list[dict[str, Any]]:
     """Return the links between the devices of an area and devices elsewhere.
 
     Each link goes from a device to the one it connects through, is part
     of, or is the same thing as. `outside` says which end is not in the
-    area. A link inside the area is drawn by the area itself.
+    area. A link inside the area is drawn by the area itself. In the area
+    means on its list: a switched off device without a room is not on the
+    one of No room yet, so a link to it leaves.
     """
+    listed = set(device_ids)
     links: list[dict[str, Any]] = []
 
     def link(kind: str, from_id: str, to_id: str, outside: str) -> None:
@@ -886,16 +953,16 @@ def _links_leaving(
     for device_id in device_ids:
         device = model.devices[device_id]
         hub = model.devices.get(device.hub_id) if device.hub_id else None
-        if hub is not None and hub.area_id != area_id:
+        if hub is not None and hub.id not in listed:
             link(LINK_THROUGH, device.id, hub.id, hub.id)
         for behind_id in device.behind:
-            if model.devices[behind_id].area_id != area_id:
+            if behind_id not in listed:
                 link(LINK_THROUGH, behind_id, device.id, behind_id)
         parent = model.devices.get(device.part_of) if device.part_of else None
-        if parent is not None and parent.area_id != area_id:
+        if parent is not None and parent.id not in listed:
             link(LINK_PART_OF, device.id, parent.id, parent.id)
         for same_id in device.same_as:
-            if model.devices[same_id].area_id != area_id:
+            if same_id not in listed:
                 link(LINK_SAME_THING, device.id, same_id, same_id)
 
     return links
@@ -944,7 +1011,7 @@ def async_area(
             }
         )
 
-    links = _links_leaving(model, area_id, device_ids)
+    links = _links_leaving(model, device_ids)
     others = sorted({link["outside"] for link in links})
     loose = model.loose_in.get(area_id, ()) if area_id is not None else ()
     return {
@@ -1560,7 +1627,8 @@ class Xray(KeptIndex[Model]):
 
         The registries, for the model. The states and Spook's battery level,
         for a device becoming reachable or not and a battery running low. The
-        home batteries of the energy dashboard, which are never low.
+        home batteries, which are never low, and what Spook's skip list or
+        label keeps out, which is no battery at all.
         The repairs, for what wants a look.
         And since when a device is not reachable, once that is known, and
         the real links of a device, once they changed.
@@ -1578,7 +1646,10 @@ class Xray(KeptIndex[Model]):
             async_dispatcher_connect(
                 self.hass,
                 SIGNAL_HOME_BATTERIES_CHANGED,
-                self._async_home_batteries_changed,
+                self._async_batteries_changed,
+            ),
+            async_dispatcher_connect(
+                self.hass, SIGNAL_EXCLUDED_CHANGED, self._async_excluded_changed
             ),
             async_dispatcher_connect(
                 self.hass,
@@ -1707,26 +1778,34 @@ class Xray(KeptIndex[Model]):
     def _async_outside_changed(self, kind: OutsideKind, place_id: str) -> None:
         """Tick once a floor or an area was marked outside, or no longer.
 
-        The model stays as it is: what is outside is read at every ask. A
-        floor ticks as a floor, and for its areas, which are outside by it.
-        Those come from the registry, not the model: an area moved to
-        another floor a moment ago is on it already there.
+        What is outside is read at every ask, so an area leaves the model as
+        it is. A floor does not: a floor without a level that is outside, or
+        no longer, can change the order of all floors. A floor ticks as a
+        floor, and for its areas, which are outside by it. Those come from
+        the registry, not the model: an area moved to another floor a moment
+        ago is on it already there.
         """
         if kind == "area":
             self._async_tick_about(CHANGED_AREAS, [place_id])
             return
 
         areas = ar.async_get(self.hass).areas.get_areas_for_floor(place_id)
-        self._async_tick_about(CHANGED_FLOORS, [area.id for area in areas])
+        self._async_note(CHANGED_FLOORS, [area.id for area in areas])
 
     @callback
-    def _async_home_batteries_changed(self) -> None:
-        """Read again, and tick for every area: a home battery is never low.
+    def _async_batteries_changed(self) -> None:
+        """Read again, and tick for every area: other batteries can be low.
 
         The model holds which batteries are judged, so it goes out of date.
         """
         areas = () if (model := self._index) is None else model.devices_in
         self._async_note(CHANGED_STATES, areas)
+
+    @callback
+    def _async_excluded_changed(self, changed: set[ExcludedKind]) -> None:
+        """Read the batteries again: one was skipped or labelled, or is back."""
+        if "entity" in changed:
+            self._async_batteries_changed()
 
     @callback
     def _async_unreachable_noted(self, device_ids: list[str]) -> None:

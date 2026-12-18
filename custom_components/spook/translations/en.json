@@ -2038,9 +2038,9 @@
         "step": {
           "init": {
             "title": "{resource} is a dashboard resource more than once",
-            "description": "This dashboard resource is listed more than once. Times listed: {count}\n\n{resources}\n\nThe browser loads every copy. The card registers itself on the first, and the next fails, which looks like a broken card. Usually a resource for a new version was added next to the old one.\n\nI can clear the extra copies and keep the one added last.\n\nSpook 👻 Your homie.",
+            "description": "This dashboard resource is listed more than once. Times listed: {count}\n\n{resources}\n\nThe browser loads every copy. The card registers itself on the first, and the next fails, which looks like a broken card. Usually a resource for a new version was added next to the old one.\n\nI can clear the extra copies. I keep the one the Marketplace keeps up to date, or else the one added last.\n\nSpook 👻 Your homie.",
             "menu_options": {
-              "remove": "Clear the extra copies, keep the most recent",
+              "remove": "Clear the extra copies, keep one",
               "ignore": "Leave them, stop telling me",
               "manage": "Let me fix it myself"
             }
@@ -6976,7 +6976,6 @@
       },
       "fix": "Fix",
       "more": "More",
-      "open_in_repairs": "Fix in Repairs",
       "show_in_xray": "Show in X-ray",
       "ignore": "Ignore",
       "ignore_all": "Ignore all",
@@ -8039,6 +8038,13 @@
         "devices": "Open the devices",
         "settings": "Open the settings"
       },
+      "switch": {
+        "off": "Switch check off",
+        "on": "Switch check on",
+        "switched_off": "I no longer count: {check}",
+        "where": "The check is off. You find it under Left out, in the lens {lens}.",
+        "refused": "I could not confirm that switch. The page shows how things are now."
+      },
       "timeline": {
         "title": "How my happiness moved",
         "chart": "My happiness over time",
@@ -8127,7 +8133,7 @@
         },
         "low_batteries": {
           "name": "Low batteries",
-          "description": "A device that says its battery is low. A device that does not say so itself is low at 20 percent or lower. A share of all battery devices. Phones, vacuums, lawn mowers, what charges itself and the home batteries of the energy dashboard are left out."
+          "description": "A device that says its battery is low. A device that does not say so itself is low at 20 percent or lower. A share of all battery devices. Phones, vacuums, lawn mowers, what charges itself, home batteries and what you skip are left out."
         },
         "home_assistant_age": {
           "name": "Home Assistant's age",
@@ -8155,10 +8161,10 @@
         },
         "automatic_backup_on": {
           "name": "Automatic backups are on",
-          "description": "There is a schedule, and somewhere to put the backup.",
+          "description": "A schedule or an automation makes them, and there is somewhere to put them.",
           "failing": {
             "name": "No automatic backups yet",
-            "description": "Nothing makes a backup by itself. Give it a schedule and a place to put them."
+            "description": "Nothing makes a backup by itself. Give it a schedule, or an automation, and a place to put them."
           }
         },
         "automatic_backup_works": {
@@ -8700,7 +8706,7 @@
         "title": "Batteries",
         "level": {
           "name": "Low at",
-          "description": "A battery at or under this percentage is low. My happiness goes by it, and so do my batteries card and badge, unless one says its own. A home battery of the energy dashboard is never low: it runs down on purpose."
+          "description": "A battery at or under this percentage is low. My happiness goes by it, and so do my batteries card and badge, unless one says its own. A home battery is never low: it runs down on purpose."
         }
       },
       "happiness": {
@@ -9975,7 +9981,7 @@
           "in_area": "{device}, {area}",
           "on_floor": "On {floor}",
           "only_show": "I only show here.",
-          "only_show_text": "A repair is fixed, or ignored, on the repairs page of Home Assistant.",
+          "only_show_text": "Select a repair, and Home Assistant opens its own dialog for it.",
           "summary": "Things that want a look: {count}. Rooms: {rooms} of {total}."
         },
         "room": {

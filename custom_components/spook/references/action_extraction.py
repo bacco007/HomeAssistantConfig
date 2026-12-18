@@ -29,6 +29,8 @@ from ..templates.reading import (
 )
 from .entity_filtering import (
     ENTITY_ID_PATTERN,
+    KEYS_NAMING_A_FILE,
+    KNOWN_DOMAINS,
     NEVER_AN_ENTITY_PREFIXES,
     async_drop_existing_action_names,
     async_get_all_services,
@@ -318,7 +320,12 @@ _FREE_TEXT_FIELDS: dict[str, frozenset[str]] = {
 
 
 def _is_text_field(service: str | None, key: str) -> bool:
-    """Return whether this data field holds words, whatever is written in it."""
+    """Return whether this data field holds words, whatever is written in it.
+
+    Or the name of a file, whichever action it is for.
+    """
+    if key in KEYS_NAMING_A_FILE:
+        return True
     return service is not None and key in _FREE_TEXT_FIELDS.get(
         service.split(".", 1)[0], ()
     )
@@ -330,6 +337,33 @@ def _is_plain_text(service: str | None, key: str, value: Any) -> bool:
         _is_text_field(service, key)
         and isinstance(value, str)
         and not is_template_string(value)
+    )
+
+
+async def _extract_entities_from_field(  # noqa: PLR0913 # pylint: disable=too-many-arguments
+    hass: HomeAssistant,
+    service: str | None,
+    key: str,
+    value: Any,
+    *,
+    known_services: set[str],
+    shadowed: frozenset[str],
+) -> set[str]:
+    """Extract entities from what one field of the data of an action holds."""
+    if _is_plain_text(service, key, value):
+        return set()
+
+    # Some actions take several files by `filename`, and each is a template
+    # or plain text of its own.
+    if isinstance(value, list):
+        value = [item for item in value if not _is_plain_text(service, key, item)]
+
+    return await async_extract_entities_from_value(
+        hass,
+        value,
+        known_services=known_services,
+        shadowed=shadowed,
+        written_is_reference=not _is_text_field(service, key),
     )
 
 
@@ -360,15 +394,14 @@ async def _extract_entities_from_service_data(
             for key, value in data_value.items():
                 if _should_skip_service_data_value(service, key):
                     continue
-                if _is_plain_text(service, key, value):
-                    continue
                 entities.update(
-                    await async_extract_entities_from_value(
+                    await _extract_entities_from_field(
                         hass,
+                        service,
+                        key,
                         value,
                         known_services=known_services,
                         shadowed=shadowed,
-                        written_is_reference=not _is_text_field(service, key),
                     )
                 )
 
@@ -436,10 +469,15 @@ async def _extract_entities_from_script_variables(
         if not isinstance(variables, dict):
             continue
 
-        for value in variables.values():
+        for key, value in variables.items():
             entities.update(
-                await async_extract_entities_from_value(
-                    hass, value, known_services=known_services, shadowed=shadowed
+                await _extract_entities_from_field(
+                    hass,
+                    "script.turn_on",
+                    key,
+                    value,
+                    known_services=known_services,
+                    shadowed=shadowed,
                 )
             )
 
@@ -521,13 +559,25 @@ async def async_extract_entities_from_value(
             # Put together for this one reading, so it is not remembered:
             # a new one every round would pile up with the automation.
             with read_once():
-                entities.update(
-                    await async_entity_ids_in_configuration(
-                        {ATTR_ENTITY_ID: value} if written_is_reference else value,
+                looked_up = await async_entity_ids_in_configuration(
+                    value, shadowed, known_services=known_services
+                )
+                entities.update(looked_up)
+
+                if written_is_reference:
+                    written = await async_entity_ids_in_configuration(
+                        {ATTR_ENTITY_ID: value},
                         shadowed,
                         known_services=known_services,
                     )
-                )
+                    # What it only writes out is held to the rule of a value
+                    # written out plainly, below: under a domain of entities.
+                    # `image_1.png` is no entity, picked by a template or not.
+                    entities.update(
+                        entity_id
+                        for entity_id in written - looked_up
+                        if entity_id.partition(".")[0] in KNOWN_DOMAINS
+                    )
         elif not value.startswith(NEVER_AN_ENTITY_PREFIXES) and _ENTITY_ID_RE.match(
             value
         ):

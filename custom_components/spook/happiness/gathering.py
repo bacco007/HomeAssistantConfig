@@ -20,11 +20,19 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 from homeassistant.util.signal_type import SignalType
 
-from ..base.settings import SIGNAL_RULES_CHANGED, SIGNAL_SETTINGS_CHANGED
+from ..base.settings import (
+    SIGNAL_HAPPINESS_CHECKS_CHANGED,
+    SIGNAL_RULES_CHANGED,
+    SIGNAL_SETTINGS_CHANGED,
+    async_get_settings,
+)
 from ..const import DOMAIN, LOGGER
+from ..issues.exclusions import SIGNAL_EXCLUDED_CHANGED
 from ..repairs import RepairSetupState
+from .catalogue import CHECKS_BY_KEY
 from .lasts import async_load_lasts
 from .model import measure_happiness
+from .readings import CheckState, Reading
 from .sources.backups import async_read_backups
 from .sources.batteries import async_read_batteries
 from .sources.config_entries import (
@@ -52,7 +60,6 @@ if TYPE_CHECKING:
     from ..repairs import SpookRepairManager
     from .lasts import Lasts
     from .model import Happiness
-    from .readings import Reading
     from .timeline import Timeline
 
 DATA_HAPPINESS: HassKey[HappinessGathering] = HassKey(f"{DOMAIN}_happiness")
@@ -97,7 +104,7 @@ def async_read_home(
     """
     issues = async_read_issues(hass)
 
-    return (
+    readings = (
         async_read_spook_rules(hass, repairs, issues)
         | async_read_not_loading(hass, issues)
         | async_read_config_entries(hass, lasts)
@@ -110,6 +117,14 @@ def async_read_home(
         | async_read_security(hass, issues)
         | async_read_system(hass, issues)
     )
+
+    # Last, over what was read: how long a finding has been there is kept
+    # while its check is off, so switching it on again does not start it over.
+    for key in async_get_settings(hass).happiness_checks_off:
+        if (check := CHECKS_BY_KEY.get(key)) and check.can_switch_off:
+            readings[key] = Reading(CheckState.OFF)
+
+    return readings
 
 
 class HappinessGathering:  # pylint: disable=too-many-instance-attributes
@@ -173,9 +188,18 @@ class HappinessGathering:  # pylint: disable=too-many-instance-attributes
             async_dispatcher_connect(
                 self.hass, SIGNAL_RULES_CHANGED, self._async_something_changed
             ),
+            # Somebody at the panel is waiting for this one, and it is one
+            # change: nothing to wait for.
+            async_dispatcher_connect(
+                self.hass, SIGNAL_HAPPINESS_CHECKS_CHANGED, self._async_work_out_now
+            ),
             # Like the level a battery counts as low at.
             async_dispatcher_connect(
                 self.hass, SIGNAL_SETTINGS_CHANGED, self._async_something_changed
+            ),
+            # A battery skipped in the panel, or one that got Spook's label.
+            async_dispatcher_connect(
+                self.hass, SIGNAL_EXCLUDED_CHANGED, self._async_something_changed
             ),
             # Home Assistant sends it for every state an entry goes through
             # (`config_entries.py:1251-1281`), and for one added or removed

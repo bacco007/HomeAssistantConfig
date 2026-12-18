@@ -13,6 +13,7 @@ never to replace it.
 
 from __future__ import annotations
 
+from ast import literal_eval
 from collections.abc import Container, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -44,11 +45,14 @@ from ..const import LOGGER
 from ..templates.reading import (
     TEMPLATE_ENTITY_DATA_KEYS,
     ComparedState,
+    ProbedAttribute,
     attribute_pairs_in_configuration,
     compared_states,
     is_template_string,
+    read_outright_wins,
     registry_lookups_in_configuration,
     state_pairs_in_configuration,
+    variable_values,
 )
 from .entity_filtering import (
     KNOWN_DOMAINS,
@@ -624,6 +628,16 @@ def with_blueprint_switches_off(config: Any, *, in_payload: bool = False) -> Any
     return copied
 
 
+class MadeFromBlueprint(dict[str, Any]):
+    """The copy of a blueprint's config to judge, which says so.
+
+    What an input of the blueprint fixes, whoever uses it cannot change
+    either, see `fixed_variables`.
+    """
+
+    __slots__ = ()
+
+
 @per_configuration
 def _blueprint_config_to_judge(config: Any) -> Any:
     """Return the copy of a blueprint's config to judge, one per config.
@@ -633,7 +647,8 @@ def _blueprint_config_to_judge(config: Any) -> Any:
     with the automation until it reloaded. The same copy is found again
     instead, and goes with the automation, like those readings.
     """
-    return with_blueprint_switches_off(config)
+    judged = with_blueprint_switches_off(config)
+    return MadeFromBlueprint(judged) if isinstance(judged, dict) else judged
 
 
 def config_to_judge(entity: Any, config: Any) -> Any:
@@ -858,12 +873,15 @@ class NamedReferences:
     # Written out: the entity, or a registry ID, and the attribute or state.
     # For states, that can also be a value of one of the entity's attributes,
     # and a state held to be one of a list, or to not be it, says so.
-    pairs: frozenset[tuple[str, str | ComparedState | AttributeValue]]
+    pairs: frozenset[tuple[str, str | ComparedState | ProbedAttribute | AttributeValue]]
     # Spook's own state triggers, and the attribute, state or attribute
     # value each names. Which entities that is depends on the house as it is
     # right now, so it is left to the caller to resolve, the way the trigger
     # does.
-    followed: tuple[tuple[dict[str, Any], str | ComparedState | AttributeValue], ...]
+    followed: tuple[
+        tuple[dict[str, Any], str | ComparedState | ProbedAttribute | AttributeValue],
+        ...,
+    ]
 
 
 def _attribute_reference(config: dict[str, Any]) -> tuple[Any, Any] | None:
@@ -1065,6 +1083,76 @@ def async_raw_config_references(
     )
 
 
+# What Home Assistant gives a run itself, whatever the variables say. And
+# what a trigger hands the template it renders on what it receives, like
+# the payload of an MQTT message.
+_GIVEN_BY_HOME_ASSISTANT = frozenset(
+    {"context", "repeat", "this", "trigger", "value", "value_json", "wait"}
+)
+
+
+def fixed_variables(config: Any) -> dict[str, frozenset[str]]:
+    """Return the variables of an automation that only ever hold the text given.
+
+    Each with that text. A variable is fixed when every value it is given,
+    wherever, is text Home Assistant leaves as it is: no template, nothing
+    it makes a number, a boolean or a list of. Set again later in the run,
+    it may hold either. A blueprint input is such text once the blueprint
+    is filled in, unless it is left to a default that is a template.
+
+    Nothing of a script: whoever calls it hands it any variable they like,
+    and it holds that until the script sets it. Nor what a step stores its
+    response in.
+
+    `automation.trigger` can hand an automation variables too, and those
+    win over its own. Whoever calls it like that, by hand or from another
+    automation, overrides what the blueprint was given on purpose. That is
+    left out on purpose too: the blueprint input is what is judged, like
+    everywhere else.
+    """
+    if not isinstance(config, dict) or "sequence" in config:
+        return {}
+
+    given_otherwise = _GIVEN_BY_HOME_ASSISTANT | _response_variables(config)
+    return {
+        name: frozenset(values)
+        for name, values in variable_values(config).items()
+        if name not in given_otherwise and all(_stays_text(value) for value in values)
+    }
+
+
+def _stays_text(value: Any) -> bool:
+    """Return whether Home Assistant hands a variable given this as the text itself."""
+    if not isinstance(value, str) or is_template_string(value):
+        return False
+    try:
+        literal_eval(value)
+    except ValueError, TypeError, SyntaxError, MemoryError, RecursionError:
+        return True
+    return False
+
+
+def _response_variables(node: Any) -> set[str]:
+    """Return the names steps store their response in, wherever they nest.
+
+    Not in a payload, nor in the items a repeat goes over: those are data,
+    never a step.
+    """
+    names: set[str] = set()
+    waiting = [node]
+    while waiting:
+        part = waiting.pop()
+        if isinstance(part, list):
+            waiting.extend(part)
+        elif isinstance(part, dict):
+            if isinstance(name := part.get(_RESPONSE_VARIABLE), str):
+                names.add(name)
+            waiting.extend(
+                value for key, value in part.items() if key not in VALUE_KEYS
+            )
+    return names
+
+
 def extract_attribute_references_from_config(config: Any) -> NamedReferences:
     """Return the attributes a raw configuration names, and of which entities.
 
@@ -1086,19 +1174,33 @@ def extract_attribute_references_from_config(config: Any) -> NamedReferences:
     gives a meaning of its own, like a variable called `states`. Used as a
     filter, the lookup is still Home Assistant's: a variable does not hide
     a filter.
+
+    Made from a blueprint, an attribute read only in a branch that a fixed
+    variable rules out is left out too (`fixed_variables`): the input picked
+    another way, and the branch never runs. Somebody who wrote such a
+    branch themselves can fix what it reads, so there it is still read,
+    like a templated `enabled`. #3245.
     """
     pruned = without_disabled_steps(config)
     shadowed = names_given_to_templates(config)
+    fixed = fixed_variables(config) if isinstance(config, MadeFromBlueprint) else None
 
     found: set[tuple[str, str]] = set()
     followed: list[tuple[dict[str, Any], str]] = []
     _walk_attribute_references(pruned, found, followed)
 
-    found.update(
-        attribute_pairs_in_configuration(without_never_rendered(pruned), shadowed)
+    # A trigger or condition on an attribute needs it there, like a template
+    # that reads it outright: a template only asking about it adds nothing.
+    pairs = read_outright_wins(
+        {
+            *found,
+            *attribute_pairs_in_configuration(
+                without_never_rendered(pruned), shadowed, fixed
+            ),
+        }
     )
 
-    return NamedReferences(pairs=frozenset(found), followed=tuple(followed))
+    return NamedReferences(pairs=pairs, followed=tuple(followed))
 
 
 # Where a state trigger, and Spook's own, names the states it waits for.
@@ -1151,7 +1253,7 @@ def _state_values(
     *,
     in_condition: bool = False,
     negated: bool = False,
-) -> list[str | ComparedState | AttributeValue]:
+) -> list[str | ComparedState | ProbedAttribute | AttributeValue]:
     """Return what a state trigger or condition waits for under these keys.
 
     States, or with an `attribute:` written out, values of that attribute.
@@ -1184,7 +1286,7 @@ def _state_values(
 
 def _state_reference(
     config: dict[str, Any], *, negated: bool = False
-) -> tuple[Any, list[str | ComparedState | AttributeValue]] | None:
+) -> tuple[Any, list[str | ComparedState | ProbedAttribute | AttributeValue]] | None:
     """Return the entity IDs and states a state trigger or condition names.
 
     `negated` says a condition is under an odd number of `not` conditions.
@@ -1204,7 +1306,7 @@ def _state_reference(
 
 def _followed_states(
     config: dict[str, Any],
-) -> list[str | ComparedState | AttributeValue]:
+) -> list[str | ComparedState | ProbedAttribute | AttributeValue]:
     """Return the states a Spook state trigger names, if it is one.
 
     Following an attribute, its `to` and `from` are that attribute's values.
@@ -1254,8 +1356,10 @@ def _negates(config: dict[str, Any], key: str) -> bool:
 
 def _walk_state_references(
     config: Any,
-    found: set[tuple[str, str | ComparedState | AttributeValue]],
-    followed: list[tuple[dict[str, Any], str | ComparedState | AttributeValue]],
+    found: set[tuple[str, str | ComparedState | ProbedAttribute | AttributeValue]],
+    followed: list[
+        tuple[dict[str, Any], str | ComparedState | ProbedAttribute | AttributeValue]
+    ],
     *,
     negated: bool = False,
 ) -> None:
@@ -1307,8 +1411,12 @@ def extract_state_references_from_config(config: Any) -> NamedReferences:
     pruned = without_disabled_steps(config)
     shadowed = names_given_to_templates(config)
 
-    found: set[tuple[str, str | ComparedState | AttributeValue]] = set()
-    followed: list[tuple[dict[str, Any], str | ComparedState | AttributeValue]] = []
+    found: set[tuple[str, str | ComparedState | ProbedAttribute | AttributeValue]] = (
+        set()
+    )
+    followed: list[
+        tuple[dict[str, Any], str | ComparedState | ProbedAttribute | AttributeValue]
+    ] = []
     _walk_state_references(pruned, found, followed)
 
     found.update(state_pairs_in_configuration(without_never_rendered(pruned), shadowed))
@@ -1542,9 +1650,18 @@ def core_references(entity: Any, kind: CoreReferenceKind) -> set[str]:
 
     A copy, because Home Assistant caches the set it hands out, and the
     repairs add to what they get.
+
+    Only the strings in it. A list in the action data holding a template,
+    like `label_id: ["{{ tag }}"]`, hands Home Assistant's list the
+    `Template` itself. That is no ID, and Spook's own walker reads what it
+    names.
     """
     try:
-        return set(getattr(entity, f"referenced_{kind}"))
+        return {
+            reference
+            for reference in getattr(entity, f"referenced_{kind}")
+            if isinstance(reference, str)
+        }
     except TypeError as err:
         LOGGER.debug(
             "Home Assistant could not list the %s %s references, "

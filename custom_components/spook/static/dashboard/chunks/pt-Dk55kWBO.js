@@ -1,1 +1,0 @@
-var e={spooked:`humor, felicidade, assustado, chocado, com medo`,looking:`pesquisar, a ver, ocupado, verificar`,asleep:`dormir, adiar, em pausa, zzz, noite`,puzzled:`confuso, questão, desconhecido, error`,"access-point-ceiling-off":`ponto de acesso, teto, off-line, wi-fi, desl.`};export{e as default};
