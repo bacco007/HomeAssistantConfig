@@ -303,10 +303,23 @@ class ABCEmergencyGeolocationEvent(
 
 
 class ABCEmergencyPersonGeolocationEvent(ABCEmergencyGeolocationEvent):
-    """Avoid recording the incident point alongside a person's distance."""
+    """Keep the incident point and identifying details out of distance attributes."""
 
     _unrecorded_attributes = ABCEmergencyGeolocationEvent._unrecorded_attributes | frozenset(
-        {"direction", "latitude", "longitude"}
+        {
+            "direction",
+            "latitude",
+            "longitude",
+            "friendly_name",
+            "warning_url",
+            "agency",
+            "area_description",
+            "summary",
+            "source_name",
+            "source_url",
+            "abc_radio_station",
+            "abc_radio_url",
+        }
     )
 
 

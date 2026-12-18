@@ -99,7 +99,7 @@ from .exceptions import (
     ABCEmergencyConnectionError,
     PersonEntityNotFoundError,
 )
-from .feed_validation import ValidatedFeed, validate_search_feed
+from .feed_validation import ValidatedFeed, feature_id, validate_search_feed
 from .helpers import (
     bearing_to_direction,
     calculate_distance,
@@ -197,7 +197,7 @@ def _has_ambiguous_ids(response: Mapping[str, object]) -> bool:
 
     Run on both raw lists before any state filter, so a copy that the filter drops is
     still seen. Distinct usable repeats are checked after pairing separately. A feature
-    state must be one of the known state codes, and a nested ID must equal the row ID.
+    state must be one of the known state codes. If both IDs exist they must agree.
     Known rows of another state are filtered on purpose, so a count that passes this
     check still describes only the records that the filter kept. Any Unicode, format, invisible, control or non-text ID is treated
     as one that cannot be attributed to one warning (#282, #298).
@@ -215,17 +215,14 @@ def _has_ambiguous_ids(response: Mapping[str, object]) -> bool:
             return True
     for feature in features:
         properties = feature.get("properties") if isinstance(feature, dict) else None
-        feature_id = feature.get("id") if isinstance(feature, dict) else None
+        source_id = feature_id(feature)
         state = properties.get("state") if isinstance(properties, dict) else None
         if (
-            not isinstance(properties, dict)
-            or not isinstance(feature_id, str)
-            or _SAFE_SOURCE_ID.fullmatch(feature_id) is None
+            source_id is None
+            or _SAFE_SOURCE_ID.fullmatch(source_id) is None
             # The same fold that the state filter applies; an unknown code is unplaced
             or not isinstance(state, str)
             or state.lower() not in STATES
-            # A nested ID, when present, must be the same literal as the row ID
-            or ("id" in properties and properties["id"] != feature_id)
         ):
             return True
     return False

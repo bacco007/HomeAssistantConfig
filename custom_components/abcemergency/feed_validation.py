@@ -13,6 +13,88 @@ def _id(value: object) -> str | None:
     return value if isinstance(value, str) and value.isprintable() and value.strip() else None
 
 
+def feature_id(raw: object) -> str | None:
+    """Read either feature ID location, without overlooking supplied bad IDs."""
+    if not isinstance(raw, dict) or not isinstance(properties := raw.get("properties"), dict):
+        return None
+    outer, nested = _id(raw.get("id")), _id(properties.get("id"))
+    if "id" in raw:
+        return outer if "id" not in properties or outer == nested else None
+    return nested
+
+
+_PAIR_DISPLAY_KEYS = frozenset(
+    {
+        "fillColour",
+        "fillOpacity",
+        "fillOpacityActive",
+        "lineColour",
+        "lineOpacity",
+        "lineStyle",
+        "lineWidth",
+        "categories",
+    }
+)
+
+
+def _same_json(left: object, right: object) -> bool:
+    """Compare duplicate evidence without Python's bool/int coercion."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _same_json(value, right[key]) for key, value in left.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same_json(a, b) for a, b in zip(left, right, strict=True)
+        )
+    return left == right
+
+
+def _complementary_features(rows: list[dict[str, object]]) -> dict[str, object] | None:
+    """Choose one metadata representative only for a proven Point/area pair."""
+    # The area layer is discarded, not used to infer containment. Check the
+    # wire geometry's structure, not Shapely topology of the unused layer.
+    geometries = [row.get("geometry") for row in rows]
+    if not all(geometry_valid(geometry) for geometry in geometries):
+        return None
+    kinds = [cast(dict[str, object], geometry)["type"] for geometry in geometries]
+    if set(kinds) not in ({"Point", "Polygon"}, {"Point", "MultiPolygon"}):
+        return None
+    point, area = rows if kinds[0] == "Point" else rows[::-1]
+    if not _same_json(
+        {key: value for key, value in point.items() if key not in {"geometry", "properties"}},
+        {key: value for key, value in area.items() if key not in {"geometry", "properties"}},
+    ):
+        return None
+    point_properties = cast(dict[str, object], point["properties"])
+    area_properties = cast(dict[str, object], area["properties"])
+    categories = area_properties.get("categories")
+    shared_properties = {
+        key: value for key, value in point_properties.items() if key not in _PAIR_DISPLAY_KEYS
+    }
+    if (
+        "categories" in point_properties
+        or (
+            "categories" in area_properties
+            and (
+                not isinstance(categories, list)
+                or len(categories) != 1
+                or _id(categories[0]) is None
+            )
+        )
+        or not _same_json(
+            shared_properties,
+            {key: value for key, value in area_properties.items() if key not in _PAIR_DISPLAY_KEYS},
+        )
+    ):
+        return None
+    # These rows describe different map layers, not different warnings. Do not
+    # carry layer-specific categories/styles forward as warning-level metadata.
+    return {**point, "properties": shared_properties}
+
+
 @dataclass
 class ValidatedFeed:
     """Rows with safe join keys and the uncertainty of omitted data."""
@@ -72,7 +154,7 @@ def validate_search_feed(response: object) -> ValidatedFeed:
     if not isinstance(raw_features, list):
         feed.malformed = True
     else:
-        feature_rows: dict[str, Feature] = {}
+        feature_rows: dict[str, list[dict[str, object]]] = {}
         for raw in raw_features:
             incident_id = _id(raw.get("id")) if isinstance(raw, dict) else None
             properties = raw.get("properties") if isinstance(raw, dict) else None
@@ -81,26 +163,40 @@ def validate_search_feed(response: object) -> ValidatedFeed:
                 if incident_id is not None:
                     feed.unreadable.add(incident_id)
                 continue
-            nested_id = _id(properties.get("id"))
-            if incident_id is None or ("id" in properties and nested_id != incident_id):
+            normalized_id = feature_id(raw)
+            if normalized_id is None:
                 feed.reject(incident_id)
-                feed.reject(nested_id)
+                feed.reject(_id(properties.get("id")))
                 continue
             if not _valid_authority(properties):
-                feed.reject(incident_id)
+                feed.reject(normalized_id)
                 continue
-            safe_properties = _safe_optional_properties(properties, feed)
+            if normalized_id in feed.conflicting:
+                continue
             assert isinstance(raw, dict)
-            row = cast(Feature, {**raw, "properties": safe_properties})
-            if (previous := feature_rows.get(incident_id)) is not None:
-                if row != previous:
-                    # No source rule assigns two different features to the same
-                    # ID in one response. Do not attach either agency or veto.
-                    feed.conflicting.add(incident_id)
+            # Compare original metadata before sanitizing display fields. A
+            # malformed field must not conceal conflicting source rows.
+            row = {**raw, "id": normalized_id}
+            rows = feature_rows.setdefault(normalized_id, [])
+            if not any(_same_json(row, previous) for previous in rows):
+                # Keep at most two distinct representations per ID, even for
+                # an arbitrarily long run of duplicates or conflicts.
+                if len(rows) == 2:
+                    feed.conflicting.add(normalized_id)
                     feed.malformed = True
+                else:
+                    rows.append(row)
+        for incident_id, rows in feature_rows.items():
+            if incident_id in feed.conflicting:
                 continue
-            feature_rows[incident_id] = row
-            feed.features.append(row)
+            representative = rows[0] if len(rows) == 1 else _complementary_features(rows)
+            if representative is None:
+                feed.conflicting.add(incident_id)
+                feed.malformed = True
+                continue
+            properties = cast(dict[str, object], representative["properties"])
+            safe_properties = _safe_optional_properties(properties, feed)
+            feed.features.append(cast(Feature, {**representative, "properties": safe_properties}))
     feed.discard_blocked()
     return feed
 
