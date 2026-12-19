@@ -36,7 +36,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN
 
-_VERSION = 2
+_VERSION = 3
 _MAX_INCIDENTS = 128
 _MAX_ATTEMPTS_PER_REVISION = 16
 _MAX_BYTES = 1024 * 1024
@@ -176,7 +176,7 @@ def _unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def _decode(value: object) -> _State:
     root = _row(value, "version", "key", "revisions")
     version = _number(root["version"])
-    if version not in (1, _VERSION):
+    if version not in (1, 2, _VERSION):
         raise ValueError
     revisions: dict[str, _Revision] = {}
     sources: set[str] = set()
@@ -217,10 +217,18 @@ class _Disk:
     Store.async_load may report corruption as missing and Store.async_save may
     defer or absorb writes. Use HA's fsync-backed atomic file utility directly.
     One Home Assistant process must own the config directory.
+
+    The v3 checksum detects accidental damage and misplaced journals. It cannot
+    authenticate a config writer, detect a rollback or verify pre-upgrade data.
+    Older readers must hold on the unknown version, never reset the journal.
     """
 
     def __init__(self, path: Path) -> None:
         self.path = path
+
+    def _checksum(self, payload: dict[str, object]) -> str:
+        body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("ascii")
+        return hashlib.sha256(self.path.name.encode("ascii") + b"\0" + body).hexdigest()
 
     def load(self, initialize: bool) -> _State:
         try:
@@ -238,32 +246,43 @@ class _Disk:
             data = source.read(_MAX_BYTES + 1)
         if len(data) > _MAX_BYTES:
             raise ValueError
-        return _decode(json.loads(data, object_pairs_hook=_unique_pairs))
+        payload = json.loads(data, object_pairs_hook=_unique_pairs)
+        if isinstance(payload, dict) and payload.get("version") == _VERSION:
+            checksum = payload.pop("checksum", None)
+            state = _decode(payload)
+            if checksum != self._checksum(payload):
+                raise ValueError
+            return state
+        state = _decode(payload)
+        # v1 lacks source digests. Its existing full reobservation gate must
+        # supply them before the first upgrade write. v2 can migrate now.
+        if payload["version"] == 2:
+            self.write(state)
+        return state
 
     def write(self, data: _State, *, create: bool = False) -> None:
         if create:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-        encoded = json.dumps(
-            {
-                "version": _VERSION,
-                "key": data.key,
-                "revisions": {
-                    incident: {
-                        "source": rev.source,
-                        "material": rev.material,
-                        "source_time": rev.source_time,
-                        "number": rev.number,
-                        "attempts": {
-                            scope: {"generation": record.generation, "outcome": record.outcome}
-                            for scope, record in rev.attempts.items()
-                        },
-                        "seen": sorted(rev.seen),
-                    }
-                    for incident, rev in data.revisions.items()
-                },
+        payload: dict[str, object] = {
+            "version": _VERSION,
+            "key": data.key,
+            "revisions": {
+                incident: {
+                    "source": rev.source,
+                    "material": rev.material,
+                    "source_time": rev.source_time,
+                    "number": rev.number,
+                    "attempts": {
+                        scope: {"generation": record.generation, "outcome": record.outcome}
+                        for scope, record in rev.attempts.items()
+                    },
+                    "seen": sorted(rev.seen),
+                }
+                for incident, rev in data.revisions.items()
             },
-            separators=(",", ":"),
-        ).encode("ascii")
+        }
+        payload["checksum"] = self._checksum(payload)
+        encoded = json.dumps(payload, separators=(",", ":")).encode("ascii")
         if len(encoded) > _MAX_BYTES:
             raise ValueError
         write_utf8_file_atomic(str(self.path), encoded, private=True, mode="wb")
@@ -274,6 +293,28 @@ class _Disk:
 
 def _label(value: str) -> bool:
     return bool(value) and len(value) <= 256
+
+
+def _snapshot_generation(snapshot: Snapshot | None) -> bytes | None:
+    """Validate the snapshot type and generation before hashing or equality."""
+    if type(snapshot) is not Snapshot:
+        return None
+    generation = snapshot.generation
+    if type(generation) is not str or not _label(generation):
+        return None
+    try:
+        return generation.encode()
+    except UnicodeEncodeError:
+        return None
+
+
+def _finite_deadline(value: float) -> bool:
+    if type(value) is not float and type(value) is not int:
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _journal_key(entry_id: str) -> str:
@@ -535,8 +576,8 @@ class Attempts:
         current = self._current_snapshot()
         if (
             current is None
-            or not _label(current.generation)
-            or not math.isfinite(current.valid_until)
+            or _snapshot_generation(current) is None
+            or not _finite_deadline(current.valid_until)
             or not current.valid_until > self._clock()
             or type(current.warnings) is not tuple
             or len(current.warnings) > _MAX_INCIDENTS
@@ -546,7 +587,7 @@ class Attempts:
         return current
 
     def _matches(self) -> bool:
-        if self._active is None or self._snapshot() != self._active:
+        if self._active is None or (current := self._snapshot()) is None or current != self._active:
             self._hold()
             return False
         return True

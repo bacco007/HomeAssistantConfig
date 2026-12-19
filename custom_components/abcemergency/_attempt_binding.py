@@ -21,7 +21,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, PATCH_VERSION
 from homeassistant.core import HomeAssistant
 
-from ._attempts import Attempts, Snapshot
+from ._attempts import Attempts, Snapshot, _snapshot_generation
 from .const import CONF_INSTANCE_TYPE, DOMAIN, INSTANCE_TYPE_ZONE
 
 # Earlier Core (including 2024.12.0) can retain the same session through
@@ -121,9 +121,10 @@ class FixedBinding:
             if not self.channels(self._user.id):
                 return None
             observation = current()
-            if observation is None or not 0 < len(observation.generation) <= 256:
+            encoded = _snapshot_generation(observation)
+            if observation is None or encoded is None:
                 return None
-            generation = hashlib.sha256(self._epoch + observation.generation.encode()).hexdigest()
+            generation = hashlib.sha256(self._epoch + encoded).hexdigest()
             return replace(observation, generation=generation)
 
         if not self.channels(self._user.id):

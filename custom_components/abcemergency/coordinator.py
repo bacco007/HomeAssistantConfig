@@ -427,7 +427,8 @@ class _HistoryStore(Store[dict[str, dict[str, str] | list[str]]]):
 
     def __init__(self, hass: HomeAssistant, version: int, key: str) -> None:
         """Initialize the store and track failed migration writes."""
-        super().__init__(hass, version, key)
+        # Incident IDs and sighting times can identify a monitored area.
+        super().__init__(hass, version, key, private=True)
         self.migration_pending = False
         self.migration_failed = False
         self.migrated_data: dict[str, dict[str, str] | list[str]] | None = None
@@ -848,11 +849,6 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             except (ValueError, TypeError):
                 # Invalid timestamp - remove it
                 to_remove.append(incident_id)
-                _LOGGER.debug(
-                    "Removing incident %s with invalid timestamp: %s",
-                    incident_id,
-                    timestamp_str,
-                )
 
         for incident_id in to_remove:
             del self._seen_incidents[incident_id]

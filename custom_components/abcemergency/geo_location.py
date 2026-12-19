@@ -324,11 +324,7 @@ class ABCEmergencyPersonGeolocationEvent(ABCEmergencyGeolocationEvent):
 
 
 class ABCEmergencyGeoLocationManager:
-    """Manager for geo location entities.
-
-    This class manages the lifecycle of geo location entities, adding new
-    entities when incidents appear and tracking existing ones.
-    """
+    """Submit new geo location entities to Home Assistant once per entry load."""
 
     def __init__(
         self,
@@ -353,7 +349,7 @@ class ABCEmergencyGeoLocationManager:
         self._entity_class = (
             ABCEmergencyPersonGeolocationEvent if person_mode else ABCEmergencyGeolocationEvent
         )
-        self._entities: dict[str, ABCEmergencyGeolocationEvent] = {}
+        self._submitted_ids: set[str] = set()
         self._index = _MarkerIndex()
 
     @callback
@@ -363,11 +359,7 @@ class ABCEmergencyGeoLocationManager:
             return
 
         by_id = self._index.lookup(self._coordinator.data)
-        current_ids = set(by_id)
-        existing_ids = set(self._entities.keys())
-
-        # Add new incidents
-        new_ids = current_ids - existing_ids
+        new_ids = {incident_id for incident_id in by_id if incident_id not in self._submitted_ids}
         if new_ids:
             new_entities = [
                 self._entity_class(
@@ -379,11 +371,9 @@ class ABCEmergencyGeoLocationManager:
                 for incident_id in new_ids
             ]
             self._async_add_entities(new_entities)
-            for entity in new_entities:
-                self._entities[entity._incident_id] = entity
-
-        # ABC does not guarantee a successful snapshot includes every live
-        # incident. Retain absent entities and their registry rows (#124).
+            # HA owns admitted entities. Keep the IDs even across omissions
+            # (#124), without holding objects HA rejected or later detached.
+            self._submitted_ids.update(new_ids)
 
 
 async def async_setup_entry(
