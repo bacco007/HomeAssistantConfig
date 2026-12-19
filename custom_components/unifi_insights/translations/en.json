@@ -150,7 +150,8 @@
           "track_subscribers": "Track individual subscribers as devices",
           "carrier_actions": "Enable service actions (suspend and resume subscribers)",
           "access_webhook": "Receive Access door events (granted and denied)",
-          "group_devices_by_uplink": "Group devices by network uplink"
+          "group_devices_by_uplink": "Group devices by network uplink",
+          "optional_devices": "Optional devices"
         },
         "data_description": {
           "track_wifi_clients": "Create device tracker entities for connected WiFi clients. This may create many entities.",
@@ -161,7 +162,8 @@
           "track_subscribers": "Create device entries for each subscriber in your Carrier Fabric organisation.",
           "carrier_actions": "Allow suspending and resuming subscriber services from Home Assistant.",
           "access_webhook": "Home Assistant must be reachable from the console for these events. Turn off to remove the Access webhook.",
-          "group_devices_by_uplink": "Adds a \"UniFi devices\" sidebar panel for administrators that lists each device under the switch, access point or gateway it is directly connected to. Device names, IDs, areas and automations do not change, and the integration's own device list stays as it is."
+          "group_devices_by_uplink": "Adds a \"UniFi devices\" sidebar panel for administrators that lists each device under the switch, access point or gateway it is directly connected to. Device names, IDs, areas and automations do not change, and the integration's own device list stays as it is.",
+          "optional_devices": "Select the network devices you expect to be offline at times, such as an access point you switch off at night. When a selected device is offline, the Site Health card lists it separately and does not report a problem, and the Network Topology card draws it in a neutral color. All other devices are essential. Gateways are always essential and are not listed. Entities do not change."
         }
       }
     }
@@ -377,6 +379,16 @@
         }
       }
     },
+    "get_doorbell_settings": {
+      "name": "Get doorbell settings",
+      "description": "Return the doorbell LCD defaults (default message, reset timeout) and the saved custom messages and images of one UniFi Protect console. Nothing is stored in Home Assistant.",
+      "fields": {
+        "console_id": {
+          "name": "Console",
+          "description": "Entry title or entry ID of the Protect console. Required only when more than one Protect console is configured."
+        }
+      }
+    },
     "export_network_rules": {
       "name": "Export network rules",
       "description": "Return a snapshot of the firewall policies, policy-based routes, port forwards, traffic rules, NAT rules and static routes of one console as a versioned document, for comparison, versioning and manual recovery. It is not a complete console backup: the networks, zones, traffic matching lists, groups and VPN definitions that rules refer to are not included, and there is no import. The rules are read from the console when you run the action. Only a rule type with status ok is complete. Failed means the answer could not be read, was not JSON, was incomplete or held a record that could not be parsed. Unsupported means the console refused the request, or the site has no classic name for the five rule types other than firewall policies. Requires an admin user. The action only returns data; it does not write a file.",
@@ -532,6 +544,9 @@
       "storage_used": {
         "name": "Storage Used"
       },
+      "doorbell_message_reset_timeout": {
+        "name": "Doorbell message reset timeout"
+      },
       "storage_available": {
         "name": "Storage Available"
       },
@@ -631,6 +646,14 @@
       "active_wan_name": {
         "name": "Active WAN name"
       },
+      "multi_wan_mode": {
+        "name": "Multi-WAN mode",
+        "state": {
+          "load_balancing": "Load balancing",
+          "failover": "Failover",
+          "single_wan": "Single WAN"
+        }
+      },
       "wan_ip": {
         "name": "WAN IP Address"
       },
@@ -711,6 +734,20 @@
       },
       "per_wan_isp": {
         "name": "{wan_name} ISP"
+      },
+      "per_wan_load_balance_weight": {
+        "name": "{wan_name} load-balancing weight"
+      },
+      "per_wan_role": {
+        "name": "{wan_name} role",
+        "state": {
+          "load_balanced": "Load balanced",
+          "primary": "Primary",
+          "backup": "Backup"
+        }
+      },
+      "per_wan_failover_priority": {
+        "name": "{wan_name} failover priority"
       },
       "per_wan_isp_organization": {
         "name": "{wan_name} ISP organization"
@@ -1147,6 +1184,9 @@
       },
       "drive_disk_problem": {
         "name": "Disk problem"
+      },
+      "mobility_connectivity": {
+        "name": "Connectivity"
       }
     },
     "button": {
@@ -1198,6 +1238,12 @@
     "switch": {
       "status_light": {
         "name": "Status Light"
+      },
+      "welcome_led": {
+        "name": "Welcome LED"
+      },
+      "flood_led": {
+        "name": "Flood LED"
       },
       "high_fps_mode": {
         "name": "High FPS Mode"

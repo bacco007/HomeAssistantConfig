@@ -1249,6 +1249,7 @@ class UnifiInsightsSiteToSiteVpnBinarySensor(UnifiInsightsEntity, BinarySensorEn
 
 CONNECTIVITY_DESCRIPTION = BinarySensorEntityDescription(
     key="connectivity",
+    translation_key="mobility_connectivity",
     device_class=BinarySensorDeviceClass.CONNECTIVITY,
 )
 

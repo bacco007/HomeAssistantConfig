@@ -2558,6 +2558,10 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         self._prev_port_bytes = current
         return result
 
+    def retained_device_ids(self, site_id: str) -> frozenset[str]:
+        """Return a site's device ids the inventory keeps, polled or not."""
+        return frozenset(self._inventory_state.tracked.get(site_id, {}))
+
     def get_device(self, site_id: str, device_id: str) -> dict[str, Any] | None:
         """Get device data by site ID and device ID."""
         devices = self.data.get("devices", {}).get(site_id, {})

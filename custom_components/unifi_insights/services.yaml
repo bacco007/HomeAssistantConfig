@@ -289,6 +289,13 @@ list_lcd_images:
       selector:
         text:
 
+get_doorbell_settings:
+  fields:
+    console_id:
+      required: false
+      selector:
+        text:
+
 ptz_move:
   name: PTZ Move
   description: Move a PTZ camera to a preset.

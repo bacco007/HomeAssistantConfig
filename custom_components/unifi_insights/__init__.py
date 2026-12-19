@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import partial
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final, TypeAlias, TypeIs
 from urllib.parse import unquote
 
@@ -44,6 +45,7 @@ from .access_webhook import (
     async_setup_access_webhook,
     async_unload_access_webhook,
 )
+from .availability_policy import optional_devices_from_options
 from .console_identity import (
     async_rekey_drive_records,
     build_cloud_site_id,
@@ -69,6 +71,7 @@ from .const import (
     CONF_CONSOLE_ID,
     CONF_CONSOLE_NAME,
     CONF_GROUP_DEVICES_BY_UPLINK,
+    CONF_OPTIONAL_DEVICES,
     CONF_SITE_IDS,
     CONF_TRACK_CLIENTS,
     CONF_TRACK_WIFI_CLIENTS,
@@ -133,6 +136,7 @@ from .services import async_setup_services
 from .topology import async_load_node_keys, async_remove_node_key
 from .websocket_api import (
     async_end_device_group_streams,
+    async_refresh_policy_streams,
     async_register_websocket_commands,
 )
 
@@ -168,10 +172,16 @@ class UnifiInsightsData:
     # Facade coordinator for backward compatibility with entity classes
     _facade_coordinator: UnifiInsightsFacadeCoordinator | None = None
     # What the last successful setup applied (see _applied_options), so an
-    # option change that only toggles device grouping is applied in place.
+    # option change that only touches device grouping or the availability
+    # policy is applied in place.
     applied_data: dict[str, Any] | None = None
     applied_options: dict[str, Any] | None = None
     group_devices_by_uplink: bool = False
+    # Optional device ids by site (ADR-019). Replace it, never change it in
+    # place: the card streams detect a new policy by object identity.
+    optional_devices: Mapping[str, frozenset[str]] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
 
     @property
     def coordinator(self) -> UnifiInsightsFacadeCoordinator:
@@ -621,8 +631,9 @@ async def async_setup_entry(
 
     applied_data = copy.deepcopy(dict(entry.data))
     applied_options = copy.deepcopy(_applied_options(entry.options))
-    # Platforms read the options while they set up, so a non-grouping change
-    # seen during setup needs a reload even if it is reverted before the end.
+    # Platforms read the options while they set up, so a change that is not
+    # applied in place needs a reload when it is seen during setup, even if it
+    # is reverted before the end.
     options_watch = _SetupOptionsWatch(applied_options)
     entry.async_on_unload(entry.add_update_listener(options_watch))
     is_local = connection_type == CONNECTION_TYPE_LOCAL
@@ -1085,11 +1096,15 @@ async def async_setup_entry(
         entry.runtime_data.group_devices_by_uplink = enabled = latest
         if not enabled:
             async_end_device_group_streams(hass, entry.entry_id)
+    # Read after the last await, so a policy saved at any time during setup is
+    # in effect. No card stream exists before the entry is loaded.
+    entry.runtime_data.optional_devices = optional_devices_from_options(entry.options)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     # Update listeners could not apply changes while platforms were being set up.
     # Home Assistant queues the reload behind the current setup lock. Grouping
-    # was read after the platforms were set up, so a grouping-only change needs
-    # no reload: a reload would reconcile rows the toggle must leave alone.
+    # and the availability policy were read after the platforms were set up, so
+    # a change to only those needs no reload: a reload would reconcile rows
+    # they must leave alone.
     if entry.data != applied_data or options_watch.changed:
         hass.config_entries.async_schedule_reload(entry.entry_id)
     # Drive answered with the web page or stayed unreachable while another
@@ -1619,7 +1634,7 @@ async def async_remove_entry(
 
 class _SetupOptionsWatch:
     """
-    Record whether an options update changed a non-grouping option.
+    Record whether an options update changed an option that needs a reload.
 
     Registered as an update listener when setup starts, since Home Assistant
     calls update listeners for every update. Each update is checked when it
@@ -1649,7 +1664,10 @@ def _grouping_option(options: Mapping[str, Any]) -> bool:
 
 def _applied_options(options: Mapping[str, Any]) -> dict[str, Any]:
     """
-    Return the effective options except device grouping.
+    Return the effective options that only a reload applies.
+
+    Device grouping and the availability policy are left out: they change how
+    devices are shown, so they are applied in place (ADR-016, ADR-019).
 
     Each option setup reads is resolved to the value setup uses, so a missing
     option and its explicit default compare equal: the two tracking options
@@ -1661,7 +1679,8 @@ def _applied_options(options: Mapping[str, Any]) -> dict[str, Any]:
     effective = {
         key: value
         for key, value in options.items()
-        if key not in (CONF_GROUP_DEVICES_BY_UPLINK, CONF_TRACK_CLIENTS)
+        if key
+        not in (CONF_GROUP_DEVICES_BY_UPLINK, CONF_OPTIONAL_DEVICES, CONF_TRACK_CLIENTS)
     }
     legacy_tracking = options.get(CONF_TRACK_CLIENTS, DEFAULT_TRACK_CLIENTS)
     effective[CONF_TRACK_WIFI_CLIENTS] = options.get(
@@ -1682,19 +1701,21 @@ def _applied_options(options: Mapping[str, Any]) -> dict[str, Any]:
 
 
 @callback
-def _async_apply_grouping_in_place(
+def _async_apply_options_in_place(
     hass: HomeAssistant, entry: UnifiInsightsConfigEntry
 ) -> bool:
     """
-    Apply a grouping-only option change without a reload; return whether done.
+    Apply a presentation-only option change; return whether no reload is needed.
 
     Setup reconciles entities and devices against the options (trackers,
-    client buttons, ports), so reloading for a presentation-only option risks
-    changing rows for nothing. The change is applied in place only when the
-    entry is loaded and both its data and every other effective option match
-    what setup applied; anything else returns False for a reload. Runs
-    synchronously, so overlapping update callbacks each see the entry as it
-    is now. Turning the option off ends the entry's open panel streams.
+    client buttons, ports), so reloading for device grouping or the
+    availability policy risks changing rows for nothing. The change is
+    applied in place only when the entry is loaded and both its data and
+    every other effective option match what setup applied; anything else
+    returns False for a reload. Runs synchronously, so overlapping update
+    callbacks each see the entry as it is now. Turning grouping off ends the
+    entry's open panel streams; a new policy is sent to the open Site Health
+    and topology card streams.
     """
     runtime = getattr(entry, "runtime_data", None)
     if (
@@ -1711,14 +1732,23 @@ def _async_apply_grouping_in_place(
         runtime.group_devices_by_uplink = enabled
         if not enabled:
             async_end_device_group_streams(hass, entry.entry_id)
+    optional_devices = optional_devices_from_options(entry.options)
+    if optional_devices != runtime.optional_devices:
+        runtime.optional_devices = optional_devices
+        async_refresh_policy_streams(hass, entry.entry_id)
     return True
 
 
 async def async_reload_entry(
     hass: HomeAssistant, entry: UnifiInsightsConfigEntry | CarrierFabricConfigEntry
 ) -> None:
-    """Apply an entry update: in place when only grouping changed, else reload."""
-    if not _is_carrier_fabric_entry(entry) and _async_apply_grouping_in_place(
+    """
+    Apply an entry update.
+
+    In place when only device grouping or the availability policy changed,
+    else with a reload.
+    """
+    if not _is_carrier_fabric_entry(entry) and _async_apply_options_in_place(
         hass, entry
     ):
         await async_reconcile_device_groups_panel(

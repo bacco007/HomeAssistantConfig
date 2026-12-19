@@ -188,6 +188,14 @@ TO_REDACT = {
     # Protect alarm hub tamper events name the user involved
     "userName",
     "_lastTamperUser",
+    # Doorbell LCD defaults on a Protect NVR: personal messages and private
+    # image asset references (#609)
+    "defaultMessageText",
+    "default_message_text",
+    "customMessages",
+    "custom_messages",
+    "customImages",
+    "custom_images",
     # Thread network identity (the network key itself is never exposed)
     "networkName",
     "panId",
@@ -399,6 +407,8 @@ def _redact_coordinator_data(data: Any) -> Any:
         ("wifi", WIFI_TO_REDACT),
         ("vouchers", VOUCHER_TO_REDACT),
         ("latest_vouchers", VOUCHER_TO_REDACT),
+        # WAN config names are user-authored (ISP, circuit or location labels)
+        ("wan_configs", TO_REDACT | {"name"}),
         *RULE_SECTION_TO_REDACT.items(),
     ):
         records = data.get(section)

@@ -45,6 +45,7 @@ from custom_components.unifi_insights.data_transforms import (
 )
 from custom_components.unifi_insights.probe import is_malformed_response
 
+from . import protect_lcd
 from .base import CommandFailure, UnifiInsightsBaseCoordinator, async_execute_command
 from .polling import (
     ACTIVE_POLL_OUTCOME,
@@ -52,6 +53,7 @@ from .polling import (
     PollOutcome,
     base_poll_interval,
     is_backoff_eligible_error,
+    unsupported_resource_reason,
 )
 from .protect_events import (
     MAX_CONSECUTIVE_EMPTY_FETCHES,
@@ -1416,18 +1418,16 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 self._mark_family_unsupported("external_arm_profiles", "HTTP 404")
             return
         except UniFiResponseError as err:
-            self._note_poll_backoff_error(err, optional=True)
+            reason = unsupported_resource_reason(err)
+            answered = "external_arm_profiles" in self._answered_families
+            if reason is None or answered:
+                self._note_poll_backoff_error(err, optional=True)
             if is_stale_profile_read(self._events, stamp):
                 return
-            if (
-                err.status_code >= HTTPStatus.MULTIPLE_CHOICES
-                or "external_arm_profiles" in self._answered_families
-            ):
+            if reason is None or answered:
                 self._log_family_fetch_error("external_arm_profiles", err)
             else:
-                self._mark_family_unsupported(
-                    "external_arm_profiles", "non-JSON response"
-                )
+                self._mark_family_unsupported("external_arm_profiles", reason)
             return
         except Exception as err:
             self._note_poll_backoff_error(err, optional=True)
@@ -1675,6 +1675,12 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
     async def async_update_camera_settings(self, camera_id: str, **kwargs: Any) -> None:
         """Update camera settings (alias for async_update_camera)."""
         await self.async_update_camera(camera_id, **kwargs)
+
+    async def async_set_camera_leds(self, camera_id: str, **flags: bool) -> None:
+        """Write only the given camera LED flags (#609)."""
+        await protect_lcd.async_set_protect_camera_leds(
+            self._client, self._publish_overlay, camera_id, **flags
+        )
 
     async def async_set_hdr_mode(self, camera_id: str, mode: str) -> None:
         """Set a camera's HDR mode."""

@@ -278,3 +278,108 @@ async def async_set_protect_lcd_message(
             return
         lcd_dict = _extract_lcd_dict(refreshed_camera)
     publish_overlay("cameras", camera_id, {"lcdMessage": lcd_dict})
+
+
+# --- Camera LED flags and NVR doorbell defaults (#609) ------------------------
+
+_LED_ALIASES: Final = {
+    "is_enabled": "isEnabled",
+    "welcome_led": "welcomeLed",
+    "flood_led": "floodLed",
+}
+
+
+def camera_led_overlay(
+    flags: Mapping[str, bool | None], camera: Mapping[str, Any]
+) -> dict[str, Any]:
+    """
+    Return the ``ledSettings`` overlay of a successful partial LED write.
+
+    The written flags are laid under the flags the console read back for the
+    same keys, so a flag the console reports differently wins. Keys that were
+    not written are left out, so the overlay's deep merge keeps their
+    previous values.
+    """
+    written = {
+        _LED_ALIASES[name]: value
+        for name, value in flags.items()
+        if name in _LED_ALIASES and value is not None
+    }
+    readback = camera.get("ledSettings")
+    confirmed = (
+        {
+            alias: value
+            for alias, value in readback.items()
+            if alias in written and isinstance(value, bool)
+        }
+        if isinstance(readback, Mapping)
+        else {}
+    )
+    return {"ledSettings": {**written, **confirmed}}
+
+
+async def async_set_protect_camera_leds(
+    client: UniFiProtectClient,
+    publish_overlay: Callable[[str, str, dict[str, Any]], None],
+    camera_id: str,
+    **flags: bool,
+) -> None:
+    """
+    Write only the given camera LED flags, then publish the readback (#609).
+
+    The library sends a partial ``ledSettings`` PATCH, so the other flags are
+    never overwritten. A failed write raises ``command_failed`` before
+    anything is published, so the previous state stays intact.
+    """
+    camera = await async_execute_command(
+        CommandFailure(
+            translation_key="command_failed",
+            message=f"Unable to update LED settings for camera {camera_id}",
+        ),
+        client.cameras.set_led_settings,
+        camera_id,
+        is_enabled=flags.get("is_enabled"),
+        welcome_led=flags.get("welcome_led"),
+        flood_led=flags.get("flood_led"),
+    )
+    readback: Mapping[str, Any] = (
+        camera.model_dump(by_alias=True) if hasattr(camera, "model_dump") else {}
+    )
+    publish_overlay("cameras", camera_id, camera_led_overlay(flags, readback))
+
+
+def _image_refs(images: object) -> list[dict[str, Any]] | None:
+    """Return the sprite and preview references of saved LCD images, or None."""
+    if not isinstance(images, list):
+        return None
+    return [
+        {"sprite": image.get("sprite"), "preview": image.get("preview")}
+        for image in images
+        if isinstance(image, Mapping)
+    ]
+
+
+def doorbell_settings_response(nvrs: Mapping[str, Any]) -> dict[str, Any]:
+    """
+    Return one console's doorbell LCD defaults from its NVR records.
+
+    A missing collection stays ``None`` and an empty one stays ``[]``, so the
+    two can be told apart. ``available`` is False when no NVR reports
+    doorbell settings. Nothing here is persisted or logged.
+    """
+    for nvr_id, nvr in nvrs.items():
+        settings = nvr.get("doorbellSettings") if isinstance(nvr, Mapping) else None
+        if not isinstance(settings, Mapping):
+            continue
+        messages = settings.get("customMessages")
+        return {
+            "available": True,
+            "nvr_id": nvr_id,
+            "default_message_text": settings.get("defaultMessageText"),
+            "default_message_reset_timeout_ms": settings.get(
+                "defaultMessageResetTimeoutMs"
+            ),
+            "custom_messages": list(messages) if isinstance(messages, list) else None,
+            "custom_images": _image_refs(settings.get("customImages")),
+        }
+    return {"available": False}

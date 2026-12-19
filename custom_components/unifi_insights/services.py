@@ -35,6 +35,7 @@ from .const import (
     SERVICE_DELETE_VOUCHER,
     SERVICE_EXPORT_NETWORK_RULES,
     SERVICE_GENERATE_VOUCHER,
+    SERVICE_GET_DOORBELL_SETTINGS,
     SERVICE_LIST_LCD_IMAGES,
     SERVICE_PLAY_CHIME_RINGTONE,
     SERVICE_POWER_CYCLE_PORT,
@@ -58,7 +59,11 @@ from .const import (
     VIDEO_MODES,
 )
 from .coordinators.carrier_fabric import InvalidSubscriberIdError
-from .coordinators.protect_lcd import LCD_MESSAGE_INPUT_TYPES, LCD_RESET_MODES
+from .coordinators.protect_lcd import (
+    LCD_MESSAGE_INPUT_TYPES,
+    LCD_RESET_MODES,
+    doorbell_settings_response,
+)
 from .coordinators.rule_audit import RULE_TYPES
 from .data_transforms import (
     client_connection_type,
@@ -282,6 +287,13 @@ SET_LCD_MESSAGE_SCHEMA = vol.Schema(
 
 # Schema for list_lcd_images response-only service (#497)
 LIST_LCD_IMAGES_SCHEMA = vol.Schema(
+    {
+        vol.Optional("console_id"): cv.string,
+    }
+)
+
+# Schema for get_doorbell_settings response-only service (#609)
+GET_DOORBELL_SETTINGS_SCHEMA = vol.Schema(
     {
         vol.Optional("console_id"): cv.string,
     }
@@ -908,6 +920,20 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         response: dict[str, Any] = {"images": images}
         return response
 
+    async def async_handle_get_doorbell_settings(
+        call: ServiceCall,
+    ) -> ServiceResponse:
+        """
+        Return one console's doorbell LCD defaults and saved choices (#609).
+
+        Read from that console's NVR snapshot only; nothing is persisted, so
+        personal messages stay out of entity attributes.
+        """
+        target = resolve_protect_console_call(hass, call)
+        nvrs = target.protect_commands.data.get("nvrs", {})
+        response: dict[str, Any] = doorbell_settings_response(nvrs)
+        return response
+
     # Register services
     _LOGGER.debug("Registering UniFi Insights services")
     hass.services.async_register(
@@ -971,6 +997,14 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_LIST_LCD_IMAGES,
         async_handle_list_lcd_images,
         schema=LIST_LCD_IMAGES_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_DOORBELL_SETTINGS,
+        async_handle_get_doorbell_settings,
+        schema=GET_DOORBELL_SETTINGS_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
 
@@ -1403,6 +1437,9 @@ async def async_unload_services(hass: HomeAssistant) -> None:
 
     if hass.services.has_service(DOMAIN, SERVICE_LIST_LCD_IMAGES):
         hass.services.async_remove(DOMAIN, SERVICE_LIST_LCD_IMAGES)
+
+    if hass.services.has_service(DOMAIN, SERVICE_GET_DOORBELL_SETTINGS):
+        hass.services.async_remove(DOMAIN, SERVICE_GET_DOORBELL_SETTINGS)
 
     if hass.services.has_service(DOMAIN, SERVICE_SET_LIGHT_MODE):
         hass.services.async_remove(DOMAIN, SERVICE_SET_LIGHT_MODE)

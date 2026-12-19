@@ -106,6 +106,8 @@ class FacadeData(TypedDict):
     nat_rules: ReadOnly[SiteSection]
     static_routes: ReadOnly[SiteSection]
     site_vpns: ReadOnly[SiteSection]
+    # Site ID -> WAN config ID -> allowlisted WAN load-balancing config (#607)
+    wan_configs: ReadOnly[SiteSection]
     rule_changes: ReadOnly[Mapping[str, Any]]
     network_info: ReadOnly[Mapping[str, Any]]
     client_links: ReadOnly[SiteSection]
@@ -149,6 +151,7 @@ _CONFIG_SECTIONS: Final = (
     "nat_rules",
     "static_routes",
     "site_vpns",
+    "wan_configs",
     "rule_changes",
     "network_info",
     "client_links",

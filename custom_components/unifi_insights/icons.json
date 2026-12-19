@@ -67,6 +67,9 @@
       "active_wan_name": {
         "default": "mdi:wan"
       },
+      "multi_wan_mode": {
+        "default": "mdi:call-split"
+      },
       "wan_ip": {
         "default": "mdi:ip-network"
       },
@@ -503,6 +506,18 @@
       },
       "drive_disk_wear_level": {
         "default": "mdi:gauge"
+      },
+      "doorbell_message_reset_timeout": {
+        "default": "mdi:timer-outline"
+      },
+      "per_wan_load_balance_weight": {
+        "default": "mdi:scale-balance"
+      },
+      "per_wan_role": {
+        "default": "mdi:wan"
+      },
+      "per_wan_failover_priority": {
+        "default": "mdi:sort-numeric-ascending"
       }
     },
     "binary_sensor": {
@@ -777,6 +792,18 @@
       "status_light": {
         "default": "mdi:led-on"
       },
+      "welcome_led": {
+        "default": "mdi:led-on",
+        "state": {
+          "off": "mdi:led-off"
+        }
+      },
+      "flood_led": {
+        "default": "mdi:led-on",
+        "state": {
+          "off": "mdi:led-off"
+        }
+      },
       "traffic_rule": {
         "default": "mdi:filter",
         "state": {
@@ -881,6 +908,7 @@
     "set_hdr_mode": "mdi:hdr",
     "set_lcd_message": "mdi:message-text",
     "list_lcd_images": "mdi:image-multiple",
+    "get_doorbell_settings": "mdi:doorbell",
     "set_video_mode": "mdi:video",
     "set_mic_volume": "mdi:microphone",
     "set_light_mode": "mdi:lightbulb",

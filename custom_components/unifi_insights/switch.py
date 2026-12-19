@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Final, Literal, Protocol, cast
 
 from homeassistant.components.switch import (
     SwitchDeviceClass,
@@ -65,7 +66,7 @@ from .entity import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable
 
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -456,6 +457,24 @@ async def async_setup_entry(
                             camera_id=camera_id,
                         )
                     )
+                # Welcome and flood LED switches (#609), only where the camera
+                # reports the flag: a name or model is never used to infer it.
+                led_settings = camera_data.get("ledSettings")
+                for led_description in CAMERA_LED_SWITCHES:
+                    led_key = (camera_id, led_description.key)
+                    if led_key in known_switch_keys or not (
+                        isinstance(led_settings, dict)
+                        and isinstance(
+                            led_settings.get(led_description.led_field), bool
+                        )
+                    ):
+                        continue
+                    known_switch_keys.add(led_key)
+                    entities.append(
+                        UnifiProtectCameraLedSwitch(
+                            coordinator, camera_id, led_description
+                        )
+                    )
                 # High FPS mode switch (only for cameras that support it).
                 high_fps_key = (camera_id, "high_fps")
                 if high_fps_key not in known_switch_keys:
@@ -607,9 +626,7 @@ class UnifiProtectStatusLightSwitch(UnifiProtectEntity, SwitchEntity):
 
         # The owner publishes the written setting; state follows from it.
         protect = self.coordinator.require_protect_coordinator()
-        await protect.async_update_camera_settings(
-            self._device_id, ledSettings={"isEnabled": True}
-        )
+        await protect.async_set_camera_leds(self._device_id, is_enabled=True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn the status light off."""
@@ -618,9 +635,88 @@ class UnifiProtectStatusLightSwitch(UnifiProtectEntity, SwitchEntity):
 
         # The owner publishes the written setting; state follows from it.
         protect = self.coordinator.require_protect_coordinator()
-        await protect.async_update_camera_settings(
-            self._device_id, ledSettings={"isEnabled": False}
+        await protect.async_set_camera_leds(self._device_id, is_enabled=False)
+
+
+@dataclass(frozen=True, kw_only=True)
+class UnifiProtectCameraLedSwitchEntityDescription(SwitchEntityDescription):
+    """Describe a camera LED flag switch (#609)."""
+
+    led_field: Literal["welcomeLed", "floodLed"]
+
+
+# Protect 7.4 reports welcomeLed and floodLed on every camera and has no feature
+# flag for the physical LEDs, so the switches are created where the flag is
+# reported but disabled by default: a bullet camera would otherwise get two
+# switches with no effect.
+CAMERA_LED_SWITCHES: Final[tuple[UnifiProtectCameraLedSwitchEntityDescription, ...]] = (
+    UnifiProtectCameraLedSwitchEntityDescription(
+        key="welcome_led",
+        translation_key="welcome_led",
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+        led_field="welcomeLed",
+    ),
+    UnifiProtectCameraLedSwitchEntityDescription(
+        key="flood_led",
+        translation_key="flood_led",
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+        led_field="floodLed",
+    ),
+)
+
+
+class UnifiProtectCameraLedSwitch(UnifiProtectEntity, SwitchEntity):
+    """
+    A camera's welcome or flood LED flag (#609).
+
+    Each switch writes only its own ``ledSettings`` key, so the status light
+    and the other LED keep their values.
+    """
+
+    _attr_has_entity_name = True
+    entity_description: UnifiProtectCameraLedSwitchEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        camera_id: str,
+        description: UnifiProtectCameraLedSwitchEntityDescription,
+    ) -> None:
+        """Initialize the switch."""
+        self.entity_description = description
+        super().__init__(coordinator, DEVICE_TYPE_CAMERA, camera_id, description.key)
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the reported flag, or None when the camera omits it."""
+        camera = protect_device(self.coordinator.data, "cameras", self._device_id)
+        led_settings = camera.get("ledSettings") if camera else None
+        value = (
+            led_settings.get(self.entity_description.led_field)
+            if isinstance(led_settings, Mapping)
+            else None
         )
+        return value if isinstance(value, bool) else None
+
+    async def _async_write(self, *, enabled: bool) -> None:
+        """Write only this switch's LED flag through the Protect owner."""
+        protect = self.coordinator.require_protect_coordinator()
+        if self.entity_description.led_field == "welcomeLed":
+            await protect.async_set_camera_leds(self._device_id, welcome_led=enabled)
+        else:
+            await protect.async_set_camera_leds(self._device_id, flood_led=enabled)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Turn the LED on."""
+        _ = kwargs
+        await self._async_write(enabled=True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Turn the LED off."""
+        _ = kwargs
+        await self._async_write(enabled=False)
 
 
 class UnifiProtectHighFPSSwitch(UnifiProtectEntity, SwitchEntity):

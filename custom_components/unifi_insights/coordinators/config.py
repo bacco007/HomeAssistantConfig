@@ -65,6 +65,7 @@ from .config_sections import (
     async_fetch_site_vouchers,
     async_fetch_site_vpn_clients,
     async_fetch_site_vpns,
+    async_fetch_site_wan_configs,
     async_fetch_site_wifi_and_links,
     async_update_site_internet_activity,
     client_links,
@@ -231,6 +232,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             "nat_rules": {},
             "static_routes": {},
             "site_vpns": {},
+            "wan_configs": {},
             "network_info": {},
             "client_links": {},
             "internet_activity": {},
@@ -675,6 +677,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                     "nat_rules": {},
                     "static_routes": {},
                     "site_vpns": {},
+                    "wan_configs": {},
                     "network_info": {},
                     "client_links": {},
                     "internet_activity": {},
@@ -750,6 +753,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                 section: {} for section in _RULE_SECTIONS
             }
             site_vpns_by_site: dict[str, dict[str, Any]] = {}
+            wan_configs_by_site: dict[str, dict[str, Any]] = {}
             client_links_by_site: dict[str, dict[str, Any]] = {}
             now_ms = int(datetime.now(tz=UTC).timestamp() * 1000)
 
@@ -812,6 +816,14 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                     legacy_name,
                     legacy_mapping_failed=legacy_mapping_failed,
                     prior_site_vpns=self.data.get("site_vpns", {}).get(site_id, {}),
+                )
+                wan_configs_by_site[site_id] = await async_fetch_site_wan_configs(
+                    self.network_client,
+                    self._model_to_dict,
+                    site_id,
+                    legacy_name,
+                    prior=self.data.get("wan_configs", {}).get(site_id, {}),
+                    legacy_mapping_failed=legacy_mapping_failed,
                 )
                 rule_site_name = verified_legacy_site_name(sites.get(site_id))
                 rule_fetchers: tuple[Callable[[str], Awaitable[list[Any]]], ...] = (
@@ -883,6 +895,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                 "vpn_clients": vpn_clients_by_site,
                 **rule_sections_by_site,
                 "site_vpns": site_vpns_by_site,
+                "wan_configs": wan_configs_by_site,
                 "client_links": client_links_by_site,
                 "legacy_site_names": published_legacy_site_names,
                 "legacy_mapping_failed": legacy_mapping_failed,

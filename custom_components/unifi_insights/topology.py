@@ -4,11 +4,11 @@ Per-site network topology graph derived from coordinator data.
 
 The module has three sections: the snapshot contract and node normalisers,
 the per-entry node id keys, and the graph builder. The contract and graph
-sections are pure: they do no I/O and use only ``data_transforms`` from the
-integration, so the graph logic is unit-testable in isolation and cheap enough
-to run on every coordinator update. Only the node id keys use Home Assistant
-storage. Device kind and state come from the published network facts
-(``site_network_facts``).
+sections are pure: they do no I/O and use only ``data_transforms`` and
+``availability_policy`` from the integration, so the graph logic is
+unit-testable in isolation and cheap enough to run on every coordinator
+update. Only the node id keys use Home Assistant storage. Device kind and
+state come from the published network facts (``site_network_facts``).
 
 Relationship sources, verified against real hardware:
 
@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import re
@@ -49,6 +50,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
+from .availability_policy import device_availability_policy
 from .const import DOMAIN
 from .data_transforms import (
     _has_feature,
@@ -66,16 +68,18 @@ from .data_transforms import device_kind as network_device_kind
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from collections.abc import Set as AbstractSet
 
     from homeassistant.core import HomeAssistant
 
-    from .data_transforms import OfficialPort, OfficialPortDetails, SiteNetworkFacts
+    from .const import AvailabilityPolicy
+    from .data_transforms import NetworkDeviceFacts, OfficialPort, OfficialPortDetails
 
 _LOGGER = logging.getLogger(__name__)
 
 # --- Snapshot contract and node normalisers ----------------------------------
 
-# Frontend contract for the network topology snapshot (schema version 3).
+# Frontend contract for the network topology snapshot (schema version 4).
 #
 # The TypedDicts here are the payload the topology WebSocket commands send, and
 # the helpers are the per-field normalisers the graph builder runs every device,
@@ -86,7 +90,7 @@ _LOGGER = logging.getLogger(__name__)
 # adapters over the read-model rules for callers that hold a raw record; the
 # builders read the published facts.
 
-TOPOLOGY_SCHEMA_VERSION: Final = 3
+TOPOLOGY_SCHEMA_VERSION: Final = 4
 # Hard server-side cap on client nodes per site; requests may ask for fewer.
 MAX_CLIENTS_PER_SITE: Final = 500
 
@@ -109,7 +113,12 @@ class TopologyPortInventory(TypedDict):
 
 
 class TopologyNode(TypedDict):
-    """A device or client in the graph."""
+    """
+    A device or client in the graph.
+
+    Every infrastructure device node has an ``availability_policy``; WAN and
+    client nodes have none.
+    """
 
     id: str
     kind: NodeKind
@@ -121,6 +130,7 @@ class TopologyNode(TypedDict):
     vlan_id: NotRequired[int]
     network_name: NotRequired[str]
     port_inventory: NotRequired[TopologyPortInventory]
+    availability_policy: NotRequired[AvailabilityPolicy]
 
 
 class TopologyEdge(TypedDict):
@@ -162,7 +172,7 @@ class TopologyTruncation(TypedDict):
 
 class SiteTopology(TypedDict):
     """
-    One site's topology snapshot (contract version 2).
+    One site's topology snapshot (contract version 4).
 
     ``status: "unavailable"`` comes in two shapes. With the
     ``devices_unavailable`` issue the nodes and edges are the last-known data
@@ -347,6 +357,61 @@ def client_connection(client: Mapping[str, Any]) -> ClientConnection | None:
     return client_connection_type(client)
 
 
+# Strip address-shaped text from display labels. MACs come as six two-digit
+# groups, three four-digit groups ("aabb.ccdd.eeff", "aabb:ccdd:eeff",
+# "aabb-ccdd-eeff") or twelve bare digits.
+_MAC_RE: Final = re.compile(
+    r"(?<![0-9a-f])(?:[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}"
+    r"|[0-9a-f]{4}(?P<sep>[.:-])[0-9a-f]{4}(?P=sep)[0-9a-f]{4}"
+    r"|[0-9a-f]{12})(?![0-9a-f])",
+    re.IGNORECASE,
+)
+# IPv6 candidates must stand alone (not inside a word such as "Office::Cam";
+# "_" counts as a separator) and must parse as an address (so "10:30:15" is
+# kept); see _strip_ipv6. Eight colons allow a trailing "::".
+_IPV6_RE: Final = re.compile(
+    r"(?<![0-9a-z:])(?:[0-9a-f]{0,4}:){2,8}"
+    r"(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f]{0,4})(?:%[\w.-]+)?(?![0-9a-z:])",
+    re.IGNORECASE,
+)
+_IPV4_RE: Final = re.compile(r"(?<!\d)\d{1,3}(?:\.\d{1,3}){3}(?!\d)")
+_EMPTY_PARENS_RE: Final = re.compile(r"\(\s*\)|\[\s*\]")
+_SPACES_RE: Final = re.compile(r"\s+")
+
+
+def _strip_ipv6(match: re.Match[str]) -> str:
+    """Drop an IPv6-shaped match only when it really is an address."""
+    try:
+        ipaddress.ip_address(match.group(0))
+    except ValueError:
+        return match.group(0)
+    return ""
+
+
+def is_address(value: str) -> bool:
+    """Return True when ``value`` as a whole is a MAC or an IP address."""
+    if normalize_mac(value) is not None or _MAC_RE.fullmatch(value):
+        return True
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def safe_name(value: Any, fallback: str) -> str:
+    """Return ``value`` with address-shaped text removed, or ``fallback``."""
+    if not isinstance(value, str) or is_address(value):
+        return fallback
+    # IPv6 first: a valid address can hold a MAC-shaped "aabb:ccdd:eeff" run.
+    text = _IPV6_RE.sub(_strip_ipv6, value)
+    text = _MAC_RE.sub("", text)
+    text = _IPV4_RE.sub("", text)
+    text = _EMPTY_PARENS_RE.sub("", text)
+    text = _SPACES_RE.sub(" ", text).strip(" -")
+    return text or fallback
+
+
 def display_name(value: Any, fallback: str) -> str:
     """Return a usable name; blank or MAC-shaped names use the fallback."""
     if isinstance(value, str) and value.strip() and normalize_mac(value) is None:
@@ -442,28 +507,22 @@ _KIND_ORDER: Final[dict[str, int]] = {
 }
 
 
-def _kind_and_state(
-    site_facts: SiteNetworkFacts | None, device_id: str, device: Mapping[str, Any]
-) -> tuple[NodeKind, NodeState]:
-    """Return a device's kind and state from the published facts."""
-    facts = site_device_facts(site_facts, device_id, device)
-    return facts.kind, facts.online_state
-
-
 def _device_node(
     device: Mapping[str, Any],
     node_id: str,
-    kind_state: tuple[NodeKind, NodeState],
+    facts: NetworkDeviceFacts,
     ha_device_id: str | None,
+    policy: AvailabilityPolicy,
 ) -> TopologyNode:
     """Build the allowlisted node for one infrastructure device."""
     raw_model = device.get("model")
     model = raw_model if isinstance(raw_model, str) and raw_model else None
     node: TopologyNode = {
         "id": node_id,
-        "kind": kind_state[0],
+        "kind": facts.kind,
         "name": display_name(device.get("name"), model or UNKNOWN_DEVICE),
-        "state": kind_state[1],
+        "state": facts.online_state,
+        "availability_policy": policy,
     }
     if model is not None:
         node["model"] = model
@@ -702,12 +761,14 @@ def build_site_topology(
     ha_device_ids: Mapping[str, str],
     max_clients: int = MAX_CLIENTS_PER_SITE,
     devices_available: bool = True,
+    optional_device_ids: AbstractSet[str] = frozenset(),
 ) -> SiteTopology:
     """
     Build the allowlisted topology snapshot for one site.
 
     ``node_key`` is the entry's secret for opaque MAC-derived node ids; it must
-    stay the same across calls for node ids to be stable.
+    stay the same across calls for node ids to be stable. The devices in
+    ``optional_device_ids`` are marked optional; their state is unchanged.
     """
     site_devices = site_section(data, "devices", site_id)
     devices = site_devices or {}
@@ -727,9 +788,15 @@ def build_site_topology(
         node_id = opaque_node_id("dev", node_key, device_id)
         device_node_ids[device_id] = node_id
         devices_by_node[node_id] = device
-        kind_state = _kind_and_state(site_facts, device_id, device)
-        kinds_by_node[node_id] = kind_state[0]
-        node = _device_node(device, node_id, kind_state, ha_device_ids.get(device_id))
+        facts = site_device_facts(site_facts, device_id, device)
+        kinds_by_node[node_id] = facts.kind
+        node = _device_node(
+            device,
+            node_id,
+            facts,
+            ha_device_ids.get(device_id),
+            device_availability_policy(facts, device_id, optional_device_ids),
+        )
         port_details = cast(
             "OfficialPortDetails | None", ports_by_device.get(device_id)
         )

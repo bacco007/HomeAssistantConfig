@@ -206,6 +206,12 @@ from .entity import (
 from .entity import (
     get_client_type as _get_client_type,
 )
+from .wan_load_balancing import (
+    MULTI_WAN_MODES,
+    WAN_ROLES,
+    WanBalance,
+    site_wan_load_balancing,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -434,8 +440,43 @@ def _calculate_storage_available(nvr_data: dict[str, Any]) -> float | None:
     return _bytes_to_gb(normalize_nvr_storage(nvr_data).available_bytes)
 
 
+def _doorbell_message_reset_timeout_s(nvr_data: dict[str, Any]) -> float | None:
+    """
+    Return the NVR's default doorbell message reset timeout in seconds (#609).
+
+    A missing, boolean, negative or non-finite value is unknown (None).
+    """
+    settings = nvr_data.get("doorbellSettings")
+    timeout_ms = (
+        settings.get("defaultMessageResetTimeoutMs")
+        if isinstance(settings, Mapping)
+        else None
+    )
+    if (
+        isinstance(timeout_ms, bool)
+        or not isinstance(timeout_ms, int | float)
+        or not isfinite(timeout_ms)
+        or timeout_ms < 0
+    ):
+        return None
+    return timeout_ms / 1000
+
+
 # Sensor descriptions for UniFi Protect NVR
 NVR_SENSOR_TYPES: tuple[UnifiProtectSensorEntityDescription, ...] = (
+    # Default doorbell message reset timeout (#609)
+    UnifiProtectSensorEntityDescription(
+        key="doorbell_message_reset_timeout",
+        translation_key="doorbell_message_reset_timeout",
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        device_class=SensorDeviceClass.DURATION,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+        value_fn=_doorbell_message_reset_timeout_s,
+        # Not the NVR storage attributes: they change with every recording.
+        attributes_fn=lambda _nvr: {},
+        device_type=DEVICE_TYPE_NVR,
+    ),
     # Storage Used
     UnifiProtectSensorEntityDescription(
         key="storage_used",
@@ -976,6 +1017,48 @@ PER_WAN_GEO_SENSOR_TYPES: tuple[UnifiInsightsWanGeoSensorEntityDescription, ...]
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class UnifiInsightsWanBalanceSensorEntityDescription(SensorEntityDescription):
+    """Describe a per-WAN load-balancing sensor (#607)."""
+
+    balance_fn: Callable[[WanBalance], StateType]
+
+
+# Multi-WAN mode of a gateway's site (#607): read-only, never guessed.
+MULTI_WAN_MODE_SENSOR = SensorEntityDescription(
+    key="multi_wan_mode",
+    translation_key="multi_wan_mode",
+    device_class=SensorDeviceClass.ENUM,
+    options=list(MULTI_WAN_MODES),
+)
+
+# Per-WAN load-balancing sensors (#607), on multi-WAN gateways only.
+PER_WAN_BALANCE_SENSOR_TYPES: tuple[
+    UnifiInsightsWanBalanceSensorEntityDescription, ...
+] = (
+    UnifiInsightsWanBalanceSensorEntityDescription(
+        key="wan_load_balance_weight",
+        translation_key="per_wan_load_balance_weight",
+        native_unit_of_measurement=PERCENTAGE,
+        balance_fn=lambda wan: wan.weight,
+    ),
+    UnifiInsightsWanBalanceSensorEntityDescription(
+        key="wan_role",
+        translation_key="per_wan_role",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(WAN_ROLES),
+        balance_fn=lambda wan: wan.role,
+    ),
+    UnifiInsightsWanBalanceSensorEntityDescription(
+        key="wan_failover_priority",
+        translation_key="per_wan_failover_priority",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        balance_fn=lambda wan: wan.priority,
+    ),
+)
+
+
 # Passive gateway speedtest sensor descriptions (Classic API stat/device)
 GATEWAY_SPEEDTEST_SENSOR_TYPES: tuple[UnifiInsightsSensorEntityDescription, ...] = (
     UnifiInsightsSensorEntityDescription(
@@ -1376,6 +1459,56 @@ def _discover_device_sensors(
         known_sensor_keys,
         entities=entities,
     )
+    _discover_wan_balance_sensors(
+        coordinator,
+        site_id,
+        device_id,
+        device_data,
+        known_sensor_keys,
+        entities=entities,
+    )
+
+
+def _discover_wan_balance_sensors(
+    coordinator: UnifiInsightsFacadeCoordinator,
+    site_id: str,
+    device_id: str,
+    device_data: dict[str, Any],
+    known_sensor_keys: set[tuple[Any, ...]],
+    *,
+    entities: list[SensorEntity],
+) -> None:
+    """Discover multi-WAN mode and per-WAN balancing sensors (#607)."""
+    facts = device_facts(coordinator.data, site_id, device_id)
+    valid_wans = valid_wan_entries(device_data)
+    if facts is None or facts.kind != "gateway" or len(valid_wans) <= 1:
+        return
+    mode_key = (site_id, device_id, MULTI_WAN_MODE_SENSOR.key)
+    if mode_key not in known_sensor_keys:
+        known_sensor_keys.add(mode_key)
+        entities.append(
+            UnifiInsightsMultiWanModeSensor(
+                coordinator, MULTI_WAN_MODE_SENSOR, site_id, device_id
+            )
+        )
+    for wan in valid_wans:
+        wan_id: str = wan["key"]
+        wan_label = wan_display_label(wan)
+        for desc in PER_WAN_BALANCE_SENSOR_TYPES:
+            key = (site_id, device_id, wan_id, desc.key)
+            if key in known_sensor_keys:
+                continue
+            known_sensor_keys.add(key)
+            entities.append(
+                UnifiInsightsWanBalanceSensor(
+                    coordinator,
+                    desc,
+                    site_id,
+                    device_id,
+                    wan_key=wan_id,
+                    wan_label=wan_label,
+                )
+            )
 
 
 def _discover_per_wan_speedtest_sensors(
@@ -2412,6 +2545,59 @@ class UnifiInsightsWanGeoSensor(UnifiInsightsEntity, SensorEntity):
         return wan_geo_field_for_wan(
             device, self._wan_key, self.entity_description.geo_field
         )
+
+
+class UnifiInsightsMultiWanModeSensor(UnifiInsightsEntity, SensorEntity):
+    """Multi-WAN mode of a gateway's site, from its WAN configs (#607)."""
+
+    _facade_owner = None  # Reads both the Config and Device coordinators.
+
+    @property
+    def available(self) -> bool:
+        """Return False while the gateway or the WAN config owner is unavailable."""
+        return super().available and owner_available(self.coordinator.data, "config")
+
+    @property
+    def native_value(self) -> StateType:
+        """Return the normalized mode, or None when it is unknown."""
+        return site_wan_load_balancing(self.coordinator.data, self._site_id).mode
+
+
+class UnifiInsightsWanBalanceSensor(UnifiInsightsEntity, SensorEntity):
+    """Per-WAN load-balancing weight, role or failover priority (#607)."""
+
+    _facade_owner = None  # Reads both the Config and Device coordinators.
+
+    @property
+    def available(self) -> bool:
+        """Return False while the gateway or the WAN config owner is unavailable."""
+        return super().available and owner_available(self.coordinator.data, "config")
+
+    entity_description: UnifiInsightsWanBalanceSensorEntityDescription
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        description: UnifiInsightsWanBalanceSensorEntityDescription,
+        site_id: str,
+        device_id: str,
+        *,
+        wan_key: str,
+        wan_label: str,
+    ) -> None:
+        """Initialize the per-WAN load-balancing sensor."""
+        super().__init__(coordinator, description, site_id, device_id)
+        self._wan_key = wan_key
+        self._attr_translation_placeholders = {"wan_name": wan_label}
+        self._attr_unique_id = f"{site_id}_{device_id}_{description.key}_{wan_key}"
+
+    @property
+    def native_value(self) -> StateType:
+        """Return this WAN's value, or None when it is unknown."""
+        wan = site_wan_load_balancing(self.coordinator.data, self._site_id).for_wan(
+            self._wan_key
+        )
+        return None if wan is None else self.entity_description.balance_fn(wan)
 
 
 class UnifiInsightsWanSpeedtestSensor(UnifiInsightsEntity, RestoreSensor):

@@ -26,6 +26,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.util.hass_dict import HassKey
 
 from .console_identity import async_get_device_entry, resolve_console_namespace
@@ -154,6 +158,21 @@ def async_register_websocket_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_device_groups_subscribe)
 
 
+def availability_policy_signal(entry_id: str) -> str:
+    """Return the dispatcher signal sent when an entry's policy changed."""
+    return f"{DOMAIN}_availability_policy_{entry_id}"
+
+
+@callback
+def async_refresh_policy_streams(hass: HomeAssistant, entry_id: str) -> None:
+    """
+    Let the entry's Site Health and topology streams send a new policy.
+
+    The policy is an option, not coordinator data, so no poll announces it.
+    """
+    async_dispatcher_send(hass, availability_policy_signal(entry_id))
+
+
 def _resolve_entry(hass: HomeAssistant, entry_id: str) -> UnifiInsightsConfigEntry:
     """Return a loaded UniFi Insights entry or raise _RequestError."""
     from . import CarrierFabricData  # noqa: PLC0415
@@ -224,6 +243,9 @@ def _build_snapshot(
         ha_device_ids=_ha_device_ids(hass, facade.data, site_id, entry.entry_id),
         max_clients=max_clients,
         devices_available=facade.device_available,
+        optional_device_ids=entry.runtime_data.optional_devices.get(
+            site_id, frozenset()
+        ),
     )
 
 
@@ -388,7 +410,8 @@ def _snapshot_inputs(
     place, so object identity says whether the data changed. The registry
     size stands in for the ``ha_device_id`` links: it changes when a device
     is first registered or removed. Any other registry-only change is picked
-    up at the next data poll.
+    up at the next data poll. The availability policy is replaced the same
+    way when the option changes.
     """
     runtime = entry.runtime_data
     data = runtime.coordinator.data
@@ -408,6 +431,7 @@ def _snapshot_inputs(
         runtime.coordinator.device_available,
         site_id in runtime.config_coordinator.get_site_ids(),
         len(dr.async_get(hass).devices),
+        runtime.optional_devices.get(site_id),
     )
 
 
@@ -459,6 +483,9 @@ def _runtime_snapshot_inputs(
         site_id in runtime.config_coordinator.get_site_ids(),
         len(dr.async_get(hass).devices),
         len(er.async_get(hass).entities),
+        runtime.optional_devices.get(site_id)
+        if payload_type == "site_health"
+        else None,
     )
 
 
@@ -515,6 +542,7 @@ def _generic_site_payload(
             site_id=site_id,
             ha_device_ids=_ha_device_ids(hass, data, site_id, entry.entry_id),
             devices_available=facade.device_available,
+            optional_device_ids=runtime.optional_devices.get(site_id, frozenset()),
         )
     if payload_type == "internet_activity":
         return build_internet_activity_snapshot(
@@ -729,15 +757,16 @@ def ws_topology_subscribe(
     """
     Stream one site's snapshot, pushing only when its revision changes.
 
-    The listener rides on the facade coordinator, which never polls on its
-    own, so a subscription adds no API traffic. It is removed when the client
-    unsubscribes, when the connection closes, or when the entry unloads -
-    whichever comes first, and only once (Home Assistant's remove-listener
-    callback raises if called twice). The paths cannot overlap: unload pops
-    the subscription from connection.subscriptions before the connection
+    The listener rides on the facade coordinator, which never polls on its own,
+    so a subscription adds no API traffic. The availability policy signal runs
+    the same listener, since no poll announces a new policy. Both are removed
+    when the client unsubscribes, when the connection closes, or when the entry
+    unloads - whichever comes first, and only once (Home Assistant's remove-
+    listener callback raises if called twice). The paths cannot overlap: unload
+    pops the subscription from connection.subscriptions before the connection
     could call it, and unsubscribing stops watching the entry, so the unload
-    hook never reaches it afterwards. The ``removed`` flag is belt and
-    braces on top of that. Unload is observed via one shared hook per entry
+    hook never reaches it afterwards. The ``removed`` flag is belt and braces
+    on top of that. Unload is observed via one shared hook per entry
     (_async_watch_unload), so repeated subscriptions leave nothing behind on
     the entry.
     """
@@ -793,6 +822,9 @@ def ws_topology_subscribe(
         connection.send_message(websocket_api.event_message(msg_id, update))
 
     remove_listener = entry.runtime_data.coordinator.async_add_listener(_async_forward)
+    remove_policy_listener = async_dispatcher_connect(
+        hass, availability_policy_signal(entry.entry_id), _async_forward
+    )
 
     @callback
     def _async_unsubscribe() -> None:
@@ -801,6 +833,7 @@ def ws_topology_subscribe(
             return
         removed = True
         remove_listener()
+        remove_policy_listener()
         stop_watching()
 
     @callback
@@ -1176,7 +1209,13 @@ def _subscribe_site_payload(
         last_revision = revision
         connection.send_message(websocket_api.event_message(msg_id, update))
 
-    remove_listener = entry.runtime_data.coordinator.async_add_listener(_async_forward)
+    removers = [entry.runtime_data.coordinator.async_add_listener(_async_forward)]
+    if payload_type == "site_health":
+        removers.append(
+            async_dispatcher_connect(
+                hass, availability_policy_signal(entry.entry_id), _async_forward
+            )
+        )
 
     @callback
     def _async_unsubscribe() -> None:
@@ -1184,7 +1223,8 @@ def _subscribe_site_payload(
         if removed:
             return
         removed = True
-        remove_listener()
+        for remove in removers:
+            remove()
         stop_watching()
 
     @callback

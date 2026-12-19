@@ -45,6 +45,12 @@ from unifi_official_api.network import UniFiNetworkClient
 from unifi_official_api.protect import UniFiProtectClient
 from yarl import URL
 
+from .availability_policy import (
+    eligible_optional_devices,
+    optional_devices_from_options,
+    prune_optional_devices,
+    serialize_optional_devices,
+)
 from .console_identity import (
     DEFAULT_SITE_ID,
     SiteEntityIdentityError,
@@ -75,6 +81,7 @@ from .const import (
     CONF_CONSOLE_ID,
     CONF_CONSOLE_NAME,
     CONF_GROUP_DEVICES_BY_UPLINK,
+    CONF_OPTIONAL_DEVICES,
     CONF_SITE_IDS,
     CONF_TRACK_CLIENTS,
     CONF_TRACK_SUBSCRIBERS,
@@ -97,6 +104,7 @@ from .const import (
 from .data_transforms import (
     client_is_connected,
     section_by_site,
+    site_section,
     tracked_client_macs,
 )
 from .device_tracker import (
@@ -119,6 +127,7 @@ from .probe import (
     is_malformed_response,
     is_transient_error,
 )
+from .topology import UNKNOWN_DEVICE, safe_name
 from .topology import normalize_mac as normalize_hardware_mac
 
 # Schemas are typed against probatio, the library HA 2026.10 annotates its schema
@@ -147,6 +156,15 @@ def _client_label_name(client: Mapping[str, Any]) -> str:
         if isinstance(value, str) and value.strip():
             return value
     return ""
+
+
+def _device_label(device: Mapping[str, Any]) -> str:
+    """Return a Network device's name with its model, never a MAC or IP."""
+    name = safe_name(device.get("name"), "")
+    model = safe_name(device.get("model"), "")
+    if name and model:
+        return f"{name} ({model})"
+    return name or model or UNKNOWN_DEVICE
 
 
 def _host_key(host: object) -> str | None:
@@ -1558,6 +1576,12 @@ class UnifiInsightsOptionsFlow(OptionsFlow):
     # which another flow's save can change -- decides what an omitted field
     # means.
     _tracked_clients_shown = False
+    # The optional devices picker as last shown, for the same reason: the
+    # eligible device ids of each site with current data, and the (site_id,
+    # device_id) of each choice. Both are empty when it was not shown.
+    _optional_devices_eligible: Mapping[str, frozenset[str]] = {}
+    _optional_devices_retained: Mapping[str, frozenset[str]] = {}
+    _optional_devices_by_value: Mapping[str, tuple[str, str]] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -1628,6 +1652,14 @@ class UnifiInsightsOptionsFlow(OptionsFlow):
                     options[CONF_TRACKED_CLIENTS] = list(
                         dict.fromkeys(selected_clients)
                     )
+            # Any site with fresh device data prunes its stale choices, even
+            # one left with nothing to offer (a gateway-only site), where the
+            # picker itself is hidden.
+            if self._optional_devices_eligible:
+                optional_devices = self._submitted_optional_devices(user_input)
+                options.pop(CONF_OPTIONAL_DEVICES, None)
+                if optional_devices is not None:
+                    options[CONF_OPTIONAL_DEVICES] = optional_devices
             return self.async_create_entry(title="", data=options)
 
         # Get current values, migrating from old CONF_TRACK_CLIENTS if needed
@@ -1710,6 +1742,22 @@ class UnifiInsightsOptionsFlow(OptionsFlow):
                 )
             )
 
+        optional_device_choices = self._optional_device_choices()
+        stored_optional = optional_devices_from_options(self.config_entry.options)
+        current_optional_devices = [
+            value
+            for value, (site, device) in self._optional_devices_by_value.items()
+            if device in stored_optional.get(site, ())
+        ]
+        if optional_device_choices:
+            schema[vol.Optional(CONF_OPTIONAL_DEVICES)] = SelectSelector(
+                SelectSelectorConfig(
+                    options=optional_device_choices,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
@@ -1717,8 +1765,75 @@ class UnifiInsightsOptionsFlow(OptionsFlow):
                 {
                     CONF_SITE_IDS: current_site_ids,
                     CONF_TRACKED_CLIENTS: current_tracked_clients,
+                    CONF_OPTIONAL_DEVICES: current_optional_devices,
                 },
             ),
+        )
+
+    def _optional_device_choices(self) -> list[SelectOptionDict]:
+        """
+        Return the devices that can be optional, and remember what was shown.
+
+        Only polled sites with current device data are listed. An empty site is
+        left out too: a poll that suddenly reports no devices is not trusted
+        for removals either (ADR-014). A choice value is opaque: it is looked
+        up when submitted, never parsed, because a legacy id can be a MAC.
+        """
+        runtime_data: Any = getattr(self.config_entry, "runtime_data", None)
+        facade = getattr(runtime_data, "coordinator", None)
+        data = getattr(facade, "data", None)
+        eligible: dict[str, dict[str, dict[str, Any]]] = {}
+        if isinstance(data, Mapping) and getattr(facade, "device_available", False):
+            eligible = {
+                site_id: eligible_optional_devices(data, site_id)
+                for site_id in runtime_data.config_coordinator.get_site_ids()
+                if site_section(data, "devices", site_id)
+            }
+        self._optional_devices_eligible = {
+            site_id: frozenset(devices) for site_id, devices in eligible.items()
+        }
+        device_coordinator = getattr(facade, "device_coordinator", None)
+        self._optional_devices_retained = {
+            site_id: device_coordinator.retained_device_ids(site_id)
+            for site_id in eligible
+            if device_coordinator is not None
+        }
+        site_names = self._available_sites()
+        prefix_site = sum(1 for devices in eligible.values() if devices) > 1
+        rows = sorted(
+            (
+                (site_names.get(site_id, site_id), _device_label(device), site_id, id_)
+                for site_id, devices in eligible.items()
+                for id_, device in devices.items()
+            ),
+            key=lambda row: (row[0].casefold(), row[1].casefold(), *row[2:]),
+        )
+        self._optional_devices_by_value = {
+            f"{site_id}/{device_id}": (site_id, device_id)
+            for _, _, site_id, device_id in rows
+        }
+        return [
+            SelectOptionDict(
+                value=value, label=f"{row[0]} · {row[1]}" if prefix_site else row[1]
+            )
+            for value, row in zip(self._optional_devices_by_value, rows, strict=True)
+        ]
+
+    def _submitted_optional_devices(
+        self, user_input: Mapping[str, Any]
+    ) -> dict[str, list[str]] | None:
+        """Return the option value for a submitted picker, or None for no value."""
+        selected: dict[str, set[str]] = {}
+        for value in user_input.get(CONF_OPTIONAL_DEVICES) or ():
+            site_id, device_id = self._optional_devices_by_value[value]
+            selected.setdefault(site_id, set()).add(device_id)
+        return serialize_optional_devices(
+            prune_optional_devices(
+                optional_devices_from_options(self.config_entry.options),
+                selected,
+                self._optional_devices_eligible,
+                self._optional_devices_retained,
+            )
         )
 
     def _tracked_client_choices(self, saved: list[str]) -> list[SelectOptionDict]:

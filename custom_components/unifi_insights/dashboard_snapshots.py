@@ -15,14 +15,15 @@ import json
 from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
+from .availability_policy import device_availability_policy
 from .console_identity import (
     build_legacy_site_unique_id,
     build_site_unique_id,
     owned_site_entity_unique_id,
 )
-from .const import DOMAIN, TIMELINE_MAX_HOURS
+from .const import AVAILABILITY_OPTIONAL, DOMAIN, TIMELINE_MAX_HOURS
 from .data_transforms import (
     client_connection_type,
     network_device,
@@ -31,7 +32,13 @@ from .data_transforms import (
     site_network_facts,
     site_record,
 )
-from .topology import first_present, site_display_name
+from .topology import (
+    UNKNOWN_DEVICE,
+    first_present,
+    is_address,
+    safe_name,
+    site_display_name,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -118,6 +125,12 @@ LEVEL_DEGRADED = "degraded"
 LEVEL_CRITICAL = "critical"
 LEVEL_UNKNOWN = "unknown"
 
+# Version 2 adds the offline optional devices (ADR-019) and never sends a MAC
+# as a device id.
+SITE_HEALTH_VERSION: Final = 2
+# How many devices each device list names; the counts cover all of them.
+ATTENTION_MAX: Final = 5
+
 
 def _wan_state(gateway: dict[str, Any] | None) -> tuple[str, list[dict[str, str]]]:
     if gateway is None:
@@ -158,6 +171,17 @@ def _wan_state(gateway: dict[str, Any] | None) -> tuple[str, list[dict[str, str]
     return "unknown", links
 
 
+def _card_device_id(device_id: str) -> str | None:
+    """
+    Return a device id a card may see, or None for an address-shaped one.
+
+    The device coordinator keys a legacy device without an id on its MAC (in
+    any notation), and a synthetic id can be an IP address; neither may reach
+    a card.
+    """
+    return None if is_address(device_id) else device_id
+
+
 def build_site_health_snapshot(
     data: Mapping[str, Any],
     *,
@@ -165,8 +189,14 @@ def build_site_health_snapshot(
     site_id: str,
     ha_device_ids: dict[str, str],
     devices_available: bool,
+    optional_device_ids: AbstractSet[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Build a compact site-health payload for one site."""
+    """
+    Build a compact site-health payload for one site.
+
+    An offline device in ``optional_device_ids`` is counted and listed on its
+    own instead of needing attention, so it never degrades the health level.
+    """
     if site_record(data, site_id) is None:
         return build_unavailable_site_health(entry_id, site_id, "site_unavailable")
 
@@ -199,6 +229,7 @@ def build_site_health_snapshot(
     }
 
     attention_devices: list[dict[str, Any]] = []
+    optional_offline: list[dict[str, Any]] = []
     for device_id, device in devices.items():
         if not isinstance(device, dict):
             continue
@@ -206,16 +237,22 @@ def build_site_health_snapshot(
         kind = facts.kind
         state = facts.online_state
         by_kind[kind][state] += 1
-        if state in {"offline", "unknown"}:
-            attention_devices.append(
-                {
-                    "id": device_id,
-                    "name": str(device.get("name") or device_id),
-                    "kind": kind,
-                    "state": state,
-                    "ha_device_id": ha_device_ids.get(device_id),
-                }
-            )
+        if state == "online":
+            continue
+        card_id = _card_device_id(device_id)
+        item = {
+            "id": card_id,
+            "name": safe_name(device.get("name"), card_id or UNKNOWN_DEVICE),
+            "kind": kind,
+            "state": state,
+            "ha_device_id": ha_device_ids.get(device_id),
+        }
+        policy = device_availability_policy(facts, device_id, optional_device_ids)
+        # An unknown state is not an expected absence, so it stays visible.
+        if state == "offline" and policy == AVAILABILITY_OPTIONAL:
+            optional_offline.append(item)
+        else:
+            attention_devices.append(item)
 
     attention_devices.sort(
         key=lambda item: (
@@ -224,7 +261,8 @@ def build_site_health_snapshot(
             item["name"],
         )
     )
-    shown_attention = attention_devices[:5]
+    optional_offline.sort(key=lambda item: (item["kind"], item["name"]))
+    shown_attention = attention_devices[:ATTENTION_MAX]
     omitted = max(0, len(attention_devices) - len(shown_attention))
 
     reasons: list[str] = []
@@ -255,7 +293,7 @@ def build_site_health_snapshot(
         if isinstance(client, dict)
     ]
     payload: dict[str, Any] = {
-        "version": 1,
+        "version": SITE_HEALTH_VERSION,
         "entry_id": entry_id,
         "site_id": site_id,
         "site_name": site_display_name(data, site_id),
@@ -266,7 +304,7 @@ def build_site_health_snapshot(
         "health": {"level": level, "reasons": reasons},
         "gateway": {
             "present": gateway_facts is not None,
-            "name": str(gateway.get("name") or "Gateway") if gateway else None,
+            "name": safe_name(gateway.get("name"), "Gateway") if gateway else None,
             "state": gateway_facts.online_state if gateway_facts else "unknown",
             "uptime_s": gateway_facts.uptime_s if gateway_facts else None,
             "ha_device_id": ha_device_ids.get(gateway_id) if gateway_id else None,
@@ -276,6 +314,8 @@ def build_site_health_snapshot(
         "devices": by_kind,
         "attention_devices": shown_attention,
         "attention_omitted": omitted,
+        "optional_offline_count": len(optional_offline),
+        "optional_offline_devices": optional_offline[:ATTENTION_MAX],
         "clients": {
             "total": len(clients),
             "wired": connections.count("wired"),
@@ -292,7 +332,7 @@ def build_unavailable_site_health(
 ) -> dict[str, Any]:
     """Return an unavailable site-health payload."""
     payload: dict[str, Any] = {
-        "version": 1,
+        "version": SITE_HEALTH_VERSION,
         "entry_id": entry_id,
         "site_id": site_id,
         "site_name": site_id,
@@ -316,6 +356,8 @@ def build_unavailable_site_health(
         },
         "attention_devices": [],
         "attention_omitted": 0,
+        "optional_offline_count": 0,
+        "optional_offline_devices": [],
         "clients": {"total": 0, "wired": 0, "wireless": 0},
         "freshness": "unavailable",
     }

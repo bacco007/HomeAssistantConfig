@@ -57,6 +57,30 @@ def is_backoff_eligible_error(err: Exception) -> bool:
     return False
 
 
+def unsupported_resource_reason(err: UniFiResponseError) -> str | None:
+    """
+    Return why an optional resource reads as unsupported, or None for a failure.
+
+    The caller applies this only to a resource that has never answered. A 2xx
+    error is a console answering a path it lacks without JSON. A 4xx refusal is
+    a console that does not offer the resource in its current configuration:
+    one that reports external alarm management can still answer
+    ``/v1/external/arm-profiles`` with HTTP 400 (#616). Rate limiting (429),
+    request timeouts (408) and server errors stay failures.
+    """
+    status = err.status_code
+    if status < HTTPStatus.MULTIPLE_CHOICES:
+        return "non-JSON response"
+    if (
+        isinstance(err, UniFiRateLimitError)
+        or is_backoff_eligible_error(err)
+        or not HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
+    ):
+        return None
+    code = f", {err.api_error_code}" if err.api_error_code else ""
+    return f"HTTP {status}{code}"
+
+
 def extract_retry_after_seconds(err: Exception) -> float | None:
     """Return a positive finite Retry-After delay in seconds from an error, if any."""
     retry_after = getattr(err, "retry_after", None)

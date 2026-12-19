@@ -2,7 +2,7 @@
 """Constants for the UniFi Insights integration."""
 
 from datetime import timedelta
-from typing import Final
+from typing import Final, Literal
 
 DOMAIN = "unifi_insights"
 
@@ -101,6 +101,13 @@ DEFAULT_CARRIER_ACTIONS: Final = False
 # admin panel. Presentation only, so toggling it alone never reloads the entry.
 CONF_GROUP_DEVICES_BY_UPLINK: Final = "group_devices_by_uplink"
 DEFAULT_GROUP_DEVICES_BY_UPLINK: Final = False
+# Network devices the user expects to be offline at times, as
+# {site_id: [device_id, ...]}. Only optional devices are stored, so a device
+# that is not listed is essential. Applied in place, like device grouping.
+CONF_OPTIONAL_DEVICES: Final = "optional_devices"
+AVAILABILITY_ESSENTIAL: Final = "essential"
+AVAILABILITY_OPTIONAL: Final = "optional"
+type AvailabilityPolicy = Literal["essential", "optional"]
 
 # Provenance of a device's legacy parent link (``device["topology"]``):
 # ``uplink`` (current) or the ``last_uplink`` overlay (historical).
@@ -308,6 +315,7 @@ SERVICE_SET_VIDEO_MODE: Final = "set_video_mode"
 SERVICE_SET_MIC_VOLUME: Final = "set_mic_volume"
 SERVICE_SET_LCD_MESSAGE: Final = "set_lcd_message"
 SERVICE_LIST_LCD_IMAGES: Final = "list_lcd_images"
+SERVICE_GET_DOORBELL_SETTINGS: Final = "get_doorbell_settings"
 SERVICE_SET_LIGHT_MODE: Final = "set_light_mode"
 SERVICE_SET_LIGHT_LEVEL: Final = "set_light_level"
 SERVICE_PTZ_MOVE: Final = "ptz_move"
