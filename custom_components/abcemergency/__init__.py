@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.const import (
@@ -27,7 +28,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
-from ._attempts import async_remove_entry_journal
+from ._attempts import async_close_entry_journal, async_remove_entry_journal
 from .activity_anchor import async_setup_warning_activity_anchor
 from .api import ABCEmergencyClient
 from .const import (
@@ -167,6 +168,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # A refresh still running after unload must not write history or fire events
     entry.async_on_unload(coordinator.async_retire_history)
+    entry.async_on_unload(partial(async_close_entry_journal, hass, entry))
 
     # Register update listener for options
     entry.async_on_unload(entry.add_update_listener(async_update_options))

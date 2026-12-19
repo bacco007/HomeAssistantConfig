@@ -428,7 +428,9 @@ class _HistoryStore(Store[dict[str, dict[str, str] | list[str]]]):
     def __init__(self, hass: HomeAssistant, version: int, key: str) -> None:
         """Initialize the store and track failed migration writes."""
         # Incident IDs and sighting times can identify a monitored area.
-        super().__init__(hass, version, key, private=True)
+        # Core's default writer learns the temporary name after write() returns.
+        # Use its rollback path for partial writes too, not only failed renames.
+        super().__init__(hass, version, key, private=True, atomic_writes=True)
         self.migration_pending = False
         self.migration_failed = False
         self.migrated_data: dict[str, dict[str, str] | list[str]] | None = None
@@ -475,9 +477,27 @@ class _HistoryStore(Store[dict[str, dict[str, str] | list[str]]]):
         deferred = self.hass.state is CoreState.stopping
         migration_write = self.migration_pending
         self.migration_failed = False
-        await super().async_save(data)
         if deferred:
+            await super().async_save(data)
+            # Entry unload can drop this coordinator before Core fires FINAL_WRITE.
+            # Keep every pending writer, including a previous load of the entry.
+            self.hass.data.setdefault(_DEFERRED_HISTORY, {}).setdefault(self.key, set()).add(self)
             return
+        # Cancelling Store's executor wait cannot stop an atomic rename. Don't
+        # release the caller's history lock (or finish a cancelled setup-time
+        # migration) while that rename could still undo permanent removal.
+        writer = self.hass.async_create_task(super().async_save(data), eager_start=True)
+        try:
+            await asyncio.shield(writer)
+        except asyncio.CancelledError:
+            while not writer.done():
+                try:
+                    await asyncio.wait([writer])
+                except asyncio.CancelledError:
+                    continue
+            if not writer.cancelled():
+                writer.exception()
+            raise
         try:
             stored = await self._async_read_saved_data()
         except HomeAssistantError as err:
@@ -490,6 +510,16 @@ class _HistoryStore(Store[dict[str, dict[str, str] | list[str]]]):
             self.migration_pending = False
             self.migration_failed = False
             self.migrated_data = None
+
+    @staticmethod
+    async def async_drain_shutdown_writes(hass: HomeAssistant, key: str) -> None:
+        """Discard pending data and wait for any final rename before permanent removal."""
+        for writer in hass.data.get(_DEFERRED_HISTORY, {}).pop(key, set()):
+            # Store.async_remove neither waits for its writer nor clears data
+            # for a callback that Core has already scheduled. FINAL_WRITE consumes
+            # _data and awaits the executor under this lock on all supported Cores.
+            async with writer._write_lock:
+                writer._data = None
 
     async def _async_read_saved_data(self) -> dict[str, dict[str, str] | list[str]] | None:
         """Read saved history without rerunning a failed file migration."""
@@ -532,6 +562,9 @@ class _HistoryStore(Store[dict[str, dict[str, str] | list[str]]]):
             self.hass, self.version, self.key
         )
         return await reader.async_load()
+
+
+_DEFERRED_HISTORY: HassKey[dict[str, set[_HistoryStore]]] = HassKey(f"{DOMAIN}_deferred_history")
 
 
 class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
@@ -579,6 +612,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._entry = entry
         # Live map marker entity IDs that sensors reference (#255)
         self.marker_ids = MarkerEntityIds(hass)
+        self._publication_token = object()
+        self._pending_zone_containment: tuple[CoordinatorData, frozenset[str]] | None = None
         self._instance_type = instance_type
         self._state = state
         self._latitude = latitude
@@ -923,6 +958,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
     async def async_remove_storage(self) -> None:
         """Remove storage file when config entry is removed."""
         await self.async_retire_history()
+        await _HistoryStore.async_drain_shutdown_writes(self.hass, self._store.key)
         await self._store.async_remove()
 
     @staticmethod
@@ -944,7 +980,29 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             STORAGE_VERSION,
             f"{STORAGE_KEY_PREFIX}_{entry_id}",
         )
+        await _HistoryStore.async_drain_shutdown_writes(hass, store.key)
         await store.async_remove()
+
+    @property
+    def fixed_publication(self) -> object | None:
+        """Return an in-memory poll identity, not proof of warning eligibility."""
+        data = self.data
+        if (
+            self._instance_type != INSTANCE_TYPE_ZONE
+            or not self._is_current_entry()
+            or not self.last_update_success
+            or data is None
+            or data.instance_type != INSTANCE_TYPE_ZONE
+            or not data.location_available
+            or not data.feed_complete
+            or data.malformed_feed
+            or data.ambiguous_ids
+            or data.conflicting_source_ids
+            or data.unmatched_containment_marker_ids
+            or (data.current_latitude, data.current_longitude) != (self._latitude, self._longitude)
+        ):
+            return None
+        return self._publication_token
 
     @callback
     def async_update_listeners(self) -> None:
@@ -955,6 +1013,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         entities, for example ``notification_incident`` (#245). Platforms set up
         concurrently, so registration order does not guarantee either.
         """
+
+        # Rotate before callbacks, including on errors and equal-data recovery.
+        self._publication_token = object()
+
+        # Core has now installed both the snapshot and its success flag. Keep
+        # the existing ordering before entity callbacks, but let inline event
+        # conditions read this poll, not the preceding one. Consume once, even
+        # if a bus callback synchronously notifies listeners again.
+        pending = self._pending_zone_containment
+        if pending is not None and pending[0] is self.data:
+            self._pending_zone_containment = None
+            if self.last_update_success and self._is_current_entry() and not self._history_removed:
+                self._dispatch_current_containment_events(*pending)
 
         def order(item: tuple[int, tuple[CALLBACK_TYPE, object]]) -> int:
             update_callback, context = item[1]
@@ -1055,6 +1126,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     self.async_update_listeners()
                 raise
             finally:
+                self._pending_zone_containment = None
                 self._person_publication = None
                 if publication is not None and publication.unsubscribe is not None:
                     publication.unsubscribe()
@@ -1130,7 +1202,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             data = await self._async_update_data_serialized()
             publication = self._person_publication
             announcements = publication.announcements if publication is not None else None
-            return (announcements or self._announced_warnings).mark(data)
+            marked = (announcements or self._announced_warnings).mark(data)
+            if self._instance_type == INSTANCE_TYPE_ZONE and self._publish_lock.locked():
+                prior = self.data.conflicting_source_ids if self.data is not None else frozenset()
+                self._pending_zone_containment = (marked, prior)
+            return marked
 
     async def _async_update_data_serialized(self) -> CoordinatorData:
         """Fetch and process data while holding the refresh lock.
@@ -1227,10 +1303,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # seen-incident store is saving. Never publish stale containment state.
         if not self._is_current_entry():
             return data
-        self._dispatch_current_containment_events(data)
+        # Zone refreshes dispatch when Core publishes the marked result. A
+        # standalone data read has no Core publication phase.
+        if self._instance_type != INSTANCE_TYPE_ZONE or not self._publish_lock.locked():
+            self._dispatch_current_containment_events(data)
         return data
 
-    def _dispatch_current_containment_events(self, data: CoordinatorData) -> None:
+    def _dispatch_current_containment_events(
+        self, data: CoordinatorData, zone_prior_conflicts: frozenset[str] | None = None
+    ) -> None:
         with self._geometry_generation_lock:
             result_is_current = (
                 self._geometry_cache_valid
@@ -1241,7 +1322,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # Partial feeds can confirm positive containment and escalation events,
         # but cannot establish an exit from coverage that may be missing.
-        self._fire_containment_events(data)
+        self._fire_containment_events(data, zone_prior_conflicts)
 
     @staticmethod
     def _person_location_matches(
@@ -2655,7 +2736,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
             _LOGGER.info("New emergency incident detected")
 
-    def _fire_containment_events(self, data: CoordinatorData) -> None:
+    def _fire_containment_events(
+        self, data: CoordinatorData, zone_prior_conflicts: frozenset[str] | None = None
+    ) -> None:
         """Fire events for containment state changes.
 
         Fires events when the monitored location enters, exits, or is inside
@@ -2703,9 +2786,13 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # The first clean snapshot after a conflict establishes a new baseline;
         # it cannot prove which earlier observation this ID continued.
-        # Person dispatch runs after Core publishes the candidate to self.data.
+        # For a Zone publication self.data is already the current result.
         previous = publication.previous if publication is not None else self.data
-        prior_conflicts = previous.conflicting_source_ids if previous is not None else frozenset()
+        prior_conflicts = zone_prior_conflicts
+        if prior_conflicts is None:
+            prior_conflicts = (
+                previous.conflicting_source_ids if previous is not None else frozenset()
+            )
         skip_transitions = data.conflicting_source_ids | prior_conflicts
 
         # Handle first containment check - populate state without firing events

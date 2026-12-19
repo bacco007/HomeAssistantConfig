@@ -32,7 +32,7 @@ from .const import (
     EventLabelLiteral,
 )
 from .coverage_status import Coverage, assess_coverage
-from .entity import entity_source_for_entry
+from .entity import entity_source_for_entry, scoped_marker_prefix
 from .warning_levels import MAX_FUTURE_SKEW, warning_freshness
 
 if TYPE_CHECKING:
@@ -149,9 +149,10 @@ def _marker_registry_report(
         return report
 
     # SOURCE is the unique ID prefix that v0.1.0 used for every entry.
-    prefixes = (f"{entity_source_for_entry(entry)}_", f"{SOURCE}_")
+    scoped = scoped_marker_prefix(entry.entry_id)
+    prefixes = (f"{entity_source_for_entry(entry)}_", f"{SOURCE}_", scoped)
     current_ids = {
-        f"{prefix}{incident.id}"
+        prefix + (incident.id.encode().hex() if prefix == scoped else incident.id)
         for prefix in prefixes
         for incident in data.incidents + data.containing_incidents
     }

@@ -115,14 +115,24 @@ class FixedBinding:
     async def async_open(
         self, current: Callable[[], Snapshot | None], *, initialize: bool = False
     ) -> Attempts | None:
-        """Scope visibility to this grant; keep durable duplicate fences across grants."""
+        """Scope visibility to this grant; keep durable duplicate fences across grants.
+
+        Capture fixed_publication with the qualified inputs, not on each read.
+        Never stamp an old observation with a later poll's token. Source identity,
+        policy, freshness and complete material evidence remain provider duties.
+        """
 
         def scoped() -> Snapshot | None:
             if not self.channels(self._user.id):
                 return None
             observation = current()
             encoded = _snapshot_generation(observation)
-            if observation is None or encoded is None:
+            if (
+                observation is None
+                or encoded is None
+                or observation.publication is None
+                or observation.publication is not self._coordinator.fixed_publication
+            ):
                 return None
             generation = hashlib.sha256(self._epoch + encoded).hexdigest()
             return replace(observation, generation=generation)

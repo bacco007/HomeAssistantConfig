@@ -47,6 +47,11 @@ def entity_source_for_entry(config_entry: ConfigEntry) -> str:
     return config_entry.data.get(CONF_ENTITY_SOURCE) or config_entry.title or "ABC Emergency"
 
 
+def scoped_marker_prefix(entry_id: str) -> str:
+    """Keep collision IDs disjoint from legacy IDs, which all contain '_'."""
+    return f"marker:{entry_id.encode().hex()}:"
+
+
 class ABCEmergencyEntity(CoordinatorEntity[ABCEmergencyCoordinator]):
     """Base entity for ABC Emergency.
 

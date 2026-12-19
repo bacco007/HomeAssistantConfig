@@ -174,6 +174,13 @@ def async_register_attempt_views(
     View responses are private/no-store; pre-handler errors are HA responses
     with its own headers and login-abuse handling. They never see a list or
     consume a handle.
+
+    Only a successful Seen POST returning ``{"seen": true}`` confirms that
+    operation. Any other result, including ``not_found`` or a lost response,
+    is unconfirmed. A write can fail before or after durable replacement.
+    An empty list can also mean a hold or a changed binding. Never infer Seen
+    from a missing row, retry a notification on that basis, or treat Seen as
+    confirmation of delivery, safety or cancellation of a warning.
     """
     hass.http.register_view(_AttemptsView("list", resolve))
     hass.http.register_view(_AttemptsView("seen", resolve))

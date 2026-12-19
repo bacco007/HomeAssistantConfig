@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import DOMAIN, INSTANCE_TYPE_PERSON, INSTANCE_TYPE_STATE
 from .coordinator import ABCEmergencyCoordinator
 
 CONF_CONFIG_ENTRY_ID = "config_entry_id"
@@ -58,7 +58,7 @@ if HAS_CLASS_CONDITION_API:
             options = config.options or {}
             self._entry_id: str = str(options[CONF_CONFIG_ENTRY_ID])
             event_type = options.get(CONF_EVENT_TYPE)
-            self._event_type: str | None = str(event_type) if event_type is not None else None
+            self._event_type: str | None = None if event_type in (None, "") else str(event_type)
 
         def _async_check(self, **kwargs: Unpack[ConditionCheckParams]) -> bool:
             """Read the latest snapshot only; Core 2026.10 calls this on the condition itself."""
@@ -70,12 +70,25 @@ if HAS_CLASS_CONDITION_API:
                 raise ConditionErrorMessage(
                     "currently_covered", "latest feed update failed; coverage unknown"
                 )
-            if not data.location_available:
+            if not data.location_available or coordinator.instance_type == INSTANCE_TYPE_STATE:
                 raise ConditionErrorMessage("currently_covered", "location unavailable")
-            return any(
+            if any(
                 self._event_type is None or incident.event_type == self._event_type
                 for incident in data.containing_incidents
-            )
+            ):
+                return True
+            # A missing match on a partial poll must not satisfy a NOT condition.
+            if data.feed_incomplete:
+                raise ConditionErrorMessage(
+                    "currently_covered", "incomplete feed; coverage unknown"
+                )
+            # Preserve a reported match above, but do not infer absence for a
+            # different fix. Even a small move can cross a warning boundary.
+            if coordinator.instance_type == INSTANCE_TYPE_PERSON:
+                _, matches = coordinator.person_diagnostics_location()
+                if not matches:
+                    raise ConditionErrorMessage("currently_covered", "location unverified")
+            return False
 
         async def async_get_checker(self) -> ConditionChecker:
             """Return the checker for Core before 2026.10, which has no native checker."""
