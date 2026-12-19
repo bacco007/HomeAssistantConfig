@@ -43,3 +43,154 @@ set_manual_control:
       default: true
       selector:
         boolean:
+
+get_config:
+  name: Get configuration
+  description: "Return the settings, schemas, active schema and controlled lights."
+
+get_status:
+  name: Get status
+  description: "Return what Sundial is doing now, including each light's target, reported values and manual control."
+
+get_timeline:
+  name: Get timeline
+  description: "Return the calculated hourly values for the sun and every controlled light."
+  fields:
+    schema_id:
+      name: Schema ID
+      description: "Schema to calculate. Defaults to the active schema."
+      required: false
+      selector:
+        text:
+
+update_settings:
+  name: Update settings
+  description: "Change instance-wide settings. Omitted fields keep their value."
+  fields:
+    interval:
+      name: Interval
+      description: "Seconds between adaptation passes."
+      required: false
+      selector:
+        number:
+          min: 10
+          max: 86400
+          unit_of_measurement: s
+          mode: box
+    transition:
+      name: Transition
+      description: "Seconds a periodic adaptation takes."
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 86400
+          unit_of_measurement: s
+          mode: box
+    initial_transition:
+      name: Turn-on transition
+      description: "Seconds the first adaptation takes after a light turns on."
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 86400
+          unit_of_measurement: s
+          mode: box
+    send_split_delay:
+      name: Split-command delay
+      description: "Milliseconds between separate brightness and colour commands."
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 10000
+          unit_of_measurement: ms
+          mode: box
+    autoreset_control:
+      name: Auto-reset
+      description: "Seconds before manual control is handed back. 0 disables it."
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 86400
+          unit_of_measurement: s
+          mode: box
+    take_over_control:
+      name: Pause when controlled manually
+      description: "Pause Sundial for a light when it is changed by hand."
+      required: false
+      selector:
+        boolean:
+    sun_latitude:
+      name: Latitude
+      description: "Latitude for sun times. Null uses the home location."
+      required: false
+      selector:
+        number:
+          min: -90
+          max: 90
+          step: any
+          mode: box
+    sun_longitude:
+      name: Longitude
+      description: "Longitude for sun times. Null uses the home location."
+      required: false
+      selector:
+        number:
+          min: -180
+          max: 180
+          step: any
+          mode: box
+
+save_schema:
+  name: Save schema
+  description: "Create a schema or change an existing one. Only the given fields change. Returns the saved schema."
+  fields:
+    schema_id:
+      name: Schema ID
+      description: "Existing schema ID to change, or a new one to create."
+      required: true
+      selector:
+        text:
+    name:
+      name: Name
+      description: "Display name."
+      required: false
+      selector:
+        text:
+    sun:
+      name: Sun
+      description: "Sun fields to change, as returned by get_config. Times are HH:MM:SS or null, offsets and ramps are seconds."
+      required: false
+      selector:
+        object:
+    lights:
+      name: Lights
+      description: "Light fields to change, keyed by entity ID. Null resets a light to defaults. If given, hours must hold 24 entries (midnight first), each null to follow the sun or an object with brightness (%), color_temp (K) and optional rgb_color."
+      required: false
+      selector:
+        object:
+
+delete_schema:
+  name: Delete schema
+  description: "Delete a schema. Deleting the active one activates the default schema, which cannot be deleted."
+  fields:
+    schema_id:
+      name: Schema ID
+      description: "Schema ID as returned by get_config."
+      required: true
+      selector:
+        text:
+
+set_active_schema:
+  name: Set active schema
+  description: "Choose which schema drives the lights."
+  fields:
+    schema_id:
+      name: Schema ID
+      description: "Schema ID as returned by get_config."
+      required: true
+      selector:
+        text:

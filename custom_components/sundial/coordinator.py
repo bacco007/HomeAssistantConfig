@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
+import logging
 
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
@@ -61,6 +62,8 @@ from .const import (
 from .engine import DriveSignal, Target
 from .models import LightConfig, Schema, SunConfig
 from .store import SundialStore
+
+_LOGGER = logging.getLogger(__name__)
 
 # Transition (seconds) used when stepping the timeline preview, so the lights
 # follow the slider quickly instead of starting a long fade each step.
@@ -284,6 +287,12 @@ class SundialCoordinator:
     async def async_adapt_all(self) -> None:
         async with self._adapt_lock:
             now = dt_util.utcnow()
+            _LOGGER.debug(
+                "Adaptation pass: %d light(s), schema %s, enabled=%s",
+                len(self._lights),
+                self.data.active_schema_id,
+                self.enabled,
+            )
             drives = self._sun_drives(self.data.active_schema.sun, now)
             for entity_id in self._lights:
                 await self.async_adapt_one(entity_id, now=now, drives=drives)
@@ -322,8 +331,14 @@ class SundialCoordinator:
         """
         state = self.hass.states.get(entity_id)
         if state is None:
+            _LOGGER.debug("%s: not applied, entity has no state", entity_id)
             return
         target = self.compute_target(entity_id, dt_util.utcnow())
+        _LOGGER.debug(
+            "%s: applying sun default to a light Sundial doesn't control: %s",
+            entity_id,
+            target,
+        )
         light_cfg = self.data.active_schema.light_config(entity_id)
         await self._drive_light(
             entity_id,
@@ -351,13 +366,18 @@ class SundialCoordinator:
         rt.last_evaluated_at = now
         if not self.enabled:
             rt.last_outcome = OUTCOME_DISABLED
+            _LOGGER.debug("%s: skipped, Sundial is switched off", entity_id)
             return
         if rt.manual_control and not force:
             rt.last_outcome = OUTCOME_MANUAL
+            _LOGGER.debug(
+                "%s: skipped, under manual control (%s)", entity_id, rt.manual_reason
+            )
             return
         state = self.hass.states.get(entity_id)
         if state is None:
             rt.last_outcome = OUTCOME_NO_STATE
+            _LOGGER.debug("%s: skipped, entity has no state", entity_id)
             return
         target = self.compute_target(entity_id, now, drives)
         if (
@@ -369,6 +389,10 @@ class SundialCoordinator:
             # user — their intent wins. Flag it manual so the periodic pass
             # doesn't switch it off either; auto-reset (if configured) hands
             # it back to the schedule later.
+            _LOGGER.debug(
+                "%s: turned on while scheduled off; leaving it to the user",
+                entity_id,
+            )
             self._set_manual_control(
                 entity_id, True, reason=MANUAL_TURNED_ON_WHILE_OFF
             )
@@ -386,6 +410,12 @@ class SundialCoordinator:
             rt.last_outcome = (
                 OUTCOME_AT_TARGET if state.state == STATE_ON else OUTCOME_LIGHT_OFF
             )
+            _LOGGER.debug(
+                "%s: skipped, %s (target %s)",
+                entity_id,
+                "already at target" if state.state == STATE_ON else "light is off",
+                target,
+            )
             return
         light_cfg = self.data.active_schema.light_config(entity_id)
         # Turn-on, forced apply and preview-off snap quickly; the periodic
@@ -396,6 +426,17 @@ class SundialCoordinator:
             else self.settings.transition
         )
         scheduled_off = target.brightness_pct is not None and target.brightness_pct <= 0
+        _LOGGER.debug(
+            "%s: adapting to %s (state=%s, force=%s, initial=%s, allow_turn_on=%s, "
+            "transition=%ss)",
+            entity_id,
+            target,
+            state.state,
+            force,
+            initial,
+            allow_turn_on,
+            transition,
+        )
         if await self._drive_light(
             entity_id,
             light_cfg,
@@ -412,6 +453,7 @@ class SundialCoordinator:
             # _drive_light declined: the light is off and we never switch one on
             # just to adapt it (or to realise a scheduled 0%).
             rt.last_outcome = OUTCOME_LIGHT_OFF
+            _LOGGER.debug("%s: not written, light is off", entity_id)
 
     def compute_target(
         self,
@@ -527,6 +569,10 @@ class SundialCoordinator:
         else:
             color = {}
         if brightness is None and not color:
+            _LOGGER.debug(
+                "%s: no brightness or colour values to send",
+                entity_id,
+            )
             return  # nothing this light can accept
 
         base = {ATTR_ENTITY_ID: entity_id, ATTR_TRANSITION: transition}
@@ -535,6 +581,9 @@ class SundialCoordinator:
             # with a slight gap between them.
             await self._turn_on({**base, ATTR_BRIGHTNESS_PCT: brightness})
             delay = max(self.settings.send_split_delay / 1000.0, MIN_SPLIT_DELAY)
+            _LOGGER.debug(
+                "%s: split commands, colour follows in %.2fs", entity_id, delay
+            )
             await asyncio.sleep(delay)
             await self._turn_on({**base, **color})
             return
@@ -547,6 +596,7 @@ class SundialCoordinator:
     async def _turn_on(self, data: dict) -> None:
         context = Context()
         self._remember_context(context.id)
+        _LOGGER.debug("Calling light.turn_on: %s", data)
         await self.hass.services.async_call(
             LIGHT_DOMAIN, SERVICE_TURN_ON, data, blocking=False, context=context
         )
@@ -554,6 +604,9 @@ class SundialCoordinator:
     async def _turn_off(self, entity_id: str, transition: float) -> None:
         context = Context()
         self._remember_context(context.id)
+        _LOGGER.debug(
+            "Calling light.turn_off: %s (transition=%ss)", entity_id, transition
+        )
         await self.hass.services.async_call(
             LIGHT_DOMAIN,
             SERVICE_TURN_OFF,
@@ -695,8 +748,15 @@ class SundialCoordinator:
             # Externally turned on (e.g. physical switch): adapt unless the
             # user explicitly asked for values (the interceptor flags that).
             if not self._runtime[entity_id].manual_control:
+                _LOGGER.debug("%s: turned on externally; adapting it", entity_id)
                 self.hass.async_create_task(
                     self._adapt_one_locked(entity_id, initial=True)
+                )
+            else:
+                _LOGGER.debug(
+                    "%s: turned on under manual control (%s); not adapting",
+                    entity_id,
+                    self._runtime[entity_id].manual_reason,
                 )
             return
 
@@ -733,6 +793,11 @@ class SundialCoordinator:
             self._set_manual_control(
                 entity_id, True, reason=MANUAL_EXPLICIT_TURN_ON
             )
+        elif entity_id in self._runtime:
+            _LOGGER.debug(
+                "%s: explicit turn-on ignored, take-over control is disabled",
+                entity_id,
+            )
 
     @callback
     def _set_manual_control(
@@ -765,6 +830,13 @@ class SundialCoordinator:
 
         if not changed:
             return
+        _LOGGER.debug(
+            "%s: manual control %s (reason=%s, auto-reset at %s)",
+            entity_id,
+            "on" if manual else "off",
+            reason,
+            rt.auto_reset_at,
+        )
         if not manual:
             # Adapt the light back to schedule — but only if it's actually on
             # (this also fires when a light just turned off).
@@ -775,6 +847,7 @@ class SundialCoordinator:
 
     @callback
     def _auto_reset(self, entity_id: str, _now: datetime) -> None:
+        _LOGGER.debug("%s: auto-reset elapsed; handing control back", entity_id)
         self._set_manual_control(entity_id, False)
 
     def set_manual_control(self, entity_id: str, manual: bool) -> None:

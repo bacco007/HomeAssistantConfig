@@ -24,6 +24,7 @@ from .const import (
 from .coordinator import SundialCoordinator, get_coordinator
 from .interceptor import async_setup_interceptor
 from .panel import async_remove_panel, async_setup_panel
+from .services import async_register_config_services
 from .store import SundialStore
 
 
@@ -63,7 +64,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unloaded:
         hass.data.pop(DOMAIN, None)
         async_remove_panel(hass)
-        for service in (SERVICE_APPLY, SERVICE_SET_MANUAL_CONTROL):
+        for service in hass.services.async_services_for_domain(DOMAIN):
             hass.services.async_remove(DOMAIN, service)
     return unloaded
 
@@ -71,6 +72,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 def _async_register_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, SERVICE_APPLY):
         return
+
+    async_register_config_services(hass)
 
     async def handle_apply(call: ServiceCall) -> None:
         entity_ids = call.data.get(ATTR_ENTITY_ID)

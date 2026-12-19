@@ -151,7 +151,7 @@ def _lights_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> lis
     return lights
 
 
-def _config_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> dict:
+def config_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> dict:
     data = coordinator.data
     return {
         "settings": data.settings.to_dict(),
@@ -266,7 +266,7 @@ def _sun_status(coordinator: SundialCoordinator, now: datetime) -> dict:
     }
 
 
-def _status_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> dict:
+def status_payload(hass: HomeAssistant, coordinator: SundialCoordinator) -> dict:
     """A live snapshot of what the integration is doing, for the panel's
     per-item Status section. Read-only and never persisted."""
     now = dt_util.utcnow()
@@ -338,7 +338,7 @@ def _register_ws_commands(hass: HomeAssistant) -> None:
 @websocket_api.async_response
 @_with_coordinator
 async def ws_get_config(hass, connection, msg, coordinator) -> None:
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -355,7 +355,7 @@ async def ws_update_settings(hass, connection, msg, coordinator) -> None:
     merged.update(msg["settings"])
     coordinator.data.settings = GlobalSettings.from_dict(merged)
     await coordinator.async_apply_config_change()
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -378,7 +378,7 @@ async def ws_save_schema(hass, connection, msg, coordinator) -> None:
         return
     coordinator.data.schemas[schema.id] = schema
     await coordinator.async_apply_config_change()
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -401,7 +401,7 @@ async def ws_delete_schema(hass, connection, msg, coordinator) -> None:
     if coordinator.data.active_schema_id == schema_id:
         coordinator.data.active_schema_id = DEFAULT_SCHEMA_ID
     await coordinator.async_apply_config_change()
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -416,7 +416,7 @@ async def ws_delete_schema(hass, connection, msg, coordinator) -> None:
 async def ws_set_active_schema(hass, connection, msg, coordinator) -> None:
     coordinator.set_active_schema(msg["schema_id"])
     await coordinator.async_apply_config_change()
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 def _resolve_schema(coordinator: SundialCoordinator, msg) -> Schema | None:
@@ -482,7 +482,7 @@ async def ws_apply(hass, connection, msg, coordinator) -> None:
     raw = msg.get("entity_id")
     entity_ids = [raw] if isinstance(raw, str) else raw
     await coordinator.async_apply(entity_ids)
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -518,7 +518,7 @@ async def ws_import(hass, connection, msg, coordinator) -> None:
         return
     coordinator.store.data = parsed
     await coordinator.async_apply_config_change()
-    connection.send_result(msg["id"], _config_payload(hass, coordinator))
+    connection.send_result(msg["id"], config_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -527,7 +527,7 @@ async def ws_import(hass, connection, msg, coordinator) -> None:
 @_with_coordinator
 async def ws_status(hass, connection, msg, coordinator) -> None:
     """Live diagnostics for the panel's Status section (polled while open)."""
-    connection.send_result(msg["id"], _status_payload(hass, coordinator))
+    connection.send_result(msg["id"], status_payload(hass, coordinator))
 
 
 @websocket_api.require_admin
@@ -547,4 +547,4 @@ async def ws_set_manual_control(hass, connection, msg, coordinator) -> None:
     waiting for the next poll.
     """
     coordinator.set_manual_control(msg["entity_id"], msg["manual"])
-    connection.send_result(msg["id"], _status_payload(hass, coordinator))
+    connection.send_result(msg["id"], status_payload(hass, coordinator))
