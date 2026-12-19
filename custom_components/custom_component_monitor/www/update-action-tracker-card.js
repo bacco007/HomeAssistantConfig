@@ -4,7 +4,7 @@
  * Skip, Update, and Update & Action buttons.
  */
 
-const CARD_VERSION = "1.23.2";
+const CARD_VERSION = "1.23.3";
 const UAT_DOMAIN = "custom_component_monitor";
 // #91: AI summaries and the ai_enabled flag live here, not on the update.*
 // entities. Both the card and its editor read it.
@@ -64,6 +64,116 @@ function uatStaleNoticeHtml(attrs) {
 function uatStaleBadgeHtml(attrs) {
   if (!attrs || !attrs.data_stale) return "";
   return '<span class="badge stale"><span class="glyph stale"></span> Stale</span>';
+}
+
+/* -- Brand images (1.23.3) -------------------------------------
+ *
+ * From Home Assistant 2026.12 the logos HACS/Marketplace updates point at live
+ * under /api/brands/..., and Home Assistant only serves them to an
+ * authenticated request. An <img> cannot send the auth header, so the address
+ * has to carry a short-lived token from the brands/access_token WebSocket
+ * command - what Home Assistant's own frontend does (src/util/brands-url.ts).
+ * The token rotates every 30 minutes and the previous one stays valid until
+ * the next rotation, so a token is good for at least 30 minutes from when it
+ * was fetched. Shared by every copy of the card on the page.
+ */
+const UAT_BRANDS_PREFIX = "/api/brands/";
+// Refetched once older than this. With the 5-minute check below, a token is
+// replaced by 25 minutes at the latest - inside its 30-minute guarantee.
+const UAT_BRANDS_MAX_AGE_MS = 20 * 60 * 1000;
+const UAT_BRANDS_CHECK_MS = 5 * 60 * 1000;
+// Right after a Home Assistant restart the command can fail for a few seconds.
+const UAT_BRANDS_RETRY_MS = [0, 500, 1000, 2000, 5000, 10000, 15000];
+// After every retry has failed, wait this long before trying again, so a Home
+// Assistant without the command is not asked on every state change.
+const UAT_BRANDS_FAIL_BACKOFF_MS = 60 * 1000;
+const uatBrands = { token: null, fetchedAt: 0, failedAt: 0, inFlight: null };
+
+function uatBrandsTokenFresh(now) {
+  return !!uatBrands.token && (now || Date.now()) - uatBrands.fetchedAt < UAT_BRANDS_MAX_AGE_MS;
+}
+
+/** Fetch a new token. Concurrent callers share the one request. */
+function uatFetchBrandsToken(hass) {
+  if (uatBrands.inFlight) return uatBrands.inFlight;
+  if (Date.now() - uatBrands.failedAt < UAT_BRANDS_FAIL_BACKOFF_MS) {
+    return Promise.resolve(uatBrands.token);
+  }
+  uatBrands.inFlight = (async () => {
+    try {
+      for (const delay of UAT_BRANDS_RETRY_MS) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        try {
+          const res = await hass.callWS({ type: "brands/access_token" });
+          if (res && res.token) {
+            uatBrands.token = String(res.token);
+            uatBrands.fetchedAt = Date.now();
+            return uatBrands.token;
+          }
+        } catch (_err) {
+          /* Try again after the next delay. */
+        }
+      }
+      uatBrands.failedAt = Date.now();
+      return uatBrands.token;
+    } finally {
+      uatBrands.inFlight = null;
+    }
+  })();
+  return uatBrands.inFlight;
+}
+
+/**
+ * The address to put in an <img>. A brands address gets the token added; any
+ * other address is returned unchanged. A brands address with no token yet
+ * returns "" so the caller shows the placeholder instead of a broken image.
+ */
+function uatBrandsSrc(url) {
+  const raw = String(url || "");
+  if (!raw.startsWith(UAT_BRANDS_PREFIX)) return raw;
+  if (!uatBrands.token) return "";
+  return raw + (raw.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(uatBrands.token);
+}
+
+/* -- Release notes (1.23.3) -------------------------------------
+ *
+ * Home Assistant 2026.12 changed update/release_notes from returning the notes
+ * as a string to returning {release_notes, messages}. `messages` are Home
+ * Assistant's own short notices about the update, each with a severity.
+ */
+const UAT_NO_NOTES = "_No release notes available._";
+
+function uatParseReleaseNotes(result) {
+  const r = result && typeof result === "object" ? result : {};
+  const notes = typeof r.release_notes === "string" && r.release_notes.trim()
+    ? r.release_notes
+    : UAT_NO_NOTES;
+  const messages = Array.isArray(r.messages)
+    ? r.messages
+        .filter((m) => m && m.message)
+        .map((m) => ({ severity: String(m.severity || "info"), message: String(m.message) }))
+    : [];
+  return { notes, messages };
+}
+
+/** Maps an alert or message type to one of the four .ha-alert styles. */
+function uatAlertClass(type) {
+  const k = String(type).toLowerCase();
+  if (k === "warning") return "warning";
+  if (k === "error" || k === "danger" || k === "caution") return "error";
+  if (k === "success" || k === "tip") return "success";
+  return "info"; // note, important, info, hint, default
+}
+
+// Each message starts with a word, so the severity never rests on colour alone.
+const UAT_ALERT_LABELS = { warning: "Warning", error: "Error", success: "Done", info: "Note" };
+
+function uatMessagesHtml(messages) {
+  return (messages || []).map((m) => {
+    const cls = uatAlertClass(m.severity);
+    return '<div class="ha-alert ha-alert-' + cls + ' ha-message">' +
+      "<strong>" + UAT_ALERT_LABELS[cls] + ":</strong> " + uatEscapeHtml(m.message) + "</div>";
+  }).join("");
 }
 
 /* -- Editor Element -------------------------------------------
@@ -269,6 +379,39 @@ class UpdateActionTrackerCard extends HTMLElement {
     // #111: updates that need a newer Home Assistant are hidden by default.
     this._showIncompatible = false;
     this._eligibleEntities = []; // the subset "Update all" may actually install
+    this._renderedBrandsToken = null; // the logo token the last render used
+    this._brokenPics = new Set(); // logo addresses that failed to load
+    this._brandsTimer = null;
+  }
+
+  connectedCallback() {
+    // Keeps the logo token fresh while the dashboard sits open with nothing
+    // changing. Cleared when the card leaves the page.
+    if (!this._brandsTimer) {
+      this._brandsTimer = setInterval(() => this._ensureBrandsToken(), UAT_BRANDS_CHECK_MS);
+    }
+    this._ensureBrandsToken();
+  }
+
+  disconnectedCallback() {
+    if (this._brandsTimer) {
+      clearInterval(this._brandsTimer);
+      this._brandsTimer = null;
+    }
+  }
+
+  /** Fetch the logo token when missing or old; re-render once it changes. */
+  async _ensureBrandsToken() {
+    if (!this._hass || typeof this._hass.callWS !== "function") return;
+    if (!uatBrandsTokenFresh()) {
+      await uatFetchBrandsToken(this._hass);
+    }
+    if (this.isConnected === false) return; // left the page while fetching
+    if (uatBrands.token && uatBrands.token !== this._renderedBrandsToken) {
+      // Addresses that failed under the old token get a fresh try.
+      this._brokenPics.clear();
+      this._doRender();
+    }
   }
 
   /* -- Lovelace lifecycle ------------------------------------- */
@@ -294,6 +437,7 @@ class UpdateActionTrackerCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (!uatBrandsTokenFresh() && !uatBrands.inFlight) this._ensureBrandsToken();
     const hash = this._computeStateHash();
     if (hash !== this._lastStateHash) {
       this._lastStateHash = hash;
@@ -732,9 +876,9 @@ class UpdateActionTrackerCard extends HTMLElement {
         type: "update/release_notes",
         entity_id: entityId,
       });
-      this._releaseNotes[entityId] = result || "_No release notes available._";
+      this._releaseNotes[entityId] = uatParseReleaseNotes(result);
     } catch (_err) {
-      this._releaseNotes[entityId] = "_Could not load release notes._";
+      this._releaseNotes[entityId] = { notes: "_Could not load release notes._", messages: [] };
     }
     this._loadingNotes[entityId] = false;
     this._doRender();
@@ -769,6 +913,10 @@ class UpdateActionTrackerCard extends HTMLElement {
       }
     }
     if (renderId !== this._renderId) return;
+    // Recorded here, before either branch, so the unavailable screen (which
+    // has no logos) does not count as "rendered without the token" and get
+    // re-rendered every time the token is checked.
+    this._renderedBrandsToken = uatBrands.token;
     if (unavailable) {
       this._shownEntities = [];
       this._eligibleEntities = [];
@@ -1072,8 +1220,12 @@ class UpdateActionTrackerCard extends HTMLElement {
         '<span>Requirement unknown</span></div>';
     }
 
-    const pictureHtml = picture
-      ? '<img class="entity-pic" src="' + uatEscapeHtml(picture) + '" alt="" />'
+    /* 1.23.3: a logo served by Home Assistant needs the brands token in its
+       address. Until the token arrives, or if the logo fails to load, the row
+       shows the grey box icon rather than a broken image. */
+    const pictureSrc = uatBrandsSrc(picture);
+    const pictureHtml = pictureSrc && !this._brokenPics.has(pictureSrc)
+      ? '<img class="entity-pic" src="' + uatAttr(uatEscapeHtml(pictureSrc)) + '" alt="" />'
       : '<ha-icon class="entity-icon" icon="mdi:package-variant"></ha-icon>';
 
     let notesHtml = "";
@@ -1081,7 +1233,10 @@ class UpdateActionTrackerCard extends HTMLElement {
       if (this._loadingNotes[entityId]) {
         notesHtml = '<div class="notes"><div class="notes-loading">Loading release notes...</div></div>';
       } else if (this._releaseNotes[entityId]) {
-        notesHtml = '<div class="notes"><div class="notes-content">' + this._renderMarkdown(this._releaseNotes[entityId]) + '</div></div>';
+        // Home Assistant's own notices about the update go first.
+        const rn = this._releaseNotes[entityId];
+        notesHtml = '<div class="notes"><div class="notes-content">' +
+          uatMessagesHtml(rn.messages) + this._renderMarkdown(rn.notes) + '</div></div>';
       }
     }
 
@@ -1216,13 +1371,7 @@ class UpdateActionTrackerCard extends HTMLElement {
     /* Alerts (#68). Render before the line-based transforms so multi-line
        bodies survive. uatEscapeHtml escapes < > & but NOT quotes, so the
        real escaped form is &lt;ha-alert alert-type="warning"&gt;…&lt;/ha-alert&gt;. */
-    const alertClass = (t) => {
-      const k = String(t).toLowerCase();
-      if (k === "warning") return "warning";
-      if (k === "error" || k === "danger" || k === "caution") return "error";
-      if (k === "success" || k === "tip") return "success";
-      return "info"; // note, important, info, hint, default
-    };
+    const alertClass = uatAlertClass;
     // HA alert element (any/no quotes around the type, body may span lines).
     html = html.replace(
       /&lt;ha-alert\s+alert-type=["']?([a-zA-Z]+)["']?\s*&gt;([\s\S]*?)&lt;\/ha-alert&gt;/g,
@@ -1283,6 +1432,23 @@ class UpdateActionTrackerCard extends HTMLElement {
 
   _bindEvents() {
     const self = this;
+    /* 1.23.3: a logo that fails to load becomes the grey box icon, and stays
+       that way for this address. A new token gives a new address, so a logo
+       that failed only because its token had expired is tried again. */
+    // Only brands addresses are remembered: they change with every token, so a
+    // remembered failure clears itself. Any other address is retried on the
+    // next render. The listener is attached in the same task as innerHTML, so
+    // no load error can fire before it.
+    this.shadowRoot.querySelectorAll("img.entity-pic").forEach(function(img) {
+      img.addEventListener("error", function() {
+        const src = img.getAttribute("src") || "";
+        if (src.startsWith(UAT_BRANDS_PREFIX)) self._brokenPics.add(src);
+        const icon = document.createElement("ha-icon");
+        icon.className = "entity-icon";
+        icon.setAttribute("icon", "mdi:package-variant");
+        img.replaceWith(icon);
+      }, { once: true });
+    });
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach(function(el) {
       el.addEventListener("click", function(e) {
         e.stopPropagation();
