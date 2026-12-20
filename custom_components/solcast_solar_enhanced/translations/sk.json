@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "Lokalita a systém",
+        "data": {
+          "latitude": "Zemepisná šírka",
+          "longitude": "Zemepisná dĺžka",
+          "capacity_kw": "Výkon systému (kW AC — menovitý výkon meniča)",
+          "tilt": "Sklon panelov (°)",
+          "azimuth": "Azimut panelov (°)",
+          "pv_actual_sensor": "Senzor výkonu / výroby FV",
+          "pv_export_sensor": "Senzor dodávky FV do siete",
+          "pv_actual_input_mode": "Typ senzora FV",
+          "pv_export_input_mode": "Typ senzora dodávky FV",
+          "mppt1_voltage_sensor": "Snímač jednosmerného napätia MPPT 1 (voliteľné, na detekciu obmedzovania)",
+          "mppt1_current_sensor": "Snímač jednosmerného prúdu MPPT 1 (voliteľné)",
+          "mppt2_voltage_sensor": "Snímač jednosmerného napätia MPPT 2 (voliteľné)",
+          "mppt2_current_sensor": "Snímač jednosmerného prúdu MPPT 2 (voliteľné)",
+          "grid_voltage_sensor": "Senzor napätia siete (voliteľný, na zistenie obmedzenia)",
+          "inverter_temp_sensor": "Senzor teploty meniča (voliteľný)",
+          "inverter_limited_sensor": "Stav obmedzenia meniča (voliteľný binárny senzor)",
+          "grid_power_sensor": "Senzor výkonu siete (voliteľný, na zistenie obmedzenia dodávky)",
+          "grid_power_export_positive": "Senzor výkonu siete udáva dodávku ako kladnú",
+          "generation_power_sensor": "Senzor vyrábaného výkonu (voliteľný, na zistenie obmedzenia dodávky)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Odporúčané: kumulatívne počítadlo energie (Wh/kWh, total_increasing). Ak máte iba meranie výkonu, použite kĺzavého štatistického pomocníka mean_linear (kW) — nie surový okamžitý senzor. Súčet celého systému — systémy s viacerými poľami priraďujú každé pole aj na nasledujúcej stránke pre jednotlivé lokality.",
+          "pv_export_sensor": "Uprednostňuje sa kumulatívne počítadlo dodanej energie (Wh/kWh); inak kĺzavý pomocník mean_linear (kW).",
+          "pv_actual_input_mode": "Automatická detekcia vyberá medzi počítadlom energie a priemerným výkonom podľa jednotky (Wh/kWh alebo W/kW).",
+          "pv_export_input_mode": "Automatická detekcia podľa jednotky. Odporúča sa počítadlo energie.",
+          "mppt1_voltage_sensor": "Voliteľné snímače jednosmerného reťazca pre každý MPPT (napr. Fronius). Nasmerujte na surové entity napätia/prúdu jednotlivých reťazcov – integrácia berie maximálne napätie a minimálny prúd za každý 30-minútový interval z histórie, takže pomocník štatistík nie je potrebný. Napätie stúpajúce k napätiu naprázdno pri súčasnom poklese prúdu je odtlačok mimo MPP spôsobený obmedzovaním dodávky. MPPT 2 je voliteľný; meniče s jedným trackerom ho nechajú prázdny. Zobrazuje sa len pre systémy s jedným poľom — pri viacerých poliach sa napätie/prúd každého poľa nastavuje v kroku pre jednotlivé lokality.",
+          "capacity_kw": "Menovitý striedavý (AC) výkon vášho meniča — nie celkový výkon panelov (DC). Merania na úrovni alebo nad touto hodnotou vynásobenou prahom orezania sa považujú za orezanie meniča a vylučujú sa z ladenia a tienenia. Načíta sa automaticky zo Solcast, ak to vaše lokality hlásia; táto hodnota je záložná.",
+          "grid_voltage_sensor": "Striedavé napätie, ktoré menič meria v mieste pripojenia. Ukladá sa maximum a medián každej polhodiny, aby sa obdobia, keď vysoké napätie znížilo výkon meniča, dali neskôr odlíšiť od tienenia. Zatiaľ sa len zaznamenáva.",
+          "inverter_temp_sensor": "Ukladá sa ako maximum každej polhodiny, aby sa tepelné obmedzenie dalo neskôr odlíšiť od tienenia. Zatiaľ sa len zaznamenáva.",
+          "inverter_limited_sensor": "Binárny senzor, ktorý je zapnutý, kým menič z akéhokoľvek dôvodu obmedzuje výkon: limit pretokov, príkaz prevádzkovateľa siete alebo derating. Priraďte k nemu stav meniča pomocou šablóny. Ukladá sa podiel každej polhodiny, keď bol zapnutý. Zatiaľ sa len zaznamenáva.",
+          "grid_power_sensor": "Aktuálny výkon v mieste pripojenia k sieti vo W alebo kW, kladný pri odbere (konvencia Home Assistant). Musí sa aktualizovať aspoň raz za minútu. Za každú polhodinu sa zaznamená, koľkokrát zostal stály, kým sa výroba menila – tak sa prejavuje obmedzenie dodávky. Zatiaľ sa iba zaznamenáva.",
+          "grid_power_export_positive": "Zapnite, ak je senzor výkonu siete pri dodávke kladný. Konvencia Home Assistant aj panela Energia je kladná pri odbere. Potrebné len na odlíšenie obmedzenia výroby alebo vypnutia od obmedzenia dodávky, ktoré nastúpi, keď sa vypne veľký spotrebič.",
+          "generation_power_sensor": "Aktuálny výstupný výkon meniča vo W alebo kW, aktualizovaný aspoň raz za minútu. Nechajte prázdne, ak chcete namiesto toho použiť senzory napätia a prúdu MPPT. Zatiaľ sa iba zaznamenáva."
+        }
+      },
+      "database": {
+        "title": "Úložisko",
+        "description": "História sa ukladá do zabudovaného súboru (config/solcast_solar_enhanced.db) — bez potreby nastavenia. Ponechajte zapnuté, aby ladenie a tlmenie fungovali.",
+        "data": {
+          "db_enabled": "Povoliť ukladanie histórie",
+          "db_retention_days": "Uchovávať históriu počas (dni, 0 = uchovať všetko)"
+        },
+        "data_description": {
+          "db_retention_days": "0 uchová celú históriu (predvolené). Hodnota obmedzí databázu na zariadeniach s nízkym výkonom denným mazaním starších riadkov — sezónne tlmenie však používa okno cez viac rokov, preto uchovajte aspoň ~400 dní (≈13 mesiacov), ak sa naň spoliehate."
+        }
+      },
+      "battery": {
+        "title": "Batériové úložisko",
+        "description": "Voliteľné — ak nemáte batériu, nechajte všetko prázdne. Nabíjanie batérie sa zatiaľ iba ukladá a zobrazuje v senzore „Nabíjanie batérie priemer za 30 min“; neovplyvňuje ladenie ani tlmenie.",
+        "data": {
+          "battery_stat_sensor": "Senzor nabíjacieho výkonu batérie (voliteľné)",
+          "battery_reverse_sign": "Senzor hlási nabíjanie ako zápornú hodnotu",
+          "battery_enabled": "Použiť surový senzor batérie ako záložný",
+          "battery_mode": "Typ surového senzora",
+          "battery_net_sensor": "Senzor čistého výkonu batérie (so znamienkom)",
+          "battery_charge_sensor": "Senzor iba nabíjania batérie"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Priemerný výkon batérie za posledných 30 minút, ideálne štatistický pomocník mean_linear. Kladný pri nabíjaní, záporný pri vybíjaní (ak je to u vás naopak, zaškrtnite možnosť nižšie). W alebo kW, prepočíta sa automaticky. Zobrazujú sa iba senzory výkonu.",
+          "battery_reverse_sign": "Zaškrtnite, ak sú vaše senzory batérie pri nabíjaní záporné. Platí pre priemerovaný aj čistý senzor.",
+          "battery_enabled": "Čítať namiesto toho surový senzor, keď priemerovaný senzor nie je nastavený alebo ukazuje nulu.",
+          "battery_mode": "Čistý: jeden senzor výkonu so znamienkom (kladný = nabíjanie). Iba nabíjanie: senzor, ktorý nikdy nie je záporný — nabíjací výkon alebo kumulatívne počítadlo nabíjacej energie.",
+          "battery_net_sensor": "Výkon batérie so znamienkom, W alebo kW. Vybíjanie sa ignoruje.",
+          "battery_charge_sensor": "Nabíjací výkon (W/kW) alebo kumulatívne počítadlo nabíjacej energie (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "Ladenie FV a tlmenie",
+        "data": {
+          "auto_tuning": "Automatické ladenie FV",
+          "auto_dampening": "Automatické tlmenie",
+          "dampening_gate": "Upozorniť, keď sa ladenie nezhoduje s orientáciou Solcast",
+          "sunpos_dampening": "Tlmenie podľa polohy slnka (ostrý horizont, beta)",
+          "cloud_threshold": "Prah oblačnosti (%)",
+          "cloud_max_include": "Maximálna oblačnosť na zahrnutie (%)",
+          "kt_threshold": "Prah indexu jasnosti (jasná obloha)",
+          "clipping_threshold": "Prah orezania (zlomok výkonu)",
+          "export_limit_kw": "Limit dodávky do siete (kW, 0 = vypnuté)"
+        },
+        "data_description": {
+          "auto_dampening": "Každých 6 hodín odošle do Solcast PV Forecast krivku zatienenia nameranú z vašej vlastnej histórie. Tým preberá tlmenie Solcast PV Forecast vrátane hodinových hodnôt: zapne podrobné tlmenie (pre každú lokalitu) a nahradí faktory každej lokality, takže tlmenie, ktoré ste tam nastavili ručne, sa prestane uplatňovať, kým je táto možnosť zapnutá. Ak sa nenájde žiadna lokalita Solcast, zapíše namiesto toho hodinové hodnoty. Preskočí sa, kým je zapnuté vlastné automatické tlmenie Solcast PV Forecast.",
+          "sunpos_dampening": "Vypočíta faktor každej polhodiny z predchádzajúcich meraní pri takmer rovnakej polohe slnka, za každého počasia. Určené pre ostrý horizont, napríklad budovu alebo rad stromov, ktoré zakrývajú nízke slnko. Pri nezatienenom alebo mierne zatienenom poli nechajte vypnuté."
+        }
+      },
+      "sites": {
+        "title": "Priradenie senzorov pre jednotlivé lokality",
+        "description": "Zistených {count} lokalít Solcast. Najprv vyberte, ako sa vaše polia merajú. „Každé pole má vlastný snímač výroby“ – priraďte každému poľu jeho vlastný AC snímač (mikromeniče, napr. Enphase, alebo jeden menič na pole); DC nechajte prázdne. „Jeden zdieľaný menič“ – nastavte rovnaký AC snímač celého systému na každé pole a každému priraďte jeho DC/MPPT snímač, aby sa výroba rozdelila podľa podielu DC. „Jeden kombinovaný merač, žiadne údaje pre jednotlivé polia“ – vyberte túto možnosť, keď jeden snímač meria celý systém a nie sú dostupné DC údaje pre jednotlivé reťazce (napr. Tesla Powerwall 3): polia sa nepriradia a inštalácia sa sleduje ako jeden systém, pretože výrobu jednotlivých polí nemožno zo súhrnného merania rekonštruovať. Voliteľne pridajte napätie/prúd každého MPPT na diagnostiku. Lokalitu nechajte prázdnu, ak ju chcete preskočiť. „Typ snímača“ je zvyčajne Automatická detekcia.",
+        "data": {
+          "__site_topology__": "Ako sa merajú vaše polia?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "Rozdelenie podľa DC vyžaduje snímač DC/MPPT pre každé pole. Pridajte chýbajúci DC snímač alebo prepnite na „každé pole má vlastný snímač výroby“.",
+      "dc_split_ac_mismatch": "Rozdelenie podľa DC vyžaduje rovnaký zdieľaný AC snímač výroby na každom poli. Použite jeden identický AC snímač vo všetkých riadkoch alebo prepnite na „každé pole má vlastný snímač výroby“.",
+      "invalid_auth": "OpenWeatherMap odmietol tento API kľúč. Skontrolujte preklepy — novo vytvorený kľúč môže tiež potrebovať niekoľko hodín na aktiváciu.",
+      "cannot_connect": "Nepodarilo sa spojiť s OpenWeatherMap. Skontrolujte pripojenie na internet a skúste to znova.",
+      "owm_key_missing": "OpenWeatherMap je zapnutý, ale nebol zadaný žiadny API kľúč. Zadajte kľúč, alebo OpenWeatherMap vypnite a nechajte oblačnosť dodávať Open-Meteo.",
+      "direct_ac_duplicate": "Rovnaký snímač výroby je priradený k viac ako jednému poľu, čím by sa výroba celej inštalácie počítala pri každom z nich. Priradte každému poľu vlastný snímač alebo – ak jeden snímač meria celý systém – prepnite na „jeden kombinovaný merač, žiadne údaje pre jednotlivé polia“.",
+      "power_sensor_required": "Tu je potrebný senzor aktuálneho výkonu (W alebo kW), nie počítadlo energie."
+    },
+    "abort": {
+      "reconfigure_successful": "Rekonfigurácia bola úspešná"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "Lokalita a systém",
+        "data": {
+          "latitude": "Zemepisná šírka",
+          "longitude": "Zemepisná dĺžka",
+          "capacity_kw": "Výkon systému (kW AC — menovitý výkon meniča)",
+          "tilt": "Sklon panelov (°)",
+          "azimuth": "Azimut panelov (°)",
+          "pv_actual_sensor": "Senzor výkonu / výroby FV",
+          "pv_export_sensor": "Senzor dodávky FV do siete",
+          "pv_actual_input_mode": "Typ senzora FV",
+          "pv_export_input_mode": "Typ senzora dodávky FV",
+          "mppt1_voltage_sensor": "Snímač jednosmerného napätia MPPT 1 (voliteľné, na detekciu obmedzovania)",
+          "mppt1_current_sensor": "Snímač jednosmerného prúdu MPPT 1 (voliteľné)",
+          "mppt2_voltage_sensor": "Snímač jednosmerného napätia MPPT 2 (voliteľné)",
+          "mppt2_current_sensor": "Snímač jednosmerného prúdu MPPT 2 (voliteľné)",
+          "grid_voltage_sensor": "Senzor napätia siete (voliteľný, na zistenie obmedzenia)",
+          "inverter_temp_sensor": "Senzor teploty meniča (voliteľný)",
+          "inverter_limited_sensor": "Stav obmedzenia meniča (voliteľný binárny senzor)",
+          "grid_power_sensor": "Senzor výkonu siete (voliteľný, na zistenie obmedzenia dodávky)",
+          "grid_power_export_positive": "Senzor výkonu siete udáva dodávku ako kladnú",
+          "generation_power_sensor": "Senzor vyrábaného výkonu (voliteľný, na zistenie obmedzenia dodávky)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Odporúčané: kumulatívne počítadlo energie (Wh/kWh, total_increasing). Ak máte iba meranie výkonu, použite kĺzavého štatistického pomocníka mean_linear (kW) — nie surový okamžitý senzor.",
+          "pv_export_sensor": "Uprednostňuje sa kumulatívne počítadlo dodanej energie (Wh/kWh); inak kĺzavý pomocník mean_linear (kW).",
+          "pv_actual_input_mode": "Automatická detekcia vyberá medzi počítadlom energie a priemerným výkonom podľa jednotky (Wh/kWh alebo W/kW).",
+          "pv_export_input_mode": "Automatická detekcia podľa jednotky. Odporúča sa počítadlo energie.",
+          "mppt1_voltage_sensor": "Voliteľné snímače jednosmerného reťazca pre každý MPPT (napr. Fronius). Nasmerujte na surové entity napätia/prúdu jednotlivých reťazcov – integrácia berie maximálne napätie a minimálny prúd za každý 30-minútový interval z histórie, takže pomocník štatistík nie je potrebný. Napätie stúpajúce k napätiu naprázdno pri súčasnom poklese prúdu je odtlačok mimo MPP spôsobený obmedzovaním dodávky. MPPT 2 je voliteľný; meniče s jedným trackerom ho nechajú prázdny.",
+          "capacity_kw": "Menovitý striedavý (AC) výkon vášho meniča — nie celkový výkon panelov (DC). Merania na úrovni alebo nad touto hodnotou vynásobenou prahom orezania sa považujú za orezanie meniča a vylučujú sa z ladenia a tienenia. Načíta sa automaticky zo Solcast, ak to vaše lokality hlásia; táto hodnota je záložná.",
+          "grid_voltage_sensor": "Striedavé napätie, ktoré menič meria v mieste pripojenia. Ukladá sa maximum a medián každej polhodiny, aby sa obdobia, keď vysoké napätie znížilo výkon meniča, dali neskôr odlíšiť od tienenia. Zatiaľ sa len zaznamenáva.",
+          "inverter_temp_sensor": "Ukladá sa ako maximum každej polhodiny, aby sa tepelné obmedzenie dalo neskôr odlíšiť od tienenia. Zatiaľ sa len zaznamenáva.",
+          "inverter_limited_sensor": "Binárny senzor, ktorý je zapnutý, kým menič z akéhokoľvek dôvodu obmedzuje výkon: limit pretokov, príkaz prevádzkovateľa siete alebo derating. Priraďte k nemu stav meniča pomocou šablóny. Ukladá sa podiel každej polhodiny, keď bol zapnutý. Zatiaľ sa len zaznamenáva.",
+          "grid_power_sensor": "Aktuálny výkon v mieste pripojenia k sieti vo W alebo kW, kladný pri odbere (konvencia Home Assistant). Musí sa aktualizovať aspoň raz za minútu. Za každú polhodinu sa zaznamená, koľkokrát zostal stály, kým sa výroba menila – tak sa prejavuje obmedzenie dodávky. Zatiaľ sa iba zaznamenáva.",
+          "grid_power_export_positive": "Zapnite, ak je senzor výkonu siete pri dodávke kladný. Konvencia Home Assistant aj panela Energia je kladná pri odbere. Potrebné len na odlíšenie obmedzenia výroby alebo vypnutia od obmedzenia dodávky, ktoré nastúpi, keď sa vypne veľký spotrebič.",
+          "generation_power_sensor": "Aktuálny výstupný výkon meniča vo W alebo kW, aktualizovaný aspoň raz za minútu. Nechajte prázdne, ak chcete namiesto toho použiť senzory napätia a prúdu MPPT. Zatiaľ sa iba zaznamenáva."
+        }
+      },
+      "database": {
+        "title": "Úložisko",
+        "description": "História sa ukladá do zabudovaného súboru (config/solcast_solar_enhanced.db) — bez potreby nastavenia. Ponechajte zapnuté, aby ladenie a tlmenie fungovali.",
+        "data": {
+          "db_enabled": "Povoliť ukladanie histórie",
+          "db_retention_days": "Uchovávať históriu počas (dni, 0 = uchovať všetko)"
+        },
+        "data_description": {
+          "db_retention_days": "0 uchová celú históriu (predvolené). Hodnota obmedzí databázu na zariadeniach s nízkym výkonom denným mazaním starších riadkov — sezónne tlmenie však používa okno cez viac rokov, preto uchovajte aspoň ~400 dní (≈13 mesiacov), ak sa naň spoliehate."
+        }
+      },
+      "battery": {
+        "title": "Batériové úložisko",
+        "description": "Voliteľné — ak nemáte batériu, nechajte všetko prázdne. Nabíjanie batérie sa zatiaľ iba ukladá a zobrazuje v senzore „Nabíjanie batérie priemer za 30 min“; neovplyvňuje ladenie ani tlmenie.",
+        "data": {
+          "battery_stat_sensor": "Senzor nabíjacieho výkonu batérie (voliteľné)",
+          "battery_reverse_sign": "Senzor hlási nabíjanie ako zápornú hodnotu",
+          "battery_enabled": "Použiť surový senzor batérie ako záložný",
+          "battery_mode": "Typ surového senzora",
+          "battery_net_sensor": "Senzor čistého výkonu batérie (so znamienkom)",
+          "battery_charge_sensor": "Senzor iba nabíjania batérie"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Priemerný výkon batérie za posledných 30 minút, ideálne štatistický pomocník mean_linear. Kladný pri nabíjaní, záporný pri vybíjaní (ak je to u vás naopak, zaškrtnite možnosť nižšie). W alebo kW, prepočíta sa automaticky. Zobrazujú sa iba senzory výkonu.",
+          "battery_reverse_sign": "Zaškrtnite, ak sú vaše senzory batérie pri nabíjaní záporné. Platí pre priemerovaný aj čistý senzor.",
+          "battery_enabled": "Čítať namiesto toho surový senzor, keď priemerovaný senzor nie je nastavený alebo ukazuje nulu.",
+          "battery_mode": "Čistý: jeden senzor výkonu so znamienkom (kladný = nabíjanie). Iba nabíjanie: senzor, ktorý nikdy nie je záporný — nabíjací výkon alebo kumulatívne počítadlo nabíjacej energie.",
+          "battery_net_sensor": "Výkon batérie so znamienkom, W alebo kW. Vybíjanie sa ignoruje.",
+          "battery_charge_sensor": "Nabíjací výkon (W/kW) alebo kumulatívne počítadlo nabíjacej energie (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "Ladenie FV a tlmenie",
+        "data": {
+          "auto_tuning": "Automatické ladenie FV",
+          "auto_dampening": "Automatické tlmenie",
+          "dampening_gate": "Upozorniť, keď sa ladenie nezhoduje s orientáciou Solcast",
+          "sunpos_dampening": "Tlmenie podľa polohy slnka (ostrý horizont, beta)",
+          "cloud_threshold": "Prah oblačnosti (%)",
+          "cloud_max_include": "Maximálna oblačnosť na zahrnutie (%)",
+          "kt_threshold": "Prah indexu jasnosti (jasná obloha)",
+          "clipping_threshold": "Prah orezania (zlomok výkonu)",
+          "export_limit_kw": "Limit dodávky do siete (kW, 0 = vypnuté)"
+        },
+        "data_description": {
+          "auto_dampening": "Každých 6 hodín odošle do Solcast PV Forecast krivku zatienenia nameranú z vašej vlastnej histórie. Tým preberá tlmenie Solcast PV Forecast vrátane hodinových hodnôt: zapne podrobné tlmenie (pre každú lokalitu) a nahradí faktory každej lokality, takže tlmenie, ktoré ste tam nastavili ručne, sa prestane uplatňovať, kým je táto možnosť zapnutá. Ak sa nenájde žiadna lokalita Solcast, zapíše namiesto toho hodinové hodnoty. Preskočí sa, kým je zapnuté vlastné automatické tlmenie Solcast PV Forecast.",
+          "sunpos_dampening": "Vypočíta faktor každej polhodiny z predchádzajúcich meraní pri takmer rovnakej polohe slnka, za každého počasia. Určené pre ostrý horizont, napríklad budovu alebo rad stromov, ktoré zakrývajú nízke slnko. Pri nezatienenom alebo mierne zatienenom poli nechajte vypnuté."
+        }
+      },
+      "sites": {
+        "title": "Priradenie senzorov pre jednotlivé lokality",
+        "description": "Zistených {count} lokalít Solcast. Najprv vyberte, ako sa vaše polia merajú. „Každé pole má vlastný snímač výroby“ – priraďte každému poľu jeho vlastný AC snímač (mikromeniče, napr. Enphase, alebo jeden menič na pole); DC nechajte prázdne. „Jeden zdieľaný menič“ – nastavte rovnaký AC snímač celého systému na každé pole a každému priraďte jeho DC/MPPT snímač, aby sa výroba rozdelila podľa podielu DC. „Jeden kombinovaný merač, žiadne údaje pre jednotlivé polia“ – vyberte túto možnosť, keď jeden snímač meria celý systém a nie sú dostupné DC údaje pre jednotlivé reťazce (napr. Tesla Powerwall 3): polia sa nepriradia a inštalácia sa sleduje ako jeden systém, pretože výrobu jednotlivých polí nemožno zo súhrnného merania rekonštruovať. Voliteľne pridajte napätie/prúd každého MPPT na diagnostiku. Lokalitu nechajte prázdnu, ak ju chcete preskočiť. „Typ snímača“ je zvyčajne Automatická detekcia.",
+        "data": {
+          "__site_topology__": "Ako sa merajú vaše polia?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "Rozdelenie podľa DC vyžaduje snímač DC/MPPT pre každé pole. Pridajte chýbajúci DC snímač alebo prepnite na „každé pole má vlastný snímač výroby“.",
+      "dc_split_ac_mismatch": "Rozdelenie podľa DC vyžaduje rovnaký zdieľaný AC snímač výroby na každom poli. Použite jeden identický AC snímač vo všetkých riadkoch alebo prepnite na „každé pole má vlastný snímač výroby“.",
+      "invalid_auth": "OpenWeatherMap odmietol tento API kľúč. Skontrolujte preklepy — novo vytvorený kľúč môže tiež potrebovať niekoľko hodín na aktiváciu.",
+      "cannot_connect": "Nepodarilo sa spojiť s OpenWeatherMap. Skontrolujte pripojenie na internet a skúste to znova.",
+      "owm_key_missing": "OpenWeatherMap je zapnutý, ale nebol zadaný žiadny API kľúč. Zadajte kľúč, alebo OpenWeatherMap vypnite a nechajte oblačnosť dodávať Open-Meteo.",
+      "direct_ac_duplicate": "Rovnaký snímač výroby je priradený k viac ako jednému poľu, čím by sa výroba celej inštalácie počítala pri každom z nich. Priradte každému poľu vlastný snímač alebo – ak jeden snímač meria celý systém – prepnite na „jeden kombinovaný merač, žiadne údaje pre jednotlivé polia“.",
+      "power_sensor_required": "Tu je potrebný senzor aktuálneho výkonu (W alebo kW), nie počítadlo energie."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "Ladenie — vylúčené pre limit dodávky"
+      },
+      "pv_forecast_confidence": {
+        "name": "Spoľahlivosť predpovede FV"
+      },
+      "site_shading": {
+        "name": "Tienenie"
+      },
+      "site_output": {
+        "name": "Výkon FV priemer za 30 min"
+      },
+      "site_tuned_tilt": {
+        "name": "Doladený sklon"
+      },
+      "site_azimuth": {
+        "name": "Azimut"
+      },
+      "site_tuning_rmse": {
+        "name": "RMSE ladenia"
+      },
+      "current_dampening": {
+        "name": "Tlmenie aktuálnej hodiny"
+      },
+      "site_current_dampening": {
+        "name": "Tlmenie aktuálnej hodiny"
+      },
+      "forecast_now": {
+        "name": "Predpoveď teraz"
+      },
+      "forecast_today": {
+        "name": "Predpoveď dnes"
+      },
+      "tuning_tilt": {
+        "name": "Doladený sklon panelu"
+      },
+      "tuning_azimuth": {
+        "name": "Doladený azimut panelu"
+      },
+      "tuning_rmse": {
+        "name": "RMSE ladenia"
+      },
+      "db_records": {
+        "name": "Záznamy databázy"
+      },
+      "mppt_dc": {
+        "name": "Jednosmerné napätie MPPT (max.)"
+      },
+      "dampening": {
+        "name": "Hodiny tlmenia s údajmi z DB"
+      },
+      "weather_temp": {
+        "name": "Teplota počasia"
+      },
+      "weather_clouds": {
+        "name": "Oblačnosť"
+      },
+      "battery_charge": {
+        "name": "Nabíjanie batérie priemer za 30 min"
+      },
+      "pv_actual": {
+        "name": "Výkon FV priemer za 30 min"
+      },
+      "pv_export": {
+        "name": "Dodávka FV priemer za 30 min"
+      },
+      "base_status": {
+        "name": "Stav základnej integrácie"
+      },
+      "shading_advisory": {
+        "name": "Straty tienením (namerané)"
+      },
+      "site_shading_advisory": {
+        "name": "Straty tienením (namerané)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "Automatická detekcia (odporúčané)",
+        "power_kw": "Priemerný výkon — kW (pomocník mean_linear)",
+        "power_w": "Priemerný výkon — W (pomocník mean_linear)",
+        "energy_kwh": "Počítadlo energie — kWh (odporúčané)",
+        "energy_wh": "Počítadlo energie — Wh (odporúčané)",
+        "energy_mwh": "Počítadlo energie — MWh (odporúčané)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "Každé pole má vlastný snímač výroby (mikromeniče / jeden menič na pole)",
+        "dc_split": "Jeden zdieľaný menič, rozdelený medzi polia podľa DC (jeden menič, viac MPPT)",
+        "shared_no_dc": "Jeden kombinovaný merač, žiadne údaje pre jednotlivé polia (napr. Tesla Powerwall 3) – sledovať inštaláciu ako jeden systém"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "Čistý výkon (so znamienkom)",
+        "separate": "Senzor iba nabíjania"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Automatické tlmenie Solcast PV Forecast blokuje tlmenie tejto integrácie",
+      "description": "V integrácii Solcast PV Forecast je zapnuté automatické tlmenie. Kým je zapnuté, Solcast PV Forecast odmieta tlmenie z akejkoľvek inej integrácie, takže koeficienty, ktoré táto integrácia meria z tvojej vlastnej histórie, sa do predpovede nedostanú. Oba modely tlmenia nemôžu bežať naraz, preto si jeden vyber.\n\nAk chceš používať tlmenie tejto integrácie, vypni automatické tlmenie v možnostiach Solcast PV Forecast. Táto integrácia potom odošle svoje koeficienty pri najbližšej polhodinovej aktualizácii a toto upozornenie zmizne.\n\nAk si chceš namiesto toho ponechať automatické tlmenie Solcast PV Forecast, vypni „Automatické tlmenie“ v možnostiach tejto integrácie. Toto upozornenie potom zmizne; história, ladenie a ostatné senzory fungujú ďalej ako doteraz."
+    },
+    "capacity_looks_dc": {
+      "title": "Výkon systému vyzerá ako hodnota DC (panely)",
+      "description": "Výkon systému uložený v možnostiach tejto integrácie je {configured} kW, ale Solcast uvádza menovitý striedavý (AC) výkon meniča {discovered} kW. Tento rozdiel je typický pre hodnotu panelov (DC): pole bolo až do verzie 1.10.1 označené ako „kW DC“, hoci sa hodnota používa výhradne ako AC prah.\n\nJej jedinou úlohou je zisťovanie orezania meniča — merania na úrovni alebo nad výkon × prah orezania sa považujú za orezanie a vylučujú sa z ladenia a tienenia. Ak je príliš vysoká, filter sa nikdy nespustí a nasýtené poludňajšie merania rozriedia skutočne namerané tienenie.\n\nNamiesto toho sa používa hodnota AC zo Solcast, takže zisťovanie funguje. Aktualizujte **Výkon systému** v možnostiach na menovitý AC výkon vášho meniča; toto upozornenie zmizne pri ďalšom cykle."
+    },
+    "schema_too_new": {
+      "title": "Databáza zapísaná novšou verziou",
+      "description": "Tvoja databáza histórie má schému v{found} a zapísala ju novšia verzia tejto integrácie, než je tá aktuálne nainštalovaná, ktorá rozumie len po v{known}. Zvyčajne to znamená, že integrácia bola vrátená na staršiu verziu, napríklad výberom staršieho vydania v HACS.\n\nAby zostala história zachovaná, databáza bola otvorená len na čítanie: nič nové sa nezaznamenáva a do Solcast sa neposiela žiadne tlmenie, takže zostávajú platné faktory, ktoré naposledy poslala novšia verzia. Samotná história sa nemení.\n\nAk chceš pokračovať v zaznamenávaní, znova nainštaluj novšiu verziu (alebo ktorúkoľvek neskoršiu). Toto upozornenie zmizne po jej nainštalovaní."
+    },
+    "step_input_slow": {
+      "title": "{entity} sa aktualizuje príliš zriedka na zistenie obmedzenia dodávky",
+      "description": "{entity} sa aktualizoval len približne každých {interval} s. Na rozlíšenie obmedzenia dodávky od prechádzajúceho mraku je potrebné aspoň jedno meranie za minútu.\n\nVyberte senzor, ktorý sa aktualizuje častejšie, skráťte jeho interval dotazovania alebo pole vymažte v možnostiach integrácie. Nič iné to neovplyvní: tento vstup sa zatiaľ iba zaznamenáva."
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced nie je načítaný, takže túto akciu nemožno spustiť. Skontrolujte, či je integrácia zapnutá a či sa úspešne spustila."
+    },
+    "pv_tuning_failed": {
+      "message": "Ladenie FV sa nepodarilo spustiť: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "Aktualizáciu tlmenia sa nepodarilo dokončiť: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "Aktualizáciu počasia sa nepodarilo dokončiť: {error}"
+    },
+    "no_weather_source": {
+      "message": "Nie je zapnutý žiadny zdroj počasia, takže nie je čo načítať. Zapnite Open-Meteo (nevyžaduje API kľúč) alebo v možnostiach integrácie pridajte kľúč OpenWeatherMap."
+    },
+    "compact_refused": {
+      "message": "Databáza nebola zhutnená: {reason}"
+    },
+    "database_disabled": {
+      "message": "Databáza je v možnostiach integrácie vypnutá, takže nie je čo zhutniť."
+    }
+  }
+}

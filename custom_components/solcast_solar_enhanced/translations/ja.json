@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "サイトとシステム",
+        "data": {
+          "latitude": "緯度",
+          "longitude": "経度",
+          "capacity_kw": "システム容量 (kW AC — パワーコンディショナ定格)",
+          "tilt": "パネル傾斜角 (°)",
+          "azimuth": "パネル方位角 (°)",
+          "pv_actual_sensor": "PV 電力／発電センサー",
+          "pv_export_sensor": "PV 売電センサー",
+          "pv_actual_input_mode": "PV センサーの種類",
+          "pv_export_input_mode": "PV 売電センサーの種類",
+          "mppt1_voltage_sensor": "MPPT 1 DC電圧センサー（任意、出力抑制の検出用）",
+          "mppt1_current_sensor": "MPPT 1 DC電流センサー（任意）",
+          "mppt2_voltage_sensor": "MPPT 2 DC電圧センサー（任意）",
+          "mppt2_current_sensor": "MPPT 2 DC電流センサー（任意）",
+          "grid_voltage_sensor": "系統電圧センサー（任意、出力抑制の検出用）",
+          "inverter_temp_sensor": "インバーター温度センサー（任意）",
+          "inverter_limited_sensor": "インバーター制限状態（任意のバイナリセンサー）",
+          "grid_power_sensor": "系統電力センサー（任意、売電制限の検出用）",
+          "grid_power_export_positive": "系統電力センサーは売電を正で表示",
+          "generation_power_sensor": "発電電力センサー（任意、売電制限の検出用）"
+        },
+        "data_description": {
+          "pv_actual_sensor": "推奨: 積算エネルギーカウンター (Wh/kWh、total_increasing)。電力値しかない場合は、移動平均の mean_linear 統計ヘルパー (kW) を使用してください。生の瞬時値センサーは使用しないでください。 これはシステム全体の合計です。複数アレイのシステムでは、続くサイトごとのページで各アレイも割り当てます。",
+          "pv_export_sensor": "積算売電エネルギーカウンター (Wh/kWh) を推奨します。なければ移動平均の mean_linear ヘルパー (kW) を使用してください。",
+          "pv_actual_input_mode": "自動検出は単位 (Wh/kWh か W/kW) に基づいてエネルギーカウンターか平均電力かを選択します。",
+          "pv_export_input_mode": "単位による自動検出。エネルギーカウンターを推奨します。",
+          "mppt1_voltage_sensor": "MPPTごとのDCストリングセンサー（任意、例：Fronius）。ストリングごとの生の電圧/電流エンティティを指定してください。統合は履歴から30分スロットごとの最大電圧と最小電流を取得するため、統計ヘルパーは不要です。電圧が開放電圧に向かって上昇し電流が低下するのは、出力抑制によるMPP外動作の兆候です。MPPT 2 は任意で、トラッカーが1つだけのインバーターでは空欄のままにします。 単一アレイのシステムでのみ表示されます。複数アレイのシステムでは、各アレイの電圧/電流はサイトごとの手順で設定します。",
+          "capacity_kw": "パネル合計 (DC) ではなく、パワーコンディショナの AC 定格出力です。この値にクリッピングしきい値を掛けた値以上の測定値はインバータークリッピングとみなされ、チューニングと日陰計算から除外されます。サイトが報告している場合は Solcast から自動的に読み取られ、この値は代替として使われます。",
+          "grid_voltage_sensor": "インバーターが系統連系点で測定する交流電圧です。30分ごとの最大値と中央値を記録し、高電圧によって出力が抑えられた時間帯を後で影と区別できるようにします。現時点では記録のみです。",
+          "inverter_temp_sensor": "30分ごとの最大値を記録し、温度による出力低下を後で影と区別できるようにします。現時点では記録のみです。",
+          "inverter_limited_sensor": "インバーターが何らかの理由（出力上限、系統側からの指令、ディレーティング）で出力を抑えている間オンになるバイナリセンサーです。テンプレートでインバーターの状態を割り当ててください。30分ごとにオンだった割合を記録します。現時点では記録のみです。",
+          "grid_power_sensor": "系統連系点での現在の電力（W または kW、買電時が正（Home Assistant の規約））。少なくとも1分に1回更新される必要があります。30分ごとに、発電量が変化したのに値が安定していた回数を記録します。これが売電制限の兆候です。現時点では記録のみです。",
+          "grid_power_export_positive": "系統電力センサーが売電時に正の値になる場合はオンにしてください。Home Assistant とエネルギーダッシュボードの規約は買電時が正です。大きな負荷がオフになったときに売電制限が働く場合と、発電制限やトリップを区別するためだけに使います。",
+          "generation_power_sensor": "インバーターの現在の出力（W または kW）で、少なくとも1分に1回更新されるもの。空欄にすると、代わりに MPPT の電圧・電流センサーを使用します。現時点では記録のみです。"
+        }
+      },
+      "database": {
+        "title": "ストレージ",
+        "description": "履歴は組み込みファイル (config/solcast_solar_enhanced.db) に保存され、設定は不要です。チューニングとダンピングを動作させるには有効のままにしてください。",
+        "data": {
+          "db_enabled": "履歴保存を有効化",
+          "db_retention_days": "履歴の保持期間（日、0 = すべて保持）"
+        },
+        "data_description": {
+          "db_retention_days": "0 はすべての履歴を保持します（既定）。値を設定すると、古い行を毎日削除して低性能デバイスでデータベースを抑制します。ただし季節ダンピングは年をまたぐ期間を使用するため、これに依存する場合は少なくとも約 400 日（約 13 か月）は保持してください。"
+        }
+      },
+      "battery": {
+        "title": "バッテリー蓄電",
+        "description": "任意 — バッテリーがない場合はすべて空欄のままにしてください。バッテリー充電は現在、保存されて「バッテリー充電 30分平均」センサーに表示されるだけで、チューニングやダンピングには影響しません。",
+        "data": {
+          "battery_stat_sensor": "バッテリー充電電力センサー（任意）",
+          "battery_reverse_sign": "センサーが充電を負の値で報告する",
+          "battery_enabled": "生のバッテリーセンサーを代替として使用",
+          "battery_mode": "生センサーの種類",
+          "battery_net_sensor": "正味バッテリー電力センサー（符号付き）",
+          "battery_charge_sensor": "充電専用バッテリーセンサー"
+        },
+        "data_description": {
+          "battery_stat_sensor": "直近 30 分間の平均バッテリー電力。mean_linear 統計ヘルパーが理想的です。充電中は正、放電中は負（逆の場合は下のオプションをオンにしてください）。W または kW で、自動的に換算されます。電力センサーのみが表示されます。",
+          "battery_reverse_sign": "バッテリーセンサーが充電中に負になる場合はオンにします。平均センサーと正味センサーに適用されます。",
+          "battery_enabled": "平均センサーが未設定またはゼロの場合に、代わりに生センサーを読み取ります。",
+          "battery_mode": "正味: 符号付きの電力センサー 1 つ（正 = 充電）。充電専用: 負にならないセンサー（充電電力、または累積充電エネルギーカウンター）。",
+          "battery_net_sensor": "符号付きのバッテリー電力（W または kW）。放電は無視されます。",
+          "battery_charge_sensor": "充電電力 (W/kW) または累積充電エネルギーカウンター (Wh/kWh)。"
+        }
+      },
+      "tuning": {
+        "title": "PV チューニングとダンピング",
+        "data": {
+          "auto_tuning": "自動 PV チューニング",
+          "auto_dampening": "自動ダンピング",
+          "dampening_gate": "チューニングが Solcast の向きと異なる場合に警告する",
+          "sunpos_dampening": "太陽位置ベースの減衰（鋭い地平線、ベータ）",
+          "cloud_threshold": "雲量しきい値 (%)",
+          "cloud_max_include": "含める最大雲量 (%)",
+          "kt_threshold": "晴天指数のしきい値（快晴）",
+          "clipping_threshold": "クリッピングしきい値（容量に対する割合）",
+          "export_limit_kw": "系統への売電上限 (kW、0 = 無効)"
+        },
+        "data_description": {
+          "auto_dampening": "6時間ごとに、ご自身の履歴から測定した影の補正カーブを Solcast PV Forecast に送信します。これにより、時間ごとの値を含め、Solcast PV Forecast のダンピングはこの統合が引き継ぎます。グラニュラー(サイト別)ダンピングを有効にして各サイトの係数を置き換えるため、有効な間は Solcast PV Forecast で手動設定したダンピングは適用されなくなります。Solcast サイトが見つからない場合は、代わりに時間ごとの値を書き込みます。Solcast PV Forecast 自身の自動ダンピングが有効な間はスキップされます。",
+          "sunpos_dampening": "各30分の係数を、天候を問わず太陽がほぼ同じ位置にあったときの過去の記録から算出します。低い太陽を遮る建物や木立など、はっきりした地平線の遮蔽向けです。日陰のない、または影が緩やかなアレイではオフのままにしてください。"
+        }
+      },
+      "sites": {
+        "title": "サイトごとのセンサー割り当て",
+        "description": "{count} 件のSolcastサイトを検出しました。まずアレイの測定方法を選択してください。「各アレイに独自の発電センサーがある」：各アレイに固有のACセンサーを割り当てます（マイクロインバーター（例：Enphase）またはアレイごとに1台のインバーター）。DCは空欄のままにします。「1台のインバーターを共有」：各アレイにシステム全体の同じACセンサーを設定し、それぞれにDC/MPPTセンサーを指定して、DC比率で出力を分配します。「統合メーター1台のみ、アレイごとのデータなし」：1つのセンサーがシステム全体を報告し、ストリングごとのDCデータがない場合（例：Tesla Powerwall 3）にこれを選択します。アレイは割り当てられず、設備は単一システムとして記録されます。合計値からアレイごとの発電量を復元することはできないためです。 診断用に各MPPTの電圧/電流を任意で入力できます。サイトを空欄にするとスキップします。「センサータイプ」は通常「自動検出」です。",
+        "data": {
+          "__site_topology__": "アレイの測定方法"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC分配には各アレイにDC/MPPTセンサーが必要です。不足しているDCセンサーを追加するか、「各アレイに独自の発電センサーがある」に切り替えてください。",
+      "dc_split_ac_mismatch": "DC分配にはすべてのアレイで同じ共有AC発電センサーが必要です。すべての行で同一のACセンサーを使用するか、「各アレイに独自の発電センサーがある」に切り替えてください。",
+      "invalid_auth": "OpenWeatherMap がこの API キーを拒否しました。入力ミスがないか確認してください。新しく作成したキーは有効化までに数時間かかることがあります。",
+      "cannot_connect": "OpenWeatherMap に接続できませんでした。インターネット接続を確認して再試行してください。",
+      "owm_key_missing": "OpenWeatherMap が有効ですが API キーが入力されていません。キーを入力するか、OpenWeatherMap を無効にして雲量を Open-Meteo から取得してください。",
+      "direct_ac_duplicate": "同じ発電センサーが複数のアレイに割り当てられています。これでは設備全体の発電量が各アレイで二重に数えられます。各アレイに固有のセンサーを割り当てるか、1つのセンサーがシステム全体を報告している場合は「統合メーター1台のみ、アレイごとのデータなし」に切り替えてください。",
+      "power_sensor_required": "ここにはエネルギー積算計ではなく、現在の電力を示すセンサー（W または kW）が必要です。"
+    },
+    "abort": {
+      "reconfigure_successful": "再設定が完了しました"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "サイトとシステム",
+        "data": {
+          "latitude": "緯度",
+          "longitude": "経度",
+          "capacity_kw": "システム容量 (kW AC — パワーコンディショナ定格)",
+          "tilt": "パネル傾斜角 (°)",
+          "azimuth": "パネル方位角 (°)",
+          "pv_actual_sensor": "PV 電力／発電センサー",
+          "pv_export_sensor": "PV 売電センサー",
+          "pv_actual_input_mode": "PV センサーの種類",
+          "pv_export_input_mode": "PV 売電センサーの種類",
+          "mppt1_voltage_sensor": "MPPT 1 DC電圧センサー（任意、出力抑制の検出用）",
+          "mppt1_current_sensor": "MPPT 1 DC電流センサー（任意）",
+          "mppt2_voltage_sensor": "MPPT 2 DC電圧センサー（任意）",
+          "mppt2_current_sensor": "MPPT 2 DC電流センサー（任意）",
+          "grid_voltage_sensor": "系統電圧センサー（任意、出力抑制の検出用）",
+          "inverter_temp_sensor": "インバーター温度センサー（任意）",
+          "inverter_limited_sensor": "インバーター制限状態（任意のバイナリセンサー）",
+          "grid_power_sensor": "系統電力センサー（任意、売電制限の検出用）",
+          "grid_power_export_positive": "系統電力センサーは売電を正で表示",
+          "generation_power_sensor": "発電電力センサー（任意、売電制限の検出用）"
+        },
+        "data_description": {
+          "pv_actual_sensor": "推奨: 積算エネルギーカウンター (Wh/kWh、total_increasing)。電力値しかない場合は、移動平均の mean_linear 統計ヘルパー (kW) を使用してください。生の瞬時値センサーは使用しないでください。",
+          "pv_export_sensor": "積算売電エネルギーカウンター (Wh/kWh) を推奨します。なければ移動平均の mean_linear ヘルパー (kW) を使用してください。",
+          "pv_actual_input_mode": "自動検出は単位 (Wh/kWh か W/kW) に基づいてエネルギーカウンターか平均電力かを選択します。",
+          "pv_export_input_mode": "単位による自動検出。エネルギーカウンターを推奨します。",
+          "mppt1_voltage_sensor": "MPPTごとのDCストリングセンサー（任意、例：Fronius）。ストリングごとの生の電圧/電流エンティティを指定してください。統合は履歴から30分スロットごとの最大電圧と最小電流を取得するため、統計ヘルパーは不要です。電圧が開放電圧に向かって上昇し電流が低下するのは、出力抑制によるMPP外動作の兆候です。MPPT 2 は任意で、トラッカーが1つだけのインバーターでは空欄のままにします。",
+          "capacity_kw": "パネル合計 (DC) ではなく、パワーコンディショナの AC 定格出力です。この値にクリッピングしきい値を掛けた値以上の測定値はインバータークリッピングとみなされ、チューニングと日陰計算から除外されます。サイトが報告している場合は Solcast から自動的に読み取られ、この値は代替として使われます。",
+          "grid_voltage_sensor": "インバーターが系統連系点で測定する交流電圧です。30分ごとの最大値と中央値を記録し、高電圧によって出力が抑えられた時間帯を後で影と区別できるようにします。現時点では記録のみです。",
+          "inverter_temp_sensor": "30分ごとの最大値を記録し、温度による出力低下を後で影と区別できるようにします。現時点では記録のみです。",
+          "inverter_limited_sensor": "インバーターが何らかの理由（出力上限、系統側からの指令、ディレーティング）で出力を抑えている間オンになるバイナリセンサーです。テンプレートでインバーターの状態を割り当ててください。30分ごとにオンだった割合を記録します。現時点では記録のみです。",
+          "grid_power_sensor": "系統連系点での現在の電力（W または kW、買電時が正（Home Assistant の規約））。少なくとも1分に1回更新される必要があります。30分ごとに、発電量が変化したのに値が安定していた回数を記録します。これが売電制限の兆候です。現時点では記録のみです。",
+          "grid_power_export_positive": "系統電力センサーが売電時に正の値になる場合はオンにしてください。Home Assistant とエネルギーダッシュボードの規約は買電時が正です。大きな負荷がオフになったときに売電制限が働く場合と、発電制限やトリップを区別するためだけに使います。",
+          "generation_power_sensor": "インバーターの現在の出力（W または kW）で、少なくとも1分に1回更新されるもの。空欄にすると、代わりに MPPT の電圧・電流センサーを使用します。現時点では記録のみです。"
+        }
+      },
+      "database": {
+        "title": "ストレージ",
+        "description": "履歴は組み込みファイル (config/solcast_solar_enhanced.db) に保存され、設定は不要です。チューニングとダンピングを動作させるには有効のままにしてください。",
+        "data": {
+          "db_enabled": "履歴保存を有効化",
+          "db_retention_days": "履歴の保持期間（日、0 = すべて保持）"
+        },
+        "data_description": {
+          "db_retention_days": "0 はすべての履歴を保持します（既定）。値を設定すると、古い行を毎日削除して低性能デバイスでデータベースを抑制します。ただし季節ダンピングは年をまたぐ期間を使用するため、これに依存する場合は少なくとも約 400 日（約 13 か月）は保持してください。"
+        }
+      },
+      "battery": {
+        "title": "バッテリー蓄電",
+        "description": "任意 — バッテリーがない場合はすべて空欄のままにしてください。バッテリー充電は現在、保存されて「バッテリー充電 30分平均」センサーに表示されるだけで、チューニングやダンピングには影響しません。",
+        "data": {
+          "battery_stat_sensor": "バッテリー充電電力センサー（任意）",
+          "battery_reverse_sign": "センサーが充電を負の値で報告する",
+          "battery_enabled": "生のバッテリーセンサーを代替として使用",
+          "battery_mode": "生センサーの種類",
+          "battery_net_sensor": "正味バッテリー電力センサー（符号付き）",
+          "battery_charge_sensor": "充電専用バッテリーセンサー"
+        },
+        "data_description": {
+          "battery_stat_sensor": "直近 30 分間の平均バッテリー電力。mean_linear 統計ヘルパーが理想的です。充電中は正、放電中は負（逆の場合は下のオプションをオンにしてください）。W または kW で、自動的に換算されます。電力センサーのみが表示されます。",
+          "battery_reverse_sign": "バッテリーセンサーが充電中に負になる場合はオンにします。平均センサーと正味センサーに適用されます。",
+          "battery_enabled": "平均センサーが未設定またはゼロの場合に、代わりに生センサーを読み取ります。",
+          "battery_mode": "正味: 符号付きの電力センサー 1 つ（正 = 充電）。充電専用: 負にならないセンサー（充電電力、または累積充電エネルギーカウンター）。",
+          "battery_net_sensor": "符号付きのバッテリー電力（W または kW）。放電は無視されます。",
+          "battery_charge_sensor": "充電電力 (W/kW) または累積充電エネルギーカウンター (Wh/kWh)。"
+        }
+      },
+      "tuning": {
+        "title": "PV チューニングとダンピング",
+        "data": {
+          "auto_tuning": "自動 PV チューニング",
+          "auto_dampening": "自動ダンピング",
+          "dampening_gate": "チューニングが Solcast の向きと異なる場合に警告する",
+          "sunpos_dampening": "太陽位置ベースの減衰（鋭い地平線、ベータ）",
+          "cloud_threshold": "雲量しきい値 (%)",
+          "cloud_max_include": "含める最大雲量 (%)",
+          "kt_threshold": "晴天指数のしきい値（快晴）",
+          "clipping_threshold": "クリッピングしきい値（容量に対する割合）",
+          "export_limit_kw": "系統への売電上限 (kW、0 = 無効)"
+        },
+        "data_description": {
+          "auto_dampening": "6時間ごとに、ご自身の履歴から測定した影の補正カーブを Solcast PV Forecast に送信します。これにより、時間ごとの値を含め、Solcast PV Forecast のダンピングはこの統合が引き継ぎます。グラニュラー(サイト別)ダンピングを有効にして各サイトの係数を置き換えるため、有効な間は Solcast PV Forecast で手動設定したダンピングは適用されなくなります。Solcast サイトが見つからない場合は、代わりに時間ごとの値を書き込みます。Solcast PV Forecast 自身の自動ダンピングが有効な間はスキップされます。",
+          "sunpos_dampening": "各30分の係数を、天候を問わず太陽がほぼ同じ位置にあったときの過去の記録から算出します。低い太陽を遮る建物や木立など、はっきりした地平線の遮蔽向けです。日陰のない、または影が緩やかなアレイではオフのままにしてください。"
+        }
+      },
+      "sites": {
+        "title": "サイトごとのセンサー割り当て",
+        "description": "{count} 件のSolcastサイトを検出しました。まずアレイの測定方法を選択してください。「各アレイに独自の発電センサーがある」：各アレイに固有のACセンサーを割り当てます（マイクロインバーター（例：Enphase）またはアレイごとに1台のインバーター）。DCは空欄のままにします。「1台のインバーターを共有」：各アレイにシステム全体の同じACセンサーを設定し、それぞれにDC/MPPTセンサーを指定して、DC比率で出力を分配します。「統合メーター1台のみ、アレイごとのデータなし」：1つのセンサーがシステム全体を報告し、ストリングごとのDCデータがない場合（例：Tesla Powerwall 3）にこれを選択します。アレイは割り当てられず、設備は単一システムとして記録されます。合計値からアレイごとの発電量を復元することはできないためです。 診断用に各MPPTの電圧/電流を任意で入力できます。サイトを空欄にするとスキップします。「センサータイプ」は通常「自動検出」です。",
+        "data": {
+          "__site_topology__": "アレイの測定方法"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC分配には各アレイにDC/MPPTセンサーが必要です。不足しているDCセンサーを追加するか、「各アレイに独自の発電センサーがある」に切り替えてください。",
+      "dc_split_ac_mismatch": "DC分配にはすべてのアレイで同じ共有AC発電センサーが必要です。すべての行で同一のACセンサーを使用するか、「各アレイに独自の発電センサーがある」に切り替えてください。",
+      "invalid_auth": "OpenWeatherMap がこの API キーを拒否しました。入力ミスがないか確認してください。新しく作成したキーは有効化までに数時間かかることがあります。",
+      "cannot_connect": "OpenWeatherMap に接続できませんでした。インターネット接続を確認して再試行してください。",
+      "owm_key_missing": "OpenWeatherMap が有効ですが API キーが入力されていません。キーを入力するか、OpenWeatherMap を無効にして雲量を Open-Meteo から取得してください。",
+      "direct_ac_duplicate": "同じ発電センサーが複数のアレイに割り当てられています。これでは設備全体の発電量が各アレイで二重に数えられます。各アレイに固有のセンサーを割り当てるか、1つのセンサーがシステム全体を報告している場合は「統合メーター1台のみ、アレイごとのデータなし」に切り替えてください。",
+      "power_sensor_required": "ここにはエネルギー積算計ではなく、現在の電力を示すセンサー（W または kW）が必要です。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "チューニング：売電制限により除外"
+      },
+      "pv_forecast_confidence": {
+        "name": "PV予測信頼度"
+      },
+      "site_shading": {
+        "name": "シェーディング"
+      },
+      "site_output": {
+        "name": "PV電力 30分平均"
+      },
+      "site_tuned_tilt": {
+        "name": "調整済み傾斜角"
+      },
+      "site_azimuth": {
+        "name": "方位角"
+      },
+      "site_tuning_rmse": {
+        "name": "チューニングRMSE"
+      },
+      "current_dampening": {
+        "name": "現在時刻のダンピング"
+      },
+      "site_current_dampening": {
+        "name": "現在時刻のダンピング"
+      },
+      "forecast_now": {
+        "name": "現在の予測"
+      },
+      "forecast_today": {
+        "name": "本日の予測"
+      },
+      "tuning_tilt": {
+        "name": "調整済みパネル傾斜角"
+      },
+      "tuning_azimuth": {
+        "name": "調整済みパネル方位角"
+      },
+      "tuning_rmse": {
+        "name": "チューニングRMSE"
+      },
+      "db_records": {
+        "name": "データベースレコード数"
+      },
+      "mppt_dc": {
+        "name": "MPPT DC電圧（最大）"
+      },
+      "dampening": {
+        "name": "DBデータのあるダンピング時間数"
+      },
+      "weather_temp": {
+        "name": "気温"
+      },
+      "weather_clouds": {
+        "name": "雲量"
+      },
+      "battery_charge": {
+        "name": "バッテリー充電 30分平均"
+      },
+      "pv_actual": {
+        "name": "PV電力 30分平均"
+      },
+      "pv_export": {
+        "name": "PV売電 30分平均"
+      },
+      "base_status": {
+        "name": "ベース統合のステータス"
+      },
+      "shading_advisory": {
+        "name": "シェーディング損失（実測）"
+      },
+      "site_shading_advisory": {
+        "name": "シェーディング損失（実測）"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "自動検出（推奨）",
+        "power_kw": "平均電力 — kW (mean_linear ヘルパー)",
+        "power_w": "平均電力 — W (mean_linear ヘルパー)",
+        "energy_kwh": "エネルギーカウンター — kWh（推奨）",
+        "energy_wh": "エネルギーカウンター — Wh（推奨）",
+        "energy_mwh": "エネルギーカウンター — MWh（推奨）"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "各アレイに独自の発電センサーがある（マイクロインバーター／アレイごとに1台のインバーター）",
+        "dc_split": "1台のインバーターを共有し、DCでアレイに分配（1台のインバーター、複数のMPPT）",
+        "shared_no_dc": "統合メーター1台のみ、アレイごとのデータなし（例：Tesla Powerwall 3）— 設備全体を単一システムとして扱う"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "正味電力（符号付き）",
+        "separate": "充電専用センサー"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Solcast PV Forecast の自動ダンピングがこの統合のダンピングをブロックしています",
+      "description": "Solcast PV Forecast 統合で自動ダンピングがオンになっています。オンの間、Solcast PV Forecast は他の統合からのダンピングを受け付けないため、この統合があなた自身の履歴から測定した係数は予測に反映されません。2つのダンピングモデルは同時に動作できないため、どちらかを選んでください。\n\nこの統合のダンピングを使うには、Solcast PV Forecast のオプションで自動ダンピングをオフにしてください。この統合は次の30分ごとの更新で係数を送信し、この通知は消えます。\n\n代わりに Solcast PV Forecast の自動ダンピングを使い続けるには、この統合のオプションで「自動ダンピング」をオフにしてください。この通知は消え、履歴、チューニング、その他のセンサーはこれまでどおり動作します。"
+    },
+    "capacity_looks_dc": {
+      "title": "システム容量が DC (パネル) の値のようです",
+      "description": "この統合のオプションに保存されているシステム容量は {configured} kW ですが、Solcast が報告するパワーコンディショナの AC 定格は {discovered} kW です。この差はパネル (DC) の値に典型的なものです。バージョン 1.10.1 まで、この項目は「kW DC」と表示されていましたが、値は AC のしきい値としてのみ使われます。\n\n唯一の用途はクリッピングの検出です。容量 × クリッピングしきい値以上の測定値はクリッピングとみなされ、チューニングと日陰計算から除外されます。値が大きすぎるとこのフィルターは決して働かず、飽和した正午前後の記録が実際に測定された日陰を薄めてしまいます。\n\n代わりに Solcast の AC 値が使われているため、検出は機能しています。オプションの**システム容量**をパワーコンディショナの AC 定格出力に更新してください。次のサイクルでこの通知は消えます。"
+    },
+    "schema_too_new": {
+      "title": "新しいバージョンで書き込まれたデータベース",
+      "description": "履歴データベースのスキーマは v{found} で、現在インストールされているバージョン（v{known} まで対応）より新しいバージョンのこの統合によって書き込まれています。通常は、HACS で古いリリースを選ぶなどして統合をダウングレードしたことを意味します。\n\n履歴を保護するため、データベースは読み取り専用で開かれています。新しいデータは記録されず、Solcast へのダンピングも送信されないため、新しいバージョンが最後に送信した係数がそのまま維持されます。履歴自体は変更されません。\n\n記録を再開するには、新しいバージョン（またはそれ以降）を再インストールしてください。インストールされるとこの通知は消えます。"
+    },
+    "step_input_slow": {
+      "title": "{entity} の更新頻度が低すぎて売電制限を検出できません",
+      "description": "{entity} は約 {interval} 秒ごとにしか更新されていません。売電制限と通過する雲を区別するには、少なくとも1分に1回の測定値が必要です。\n\nより頻繁に更新されるセンサーを選ぶか、ポーリング間隔を短くするか、統合のオプションでこの欄を空にしてください。他には影響しません。この入力は現時点では記録のみです。"
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced が読み込まれていないため、このアクションを実行できません。統合が有効で正常に起動しているか確認してください。"
+    },
+    "pv_tuning_failed": {
+      "message": "PV チューニングを実行できませんでした: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "ダンピングの更新を完了できませんでした: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "気象データの更新を完了できませんでした: {error}"
+    },
+    "no_weather_source": {
+      "message": "気象データの取得元が有効になっていないため、取得するものがありません。Open-Meteo（API キー不要）を有効にするか、統合のオプションで OpenWeatherMap のキーを設定してください。"
+    },
+    "compact_refused": {
+      "message": "データベースは圧縮されませんでした: {reason}"
+    },
+    "database_disabled": {
+      "message": "統合のオプションでデータベースが無効になっているため、圧縮するものがありません。"
+    }
+  }
+}

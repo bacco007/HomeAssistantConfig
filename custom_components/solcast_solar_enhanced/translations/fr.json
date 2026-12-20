@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "Site et système",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "capacity_kw": "Puissance du système (kW CA — puissance nominale de l'onduleur)",
+          "tilt": "Inclinaison des panneaux (°)",
+          "azimuth": "Azimut des panneaux (°)",
+          "pv_actual_sensor": "Capteur de puissance / production PV",
+          "pv_export_sensor": "Capteur d'injection PV",
+          "pv_actual_input_mode": "Type de capteur PV",
+          "pv_export_input_mode": "Type de capteur d'injection PV",
+          "mppt1_voltage_sensor": "Capteur de tension CC du MPPT 1 (facultatif, pour la détection d'écrêtage)",
+          "mppt1_current_sensor": "Capteur de courant CC du MPPT 1 (facultatif)",
+          "mppt2_voltage_sensor": "Capteur de tension CC du MPPT 2 (facultatif)",
+          "mppt2_current_sensor": "Capteur de courant CC du MPPT 2 (facultatif)",
+          "grid_voltage_sensor": "Capteur de tension réseau (facultatif, pour détecter l'écrêtage)",
+          "inverter_temp_sensor": "Capteur de température de l'onduleur (facultatif)",
+          "inverter_limited_sensor": "État « onduleur limité » (capteur binaire facultatif)",
+          "grid_power_sensor": "Capteur de puissance réseau (facultatif, pour détecter la limitation d'injection)",
+          "grid_power_export_positive": "Le capteur de puissance réseau indique l'injection en positif",
+          "generation_power_sensor": "Capteur de puissance produite (facultatif, pour détecter la limitation d'injection)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Recommandé : un compteur d'énergie cumulée (Wh/kWh, total_increasing). Si vous ne disposez que d'une mesure de puissance, utilisez un assistant statistique mean_linear glissant (kW), pas un capteur instantané brut. Total de tout le système — les systèmes à plusieurs champs affectent aussi chaque champ sur la page par site qui suit.",
+          "pv_export_sensor": "Un compteur d'énergie d'injection cumulée (Wh/kWh) est préférable ; sinon, un assistant mean_linear glissant (kW).",
+          "pv_actual_input_mode": "La détection automatique choisit entre compteur d'énergie et puissance moyennée selon l'unité (Wh/kWh ou W/kW).",
+          "pv_export_input_mode": "Détection automatique selon l'unité. Compteur d'énergie recommandé.",
+          "mppt1_voltage_sensor": "Capteurs de chaîne CC facultatifs par MPPT (p. ex. Fronius). Pointez vers les entités brutes de tension/courant par chaîne : l'intégration retient la tension maximale et le courant minimal sur chaque créneau de 30 minutes à partir de l'historique, aucun assistant de statistiques n'est donc nécessaire. Une tension qui monte vers le circuit ouvert tandis que le courant s'effondre est la signature hors-MPP de l'écrêtage d'injection. Le MPPT 2 est facultatif ; les onduleurs à un seul tracker le laissent vide. Affiché uniquement pour les systèmes à un seul champ — pour plusieurs champs, la tension/le courant de chaque champ se règle à l'étape par site.",
+          "capacity_kw": "La puissance nominale CA de votre onduleur — et non le total des panneaux (CC). Les relevés atteignant ou dépassant cette valeur multipliée par le seuil d'écrêtage sont considérés comme de l'écrêtage onduleur et exclus du calibrage et de l'ombrage. Lu automatiquement depuis Solcast lorsque vos sites le fournissent ; cette valeur sert de repli.",
+          "grid_voltage_sensor": "La tension CA mesurée par votre onduleur au point de raccordement. Le maximum et la médiane de chaque demi-heure sont enregistrés, afin de distinguer plus tard de l'ombrage les créneaux où une tension élevée a fait réduire la production. Enregistrement seul pour l'instant.",
+          "inverter_temp_sensor": "Enregistré comme maximum de chaque demi-heure, afin de distinguer plus tard le déclassement thermique de l'ombrage. Enregistrement seul pour l'instant.",
+          "inverter_limited_sensor": "Un capteur binaire actif tant que l'onduleur limite sa production pour une raison quelconque : limite d'injection, commande du réseau ou déclassement. Associez-y l'état de votre onduleur avec un modèle (template). La part de chaque demi-heure où il était actif est enregistrée. Enregistrement seul pour l'instant.",
+          "grid_power_sensor": "La puissance instantanée à votre point de raccordement, en W ou kW, positive à l'import (la convention de Home Assistant). Elle doit se mettre à jour au moins une fois par minute. Chaque demi-heure enregistre combien de fois elle est restée stable alors que la production variait, ce qui trahit une limitation d'injection. Enregistré uniquement pour l'instant.",
+          "grid_power_export_positive": "Activez si le capteur de puissance réseau est positif pendant l'injection. La convention de Home Assistant, et du tableau de bord Énergie, est positive à l'import. Ne sert qu'à distinguer un plafonnement de production ou un déclenchement d'une limitation d'injection qui prend le relais quand une grosse charge s'arrête.",
+          "generation_power_sensor": "La puissance de sortie instantanée de votre onduleur, en W ou kW, mise à jour au moins une fois par minute. Laissez vide pour utiliser plutôt vos capteurs de tension et de courant MPPT. Enregistré uniquement pour l'instant."
+        }
+      },
+      "database": {
+        "title": "Stockage",
+        "description": "L'historique est enregistré dans un fichier intégré (config/solcast_solar_enhanced.db) — aucune configuration requise. Laissez-le activé pour que le réglage et l'atténuation fonctionnent.",
+        "data": {
+          "db_enabled": "Activer le stockage de l'historique",
+          "db_retention_days": "Conserver l'historique pendant (jours, 0 = tout conserver)"
+        },
+        "data_description": {
+          "db_retention_days": "0 conserve tout l'historique (par défaut). Une valeur limite la base de données sur les appareils peu puissants en supprimant chaque jour les lignes anciennes, mais l'atténuation saisonnière utilise une fenêtre pluriannuelle ; conservez donc au moins ~400 jours (≈13 mois) si vous en dépendez."
+        }
+      },
+      "battery": {
+        "title": "Stockage par batterie",
+        "description": "Facultatif : laissez tout vide si vous n'avez pas de batterie. La charge de la batterie est seulement enregistrée et affichée sur le capteur « Charge batterie moyenne sur 30 min » ; elle n'influence ni l'ajustement ni l'atténuation.",
+        "data": {
+          "battery_stat_sensor": "Capteur de puissance de charge de la batterie (facultatif)",
+          "battery_reverse_sign": "Le capteur indique la charge en négatif",
+          "battery_enabled": "Utiliser un capteur de batterie brut en secours",
+          "battery_mode": "Type de capteur brut",
+          "battery_net_sensor": "Capteur de puissance nette de la batterie (signé)",
+          "battery_charge_sensor": "Capteur de charge seule de la batterie"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Puissance moyenne de la batterie sur les 30 dernières minutes, idéalement un assistant de statistiques mean_linear. Positive en charge, négative en décharge (cochez l'option ci-dessous si c'est l'inverse chez vous). W ou kW, converti automatiquement. Seuls les capteurs de puissance sont proposés.",
+          "battery_reverse_sign": "Cochez si vos capteurs de batterie sont négatifs en charge. S'applique aux capteurs moyenné et net.",
+          "battery_enabled": "Lire plutôt un capteur brut lorsque le capteur moyenné n'est pas défini ou indique zéro.",
+          "battery_mode": "Net : un seul capteur de puissance signé (positif = charge). Charge seule : un capteur jamais négatif, puissance de charge ou compteur cumulé d'énergie de charge.",
+          "battery_net_sensor": "Puissance de la batterie signée, en W ou kW. La décharge est ignorée.",
+          "battery_charge_sensor": "Puissance de charge (W/kW) ou compteur cumulé d'énergie de charge (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "Réglage PV et atténuation",
+        "data": {
+          "auto_tuning": "Réglage PV automatique",
+          "auto_dampening": "Atténuation automatique",
+          "dampening_gate": "Avertir lorsque le réglage diffère de l'orientation Solcast",
+          "sunpos_dampening": "Atténuation par position du soleil (horizon net, bêta)",
+          "cloud_threshold": "Seuil de nébulosité (%)",
+          "cloud_max_include": "Nébulosité maximale à inclure (%)",
+          "kt_threshold": "Seuil d'indice de clarté (ciel clair)",
+          "clipping_threshold": "Seuil d'écrêtage (fraction de la puissance)",
+          "export_limit_kw": "Limite d'injection réseau (kW, 0 = désactivé)"
+        },
+        "data_description": {
+          "auto_dampening": "Toutes les 6 heures, envoie à Solcast PV Forecast une courbe d'ombrage mesurée à partir de votre propre historique. Cette option prend le contrôle de l'atténuation de Solcast PV Forecast, valeurs horaires comprises : elle active l'atténuation granulaire (par site) et remplace les facteurs de chaque site, de sorte que l'atténuation réglée manuellement dans Solcast PV Forecast cesse de s'appliquer tant qu'elle est active. Si aucun site Solcast n'est trouvé, ce sont les valeurs horaires qui sont écrites. Ignorée tant que l'atténuation automatique propre à Solcast PV Forecast est activée.",
+          "sunpos_dampening": "Calcule le facteur de chaque demi-heure à partir des relevés passés pris avec le soleil presque au même endroit, par tous les temps. Conçu pour un horizon franc, comme un bâtiment ou une rangée d'arbres qui masque le soleil bas. Laissez désactivé pour un champ sans ombrage ou faiblement ombragé."
+        }
+      },
+      "sites": {
+        "title": "Affectation des capteurs par site",
+        "description": "{count} sites Solcast détectés. Choisissez d'abord comment vos champs sont mesurés. « Chaque champ a son propre capteur de production » : affectez à chaque champ son propre capteur CA (micro-onduleurs, p. ex. Enphase, ou un onduleur par champ) ; laissez le CC vide. « Un onduleur partagé » : mettez le même capteur CA de l'ensemble du système sur chaque champ et donnez à chacun son capteur CC/MPPT pour répartir la production selon la part CC. « Un seul compteur combiné, aucune donnée par champ » : choisissez cette option lorsqu'un seul capteur mesure l'ensemble du système et qu'aucune donnée CC par chaîne n'est disponible (p. ex. une Tesla Powerwall 3) : les champs ne sont pas affectés et l'installation est suivie comme un système unique, car la production par champ ne peut pas être reconstituée à partir d'une mesure globale. Vous pouvez aussi saisir la tension/le courant de chaque MPPT pour le diagnostic. Laissez un site vide pour l'ignorer. « Type de capteur » est généralement Détection automatique.",
+        "data": {
+          "__site_topology__": "Comment vos champs sont-ils mesurés ?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "La répartition CC nécessite un capteur CC/MPPT pour chaque champ. Ajoutez le capteur CC manquant ou passez à « chaque champ a son propre capteur de production ».",
+      "dc_split_ac_mismatch": "La répartition CC nécessite le même capteur de production CA partagé sur chaque champ. Utilisez un seul capteur CA identique sur toutes les lignes, ou passez à « chaque champ a son propre capteur de production ».",
+      "invalid_auth": "OpenWeatherMap a rejeté cette clé API. Vérifiez qu'elle ne comporte pas de faute de frappe — une clé nouvellement créée peut aussi mettre quelques heures à être activée.",
+      "cannot_connect": "Impossible de joindre OpenWeatherMap. Vérifiez votre connexion internet et réessayez.",
+      "owm_key_missing": "OpenWeatherMap est activé mais aucune clé API n'a été saisie. Saisissez une clé, ou désactivez OpenWeatherMap et laissez Open-Meteo fournir la nébulosité.",
+      "direct_ac_duplicate": "Le même capteur de production est affecté à plusieurs champs, ce qui compterait la production de toute l'installation sur chacun d'eux. Donnez à chaque champ son propre capteur ou, si un seul capteur mesure l'ensemble du système, passez à « un seul compteur combiné, aucune donnée par champ ».",
+      "power_sensor_required": "Il faut ici un capteur de puissance instantanée (W ou kW), pas un compteur d'énergie."
+    },
+    "abort": {
+      "reconfigure_successful": "La reconfiguration a réussi"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "Site et système",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "capacity_kw": "Puissance du système (kW CA — puissance nominale de l'onduleur)",
+          "tilt": "Inclinaison des panneaux (°)",
+          "azimuth": "Azimut des panneaux (°)",
+          "pv_actual_sensor": "Capteur de puissance / production PV",
+          "pv_export_sensor": "Capteur d'injection PV",
+          "pv_actual_input_mode": "Type de capteur PV",
+          "pv_export_input_mode": "Type de capteur d'injection PV",
+          "mppt1_voltage_sensor": "Capteur de tension CC du MPPT 1 (facultatif, pour la détection d'écrêtage)",
+          "mppt1_current_sensor": "Capteur de courant CC du MPPT 1 (facultatif)",
+          "mppt2_voltage_sensor": "Capteur de tension CC du MPPT 2 (facultatif)",
+          "mppt2_current_sensor": "Capteur de courant CC du MPPT 2 (facultatif)",
+          "grid_voltage_sensor": "Capteur de tension réseau (facultatif, pour détecter l'écrêtage)",
+          "inverter_temp_sensor": "Capteur de température de l'onduleur (facultatif)",
+          "inverter_limited_sensor": "État « onduleur limité » (capteur binaire facultatif)",
+          "grid_power_sensor": "Capteur de puissance réseau (facultatif, pour détecter la limitation d'injection)",
+          "grid_power_export_positive": "Le capteur de puissance réseau indique l'injection en positif",
+          "generation_power_sensor": "Capteur de puissance produite (facultatif, pour détecter la limitation d'injection)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Recommandé : un compteur d'énergie cumulée (Wh/kWh, total_increasing). Si vous ne disposez que d'une mesure de puissance, utilisez un assistant statistique mean_linear glissant (kW), pas un capteur instantané brut.",
+          "pv_export_sensor": "Un compteur d'énergie d'injection cumulée (Wh/kWh) est préférable ; sinon, un assistant mean_linear glissant (kW).",
+          "pv_actual_input_mode": "La détection automatique choisit entre compteur d'énergie et puissance moyennée selon l'unité (Wh/kWh ou W/kW).",
+          "pv_export_input_mode": "Détection automatique selon l'unité. Compteur d'énergie recommandé.",
+          "mppt1_voltage_sensor": "Capteurs de chaîne CC facultatifs par MPPT (p. ex. Fronius). Pointez vers les entités brutes de tension/courant par chaîne : l'intégration retient la tension maximale et le courant minimal sur chaque créneau de 30 minutes à partir de l'historique, aucun assistant de statistiques n'est donc nécessaire. Une tension qui monte vers le circuit ouvert tandis que le courant s'effondre est la signature hors-MPP de l'écrêtage d'injection. Le MPPT 2 est facultatif ; les onduleurs à un seul tracker le laissent vide.",
+          "capacity_kw": "La puissance nominale CA de votre onduleur — et non le total des panneaux (CC). Les relevés atteignant ou dépassant cette valeur multipliée par le seuil d'écrêtage sont considérés comme de l'écrêtage onduleur et exclus du calibrage et de l'ombrage. Lu automatiquement depuis Solcast lorsque vos sites le fournissent ; cette valeur sert de repli.",
+          "grid_voltage_sensor": "La tension CA mesurée par votre onduleur au point de raccordement. Le maximum et la médiane de chaque demi-heure sont enregistrés, afin de distinguer plus tard de l'ombrage les créneaux où une tension élevée a fait réduire la production. Enregistrement seul pour l'instant.",
+          "inverter_temp_sensor": "Enregistré comme maximum de chaque demi-heure, afin de distinguer plus tard le déclassement thermique de l'ombrage. Enregistrement seul pour l'instant.",
+          "inverter_limited_sensor": "Un capteur binaire actif tant que l'onduleur limite sa production pour une raison quelconque : limite d'injection, commande du réseau ou déclassement. Associez-y l'état de votre onduleur avec un modèle (template). La part de chaque demi-heure où il était actif est enregistrée. Enregistrement seul pour l'instant.",
+          "grid_power_sensor": "La puissance instantanée à votre point de raccordement, en W ou kW, positive à l'import (la convention de Home Assistant). Elle doit se mettre à jour au moins une fois par minute. Chaque demi-heure enregistre combien de fois elle est restée stable alors que la production variait, ce qui trahit une limitation d'injection. Enregistré uniquement pour l'instant.",
+          "grid_power_export_positive": "Activez si le capteur de puissance réseau est positif pendant l'injection. La convention de Home Assistant, et du tableau de bord Énergie, est positive à l'import. Ne sert qu'à distinguer un plafonnement de production ou un déclenchement d'une limitation d'injection qui prend le relais quand une grosse charge s'arrête.",
+          "generation_power_sensor": "La puissance de sortie instantanée de votre onduleur, en W ou kW, mise à jour au moins une fois par minute. Laissez vide pour utiliser plutôt vos capteurs de tension et de courant MPPT. Enregistré uniquement pour l'instant."
+        }
+      },
+      "database": {
+        "title": "Stockage",
+        "description": "L'historique est enregistré dans un fichier intégré (config/solcast_solar_enhanced.db) — aucune configuration requise. Laissez-le activé pour que le réglage et l'atténuation fonctionnent.",
+        "data": {
+          "db_enabled": "Activer le stockage de l'historique",
+          "db_retention_days": "Conserver l'historique pendant (jours, 0 = tout conserver)"
+        },
+        "data_description": {
+          "db_retention_days": "0 conserve tout l'historique (par défaut). Une valeur limite la base de données sur les appareils peu puissants en supprimant chaque jour les lignes anciennes, mais l'atténuation saisonnière utilise une fenêtre pluriannuelle ; conservez donc au moins ~400 jours (≈13 mois) si vous en dépendez."
+        }
+      },
+      "battery": {
+        "title": "Stockage par batterie",
+        "description": "Facultatif : laissez tout vide si vous n'avez pas de batterie. La charge de la batterie est seulement enregistrée et affichée sur le capteur « Charge batterie moyenne sur 30 min » ; elle n'influence ni l'ajustement ni l'atténuation.",
+        "data": {
+          "battery_stat_sensor": "Capteur de puissance de charge de la batterie (facultatif)",
+          "battery_reverse_sign": "Le capteur indique la charge en négatif",
+          "battery_enabled": "Utiliser un capteur de batterie brut en secours",
+          "battery_mode": "Type de capteur brut",
+          "battery_net_sensor": "Capteur de puissance nette de la batterie (signé)",
+          "battery_charge_sensor": "Capteur de charge seule de la batterie"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Puissance moyenne de la batterie sur les 30 dernières minutes, idéalement un assistant de statistiques mean_linear. Positive en charge, négative en décharge (cochez l'option ci-dessous si c'est l'inverse chez vous). W ou kW, converti automatiquement. Seuls les capteurs de puissance sont proposés.",
+          "battery_reverse_sign": "Cochez si vos capteurs de batterie sont négatifs en charge. S'applique aux capteurs moyenné et net.",
+          "battery_enabled": "Lire plutôt un capteur brut lorsque le capteur moyenné n'est pas défini ou indique zéro.",
+          "battery_mode": "Net : un seul capteur de puissance signé (positif = charge). Charge seule : un capteur jamais négatif, puissance de charge ou compteur cumulé d'énergie de charge.",
+          "battery_net_sensor": "Puissance de la batterie signée, en W ou kW. La décharge est ignorée.",
+          "battery_charge_sensor": "Puissance de charge (W/kW) ou compteur cumulé d'énergie de charge (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "Réglage PV et atténuation",
+        "data": {
+          "auto_tuning": "Réglage PV automatique",
+          "auto_dampening": "Atténuation automatique",
+          "dampening_gate": "Avertir lorsque le réglage diffère de l'orientation Solcast",
+          "sunpos_dampening": "Atténuation par position du soleil (horizon net, bêta)",
+          "cloud_threshold": "Seuil de nébulosité (%)",
+          "cloud_max_include": "Nébulosité maximale à inclure (%)",
+          "kt_threshold": "Seuil d'indice de clarté (ciel clair)",
+          "clipping_threshold": "Seuil d'écrêtage (fraction de la puissance)",
+          "export_limit_kw": "Limite d'injection réseau (kW, 0 = désactivé)"
+        },
+        "data_description": {
+          "auto_dampening": "Toutes les 6 heures, envoie à Solcast PV Forecast une courbe d'ombrage mesurée à partir de votre propre historique. Cette option prend le contrôle de l'atténuation de Solcast PV Forecast, valeurs horaires comprises : elle active l'atténuation granulaire (par site) et remplace les facteurs de chaque site, de sorte que l'atténuation réglée manuellement dans Solcast PV Forecast cesse de s'appliquer tant qu'elle est active. Si aucun site Solcast n'est trouvé, ce sont les valeurs horaires qui sont écrites. Ignorée tant que l'atténuation automatique propre à Solcast PV Forecast est activée.",
+          "sunpos_dampening": "Calcule le facteur de chaque demi-heure à partir des relevés passés pris avec le soleil presque au même endroit, par tous les temps. Conçu pour un horizon franc, comme un bâtiment ou une rangée d'arbres qui masque le soleil bas. Laissez désactivé pour un champ sans ombrage ou faiblement ombragé."
+        }
+      },
+      "sites": {
+        "title": "Affectation des capteurs par site",
+        "description": "{count} sites Solcast détectés. Choisissez d'abord comment vos champs sont mesurés. « Chaque champ a son propre capteur de production » : affectez à chaque champ son propre capteur CA (micro-onduleurs, p. ex. Enphase, ou un onduleur par champ) ; laissez le CC vide. « Un onduleur partagé » : mettez le même capteur CA de l'ensemble du système sur chaque champ et donnez à chacun son capteur CC/MPPT pour répartir la production selon la part CC. « Un seul compteur combiné, aucune donnée par champ » : choisissez cette option lorsqu'un seul capteur mesure l'ensemble du système et qu'aucune donnée CC par chaîne n'est disponible (p. ex. une Tesla Powerwall 3) : les champs ne sont pas affectés et l'installation est suivie comme un système unique, car la production par champ ne peut pas être reconstituée à partir d'une mesure globale. Vous pouvez aussi saisir la tension/le courant de chaque MPPT pour le diagnostic. Laissez un site vide pour l'ignorer. « Type de capteur » est généralement Détection automatique.",
+        "data": {
+          "__site_topology__": "Comment vos champs sont-ils mesurés ?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "La répartition CC nécessite un capteur CC/MPPT pour chaque champ. Ajoutez le capteur CC manquant ou passez à « chaque champ a son propre capteur de production ».",
+      "dc_split_ac_mismatch": "La répartition CC nécessite le même capteur de production CA partagé sur chaque champ. Utilisez un seul capteur CA identique sur toutes les lignes, ou passez à « chaque champ a son propre capteur de production ».",
+      "invalid_auth": "OpenWeatherMap a rejeté cette clé API. Vérifiez qu'elle ne comporte pas de faute de frappe — une clé nouvellement créée peut aussi mettre quelques heures à être activée.",
+      "cannot_connect": "Impossible de joindre OpenWeatherMap. Vérifiez votre connexion internet et réessayez.",
+      "owm_key_missing": "OpenWeatherMap est activé mais aucune clé API n'a été saisie. Saisissez une clé, ou désactivez OpenWeatherMap et laissez Open-Meteo fournir la nébulosité.",
+      "direct_ac_duplicate": "Le même capteur de production est affecté à plusieurs champs, ce qui compterait la production de toute l'installation sur chacun d'eux. Donnez à chaque champ son propre capteur ou, si un seul capteur mesure l'ensemble du système, passez à « un seul compteur combiné, aucune donnée par champ ».",
+      "power_sensor_required": "Il faut ici un capteur de puissance instantanée (W ou kW), pas un compteur d'énergie."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "Réglage — exclus pour limite d'injection"
+      },
+      "pv_forecast_confidence": {
+        "name": "Confiance de la prévision PV"
+      },
+      "site_shading": {
+        "name": "Ombrage"
+      },
+      "site_output": {
+        "name": "Puissance PV moyenne sur 30 min"
+      },
+      "site_tuned_tilt": {
+        "name": "Inclinaison ajustée"
+      },
+      "site_azimuth": {
+        "name": "Azimut"
+      },
+      "site_tuning_rmse": {
+        "name": "RMSE du réglage"
+      },
+      "current_dampening": {
+        "name": "Atténuation de l'heure en cours"
+      },
+      "site_current_dampening": {
+        "name": "Atténuation de l'heure en cours"
+      },
+      "forecast_now": {
+        "name": "Prévision maintenant"
+      },
+      "forecast_today": {
+        "name": "Prévision aujourd'hui"
+      },
+      "tuning_tilt": {
+        "name": "Inclinaison ajustée du panneau"
+      },
+      "tuning_azimuth": {
+        "name": "Azimut ajusté du panneau"
+      },
+      "tuning_rmse": {
+        "name": "RMSE du réglage"
+      },
+      "db_records": {
+        "name": "Enregistrements de la base de données"
+      },
+      "mppt_dc": {
+        "name": "Tension CC du MPPT (max)"
+      },
+      "dampening": {
+        "name": "Heures d'atténuation avec données de la BD"
+      },
+      "weather_temp": {
+        "name": "Température météo"
+      },
+      "weather_clouds": {
+        "name": "Nébulosité"
+      },
+      "battery_charge": {
+        "name": "Charge batterie moyenne sur 30 min"
+      },
+      "pv_actual": {
+        "name": "Puissance PV moyenne sur 30 min"
+      },
+      "pv_export": {
+        "name": "Injection PV moyenne sur 30 min"
+      },
+      "base_status": {
+        "name": "État de l'intégration de base"
+      },
+      "shading_advisory": {
+        "name": "Perte par ombrage (mesurée)"
+      },
+      "site_shading_advisory": {
+        "name": "Perte par ombrage (mesurée)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "Détection automatique (recommandé)",
+        "power_kw": "Puissance moyennée — kW (assistant mean_linear)",
+        "power_w": "Puissance moyennée — W (assistant mean_linear)",
+        "energy_kwh": "Compteur d'énergie — kWh (recommandé)",
+        "energy_wh": "Compteur d'énergie — Wh (recommandé)",
+        "energy_mwh": "Compteur d'énergie — MWh (recommandé)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "Chaque champ a son propre capteur de production (micro-onduleurs / un onduleur par champ)",
+        "dc_split": "Un onduleur partagé, réparti entre les champs selon le CC (un onduleur, plusieurs MPPT)",
+        "shared_no_dc": "Un seul compteur combiné, aucune donnée par champ (p. ex. Tesla Powerwall 3) — suivre l'installation comme un système unique"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "Puissance nette (signée)",
+        "separate": "Capteur de charge seule"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "L'atténuation automatique de Solcast PV Forecast bloque l'atténuation de cette intégration",
+      "description": "L'atténuation automatique est activée dans l'intégration Solcast PV Forecast. Tant qu'elle est active, Solcast PV Forecast refuse l'atténuation venant de toute autre intégration : les facteurs que cette intégration mesure à partir de votre propre historique n'atteignent donc pas votre prévision. Les deux modèles d'atténuation ne peuvent pas fonctionner ensemble, il faut en choisir un.\n\nPour utiliser l'atténuation de cette intégration, désactivez l'atténuation automatique dans les options de Solcast PV Forecast. Cette intégration envoie alors ses facteurs lors de sa prochaine mise à jour semi-horaire, et cet avis disparaît.\n\nPour conserver plutôt l'atténuation automatique de Solcast PV Forecast, désactivez « Atténuation automatique » dans les options de cette intégration. Cet avis disparaît alors ; l'historique, le réglage et les autres capteurs continuent comme avant."
+    },
+    "capacity_looks_dc": {
+      "title": "La puissance du système ressemble à une valeur CC (panneaux)",
+      "description": "La puissance enregistrée dans les options de cette intégration est de {configured} kW, mais Solcast indique une puissance nominale CA d'onduleur de {discovered} kW. Cet écart est la signature d'une valeur panneaux (CC) : le champ était étiqueté « kW CC » jusqu'à la version 1.10.1, alors que la valeur ne sert que de seuil CA.\n\nSon seul rôle est la détection de l'écrêtage onduleur — les relevés atteignant ou dépassant puissance × seuil d'écrêtage sont considérés comme de l'écrêtage et exclus du calibrage et de l'ombrage. Trop élevée, ce filtre ne se déclenche jamais et les relevés saturés de midi diluent l'ombrage réellement mesuré.\n\nLa valeur CA de Solcast est utilisée à la place, la détection fonctionne donc. Mettez à jour **Puissance du système** dans les options avec la puissance nominale CA de votre onduleur ; cet avis disparaîtra au prochain cycle d'ombrage."
+    },
+    "schema_too_new": {
+      "title": "Base de données écrite par une version plus récente",
+      "description": "Votre base de données d'historique est au schéma v{found}, écrite par une version de cette intégration plus récente que celle installée actuellement, qui ne comprend que jusqu'à v{known}. Cela signifie généralement que l'intégration a été rétrogradée, par exemple en choisissant une version antérieure dans HACS.\n\nPour préserver l'historique, la base de données a été ouverte en lecture seule : rien de nouveau n'est enregistré et aucun amortissement n'est envoyé à Solcast, de sorte que les facteurs envoyés en dernier par la version plus récente restent en place. L'historique lui-même n'est pas modifié.\n\nRéinstallez la version plus récente (ou une version ultérieure) pour reprendre l'enregistrement. Cet avis disparaît une fois celle-ci installée."
+    },
+    "step_input_slow": {
+      "title": "{entity} se met à jour trop rarement pour détecter une limitation d'injection",
+      "description": "{entity} ne s'est mis à jour qu'environ toutes les {interval} s. Distinguer une limitation d'injection d'un nuage passager demande au moins une mesure par minute.\n\nChoisissez un capteur qui se met à jour plus souvent, raccourcissez son intervalle d'interrogation ou videz le champ dans les options de l'intégration. Rien d'autre n'est affecté : cette entrée est seulement enregistrée pour l'instant."
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced n'est pas chargé, cette action ne peut donc pas s'exécuter. Vérifiez que l'intégration est activée et qu'elle a démarré correctement."
+    },
+    "pv_tuning_failed": {
+      "message": "Le calibrage PV n'a pas pu être exécuté : {error}"
+    },
+    "dampening_update_failed": {
+      "message": "La mise à jour de l'atténuation n'a pas pu être menée à bien : {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "La mise à jour météo n'a pas pu être menée à bien : {error}"
+    },
+    "no_weather_source": {
+      "message": "Aucune source météo n'est activée, il n'y a donc rien à récupérer. Activez Open-Meteo (aucune clé API requise) ou renseignez une clé OpenWeatherMap dans les options de l'intégration."
+    },
+    "compact_refused": {
+      "message": "La base de données n'a pas été compactée : {reason}"
+    },
+    "database_disabled": {
+      "message": "La base de données est désactivée dans les options de l'intégration ; il n'y a donc rien à compacter."
+    }
+  }
+}

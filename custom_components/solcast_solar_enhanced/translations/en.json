@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "Site & System",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "capacity_kw": "System capacity (kW AC — inverter rating)",
+          "tilt": "Panel tilt (°)",
+          "azimuth": "Panel azimuth (°)",
+          "pv_actual_sensor": "PV Power / Generation sensor",
+          "pv_export_sensor": "PV Export sensor",
+          "mppt1_voltage_sensor": "MPPT 1 DC voltage sensor (optional, for curtailment detection)",
+          "mppt1_current_sensor": "MPPT 1 DC current sensor (optional)",
+          "mppt2_voltage_sensor": "MPPT 2 DC voltage sensor (optional)",
+          "mppt2_current_sensor": "MPPT 2 DC current sensor (optional)",
+          "pv_actual_input_mode": "PV sensor type",
+          "pv_export_input_mode": "PV Export sensor type",
+          "grid_voltage_sensor": "Grid voltage sensor (optional, for curtailment detection)",
+          "inverter_temp_sensor": "Inverter temperature sensor (optional)",
+          "inverter_limited_sensor": "Inverter limited status (optional binary sensor)",
+          "grid_power_sensor": "Grid power sensor (optional, for export-limit detection)",
+          "grid_power_export_positive": "Grid power sensor reports export as positive",
+          "generation_power_sensor": "Generation power sensor (optional, for export-limit detection)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Best practice: a cumulative energy counter (Wh/kWh, total_increasing). If you only have a power reading, use a rolling mean_linear statistics helper (kW) — not a raw instantaneous sensor. Whole-system total — multi-array systems also map each array on the per-site page that follows.",
+          "pv_export_sensor": "Cumulative export energy counter (Wh/kWh) preferred; otherwise a rolling mean_linear helper (kW).",
+          "pv_actual_input_mode": "Auto-detect picks energy counter vs averaged power from the unit (Wh/kWh vs W/kW).",
+          "pv_export_input_mode": "Auto-detect by unit. Energy counter recommended.",
+          "mppt1_voltage_sensor": "Optional per-MPPT DC string sensors (e.g. from Fronius). Point at the raw per-string voltage/current entities — the integration takes the maximum voltage and minimum current over each 30-minute slot from history, so no statistics helper is needed. Voltage climbing toward open-circuit while current collapses is the off-MPP fingerprint of export curtailment. MPPT 2 is optional; single-tracker inverters leave it blank. Shown only for single-array systems — multi-array systems map each array's MPPT voltage/current in the per-site step instead.",
+          "capacity_kw": "Your inverter's AC nameplate rating — not the panel (DC) total. Readings at or above this value times the clipping threshold are treated as inverter clipping and excluded from tuning and shading. Read automatically from Solcast when your sites report it; this value is the fallback.",
+          "grid_voltage_sensor": "The AC voltage your inverter measures at the grid connection. Its half-hour maximum and median are recorded, so slots where high voltage made the inverter cut its output can later be told apart from shading. Recorded only for now.",
+          "inverter_temp_sensor": "Recorded as the half-hour maximum, so thermal derating can later be told apart from shading. Recorded only for now.",
+          "inverter_limited_sensor": "A binary sensor that is on while the inverter holds its output down for any reason: an export limit, a network command or derating. Map your inverter's status onto it with a template. The share of each half-hour it was on is recorded. Recorded only for now.",
+          "grid_power_sensor": "Live power at your grid connection, in W or kW, positive while importing (Home Assistant's convention). It needs to update at least once a minute. Each half-hour records how often it held steady while generation changed, which is how an export limit shows itself. Recorded only for now.",
+          "grid_power_export_positive": "Turn on if the grid power sensor reads positive while exporting. Home Assistant's convention, and the Energy dashboard's, is positive while importing. Only needed to tell a generation cap or trip apart from an export limit taking over when a large load switches off.",
+          "generation_power_sensor": "Your inverter's live output, in W or kW, updating at least once a minute. Leave empty to use your MPPT voltage and current sensors instead. Recorded only for now."
+        }
+      },
+      "database": {
+        "title": "Storage",
+        "description": "History is stored in a built-in file (config/solcast_solar_enhanced.db) — no setup required. Leave enabled for tuning and dampening to work.",
+        "data": {
+          "db_enabled": "Enable history storage",
+          "db_retention_days": "Keep history for (days, 0 = keep everything)"
+        },
+        "data_description": {
+          "db_retention_days": "0 keeps all history (default). A value bounds the database on low-power devices by deleting older rows daily — but seasonal dampening uses a cross-year window, so keep at least ~400 days (≈13 months) if you rely on it."
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      },
+      "battery": {
+        "title": "Battery Storage",
+        "description": "Optional — leave everything blank if you have no battery. Battery charging is currently only stored and shown on the Battery Charge 30min Average sensor; it does not affect tuning or dampening.",
+        "data": {
+          "battery_stat_sensor": "Battery charging power sensor (optional)",
+          "battery_reverse_sign": "Sensor reports charging as negative",
+          "battery_enabled": "Use a raw battery sensor as a fallback",
+          "battery_mode": "Raw sensor type",
+          "battery_net_sensor": "Net battery power sensor (signed)",
+          "battery_charge_sensor": "Battery charge-only sensor"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Average battery power over the last 30 minutes, ideally a mean_linear statistics helper. Positive while charging, negative while discharging (tick the option below if yours is the other way round). W or kW, converted automatically. Only power sensors are listed.",
+          "battery_reverse_sign": "Tick if your battery sensors are negative while charging. Applies to the averaged and net sensors.",
+          "battery_enabled": "Read a raw sensor instead when the averaged sensor is not set or reads zero.",
+          "battery_mode": "Net: one signed power sensor (positive = charging). Charge-only: a sensor that is never negative — charging power, or a cumulative charge energy counter.",
+          "battery_net_sensor": "Signed battery power, W or kW. Discharging is ignored.",
+          "battery_charge_sensor": "Charging power (W/kW) or a cumulative charge energy counter (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "PV Tuning & Dampening",
+        "data": {
+          "auto_tuning": "Auto PV tuning",
+          "auto_dampening": "Auto dampening",
+          "dampening_gate": "Warn when tuning disagrees with Solcast orientation",
+          "sunpos_dampening": "Sun-position dampening (sharp horizon, beta)",
+          "cloud_threshold": "Cloud threshold (%)",
+          "cloud_max_include": "Max cloud cover to include (%)",
+          "kt_threshold": "Clearness index threshold (clear-sky)",
+          "clipping_threshold": "Clipping threshold (fraction of capacity)",
+          "export_limit_kw": "Grid export limit (kW, 0 = disabled)"
+        },
+        "data_description": {
+          "auto_dampening": "Every 6 hours, pushes a shading curve measured from your own history to Solcast PV Forecast. This takes over Solcast PV Forecast's dampening, hourly values included: it switches on granular (per-site) dampening and replaces each site's factors, so dampening you set there by hand stops applying while this is on. If no Solcast site is found, it writes the hourly values instead. Skipped while Solcast PV Forecast's own automatic dampening is on.",
+          "sunpos_dampening": "Builds each half-hour's factor from past records taken with the sun in nearly the same place, in all weather. Meant for a hard horizon, such as a building or tree line that blocks the low sun. Leave off for an unshaded or softly shaded array."
+        }
+      },
+      "sites": {
+        "title": "Per-site sensor mapping",
+        "description": "{count} Solcast sites detected. First choose how your arrays are measured. 'Each array has its own generation sensor' — assign each array its own AC sensor (microinverters, e.g. Enphase, or one inverter per array); leave DC blank. 'One shared inverter' — put the same whole-system AC sensor on every array and give each its DC/MPPT sensor so output is split by DC share. 'One combined meter, no per-array data' — choose this when a single sensor reports the whole system and no per-string DC is available (e.g. a Tesla Powerwall 3): the arrays are not mapped and the property is tracked as one system, because per-array output cannot be recovered from a summed reading. Optionally add each array's MPPT voltage/current for diagnostics. Leave a site blank to skip it. 'Sensor type' is usually Auto-detect.",
+        "data": {
+          "__site_topology__": "How are your arrays measured?"
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC-split needs a DC/MPPT sensor for every array. Add the missing DC sensor, or switch to 'each array has its own generation sensor'.",
+      "dc_split_ac_mismatch": "DC-split needs the same shared AC generation sensor on every array. Use one identical AC sensor on all rows, or switch to 'each array has its own generation sensor'.",
+      "invalid_auth": "OpenWeatherMap rejected this API key. Check it for typos — a newly created key can also take a couple of hours to activate.",
+      "cannot_connect": "Could not reach OpenWeatherMap. Check your internet connection and try again.",
+      "owm_key_missing": "OpenWeatherMap is enabled but no API key was entered. Enter a key, or turn OpenWeatherMap off and let Open-Meteo supply cloud cover.",
+      "direct_ac_duplicate": "The same generation sensor is mapped to more than one array, which would count the whole property's output on each. Give each array its own sensor, or — if one sensor reports the whole system — switch to 'one combined meter, no per-array data'.",
+      "power_sensor_required": "This needs a live power sensor (W or kW), not an energy counter."
+    },
+    "abort": {
+      "reconfigure_successful": "Reconfiguration was successful"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "Site & System",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "capacity_kw": "System capacity (kW AC — inverter rating)",
+          "tilt": "Panel tilt (°)",
+          "azimuth": "Panel azimuth (°)",
+          "pv_actual_sensor": "PV Power / Generation sensor",
+          "pv_export_sensor": "PV Export sensor",
+          "mppt1_voltage_sensor": "MPPT 1 DC voltage sensor (optional, for curtailment detection)",
+          "mppt1_current_sensor": "MPPT 1 DC current sensor (optional)",
+          "mppt2_voltage_sensor": "MPPT 2 DC voltage sensor (optional)",
+          "mppt2_current_sensor": "MPPT 2 DC current sensor (optional)",
+          "pv_actual_input_mode": "PV sensor type",
+          "pv_export_input_mode": "PV Export sensor type",
+          "grid_voltage_sensor": "Grid voltage sensor (optional, for curtailment detection)",
+          "inverter_temp_sensor": "Inverter temperature sensor (optional)",
+          "inverter_limited_sensor": "Inverter limited status (optional binary sensor)",
+          "grid_power_sensor": "Grid power sensor (optional, for export-limit detection)",
+          "grid_power_export_positive": "Grid power sensor reports export as positive",
+          "generation_power_sensor": "Generation power sensor (optional, for export-limit detection)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Best practice: a cumulative energy counter (Wh/kWh, total_increasing). If you only have a power reading, use a rolling mean_linear statistics helper (kW) — not a raw instantaneous sensor.",
+          "pv_export_sensor": "Cumulative export energy counter (Wh/kWh) preferred; otherwise a rolling mean_linear helper (kW).",
+          "pv_actual_input_mode": "Auto-detect picks energy counter vs averaged power from the unit (Wh/kWh vs W/kW).",
+          "pv_export_input_mode": "Auto-detect by unit. Energy counter recommended.",
+          "mppt1_voltage_sensor": "Optional per-MPPT DC string sensors (e.g. from Fronius). Point at the raw per-string voltage/current entities — the integration takes the maximum voltage and minimum current over each 30-minute slot from history, so no statistics helper is needed. Voltage climbing toward open-circuit while current collapses is the off-MPP fingerprint of export curtailment. MPPT 2 is optional; single-tracker inverters leave it blank.",
+          "capacity_kw": "Your inverter's AC nameplate rating — not the panel (DC) total. Readings at or above this value times the clipping threshold are treated as inverter clipping and excluded from tuning and shading. Read automatically from Solcast when your sites report it; this value is the fallback.",
+          "grid_voltage_sensor": "The AC voltage your inverter measures at the grid connection. Its half-hour maximum and median are recorded, so slots where high voltage made the inverter cut its output can later be told apart from shading. Recorded only for now.",
+          "inverter_temp_sensor": "Recorded as the half-hour maximum, so thermal derating can later be told apart from shading. Recorded only for now.",
+          "inverter_limited_sensor": "A binary sensor that is on while the inverter holds its output down for any reason: an export limit, a network command or derating. Map your inverter's status onto it with a template. The share of each half-hour it was on is recorded. Recorded only for now.",
+          "grid_power_sensor": "Live power at your grid connection, in W or kW, positive while importing (Home Assistant's convention). It needs to update at least once a minute. Each half-hour records how often it held steady while generation changed, which is how an export limit shows itself. Recorded only for now.",
+          "grid_power_export_positive": "Turn on if the grid power sensor reads positive while exporting. Home Assistant's convention, and the Energy dashboard's, is positive while importing. Only needed to tell a generation cap or trip apart from an export limit taking over when a large load switches off.",
+          "generation_power_sensor": "Your inverter's live output, in W or kW, updating at least once a minute. Leave empty to use your MPPT voltage and current sensors instead. Recorded only for now."
+        }
+      },
+      "database": {
+        "title": "Storage",
+        "description": "History is stored in a built-in file (config/solcast_solar_enhanced.db) — no setup required. Leave enabled for tuning and dampening to work.",
+        "data": {
+          "db_enabled": "Enable history storage",
+          "db_retention_days": "Keep history for (days, 0 = keep everything)"
+        },
+        "data_description": {
+          "db_retention_days": "0 keeps all history (default). A value bounds the database on low-power devices by deleting older rows daily — but seasonal dampening uses a cross-year window, so keep at least ~400 days (≈13 months) if you rely on it."
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      },
+      "battery": {
+        "title": "Battery Storage",
+        "description": "Optional — leave everything blank if you have no battery. Battery charging is currently only stored and shown on the Battery Charge 30min Average sensor; it does not affect tuning or dampening.",
+        "data": {
+          "battery_stat_sensor": "Battery charging power sensor (optional)",
+          "battery_reverse_sign": "Sensor reports charging as negative",
+          "battery_enabled": "Use a raw battery sensor as a fallback",
+          "battery_mode": "Raw sensor type",
+          "battery_net_sensor": "Net battery power sensor (signed)",
+          "battery_charge_sensor": "Battery charge-only sensor"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Average battery power over the last 30 minutes, ideally a mean_linear statistics helper. Positive while charging, negative while discharging (tick the option below if yours is the other way round). W or kW, converted automatically. Only power sensors are listed.",
+          "battery_reverse_sign": "Tick if your battery sensors are negative while charging. Applies to the averaged and net sensors.",
+          "battery_enabled": "Read a raw sensor instead when the averaged sensor is not set or reads zero.",
+          "battery_mode": "Net: one signed power sensor (positive = charging). Charge-only: a sensor that is never negative — charging power, or a cumulative charge energy counter.",
+          "battery_net_sensor": "Signed battery power, W or kW. Discharging is ignored.",
+          "battery_charge_sensor": "Charging power (W/kW) or a cumulative charge energy counter (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "PV Tuning & Dampening",
+        "data": {
+          "auto_tuning": "Auto PV tuning",
+          "auto_dampening": "Auto dampening",
+          "dampening_gate": "Warn when tuning disagrees with Solcast orientation",
+          "sunpos_dampening": "Sun-position dampening (sharp horizon, beta)",
+          "cloud_threshold": "Cloud threshold (%)",
+          "cloud_max_include": "Max cloud cover to include (%)",
+          "kt_threshold": "Clearness index threshold (clear-sky)",
+          "clipping_threshold": "Clipping threshold (fraction of capacity)",
+          "export_limit_kw": "Grid export limit (kW, 0 = disabled)"
+        },
+        "data_description": {
+          "auto_dampening": "Every 6 hours, pushes a shading curve measured from your own history to Solcast PV Forecast. This takes over Solcast PV Forecast's dampening, hourly values included: it switches on granular (per-site) dampening and replaces each site's factors, so dampening you set there by hand stops applying while this is on. If no Solcast site is found, it writes the hourly values instead. Skipped while Solcast PV Forecast's own automatic dampening is on.",
+          "sunpos_dampening": "Builds each half-hour's factor from past records taken with the sun in nearly the same place, in all weather. Meant for a hard horizon, such as a building or tree line that blocks the low sun. Leave off for an unshaded or softly shaded array."
+        }
+      },
+      "sites": {
+        "title": "Per-site sensor mapping",
+        "description": "{count} Solcast sites detected. First choose how your arrays are measured. 'Each array has its own generation sensor' — assign each array its own AC sensor (microinverters, e.g. Enphase, or one inverter per array); leave DC blank. 'One shared inverter' — put the same whole-system AC sensor on every array and give each its DC/MPPT sensor so output is split by DC share. 'One combined meter, no per-array data' — choose this when a single sensor reports the whole system and no per-string DC is available (e.g. a Tesla Powerwall 3): the arrays are not mapped and the property is tracked as one system, because per-array output cannot be recovered from a summed reading. Optionally add each array's MPPT voltage/current for diagnostics. Leave a site blank to skip it. 'Sensor type' is usually Auto-detect.",
+        "data": {
+          "__site_topology__": "How are your arrays measured?"
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC-split needs a DC/MPPT sensor for every array. Add the missing DC sensor, or switch to 'each array has its own generation sensor'.",
+      "dc_split_ac_mismatch": "DC-split needs the same shared AC generation sensor on every array. Use one identical AC sensor on all rows, or switch to 'each array has its own generation sensor'.",
+      "invalid_auth": "OpenWeatherMap rejected this API key. Check it for typos — a newly created key can also take a couple of hours to activate.",
+      "cannot_connect": "Could not reach OpenWeatherMap. Check your internet connection and try again.",
+      "owm_key_missing": "OpenWeatherMap is enabled but no API key was entered. Enter a key, or turn OpenWeatherMap off and let Open-Meteo supply cloud cover.",
+      "direct_ac_duplicate": "The same generation sensor is mapped to more than one array, which would count the whole property's output on each. Give each array its own sensor, or — if one sensor reports the whole system — switch to 'one combined meter, no per-array data'.",
+      "power_sensor_required": "This needs a live power sensor (W or kW), not an energy counter."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "Tuning Export Limited Excluded"
+      },
+      "pv_forecast_confidence": {
+        "name": "PV Forecast Confidence"
+      },
+      "site_shading": {
+        "name": "Shading"
+      },
+      "site_output": {
+        "name": "PV Power 30min Average"
+      },
+      "site_tuned_tilt": {
+        "name": "Tuned Tilt"
+      },
+      "site_azimuth": {
+        "name": "Azimuth"
+      },
+      "site_tuning_rmse": {
+        "name": "Tuning RMSE"
+      },
+      "current_dampening": {
+        "name": "Current Hour Dampening"
+      },
+      "site_current_dampening": {
+        "name": "Current Hour Dampening"
+      },
+      "forecast_now": {
+        "name": "Forecast Now"
+      },
+      "forecast_today": {
+        "name": "Forecast Today"
+      },
+      "tuning_tilt": {
+        "name": "Tuned Panel Tilt"
+      },
+      "tuning_azimuth": {
+        "name": "Tuned Panel Azimuth"
+      },
+      "tuning_rmse": {
+        "name": "Tuning RMSE"
+      },
+      "db_records": {
+        "name": "Database Records"
+      },
+      "mppt_dc": {
+        "name": "MPPT DC Voltage (max)"
+      },
+      "dampening": {
+        "name": "Dampening Hours with DB Data"
+      },
+      "weather_temp": {
+        "name": "Weather Temperature"
+      },
+      "weather_clouds": {
+        "name": "Cloud Cover"
+      },
+      "battery_charge": {
+        "name": "Battery Charge 30min Average"
+      },
+      "pv_actual": {
+        "name": "PV Power 30min Average"
+      },
+      "pv_export": {
+        "name": "PV Export 30min Average"
+      },
+      "base_status": {
+        "name": "Base Integration Status"
+      },
+      "shading_advisory": {
+        "name": "Shading Loss (Measured)"
+      },
+      "site_shading_advisory": {
+        "name": "Shading Loss (Measured)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "Auto-detect (recommended)",
+        "power_kw": "Averaged power — kW (mean_linear helper)",
+        "power_w": "Averaged power — W (mean_linear helper)",
+        "energy_kwh": "Energy counter — kWh (recommended)",
+        "energy_wh": "Energy counter — Wh (recommended)",
+        "energy_mwh": "Energy counter — MWh (recommended)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "Each array has its own generation sensor (microinverters / one inverter per array)",
+        "dc_split": "One shared inverter, split across arrays by DC (single inverter, multiple MPPTs)",
+        "shared_no_dc": "One combined meter, no per-array data (e.g. Tesla Powerwall 3) — track the property as a single system"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "Net power (signed)",
+        "separate": "Charge-only sensor"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Solcast PV Forecast's automatic dampening blocks this integration's dampening",
+      "description": "Automatic dampening is turned on in the Solcast PV Forecast integration. While it is on, Solcast PV Forecast refuses dampening from any other integration, so the factors this integration measures from your own history don't reach your forecast. The two dampening models can't run together, so choose one.\n\nTo use this integration's dampening, turn off automatic dampening in the Solcast PV Forecast options. This integration then sends its factors at its next half-hourly update, and this notice clears.\n\nTo keep Solcast PV Forecast's automatic dampening instead, turn off \"Auto dampening\" in this integration's options. This notice then clears; history, tuning and the other sensors carry on as before."
+    },
+    "capacity_looks_dc": {
+      "title": "System capacity looks like a DC (panel) figure",
+      "description": "The system capacity stored in this integration's options is {configured} kW, but Solcast reports your inverter AC rating as {discovered} kW. That gap is the signature of a panel (DC) figure: the field was labelled \"kW DC\" until version 1.10.1, while its value is only ever used as an AC threshold.\n\nIts only job is inverter-clipping detection — readings at or above capacity × the clipping threshold are treated as clipping and excluded from tuning and shading. Set too high, that filter never fires, and saturated midday records dilute the shading you actually measured.\n\nSolcast's AC value is being used instead, so clipping detection is working. Update **System capacity** in this integration's options to your inverter's AC nameplate rating so the stored value agrees, and this notice will clear on the next dampening cycle."
+    },
+    "schema_too_new": {
+      "title": "Database written by a newer version",
+      "description": "Your history database is schema v{found}, written by a newer version of this integration than the one now installed, which understands up to v{known}. This usually means the integration was downgraded, for example by picking an older release in HACS.\n\nTo keep the history intact, the database has been opened read-only: nothing new is recorded, and no dampening is sent to Solcast, so the factors the newer version last sent stay in place. The history itself is untouched.\n\nReinstall the newer version (or any later one) to carry on recording. This notice clears once it is installed."
+    },
+    "step_input_slow": {
+      "title": "{entity} updates too slowly to detect export limiting",
+      "description": "{entity} has been updating only about every {interval} s. Telling an export limit from a passing cloud needs a reading at least once a minute.\n\nPick a sensor that updates more often, shorten its polling interval, or clear the field in the integration's options. Nothing else is affected: this input is only recorded for now."
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced is not loaded, so this action cannot run. Check that the integration is enabled and has started successfully."
+    },
+    "pv_tuning_failed": {
+      "message": "PV tuning could not be run: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "The dampening update could not be completed: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "The weather update could not be completed: {error}"
+    },
+    "no_weather_source": {
+      "message": "No weather source is enabled, so there is nothing to fetch. Turn on Open-Meteo (no API key required) or add an OpenWeatherMap key in the integration options."
+    },
+    "compact_refused": {
+      "message": "The database was not compacted: {reason}"
+    },
+    "database_disabled": {
+      "message": "The database is turned off in the integration options, so there is nothing to compact."
+    }
+  }
+}

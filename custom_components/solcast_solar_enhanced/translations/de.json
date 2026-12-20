@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "Standort & System",
+        "data": {
+          "latitude": "Breitengrad",
+          "longitude": "Längengrad",
+          "capacity_kw": "Anlagenleistung (kW AC — Wechselrichter-Nennleistung)",
+          "tilt": "Modulneigung (°)",
+          "azimuth": "Modulazimut (°)",
+          "pv_actual_sensor": "Sensor für PV-Leistung / -Erzeugung",
+          "pv_export_sensor": "Sensor für PV-Einspeisung",
+          "pv_actual_input_mode": "PV-Sensortyp",
+          "pv_export_input_mode": "Typ des PV-Einspeisesensors",
+          "mppt1_voltage_sensor": "MPPT-1-DC-Spannungssensor (optional, zur Abregelungserkennung)",
+          "mppt1_current_sensor": "MPPT-1-DC-Stromsensor (optional)",
+          "mppt2_voltage_sensor": "MPPT-2-DC-Spannungssensor (optional)",
+          "mppt2_current_sensor": "MPPT-2-DC-Stromsensor (optional)",
+          "grid_voltage_sensor": "Netzspannungssensor (optional, zur Erkennung von Abregelung)",
+          "inverter_temp_sensor": "Wechselrichter-Temperatursensor (optional)",
+          "inverter_limited_sensor": "Status „Wechselrichter begrenzt“ (optionaler Binärsensor)",
+          "grid_power_sensor": "Netzleistungssensor (optional, zur Erkennung von Einspeisebegrenzung)",
+          "grid_power_export_positive": "Netzleistungssensor zeigt Einspeisung positiv an",
+          "generation_power_sensor": "Erzeugungsleistungssensor (optional, zur Erkennung von Einspeisebegrenzung)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Empfohlen: ein kumulativer Energiezähler (Wh/kWh, total_increasing). Wenn nur ein Leistungswert vorliegt, verwenden Sie einen gleitenden mean_linear-Statistik-Helfer (kW) – keinen rohen Momentansensor. Gesamtwert des Gesamtsystems — bei mehreren Strängen wird jeder Strang zusätzlich auf der folgenden Seite je Standort zugeordnet.",
+          "pv_export_sensor": "Bevorzugt ein kumulativer Einspeise-Energiezähler (Wh/kWh); andernfalls ein gleitender mean_linear-Helfer (kW).",
+          "pv_actual_input_mode": "Die automatische Erkennung wählt anhand der Einheit zwischen Energiezähler und gemittelter Leistung (Wh/kWh vs. W/kW).",
+          "pv_export_input_mode": "Automatische Erkennung anhand der Einheit. Energiezähler empfohlen.",
+          "mppt1_voltage_sensor": "Optionale DC-Strang-Sensoren je MPPT (z. B. von Fronius). Verweisen Sie auf die rohen Spannungs-/Strom-Entitäten je Strang – die Integration verwendet die maximale Spannung und den minimalen Strom über jedes 30-Minuten-Intervall aus dem Verlauf, sodass kein Statistik-Helfer nötig ist. Eine zur Leerlaufspannung steigende Spannung bei gleichzeitig einbrechendem Strom ist der MPP-ferne Fingerabdruck der Einspeise-Abregelung. MPPT 2 ist optional; Wechselrichter mit nur einem Tracker lassen es leer. Wird nur für Anlagen mit einem einzelnen Strang angezeigt — bei mehreren Strängen werden Spannung/Strom je Strang stattdessen im Schritt je Standort zugeordnet.",
+          "capacity_kw": "Die AC-Nennleistung Ihres Wechselrichters — nicht die Modulleistung (DC). Messwerte ab diesem Wert mal der Abregelungsschwelle gelten als Wechselrichter-Abregelung und werden von Tuning und Verschattung ausgeschlossen. Wird automatisch von Solcast übernommen, sofern Ihre Standorte sie melden; dieser Wert dient als Rückfallwert.",
+          "grid_voltage_sensor": "Die AC-Spannung, die Ihr Wechselrichter am Netzanschluss misst. Maximum und Median jeder halben Stunde werden gespeichert, damit Zeiträume, in denen hohe Spannung die Leistung gedrosselt hat, später von Verschattung unterschieden werden können. Vorerst nur aufgezeichnet.",
+          "inverter_temp_sensor": "Wird als Maximum jeder halben Stunde gespeichert, damit thermisches Derating später von Verschattung unterschieden werden kann. Vorerst nur aufgezeichnet.",
+          "inverter_limited_sensor": "Ein Binärsensor, der eingeschaltet ist, solange der Wechselrichter seine Leistung aus irgendeinem Grund begrenzt: Einspeiselimit, Netzbetreiber-Befehl oder Derating. Bilden Sie den Status Ihres Wechselrichters per Template darauf ab. Gespeichert wird der Anteil jeder halben Stunde, in dem er eingeschaltet war. Vorerst nur aufgezeichnet.",
+          "grid_power_sensor": "Die aktuelle Leistung an Ihrem Netzanschluss in W oder kW, positiv bei Netzbezug (Konvention von Home Assistant). Sie muss mindestens einmal pro Minute aktualisiert werden. Für jede halbe Stunde wird erfasst, wie oft sie stabil blieb, während sich die Erzeugung änderte – so zeigt sich eine Einspeisebegrenzung. Vorerst nur aufgezeichnet.",
+          "grid_power_export_positive": "Einschalten, wenn der Netzleistungssensor bei Einspeisung positiv ist. Home Assistant und das Energie-Dashboard verwenden die Konvention „positiv bei Netzbezug“. Wird nur benötigt, um eine Erzeugungsbegrenzung oder Abschaltung von einer Einspeisebegrenzung zu unterscheiden, die greift, wenn ein großer Verbraucher abschaltet.",
+          "generation_power_sensor": "Die aktuelle Ausgangsleistung Ihres Wechselrichters in W oder kW, mindestens einmal pro Minute aktualisiert. Leer lassen, um stattdessen Ihre MPPT-Spannungs- und Stromsensoren zu verwenden. Vorerst nur aufgezeichnet."
+        }
+      },
+      "database": {
+        "title": "Speicher",
+        "description": "Der Verlauf wird in einer integrierten Datei gespeichert (config/solcast_solar_enhanced.db) – keine Einrichtung erforderlich. Lassen Sie ihn aktiviert, damit Abstimmung und Dämpfung funktionieren.",
+        "data": {
+          "db_enabled": "Verlaufsspeicherung aktivieren",
+          "db_retention_days": "Verlauf aufbewahren für (Tage, 0 = alles behalten)"
+        },
+        "data_description": {
+          "db_retention_days": "0 behält den gesamten Verlauf (Standard). Ein Wert begrenzt die Datenbank auf leistungsschwachen Geräten, indem täglich ältere Zeilen gelöscht werden – die saisonale Dämpfung nutzt jedoch ein jahresübergreifendes Fenster, behalten Sie daher mindestens ~400 Tage (≈13 Monate), wenn Sie darauf angewiesen sind."
+        }
+      },
+      "battery": {
+        "title": "Batteriespeicher",
+        "description": "Optional – ohne Batterie alles leer lassen. Die Batterieladung wird derzeit nur gespeichert und im Sensor „Batterieladung 30-Min-Mittel“ angezeigt; sie beeinflusst weder Tuning noch Dämpfung.",
+        "data": {
+          "battery_stat_sensor": "Sensor für Batterieladeleistung (optional)",
+          "battery_reverse_sign": "Sensor meldet Laden als negativ",
+          "battery_enabled": "Rohen Batteriesensor als Fallback verwenden",
+          "battery_mode": "Typ des Rohsensors",
+          "battery_net_sensor": "Sensor für Netto-Batterieleistung (vorzeichenbehaftet)",
+          "battery_charge_sensor": "Sensor nur für Batterieladung"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Mittlere Batterieleistung der letzten 30 Minuten, idealerweise ein mean_linear-Statistik-Helfer. Positiv beim Laden, negativ beim Entladen (aktivieren Sie die Option unten, wenn es bei Ihnen umgekehrt ist). W oder kW, wird automatisch umgerechnet. Es werden nur Leistungssensoren angezeigt.",
+          "battery_reverse_sign": "Aktivieren, wenn Ihre Batteriesensoren beim Laden negativ sind. Gilt für den gemittelten und den Netto-Sensor.",
+          "battery_enabled": "Stattdessen einen Rohsensor lesen, wenn der gemittelte Sensor nicht gesetzt ist oder null anzeigt.",
+          "battery_mode": "Netto: ein vorzeichenbehafteter Leistungssensor (positiv = Laden). Nur Laden: ein Sensor, der nie negativ ist – Ladeleistung oder ein kumulativer Ladeenergiezähler.",
+          "battery_net_sensor": "Vorzeichenbehaftete Batterieleistung, W oder kW. Entladen wird ignoriert.",
+          "battery_charge_sensor": "Ladeleistung (W/kW) oder ein kumulativer Ladeenergiezähler (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "PV-Abstimmung & Dämpfung",
+        "data": {
+          "auto_tuning": "Automatische PV-Abstimmung",
+          "auto_dampening": "Automatische Dämpfung",
+          "dampening_gate": "Warnen, wenn die Abstimmung von der Solcast-Ausrichtung abweicht",
+          "sunpos_dampening": "Sonnenstand-Dämpfung (scharfer Horizont, Beta)",
+          "cloud_threshold": "Wolkenschwelle (%)",
+          "cloud_max_include": "Maximal einzubeziehende Bewölkung (%)",
+          "kt_threshold": "Schwellenwert Klarheitsindex (klarer Himmel)",
+          "clipping_threshold": "Clipping-Schwelle (Anteil der Leistung)",
+          "export_limit_kw": "Netzeinspeiselimit (kW, 0 = deaktiviert)"
+        },
+        "data_description": {
+          "auto_dampening": "Überträgt alle 6 Stunden eine aus Ihrem eigenen Verlauf gemessene Verschattungskurve an Solcast PV Forecast. Damit übernimmt diese Integration die Dämpfung von Solcast PV Forecast, einschließlich der stündlichen Werte: Sie schaltet die granulare (standortbezogene) Dämpfung ein und ersetzt die Faktoren jedes Standorts, sodass dort von Hand eingestellte Dämpfung nicht mehr angewendet wird, solange diese Option aktiv ist. Wird kein Solcast-Standort gefunden, schreibt sie stattdessen die stündlichen Werte. Wird ausgesetzt, solange die eigene automatische Dämpfung von Solcast PV Forecast aktiv ist.",
+          "sunpos_dampening": "Berechnet den Faktor jeder halben Stunde aus früheren Messungen bei nahezu gleichem Sonnenstand, bei jedem Wetter. Gedacht für einen harten Horizont, etwa ein Gebäude oder eine Baumreihe, die die tiefe Sonne verdeckt. Bei unverschatteten oder nur leicht verschatteten Anlagen ausgeschaltet lassen."
+        }
+      },
+      "sites": {
+        "title": "Sensorzuordnung je Standort",
+        "description": "{count} Solcast-Standorte erkannt. Wählen Sie zuerst, wie Ihre Arrays gemessen werden. „Jedes Array hat einen eigenen Erzeugungssensor“ – ordnen Sie jedem Array seinen eigenen AC-Sensor zu (Mikrowechselrichter, z. B. Enphase, oder ein Wechselrichter pro Array); DC leer lassen. „Ein gemeinsamer Wechselrichter“ – verwenden Sie denselben Gesamtsystem-AC-Sensor für jedes Array und geben Sie jedem seinen DC/MPPT-Sensor, damit die Leistung nach DC-Anteil aufgeteilt wird. „Ein kombinierter Zähler, keine Daten je Array“ – wählen Sie dies, wenn ein einzelner Sensor das gesamte System meldet und keine DC-Daten je String verfügbar sind (z. B. eine Tesla Powerwall 3): Die Arrays werden nicht zugeordnet und die Anlage wird als ein System erfasst, da sich die Leistung je Array aus einem summierten Messwert nicht rekonstruieren lässt. Optional können Sie für die Diagnose Spannung/Strom je MPPT angeben. Lassen Sie einen Standort leer, um ihn zu überspringen. „Sensortyp“ ist normalerweise Automatisch erkennen.",
+        "data": {
+          "__site_topology__": "Wie werden Ihre Arrays gemessen?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "Die DC-Aufteilung benötigt für jedes Array einen DC/MPPT-Sensor. Fügen Sie den fehlenden DC-Sensor hinzu oder wechseln Sie zu „Jedes Array hat einen eigenen Erzeugungssensor“.",
+      "dc_split_ac_mismatch": "Die DC-Aufteilung benötigt denselben gemeinsamen AC-Erzeugungssensor für jedes Array. Verwenden Sie in allen Zeilen denselben AC-Sensor oder wechseln Sie zu „Jedes Array hat einen eigenen Erzeugungssensor“.",
+      "invalid_auth": "OpenWeatherMap hat diesen API-Schlüssel abgelehnt. Prüfe ihn auf Tippfehler — ein neu erstellter Schlüssel kann außerdem einige Stunden bis zur Aktivierung brauchen.",
+      "cannot_connect": "OpenWeatherMap ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.",
+      "owm_key_missing": "OpenWeatherMap ist aktiviert, aber es wurde kein API-Schlüssel eingegeben. Gib einen Schlüssel ein oder deaktiviere OpenWeatherMap und lass Open-Meteo die Bewölkung liefern.",
+      "direct_ac_duplicate": "Derselbe Erzeugungssensor ist mehreren Arrays zugeordnet, wodurch die Leistung der gesamten Anlage bei jedem Array gezählt würde. Geben Sie jedem Array einen eigenen Sensor oder wechseln Sie – wenn ein Sensor das gesamte System meldet – zu „Ein kombinierter Zähler, keine Daten je Array“.",
+      "power_sensor_required": "Hier wird ein aktueller Leistungssensor (W oder kW) benötigt, kein Energiezähler."
+    },
+    "abort": {
+      "reconfigure_successful": "Neukonfiguration war erfolgreich"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "Standort & System",
+        "data": {
+          "latitude": "Breitengrad",
+          "longitude": "Längengrad",
+          "capacity_kw": "Anlagenleistung (kW AC — Wechselrichter-Nennleistung)",
+          "tilt": "Modulneigung (°)",
+          "azimuth": "Modulazimut (°)",
+          "pv_actual_sensor": "Sensor für PV-Leistung / -Erzeugung",
+          "pv_export_sensor": "Sensor für PV-Einspeisung",
+          "pv_actual_input_mode": "PV-Sensortyp",
+          "pv_export_input_mode": "Typ des PV-Einspeisesensors",
+          "mppt1_voltage_sensor": "MPPT-1-DC-Spannungssensor (optional, zur Abregelungserkennung)",
+          "mppt1_current_sensor": "MPPT-1-DC-Stromsensor (optional)",
+          "mppt2_voltage_sensor": "MPPT-2-DC-Spannungssensor (optional)",
+          "mppt2_current_sensor": "MPPT-2-DC-Stromsensor (optional)",
+          "grid_voltage_sensor": "Netzspannungssensor (optional, zur Erkennung von Abregelung)",
+          "inverter_temp_sensor": "Wechselrichter-Temperatursensor (optional)",
+          "inverter_limited_sensor": "Status „Wechselrichter begrenzt“ (optionaler Binärsensor)",
+          "grid_power_sensor": "Netzleistungssensor (optional, zur Erkennung von Einspeisebegrenzung)",
+          "grid_power_export_positive": "Netzleistungssensor zeigt Einspeisung positiv an",
+          "generation_power_sensor": "Erzeugungsleistungssensor (optional, zur Erkennung von Einspeisebegrenzung)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Empfohlen: ein kumulativer Energiezähler (Wh/kWh, total_increasing). Wenn nur ein Leistungswert vorliegt, verwenden Sie einen gleitenden mean_linear-Statistik-Helfer (kW) – keinen rohen Momentansensor.",
+          "pv_export_sensor": "Bevorzugt ein kumulativer Einspeise-Energiezähler (Wh/kWh); andernfalls ein gleitender mean_linear-Helfer (kW).",
+          "pv_actual_input_mode": "Die automatische Erkennung wählt anhand der Einheit zwischen Energiezähler und gemittelter Leistung (Wh/kWh vs. W/kW).",
+          "pv_export_input_mode": "Automatische Erkennung anhand der Einheit. Energiezähler empfohlen.",
+          "mppt1_voltage_sensor": "Optionale DC-Strang-Sensoren je MPPT (z. B. von Fronius). Verweisen Sie auf die rohen Spannungs-/Strom-Entitäten je Strang – die Integration verwendet die maximale Spannung und den minimalen Strom über jedes 30-Minuten-Intervall aus dem Verlauf, sodass kein Statistik-Helfer nötig ist. Eine zur Leerlaufspannung steigende Spannung bei gleichzeitig einbrechendem Strom ist der MPP-ferne Fingerabdruck der Einspeise-Abregelung. MPPT 2 ist optional; Wechselrichter mit nur einem Tracker lassen es leer.",
+          "capacity_kw": "Die AC-Nennleistung Ihres Wechselrichters — nicht die Modulleistung (DC). Messwerte ab diesem Wert mal der Abregelungsschwelle gelten als Wechselrichter-Abregelung und werden von Tuning und Verschattung ausgeschlossen. Wird automatisch von Solcast übernommen, sofern Ihre Standorte sie melden; dieser Wert dient als Rückfallwert.",
+          "grid_voltage_sensor": "Die AC-Spannung, die Ihr Wechselrichter am Netzanschluss misst. Maximum und Median jeder halben Stunde werden gespeichert, damit Zeiträume, in denen hohe Spannung die Leistung gedrosselt hat, später von Verschattung unterschieden werden können. Vorerst nur aufgezeichnet.",
+          "inverter_temp_sensor": "Wird als Maximum jeder halben Stunde gespeichert, damit thermisches Derating später von Verschattung unterschieden werden kann. Vorerst nur aufgezeichnet.",
+          "inverter_limited_sensor": "Ein Binärsensor, der eingeschaltet ist, solange der Wechselrichter seine Leistung aus irgendeinem Grund begrenzt: Einspeiselimit, Netzbetreiber-Befehl oder Derating. Bilden Sie den Status Ihres Wechselrichters per Template darauf ab. Gespeichert wird der Anteil jeder halben Stunde, in dem er eingeschaltet war. Vorerst nur aufgezeichnet.",
+          "grid_power_sensor": "Die aktuelle Leistung an Ihrem Netzanschluss in W oder kW, positiv bei Netzbezug (Konvention von Home Assistant). Sie muss mindestens einmal pro Minute aktualisiert werden. Für jede halbe Stunde wird erfasst, wie oft sie stabil blieb, während sich die Erzeugung änderte – so zeigt sich eine Einspeisebegrenzung. Vorerst nur aufgezeichnet.",
+          "grid_power_export_positive": "Einschalten, wenn der Netzleistungssensor bei Einspeisung positiv ist. Home Assistant und das Energie-Dashboard verwenden die Konvention „positiv bei Netzbezug“. Wird nur benötigt, um eine Erzeugungsbegrenzung oder Abschaltung von einer Einspeisebegrenzung zu unterscheiden, die greift, wenn ein großer Verbraucher abschaltet.",
+          "generation_power_sensor": "Die aktuelle Ausgangsleistung Ihres Wechselrichters in W oder kW, mindestens einmal pro Minute aktualisiert. Leer lassen, um stattdessen Ihre MPPT-Spannungs- und Stromsensoren zu verwenden. Vorerst nur aufgezeichnet."
+        }
+      },
+      "database": {
+        "title": "Speicher",
+        "description": "Der Verlauf wird in einer integrierten Datei gespeichert (config/solcast_solar_enhanced.db) – keine Einrichtung erforderlich. Lassen Sie ihn aktiviert, damit Abstimmung und Dämpfung funktionieren.",
+        "data": {
+          "db_enabled": "Verlaufsspeicherung aktivieren",
+          "db_retention_days": "Verlauf aufbewahren für (Tage, 0 = alles behalten)"
+        },
+        "data_description": {
+          "db_retention_days": "0 behält den gesamten Verlauf (Standard). Ein Wert begrenzt die Datenbank auf leistungsschwachen Geräten, indem täglich ältere Zeilen gelöscht werden – die saisonale Dämpfung nutzt jedoch ein jahresübergreifendes Fenster, behalten Sie daher mindestens ~400 Tage (≈13 Monate), wenn Sie darauf angewiesen sind."
+        }
+      },
+      "battery": {
+        "title": "Batteriespeicher",
+        "description": "Optional – ohne Batterie alles leer lassen. Die Batterieladung wird derzeit nur gespeichert und im Sensor „Batterieladung 30-Min-Mittel“ angezeigt; sie beeinflusst weder Tuning noch Dämpfung.",
+        "data": {
+          "battery_stat_sensor": "Sensor für Batterieladeleistung (optional)",
+          "battery_reverse_sign": "Sensor meldet Laden als negativ",
+          "battery_enabled": "Rohen Batteriesensor als Fallback verwenden",
+          "battery_mode": "Typ des Rohsensors",
+          "battery_net_sensor": "Sensor für Netto-Batterieleistung (vorzeichenbehaftet)",
+          "battery_charge_sensor": "Sensor nur für Batterieladung"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Mittlere Batterieleistung der letzten 30 Minuten, idealerweise ein mean_linear-Statistik-Helfer. Positiv beim Laden, negativ beim Entladen (aktivieren Sie die Option unten, wenn es bei Ihnen umgekehrt ist). W oder kW, wird automatisch umgerechnet. Es werden nur Leistungssensoren angezeigt.",
+          "battery_reverse_sign": "Aktivieren, wenn Ihre Batteriesensoren beim Laden negativ sind. Gilt für den gemittelten und den Netto-Sensor.",
+          "battery_enabled": "Stattdessen einen Rohsensor lesen, wenn der gemittelte Sensor nicht gesetzt ist oder null anzeigt.",
+          "battery_mode": "Netto: ein vorzeichenbehafteter Leistungssensor (positiv = Laden). Nur Laden: ein Sensor, der nie negativ ist – Ladeleistung oder ein kumulativer Ladeenergiezähler.",
+          "battery_net_sensor": "Vorzeichenbehaftete Batterieleistung, W oder kW. Entladen wird ignoriert.",
+          "battery_charge_sensor": "Ladeleistung (W/kW) oder ein kumulativer Ladeenergiezähler (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "PV-Abstimmung & Dämpfung",
+        "data": {
+          "auto_tuning": "Automatische PV-Abstimmung",
+          "auto_dampening": "Automatische Dämpfung",
+          "dampening_gate": "Warnen, wenn die Abstimmung von der Solcast-Ausrichtung abweicht",
+          "sunpos_dampening": "Sonnenstand-Dämpfung (scharfer Horizont, Beta)",
+          "cloud_threshold": "Wolkenschwelle (%)",
+          "cloud_max_include": "Maximal einzubeziehende Bewölkung (%)",
+          "kt_threshold": "Schwellenwert Klarheitsindex (klarer Himmel)",
+          "clipping_threshold": "Clipping-Schwelle (Anteil der Leistung)",
+          "export_limit_kw": "Netzeinspeiselimit (kW, 0 = deaktiviert)"
+        },
+        "data_description": {
+          "auto_dampening": "Überträgt alle 6 Stunden eine aus Ihrem eigenen Verlauf gemessene Verschattungskurve an Solcast PV Forecast. Damit übernimmt diese Integration die Dämpfung von Solcast PV Forecast, einschließlich der stündlichen Werte: Sie schaltet die granulare (standortbezogene) Dämpfung ein und ersetzt die Faktoren jedes Standorts, sodass dort von Hand eingestellte Dämpfung nicht mehr angewendet wird, solange diese Option aktiv ist. Wird kein Solcast-Standort gefunden, schreibt sie stattdessen die stündlichen Werte. Wird ausgesetzt, solange die eigene automatische Dämpfung von Solcast PV Forecast aktiv ist.",
+          "sunpos_dampening": "Berechnet den Faktor jeder halben Stunde aus früheren Messungen bei nahezu gleichem Sonnenstand, bei jedem Wetter. Gedacht für einen harten Horizont, etwa ein Gebäude oder eine Baumreihe, die die tiefe Sonne verdeckt. Bei unverschatteten oder nur leicht verschatteten Anlagen ausgeschaltet lassen."
+        }
+      },
+      "sites": {
+        "title": "Sensorzuordnung je Standort",
+        "description": "{count} Solcast-Standorte erkannt. Wählen Sie zuerst, wie Ihre Arrays gemessen werden. „Jedes Array hat einen eigenen Erzeugungssensor“ – ordnen Sie jedem Array seinen eigenen AC-Sensor zu (Mikrowechselrichter, z. B. Enphase, oder ein Wechselrichter pro Array); DC leer lassen. „Ein gemeinsamer Wechselrichter“ – verwenden Sie denselben Gesamtsystem-AC-Sensor für jedes Array und geben Sie jedem seinen DC/MPPT-Sensor, damit die Leistung nach DC-Anteil aufgeteilt wird. „Ein kombinierter Zähler, keine Daten je Array“ – wählen Sie dies, wenn ein einzelner Sensor das gesamte System meldet und keine DC-Daten je String verfügbar sind (z. B. eine Tesla Powerwall 3): Die Arrays werden nicht zugeordnet und die Anlage wird als ein System erfasst, da sich die Leistung je Array aus einem summierten Messwert nicht rekonstruieren lässt. Optional können Sie für die Diagnose Spannung/Strom je MPPT angeben. Lassen Sie einen Standort leer, um ihn zu überspringen. „Sensortyp“ ist normalerweise Automatisch erkennen.",
+        "data": {
+          "__site_topology__": "Wie werden Ihre Arrays gemessen?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "Die DC-Aufteilung benötigt für jedes Array einen DC/MPPT-Sensor. Fügen Sie den fehlenden DC-Sensor hinzu oder wechseln Sie zu „Jedes Array hat einen eigenen Erzeugungssensor“.",
+      "dc_split_ac_mismatch": "Die DC-Aufteilung benötigt denselben gemeinsamen AC-Erzeugungssensor für jedes Array. Verwenden Sie in allen Zeilen denselben AC-Sensor oder wechseln Sie zu „Jedes Array hat einen eigenen Erzeugungssensor“.",
+      "invalid_auth": "OpenWeatherMap hat diesen API-Schlüssel abgelehnt. Prüfe ihn auf Tippfehler — ein neu erstellter Schlüssel kann außerdem einige Stunden bis zur Aktivierung brauchen.",
+      "cannot_connect": "OpenWeatherMap ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.",
+      "owm_key_missing": "OpenWeatherMap ist aktiviert, aber es wurde kein API-Schlüssel eingegeben. Gib einen Schlüssel ein oder deaktiviere OpenWeatherMap und lass Open-Meteo die Bewölkung liefern.",
+      "direct_ac_duplicate": "Derselbe Erzeugungssensor ist mehreren Arrays zugeordnet, wodurch die Leistung der gesamten Anlage bei jedem Array gezählt würde. Geben Sie jedem Array einen eigenen Sensor oder wechseln Sie – wenn ein Sensor das gesamte System meldet – zu „Ein kombinierter Zähler, keine Daten je Array“.",
+      "power_sensor_required": "Hier wird ein aktueller Leistungssensor (W oder kW) benötigt, kein Energiezähler."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "Abstimmung – einspeisebegrenzt ausgeschlossen"
+      },
+      "pv_forecast_confidence": {
+        "name": "PV-Prognosezuverlässigkeit"
+      },
+      "site_shading": {
+        "name": "Verschattung"
+      },
+      "site_output": {
+        "name": "PV-Leistung 30-Min-Mittel"
+      },
+      "site_tuned_tilt": {
+        "name": "Abgestimmte Neigung"
+      },
+      "site_azimuth": {
+        "name": "Azimut"
+      },
+      "site_tuning_rmse": {
+        "name": "Abstimmungs-RMSE"
+      },
+      "current_dampening": {
+        "name": "Dämpfung aktuelle Stunde"
+      },
+      "site_current_dampening": {
+        "name": "Dämpfung aktuelle Stunde"
+      },
+      "forecast_now": {
+        "name": "Prognose jetzt"
+      },
+      "forecast_today": {
+        "name": "Prognose heute"
+      },
+      "tuning_tilt": {
+        "name": "Abgestimmte Modulneigung"
+      },
+      "tuning_azimuth": {
+        "name": "Abgestimmter Modulazimut"
+      },
+      "tuning_rmse": {
+        "name": "Abstimmungs-RMSE"
+      },
+      "db_records": {
+        "name": "Datenbankeinträge"
+      },
+      "mppt_dc": {
+        "name": "MPPT-DC-Spannung (max.)"
+      },
+      "dampening": {
+        "name": "Dämpfungsstunden mit DB-Daten"
+      },
+      "weather_temp": {
+        "name": "Wettertemperatur"
+      },
+      "weather_clouds": {
+        "name": "Bewölkung"
+      },
+      "battery_charge": {
+        "name": "Batterieladung 30-Min-Mittel"
+      },
+      "pv_actual": {
+        "name": "PV-Leistung 30-Min-Mittel"
+      },
+      "pv_export": {
+        "name": "PV-Einspeisung 30-Min-Mittel"
+      },
+      "base_status": {
+        "name": "Status der Basis-Integration"
+      },
+      "shading_advisory": {
+        "name": "Verschattungsverlust (gemessen)"
+      },
+      "site_shading_advisory": {
+        "name": "Verschattungsverlust (gemessen)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "Automatisch erkennen (empfohlen)",
+        "power_kw": "Gemittelte Leistung – kW (mean_linear-Helfer)",
+        "power_w": "Gemittelte Leistung – W (mean_linear-Helfer)",
+        "energy_kwh": "Energiezähler – kWh (empfohlen)",
+        "energy_wh": "Energiezähler – Wh (empfohlen)",
+        "energy_mwh": "Energiezähler – MWh (empfohlen)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "Jedes Array hat einen eigenen Erzeugungssensor (Mikrowechselrichter / ein Wechselrichter pro Array)",
+        "dc_split": "Ein gemeinsamer Wechselrichter, nach DC auf die Arrays aufgeteilt (ein Wechselrichter, mehrere MPPTs)",
+        "shared_no_dc": "Ein kombinierter Zähler, keine Daten je Array (z. B. Tesla Powerwall 3) – Anlage als ein einziges System erfassen"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "Nettoleistung (vorzeichenbehaftet)",
+        "separate": "Sensor nur für Laden"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Die automatische Dämpfung von Solcast PV Forecast blockiert die Dämpfung dieser Integration",
+      "description": "In der Integration Solcast PV Forecast ist die automatische Dämpfung eingeschaltet. Solange sie aktiv ist, lehnt Solcast PV Forecast Dämpfung von jeder anderen Integration ab, sodass die Faktoren, die diese Integration aus deinem eigenen Verlauf misst, deine Prognose nicht erreichen. Die beiden Dämpfungsmodelle können nicht gleichzeitig laufen, also wähle eines aus.\n\nUm die Dämpfung dieser Integration zu nutzen, schalte die automatische Dämpfung in den Optionen von Solcast PV Forecast aus. Diese Integration sendet ihre Faktoren dann bei ihrer nächsten halbstündlichen Aktualisierung, und dieser Hinweis verschwindet.\n\nUm stattdessen die automatische Dämpfung von Solcast PV Forecast zu behalten, schalte „Automatische Dämpfung“ in den Optionen dieser Integration aus. Dieser Hinweis verschwindet dann; Verlauf, Abstimmung und die übrigen Sensoren laufen wie bisher weiter."
+    },
+    "capacity_looks_dc": {
+      "title": "Anlagenleistung sieht nach einem DC-Wert (Module) aus",
+      "description": "Die in den Optionen dieser Integration gespeicherte Anlagenleistung beträgt {configured} kW, Solcast meldet die Wechselrichter-AC-Nennleistung jedoch mit {discovered} kW. Diese Differenz ist typisch für einen Modulwert (DC): Das Feld war bis Version 1.10.1 mit \"kW DC\" beschriftet, obwohl der Wert ausschließlich als AC-Schwelle verwendet wird.\n\nSeine einzige Aufgabe ist die Erkennung der Wechselrichter-Abregelung — Messwerte ab Leistung × Abregelungsschwelle gelten als Abregelung und werden von Tuning und Verschattung ausgeschlossen. Ist der Wert zu hoch, greift dieser Filter nie, und gesättigte Mittagswerte verwässern die tatsächlich gemessene Verschattung.\n\nStattdessen wird der AC-Wert von Solcast verwendet, die Abregelungserkennung funktioniert also. Passen Sie **Anlagenleistung** in den Optionen auf die AC-Nennleistung Ihres Wechselrichters an; der Hinweis verschwindet dann beim nächsten Dampening-Zyklus."
+    },
+    "schema_too_new": {
+      "title": "Datenbank wurde von einer neueren Version geschrieben",
+      "description": "Deine Verlaufsdatenbank hat das Schema v{found} und wurde von einer neueren Version dieser Integration geschrieben als der jetzt installierten, die nur bis v{known} versteht. Meist bedeutet das, dass die Integration herabgestuft wurde, zum Beispiel durch Auswahl einer älteren Version in HACS.\n\nDamit der Verlauf erhalten bleibt, wurde die Datenbank schreibgeschützt geöffnet: Es wird nichts Neues aufgezeichnet und keine Dämpfung an Solcast gesendet, sodass die zuletzt von der neueren Version gesendeten Faktoren bestehen bleiben. Der Verlauf selbst bleibt unverändert.\n\nInstalliere die neuere Version (oder eine spätere) erneut, um weiter aufzuzeichnen. Dieser Hinweis verschwindet, sobald sie installiert ist."
+    },
+    "step_input_slow": {
+      "title": "{entity} aktualisiert zu selten, um eine Einspeisebegrenzung zu erkennen",
+      "description": "{entity} wurde nur etwa alle {interval} s aktualisiert. Um eine Einspeisebegrenzung von einer vorbeiziehenden Wolke zu unterscheiden, wird mindestens ein Messwert pro Minute benötigt.\n\nWählen Sie einen Sensor, der häufiger aktualisiert, verkürzen Sie sein Abfrageintervall oder leeren Sie das Feld in den Optionen der Integration. Sonst ist nichts betroffen: Dieser Eingang wird vorerst nur aufgezeichnet."
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced ist nicht geladen, daher kann diese Aktion nicht ausgeführt werden. Prüfe, ob die Integration aktiviert ist und erfolgreich gestartet wurde."
+    },
+    "pv_tuning_failed": {
+      "message": "Die PV-Abstimmung konnte nicht ausgeführt werden: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "Die Dämpfungsaktualisierung konnte nicht abgeschlossen werden: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "Die Wetteraktualisierung konnte nicht abgeschlossen werden: {error}"
+    },
+    "no_weather_source": {
+      "message": "Es ist keine Wetterquelle aktiviert, es gibt also nichts abzurufen. Aktiviere Open-Meteo (kein API-Schlüssel nötig) oder hinterlege in den Integrationsoptionen einen OpenWeatherMap-Schlüssel."
+    },
+    "compact_refused": {
+      "message": "Die Datenbank wurde nicht komprimiert: {reason}"
+    },
+    "database_disabled": {
+      "message": "Die Datenbank ist in den Integrationsoptionen deaktiviert, daher gibt es nichts zu komprimieren."
+    }
+  }
+}

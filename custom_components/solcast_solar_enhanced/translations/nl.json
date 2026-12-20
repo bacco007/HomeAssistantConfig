@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "Locatie en systeem",
+        "data": {
+          "latitude": "Breedtegraad",
+          "longitude": "Lengtegraad",
+          "capacity_kw": "Systeemvermogen (kW AC — omvormervermogen)",
+          "tilt": "Hellingshoek panelen (°)",
+          "azimuth": "Azimut panelen (°)",
+          "pv_actual_sensor": "Sensor voor PV-vermogen / -opwekking",
+          "pv_export_sensor": "Sensor voor PV-teruglevering",
+          "pv_actual_input_mode": "PV-sensortype",
+          "pv_export_input_mode": "Type PV-terugleversensor",
+          "mppt1_voltage_sensor": "MPPT 1 DC-spanningssensor (optioneel, voor curtailmentdetectie)",
+          "mppt1_current_sensor": "MPPT 1 DC-stroomsensor (optioneel)",
+          "mppt2_voltage_sensor": "MPPT 2 DC-spanningssensor (optioneel)",
+          "mppt2_current_sensor": "MPPT 2 DC-stroomsensor (optioneel)",
+          "grid_voltage_sensor": "Netspanningssensor (optioneel, voor detectie van begrenzing)",
+          "inverter_temp_sensor": "Omvormertemperatuursensor (optioneel)",
+          "inverter_limited_sensor": "Status omvormer begrensd (optionele binaire sensor)",
+          "grid_power_sensor": "Netvermogenssensor (optioneel, voor detectie van terugleverbegrenzing)",
+          "grid_power_export_positive": "Netvermogenssensor geeft teruglevering positief weer",
+          "generation_power_sensor": "Opwekvermogenssensor (optioneel, voor detectie van terugleverbegrenzing)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Aanbevolen: een cumulatieve energiemeter (Wh/kWh, total_increasing). Heeft u alleen een vermogensmeting, gebruik dan een voortschrijdende mean_linear-statistiekhelper (kW), geen ruwe momentaansensor. Totaal van het hele systeem — systemen met meerdere velden wijzen elk veld ook toe op de volgende pagina per locatie.",
+          "pv_export_sensor": "Bij voorkeur een cumulatieve teruglever-energiemeter (Wh/kWh); anders een voortschrijdende mean_linear-helper (kW).",
+          "pv_actual_input_mode": "Automatische detectie kiest op basis van de eenheid tussen energiemeter en gemiddeld vermogen (Wh/kWh vs. W/kW).",
+          "pv_export_input_mode": "Automatische detectie op basis van de eenheid. Energiemeter aanbevolen.",
+          "mppt1_voltage_sensor": "Optionele DC-stringsensoren per MPPT (bijv. van Fronius). Wijs de ruwe spanning-/stroomentiteiten per string aan — de integratie neemt de maximale spanning en minimale stroom over elk blok van 30 minuten uit de geschiedenis, dus een statistiek-helper is niet nodig. Een spanning die naar de nullastspanning stijgt terwijl de stroom inzakt, is de off-MPP-vingerafdruk van exportbegrenzing. MPPT 2 is optioneel; omvormers met één tracker laten dit leeg. Alleen getoond voor systemen met één veld — bij meerdere velden stelt u spanning/stroom per veld in de stap per locatie in.",
+          "capacity_kw": "Het AC-nominale vermogen van je omvormer — niet het paneeltotaal (DC). Metingen op of boven deze waarde maal de begrenzingsdrempel gelden als omvormerbegrenzing en worden uitgesloten van afstemming en beschaduwing. Wordt automatisch uit Solcast gelezen als je locaties dit melden; deze waarde is de terugval.",
+          "grid_voltage_sensor": "De AC-spanning die je omvormer op de netaansluiting meet. Het maximum en de mediaan van elk halfuur worden vastgelegd, zodat periodes waarin hoge spanning de omvormer liet terugregelen later van schaduw te onderscheiden zijn. Voorlopig alleen vastgelegd.",
+          "inverter_temp_sensor": "Vastgelegd als maximum per halfuur, zodat thermische derating later van schaduw te onderscheiden is. Voorlopig alleen vastgelegd.",
+          "inverter_limited_sensor": "Een binaire sensor die aan staat zolang de omvormer zijn vermogen om welke reden dan ook beperkt: een exportlimiet, een opdracht van de netbeheerder of derating. Koppel de status van je omvormer eraan met een template. Het deel van elk halfuur dat hij aan stond wordt vastgelegd. Voorlopig alleen vastgelegd.",
+          "grid_power_sensor": "Het actuele vermogen op je netaansluiting, in W of kW, positief bij afname (de conventie van Home Assistant). Het moet minstens één keer per minuut bijwerken. Per half uur wordt vastgelegd hoe vaak het stabiel bleef terwijl de opwek veranderde; zo verraadt een terugleverbegrenzing zich. Voorlopig alleen vastgelegd.",
+          "grid_power_export_positive": "Zet aan als de netvermogenssensor positief is bij teruglevering. De conventie van Home Assistant, en van het Energie-dashboard, is positief bij afname. Alleen nodig om een opwekbegrenzing of uitschakeling te onderscheiden van een terugleverbegrenzing die ingrijpt wanneer een grote verbruiker uitschakelt.",
+          "generation_power_sensor": "Het actuele uitgangsvermogen van je omvormer, in W of kW, minstens één keer per minuut bijgewerkt. Laat leeg om in plaats daarvan je MPPT-spannings- en stroomsensoren te gebruiken. Voorlopig alleen vastgelegd."
+        }
+      },
+      "database": {
+        "title": "Opslag",
+        "description": "De geschiedenis wordt opgeslagen in een ingebouwd bestand (config/solcast_solar_enhanced.db) — geen configuratie nodig. Laat ingeschakeld zodat afstemming en demping werken.",
+        "data": {
+          "db_enabled": "Geschiedenisopslag inschakelen",
+          "db_retention_days": "Geschiedenis bewaren gedurende (dagen, 0 = alles bewaren)"
+        },
+        "data_description": {
+          "db_retention_days": "0 bewaart alle geschiedenis (standaard). Een waarde begrenst de database op apparaten met weinig rekenkracht door dagelijks oudere rijen te verwijderen, maar seizoensgebonden demping gebruikt een venster over meerdere jaren, dus bewaar minstens ~400 dagen (≈13 maanden) als u erop vertrouwt."
+        }
+      },
+      "battery": {
+        "title": "Batterijopslag",
+        "description": "Optioneel — laat alles leeg als je geen batterij hebt. Het laden van de batterij wordt nu alleen opgeslagen en getoond op de sensor ‘Batterijlading 30-min-gemiddelde’; het heeft geen invloed op het afstemmen of de demping.",
+        "data": {
+          "battery_stat_sensor": "Sensor voor batterijlaadvermogen (optioneel)",
+          "battery_reverse_sign": "Sensor meldt laden als negatief",
+          "battery_enabled": "Een ruwe batterijsensor als terugval gebruiken",
+          "battery_mode": "Type ruwe sensor",
+          "battery_net_sensor": "Sensor voor netto batterijvermogen (met teken)",
+          "battery_charge_sensor": "Sensor alleen voor batterijlading"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Gemiddeld batterijvermogen over de laatste 30 minuten, bij voorkeur een mean_linear-statistiekhelper. Positief tijdens laden, negatief tijdens ontladen (vink de optie hieronder aan als het bij jou andersom is). W of kW, wordt automatisch omgerekend. Alleen vermogenssensoren worden getoond.",
+          "battery_reverse_sign": "Vink aan als je batterijsensoren negatief zijn tijdens het laden. Geldt voor de gemiddelde en de netto sensor.",
+          "battery_enabled": "Lees in plaats daarvan een ruwe sensor als de gemiddelde sensor niet is ingesteld of nul aangeeft.",
+          "battery_mode": "Netto: één vermogenssensor met teken (positief = laden). Alleen laden: een sensor die nooit negatief is — laadvermogen of een cumulatieve laadenergieteller.",
+          "battery_net_sensor": "Batterijvermogen met teken, W of kW. Ontladen wordt genegeerd.",
+          "battery_charge_sensor": "Laadvermogen (W/kW) of een cumulatieve laadenergieteller (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "PV-afstemming en demping",
+        "data": {
+          "auto_tuning": "Automatische PV-afstemming",
+          "auto_dampening": "Automatische demping",
+          "dampening_gate": "Waarschuwen wanneer de afstemming afwijkt van de Solcast-oriëntatie",
+          "sunpos_dampening": "Demping op zonnestand (scherpe horizon, bèta)",
+          "cloud_threshold": "Bewolkingsdrempel (%)",
+          "cloud_max_include": "Maximale bewolking om mee te nemen (%)",
+          "kt_threshold": "Drempel helderheidsindex (heldere hemel)",
+          "clipping_threshold": "Clippingdrempel (fractie van het vermogen)",
+          "export_limit_kw": "Teruglevergrens (kW, 0 = uitgeschakeld)"
+        },
+        "data_description": {
+          "auto_dampening": "Stuurt elke 6 uur een uit je eigen geschiedenis gemeten schaduwcurve naar Solcast PV Forecast. Hiermee neemt deze integratie de demping van Solcast PV Forecast over, inclusief de waarden per uur: granulaire (per-site) demping wordt ingeschakeld en de factoren van elke site worden vervangen, zodat demping die je daar handmatig hebt ingesteld niet meer wordt toegepast zolang dit aan staat. Als er geen Solcast-site wordt gevonden, worden in plaats daarvan de waarden per uur geschreven. Wordt overgeslagen zolang de eigen automatische demping van Solcast PV Forecast aan staat.",
+          "sunpos_dampening": "Bepaalt de factor van elk halfuur uit eerdere metingen met de zon op bijna dezelfde plek, bij elk weer. Bedoeld voor een harde horizon, zoals een gebouw of bomenrij die de lage zon tegenhoudt. Laat uit voor een onbeschaduwd of licht beschaduwd paneelveld."
+        }
+      },
+      "sites": {
+        "title": "Sensortoewijzing per locatie",
+        "description": "{count} Solcast-locaties gedetecteerd. Kies eerst hoe uw arrays worden gemeten. 'Elke array heeft een eigen opwekkingssensor' — wijs elke array zijn eigen AC-sensor toe (micro-omvormers, bijv. Enphase, of één omvormer per array); laat DC leeg. 'Eén gedeelde omvormer' — gebruik dezelfde AC-sensor van het hele systeem op elke array en geef elke array zijn DC/MPPT-sensor zodat de opbrengst op DC-aandeel wordt verdeeld. 'Eén gecombineerde meter, geen gegevens per array' — kies dit wanneer één sensor het hele systeem meet en er geen DC per string beschikbaar is (bijv. een Tesla Powerwall 3): de arrays worden niet toegewezen en de installatie wordt als één systeem gevolgd, omdat de opbrengst per array niet uit één opgetelde meting is af te leiden. Optioneel kunt u per MPPT spanning/stroom invoeren voor diagnose. Laat een locatie leeg om deze over te slaan. 'Sensortype' is meestal Automatisch detecteren.",
+        "data": {
+          "__site_topology__": "Hoe worden uw arrays gemeten?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC-verdeling vereist een DC/MPPT-sensor voor elke array. Voeg de ontbrekende DC-sensor toe of schakel over naar 'elke array heeft een eigen opwekkingssensor'.",
+      "dc_split_ac_mismatch": "DC-verdeling vereist dezelfde gedeelde AC-opwekkingssensor op elke array. Gebruik op alle rijen één identieke AC-sensor of schakel over naar 'elke array heeft een eigen opwekkingssensor'.",
+      "invalid_auth": "OpenWeatherMap heeft deze API-sleutel geweigerd. Controleer op typefouten — een nieuw aangemaakte sleutel kan ook een paar uur nodig hebben om actief te worden.",
+      "cannot_connect": "Kan OpenWeatherMap niet bereiken. Controleer je internetverbinding en probeer het opnieuw.",
+      "owm_key_missing": "OpenWeatherMap is ingeschakeld maar er is geen API-sleutel ingevuld. Vul een sleutel in, of schakel OpenWeatherMap uit en laat Open-Meteo de bewolking leveren.",
+      "direct_ac_duplicate": "Dezelfde opwekkingssensor is aan meer dan één array toegewezen, waardoor de opbrengst van de hele installatie bij elke array zou worden geteld. Geef elke array een eigen sensor of schakel — als één sensor het hele systeem meet — over naar 'één gecombineerde meter, geen gegevens per array'.",
+      "power_sensor_required": "Hier is een actuele vermogenssensor (W of kW) nodig, geen energiemeter."
+    },
+    "abort": {
+      "reconfigure_successful": "Herconfiguratie is geslaagd"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "Locatie en systeem",
+        "data": {
+          "latitude": "Breedtegraad",
+          "longitude": "Lengtegraad",
+          "capacity_kw": "Systeemvermogen (kW AC — omvormervermogen)",
+          "tilt": "Hellingshoek panelen (°)",
+          "azimuth": "Azimut panelen (°)",
+          "pv_actual_sensor": "Sensor voor PV-vermogen / -opwekking",
+          "pv_export_sensor": "Sensor voor PV-teruglevering",
+          "pv_actual_input_mode": "PV-sensortype",
+          "pv_export_input_mode": "Type PV-terugleversensor",
+          "mppt1_voltage_sensor": "MPPT 1 DC-spanningssensor (optioneel, voor curtailmentdetectie)",
+          "mppt1_current_sensor": "MPPT 1 DC-stroomsensor (optioneel)",
+          "mppt2_voltage_sensor": "MPPT 2 DC-spanningssensor (optioneel)",
+          "mppt2_current_sensor": "MPPT 2 DC-stroomsensor (optioneel)",
+          "grid_voltage_sensor": "Netspanningssensor (optioneel, voor detectie van begrenzing)",
+          "inverter_temp_sensor": "Omvormertemperatuursensor (optioneel)",
+          "inverter_limited_sensor": "Status omvormer begrensd (optionele binaire sensor)",
+          "grid_power_sensor": "Netvermogenssensor (optioneel, voor detectie van terugleverbegrenzing)",
+          "grid_power_export_positive": "Netvermogenssensor geeft teruglevering positief weer",
+          "generation_power_sensor": "Opwekvermogenssensor (optioneel, voor detectie van terugleverbegrenzing)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Aanbevolen: een cumulatieve energiemeter (Wh/kWh, total_increasing). Heeft u alleen een vermogensmeting, gebruik dan een voortschrijdende mean_linear-statistiekhelper (kW), geen ruwe momentaansensor.",
+          "pv_export_sensor": "Bij voorkeur een cumulatieve teruglever-energiemeter (Wh/kWh); anders een voortschrijdende mean_linear-helper (kW).",
+          "pv_actual_input_mode": "Automatische detectie kiest op basis van de eenheid tussen energiemeter en gemiddeld vermogen (Wh/kWh vs. W/kW).",
+          "pv_export_input_mode": "Automatische detectie op basis van de eenheid. Energiemeter aanbevolen.",
+          "mppt1_voltage_sensor": "Optionele DC-stringsensoren per MPPT (bijv. van Fronius). Wijs de ruwe spanning-/stroomentiteiten per string aan — de integratie neemt de maximale spanning en minimale stroom over elk blok van 30 minuten uit de geschiedenis, dus een statistiek-helper is niet nodig. Een spanning die naar de nullastspanning stijgt terwijl de stroom inzakt, is de off-MPP-vingerafdruk van exportbegrenzing. MPPT 2 is optioneel; omvormers met één tracker laten dit leeg.",
+          "capacity_kw": "Het AC-nominale vermogen van je omvormer — niet het paneeltotaal (DC). Metingen op of boven deze waarde maal de begrenzingsdrempel gelden als omvormerbegrenzing en worden uitgesloten van afstemming en beschaduwing. Wordt automatisch uit Solcast gelezen als je locaties dit melden; deze waarde is de terugval.",
+          "grid_voltage_sensor": "De AC-spanning die je omvormer op de netaansluiting meet. Het maximum en de mediaan van elk halfuur worden vastgelegd, zodat periodes waarin hoge spanning de omvormer liet terugregelen later van schaduw te onderscheiden zijn. Voorlopig alleen vastgelegd.",
+          "inverter_temp_sensor": "Vastgelegd als maximum per halfuur, zodat thermische derating later van schaduw te onderscheiden is. Voorlopig alleen vastgelegd.",
+          "inverter_limited_sensor": "Een binaire sensor die aan staat zolang de omvormer zijn vermogen om welke reden dan ook beperkt: een exportlimiet, een opdracht van de netbeheerder of derating. Koppel de status van je omvormer eraan met een template. Het deel van elk halfuur dat hij aan stond wordt vastgelegd. Voorlopig alleen vastgelegd.",
+          "grid_power_sensor": "Het actuele vermogen op je netaansluiting, in W of kW, positief bij afname (de conventie van Home Assistant). Het moet minstens één keer per minuut bijwerken. Per half uur wordt vastgelegd hoe vaak het stabiel bleef terwijl de opwek veranderde; zo verraadt een terugleverbegrenzing zich. Voorlopig alleen vastgelegd.",
+          "grid_power_export_positive": "Zet aan als de netvermogenssensor positief is bij teruglevering. De conventie van Home Assistant, en van het Energie-dashboard, is positief bij afname. Alleen nodig om een opwekbegrenzing of uitschakeling te onderscheiden van een terugleverbegrenzing die ingrijpt wanneer een grote verbruiker uitschakelt.",
+          "generation_power_sensor": "Het actuele uitgangsvermogen van je omvormer, in W of kW, minstens één keer per minuut bijgewerkt. Laat leeg om in plaats daarvan je MPPT-spannings- en stroomsensoren te gebruiken. Voorlopig alleen vastgelegd."
+        }
+      },
+      "database": {
+        "title": "Opslag",
+        "description": "De geschiedenis wordt opgeslagen in een ingebouwd bestand (config/solcast_solar_enhanced.db) — geen configuratie nodig. Laat ingeschakeld zodat afstemming en demping werken.",
+        "data": {
+          "db_enabled": "Geschiedenisopslag inschakelen",
+          "db_retention_days": "Geschiedenis bewaren gedurende (dagen, 0 = alles bewaren)"
+        },
+        "data_description": {
+          "db_retention_days": "0 bewaart alle geschiedenis (standaard). Een waarde begrenst de database op apparaten met weinig rekenkracht door dagelijks oudere rijen te verwijderen, maar seizoensgebonden demping gebruikt een venster over meerdere jaren, dus bewaar minstens ~400 dagen (≈13 maanden) als u erop vertrouwt."
+        }
+      },
+      "battery": {
+        "title": "Batterijopslag",
+        "description": "Optioneel — laat alles leeg als je geen batterij hebt. Het laden van de batterij wordt nu alleen opgeslagen en getoond op de sensor ‘Batterijlading 30-min-gemiddelde’; het heeft geen invloed op het afstemmen of de demping.",
+        "data": {
+          "battery_stat_sensor": "Sensor voor batterijlaadvermogen (optioneel)",
+          "battery_reverse_sign": "Sensor meldt laden als negatief",
+          "battery_enabled": "Een ruwe batterijsensor als terugval gebruiken",
+          "battery_mode": "Type ruwe sensor",
+          "battery_net_sensor": "Sensor voor netto batterijvermogen (met teken)",
+          "battery_charge_sensor": "Sensor alleen voor batterijlading"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Gemiddeld batterijvermogen over de laatste 30 minuten, bij voorkeur een mean_linear-statistiekhelper. Positief tijdens laden, negatief tijdens ontladen (vink de optie hieronder aan als het bij jou andersom is). W of kW, wordt automatisch omgerekend. Alleen vermogenssensoren worden getoond.",
+          "battery_reverse_sign": "Vink aan als je batterijsensoren negatief zijn tijdens het laden. Geldt voor de gemiddelde en de netto sensor.",
+          "battery_enabled": "Lees in plaats daarvan een ruwe sensor als de gemiddelde sensor niet is ingesteld of nul aangeeft.",
+          "battery_mode": "Netto: één vermogenssensor met teken (positief = laden). Alleen laden: een sensor die nooit negatief is — laadvermogen of een cumulatieve laadenergieteller.",
+          "battery_net_sensor": "Batterijvermogen met teken, W of kW. Ontladen wordt genegeerd.",
+          "battery_charge_sensor": "Laadvermogen (W/kW) of een cumulatieve laadenergieteller (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "PV-afstemming en demping",
+        "data": {
+          "auto_tuning": "Automatische PV-afstemming",
+          "auto_dampening": "Automatische demping",
+          "dampening_gate": "Waarschuwen wanneer de afstemming afwijkt van de Solcast-oriëntatie",
+          "sunpos_dampening": "Demping op zonnestand (scherpe horizon, bèta)",
+          "cloud_threshold": "Bewolkingsdrempel (%)",
+          "cloud_max_include": "Maximale bewolking om mee te nemen (%)",
+          "kt_threshold": "Drempel helderheidsindex (heldere hemel)",
+          "clipping_threshold": "Clippingdrempel (fractie van het vermogen)",
+          "export_limit_kw": "Teruglevergrens (kW, 0 = uitgeschakeld)"
+        },
+        "data_description": {
+          "auto_dampening": "Stuurt elke 6 uur een uit je eigen geschiedenis gemeten schaduwcurve naar Solcast PV Forecast. Hiermee neemt deze integratie de demping van Solcast PV Forecast over, inclusief de waarden per uur: granulaire (per-site) demping wordt ingeschakeld en de factoren van elke site worden vervangen, zodat demping die je daar handmatig hebt ingesteld niet meer wordt toegepast zolang dit aan staat. Als er geen Solcast-site wordt gevonden, worden in plaats daarvan de waarden per uur geschreven. Wordt overgeslagen zolang de eigen automatische demping van Solcast PV Forecast aan staat.",
+          "sunpos_dampening": "Bepaalt de factor van elk halfuur uit eerdere metingen met de zon op bijna dezelfde plek, bij elk weer. Bedoeld voor een harde horizon, zoals een gebouw of bomenrij die de lage zon tegenhoudt. Laat uit voor een onbeschaduwd of licht beschaduwd paneelveld."
+        }
+      },
+      "sites": {
+        "title": "Sensortoewijzing per locatie",
+        "description": "{count} Solcast-locaties gedetecteerd. Kies eerst hoe uw arrays worden gemeten. 'Elke array heeft een eigen opwekkingssensor' — wijs elke array zijn eigen AC-sensor toe (micro-omvormers, bijv. Enphase, of één omvormer per array); laat DC leeg. 'Eén gedeelde omvormer' — gebruik dezelfde AC-sensor van het hele systeem op elke array en geef elke array zijn DC/MPPT-sensor zodat de opbrengst op DC-aandeel wordt verdeeld. 'Eén gecombineerde meter, geen gegevens per array' — kies dit wanneer één sensor het hele systeem meet en er geen DC per string beschikbaar is (bijv. een Tesla Powerwall 3): de arrays worden niet toegewezen en de installatie wordt als één systeem gevolgd, omdat de opbrengst per array niet uit één opgetelde meting is af te leiden. Optioneel kunt u per MPPT spanning/stroom invoeren voor diagnose. Laat een locatie leeg om deze over te slaan. 'Sensortype' is meestal Automatisch detecteren.",
+        "data": {
+          "__site_topology__": "Hoe worden uw arrays gemeten?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC-verdeling vereist een DC/MPPT-sensor voor elke array. Voeg de ontbrekende DC-sensor toe of schakel over naar 'elke array heeft een eigen opwekkingssensor'.",
+      "dc_split_ac_mismatch": "DC-verdeling vereist dezelfde gedeelde AC-opwekkingssensor op elke array. Gebruik op alle rijen één identieke AC-sensor of schakel over naar 'elke array heeft een eigen opwekkingssensor'.",
+      "invalid_auth": "OpenWeatherMap heeft deze API-sleutel geweigerd. Controleer op typefouten — een nieuw aangemaakte sleutel kan ook een paar uur nodig hebben om actief te worden.",
+      "cannot_connect": "Kan OpenWeatherMap niet bereiken. Controleer je internetverbinding en probeer het opnieuw.",
+      "owm_key_missing": "OpenWeatherMap is ingeschakeld maar er is geen API-sleutel ingevuld. Vul een sleutel in, of schakel OpenWeatherMap uit en laat Open-Meteo de bewolking leveren.",
+      "direct_ac_duplicate": "Dezelfde opwekkingssensor is aan meer dan één array toegewezen, waardoor de opbrengst van de hele installatie bij elke array zou worden geteld. Geef elke array een eigen sensor of schakel — als één sensor het hele systeem meet — over naar 'één gecombineerde meter, geen gegevens per array'.",
+      "power_sensor_required": "Hier is een actuele vermogenssensor (W of kW) nodig, geen energiemeter."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "Afstemming — uitgesloten door teruglevergrens"
+      },
+      "pv_forecast_confidence": {
+        "name": "Betrouwbaarheid PV-voorspelling"
+      },
+      "site_shading": {
+        "name": "Beschaduwing"
+      },
+      "site_output": {
+        "name": "PV-vermogen 30-min-gemiddelde"
+      },
+      "site_tuned_tilt": {
+        "name": "Afgestemde hellingshoek"
+      },
+      "site_azimuth": {
+        "name": "Azimut"
+      },
+      "site_tuning_rmse": {
+        "name": "Afstemmings-RMSE"
+      },
+      "current_dampening": {
+        "name": "Demping huidig uur"
+      },
+      "site_current_dampening": {
+        "name": "Demping huidig uur"
+      },
+      "forecast_now": {
+        "name": "Voorspelling nu"
+      },
+      "forecast_today": {
+        "name": "Voorspelling vandaag"
+      },
+      "tuning_tilt": {
+        "name": "Afgestemde paneelhellingshoek"
+      },
+      "tuning_azimuth": {
+        "name": "Afgestemde paneelazimut"
+      },
+      "tuning_rmse": {
+        "name": "Afstemmings-RMSE"
+      },
+      "db_records": {
+        "name": "Databaserecords"
+      },
+      "mppt_dc": {
+        "name": "MPPT-DC-spanning (max)"
+      },
+      "dampening": {
+        "name": "Dempingsuren met DB-gegevens"
+      },
+      "weather_temp": {
+        "name": "Weertemperatuur"
+      },
+      "weather_clouds": {
+        "name": "Bewolking"
+      },
+      "battery_charge": {
+        "name": "Batterijlading 30-min-gemiddelde"
+      },
+      "pv_actual": {
+        "name": "PV-vermogen 30-min-gemiddelde"
+      },
+      "pv_export": {
+        "name": "PV-teruglevering 30-min-gemiddelde"
+      },
+      "base_status": {
+        "name": "Status van de basisintegratie"
+      },
+      "shading_advisory": {
+        "name": "Beschaduwingsverlies (gemeten)"
+      },
+      "site_shading_advisory": {
+        "name": "Beschaduwingsverlies (gemeten)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "Automatisch detecteren (aanbevolen)",
+        "power_kw": "Gemiddeld vermogen — kW (mean_linear-helper)",
+        "power_w": "Gemiddeld vermogen — W (mean_linear-helper)",
+        "energy_kwh": "Energiemeter — kWh (aanbevolen)",
+        "energy_wh": "Energiemeter — Wh (aanbevolen)",
+        "energy_mwh": "Energiemeter — MWh (aanbevolen)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "Elke array heeft een eigen opwekkingssensor (micro-omvormers / één omvormer per array)",
+        "dc_split": "Eén gedeelde omvormer, over de arrays verdeeld op basis van DC (één omvormer, meerdere MPPT's)",
+        "shared_no_dc": "Eén gecombineerde meter, geen gegevens per array (bijv. Tesla Powerwall 3) — de installatie als één systeem volgen"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "Netto vermogen (met teken)",
+        "separate": "Sensor alleen voor laden"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Automatische demping van Solcast PV Forecast blokkeert de demping van deze integratie",
+      "description": "Automatische demping staat aan in de integratie Solcast PV Forecast. Zolang die aanstaat, weigert Solcast PV Forecast demping van elke andere integratie, dus de factoren die deze integratie uit je eigen geschiedenis meet, bereiken je voorspelling niet. De twee dempingsmodellen kunnen niet tegelijk draaien, dus kies er één.\n\nOm de demping van deze integratie te gebruiken, zet je automatische demping uit in de opties van Solcast PV Forecast. Deze integratie stuurt haar factoren dan bij de volgende halfuurlijkse update, en deze melding verdwijnt.\n\nOm in plaats daarvan de automatische demping van Solcast PV Forecast te houden, zet je ‘Automatische demping’ uit in de opties van deze integratie. Deze melding verdwijnt dan; geschiedenis, afstemming en de andere sensoren werken door zoals voorheen."
+    },
+    "capacity_looks_dc": {
+      "title": "Systeemvermogen lijkt een DC-waarde (panelen)",
+      "description": "Het systeemvermogen in de opties van deze integratie is {configured} kW, maar Solcast meldt een AC-nominaal omvormervermogen van {discovered} kW. Dat verschil is kenmerkend voor een paneelwaarde (DC): het veld heette tot versie 1.10.1 \"kW DC\", terwijl de waarde uitsluitend als AC-drempel wordt gebruikt.\n\nDe enige taak is het herkennen van omvormerbegrenzing — metingen op of boven vermogen × de begrenzingsdrempel gelden als begrenzing en worden uitgesloten van afstemming en beschaduwing. Te hoog ingesteld werkt dat filter nooit en verdunnen verzadigde middagmetingen de beschaduwing die je echt hebt gemeten.\n\nIn plaats daarvan wordt de AC-waarde van Solcast gebruikt, dus de detectie werkt. Werk **Systeemvermogen** in de opties bij naar het AC-nominale vermogen van je omvormer; deze melding verdwijnt bij de volgende cyclus."
+    },
+    "schema_too_new": {
+      "title": "Database geschreven door een nieuwere versie",
+      "description": "Je geschiedenisdatabase heeft schema v{found} en is geschreven door een nieuwere versie van deze integratie dan de nu geïnstalleerde, die alleen tot en met v{known} begrijpt. Meestal betekent dit dat de integratie is teruggezet naar een oudere versie, bijvoorbeeld door in HACS een oudere release te kiezen.\n\nOm de geschiedenis intact te houden, is de database alleen-lezen geopend: er wordt niets nieuws vastgelegd en er wordt geen demping naar Solcast gestuurd, zodat de factoren die de nieuwere versie het laatst stuurde blijven staan. De geschiedenis zelf blijft ongewijzigd.\n\nInstalleer de nieuwere versie (of een latere) opnieuw om verder te registreren. Deze melding verdwijnt zodra die is geïnstalleerd."
+    },
+    "step_input_slow": {
+      "title": "{entity} werkt te zelden bij om terugleverbegrenzing te detecteren",
+      "description": "{entity} werkte maar ongeveer elke {interval} s bij. Om een terugleverbegrenzing van een voorbijtrekkende wolk te onderscheiden is minstens één meting per minuut nodig.\n\nKies een sensor die vaker bijwerkt, verkort het pollinginterval of maak het veld leeg in de opties van de integratie. Verder heeft dit nergens invloed op: deze invoer wordt voorlopig alleen vastgelegd."
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced is niet geladen, dus deze actie kan niet worden uitgevoerd. Controleer of de integratie is ingeschakeld en correct is gestart."
+    },
+    "pv_tuning_failed": {
+      "message": "De PV-afstemming kon niet worden uitgevoerd: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "De dempingsupdate kon niet worden voltooid: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "De weerupdate kon niet worden voltooid: {error}"
+    },
+    "no_weather_source": {
+      "message": "Er is geen weerbron ingeschakeld, dus er valt niets op te halen. Schakel Open-Meteo in (geen API-sleutel nodig) of voeg een OpenWeatherMap-sleutel toe in de integratie-opties."
+    },
+    "compact_refused": {
+      "message": "De database is niet gecomprimeerd: {reason}"
+    },
+    "database_disabled": {
+      "message": "De database staat uit in de integratie-opties, dus er is niets om te comprimeren."
+    }
+  }
+}

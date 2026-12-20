@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "Lokalizacja i system",
+        "data": {
+          "latitude": "Szerokość geograficzna",
+          "longitude": "Długość geograficzna",
+          "capacity_kw": "Moc systemu (kW AC — moc znamionowa falownika)",
+          "tilt": "Kąt nachylenia paneli (°)",
+          "azimuth": "Azymut paneli (°)",
+          "pv_actual_sensor": "Czujnik mocy / produkcji PV",
+          "pv_export_sensor": "Czujnik oddawania PV do sieci",
+          "pv_actual_input_mode": "Typ czujnika PV",
+          "pv_export_input_mode": "Typ czujnika oddawania PV",
+          "mppt1_voltage_sensor": "Czujnik napięcia DC MPPT 1 (opcjonalnie, do wykrywania ograniczania)",
+          "mppt1_current_sensor": "Czujnik prądu DC MPPT 1 (opcjonalnie)",
+          "mppt2_voltage_sensor": "Czujnik napięcia DC MPPT 2 (opcjonalnie)",
+          "mppt2_current_sensor": "Czujnik prądu DC MPPT 2 (opcjonalnie)",
+          "grid_voltage_sensor": "Czujnik napięcia sieci (opcjonalny, do wykrywania ograniczeń)",
+          "inverter_temp_sensor": "Czujnik temperatury falownika (opcjonalny)",
+          "inverter_limited_sensor": "Stan ograniczenia falownika (opcjonalny czujnik binarny)",
+          "grid_power_sensor": "Czujnik mocy sieci (opcjonalny, do wykrywania ograniczenia oddawania)",
+          "grid_power_export_positive": "Czujnik mocy sieci pokazuje oddawanie jako dodatnie",
+          "generation_power_sensor": "Czujnik mocy wytwarzanej (opcjonalny, do wykrywania ograniczenia oddawania)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Zalecane: skumulowany licznik energii (Wh/kWh, total_increasing). Jeśli masz tylko odczyt mocy, użyj kroczącego pomocnika statystyk mean_linear (kW) — a nie surowego czujnika chwilowego. Suma całego systemu — systemy z wieloma łańcuchami przypisują też każdy łańcuch na następnej stronie dla poszczególnych lokalizacji.",
+          "pv_export_sensor": "Preferowany skumulowany licznik energii oddanej (Wh/kWh); w przeciwnym razie kroczący pomocnik mean_linear (kW).",
+          "pv_actual_input_mode": "Automatyczne wykrywanie wybiera między licznikiem energii a uśrednioną mocą na podstawie jednostki (Wh/kWh lub W/kW).",
+          "pv_export_input_mode": "Automatyczne wykrywanie według jednostki. Zalecany licznik energii.",
+          "mppt1_voltage_sensor": "Opcjonalne czujniki łańcucha DC dla każdego MPPT (np. Fronius). Wskaż surowe encje napięcia/prądu dla każdego łańcucha — integracja pobiera maksymalne napięcie i minimalny prąd w każdym 30-minutowym przedziale z historii, więc pomocnik statystyk nie jest potrzebny. Napięcie rosnące w stronę obwodu otwartego przy zapadającym się prądzie to ślad pracy poza MPP wynikający z ograniczania eksportu. MPPT 2 jest opcjonalny; falowniki z jednym trackerem pozostawiają go pustym. Wyświetlane tylko dla systemów z jednym łańcuchem — przy wielu łańcuchach napięcie/prąd każdego łańcucha ustawia się w kroku dla poszczególnych lokalizacji.",
+          "capacity_kw": "Moc znamionowa AC falownika — a nie łączna moc paneli (DC). Odczyty równe lub wyższe od tej wartości pomnożonej przez próg ograniczenia są traktowane jako ograniczenie falownika i wykluczane ze strojenia oraz zacienienia. Odczytywane automatycznie z Solcast, gdy Twoje lokalizacje je podają; ta wartość jest wartością zapasową.",
+          "grid_voltage_sensor": "Napięcie AC mierzone przez falownik w punkcie przyłączenia. Zapisywane są maksimum i mediana z każdego półgodzinnego okresu, aby okresy, w których wysokie napięcie obniżyło moc falownika, dało się później odróżnić od zacienienia. Na razie tylko zapisywane.",
+          "inverter_temp_sensor": "Zapisywane jako maksimum z każdego półgodzinnego okresu, aby ograniczenie termiczne dało się później odróżnić od zacienienia. Na razie tylko zapisywane.",
+          "inverter_limited_sensor": "Czujnik binarny włączony, gdy falownik z dowolnego powodu ogranicza moc: limit eksportu, polecenie operatora sieci lub derating. Przypisz do niego stan falownika za pomocą szablonu. Zapisywany jest udział każdego półgodzinnego okresu, w którym był włączony. Na razie tylko zapisywane.",
+          "grid_power_sensor": "Bieżąca moc w punkcie przyłączenia do sieci, w W lub kW, dodatnia przy poborze (konwencja Home Assistant). Musi aktualizować się co najmniej raz na minutę. Dla każdego półgodzinnego okresu zapisywane jest, ile razy pozostawała stała, gdy zmieniało się wytwarzanie — tak objawia się ograniczenie oddawania. Na razie tylko zapisywane.",
+          "grid_power_export_positive": "Włącz, jeśli czujnik mocy sieci jest dodatni podczas oddawania. Konwencja Home Assistant i panelu Energia to wartość dodatnia przy poborze. Potrzebne tylko do odróżnienia ograniczenia wytwarzania lub wyłączenia od ograniczenia oddawania, które zaczyna działać, gdy wyłącza się duży odbiornik.",
+          "generation_power_sensor": "Bieżąca moc wyjściowa falownika, w W lub kW, aktualizowana co najmniej raz na minutę. Pozostaw puste, aby zamiast tego użyć czujników napięcia i prądu MPPT. Na razie tylko zapisywane."
+        }
+      },
+      "database": {
+        "title": "Przechowywanie",
+        "description": "Historia jest zapisywana we wbudowanym pliku (config/solcast_solar_enhanced.db) — bez konfiguracji. Pozostaw włączone, aby strojenie i tłumienie działały.",
+        "data": {
+          "db_enabled": "Włącz zapisywanie historii",
+          "db_retention_days": "Przechowuj historię przez (dni, 0 = zachowaj wszystko)"
+        },
+        "data_description": {
+          "db_retention_days": "0 zachowuje całą historię (domyślnie). Wartość ogranicza bazę danych na urządzeniach o małej mocy, codziennie usuwając starsze wiersze — ale tłumienie sezonowe używa okna obejmującego wiele lat, więc zachowaj co najmniej ~400 dni (≈13 miesięcy), jeśli na nim polegasz."
+        }
+      },
+      "battery": {
+        "title": "Magazyn energii (akumulator)",
+        "description": "Opcjonalne — bez akumulatora pozostaw wszystko puste. Ładowanie akumulatora jest obecnie tylko zapisywane i pokazywane w czujniku „Ładowanie akumulatora średnia 30 min”; nie wpływa na strojenie ani na tłumienie.",
+        "data": {
+          "battery_stat_sensor": "Czujnik mocy ładowania akumulatora (opcjonalny)",
+          "battery_reverse_sign": "Czujnik podaje ładowanie jako wartość ujemną",
+          "battery_enabled": "Użyj surowego czujnika akumulatora jako zapasowego",
+          "battery_mode": "Typ surowego czujnika",
+          "battery_net_sensor": "Czujnik mocy netto akumulatora (ze znakiem)",
+          "battery_charge_sensor": "Czujnik wyłącznie ładowania akumulatora"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Średnia moc akumulatora z ostatnich 30 minut, najlepiej pomocnik statystyczny mean_linear. Dodatnia podczas ładowania, ujemna podczas rozładowania (zaznacz opcję poniżej, jeśli jest odwrotnie). W lub kW, przeliczane automatycznie. Wyświetlane są tylko czujniki mocy.",
+          "battery_reverse_sign": "Zaznacz, jeśli czujniki akumulatora są ujemne podczas ładowania. Dotyczy czujnika uśrednionego i czujnika netto.",
+          "battery_enabled": "Odczytuj surowy czujnik, gdy czujnik uśredniony nie jest ustawiony lub wskazuje zero.",
+          "battery_mode": "Netto: jeden czujnik mocy ze znakiem (dodatnia = ładowanie). Tylko ładowanie: czujnik, który nigdy nie jest ujemny — moc ładowania lub narastający licznik energii ładowania.",
+          "battery_net_sensor": "Moc akumulatora ze znakiem, W lub kW. Rozładowanie jest pomijane.",
+          "battery_charge_sensor": "Moc ładowania (W/kW) lub narastający licznik energii ładowania (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "Strojenie PV i tłumienie",
+        "data": {
+          "auto_tuning": "Automatyczne strojenie PV",
+          "auto_dampening": "Automatyczne tłumienie",
+          "dampening_gate": "Ostrzegaj, gdy strojenie nie zgadza się z orientacją Solcast",
+          "sunpos_dampening": "Tłumienie według położenia słońca (ostry horyzont, beta)",
+          "cloud_threshold": "Próg zachmurzenia (%)",
+          "cloud_max_include": "Maksymalne zachmurzenie do uwzględnienia (%)",
+          "kt_threshold": "Próg wskaźnika przejrzystości (czyste niebo)",
+          "clipping_threshold": "Próg przycinania (ułamek mocy)",
+          "export_limit_kw": "Limit oddawania do sieci (kW, 0 = wyłączone)"
+        },
+        "data_description": {
+          "auto_dampening": "Co 6 godzin przesyła do Solcast PV Forecast krzywą zacienienia zmierzoną na podstawie Twojej własnej historii. Przejmuje w ten sposób tłumienie Solcast PV Forecast, łącznie z wartościami godzinowymi: włącza tłumienie szczegółowe (dla każdej lokalizacji) i zastępuje współczynniki każdej lokalizacji, więc tłumienie ustawione tam ręcznie przestaje działać, dopóki ta opcja jest włączona. Jeśli nie zostanie znaleziona żadna lokalizacja Solcast, zapisuje zamiast tego wartości godzinowe. Pomijane, dopóki włączone jest własne automatyczne tłumienie Solcast PV Forecast.",
+          "sunpos_dampening": "Wyznacza współczynnik każdego półgodzinnego okresu z wcześniejszych pomiarów przy niemal tym samym położeniu słońca, przy każdej pogodzie. Przeznaczone dla wyraźnego horyzontu, np. budynku lub linii drzew zasłaniającej nisko stojące słońce. Pozostaw wyłączone dla instalacji niezacienionej lub słabo zacienionej."
+        }
+      },
+      "sites": {
+        "title": "Przypisanie czujników na lokalizację",
+        "description": "Wykryto {count} lokalizacji Solcast. Najpierw wybierz sposób pomiaru łańcuchów. „Każdy łańcuch ma własny czujnik produkcji” — przypisz każdemu łańcuchowi własny czujnik AC (mikroinwertery, np. Enphase, lub jeden inwerter na łańcuch); pozostaw DC puste. „Jeden wspólny inwerter” — ustaw ten sam czujnik AC całego systemu w każdym łańcuchu i podaj każdemu jego czujnik DC/MPPT, aby podzielić produkcję według udziału DC. „Jeden wspólny licznik, brak danych dla poszczególnych łańcuchów” — wybierz to, gdy jeden czujnik mierzy cały system i nie ma danych DC dla poszczególnych łańcuchów (np. Tesla Powerwall 3): łańcuchy nie są przypisywane, a instalacja jest śledzona jako jeden system, ponieważ produkcji poszczególnych łańcuchów nie da się odtworzyć z sumarycznego odczytu. Opcjonalnie dodaj napięcie/prąd każdego MPPT do diagnostyki. Pozostaw lokalizację pustą, aby ją pominąć. „Typ czujnika” to zwykle Wykrywanie automatyczne.",
+        "data": {
+          "__site_topology__": "Jak mierzone są Twoje łańcuchy?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "Podział DC wymaga czujnika DC/MPPT dla każdego łańcucha. Dodaj brakujący czujnik DC lub przełącz na „każdy łańcuch ma własny czujnik produkcji”.",
+      "dc_split_ac_mismatch": "Podział DC wymaga tego samego wspólnego czujnika produkcji AC w każdym łańcuchu. Użyj jednego identycznego czujnika AC we wszystkich wierszach lub przełącz na „każdy łańcuch ma własny czujnik produkcji”.",
+      "invalid_auth": "OpenWeatherMap odrzucił ten klucz API. Sprawdź, czy nie ma w nim literówek — nowo utworzony klucz może też potrzebować kilku godzin na aktywację.",
+      "cannot_connect": "Nie można połączyć się z OpenWeatherMap. Sprawdź połączenie internetowe i spróbuj ponownie.",
+      "owm_key_missing": "OpenWeatherMap jest włączony, ale nie podano klucza API. Podaj klucz albo wyłącz OpenWeatherMap i pozwól, by zachmurzenie dostarczał Open-Meteo.",
+      "direct_ac_duplicate": "Ten sam czujnik produkcji jest przypisany do więcej niż jednego łańcucha, co liczyłoby produkcję całej instalacji przy każdym z nich. Przypisz każdemu łańcuchowi własny czujnik lub — jeśli jeden czujnik mierzy cały system — przełącz na „jeden wspólny licznik, brak danych dla poszczególnych łańcuchów”.",
+      "power_sensor_required": "Potrzebny jest czujnik bieżącej mocy (W lub kW), a nie licznik energii."
+    },
+    "abort": {
+      "reconfigure_successful": "Ponowna konfiguracja zakończona powodzeniem"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "Lokalizacja i system",
+        "data": {
+          "latitude": "Szerokość geograficzna",
+          "longitude": "Długość geograficzna",
+          "capacity_kw": "Moc systemu (kW AC — moc znamionowa falownika)",
+          "tilt": "Kąt nachylenia paneli (°)",
+          "azimuth": "Azymut paneli (°)",
+          "pv_actual_sensor": "Czujnik mocy / produkcji PV",
+          "pv_export_sensor": "Czujnik oddawania PV do sieci",
+          "pv_actual_input_mode": "Typ czujnika PV",
+          "pv_export_input_mode": "Typ czujnika oddawania PV",
+          "mppt1_voltage_sensor": "Czujnik napięcia DC MPPT 1 (opcjonalnie, do wykrywania ograniczania)",
+          "mppt1_current_sensor": "Czujnik prądu DC MPPT 1 (opcjonalnie)",
+          "mppt2_voltage_sensor": "Czujnik napięcia DC MPPT 2 (opcjonalnie)",
+          "mppt2_current_sensor": "Czujnik prądu DC MPPT 2 (opcjonalnie)",
+          "grid_voltage_sensor": "Czujnik napięcia sieci (opcjonalny, do wykrywania ograniczeń)",
+          "inverter_temp_sensor": "Czujnik temperatury falownika (opcjonalny)",
+          "inverter_limited_sensor": "Stan ograniczenia falownika (opcjonalny czujnik binarny)",
+          "grid_power_sensor": "Czujnik mocy sieci (opcjonalny, do wykrywania ograniczenia oddawania)",
+          "grid_power_export_positive": "Czujnik mocy sieci pokazuje oddawanie jako dodatnie",
+          "generation_power_sensor": "Czujnik mocy wytwarzanej (opcjonalny, do wykrywania ograniczenia oddawania)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "Zalecane: skumulowany licznik energii (Wh/kWh, total_increasing). Jeśli masz tylko odczyt mocy, użyj kroczącego pomocnika statystyk mean_linear (kW) — a nie surowego czujnika chwilowego.",
+          "pv_export_sensor": "Preferowany skumulowany licznik energii oddanej (Wh/kWh); w przeciwnym razie kroczący pomocnik mean_linear (kW).",
+          "pv_actual_input_mode": "Automatyczne wykrywanie wybiera między licznikiem energii a uśrednioną mocą na podstawie jednostki (Wh/kWh lub W/kW).",
+          "pv_export_input_mode": "Automatyczne wykrywanie według jednostki. Zalecany licznik energii.",
+          "mppt1_voltage_sensor": "Opcjonalne czujniki łańcucha DC dla każdego MPPT (np. Fronius). Wskaż surowe encje napięcia/prądu dla każdego łańcucha — integracja pobiera maksymalne napięcie i minimalny prąd w każdym 30-minutowym przedziale z historii, więc pomocnik statystyk nie jest potrzebny. Napięcie rosnące w stronę obwodu otwartego przy zapadającym się prądzie to ślad pracy poza MPP wynikający z ograniczania eksportu. MPPT 2 jest opcjonalny; falowniki z jednym trackerem pozostawiają go pustym.",
+          "capacity_kw": "Moc znamionowa AC falownika — a nie łączna moc paneli (DC). Odczyty równe lub wyższe od tej wartości pomnożonej przez próg ograniczenia są traktowane jako ograniczenie falownika i wykluczane ze strojenia oraz zacienienia. Odczytywane automatycznie z Solcast, gdy Twoje lokalizacje je podają; ta wartość jest wartością zapasową.",
+          "grid_voltage_sensor": "Napięcie AC mierzone przez falownik w punkcie przyłączenia. Zapisywane są maksimum i mediana z każdego półgodzinnego okresu, aby okresy, w których wysokie napięcie obniżyło moc falownika, dało się później odróżnić od zacienienia. Na razie tylko zapisywane.",
+          "inverter_temp_sensor": "Zapisywane jako maksimum z każdego półgodzinnego okresu, aby ograniczenie termiczne dało się później odróżnić od zacienienia. Na razie tylko zapisywane.",
+          "inverter_limited_sensor": "Czujnik binarny włączony, gdy falownik z dowolnego powodu ogranicza moc: limit eksportu, polecenie operatora sieci lub derating. Przypisz do niego stan falownika za pomocą szablonu. Zapisywany jest udział każdego półgodzinnego okresu, w którym był włączony. Na razie tylko zapisywane.",
+          "grid_power_sensor": "Bieżąca moc w punkcie przyłączenia do sieci, w W lub kW, dodatnia przy poborze (konwencja Home Assistant). Musi aktualizować się co najmniej raz na minutę. Dla każdego półgodzinnego okresu zapisywane jest, ile razy pozostawała stała, gdy zmieniało się wytwarzanie — tak objawia się ograniczenie oddawania. Na razie tylko zapisywane.",
+          "grid_power_export_positive": "Włącz, jeśli czujnik mocy sieci jest dodatni podczas oddawania. Konwencja Home Assistant i panelu Energia to wartość dodatnia przy poborze. Potrzebne tylko do odróżnienia ograniczenia wytwarzania lub wyłączenia od ograniczenia oddawania, które zaczyna działać, gdy wyłącza się duży odbiornik.",
+          "generation_power_sensor": "Bieżąca moc wyjściowa falownika, w W lub kW, aktualizowana co najmniej raz na minutę. Pozostaw puste, aby zamiast tego użyć czujników napięcia i prądu MPPT. Na razie tylko zapisywane."
+        }
+      },
+      "database": {
+        "title": "Przechowywanie",
+        "description": "Historia jest zapisywana we wbudowanym pliku (config/solcast_solar_enhanced.db) — bez konfiguracji. Pozostaw włączone, aby strojenie i tłumienie działały.",
+        "data": {
+          "db_enabled": "Włącz zapisywanie historii",
+          "db_retention_days": "Przechowuj historię przez (dni, 0 = zachowaj wszystko)"
+        },
+        "data_description": {
+          "db_retention_days": "0 zachowuje całą historię (domyślnie). Wartość ogranicza bazę danych na urządzeniach o małej mocy, codziennie usuwając starsze wiersze — ale tłumienie sezonowe używa okna obejmującego wiele lat, więc zachowaj co najmniej ~400 dni (≈13 miesięcy), jeśli na nim polegasz."
+        }
+      },
+      "battery": {
+        "title": "Magazyn energii (akumulator)",
+        "description": "Opcjonalne — bez akumulatora pozostaw wszystko puste. Ładowanie akumulatora jest obecnie tylko zapisywane i pokazywane w czujniku „Ładowanie akumulatora średnia 30 min”; nie wpływa na strojenie ani na tłumienie.",
+        "data": {
+          "battery_stat_sensor": "Czujnik mocy ładowania akumulatora (opcjonalny)",
+          "battery_reverse_sign": "Czujnik podaje ładowanie jako wartość ujemną",
+          "battery_enabled": "Użyj surowego czujnika akumulatora jako zapasowego",
+          "battery_mode": "Typ surowego czujnika",
+          "battery_net_sensor": "Czujnik mocy netto akumulatora (ze znakiem)",
+          "battery_charge_sensor": "Czujnik wyłącznie ładowania akumulatora"
+        },
+        "data_description": {
+          "battery_stat_sensor": "Średnia moc akumulatora z ostatnich 30 minut, najlepiej pomocnik statystyczny mean_linear. Dodatnia podczas ładowania, ujemna podczas rozładowania (zaznacz opcję poniżej, jeśli jest odwrotnie). W lub kW, przeliczane automatycznie. Wyświetlane są tylko czujniki mocy.",
+          "battery_reverse_sign": "Zaznacz, jeśli czujniki akumulatora są ujemne podczas ładowania. Dotyczy czujnika uśrednionego i czujnika netto.",
+          "battery_enabled": "Odczytuj surowy czujnik, gdy czujnik uśredniony nie jest ustawiony lub wskazuje zero.",
+          "battery_mode": "Netto: jeden czujnik mocy ze znakiem (dodatnia = ładowanie). Tylko ładowanie: czujnik, który nigdy nie jest ujemny — moc ładowania lub narastający licznik energii ładowania.",
+          "battery_net_sensor": "Moc akumulatora ze znakiem, W lub kW. Rozładowanie jest pomijane.",
+          "battery_charge_sensor": "Moc ładowania (W/kW) lub narastający licznik energii ładowania (Wh/kWh)."
+        }
+      },
+      "tuning": {
+        "title": "Strojenie PV i tłumienie",
+        "data": {
+          "auto_tuning": "Automatyczne strojenie PV",
+          "auto_dampening": "Automatyczne tłumienie",
+          "dampening_gate": "Ostrzegaj, gdy strojenie nie zgadza się z orientacją Solcast",
+          "sunpos_dampening": "Tłumienie według położenia słońca (ostry horyzont, beta)",
+          "cloud_threshold": "Próg zachmurzenia (%)",
+          "cloud_max_include": "Maksymalne zachmurzenie do uwzględnienia (%)",
+          "kt_threshold": "Próg wskaźnika przejrzystości (czyste niebo)",
+          "clipping_threshold": "Próg przycinania (ułamek mocy)",
+          "export_limit_kw": "Limit oddawania do sieci (kW, 0 = wyłączone)"
+        },
+        "data_description": {
+          "auto_dampening": "Co 6 godzin przesyła do Solcast PV Forecast krzywą zacienienia zmierzoną na podstawie Twojej własnej historii. Przejmuje w ten sposób tłumienie Solcast PV Forecast, łącznie z wartościami godzinowymi: włącza tłumienie szczegółowe (dla każdej lokalizacji) i zastępuje współczynniki każdej lokalizacji, więc tłumienie ustawione tam ręcznie przestaje działać, dopóki ta opcja jest włączona. Jeśli nie zostanie znaleziona żadna lokalizacja Solcast, zapisuje zamiast tego wartości godzinowe. Pomijane, dopóki włączone jest własne automatyczne tłumienie Solcast PV Forecast.",
+          "sunpos_dampening": "Wyznacza współczynnik każdego półgodzinnego okresu z wcześniejszych pomiarów przy niemal tym samym położeniu słońca, przy każdej pogodzie. Przeznaczone dla wyraźnego horyzontu, np. budynku lub linii drzew zasłaniającej nisko stojące słońce. Pozostaw wyłączone dla instalacji niezacienionej lub słabo zacienionej."
+        }
+      },
+      "sites": {
+        "title": "Przypisanie czujników na lokalizację",
+        "description": "Wykryto {count} lokalizacji Solcast. Najpierw wybierz sposób pomiaru łańcuchów. „Każdy łańcuch ma własny czujnik produkcji” — przypisz każdemu łańcuchowi własny czujnik AC (mikroinwertery, np. Enphase, lub jeden inwerter na łańcuch); pozostaw DC puste. „Jeden wspólny inwerter” — ustaw ten sam czujnik AC całego systemu w każdym łańcuchu i podaj każdemu jego czujnik DC/MPPT, aby podzielić produkcję według udziału DC. „Jeden wspólny licznik, brak danych dla poszczególnych łańcuchów” — wybierz to, gdy jeden czujnik mierzy cały system i nie ma danych DC dla poszczególnych łańcuchów (np. Tesla Powerwall 3): łańcuchy nie są przypisywane, a instalacja jest śledzona jako jeden system, ponieważ produkcji poszczególnych łańcuchów nie da się odtworzyć z sumarycznego odczytu. Opcjonalnie dodaj napięcie/prąd każdego MPPT do diagnostyki. Pozostaw lokalizację pustą, aby ją pominąć. „Typ czujnika” to zwykle Wykrywanie automatyczne.",
+        "data": {
+          "__site_topology__": "Jak mierzone są Twoje łańcuchy?"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "Podział DC wymaga czujnika DC/MPPT dla każdego łańcucha. Dodaj brakujący czujnik DC lub przełącz na „każdy łańcuch ma własny czujnik produkcji”.",
+      "dc_split_ac_mismatch": "Podział DC wymaga tego samego wspólnego czujnika produkcji AC w każdym łańcuchu. Użyj jednego identycznego czujnika AC we wszystkich wierszach lub przełącz na „każdy łańcuch ma własny czujnik produkcji”.",
+      "invalid_auth": "OpenWeatherMap odrzucił ten klucz API. Sprawdź, czy nie ma w nim literówek — nowo utworzony klucz może też potrzebować kilku godzin na aktywację.",
+      "cannot_connect": "Nie można połączyć się z OpenWeatherMap. Sprawdź połączenie internetowe i spróbuj ponownie.",
+      "owm_key_missing": "OpenWeatherMap jest włączony, ale nie podano klucza API. Podaj klucz albo wyłącz OpenWeatherMap i pozwól, by zachmurzenie dostarczał Open-Meteo.",
+      "direct_ac_duplicate": "Ten sam czujnik produkcji jest przypisany do więcej niż jednego łańcucha, co liczyłoby produkcję całej instalacji przy każdym z nich. Przypisz każdemu łańcuchowi własny czujnik lub — jeśli jeden czujnik mierzy cały system — przełącz na „jeden wspólny licznik, brak danych dla poszczególnych łańcuchów”.",
+      "power_sensor_required": "Potrzebny jest czujnik bieżącej mocy (W lub kW), a nie licznik energii."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "Strojenie — wykluczone z powodu limitu oddawania"
+      },
+      "pv_forecast_confidence": {
+        "name": "Wiarygodność prognozy PV"
+      },
+      "site_shading": {
+        "name": "Zacienienie"
+      },
+      "site_output": {
+        "name": "Moc PV średnia 30 min"
+      },
+      "site_tuned_tilt": {
+        "name": "Dostrojony kąt nachylenia"
+      },
+      "site_azimuth": {
+        "name": "Azymut"
+      },
+      "site_tuning_rmse": {
+        "name": "RMSE strojenia"
+      },
+      "current_dampening": {
+        "name": "Tłumienie w bieżącej godzinie"
+      },
+      "site_current_dampening": {
+        "name": "Tłumienie w bieżącej godzinie"
+      },
+      "forecast_now": {
+        "name": "Prognoza teraz"
+      },
+      "forecast_today": {
+        "name": "Prognoza dzisiaj"
+      },
+      "tuning_tilt": {
+        "name": "Dostrojony kąt nachylenia panelu"
+      },
+      "tuning_azimuth": {
+        "name": "Dostrojony azymut panelu"
+      },
+      "tuning_rmse": {
+        "name": "RMSE strojenia"
+      },
+      "db_records": {
+        "name": "Rekordy bazy danych"
+      },
+      "mppt_dc": {
+        "name": "Napięcie DC MPPT (maks.)"
+      },
+      "dampening": {
+        "name": "Godziny tłumienia z danymi z bazy"
+      },
+      "weather_temp": {
+        "name": "Temperatura pogodowa"
+      },
+      "weather_clouds": {
+        "name": "Zachmurzenie"
+      },
+      "battery_charge": {
+        "name": "Ładowanie akumulatora średnia 30 min"
+      },
+      "pv_actual": {
+        "name": "Moc PV średnia 30 min"
+      },
+      "pv_export": {
+        "name": "Oddawanie PV średnia 30 min"
+      },
+      "base_status": {
+        "name": "Stan integracji bazowej"
+      },
+      "shading_advisory": {
+        "name": "Straty z zacienienia (zmierzone)"
+      },
+      "site_shading_advisory": {
+        "name": "Straty z zacienienia (zmierzone)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "Wykrywanie automatyczne (zalecane)",
+        "power_kw": "Uśredniona moc — kW (pomocnik mean_linear)",
+        "power_w": "Uśredniona moc — W (pomocnik mean_linear)",
+        "energy_kwh": "Licznik energii — kWh (zalecane)",
+        "energy_wh": "Licznik energii — Wh (zalecane)",
+        "energy_mwh": "Licznik energii — MWh (zalecane)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "Każdy łańcuch ma własny czujnik produkcji (mikroinwertery / jeden inwerter na łańcuch)",
+        "dc_split": "Jeden wspólny inwerter, dzielony między łańcuchy według DC (jeden inwerter, wiele MPPT)",
+        "shared_no_dc": "Jeden wspólny licznik, brak danych dla poszczególnych łańcuchów (np. Tesla Powerwall 3) — traktuj instalację jako jeden system"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "Moc netto (ze znakiem)",
+        "separate": "Czujnik tylko ładowania"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Automatyczne tłumienie Solcast PV Forecast blokuje tłumienie tej integracji",
+      "description": "W integracji Solcast PV Forecast włączone jest automatyczne tłumienie. Dopóki jest włączone, Solcast PV Forecast odrzuca tłumienie z każdej innej integracji, więc współczynniki, które ta integracja mierzy na podstawie Twojej własnej historii, nie trafiają do prognozy. Oba modele tłumienia nie mogą działać jednocześnie, więc wybierz jeden.\n\nAby korzystać z tłumienia tej integracji, wyłącz automatyczne tłumienie w opcjach Solcast PV Forecast. Ta integracja wyśle wtedy swoje współczynniki przy następnej półgodzinnej aktualizacji, a to powiadomienie zniknie.\n\nAby zamiast tego zachować automatyczne tłumienie Solcast PV Forecast, wyłącz „Automatyczne tłumienie” w opcjach tej integracji. To powiadomienie wtedy zniknie; historia, strojenie i pozostałe czujniki działają dalej jak dotąd."
+    },
+    "capacity_looks_dc": {
+      "title": "Moc systemu wygląda na wartość DC (paneli)",
+      "description": "Moc systemu zapisana w opcjach tej integracji to {configured} kW, ale Solcast podaje moc znamionową AC falownika jako {discovered} kW. Ta różnica jest typowa dla wartości paneli (DC): pole było opisane jako „kW DC” do wersji 1.10.1, choć wartość służy wyłącznie jako próg AC.\n\nJej jedynym zadaniem jest wykrywanie ograniczenia falownika — odczyty równe lub wyższe od mocy × próg ograniczenia są traktowane jako ograniczenie i wykluczane ze strojenia oraz zacienienia. Ustawiona zbyt wysoko sprawia, że filtr nigdy nie działa, a nasycone odczyty południowe rozmywają rzeczywiście zmierzone zacienienie.\n\nZamiast tego używana jest wartość AC z Solcast, więc wykrywanie działa. Zaktualizuj **Moc systemu** w opcjach do mocy znamionowej AC falownika; to powiadomienie zniknie w kolejnym cyklu."
+    },
+    "schema_too_new": {
+      "title": "Baza danych zapisana przez nowszą wersję",
+      "description": "Twoja baza danych historii ma schemat v{found} i została zapisana przez nowszą wersję tej integracji niż obecnie zainstalowana, która obsługuje tylko do v{known}. Zwykle oznacza to, że integracja została cofnięta do starszej wersji, na przykład przez wybranie starszego wydania w HACS.\n\nAby zachować historię, baza danych została otwarta tylko do odczytu: nic nowego nie jest zapisywane i żadne tłumienie nie jest wysyłane do Solcast, więc współczynniki wysłane ostatnio przez nowszą wersję pozostają bez zmian. Sama historia nie jest modyfikowana.\n\nZainstaluj ponownie nowszą wersję (lub dowolną późniejszą), aby wznowić zapisywanie. To powiadomienie zniknie po jej zainstalowaniu."
+    },
+    "step_input_slow": {
+      "title": "{entity} aktualizuje się zbyt rzadko, by wykryć ograniczenie oddawania",
+      "description": "{entity} aktualizował się tylko mniej więcej co {interval} s. Aby odróżnić ograniczenie oddawania od przelotnej chmury, potrzebny jest co najmniej jeden odczyt na minutę.\n\nWybierz czujnik, który aktualizuje się częściej, skróć jego interwał odpytywania albo wyczyść pole w opcjach integracji. Nic innego nie jest dotknięte: to wejście jest na razie tylko zapisywane."
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced nie jest załadowany, więc ta akcja nie może zostać wykonana. Sprawdź, czy integracja jest włączona i poprawnie uruchomiona."
+    },
+    "pv_tuning_failed": {
+      "message": "Nie udało się uruchomić strojenia PV: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "Nie udało się ukończyć aktualizacji tłumienia: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "Nie udało się ukończyć aktualizacji pogody: {error}"
+    },
+    "no_weather_source": {
+      "message": "Nie włączono żadnego źródła pogody, więc nie ma czego pobrać. Włącz Open-Meteo (nie wymaga klucza API) lub dodaj klucz OpenWeatherMap w opcjach integracji."
+    },
+    "compact_refused": {
+      "message": "Baza danych nie została skompaktowana: {reason}"
+    },
+    "database_disabled": {
+      "message": "Baza danych jest wyłączona w opcjach integracji, więc nie ma czego kompaktować."
+    }
+  }
+}

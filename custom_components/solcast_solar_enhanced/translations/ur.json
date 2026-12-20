@@ -1,0 +1,400 @@
+{
+  "config": {
+    "step": {
+      "site": {
+        "title": "سائٹ اور سسٹم",
+        "data": {
+          "latitude": "عرض بلد",
+          "longitude": "طول بلد",
+          "capacity_kw": "سسٹم کی استعداد (kW AC — انورٹر کی درجہ بندی)",
+          "tilt": "پینل کا جھکاؤ (°)",
+          "azimuth": "پینل کا سمت (azimuth) (°)",
+          "pv_actual_sensor": "PV پاور / پیداوار سینسر",
+          "pv_export_sensor": "PV ایکسپورٹ سینسر",
+          "pv_actual_input_mode": "PV سینسر کی قسم",
+          "pv_export_input_mode": "PV ایکسپورٹ سینسر کی قسم",
+          "mppt1_voltage_sensor": "MPPT 1 ڈی سی وولٹیج سینسر (اختیاری، کٹوتی کی شناخت کے لیے)",
+          "mppt1_current_sensor": "MPPT 1 ڈی سی کرنٹ سینسر (اختیاری)",
+          "mppt2_voltage_sensor": "MPPT 2 ڈی سی وولٹیج سینسر (اختیاری)",
+          "mppt2_current_sensor": "MPPT 2 ڈی سی کرنٹ سینسر (اختیاری)",
+          "grid_voltage_sensor": "گرڈ وولٹیج سینسر (اختیاری، کٹوتی کی شناخت کے لیے)",
+          "inverter_temp_sensor": "انورٹر درجہ حرارت سینسر (اختیاری)",
+          "inverter_limited_sensor": "انورٹر محدود حالت (اختیاری بائنری سینسر)",
+          "grid_power_sensor": "گرڈ پاور سینسر (اختیاری، ایکسپورٹ کی حد کی شناخت کے لیے)",
+          "grid_power_export_positive": "گرڈ پاور سینسر ایکسپورٹ کو مثبت دکھاتا ہے",
+          "generation_power_sensor": "پیداواری پاور سینسر (اختیاری، ایکسپورٹ کی حد کی شناخت کے لیے)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "بہترین طریقہ: ایک مجموعی توانائی کاؤنٹر (Wh/kWh، total_increasing)۔ اگر آپ کے پاس صرف پاور ریڈنگ ہے تو ایک رولنگ mean_linear شماریاتی ہیلپر (kW) استعمال کریں — خام فوری سینسر نہیں۔ یہ پورے سسٹم کا کل ہے — متعدد اَرے والے سسٹم اگلے سائٹ کے صفحے پر ہر اَرے کو بھی نقشہ بند کرتے ہیں۔",
+          "pv_export_sensor": "ترجیحاً ایک مجموعی ایکسپورٹ توانائی کاؤنٹر (Wh/kWh)؛ بصورتِ دیگر ایک رولنگ mean_linear ہیلپر (kW)۔",
+          "pv_actual_input_mode": "خودکار شناخت اکائی (Wh/kWh یا W/kW) کی بنیاد پر توانائی کاؤنٹر اور اوسط پاور میں سے انتخاب کرتی ہے۔",
+          "pv_export_input_mode": "اکائی کی بنیاد پر خودکار شناخت۔ توانائی کاؤنٹر تجویز کردہ ہے۔",
+          "mppt1_voltage_sensor": "ہر MPPT کے لیے اختیاری ڈی سی اسٹرنگ سینسرز (مثلاً Fronius سے)۔ فی اسٹرنگ خام وولٹیج/کرنٹ اینٹیٹیز کی نشاندہی کریں — انٹیگریشن تاریخ سے ہر 30 منٹ کے وقفے میں زیادہ سے زیادہ وولٹیج اور کم سے کم کرنٹ لیتا ہے، اس لیے کسی شماریاتی ہیلپر کی ضرورت نہیں۔ وولٹیج کا اوپن سرکٹ کی طرف بڑھنا جبکہ کرنٹ کا گرنا برآمدی کٹوتی کے باعث MPP سے باہر ہونے کی علامت ہے۔ MPPT 2 اختیاری ہے؛ ایک ٹریکر والے انورٹرز اسے خالی چھوڑ دیں۔ صرف ایک اَرے والے سسٹم کے لیے دکھایا جاتا ہے — متعدد اَرے والے سسٹم میں ہر اَرے کا وولٹیج/کرنٹ سائٹ کے مرحلے میں مقرر کیا جاتا ہے۔",
+          "capacity_kw": "آپ کے انورٹر کی AC نیم پلیٹ درجہ بندی — پینلز (DC) کا مجموعہ نہیں۔ اس قدر کو کلپنگ حد سے ضرب دینے کے برابر یا اس سے زیادہ ریڈنگز کو انورٹر کلپنگ سمجھا جاتا ہے اور ٹیوننگ اور سایہ سے خارج کر دیا جاتا ہے۔ جہاں آپ کی سائٹس یہ رپورٹ کرتی ہیں وہاں Solcast سے خودکار طور پر پڑھا جاتا ہے؛ یہ قدر متبادل ہے۔",
+          "grid_voltage_sensor": "وہ AC وولٹیج جو آپ کا انورٹر گرڈ کنکشن پر ناپتا ہے۔ ہر آدھے گھنٹے کی زیادہ سے زیادہ اور درمیانی قدر محفوظ کی جاتی ہے، تاکہ وہ وقفے جن میں زیادہ وولٹیج نے انورٹر کی پیداوار کم کی، بعد میں سائے سے الگ پہچانے جا سکیں۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "inverter_temp_sensor": "ہر آدھے گھنٹے کی زیادہ سے زیادہ قدر محفوظ کی جاتی ہے، تاکہ حرارت کی وجہ سے کمی کو بعد میں سائے سے الگ پہچانا جا سکے۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "inverter_limited_sensor": "ایک بائنری سینسر جو اس وقت آن رہتا ہے جب انورٹر کسی بھی وجہ سے اپنی پیداوار محدود کرے: ایکسپورٹ کی حد، نیٹ ورک کا حکم یا ڈی ریٹنگ۔ ٹیمپلیٹ کے ذریعے اپنے انورٹر کی حالت اس سے جوڑیں۔ ہر آدھے گھنٹے میں آن رہنے کا تناسب محفوظ کیا جاتا ہے۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "grid_power_sensor": "آپ کے گرڈ کنکشن پر لمحاتی پاور، W یا kW میں، امپورٹ کے وقت مثبت (Home Assistant کا اصول)۔ اسے کم از کم ہر منٹ میں ایک بار اپ ڈیٹ ہونا چاہیے۔ ہر آدھے گھنٹے میں یہ درج کیا جاتا ہے کہ پیداوار بدلنے کے دوران یہ کتنی بار مستحکم رہی، کیونکہ ایکسپورٹ کی حد اسی طرح ظاہر ہوتی ہے۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "grid_power_export_positive": "اگر گرڈ پاور سینسر ایکسپورٹ کے دوران مثبت پڑھتا ہے تو اسے آن کریں۔ Home Assistant اور انرجی ڈیش بورڈ کا اصول امپورٹ کے وقت مثبت ہے۔ یہ صرف اس لیے درکار ہے کہ جب کوئی بڑا لوڈ بند ہو اور ایکسپورٹ کی حد نافذ ہو جائے، تو اسے پیداوار کی حد یا ٹرپ سے الگ پہچانا جا سکے۔",
+          "generation_power_sensor": "آپ کے انورٹر کی لمحاتی آؤٹ پٹ، W یا kW میں، جو کم از کم ہر منٹ میں ایک بار اپ ڈیٹ ہو۔ اس کے بجائے اپنے MPPT وولٹیج اور کرنٹ سینسر استعمال کرنے کے لیے خالی چھوڑ دیں۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔"
+        }
+      },
+      "database": {
+        "title": "اسٹوریج",
+        "description": "تاریخچہ ایک بلٹ اِن فائل (config/solcast_solar_enhanced.db) میں محفوظ ہوتا ہے — کسی سیٹ اپ کی ضرورت نہیں۔ ٹیوننگ اور ڈیمپننگ کے کام کرنے کے لیے اِسے فعال رہنے دیں۔",
+        "data": {
+          "db_enabled": "تاریخچہ اسٹوریج فعال کریں",
+          "db_retention_days": "تاریخچہ کتنے دن رکھیں (دن، 0 = سب کچھ رکھیں)"
+        },
+        "data_description": {
+          "db_retention_days": "0 سارا تاریخچہ رکھتا ہے (پہلے سے طے شدہ)۔ کوئی قدر کم طاقت والے آلات پر روزانہ پرانی قطاریں حذف کر کے ڈیٹابیس کو محدود کرتی ہے — لیکن موسمی ڈیمپننگ ایک سال بھر پر محیط ونڈو استعمال کرتی ہے، اس لیے اگر آپ اس پر انحصار کرتے ہیں تو کم از کم ~400 دن (≈13 ماہ) رکھیں۔"
+        }
+      },
+      "battery": {
+        "title": "بیٹری اسٹوریج",
+        "description": "اختیاری — اگر آپ کے پاس بیٹری نہیں ہے تو سب کچھ خالی چھوڑ دیں۔ بیٹری کی چارجنگ فی الحال صرف محفوظ کی جاتی ہے اور «بیٹری چارج 30 منٹ اوسط» سینسر پر دکھائی جاتی ہے؛ یہ ٹیوننگ یا ڈیمپنگ کو متاثر نہیں کرتی۔",
+        "data": {
+          "battery_stat_sensor": "بیٹری چارجنگ پاور سینسر (اختیاری)",
+          "battery_reverse_sign": "سینسر چارجنگ کو منفی دکھاتا ہے",
+          "battery_enabled": "خام بیٹری سینسر کو متبادل کے طور پر استعمال کریں",
+          "battery_mode": "خام سینسر کی قسم",
+          "battery_net_sensor": "خالص بیٹری پاور سینسر (مثبت/منفی)",
+          "battery_charge_sensor": "صرف چارجنگ والا بیٹری سینسر"
+        },
+        "data_description": {
+          "battery_stat_sensor": "پچھلے 30 منٹ کی اوسط بیٹری پاور، بہتر ہے کہ mean_linear شماریاتی ہیلپر ہو۔ چارجنگ کے دوران مثبت، ڈسچارجنگ کے دوران منفی (اگر آپ کا الٹ ہے تو نیچے والا آپشن منتخب کریں)۔ W یا kW، خودکار طور پر تبدیل ہوتا ہے۔ صرف پاور سینسر دکھائے جاتے ہیں۔",
+          "battery_reverse_sign": "اگر آپ کے بیٹری سینسر چارجنگ کے دوران منفی ہوں تو منتخب کریں۔ اوسط اور خالص دونوں سینسرز پر لاگو ہوتا ہے۔",
+          "battery_enabled": "جب اوسط سینسر سیٹ نہ ہو یا صفر دکھائے تو اس کی بجائے خام سینسر پڑھیں۔",
+          "battery_mode": "خالص: ایک مثبت/منفی پاور سینسر (مثبت = چارجنگ)۔ صرف چارجنگ: ایسا سینسر جو کبھی منفی نہ ہو — چارجنگ پاور یا مجموعی چارج انرجی کاؤنٹر۔",
+          "battery_net_sensor": "مثبت/منفی بیٹری پاور، W یا kW۔ ڈسچارجنگ کو نظرانداز کیا جاتا ہے۔",
+          "battery_charge_sensor": "چارجنگ پاور (W/kW) یا مجموعی چارج انرجی کاؤنٹر (Wh/kWh)۔"
+        }
+      },
+      "tuning": {
+        "title": "PV ٹیوننگ اور ڈیمپننگ",
+        "data": {
+          "auto_tuning": "خودکار PV ٹیوننگ",
+          "auto_dampening": "خودکار ڈیمپننگ",
+          "dampening_gate": "جب ٹیوننگ Solcast کی سمت سے مختلف ہو تو خبردار کریں",
+          "sunpos_dampening": "سورج کی پوزیشن پر مبنی ڈیمپنگ (واضح افق، بیٹا)",
+          "cloud_threshold": "بادل کی حد (%)",
+          "cloud_max_include": "شامل کرنے کے لیے زیادہ سے زیادہ ابر آلودگی (%)",
+          "kt_threshold": "صفائی انڈیکس کی حد (صاف آسمان)",
+          "clipping_threshold": "کلپنگ حد (استعداد کا حصہ)",
+          "export_limit_kw": "گرڈ ایکسپورٹ حد (kW، 0 = غیر فعال)"
+        },
+        "data_description": {
+          "auto_dampening": "ہر 6 گھنٹے بعد آپ کی اپنی تاریخ سے ماپا گیا سایہ کا خم Solcast PV Forecast کو بھیجتا ہے۔ اس سے Solcast PV Forecast کی ڈیمپننگ، بشمول گھنٹہ وار اقدار، یہ انٹیگریشن سنبھال لیتی ہے: یہ گرینولر (فی سائٹ) ڈیمپننگ آن کر کے ہر سائٹ کے فیکٹرز بدل دیتی ہے، اس لیے جب تک یہ آن ہے وہاں ہاتھ سے سیٹ کی گئی ڈیمپننگ لاگو نہیں ہوتی۔ اگر کوئی Solcast سائٹ نہ ملے تو اس کی بجائے گھنٹہ وار اقدار لکھتی ہے۔ جب تک Solcast PV Forecast کی اپنی خودکار ڈیمپننگ آن ہو، یہ چھوڑ دیا جاتا ہے۔",
+          "sunpos_dampening": "ہر آدھے گھنٹے کا فیکٹر ماضی کے ان ریکارڈز سے بناتا ہے جو سورج کے تقریباً اسی مقام پر ہونے کے وقت لیے گئے، ہر موسم میں۔ یہ سخت افق کے لیے ہے، جیسے کوئی عمارت یا درختوں کی قطار جو نیچے سورج کو روکتی ہو۔ بغیر سایہ یا ہلکے سایہ والے پینلز کے لیے بند رکھیں۔"
+        }
+      },
+      "sites": {
+        "title": "ہر سائٹ کے لیے سینسر نقشہ بندی",
+        "description": "{count} Solcast سائٹس کا پتہ چلا۔ پہلے منتخب کریں کہ آپ کی اریز کی پیمائش کیسے ہوتی ہے۔ 'ہر اری کا اپنا جنریشن سینسر ہوتا ہے' — ہر اری کو اس کا اپنا AC سینسر تفویض کریں (مائیکرو انورٹرز، مثلاً Enphase، یا فی اری ایک انورٹر)؛ DC خالی چھوڑ دیں۔ 'ایک مشترکہ انورٹر' — ہر اری پر پورے سسٹم کا ایک ہی AC سینسر رکھیں اور ہر ایک کو اس کا DC/MPPT سینسر دیں تاکہ پیداوار DC حصے کے مطابق تقسیم ہو۔ 'ایک مشترکہ میٹر، فی اری کوئی ڈیٹا نہیں' — یہ اس وقت منتخب کریں جب ایک ہی سینسر پورے سسٹم کی پیمائش کرے اور فی سٹرنگ DC دستیاب نہ ہو (مثلاً Tesla Powerwall 3): اریز نقشہ بند نہیں کی جاتیں اور تنصیب کو ایک ہی سسٹم کے طور پر ریکارڈ کیا جاتا ہے، کیونکہ مجموعی ریڈنگ سے فی اری پیداوار بازیافت نہیں کی جا سکتی۔ اختیاری طور پر تشخیص کے لیے ہر MPPT کا وولٹیج/کرنٹ شامل کریں۔ کسی سائٹ کو چھوڑنے کے لیے خالی چھوڑ دیں۔ 'سینسر کی قسم' عموماً خودکار شناخت ہوتی ہے۔",
+        "data": {
+          "__site_topology__": "آپ کی اریز کی پیمائش کیسے ہوتی ہے؟"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC تقسیم کے لیے ہر اری کا DC/MPPT سینسر درکار ہے۔ غائب DC سینسر شامل کریں یا 'ہر اری کا اپنا جنریشن سینسر ہوتا ہے' پر سوئچ کریں۔",
+      "dc_split_ac_mismatch": "DC تقسیم کے لیے ہر اری پر ایک ہی مشترکہ AC جنریشن سینسر درکار ہے۔ تمام قطاروں پر ایک ہی یکساں AC سینسر استعمال کریں یا 'ہر اری کا اپنا جنریشن سینسر ہوتا ہے' پر سوئچ کریں۔",
+      "invalid_auth": "OpenWeatherMap نے یہ API کلید مسترد کر دی۔ اس میں ٹائپنگ کی غلطی چیک کریں — نئی بنائی گئی کلید کو فعال ہونے میں چند گھنٹے بھی لگ سکتے ہیں۔",
+      "cannot_connect": "OpenWeatherMap تک رسائی نہیں ہو سکی۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+      "owm_key_missing": "OpenWeatherMap فعال ہے لیکن کوئی API کلید درج نہیں کی گئی۔ کلید درج کریں، یا OpenWeatherMap بند کر دیں اور بادلوں کی مقدار Open-Meteo سے حاصل ہونے دیں۔",
+      "direct_ac_duplicate": "ایک ہی جنریشن سینسر ایک سے زیادہ اریز پر نقشہ بند ہے، جس سے پوری تنصیب کی پیداوار ہر اری پر شمار ہوگی۔ ہر اری کو اس کا اپنا سینسر دیں، یا اگر ایک ہی سینسر پورے سسٹم کی پیمائش کرتا ہے تو 'ایک مشترکہ میٹر، فی اری کوئی ڈیٹا نہیں' پر سوئچ کریں۔",
+      "power_sensor_required": "یہاں توانائی کے کاؤنٹر کے بجائے لمحاتی پاور سینسر (W یا kW) درکار ہے۔"
+    },
+    "abort": {
+      "reconfigure_successful": "دوبارہ ترتیب دینا کامیاب رہا"
+    }
+  },
+  "options": {
+    "step": {
+      "site": {
+        "title": "سائٹ اور سسٹم",
+        "data": {
+          "latitude": "عرض بلد",
+          "longitude": "طول بلد",
+          "capacity_kw": "سسٹم کی استعداد (kW AC — انورٹر کی درجہ بندی)",
+          "tilt": "پینل کا جھکاؤ (°)",
+          "azimuth": "پینل کا سمت (azimuth) (°)",
+          "pv_actual_sensor": "PV پاور / پیداوار سینسر",
+          "pv_export_sensor": "PV ایکسپورٹ سینسر",
+          "pv_actual_input_mode": "PV سینسر کی قسم",
+          "pv_export_input_mode": "PV ایکسپورٹ سینسر کی قسم",
+          "mppt1_voltage_sensor": "MPPT 1 ڈی سی وولٹیج سینسر (اختیاری، کٹوتی کی شناخت کے لیے)",
+          "mppt1_current_sensor": "MPPT 1 ڈی سی کرنٹ سینسر (اختیاری)",
+          "mppt2_voltage_sensor": "MPPT 2 ڈی سی وولٹیج سینسر (اختیاری)",
+          "mppt2_current_sensor": "MPPT 2 ڈی سی کرنٹ سینسر (اختیاری)",
+          "grid_voltage_sensor": "گرڈ وولٹیج سینسر (اختیاری، کٹوتی کی شناخت کے لیے)",
+          "inverter_temp_sensor": "انورٹر درجہ حرارت سینسر (اختیاری)",
+          "inverter_limited_sensor": "انورٹر محدود حالت (اختیاری بائنری سینسر)",
+          "grid_power_sensor": "گرڈ پاور سینسر (اختیاری، ایکسپورٹ کی حد کی شناخت کے لیے)",
+          "grid_power_export_positive": "گرڈ پاور سینسر ایکسپورٹ کو مثبت دکھاتا ہے",
+          "generation_power_sensor": "پیداواری پاور سینسر (اختیاری، ایکسپورٹ کی حد کی شناخت کے لیے)"
+        },
+        "data_description": {
+          "pv_actual_sensor": "بہترین طریقہ: ایک مجموعی توانائی کاؤنٹر (Wh/kWh، total_increasing)۔ اگر آپ کے پاس صرف پاور ریڈنگ ہے تو ایک رولنگ mean_linear شماریاتی ہیلپر (kW) استعمال کریں — خام فوری سینسر نہیں۔",
+          "pv_export_sensor": "ترجیحاً ایک مجموعی ایکسپورٹ توانائی کاؤنٹر (Wh/kWh)؛ بصورتِ دیگر ایک رولنگ mean_linear ہیلپر (kW)۔",
+          "pv_actual_input_mode": "خودکار شناخت اکائی (Wh/kWh یا W/kW) کی بنیاد پر توانائی کاؤنٹر اور اوسط پاور میں سے انتخاب کرتی ہے۔",
+          "pv_export_input_mode": "اکائی کی بنیاد پر خودکار شناخت۔ توانائی کاؤنٹر تجویز کردہ ہے۔",
+          "mppt1_voltage_sensor": "ہر MPPT کے لیے اختیاری ڈی سی اسٹرنگ سینسرز (مثلاً Fronius سے)۔ فی اسٹرنگ خام وولٹیج/کرنٹ اینٹیٹیز کی نشاندہی کریں — انٹیگریشن تاریخ سے ہر 30 منٹ کے وقفے میں زیادہ سے زیادہ وولٹیج اور کم سے کم کرنٹ لیتا ہے، اس لیے کسی شماریاتی ہیلپر کی ضرورت نہیں۔ وولٹیج کا اوپن سرکٹ کی طرف بڑھنا جبکہ کرنٹ کا گرنا برآمدی کٹوتی کے باعث MPP سے باہر ہونے کی علامت ہے۔ MPPT 2 اختیاری ہے؛ ایک ٹریکر والے انورٹرز اسے خالی چھوڑ دیں۔",
+          "capacity_kw": "آپ کے انورٹر کی AC نیم پلیٹ درجہ بندی — پینلز (DC) کا مجموعہ نہیں۔ اس قدر کو کلپنگ حد سے ضرب دینے کے برابر یا اس سے زیادہ ریڈنگز کو انورٹر کلپنگ سمجھا جاتا ہے اور ٹیوننگ اور سایہ سے خارج کر دیا جاتا ہے۔ جہاں آپ کی سائٹس یہ رپورٹ کرتی ہیں وہاں Solcast سے خودکار طور پر پڑھا جاتا ہے؛ یہ قدر متبادل ہے۔",
+          "grid_voltage_sensor": "وہ AC وولٹیج جو آپ کا انورٹر گرڈ کنکشن پر ناپتا ہے۔ ہر آدھے گھنٹے کی زیادہ سے زیادہ اور درمیانی قدر محفوظ کی جاتی ہے، تاکہ وہ وقفے جن میں زیادہ وولٹیج نے انورٹر کی پیداوار کم کی، بعد میں سائے سے الگ پہچانے جا سکیں۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "inverter_temp_sensor": "ہر آدھے گھنٹے کی زیادہ سے زیادہ قدر محفوظ کی جاتی ہے، تاکہ حرارت کی وجہ سے کمی کو بعد میں سائے سے الگ پہچانا جا سکے۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "inverter_limited_sensor": "ایک بائنری سینسر جو اس وقت آن رہتا ہے جب انورٹر کسی بھی وجہ سے اپنی پیداوار محدود کرے: ایکسپورٹ کی حد، نیٹ ورک کا حکم یا ڈی ریٹنگ۔ ٹیمپلیٹ کے ذریعے اپنے انورٹر کی حالت اس سے جوڑیں۔ ہر آدھے گھنٹے میں آن رہنے کا تناسب محفوظ کیا جاتا ہے۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "grid_power_sensor": "آپ کے گرڈ کنکشن پر لمحاتی پاور، W یا kW میں، امپورٹ کے وقت مثبت (Home Assistant کا اصول)۔ اسے کم از کم ہر منٹ میں ایک بار اپ ڈیٹ ہونا چاہیے۔ ہر آدھے گھنٹے میں یہ درج کیا جاتا ہے کہ پیداوار بدلنے کے دوران یہ کتنی بار مستحکم رہی، کیونکہ ایکسپورٹ کی حد اسی طرح ظاہر ہوتی ہے۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔",
+          "grid_power_export_positive": "اگر گرڈ پاور سینسر ایکسپورٹ کے دوران مثبت پڑھتا ہے تو اسے آن کریں۔ Home Assistant اور انرجی ڈیش بورڈ کا اصول امپورٹ کے وقت مثبت ہے۔ یہ صرف اس لیے درکار ہے کہ جب کوئی بڑا لوڈ بند ہو اور ایکسپورٹ کی حد نافذ ہو جائے، تو اسے پیداوار کی حد یا ٹرپ سے الگ پہچانا جا سکے۔",
+          "generation_power_sensor": "آپ کے انورٹر کی لمحاتی آؤٹ پٹ، W یا kW میں، جو کم از کم ہر منٹ میں ایک بار اپ ڈیٹ ہو۔ اس کے بجائے اپنے MPPT وولٹیج اور کرنٹ سینسر استعمال کرنے کے لیے خالی چھوڑ دیں۔ فی الحال صرف ریکارڈ کیا جاتا ہے۔"
+        }
+      },
+      "database": {
+        "title": "اسٹوریج",
+        "description": "تاریخچہ ایک بلٹ اِن فائل (config/solcast_solar_enhanced.db) میں محفوظ ہوتا ہے — کسی سیٹ اپ کی ضرورت نہیں۔ ٹیوننگ اور ڈیمپننگ کے کام کرنے کے لیے اِسے فعال رہنے دیں۔",
+        "data": {
+          "db_enabled": "تاریخچہ اسٹوریج فعال کریں",
+          "db_retention_days": "تاریخچہ کتنے دن رکھیں (دن، 0 = سب کچھ رکھیں)"
+        },
+        "data_description": {
+          "db_retention_days": "0 سارا تاریخچہ رکھتا ہے (پہلے سے طے شدہ)۔ کوئی قدر کم طاقت والے آلات پر روزانہ پرانی قطاریں حذف کر کے ڈیٹابیس کو محدود کرتی ہے — لیکن موسمی ڈیمپننگ ایک سال بھر پر محیط ونڈو استعمال کرتی ہے، اس لیے اگر آپ اس پر انحصار کرتے ہیں تو کم از کم ~400 دن (≈13 ماہ) رکھیں۔"
+        }
+      },
+      "battery": {
+        "title": "بیٹری اسٹوریج",
+        "description": "اختیاری — اگر آپ کے پاس بیٹری نہیں ہے تو سب کچھ خالی چھوڑ دیں۔ بیٹری کی چارجنگ فی الحال صرف محفوظ کی جاتی ہے اور «بیٹری چارج 30 منٹ اوسط» سینسر پر دکھائی جاتی ہے؛ یہ ٹیوننگ یا ڈیمپنگ کو متاثر نہیں کرتی۔",
+        "data": {
+          "battery_stat_sensor": "بیٹری چارجنگ پاور سینسر (اختیاری)",
+          "battery_reverse_sign": "سینسر چارجنگ کو منفی دکھاتا ہے",
+          "battery_enabled": "خام بیٹری سینسر کو متبادل کے طور پر استعمال کریں",
+          "battery_mode": "خام سینسر کی قسم",
+          "battery_net_sensor": "خالص بیٹری پاور سینسر (مثبت/منفی)",
+          "battery_charge_sensor": "صرف چارجنگ والا بیٹری سینسر"
+        },
+        "data_description": {
+          "battery_stat_sensor": "پچھلے 30 منٹ کی اوسط بیٹری پاور، بہتر ہے کہ mean_linear شماریاتی ہیلپر ہو۔ چارجنگ کے دوران مثبت، ڈسچارجنگ کے دوران منفی (اگر آپ کا الٹ ہے تو نیچے والا آپشن منتخب کریں)۔ W یا kW، خودکار طور پر تبدیل ہوتا ہے۔ صرف پاور سینسر دکھائے جاتے ہیں۔",
+          "battery_reverse_sign": "اگر آپ کے بیٹری سینسر چارجنگ کے دوران منفی ہوں تو منتخب کریں۔ اوسط اور خالص دونوں سینسرز پر لاگو ہوتا ہے۔",
+          "battery_enabled": "جب اوسط سینسر سیٹ نہ ہو یا صفر دکھائے تو اس کی بجائے خام سینسر پڑھیں۔",
+          "battery_mode": "خالص: ایک مثبت/منفی پاور سینسر (مثبت = چارجنگ)۔ صرف چارجنگ: ایسا سینسر جو کبھی منفی نہ ہو — چارجنگ پاور یا مجموعی چارج انرجی کاؤنٹر۔",
+          "battery_net_sensor": "مثبت/منفی بیٹری پاور، W یا kW۔ ڈسچارجنگ کو نظرانداز کیا جاتا ہے۔",
+          "battery_charge_sensor": "چارجنگ پاور (W/kW) یا مجموعی چارج انرجی کاؤنٹر (Wh/kWh)۔"
+        }
+      },
+      "tuning": {
+        "title": "PV ٹیوننگ اور ڈیمپننگ",
+        "data": {
+          "auto_tuning": "خودکار PV ٹیوننگ",
+          "auto_dampening": "خودکار ڈیمپننگ",
+          "dampening_gate": "جب ٹیوننگ Solcast کی سمت سے مختلف ہو تو خبردار کریں",
+          "sunpos_dampening": "سورج کی پوزیشن پر مبنی ڈیمپنگ (واضح افق، بیٹا)",
+          "cloud_threshold": "بادل کی حد (%)",
+          "cloud_max_include": "شامل کرنے کے لیے زیادہ سے زیادہ ابر آلودگی (%)",
+          "kt_threshold": "صفائی انڈیکس کی حد (صاف آسمان)",
+          "clipping_threshold": "کلپنگ حد (استعداد کا حصہ)",
+          "export_limit_kw": "گرڈ ایکسپورٹ حد (kW، 0 = غیر فعال)"
+        },
+        "data_description": {
+          "auto_dampening": "ہر 6 گھنٹے بعد آپ کی اپنی تاریخ سے ماپا گیا سایہ کا خم Solcast PV Forecast کو بھیجتا ہے۔ اس سے Solcast PV Forecast کی ڈیمپننگ، بشمول گھنٹہ وار اقدار، یہ انٹیگریشن سنبھال لیتی ہے: یہ گرینولر (فی سائٹ) ڈیمپننگ آن کر کے ہر سائٹ کے فیکٹرز بدل دیتی ہے، اس لیے جب تک یہ آن ہے وہاں ہاتھ سے سیٹ کی گئی ڈیمپننگ لاگو نہیں ہوتی۔ اگر کوئی Solcast سائٹ نہ ملے تو اس کی بجائے گھنٹہ وار اقدار لکھتی ہے۔ جب تک Solcast PV Forecast کی اپنی خودکار ڈیمپننگ آن ہو، یہ چھوڑ دیا جاتا ہے۔",
+          "sunpos_dampening": "ہر آدھے گھنٹے کا فیکٹر ماضی کے ان ریکارڈز سے بناتا ہے جو سورج کے تقریباً اسی مقام پر ہونے کے وقت لیے گئے، ہر موسم میں۔ یہ سخت افق کے لیے ہے، جیسے کوئی عمارت یا درختوں کی قطار جو نیچے سورج کو روکتی ہو۔ بغیر سایہ یا ہلکے سایہ والے پینلز کے لیے بند رکھیں۔"
+        }
+      },
+      "sites": {
+        "title": "ہر سائٹ کے لیے سینسر نقشہ بندی",
+        "description": "{count} Solcast سائٹس کا پتہ چلا۔ پہلے منتخب کریں کہ آپ کی اریز کی پیمائش کیسے ہوتی ہے۔ 'ہر اری کا اپنا جنریشن سینسر ہوتا ہے' — ہر اری کو اس کا اپنا AC سینسر تفویض کریں (مائیکرو انورٹرز، مثلاً Enphase، یا فی اری ایک انورٹر)؛ DC خالی چھوڑ دیں۔ 'ایک مشترکہ انورٹر' — ہر اری پر پورے سسٹم کا ایک ہی AC سینسر رکھیں اور ہر ایک کو اس کا DC/MPPT سینسر دیں تاکہ پیداوار DC حصے کے مطابق تقسیم ہو۔ 'ایک مشترکہ میٹر، فی اری کوئی ڈیٹا نہیں' — یہ اس وقت منتخب کریں جب ایک ہی سینسر پورے سسٹم کی پیمائش کرے اور فی سٹرنگ DC دستیاب نہ ہو (مثلاً Tesla Powerwall 3): اریز نقشہ بند نہیں کی جاتیں اور تنصیب کو ایک ہی سسٹم کے طور پر ریکارڈ کیا جاتا ہے، کیونکہ مجموعی ریڈنگ سے فی اری پیداوار بازیافت نہیں کی جا سکتی۔ اختیاری طور پر تشخیص کے لیے ہر MPPT کا وولٹیج/کرنٹ شامل کریں۔ کسی سائٹ کو چھوڑنے کے لیے خالی چھوڑ دیں۔ 'سینسر کی قسم' عموماً خودکار شناخت ہوتی ہے۔",
+        "data": {
+          "__site_topology__": "آپ کی اریز کی پیمائش کیسے ہوتی ہے؟"
+        }
+      },
+      "weather": {
+        "title": "Weather & Irradiance",
+        "data": {
+          "openmeteo_enabled": "Enable Open-Meteo (recommended, no API key)",
+          "owm_enabled": "Enable OpenWeatherMap (legacy, optional)",
+          "owm_api_key": "OpenWeatherMap API key"
+        },
+        "data_description": {
+          "openmeteo_enabled": "Free, keyless source of solar irradiance (required for PV tilt tuning) plus cloud cover and temperature. Leave enabled unless you specifically prefer OpenWeatherMap.",
+          "owm_enabled": "Optional legacy alternative for cloud cover and temperature; needs a free API key. When enabled it takes precedence over Open-Meteo for cloud/temperature — irradiance still comes from Open-Meteo."
+        }
+      }
+    },
+    "error": {
+      "dc_split_missing_dc": "DC تقسیم کے لیے ہر اری کا DC/MPPT سینسر درکار ہے۔ غائب DC سینسر شامل کریں یا 'ہر اری کا اپنا جنریشن سینسر ہوتا ہے' پر سوئچ کریں۔",
+      "dc_split_ac_mismatch": "DC تقسیم کے لیے ہر اری پر ایک ہی مشترکہ AC جنریشن سینسر درکار ہے۔ تمام قطاروں پر ایک ہی یکساں AC سینسر استعمال کریں یا 'ہر اری کا اپنا جنریشن سینسر ہوتا ہے' پر سوئچ کریں۔",
+      "invalid_auth": "OpenWeatherMap نے یہ API کلید مسترد کر دی۔ اس میں ٹائپنگ کی غلطی چیک کریں — نئی بنائی گئی کلید کو فعال ہونے میں چند گھنٹے بھی لگ سکتے ہیں۔",
+      "cannot_connect": "OpenWeatherMap تک رسائی نہیں ہو سکی۔ اپنا انٹرنیٹ کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
+      "owm_key_missing": "OpenWeatherMap فعال ہے لیکن کوئی API کلید درج نہیں کی گئی۔ کلید درج کریں، یا OpenWeatherMap بند کر دیں اور بادلوں کی مقدار Open-Meteo سے حاصل ہونے دیں۔",
+      "direct_ac_duplicate": "ایک ہی جنریشن سینسر ایک سے زیادہ اریز پر نقشہ بند ہے، جس سے پوری تنصیب کی پیداوار ہر اری پر شمار ہوگی۔ ہر اری کو اس کا اپنا سینسر دیں، یا اگر ایک ہی سینسر پورے سسٹم کی پیمائش کرتا ہے تو 'ایک مشترکہ میٹر، فی اری کوئی ڈیٹا نہیں' پر سوئچ کریں۔",
+      "power_sensor_required": "یہاں توانائی کے کاؤنٹر کے بجائے لمحاتی پاور سینسر (W یا kW) درکار ہے۔"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tuning_export_excluded": {
+        "name": "ٹیوننگ — ایکسپورٹ حد کے باعث خارج"
+      },
+      "pv_forecast_confidence": {
+        "name": "پی وی پیش گوئی کا اعتماد"
+      },
+      "site_shading": {
+        "name": "سایہ"
+      },
+      "site_output": {
+        "name": "پی وی پاور 30 منٹ اوسط"
+      },
+      "site_tuned_tilt": {
+        "name": "ٹیون شدہ جھکاؤ"
+      },
+      "site_azimuth": {
+        "name": "سمت"
+      },
+      "site_tuning_rmse": {
+        "name": "ٹیوننگ RMSE"
+      },
+      "current_dampening": {
+        "name": "موجودہ گھنٹے کی ڈیمپننگ"
+      },
+      "site_current_dampening": {
+        "name": "موجودہ گھنٹے کی ڈیمپننگ"
+      },
+      "forecast_now": {
+        "name": "پیش گوئی ابھی"
+      },
+      "forecast_today": {
+        "name": "آج کی پیش گوئی"
+      },
+      "tuning_tilt": {
+        "name": "ٹیون شدہ پینل جھکاؤ"
+      },
+      "tuning_azimuth": {
+        "name": "ٹیون شدہ پینل سمت"
+      },
+      "tuning_rmse": {
+        "name": "ٹیوننگ RMSE"
+      },
+      "db_records": {
+        "name": "ڈیٹابیس ریکارڈز"
+      },
+      "mppt_dc": {
+        "name": "MPPT ڈی سی وولٹیج (زیادہ سے زیادہ)"
+      },
+      "dampening": {
+        "name": "ڈی بی ڈیٹا والے ڈیمپننگ گھنٹے"
+      },
+      "weather_temp": {
+        "name": "موسمی درجہ حرارت"
+      },
+      "weather_clouds": {
+        "name": "بادلوں کی مقدار"
+      },
+      "battery_charge": {
+        "name": "بیٹری چارج 30 منٹ اوسط"
+      },
+      "pv_actual": {
+        "name": "پی وی پاور 30 منٹ اوسط"
+      },
+      "pv_export": {
+        "name": "پی وی ایکسپورٹ 30 منٹ اوسط"
+      },
+      "base_status": {
+        "name": "بنیادی انٹیگریشن کی حالت"
+      },
+      "shading_advisory": {
+        "name": "سایے سے نقصان (پیمائش شدہ)"
+      },
+      "site_shading_advisory": {
+        "name": "سایے سے نقصان (پیمائش شدہ)"
+      }
+    }
+  },
+  "selector": {
+    "pv_input_mode": {
+      "options": {
+        "auto": "خودکار شناخت (تجویز کردہ)",
+        "power_kw": "اوسط پاور — kW (mean_linear ہیلپر)",
+        "power_w": "اوسط پاور — W (mean_linear ہیلپر)",
+        "energy_kwh": "توانائی کاؤنٹر — kWh (تجویز کردہ)",
+        "energy_wh": "توانائی کاؤنٹر — Wh (تجویز کردہ)",
+        "energy_mwh": "توانائی کاؤنٹر — MWh (تجویز کردہ)"
+      }
+    },
+    "site_topology": {
+      "options": {
+        "direct": "ہر اری کا اپنا جنریشن سینسر ہوتا ہے (مائیکرو انورٹرز / فی اری ایک انورٹر)",
+        "dc_split": "ایک مشترکہ انورٹر، DC کے مطابق اریز میں تقسیم (ایک انورٹر، متعدد MPPT)",
+        "shared_no_dc": "ایک مشترکہ میٹر، فی اری کوئی ڈیٹا نہیں (مثلاً Tesla Powerwall 3) — پوری تنصیب کو ایک ہی سسٹم کے طور پر شمار کریں"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "net": "خالص پاور (مثبت/منفی)",
+        "separate": "صرف چارجنگ سینسر"
+      }
+    }
+  },
+  "issues": {
+    "owm_required": {
+      "title": "No weather source for PV tuning & dampening",
+      "description": "PV tuning and adaptive dampening need cloud cover (to find clear-sky periods) and, for tuning, solar irradiance. These normally come from Open-Meteo, which is free and needs no API key — but it has been disabled and no OpenWeatherMap key is configured, so every record's weather is unknown and excluded, leaving these features inactive (dampening stays neutral and is not pushed to Solcast). Re-enable Open-Meteo (or add an OpenWeatherMap API key) in this integration's options, or ignore this if you only want history logging."
+    },
+    "orientation_diverged": {
+      "title": "Tuned tilt differs from your Solcast site",
+      "description": "PV tuning has settled on a panel tilt that differs materially from the tilt your Solcast site is configured with. This is a heads-up only — adaptive dampening is still being calculated and pushed as normal. Before changing anything in Solcast, check the Tuning RMSE sensor for that array: tilt is often poorly determined from a short or heavily shaded history, and a low-confidence fit can be tens of degrees out without meaning anything is wrong. If the fit is good and the difference persists across several days, update your Solcast site tilt to match the Tuned Tilt value. (Azimuth is never tuned, so it is never the cause.) To stop this warning, turn off 'Warn when tuning disagrees with Solcast orientation' in the integration options."
+    },
+    "granular_dampening_conflict": {
+      "title": "Solcast granular dampening conflicts with per-site dampening",
+      "description": "The Solcast PV Forecast integration stores per-site dampening in a granular dampening file, and its current contents stop this integration's per-site factors from working.\n\nEither the file contains an 'all' entry — which the base integration applies in preference to every per-site entry, so the factors pushed for your Solcast sites are ignored — or the sites this integration does not manage do not all use the same number of factors (24 or 48), which makes the base discard the whole file and disable dampening for every site. In the second case this integration stops pushing rather than trigger that. Check Home Assistant's log for which one applies.\n\nTo fix: edit solcast-dampening.json in your Home Assistant config directory so that it contains one entry per Solcast site, each with the same number of factors, and no 'all' entry. An 'all' entry is created by calling the Solcast 'set_dampening' action with 48 factors and no site. Clearing 'granular dampening' in the Solcast PV Forecast options deletes the file entirely, after which this integration rebuilds it on its next dampening run."
+    },
+    "base_auto_dampening": {
+      "title": "Solcast PV Forecast کی خودکار ڈیمپننگ اس انٹیگریشن کی ڈیمپننگ کو روک رہی ہے",
+      "description": "Solcast PV Forecast انٹیگریشن میں خودکار ڈیمپننگ آن ہے۔ جب تک یہ آن ہے، Solcast PV Forecast کسی اور انٹیگریشن سے ڈیمپننگ قبول نہیں کرتا، اس لیے یہ انٹیگریشن آپ کی اپنی ہسٹری سے جو فیکٹر ناپتا ہے وہ آپ کی پیش گوئی تک نہیں پہنچتے۔ دونوں ڈیمپننگ ماڈل ایک ساتھ نہیں چل سکتے، اس لیے ان میں سے ایک منتخب کریں۔\n\nاس انٹیگریشن کی ڈیمپننگ استعمال کرنے کے لیے Solcast PV Forecast کے آپشنز میں خودکار ڈیمپننگ بند کریں۔ پھر یہ انٹیگریشن اپنی اگلی نصف گھنٹہ وار اپ ڈیٹ پر اپنے فیکٹر بھیجے گا اور یہ اطلاع ختم ہو جائے گی۔\n\nاس کے بجائے Solcast PV Forecast کی خودکار ڈیمپننگ برقرار رکھنے کے لیے اس انٹیگریشن کے آپشنز میں «خودکار ڈیمپننگ» بند کریں۔ پھر یہ اطلاع ختم ہو جائے گی؛ ہسٹری، ٹیوننگ اور باقی سینسر پہلے کی طرح کام کرتے رہیں گے۔"
+    },
+    "capacity_looks_dc": {
+      "title": "سسٹم کی استعداد DC (پینل) کے ہندسے جیسی لگتی ہے",
+      "description": "اس انٹیگریشن کے اختیارات میں محفوظ سسٹم استعداد {configured} kW ہے، لیکن Solcast آپ کے انورٹر کی AC درجہ بندی {discovered} kW بتاتا ہے۔ یہ فرق پینل (DC) کے ہندسے کی پہچان ہے: ورژن 1.10.1 تک اس خانے پر \"kW DC\" لکھا تھا، جبکہ یہ قدر صرف AC حد کے طور پر استعمال ہوتی ہے۔\n\nاس کا واحد کام انورٹر کلپنگ کی شناخت ہے — استعداد × کلپنگ حد کے برابر یا اس سے زیادہ ریڈنگز کو کلپنگ سمجھا جاتا ہے اور ٹیوننگ اور سایہ سے خارج کر دیا جاتا ہے۔ بہت زیادہ مقرر ہونے پر یہ فلٹر کبھی کام نہیں کرتا اور دوپہر کی سیر شدہ ریڈنگز اصل ماپے گئے سائے کو کمزور کر دیتی ہیں۔\n\nاس کے بجائے Solcast کی AC قدر استعمال ہو رہی ہے، اس لیے شناخت کام کر رہی ہے۔ اختیارات میں **سسٹم کی استعداد** کو اپنے انورٹر کی AC درجہ بندی پر اپ ڈیٹ کریں؛ اگلے سائیکل میں یہ اطلاع ختم ہو جائے گی۔"
+    },
+    "schema_too_new": {
+      "title": "ڈیٹا بیس ایک نئے ورژن نے لکھا ہے",
+      "description": "آپ کا ہسٹری ڈیٹا بیس اسکیما v{found} پر ہے اور اسے اس انٹیگریشن کے ایک ایسے ورژن نے لکھا ہے جو اس وقت انسٹال شدہ ورژن سے نیا ہے، جو صرف v{known} تک سمجھتا ہے۔ عام طور پر اس کا مطلب ہے کہ انٹیگریشن کو پرانے ورژن پر واپس لایا گیا ہے، مثال کے طور پر HACS میں کوئی پرانی ریلیز منتخب کر کے۔\n\nہسٹری کو محفوظ رکھنے کے لیے ڈیٹا بیس صرف پڑھنے کے لیے کھولا گیا ہے: کچھ نیا ریکارڈ نہیں ہوتا اور Solcast کو کوئی ڈیمپنگ نہیں بھیجی جاتی، اس لیے نئے ورژن کے آخری بار بھیجے گئے فیکٹر برقرار رہتے ہیں۔ ہسٹری خود تبدیل نہیں ہوتی۔\n\nریکارڈنگ جاری رکھنے کے لیے نیا ورژن (یا کوئی بعد والا) دوبارہ انسٹال کریں۔ انسٹال ہونے کے بعد یہ اطلاع ختم ہو جائے گی۔"
+    },
+    "step_input_slow": {
+      "title": "{entity} اتنی کم بار اپ ڈیٹ ہوتا ہے کہ ایکسپورٹ کی حد کی شناخت نہیں ہو سکتی",
+      "description": "{entity} صرف تقریباً ہر {interval} سیکنڈ بعد اپ ڈیٹ ہو رہا ہے۔ ایکسپورٹ کی حد کو گزرتے بادل سے الگ کرنے کے لیے کم از کم ہر منٹ ایک ریڈنگ درکار ہے۔\n\nایسا سینسر منتخب کریں جو زیادہ بار اپ ڈیٹ ہو، اس کا پولنگ وقفہ کم کریں، یا انٹیگریشن کے آپشنز میں یہ خانہ خالی کر دیں۔ اس کے علاوہ کچھ متاثر نہیں ہوتا: یہ ان پٹ فی الحال صرف ریکارڈ کیا جاتا ہے۔"
+    }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "Solcast Solar Enhanced لوڈ نہیں ہے، اس لیے یہ ایکشن نہیں چل سکتا۔ چیک کریں کہ انٹیگریشن فعال ہے اور کامیابی سے شروع ہوئی ہے۔"
+    },
+    "pv_tuning_failed": {
+      "message": "پی وی ٹیوننگ نہیں چلائی جا سکی: {error}"
+    },
+    "dampening_update_failed": {
+      "message": "ڈیمپننگ کی اپ ڈیٹ مکمل نہیں ہو سکی: {error}"
+    },
+    "weather_fetch_failed": {
+      "message": "موسم کی اپ ڈیٹ مکمل نہیں ہو سکی: {error}"
+    },
+    "no_weather_source": {
+      "message": "کوئی موسمی ذریعہ فعال نہیں ہے، اس لیے حاصل کرنے کو کچھ نہیں۔ Open-Meteo کو فعال کریں (API کلید کی ضرورت نہیں) یا انٹیگریشن کی آپشنز میں OpenWeatherMap کی کلید شامل کریں۔"
+    },
+    "compact_refused": {
+      "message": "ڈیٹا بیس کمپیکٹ نہیں ہوا: {reason}"
+    },
+    "database_disabled": {
+      "message": "انٹیگریشن کے اختیارات میں ڈیٹا بیس بند ہے، اس لیے کمپیکٹ کرنے کے لیے کچھ نہیں ہے۔"
+    }
+  }
+}
