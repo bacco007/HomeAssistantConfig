@@ -977,7 +977,12 @@ def _apply_device_frame(run: _Run, frame: DeviceFrame) -> bool:
     )
     if model_key == DEVICE_TYPE_CAMERA:
         existing = run.records("cameras").get(device_id, {})
-        run.put("cameras", device_id, normalize_camera({**existing, **fields}))
+        merged = {**existing, **fields}
+        old_leds, new_leds = existing.get("ledSettings"), fields.get("ledSettings")
+        if isinstance(old_leds, dict) and isinstance(new_leds, dict):
+            # A partial frame carries only the changed LED flag (#618).
+            merged["ledSettings"] = {**old_leds, **new_leds}
+        run.put("cameras", device_id, normalize_camera(merged))
     elif model_key == DEVICE_TYPE_SENSOR:
         _stamp_sensor_groups(run, device_id, fields)
         existing = run.records("sensors").get(device_id, {})

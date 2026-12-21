@@ -608,7 +608,9 @@ class UnifiProtectStatusLightSwitch(UnifiProtectEntity, SwitchEntity):
         )
 
         # LED settings are stored in ledSettings
-        led_settings = camera_data.get("ledSettings", {})
+        led_settings = camera_data.get("ledSettings")
+        if not isinstance(led_settings, Mapping):
+            led_settings = {}
         # isEnabled controls whether the status LED is on
         self._attr_is_on = led_settings.get("isEnabled", True)
 
