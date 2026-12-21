@@ -7,6 +7,7 @@ across all 8 Australian states/territories.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Final, Literal, NotRequired, TypedDict
 
 # Integration Domain
@@ -539,6 +540,7 @@ class ContainmentState(TypedDict):
         alert_text: Human-readable alert text (Emergency, Watch and Act, Advice, "").
         official_warning_tier: Recognized AWS tier or None when unclassified.
         tier_continuity_unknown: Whether an unclassified observation interrupted tier continuity.
+        last_dated_update: Comparison time only, never a substitute for missing live data.
     """
 
     was_containing: bool
@@ -546,6 +548,7 @@ class ContainmentState(TypedDict):
     alert_text: str
     official_warning_tier: str | None
     tier_continuity_unknown: bool
+    last_dated_update: datetime | None
 
 
 # GeoJSON output TypedDicts for entity attributes

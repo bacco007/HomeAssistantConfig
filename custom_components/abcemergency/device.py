@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 
 from .const import (
@@ -22,8 +24,13 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
 
-def device_info_for_entry(config_entry: ConfigEntry) -> DeviceInfo:
-    """Return the device shared by every entity of one config entry."""
+_MANUFACTURER = "Australian Broadcasting Corporation"
+_MODEL = "Emergency Data Feed"
+_CONFIGURATION_URL = "https://www.abc.net.au/emergency"
+
+
+def _device_name(config_entry: ConfigEntry) -> str:
+    """Return the name of the device of one config entry."""
     instance_type = config_entry.data.get(CONF_INSTANCE_TYPE, INSTANCE_TYPE_STATE)
 
     if instance_type == INSTANCE_TYPE_STATE:
@@ -38,12 +45,35 @@ def device_info_for_entry(config_entry: ConfigEntry) -> DeviceInfo:
         device_name = f"ABC Emergency ({person_name})"
     else:
         device_name = "ABC Emergency"
+    return device_name
 
+
+def device_info_for_entry(config_entry: ConfigEntry) -> DeviceInfo:
+    """Return the device shared by every entity of one config entry."""
     return DeviceInfo(
         identifiers={(DOMAIN, config_entry.entry_id)},
-        name=device_name,
-        manufacturer="Australian Broadcasting Corporation",
-        model="Emergency Data Feed",
+        name=_device_name(config_entry),
+        manufacturer=_MANUFACTURER,
+        model=_MODEL,
         entry_type=DeviceEntryType.SERVICE,
-        configuration_url="https://www.abc.net.au/emergency",
+        configuration_url=_CONFIGURATION_URL,
+    )
+
+
+@callback
+def async_get_or_create_entry_device(
+    hass: HomeAssistant, config_entry: ConfigEntry
+) -> dr.DeviceEntry:
+    """Register the device of one config entry before its entities exist.
+
+    The fields are passed one by one: Core 2026.12 deprecates unpacking a DeviceInfo.
+    """
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry.entry_id,
+        identifiers={(DOMAIN, config_entry.entry_id)},
+        name=_device_name(config_entry),
+        manufacturer=_MANUFACTURER,
+        model=_MODEL,
+        entry_type=DeviceEntryType.SERVICE,
+        configuration_url=_CONFIGURATION_URL,
     )

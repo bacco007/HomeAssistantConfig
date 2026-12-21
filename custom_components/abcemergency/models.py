@@ -107,6 +107,9 @@ class EmergencyIncident:
     _prepared_polygon_source: list[StoredPolygon] | None = field(
         default=None, repr=False, compare=False
     )
+    _tier_consistent: bool = field(default=False, repr=False, compare=False)
+    _geometry_corroborated: bool = field(default=False, repr=False, compare=False)
+    _area_preserved: bool = field(default=False, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -216,6 +219,13 @@ class CoordinatorData:
     ambiguous_ids: bool = False
     conflicting_source_ids: frozenset[str] = frozenset()
     geometry_generation: int | None = None
+    # Current check only, not a property of retained warnings or the location.
+    polygon_rejected: bool = False
+    source_conflict: bool = False
+    # Partial polls can hide overlapping hazards behind one displayed ID or
+    # carry retained Person polygons from a different fix.
+    # Empty means no verified match; None uses the normal containing list.
+    _polled_covering_hazards: frozenset[str] | None = field(default=None, repr=False)
     _sensor_projection: object | None = field(default=None, init=False, repr=False, compare=False)
     _binary_projection: object | None = field(default=None, init=False, repr=False, compare=False)
 

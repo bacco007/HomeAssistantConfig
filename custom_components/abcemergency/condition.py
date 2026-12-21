@@ -70,9 +70,16 @@ if HAS_CLASS_CONDITION_API:
                 raise ConditionErrorMessage(
                     "currently_covered", "latest feed update failed; coverage unknown"
                 )
-            if not data.location_available or coordinator.instance_type == INSTANCE_TYPE_STATE:
+            if (
+                not coordinator.coverage_config_current
+                or not data.location_available
+                or coordinator.instance_type == INSTANCE_TYPE_STATE
+            ):
                 raise ConditionErrorMessage("currently_covered", "location unavailable")
-            if any(
+            if data.feed_incomplete and (hazards := data._polled_covering_hazards) is not None:
+                if hazards and (self._event_type is None or self._event_type in hazards):
+                    return True
+            elif any(
                 self._event_type is None or incident.event_type == self._event_type
                 for incident in data.containing_incidents
             ):
@@ -82,6 +89,8 @@ if HAS_CLASS_CONDITION_API:
                 raise ConditionErrorMessage(
                     "currently_covered", "incomplete feed; coverage unknown"
                 )
+            if coordinator.zone_miss_uncertain(self._event_type):
+                raise ConditionErrorMessage("currently_covered", "pending update; coverage unknown")
             # Preserve a reported match above, but do not infer absence for a
             # different fix. Even a small move can cross a warning boundary.
             if coordinator.instance_type == INSTANCE_TYPE_PERSON:

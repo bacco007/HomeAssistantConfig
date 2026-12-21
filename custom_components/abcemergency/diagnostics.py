@@ -32,7 +32,7 @@ from .const import (
     EventLabelLiteral,
 )
 from .coverage_status import Coverage, assess_coverage
-from .entity import entity_source_for_entry, scoped_marker_prefix
+from .entity import entity_source_for_entry, scoped_marker_entity_id, scoped_marker_prefix
 from .warning_levels import MAX_FUTURE_SKEW, warning_freshness
 
 if TYPE_CHECKING:
@@ -98,13 +98,27 @@ def _freshness_counts(data: CoordinatorData) -> dict[str, int] | None:
     return counts
 
 
-def _is_customised(row: er.RegistryEntry) -> bool:
+def _marker_defaults(row: er.RegistryEntry, scoped: str, source_prefix: str) -> set[str]:
+    """Recognise the generated object ID, not just the collision suffix."""
+    if not row.unique_id.startswith(scoped):
+        # Releases before 0.4.4 could build the ID from the headline.
+        return {slugify(row.unique_id), slugify(row.original_name or row.unique_id)}
+    encoded = row.unique_id.removeprefix(scoped)
+    try:
+        incident_id = bytes.fromhex(encoded).decode()
+    except ValueError:
+        return set()
+    if not incident_id or incident_id.encode().hex() != encoded:
+        return set()
+    requested = f"geo_location.{slugify(source_prefix + incident_id)}"
+    return {scoped_marker_entity_id(requested, row.unique_id).partition(".")[2]}
+
+
+def _is_customised(row: er.RegistryEntry, default_ids: set[str]) -> bool:
     """Return whether a marker row differs from what Home Assistant creates."""
     # Newer Core gives every row a "computed name" alias; older Core gives none.
     computed_name = getattr(er, "COMPUTED_NAME", None)
     default_aliases = [] if computed_name is None else [computed_name]
-    # Releases before 0.4.4 let Home Assistant build the ID from the headline.
-    default_ids = {slugify(row.unique_id), slugify(row.original_name or row.unique_id)}
     object_id = row.entity_id.partition(".")[2]
     return bool(
         row.name is not None
@@ -171,7 +185,9 @@ def _marker_registry_report(
         state = hass.states.get(row.entity_id)
         if row.unique_id in current_ids:
             bucket = "current"
-        elif _is_customised(row) or any(
+        elif not (defaults := _marker_defaults(row, scoped, prefixes[0])):
+            bucket = "unrecognised"
+        elif _is_customised(row, defaults) or any(
             domain not in _ASSISTANTS or set(options) != {"should_expose"}
             for domain, options in row.options.items()
         ):
@@ -235,6 +251,14 @@ async def async_get_config_entry_diagnostics(
         )
         diagnostics["coverage_status"] = "not_loaded" if failure is None else "setup_failed"
         diagnostics["coverage_reason"] = failure or "not_loaded"
+        return diagnostics
+
+    if not coordinator.coverage_config_current:
+        # The coordinator may still describe a different person, area or radius.
+        diagnostics["coverage_status"] = "no_data"
+        diagnostics["coverage_reason"] = "configuration_changed"
+        diagnostics["feed_incomplete"] = True
+        diagnostics["marker_registry"] = _marker_registry_report(hass, entry, None)
         return diagnostics
 
     data = coordinator.data

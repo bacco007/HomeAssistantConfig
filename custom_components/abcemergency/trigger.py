@@ -52,7 +52,7 @@ if HAS_CLASS_TRIGGER_API:
         @classmethod
         async def async_validate_config(cls, hass: HomeAssistant, config: ConfigType) -> ConfigType:
             """Validate the entry and optional hazard options."""
-            return {**config, CONF_OPTIONS: OPTIONS_SCHEMA(config[CONF_OPTIONS])}
+            return {**config, CONF_OPTIONS: OPTIONS_SCHEMA(config.get(CONF_OPTIONS, {}))}
 
         def __init__(self, hass: HomeAssistant, config: TriggerConfig) -> None:
             """Store the selected entry and hazard."""

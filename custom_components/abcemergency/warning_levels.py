@@ -17,6 +17,7 @@ class WarningLevels:
     alert_level: str
     alert_text: str
     official_warning_tier: str | None
+    tier_consistent: bool = False
 
 
 _OFFICIAL_TIER_TO_LEVEL: dict[str, tuple[str, str]] = {
@@ -87,6 +88,13 @@ def resolve_warning_levels(
         alert_level=alert_level,
         alert_text=official_tier,
         official_warning_tier=official_tier,
+        # Display precedence is not corroboration. Every supplied tier label
+        # must resolve to the same tier before a private attempt is eligible.
+        tier_consistent=all(
+            _OFFICIAL_TIER_TO_LEVEL.get(label.strip().casefold()) == resolved
+            for label in (prepared_text, feature_alert_level, nested_text)
+            if label
+        ),
     )
 
 

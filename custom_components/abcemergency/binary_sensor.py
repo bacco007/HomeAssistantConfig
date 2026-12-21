@@ -476,6 +476,7 @@ class ABCEmergencyPersonBinarySensor(ABCEmergencyBinarySensor):
 
     _unrecorded_attributes = ABCEmergencyBinarySensor._unrecorded_attributes | frozenset(
         {
+            "friendly_name",
             "nearest_distance_km",
             "nearest_direction",
             "nearest_headline",

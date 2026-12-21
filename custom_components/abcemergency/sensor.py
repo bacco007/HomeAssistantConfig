@@ -593,6 +593,7 @@ class ABCEmergencyPersonSensor(ABCEmergencySensor):
 
     _unrecorded_attributes = ABCEmergencySensor._unrecorded_attributes | frozenset(
         {
+            "friendly_name",
             "direction",
             "nearest_distance_km",
             "distance_km",
@@ -601,6 +602,7 @@ class ABCEmergencyPersonSensor(ABCEmergencySensor):
             # Do not pair the native nearest distance with identifying feed text,
             # local links or a direct point-in-polygon result in the same row.
             "headline",
+            "hazard_severity",
             "event_type",
             "contains_point",
             "area_description",

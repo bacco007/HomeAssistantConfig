@@ -105,6 +105,8 @@ class ValidatedFeed:
     conflicting: set[str] = field(default_factory=set)
     unreadable: set[str] = field(default_factory=set)
     unreadable_cards: set[str] = field(default_factory=set)
+    # A map-layer representative does not establish complete spatial agreement.
+    split_layers: set[str] = field(default_factory=set)
     malformed: bool = False
 
     def reject(self, incident_id: str | None) -> None:
@@ -194,6 +196,8 @@ def validate_search_feed(response: object) -> ValidatedFeed:
                 feed.conflicting.add(incident_id)
                 feed.malformed = True
                 continue
+            if len(rows) > 1:
+                feed.split_layers.add(incident_id)
             properties = cast(dict[str, object], representative["properties"])
             safe_properties = _safe_optional_properties(properties, feed)
             feed.features.append(cast(Feature, {**representative, "properties": safe_properties}))

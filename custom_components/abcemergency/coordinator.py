@@ -19,6 +19,7 @@ import threading
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from typing import TYPE_CHECKING, Literal, NamedTuple, TypedDict, cast
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -99,7 +100,7 @@ from .exceptions import (
     ABCEmergencyConnectionError,
     PersonEntityNotFoundError,
 )
-from .feed_validation import ValidatedFeed, feature_id, validate_search_feed
+from .feed_validation import ValidatedFeed, feature_id, geometry_valid, validate_search_feed
 from .helpers import (
     bearing_to_direction,
     calculate_distance,
@@ -236,13 +237,26 @@ class _SourceObservation:
     feature: Feature | None
 
 
+def _location_extreme(incident: EmergencyIncident) -> bool:
+    """Prefer extreme reports in location projections, not the State inventory."""
+    return incident.hazard_severity == "extreme" and (
+        incident.contains_point or incident.distance_km is not None
+    )
+
+
 def _project_incidents(incidents: list[EmergencyIncident]) -> list[EmergencyIncident]:
     """Keep one whole observation per source ID for legacy entity IDs and counts."""
     selected: dict[str, EmergencyIncident] = {}
 
-    def rank(incident: EmergencyIncident) -> tuple[int, bool, float, str, str, str, str]:
+    def rank(incident: EmergencyIncident) -> tuple[int, bool, int, bool, float, str, str, str, str]:
+        priority = ALERT_LEVEL_PRIORITY.get(incident.alert_level, 0)
+        official = priority >= ALERT_LEVEL_PRIORITY[AlertLevel.ADVICE]
+        # Keep AWS tiers first. Neither a covering nor a nearby extreme should
+        # lose to the compatibility label for minor information (#278, #281).
         return (
-            -ALERT_LEVEL_PRIORITY.get(incident.alert_level, 0),
+            -priority if official else 0,
+            official or not _location_extreme(incident),
+            -priority,
             not incident.contains_point,
             incident.distance_km if incident.distance_km is not None else float("inf"),
             incident.headline,
@@ -256,6 +270,55 @@ def _project_incidents(incidents: list[EmergencyIncident]) -> list[EmergencyInci
         if prior is None or rank(incident) < rank(prior):
             selected[incident.id] = incident
     return list(selected.values())
+
+
+def _age_retained_reports(snapshot: CoordinatorData) -> CoordinatorData:
+    """Advance source ages without changing earlier publications or joining conflicting IDs."""
+    now = datetime.now(UTC)
+    aged: dict[int, EmergencyIncident] = {}
+
+    def advance(report: EmergencyIncident) -> EmergencyIncident:
+        if report.updated is None:
+            return report
+        key = id(report)
+        if key not in aged:
+            freshness, seconds = warning_freshness(report.updated, now)
+            # Clock rollback must not rejuvenate the same retained observation.
+            aged[key] = (
+                replace(report, warning_freshness=freshness, warning_age_seconds=seconds)
+                if seconds > (report.warning_age_seconds or 0)
+                else report
+            )
+        return aged[key]
+
+    return replace(
+        snapshot,
+        incidents=[advance(report) for report in snapshot.incidents],
+        containing_incidents=[advance(report) for report in snapshot.containing_incidents],
+        nearest_incident=advance(snapshot.nearest_incident) if snapshot.nearest_incident else None,
+    )
+
+
+def _retain_prior_alert(prior: EmergencyIncident, observed: EmergencyIncident) -> bool:
+    """Protect prior tiers without mistaking information for an official tier."""
+    # Untiered extreme has an empty compatibility level. Its zero priority
+    # must not cause a previous 'minor' observation to hide the new hazard.
+    if prior.alert_level == AlertLevel.INFORMATION and _location_extreme(observed):
+        return False
+    # Neither a lower nor an unrecognised severity can confirm a covering
+    # extreme's downgrade during a gap. Keep the whole aged observation,
+    # but let a new extreme refresh its details or an explicit tier take priority.
+    if (
+        prior.contains_point
+        and prior.hazard_severity == "extreme"
+        and not prior.official_warning_tier
+        and not observed.official_warning_tier
+        and observed.hazard_severity != "extreme"
+    ):
+        return True
+    return ALERT_LEVEL_PRIORITY.get(observed.alert_level, 0) < ALERT_LEVEL_PRIORITY.get(
+        prior.alert_level, 0
+    )
 
 
 def _nonmatching_containment(
@@ -565,6 +628,16 @@ class _HistoryStore(Store[dict[str, dict[str, str] | list[str]]]):
 
 
 _DEFERRED_HISTORY: HassKey[dict[str, set[_HistoryStore]]] = HassKey(f"{DOMAIN}_deferred_history")
+_RETIRING_HISTORY: HassKey[dict[str, set[asyncio.Task[None]]]] = HassKey(
+    f"{DOMAIN}_retiring_history"
+)
+
+
+async def _drain_retiring_history(hass: HomeAssistant, entry_id: str) -> None:
+    """Core can stop waiting for unload callbacks before disk I/O finishes."""
+    if pending := hass.data.get(_RETIRING_HISTORY, {}).get(entry_id):
+        # Cancelling this setup or removal must not cancel another load's writer.
+        await asyncio.wait(tuple(pending))
 
 
 class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
@@ -610,10 +683,16 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         self._client = client
         self._entry = entry
+        # Core replaces these mappings before the asynchronous reload. Keep
+        # their identity so reverting a change cannot revive an old snapshot.
+        self._setup_data = entry.data
+        self._setup_options = entry.options
         # Live map marker entity IDs that sensors reference (#255)
         self.marker_ids = MarkerEntityIds(hass)
-        self._publication_token = object()
+        self._publication_token: object | None = None
+        self._checked_at = monotonic()
         self._pending_zone_containment: tuple[CoordinatorData, frozenset[str]] | None = None
+        self._unpublished_zone: CoordinatorData | None = None
         self._instance_type = instance_type
         self._state = state
         self._latitude = latitude
@@ -624,6 +703,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._radii: dict[str, int] = self._load_radii()
         self._last_feed_incomplete: bool = False
         self._identity_conflicts: set[str] = set()
+        self._source_conflict: bool = False
+        self._split_layers: set[str] = set()
         self._raw_identity_uncertain: bool = False
         self._malformed_feed: bool = False
         self._announced_warnings = AnnouncedWarnings()
@@ -690,6 +771,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Return whether this coordinator still belongs to the loaded entry."""
         with self._geometry_generation_lock:
             return self._geometry_cache_valid
+
+    @property
+    def coverage_config_current(self) -> bool:
+        """Whether this coordinator still describes the entry's coverage settings."""
+        return (
+            self._is_current_entry()
+            and self._entry.data is self._setup_data
+            and self._entry.options is self._setup_options
+        )
 
     @property
     def instance_type(self) -> Literal["state", "zone", "person"]:
@@ -832,6 +922,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         Handles migration from v1 (list of IDs) to v2 (dict with timestamps).
         """
+        await _drain_retiring_history(self.hass, self._entry.entry_id)
         data = await self._store.async_load()
         if data is None:
             return
@@ -938,22 +1029,27 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
     async def async_retire_history(self) -> None:
         """Stop history writes and events, and wait for a write in progress."""
         self._history_removed = True
-        if self._instance_type == INSTANCE_TYPE_PERSON:
-            if self._history_retirement is None:
-                self._history_retirement = self.hass.async_create_task(
-                    self._retire_person_history()
-                )
-            # Share the same retirement even if the original caller was
-            # cancelled. Never recreate the file on repeat retirement.
-            await asyncio.shield(self._history_retirement)
-            return
-        async with self._history_lock:
-            pass
+        if self._history_retirement is None:
+            entry_id = self._entry.entry_id
+            retiring = self.hass.data.setdefault(_RETIRING_HISTORY, {})
+            pending = retiring.setdefault(entry_id, set())
+            self._history_retirement = self.hass.async_create_task(self._finish_history())
+            pending.add(self._history_retirement)
 
-    async def _retire_person_history(self) -> None:
+            def finished(task: asyncio.Task[None]) -> None:
+                pending.remove(task)
+                if not pending:
+                    del retiring[entry_id]
+
+            self._history_retirement.add_done_callback(finished)
+        # Share one retirement even after caller cancellation or permanent removal.
+        await asyncio.shield(self._history_retirement)
+
+    async def _finish_history(self) -> None:
         async with self._history_lock:
-            # An orderly unload/reload can persist the last accepted poll.
-            await self._checkpoint_seen_incidents()
+            if self._instance_type == INSTANCE_TYPE_PERSON:
+                # An orderly unload/reload can persist the last accepted poll.
+                await self._checkpoint_seen_incidents()
 
     async def async_remove_storage(self) -> None:
         """Remove storage file when config entry is removed."""
@@ -969,6 +1065,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             hass: Home Assistant instance.
             entry_id: Config entry id whose history store is removed.
         """
+        await _drain_retiring_history(hass, entry_id)
         # A successful unload retires and drops the coordinator. One that is
         # still registered belongs to a failed unload and can still write.
         coordinator = hass.data.get(DOMAIN, {}).get(entry_id)
@@ -989,7 +1086,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         data = self.data
         if (
             self._instance_type != INSTANCE_TYPE_ZONE
-            or not self._is_current_entry()
+            # The next poll can already contain new instructions while its
+            # history save leaves the previous snapshot visible to listeners.
+            or self._unpublished_zone is not None
+            or not self.coverage_config_current
             or not self.last_update_success
             or data is None
             or data.instance_type != INSTANCE_TYPE_ZONE
@@ -1004,6 +1104,21 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return None
         return self._publication_token
 
+    def fixed_publication_age(self) -> float:
+        """Elapsed seconds since the Zone check, including publication delays."""
+        return monotonic() - self._checked_at
+
+    def zone_miss_uncertain(self, event_type: str | None) -> bool:
+        """Reject absence contradicted by a processed but unpublished Zone poll."""
+        pending = self._unpublished_zone
+        return pending is not None and (
+            pending.feed_incomplete
+            or any(
+                event_type is None or incident.event_type == event_type
+                for incident in pending.containing_incidents
+            )
+        )
+
     @callback
     def async_update_listeners(self) -> None:
         """Notify the marker manager first and binary sensors last.
@@ -1014,8 +1129,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         concurrently, so registration order does not guarantee either.
         """
 
-        # Rotate before callbacks, including on errors and equal-data recovery.
-        self._publication_token = object()
+        # Listener notification alone (including async_set_updated_data) is
+        # not evidence of a new feed check. Only a matching poll can qualify.
+        self._publication_token = None
 
         # Core has now installed both the snapshot and its success flag. Keep
         # the existing ordering before entity callbacks, but let inline event
@@ -1024,7 +1140,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         pending = self._pending_zone_containment
         if pending is not None and pending[0] is self.data:
             self._pending_zone_containment = None
+            self._unpublished_zone = None
             if self.last_update_success and self._is_current_entry() and not self._history_removed:
+                self._publication_token = object()
                 self._dispatch_current_containment_events(*pending)
 
         def order(item: tuple[int, tuple[CALLBACK_TYPE, object]]) -> int:
@@ -1127,6 +1245,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 raise
             finally:
                 self._pending_zone_containment = None
+                self._unpublished_zone = None
                 self._person_publication = None
                 if publication is not None and publication.unsubscribe is not None:
                     publication.unsubscribe()
@@ -1219,11 +1338,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """
         self._malformed_feed = False
         self._identity_conflicts.clear()
+        self._source_conflict = False
+        self._split_layers.clear()
         self._raw_identity_uncertain = False
         if self._instance_type == INSTANCE_TYPE_STATE:
             data = await self._update_state_mode()
         elif self._instance_type == INSTANCE_TYPE_ZONE:
+            self._check_zone_configuration()
             data = await self._update_zone_mode()
+            self._check_zone_configuration()
         elif self._instance_type == INSTANCE_TYPE_PERSON:
             try:
                 data = await self._update_person_mode()
@@ -1243,6 +1366,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             or self._raw_identity_uncertain
             or bool(self._identity_conflicts),
             conflicting_source_ids=data.conflicting_source_ids | self._identity_conflicts,
+            # Transition guards retain earlier disputes. Diagnostics describe
+            # this check only, before merging any retained IDs.
+            source_conflict=self._source_conflict,
         )
         if not data.feed_incomplete:
             self._last_successful_feed_check = datetime.now(UTC)
@@ -1270,8 +1396,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             )
         if data.feed_incomplete and preserve_snapshot:
             data = replace(data, malformed_feed=self._malformed_feed or self.data.malformed_feed)
-            data = self._preserve_incomplete_snapshot(self.data, data)
-            data = self._preserve_previous_aggregates(self.data, data)
+            # GPS loss keeps an exact historical snapshot; HA suppresses its
+            # detail attributes until the monitored location is available.
+            previous = _age_retained_reports(self.data) if data.location_available else self.data
+            data = self._preserve_incomplete_snapshot(previous, data)
+            data = self._preserve_previous_aggregates(previous, data)
         if data.feed_incomplete:
             self._last_feed_incomplete = True
             data = replace(
@@ -1297,12 +1426,22 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # no suspension: no current ID is written on behalf of a stale fix.
             self._record_new_incidents(data)
         else:
+            # Generic event listeners can check coverage before the history
+            # save returns. Do not publish the candidate or reorder events.
+            if self._instance_type == INSTANCE_TYPE_ZONE and self._publish_lock.locked():
+                # Pair elapsed age with the feed check above, before waiting
+                # for storage. Cancellation must not revive the old token.
+                self._publication_token = None
+                self._checked_at = monotonic()
+                self._unpublished_zone = data
             await self._handle_new_incident_detection(data)
 
         # Unload or a newer location poll can supersede this result while the
         # seen-incident store is saving. Never publish stale containment state.
         if not self._is_current_entry():
             return data
+        if self._instance_type == INSTANCE_TYPE_ZONE:
+            self._check_zone_configuration()
         # Zone refreshes dispatch when Core publishes the marked result. A
         # standalone data read has no Core publication phase.
         if self._instance_type != INSTANCE_TYPE_ZONE or not self._publish_lock.locked():
@@ -1378,9 +1517,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if not current.malformed_feed and prior.id not in current.conflicting_source_ids:
                 continue
             observed = current_by_id.get(prior.id)
-            if observed is not None and ALERT_LEVEL_PRIORITY.get(
-                observed.alert_level, 0
-            ) < ALERT_LEVEL_PRIORITY.get(prior.alert_level, 0):
+            if observed is not None and _retain_prior_alert(prior, observed):
                 # Preserve the entire older observation. Do not copy its
                 # tier onto the new geometry or promote the old marker.
                 current_by_id[prior.id] = prior
@@ -1390,15 +1527,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             current_incident = observed_containing_by_id.get(previous_incident.id)
             if current_incident is None:
                 continue
-            previous_priority = ALERT_LEVEL_PRIORITY.get(previous_incident.alert_level, 0)
-            current_priority = ALERT_LEVEL_PRIORITY.get(current_incident.alert_level, 0)
-            if current_priority == previous_priority:
+            if not _retain_prior_alert(previous_incident, current_incident):
                 continue
-            retained = (
-                current_incident if current_priority > previous_priority else previous_incident
-            )
             containing = [
-                retained if incident.id == previous_incident.id else incident
+                previous_incident if incident.id == previous_incident.id else incident
                 for incident in containing
             ]
         incidents = list(current_by_id.values())
@@ -1435,8 +1567,23 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             key=lambda tier: {"Advice": 1, "Watch and Act": 2, "Emergency Warning": 3}.get(tier, 0),
             default="",
         )
+        # Preserve fresh hazard matches even when the display retains a
+        # higher tier in place of a new covering report with the same ID.
+        hazards = {report.event_type for report in current.containing_incidents}
+        hazards.update(current._polled_covering_hazards or ())
+        if current.instance_type == INSTANCE_TYPE_PERSON and current.location_available:
+            # A retained polygon must independently cover this fix.
+            lat, lon = current.current_latitude, current.current_longitude
+            if lat is not None and lon is not None:
+                for report in containing:
+                    if report.event_type not in hazards and point_in_incident(lat, lon, report):
+                        hazards.add(report.event_type)
+        elif current.instance_type == INSTANCE_TYPE_ZONE:
+            # The fixed location also keeps its retained matches.
+            hazards.update(report.event_type for report in containing)
         return replace(
             current,
+            _polled_covering_hazards=frozenset(hazards),
             incidents=incidents,
             total_count=max(current.total_count, previous.total_count),
             containing_incidents=containing,
@@ -1570,6 +1717,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     if i.id in new_ids and i.id not in data.conflicting_source_ids
                 ]
                 self._fire_new_incident_events(new_incidents, now)
+                # Inline listeners can reconfigure a Zone. Checkpoint only
+                # delivered sightings before the post-save publication guard.
+                if self._instance_type == INSTANCE_TYPE_ZONE and not self.coverage_config_current:
+                    return
 
         if dispatch_containment:
             self._dispatch_current_containment_events(data)
@@ -1727,6 +1878,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if feed.malformed:
             self._note_malformed_feed()
         self._identity_conflicts.update(feed.conflicting | feed.blocked)
+        # A lone malformed feature can be blocked without competing reports.
+        self._source_conflict |= bool(feed.conflicting)
+        self._split_layers.update(feed.split_layers)
         self._raw_identity_uncertain |= not isinstance(response, dict) or _has_ambiguous_ids(
             response
         )
@@ -1747,6 +1901,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return self._pair_observations(cards, feed.features)
 
         self._identity_conflicts.update(disputed)
+        self._source_conflict = True
         self._last_feed_incomplete = True
         # A shared feature cannot supply issuer or tier to any one of these
         # cards. Preserve the existing state filter and negative authority
@@ -1794,6 +1949,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 continue
             if copies:
                 self._identity_conflicts.add(incident_id)
+                self._source_conflict = True
                 self._last_feed_incomplete = True
             copies.append(observation)
             accepted.append(observation)
@@ -1803,6 +1959,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Retain positives without using malformed input to confirm containment."""
         self._last_feed_incomplete = True
         self._malformed_feed = True
+
+    def _check_zone_configuration(self) -> None:
+        """Reject old coordinates or radii while waiting for Core to reload."""
+        if self._is_current_entry() and not self.coverage_config_current:
+            raise UpdateFailed("Zone configuration changed; awaiting reload")
 
     async def _update_zone_mode(self) -> CoordinatorData:
         """Fetch data for zone mode (incidents near a fixed location)."""
@@ -1851,6 +2012,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     async def _update_person_mode(self) -> CoordinatorData:
         """Fetch data for person mode (incidents near a person's location)."""
+        # Reconfiguration precedes reload. An unchanged fix on the previous
+        # person cannot authorise a fetch or a sighting for the new settings.
+        if not self.coverage_config_current:
+            raise _PersonSourceChanged
         entity_id = self._person_entity_id
         if not entity_id:
             raise UpdateFailed("No person entity configured")
@@ -1886,7 +2051,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 source_changed
                 or _person_fix(self.hass.states.get(entity_id)) != fix
                 or self._history_removed
-                or not self._is_current_entry()
+                or not self.coverage_config_current
             ):
                 raise _PersonSourceChanged
 
@@ -2096,10 +2261,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         incidents: list[EmergencyIncident] = []
         for observation in observations:
             matched = self._feature_alert_metadata(observation.feature)
+            feature_geometry = observation.feature.get("geometry") if observation.feature else None
             incident = self._create_incident(
                 observation.card,
                 latitude=latitude,
                 longitude=longitude,
+                # Private handoffs require an intact matching representation.
+                # Normal containment still uses the card, not the map layers.
+                geometry_corroborated=(
+                    self._instance_type == INSTANCE_TYPE_ZONE
+                    and observation.card["id"] not in self._split_layers
+                    and feature_geometry == observation.card["geometry"]
+                    and geometry_valid(feature_geometry)
+                ),
                 feature_alert_level=matched.alert_level,
                 feature_alert_type=matched.alert_type,
                 feature_alert_info=matched.alert_info,
@@ -2127,10 +2301,12 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # This is required because a polygon's centroid may be far away but the
         # polygon itself may still contain the monitored point (issue #73)
         containing_incidents: list[EmergencyIncident] = []
+        polygon_rejected = False
         for incident in all_incidents:
             if incident.has_polygon:
                 # Use cached prepared geometries for efficient containment check
                 if len(get_prepared_polygons(incident)) != len(incident.polygons or []):
+                    polygon_rejected = True
                     self._note_malformed_feed()
                 contains = point_in_incident(latitude, longitude, incident)
                 # Use object.__setattr__ to modify frozen-like dataclass field
@@ -2142,7 +2318,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 object.__setattr__(incident, "contains_point", False)
 
         # Calculate containment summary fields
-        containing_incidents = _project_incidents(containing_incidents)
+        # A single displayed winner per ID cannot answer every hazard filter.
+        # Capture only actual polygon matches, without linking IDs or tiers.
+        covering = containing_incidents
+        containing_incidents = _project_incidents(covering)
+        polled_hazards = (
+            frozenset(report.event_type for report in covering)
+            if len(covering) != len(containing_incidents)
+            else None
+        )
         containment_data = self._calculate_containment_summary(containing_incidents)
 
         # Sort by distance (nearest first)
@@ -2211,11 +2395,13 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             current_latitude=latitude,
             current_longitude=longitude,
             feed_incomplete=self._last_feed_incomplete,
+            polygon_rejected=polygon_rejected,
             alert_unclassified=any(
                 not incident.alert_level
                 for incident in [*nearby_incidents, *containment_data["containing_incidents"]]
             ),
             containing_incidents=containment_data["containing_incidents"],
+            _polled_covering_hazards=polled_hazards,
             unmatched_containment_marker_ids=_nonmatching_containment(
                 nearby_incidents, containing_incidents
             ),
@@ -2291,6 +2477,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         feature_source_name: str | None = None,
         feature_source_url: str | None = None,
         feature_affected_abc_region: AffectedAbcRegion | None = None,
+        geometry_corroborated: bool = False,
     ) -> EmergencyIncident | None:
         """Create an EmergencyIncident from raw API data.
 
@@ -2385,6 +2572,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             abc_radio_station = sanitize_plain_text(feature_affected_abc_region.get("brandName"))
             abc_radio_url = abc_local_radio_url(feature_affected_abc_region.get("region"))
 
+        area = sanitize_plain_text(feature_area_description)
+        # Display cleanup can consume geographic constraints between < and >.
+        # For private attempts allow only cosmetic runs of ordinary spaces.
+        area_preserved = (
+            area is not None
+            and feature_area_description is not None
+            and feature_area_description.isprintable()
+            and " ".join(feature_area_description.split()) == area
+        )
         return EmergencyIncident(
             id=emergency["id"],
             headline=emergency["headline"],
@@ -2392,6 +2588,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             alert_text=warning_levels.alert_text,
             hazard_severity=warning_levels.hazard_severity,
             official_warning_tier=warning_levels.official_warning_tier,
+            _tier_consistent=warning_levels.tier_consistent,
+            _geometry_corroborated=geometry_corroborated,
+            _area_preserved=area_preserved,
             warning_freshness=freshness,
             warning_age_seconds=age_seconds,
             event_type=emergency["eventLabelPrepared"]["labelText"],
@@ -2409,7 +2608,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             geometry_type=geometry_type,
             polygons=polygons,
             has_polygon=polygons is not None and len(polygons) > 0,
-            area_description=sanitize_plain_text(feature_area_description),
+            area_description=area,
             summary=sanitize_plain_text(feature_summary),
             source_name=sanitize_plain_text(feature_source_name),
             source_url=sanitize_web_url(feature_source_url),
@@ -2687,6 +2886,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             new_incidents: List of newly detected incidents.
         """
         for incident in self._in_event_order(new_incidents):
+            if self._instance_type == INSTANCE_TYPE_ZONE and not self.coverage_config_current:
+                return
             event_data = {
                 "config_entry_id": self._entry.entry_id,
                 "instance_name": self._entry.title or "ABC Emergency",
@@ -2727,6 +2928,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._check_person_dispatch()
 
             # Fire type-specific event
+            if self._instance_type == INSTANCE_TYPE_ZONE and not self.coverage_config_current:
+                return
             type_slug = self._slugify_event_type(incident.event_type)
             self.hass.bus.async_fire(
                 f"abc_emergency_new_{type_slug}",
@@ -2798,16 +3001,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Handle first containment check - populate state without firing events
         if self._first_containment_check:
             self._previous_containment_state = {
-                inc.id: ContainmentState(
-                    was_containing=True,
-                    alert_level=inc.alert_level,
-                    alert_text=inc.alert_text,
-                    official_warning_tier=inc.official_warning_tier,
-                    # First observation establishes a baseline; it does not
-                    # break continuity with any warning previously observed.
-                    tier_continuity_unknown=False,
-                )
-                for inc in containing
+                inc.id: self._containment_state(inc, True, None) for inc in containing
             }
             self._previously_containing_incidents = {inc.id: inc for inc in containing}
             self._first_containment_check = False
@@ -2887,6 +3081,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # Fire inside events for all currently containing incidents
         for incident in self._in_event_order(containing):
+            # A partial snapshot can carry a warning across many small GPS
+            # moves. Keep that warning, but do not repeat an inside claim
+            # beyond its own polygon. A missed reminder is not an exit.
+            if (
+                self._instance_type == INSTANCE_TYPE_PERSON
+                and data.feed_incomplete
+                and (
+                    monitored_lat is None
+                    or monitored_lon is None
+                    or not point_in_incident(monitored_lat, monitored_lon, incident)
+                )
+            ):
+                continue
             self._fire_inside_polygon_event(incident, data, monitored_lat, monitored_lon)
             check_dispatch()
 
@@ -2932,14 +3139,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     and previous_identity[1].casefold() != current_identity[1].casefold()
                 )
                 identity_changed = issuer_changed or event_type_changed
+                previous_update = previous_incident.updated or prev_state.get("last_dated_update")
                 if (
                     incident.updated is not None
-                    and previous_incident.updated is not None
-                    and incident.updated < previous_incident.updated
+                    and previous_update is not None
+                    and incident.updated < previous_update
                 ):
                     severity_watermarks[incident_id] = max(
-                        severity_watermarks.get(incident_id, previous_incident.updated),
-                        previous_incident.updated,
+                        severity_watermarks.get(incident_id, previous_update),
+                        previous_update,
                     )
                     severity_candidates.pop(incident_id, None)
                     skip_severity_ids.add(incident_id)
@@ -3036,6 +3244,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             new_containment_state[incident.id] = self._containment_state(
                 incident, is_containing, previous_state, incident.id in recovered_severity_ids
             )
+            if incident.id in skip_transitions:
+                new_containment_state[incident.id]["last_dated_update"] = incident.updated
 
         if data.feed_incomplete:
             for incident_id, previous_state in self._previous_containment_state.items():
@@ -3065,6 +3275,17 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
     ) -> ContainmentState:
         return ContainmentState(
             was_containing=is_containing,
+            # Only bridge an undated observation within a continuous stay.
+            # An exit or newly established identity starts a new comparison.
+            last_dated_update=incident.updated
+            or (
+                previous_state.get("last_dated_update")
+                if is_containing
+                and previous_state
+                and previous_state["was_containing"]
+                and not recovered_severity
+                else None
+            ),
             alert_level=incident.alert_level,
             alert_text=incident.alert_text,
             official_warning_tier=(

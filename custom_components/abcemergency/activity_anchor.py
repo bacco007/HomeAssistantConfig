@@ -14,8 +14,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.hass_dict import HassKey
 
-from .const import DOMAIN
-from .device import device_info_for_entry
+from .const import CONF_INSTANCE_TYPE, DOMAIN, INSTANCE_TYPE_ZONE
+from .device import async_get_or_create_entry_device
 
 _ICON = "mdi:map-marker-radius"
 _NAME = "Warning activity"
@@ -41,6 +41,10 @@ def _async_write_anchor(hass: HomeAssistant, entity_id: str) -> None:
         return
     device = dr.async_get(hass).async_get(anchor.device_id) if anchor.device_id else None
     device_name = (device.name_by_user or device.name) if device else None
+    # This state has no Entity to supply Recorder exclusions. Keep household
+    # labels live only, including on registry updates after unload.
+    entry = hass.config_entries.async_get_entry(anchor.config_entry_id or "")
+    zone = entry is not None and entry.data.get(CONF_INSTANCE_TYPE) == INSTANCE_TYPE_ZONE
     hass.states.async_set(
         entity_id,
         "Event log",
@@ -48,6 +52,7 @@ def _async_write_anchor(hass: HomeAssistant, entity_id: str) -> None:
             "friendly_name": anchor.name or f"{device_name or 'ABC Emergency'} {_NAME}",
             "icon": anchor.icon or _ICON,
         },
+        state_info=None if zone else {"unrecorded_attributes": frozenset({"friendly_name"})},
     )
 
 
@@ -81,9 +86,7 @@ def _async_track_anchors(hass: HomeAssistant) -> set[str]:
 @callback
 def async_setup_warning_activity_anchor(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Register the anchor of a zone or person entry and write its state."""
-    device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **device_info_for_entry(entry)
-    )
+    device = async_get_or_create_entry_device(hass, entry)
     anchor = er.async_get(hass).async_get_or_create(
         "sensor",
         DOMAIN,

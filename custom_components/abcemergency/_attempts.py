@@ -391,6 +391,15 @@ def _typed_warning(warning: Warning) -> bool:
     )
 
 
+def _typed_warnings(warnings: tuple[Warning, ...]) -> bool:
+    """Bound and type-check before comparing warning claims with published data."""
+    return (
+        type(warnings) is tuple
+        and len(warnings) <= _MAX_INCIDENTS
+        and all(map(_typed_warning, warnings))
+    )
+
+
 def _observe(state: _State, warning: Warning) -> tuple[str, str]:
     if (
         not all(
@@ -501,7 +510,13 @@ class Attempts:
         try:
             state = await store._io(store._disk.load, initialize)
         except asyncio.CancelledError:
-            await store.async_close()
+            # No caller gets this owner to close later. Further cancellation
+            # must not strand it while the executor finishes the initial load.
+            close = hass.async_create_task(store.async_close())
+            while not close.done():
+                with suppress(asyncio.CancelledError):
+                    await asyncio.wait([close])
+            close.result()
             raise
         except (OSError, ValueError, TypeError, RecursionError):
             await store.async_close()
@@ -597,9 +612,7 @@ class Attempts:
             or _snapshot_generation(current) is None
             or not _finite_deadline(current.valid_until)
             or not current.valid_until > self._clock()
-            or type(current.warnings) is not tuple
-            or len(current.warnings) > _MAX_INCIDENTS
-            or not all(map(_typed_warning, current.warnings))
+            or not _typed_warnings(current.warnings)
         ):
             return None
         return current
