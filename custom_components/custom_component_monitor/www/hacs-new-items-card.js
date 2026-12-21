@@ -2,11 +2,12 @@
  * HACS New Items Card
  * Reviews newly-flagged HACS integrations, cards, themes and templates: a type filter, AI
  * category groups (alphabetical, "Other" pinned last, all collapsed by
- * default with an Expand all / Collapse all toggle), tick-and-dismiss,
- * and an auditable "hidden" list for country-filtered items.
+ * default with an Expand all / Collapse all toggle), items A-Z inside each
+ * group by default, tick-and-dismiss, and an auditable "hidden" list for
+ * country-filtered items.
  */
 
-const CARD_VERSION = "1.23.3";
+const CARD_VERSION = "1.24.0";
 const HNI_DOMAIN = "custom_component_monitor";
 
 /* -- Helpers -------------------------------------------------- */
@@ -135,9 +136,34 @@ function hniOrderedCategories(categories) {
   return rest.concat(others);
 }
 
+/**
+ * A-Z by the name the row shows, the way a person reads it: case-insensitive,
+ * and numbers by value, so "Card 2" comes before "Card 10". Ties on the shown
+ * name fall back to "owner/repo" so two repos with the same name never swap
+ * places between renders.
+ */
+function hniCompareNames(a, b) {
+  const opts = { sensitivity: "base", numeric: true };
+  const byName = String(a.name || a.full_name || "")
+    .localeCompare(String(b.name || b.full_name || ""), undefined, opts);
+  if (byName !== 0) return byName;
+  return String(a.full_name || "").localeCompare(String(b.full_name || ""), undefined, opts);
+}
+
+/**
+ * Order the rows inside one category group.
+ *
+ * "name" (the default since 1.24.0) is plain A-Z. It replaced "newest" as the
+ * default because "newest" compares the exact first-seen timestamp, and every
+ * scan stamps its own batch: rows the card labels with the same age came out
+ * as several separate A-Z runs, one per scan, which read as no order at all.
+ */
 function hniSortItems(items, mode) {
   const arr = items.slice();
   arr.sort((a, b) => {
+    if (mode === "name") {
+      return hniCompareNames(a, b);
+    }
     if (mode === "stars") {
       const sa = a.stars == null ? -1 : Number(a.stars);
       const sb = b.stars == null ? -1 : Number(b.stars);
@@ -156,9 +182,7 @@ function hniSortItems(items, mode) {
       const adb = b.age_days == null ? Infinity : Number(b.age_days);
       if (ada !== adb) return ada - adb;
     }
-    const na = String(a.name || "").toLowerCase();
-    const nb = String(b.name || "").toLowerCase();
-    return na.localeCompare(nb);
+    return hniCompareNames(a, b);
   });
   return arr;
 }
@@ -169,7 +193,7 @@ const HNI_DEFAULTS = {
   entity: "sensor.hacs_new_items",
   title: "New in HACS",
   kind_filter: "all",
-  sort: "newest",
+  sort: "name",
   show_hidden: false,
   max_items_per_group: 0,
 };
@@ -216,6 +240,7 @@ const HNI_EDITOR_SCHEMA = [
   {
     name: "sort",
     selector: { select: { mode: "dropdown", options: [
+      { value: "name", label: "Name (A–Z)" },
       { value: "newest", label: "Newest first" },
       { value: "stars", label: "Most stars" },
       { value: "downloads", label: "Most downloads" },
