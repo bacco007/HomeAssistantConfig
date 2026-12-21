@@ -1108,6 +1108,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """Elapsed seconds since the Zone check, including publication delays."""
         return monotonic() - self._checked_at
 
+    @property
+    def zone_publication_pending(self) -> bool:
+        """A processed Zone poll has not yet replaced the published snapshot."""
+        return self._unpublished_zone is not None
+
     def zone_miss_uncertain(self, event_type: str | None) -> bool:
         """Reject absence contradicted by a processed but unpublished Zone poll."""
         pending = self._unpublished_zone

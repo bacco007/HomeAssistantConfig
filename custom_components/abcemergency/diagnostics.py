@@ -270,6 +270,10 @@ async def async_get_config_entry_diagnostics(
     coverage = assess_coverage(coordinator)
     live_available: bool | None = None
     marker_coordinator: ABCEmergencyCoordinator | None = coordinator
+    if coverage.counts_basis == "latest_check" and coordinator.zone_publication_pending:
+        # Keep published positives. Do not inspect the uncommitted candidate.
+        coverage = Coverage("incomplete", "publication_pending", "earlier_check")
+        marker_coordinator = None
     if coordinator.instance_type == INSTANCE_TYPE_PERSON:
         live_available, matches = coordinator.person_diagnostics_location()
         if not matches:
