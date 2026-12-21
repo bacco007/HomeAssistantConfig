@@ -52,7 +52,7 @@ class EnvSettingDescription:
     `requires` names a stats flag that must be on for the setting to apply.
     `unique_suffix` ends the unique ID: its first word must not be one the
     registry cleanup dispatches on (image, update, …) unless
-    __init__._TYPE_COLLISION_EXCLUDED_SUFFIXES lists it."""
+    registry_cleanup._TYPE_COLLISION_EXCLUDED_SUFFIXES lists it."""
 
     key: str
     read: str

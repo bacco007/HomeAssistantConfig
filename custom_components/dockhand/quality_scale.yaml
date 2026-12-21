@@ -150,11 +150,13 @@ rules:
       or secret data. The answer has to be Dockhand's (a hostname and a
       platform), so an address that answers with something else, such as
       Home Assistant's own page for a Dockhand app, is refused with the
-      not_dockhand error rather than saved. If auth is required (401),
-      async_step_token validates the provided token with another probe
-      before saving. Raises appropriate errors for invalid token, connection
-      failure and a wrong address with translated error keys, and logs why
-      at debug level.
+      not_dockhand error rather than saved. If auth is required (401, or a
+      403 from a proxy in front of Dockhand), async_step_token validates the
+      provided token with another probe before saving. Raises appropriate
+      errors for invalid token, connection failure and a wrong address with
+      translated error keys; a connection failure's message carries the
+      reason (host not found, refused, certificate, timeout, HTTP status),
+      which is also logged as a warning.
 
   test-before-setup:
     status: done
@@ -457,7 +459,9 @@ rules:
       State and Health, stack Status, Online, connection type, settings
       switches). The update platform has no icon entry: Home Assistant's
       frontend shows the integration icon for update entities whatever
-      icons.json says.
+      icons.json says. One exception: the Dockhand device's Version sensor
+      sets _attr_icon to dockhand:logo, the integration's own icon set
+      (frontend.py), since icons.json only takes mdi: icons.
 
   reconfiguration-flow:
     status: done
@@ -487,7 +491,9 @@ rules:
       stack devices are keyed by name, so recreation doesn't orphan them;
       volume devices too, and they also go when volumes are turned off.
       Anything it can't confirm is gone is kept: an offline environment's
-      devices, or those of a fetch that failed this cycle. For those,
+      devices, or those of a fetch that failed this cycle. After a restart,
+      entities start from a saved copy of the last complete 10-minute fetch
+      (slow_snapshot.py), which never drives a removal. For those kept,
       async_remove_config_entry_device lets the user delete the device by
       hand, and refuses for a device Dockhand still reports (it would only be
       recreated) or a live environment and its group devices.

@@ -317,7 +317,7 @@ VOLUME_SUFFIXES = ("container_count", "size")
 # "_memory_limit" here is a deliberate exact collision with a runtime
 # control entity of the same name (number.py) — disambiguated by entity
 # domain (number vs sensor) wherever both are in scope, not by suffix
-# alone. See __init__.py's entity-registry cleanup pass for the actual
+# alone. See registry_cleanup.py's entity-registry cleanup pass for the actual
 # disambiguation and architecture.md §2 for the full writeup.
 
 
@@ -1199,7 +1199,7 @@ def _container_has_pending_update(
     (the optional precise digest-based check-updates coordinator).
 
     Shared by the update entity (update.py) and the env-level bulk
-    "Update all" button (button.py, __init__.py's cleanup) so both agree
+    "Update all" button (button.py, registry_cleanup.py) so both agree
     on the exact same definition of "needs an update".
 
     update_env_data must already be keyed by container_id (the shape

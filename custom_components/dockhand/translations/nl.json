@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Kan geen verbinding maken met Dockhand. Controleer de API-URL en netwerkverbinding.",
+      "cannot_connect": "Kan geen verbinding maken met Dockhand ({reason}). Controleer de API-URL en netwerkverbinding.",
       "not_dockhand": "Dat adres antwoordde, maar niet als de API van Dockhand. Voer het eigen adres en de poort van Dockhand in, geen Home Assistant-pagina of een inlogpagina ervoor; zie voor een Dockhand-app in Home Assistant de installatiedocumentatie.",
       "invalid_auth": "Ongeldig API-token. Zorg ervoor dat je het volledige token hebt gekopieerd dat begint met dh_.",
       "already_configured": "Deze Dockhand-instantie is al geconfigureerd."
@@ -269,6 +269,9 @@
             "name": "Containers"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "Versie"
       },
       "hawser_agent_version": {
         "name": "Hawser-agentversie",

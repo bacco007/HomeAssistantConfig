@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Kan inte ansluta till Dockhand. Kontrollera API-URL och nätverksanslutning.",
+      "cannot_connect": "Kan inte ansluta till Dockhand ({reason}). Kontrollera API-URL och nätverksanslutning.",
       "not_dockhand": "Den adressen svarade, men inte som Dockhands API. Ange Dockhands egen adress och port, inte en Home Assistant-sida eller en inloggningssida framför den; för en Dockhand-app i Home Assistant, se installationsdokumentationen.",
       "invalid_auth": "Ogiltig API-token. Se till att du kopierade hela token som börjar med dh_.",
       "already_configured": "Denna Dockhand-instans är redan konfigurerad."
@@ -269,6 +269,9 @@
             "name": "Containrar"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "Version"
       },
       "hawser_agent_version": {
         "name": "Hawser-agentversion",

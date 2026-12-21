@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "无法连接到 Dockhand。请检查 API URL 和网络连接。",
+      "cannot_connect": "无法连接到 Dockhand（{reason}）。请检查 API URL 和网络连接。",
       "not_dockhand": "该地址有响应，但不是 Dockhand 的 API。请输入 Dockhand 自身的地址和端口，而不是 Home Assistant 页面或其前面的登录页面；如果是 Home Assistant 中的 Dockhand 应用，请参阅设置文档。",
       "invalid_auth": "无效的 API 令牌。请确保复制了以 dh_ 开头的完整令牌。",
       "already_configured": "此 Dockhand 实例已配置。"
@@ -269,6 +269,9 @@
             "name": "容器"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "版本"
       },
       "hawser_agent_version": {
         "name": "Hawser 代理版本",

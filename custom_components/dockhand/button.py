@@ -5,8 +5,8 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.entity_platform import AddEntitiesCallback, PlatformData
-from homeassistant.helpers.typing import UNDEFINED, UndefinedType
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DockhandConfigEntry
@@ -44,6 +44,11 @@ from .helpers import (
     async_prune_environment,
 )
 from .installs import DockhandInstaller, summarize_failures
+
+# Home Assistant's "no name set" marker, which an entity description's name
+# defaults to: UNDEFINED before 2026.12, helpers.typing.Undefined after, and
+# importing either name warns or fails on one of the versions supported.
+_NO_NAME = EntityDescription(key="").name
 
 # Reads come from the coordinators. Actions aren't limited: each is one
 # request to Dockhand, which queues the Docker work itself.
@@ -833,13 +838,14 @@ class DockhandGitStackDeployButton(_BaseSlowGitStackButton):
 
     @property
     @override
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> Any:
         # Translated: this entity's own name while the stack is down, the
-        # git_stack_sync entry's otherwise.
+        # git_stack_sync entry's otherwise. Typed Any: Home Assistant's
+        # "no name" marker moved in 2026.12 (_NO_NAME).
         # None until the entity is added, despite the attribute's type.
         platform_data: PlatformData | None = self.platform_data
         if platform_data is None:
-            return UNDEFINED
+            return _NO_NAME
         translations = platform_data.platform_translations
         if not self._is_down() and (
             name := translations.get(
@@ -857,7 +863,7 @@ class DockhandGitStackDeployButton(_BaseSlowGitStackButton):
         name = self._name_internal(
             None, self.platform_data.object_id_platform_translations
         )
-        return None if name is UNDEFINED else name
+        return name if isinstance(name, str) else None
 
     @property
     @override

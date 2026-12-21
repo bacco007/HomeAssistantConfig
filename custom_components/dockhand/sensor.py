@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfInformation
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -25,11 +25,13 @@ from .const import (
     CONF_ENABLE_SCHEDULES,
     CONF_ENABLE_VOLUMES,
     DEFAULT_ENABLE_RESOURCE_STATS,
+    DOMAIN,
 )
 from .coordinator import (
     DockhandFastCoordinator,
     DockhandSlowCoordinator,
     DockhandUpdateCoordinator,
+    DockhandVersionCoordinator,
 )
 from .entity import (
     DockhandContainerEntity,
@@ -37,6 +39,7 @@ from .entity import (
     DockhandStackEntity,
 )
 from .entity_defaults import enabling_chosen
+from .frontend import DOCKHAND_ICON
 from .helpers import (
     CONTAINER_VULNERABILITY_SENSORS,
     UNTAGGED_IMAGES,
@@ -49,6 +52,7 @@ from .helpers import (
     _container_has_version_suggestion_only,
     _container_inputs,
     _coordinator_env,
+    _device_id_instance,
     _ensure_env_devices,
     _ensure_hub_devices,
     _env_device,
@@ -574,6 +578,9 @@ async def async_setup_entry(
         return new
 
     # Initial registration
+    async_add_entities(
+        [DockhandVersionSensor(entry.runtime_data.version_coordinator, entry.entry_id)]
+    )
     async_add_entities(_build_fast_entities())
     async_add_entities(_build_slow_entities())
 
@@ -582,8 +589,41 @@ async def async_setup_entry(
         fast.async_add_listener(lambda: async_add_entities(_build_fast_entities()))
     )
     entry.async_on_unload(
-        slow.async_add_listener(lambda: async_add_entities(_build_slow_entities()))
+        # The fast entities too: a container's vulnerability counts come from
+        # the slow data, so its sensors can first be built when that lands.
+        slow.async_add_listener(
+            lambda: async_add_entities(
+                [*_build_slow_entities(), *_build_fast_entities()]
+            )
+        )
     )
+
+
+class DockhandVersionSensor(
+    CoordinatorEntity[DockhandVersionCoordinator], SensorEntity
+):
+    """The Dockhand version running, on the Dockhand device. The device's
+    software version shows it too, but only an entity can go on a
+    dashboard, and the update entity exists only where Dockhand's own
+    check works (not for Hawser-only installs)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "dockhand_version"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Dockhand's own icon (frontend.py), which icons.json can't name.
+    _attr_icon = DOCKHAND_ICON
+
+    def __init__(self, coordinator: DockhandVersionCoordinator, entry_id: str) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry_id}_instance_version"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, _device_id_instance(entry_id))}
+        )
+
+    @property
+    @override
+    def native_value(self) -> str | None:
+        return self.coordinator.data
 
 
 # --------------------------------------------------------------------------- #
@@ -1435,6 +1475,23 @@ class DockhandContainerVulnerabilitySensor(BaseFastContainerSensor):
             f"_{self._attr_translation_key}"
         )
 
+    @override
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # Its counts and availability come from the slow poll, so it follows
+        # that too, not only the fast one (unavailable from the saved slow
+        # data at setup until the first fetch lands, slow_snapshot.py); the
+        # inputs check writes only what changed.
+        self.async_on_remove(
+            self._slow_coordinator.async_add_listener(self._handle_coordinator_update)
+        )
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        # Nothing is keyed on entity_id: rename in place (HA 2026.11+), as
+        # event.py explains.
+        super().async_entity_id_changed(old_entity_id)  # type: ignore[misc, unused-ignore]
+
     def _slow_env(self) -> dict:
         return _coordinator_env(self._slow_coordinator.data, self._env_id)
 
@@ -1941,7 +1998,7 @@ class DockhandStackUpdateCountSensor(BaseFastStackSensor):
 class BaseSlowEnvSensor(CoordinatorEntity[DockhandSlowCoordinator], SensorEntity):
     _attr_has_entity_name = True
     # Overridden by subclasses whose *value* (existence is handled
-    # entirely by cleanup — see __init__.py's _build_live_sets, not this)
+    # entirely by cleanup — see registry_cleanup.py's _build_live_sets, not this)
     # depends on a resource fetch that can fail independently of the
     # overall slow poll succeeding — see coordinator.py's _unwrap and
     # docs/architecture.md §9. None (the default) means "not gated on any
@@ -1991,7 +2048,13 @@ class BaseSlowEnvSensor(CoordinatorEntity[DockhandSlowCoordinator], SensorEntity
 class DockhandStackStatsDescription(SensorEntityDescription):
     """One of Dockhand's own stack totals — `key` is its unique_id suffix,
     the same as the matching container stats sensor's. There's no memory
-    percentage: Dockhand doesn't report one for a stack."""
+    percentage: Dockhand doesn't report one for a stack.
+
+    The byte counts are TOTAL, not TOTAL_INCREASING like a container's:
+    they're sums over the stack's containers, so one container restarting
+    drops the sum partway, which Home Assistant takes as a reset (a false
+    spike in statistics) when it's over 10% and warns about below that.
+    TOTAL counts the drop as a drop and keeps Dockhand's own numbers."""
 
     value_fn: Callable[[dict[str, Any]], float | int | None]
     # The value while none of the stack's containers runs (Dockhand then
@@ -2043,7 +2106,7 @@ STACK_STATS_SENSORS: tuple[DockhandStackStatsDescription, ...] = (
     DockhandStackStatsDescription(
         key="network_rx",
         translation_key="stack_network_rx",
-        state_class=SensorStateClass.TOTAL_INCREASING,
+        state_class=SensorStateClass.TOTAL,
         value_fn=lambda t: _as_int(t.get("networkRx")),
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.BYTES,
@@ -2052,7 +2115,7 @@ STACK_STATS_SENSORS: tuple[DockhandStackStatsDescription, ...] = (
     DockhandStackStatsDescription(
         key="network_tx",
         translation_key="stack_network_tx",
-        state_class=SensorStateClass.TOTAL_INCREASING,
+        state_class=SensorStateClass.TOTAL,
         value_fn=lambda t: _as_int(t.get("networkTx")),
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.BYTES,
@@ -2061,7 +2124,7 @@ STACK_STATS_SENSORS: tuple[DockhandStackStatsDescription, ...] = (
     DockhandStackStatsDescription(
         key="block_read",
         translation_key="stack_block_read",
-        state_class=SensorStateClass.TOTAL_INCREASING,
+        state_class=SensorStateClass.TOTAL,
         value_fn=lambda t: _as_int(t.get("blockRead")),
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.BYTES,
@@ -2070,7 +2133,7 @@ STACK_STATS_SENSORS: tuple[DockhandStackStatsDescription, ...] = (
     DockhandStackStatsDescription(
         key="block_write",
         translation_key="stack_block_write",
-        state_class=SensorStateClass.TOTAL_INCREASING,
+        state_class=SensorStateClass.TOTAL,
         value_fn=lambda t: _as_int(t.get("blockWrite")),
         device_class=SensorDeviceClass.DATA_SIZE,
         native_unit_of_measurement=UnitOfInformation.BYTES,

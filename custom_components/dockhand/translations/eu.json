@@ -1,0 +1,1103 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Konektatu Dockhand-era",
+        "description": "Sartu zure Dockhand zerbitzariaren URLa. Autentifikazioa gaituta badago, API token bat eskatuko da.",
+        "data": {
+          "api_url": "API URL",
+          "verify_ssl": "Egiaztatu SSL ziurtagiria"
+        },
+        "data_description": {
+          "api_url": "Zure Dockhand instantziaren oinarrizko URLa.",
+          "verify_ssl": "Desmarkatu SSL ziurtagiri autosinatuak edo fidagarriak ez direnak onartzeko. Desgaitu soilik zure Dockhand instantziak ziurtagiri autosinatu bat erabiltzen badu."
+        }
+      },
+      "token": {
+        "title": "Dockhand API tokena",
+        "description": "Zure Dockhand zerbitzariak autentifikazioa behar du. Sortu API token bat Dockhand-en, **Profila → API tokenak** atalean, eta itsatsi hemen.",
+        "data": {
+          "api_token": "API tokena"
+        },
+        "data_description": {
+          "api_token": "Dockhand API token bat, dh_ aurrizkiarekin hasten dena. Sortu bat Dockhand-en interfazean, Profila → API tokenak atalean."
+        }
+      },
+      "setup_options": {
+        "title": "Aukeratu eginbideak",
+        "description": "Aukeratu zer hautazko entitate-talde sortu nahi dituzun. Hori guztia geroago alda daiteke Konfiguratu aukeran.",
+        "data": {
+          "enable_schedules": "Gaitu programazio-sentsoreak",
+          "enable_images": "Gaitu irudi-sentsoreak",
+          "enable_volumes": "Gaitu bolumen-sentsoreak",
+          "enable_networks": "Gaitu sare-sentsoreak",
+          "enable_runtime_controls": "Gaitu exekuzio-garaiko kontrolak (aurreratua)",
+          "enable_resource_stats": "Gaitu edukiontzien eta stacken CPU/memoria/sare/disko-S/I sentsoreak",
+          "enable_update_entities": "Gaitu eguneratze-entitateak",
+          "enable_precise_updates": "Gaitu eguneratze-bertsio zehatzak"
+        },
+        "data_description": {
+          "enable_schedules": "Dockhand-en mantentze-programazioetarako sentsoreak gaitzen ditu.",
+          "enable_images": "Ingurune bakoitzeko Docker irudietarako sentsoreak gaitzen ditu.",
+          "enable_volumes": "Ingurune bakoitzeko Docker bolumenetarako sentsoreak gaitzen ditu.",
+          "enable_networks": "Ingurune bakoitzeko Docker sareetarako sentsoreak gaitzen ditu.",
+          "enable_runtime_controls": "Stackik gabeko edukiontzi baten CPUaren, memoriaren eta prozesuen mugak eta berrabiarazte-politika zuzenean aldatzeko zenbaki- eta hautatzaile-entitateak sortzen ditu. Ez dago erabilgarri Compose bidez kudeatutako edukiontzietan.",
+          "enable_resource_stats": "CPU, memoria, sare eta disko-S/I sentsoreak sortzen ditu edukiontzi bakoitzerako, baita stack bakoitzaren guztizkoak ere. Lehenespenez desgaituta dago, erabiltzaile gehienek behar ez dituzten entitate asko direlako; desgaitzean, lehendik sortutakoak ere kentzen dira.",
+          "enable_update_entities": "Home Assistant-en eguneratze-entitate bat sortzen du edukiontzi bakoitzerako. Desgaitu aukera hau eguneratzeak beste modu batean kudeatzen badituzu eta ez baduzu nahi Dockhand-en edukiontziak HAren beraren eguneratze-kudeaketan agertzea. 'Eguneratu edukiontzi guztiak' botoia ere ezkutatzen du; 'Bilatu irudien eguneratzeak' botoiak funtzionatzen jarraitzen du edonola ere.",
+          "enable_precise_updates": "Eguneratze-entitateak hobetzen ditu bertsio-zenbaki zehatzak (irudien digestak) erakusteko, erregistroari aldizka egindako kontsulten bidez, irudi-etiketa soil bat erakutsi beharrean. Gainera, Dockhand-en beraren edukiontzi babestuen (Dockhand bera eta Hawser) eguneratze-egoera ikusteko modu bakarra da — Dockhand-ek ez du inoiz haien eguneratze-egoera erakusten cachean gordetzen dituen eguneratze-egiaztapenen ohiko datuetan. Goiko 'Gaitu eguneratze-entitateak' aukera behar du."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Berriro autentifikatu Dockhand-en",
+        "description": "Zure API tokenak ez du balio jada. Sortu token berri bat Dockhand-en, **Profila → API tokenak** atalean, eta sartu behean.",
+        "data": {
+          "api_token": "API tokena"
+        },
+        "data_description": {
+          "api_token": "Dockhand API token bat, dh_ aurrizkiarekin hasten dena."
+        }
+      },
+      "reconfigure": {
+        "title": "Berriro konfiguratu Dockhand",
+        "description": "Eguneratu zerbitzariaren URLa, SSL ezarpena edo API tokena. Galdeketa-tarteak edo eginbide-aukerak aldatzeko, erabili Konfiguratu horren ordez.",
+        "data": {
+          "api_url": "API URL",
+          "verify_ssl": "Egiaztatu SSL ziurtagiria",
+          "api_token": "API tokena"
+        },
+        "data_description": {
+          "api_url": "Zure Dockhand instantziaren oinarrizko URLa.",
+          "verify_ssl": "Desmarkatu SSL ziurtagiri autosinatuak edo fidagarriak ez direnak onartzeko.",
+          "api_token": "Zure uneko tokena ezkutatuta erakusten da. Ezabatu eta gorde autentifikazioa desgaitzeko (berriro eskatuko zaizu zerbitzariak oraindik behar badu). Sartu balio berri bat kredentzialak berritzeko."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Ezin izan da Dockhand-era konektatu ({reason}). Egiaztatu API URLa eta sare-konexioa.",
+      "not_dockhand": "Helbide horrek erantzun du, baina ez Dockhand-en API gisa. Sartu Dockhand-en beraren helbidea eta ataka, ez Home Assistant-eko orri bat edo haren aurrean dagoen saio-hasierako orri bat; Home Assistant-eko Dockhand aplikazio baterako, ikusi konfigurazio-dokumentazioa.",
+      "invalid_auth": "API token baliogabea. Ziurtatu dh_ aurrizkiarekin hasten den token osoa kopiatu duzula.",
+      "already_configured": "Dockhand instantzia hau dagoeneko konfiguratuta dago."
+    },
+    "abort": {
+      "already_configured": "Dockhand instantzia hau dagoeneko konfiguratuta dago.",
+      "reauth_successful": "Berriro autentifikatu da.",
+      "reconfigure_successful": "Berriro konfiguratu da."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dockhand-en aukerak",
+        "description": "Aukeratu zer hautazko entitate-talde sortu nahi dituzun. URLa, SSLa edo API tokena aldatzeko, erabili Berriro konfiguratu horren ordez.",
+        "data": {
+          "enable_schedules": "Gaitu programazio-sentsoreak",
+          "enable_images": "Gaitu irudi-sentsoreak",
+          "enable_volumes": "Gaitu bolumen-sentsoreak",
+          "enable_networks": "Gaitu sare-sentsoreak",
+          "enable_runtime_controls": "Gaitu exekuzio-garaiko kontrolak (aurreratua)",
+          "enable_resource_stats": "Gaitu edukiontzien eta stacken CPU/memoria/sare/disko-S/I sentsoreak",
+          "enable_update_entities": "Gaitu eguneratze-entitateak",
+          "enable_precise_updates": "Gaitu eguneratze-bertsio zehatzak"
+        },
+        "data_description": {
+          "enable_schedules": "Dockhand-en mantentze-programazioetarako sentsoreak gaitzen ditu.",
+          "enable_images": "Ingurune bakoitzeko Docker irudietarako sentsoreak gaitzen ditu.",
+          "enable_volumes": "Ingurune bakoitzeko Docker bolumenetarako sentsoreak gaitzen ditu.",
+          "enable_networks": "Ingurune bakoitzeko Docker sareetarako sentsoreak gaitzen ditu.",
+          "enable_runtime_controls": "Stackik gabeko edukiontzi baten CPUaren, memoriaren eta prozesuen mugak eta berrabiarazte-politika zuzenean aldatzeko zenbaki- eta hautatzaile-entitateak sortzen ditu. Ez dago erabilgarri Compose bidez kudeatutako edukiontzietan.",
+          "enable_resource_stats": "CPU, memoria, sare eta disko-S/I sentsoreak sortzen ditu edukiontzi bakoitzerako, baita stack bakoitzaren guztizkoak ere. Lehenespenez desgaituta dago, erabiltzaile gehienek behar ez dituzten entitate asko direlako; desgaitzean, lehendik sortutakoak ere kentzen dira.",
+          "enable_update_entities": "Home Assistant-en eguneratze-entitate bat sortzen du edukiontzi bakoitzerako. Desgaitu aukera hau eguneratzeak beste modu batean kudeatzen badituzu eta ez baduzu nahi Dockhand-en edukiontziak HAren beraren eguneratze-kudeaketan agertzea. 'Eguneratu edukiontzi guztiak' botoia ere ezkutatzen du; 'Bilatu irudien eguneratzeak' botoiak funtzionatzen jarraitzen du edonola ere.",
+          "enable_precise_updates": "Eguneratze-entitateak hobetzen ditu bertsio-zenbaki zehatzak (irudien digestak) erakusteko, erregistroari aldizka egindako kontsulten bidez, irudi-etiketa soil bat erakutsi beharrean. Gainera, Dockhand-en beraren edukiontzi babestuen (Dockhand bera eta Hawser) eguneratze-egoera ikusteko modu bakarra da — Dockhand-ek ez du inoiz haien eguneratze-egoera erakusten cachean gordetzen dituen eguneratze-egiaztapenen ohiko datuetan. Goiko 'Gaitu eguneratze-entitateak' aukera behar du."
+        },
+        "sections": {
+          "environment_entities": {
+            "name": "Ingurune-entitateak",
+            "description": "Lehenespenez desgaituta dauden entitateak, ingurune guztietan gaituta, baita geroago gehitzen direnetan ere.",
+            "data": {
+              "all": "Guztiak",
+              "enabled": "Gaitu ingurune guztietan"
+            },
+            "data_description": {
+              "all": "Markatu hemengo mota guztiak gaitzeko; desmarkatu guztiak desgaitzeko.",
+              "enabled": "Mota bat markatzean, leku guztietan gaitzen da, zuk zeuk desgaitu duzun lekuetan izan ezik. Desmarkatzean, berriro desgaitzen da leku guztietan, eskuz gaitu dituzunak barne."
+            }
+          },
+          "container_entities": {
+            "name": "Edukiontzi-entitateak",
+            "description": "Lehenespenez desgaituta dauden entitateak, edukiontzi guztietan gaituta, baita geroago gehitzen direnetan ere.",
+            "data": {
+              "all": "Guztiak",
+              "enabled": "Gaitu edukiontzi guztietan"
+            },
+            "data_description": {
+              "all": "Markatu hemengo mota guztiak gaitzeko; desmarkatu guztiak desgaitzeko.",
+              "enabled": "Mota bat markatzean, leku guztietan gaitzen da, zuk zeuk desgaitu duzun lekuetan izan ezik. Desmarkatzean, berriro desgaitzen da leku guztietan, eskuz gaitu dituzunak barne."
+            }
+          },
+          "stack_entities": {
+            "name": "Stack-entitateak",
+            "description": "Lehenespenez desgaituta dauden entitateak, stack guztietan gaituta, baita geroago gehitzen direnetan ere.",
+            "data": {
+              "enabled": "Gaitu stack guztietan"
+            },
+            "data_description": {
+              "enabled": "Mota bat markatzean, leku guztietan gaitzen da, zuk zeuk desgaitu duzun lekuetan izan ezik. Desmarkatzean, berriro desgaitzen da leku guztietan, eskuz gaitu dituzunak barne."
+            }
+          }
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cpu_usage": {
+        "name": "CPU erabilera",
+        "state_attributes": {
+          "cpu_count": {
+            "name": "CPUak"
+          },
+          "top_containers": {
+            "name": "Kontsumo handieneko edukiontziak"
+          }
+        }
+      },
+      "memory_usage": {
+        "name": "Memoria-erabilera"
+      },
+      "containers": {
+        "name": "Edukiontziak"
+      },
+      "stacks": {
+        "name": "Stackak"
+      },
+      "image_count": {
+        "name": "Irudi kopurua"
+      },
+      "volume_count": {
+        "name": "Bolumen kopurua"
+      },
+      "network_count": {
+        "name": "Sare kopurua"
+      },
+      "disk_usage": {
+        "name": "Disko-erabilera"
+      },
+      "activity_events": {
+        "name": "Jarduera-gertaerak",
+        "state_attributes": {
+          "recent_events": {
+            "name": "Azken gertaerak"
+          }
+        }
+      },
+      "state": {
+        "name": "Egoera",
+        "state": {
+          "created": "Sortuta",
+          "running": "Martxan",
+          "paused": "Pausatuta",
+          "restarting": "Berrabiarazten",
+          "removing": "Ezabatzen",
+          "exited": "Geldituta",
+          "dead": "Hilda"
+        },
+        "state_attributes": {
+          "exit_code": {
+            "name": "Irteera-kodea"
+          },
+          "image": {
+            "name": "Irudia"
+          },
+          "networks": {
+            "name": "Sareak"
+          },
+          "restart_count": {
+            "name": "Berrabiarazte kopurua"
+          },
+          "system_container": {
+            "name": "Sistema-edukiontzia"
+          },
+          "tag_colors": {
+            "name": "Etiketen koloreak"
+          },
+          "tags": {
+            "name": "Etiketak"
+          }
+        }
+      },
+      "health": {
+        "name": "Osasun-egoera",
+        "state": {
+          "healthy": "Osasuntsu",
+          "unhealthy": "Ez osasuntsu",
+          "starting": "Hasten"
+        }
+      },
+      "status": {
+        "name": "Egoera",
+        "state": {
+          "running": "Martxan",
+          "partial": "Partziala",
+          "restarting": "Berrabiarazten",
+          "stopped": "Geldituta",
+          "created": "Sortuta"
+        },
+        "state_attributes": {
+          "system_container": {
+            "name": "Sistema-edukiontzia"
+          },
+          "tag_colors": {
+            "name": "Etiketen koloreak"
+          },
+          "tags": {
+            "name": "Etiketak"
+          },
+          "type": {
+            "name": "Mota",
+            "state": {
+              "internal": "Barnekoa",
+              "git": "Git",
+              "untracked": "Jarraipenik gabe"
+            }
+          }
+        }
+      },
+      "containers_in_stack": {
+        "name": "Edukiontziak",
+        "state_attributes": {
+          "containers": {
+            "name": "Edukiontziak"
+          }
+        }
+      },
+      "dockhand_version": {
+        "name": "Bertsioa"
+      },
+      "hawser_agent_version": {
+        "name": "Hawser agentearen bertsioa",
+        "state_attributes": {
+          "agent_id": {
+            "name": "Agentearen IDa"
+          },
+          "agent_name": {
+            "name": "Agentearen izena"
+          }
+        }
+      },
+      "next_run": {
+        "name": "Hurrengo exekuzioa",
+        "state_attributes": {
+          "schedule_type": {
+            "state": {
+              "container_update": "Edukiontziaren eguneratzea",
+              "container_start": "Edukiontziaren abiaraztea",
+              "container_stop": "Edukiontziaren gelditzea",
+              "git_stack_sync": "Git stackaren sinkronizazioa",
+              "system_cleanup": "Sistemaren garbiketa",
+              "env_update_check": "Ingurunearen eguneratzeen egiaztapena",
+              "image_prune": "Irudien garbiketa",
+              "build_cache_prune": "Eraikuntza-cachearen garbiketa",
+              "backup": "Babeskopia",
+              "repo_prune": "Biltegiaren garbiketa",
+              "repo_check": "Biltegiaren azterketa",
+              "repo_verify": "Biltegiaren egiaztapena",
+              "stack_deploy": "Stackaren hedapena",
+              "deploy_log_reconcile": "Hedapen-erregistroaren bateratzea",
+              "env_report": "Egoera-txostena"
+            },
+            "name": "Mota"
+          },
+          "cron_expression": {
+            "name": "Cron adierazpena"
+          },
+          "enabled": {
+            "name": "Gaituta"
+          },
+          "environment": {
+            "name": "Ingurunea"
+          }
+        }
+      },
+      "last_status": {
+        "name": "Azken egoera",
+        "state": {
+          "queued": "Ilaran",
+          "running": "Exekutatzen",
+          "success": "Arrakasta",
+          "failed": "Huts egin du",
+          "skipped": "Saltatuta",
+          "warning": "Abisua",
+          "error": "Errorea",
+          "cancelled": "Bertan behera utzita",
+          "stale": "Zaharkituta"
+        },
+        "state_attributes": {
+          "schedule_type": {
+            "state": {
+              "container_update": "Edukiontziaren eguneratzea",
+              "container_start": "Edukiontziaren abiaraztea",
+              "container_stop": "Edukiontziaren gelditzea",
+              "git_stack_sync": "Git stackaren sinkronizazioa",
+              "system_cleanup": "Sistemaren garbiketa",
+              "env_update_check": "Ingurunearen eguneratzeen egiaztapena",
+              "image_prune": "Irudien garbiketa",
+              "build_cache_prune": "Eraikuntza-cachearen garbiketa",
+              "backup": "Babeskopia",
+              "repo_prune": "Biltegiaren garbiketa",
+              "repo_check": "Biltegiaren azterketa",
+              "repo_verify": "Biltegiaren egiaztapena",
+              "stack_deploy": "Stackaren hedapena",
+              "deploy_log_reconcile": "Hedapen-erregistroaren bateratzea",
+              "env_report": "Egoera-txostena"
+            },
+            "name": "Mota"
+          },
+          "cron_expression": {
+            "name": "Cron adierazpena"
+          },
+          "description": {
+            "name": "Deskribapena"
+          },
+          "duration_ms": {
+            "name": "Iraupena (ms)"
+          },
+          "enabled": {
+            "name": "Gaituta"
+          },
+          "environment": {
+            "name": "Ingurunea"
+          },
+          "error_message": {
+            "name": "Errore-mezua"
+          },
+          "is_system": {
+            "name": "Sistemaren programazioa"
+          },
+          "triggered_at": {
+            "name": "Abiarazte-unea"
+          },
+          "triggered_by": {
+            "name": "Abiarazlea",
+            "state": {
+              "cron": "Programatua",
+              "manual": "Eskuzkoa",
+              "webhook": "Webhooka"
+            }
+          },
+          "updates_found": {
+            "name": "Aurkitutako eguneratzeak"
+          }
+        }
+      },
+      "container_cpu_percent": {
+        "name": "CPU erabilera"
+      },
+      "container_memory_usage": {
+        "name": "Memoria-erabilera"
+      },
+      "container_memory_percent": {
+        "name": "Memoria-erabilera %"
+      },
+      "container_memory_limit": {
+        "name": "Memoria-muga"
+      },
+      "container_network_rx": {
+        "name": "Sare-sarrera"
+      },
+      "container_network_tx": {
+        "name": "Sare-irteera"
+      },
+      "container_block_read": {
+        "name": "Disko-irakurketa"
+      },
+      "container_block_write": {
+        "name": "Disko-idazketa"
+      },
+      "stack_cpu_percent": {
+        "name": "CPU erabilera"
+      },
+      "stack_memory_usage": {
+        "name": "Memoria-erabilera"
+      },
+      "stack_memory_limit": {
+        "name": "Memoria-muga"
+      },
+      "stack_network_rx": {
+        "name": "Sare-sarrera"
+      },
+      "stack_network_tx": {
+        "name": "Sare-irteera"
+      },
+      "stack_block_read": {
+        "name": "Disko-irakurketa"
+      },
+      "stack_block_write": {
+        "name": "Disko-idazketa"
+      },
+      "git_stack_sync_status": {
+        "name": "Sinkronizazio-egoera",
+        "state": {
+          "pending": "Zain",
+          "syncing": "Sinkronizatzen",
+          "synced": "Sinkronizatuta",
+          "error": "Errorea"
+        },
+        "state_attributes": {
+          "last_commit": {
+            "name": "Azken commita"
+          },
+          "sync_error": {
+            "name": "Sinkronizazio-errorea"
+          },
+          "auto_update": {
+            "name": "Hedapen automatikoa"
+          },
+          "webhook_enabled": {
+            "name": "Webhooka gaituta"
+          }
+        }
+      },
+      "git_stack_last_sync": {
+        "name": "Azken sinkronizazioa"
+      },
+      "host_platform": {
+        "name": "Ostalariaren plataforma",
+        "state_attributes": {
+          "architecture": {
+            "name": "Arkitektura"
+          }
+        }
+      },
+      "host_docker_version": {
+        "name": "Docker bertsioa"
+      },
+      "state_since": {
+        "name": "Egoera noiztik"
+      },
+      "uptime": {
+        "name": "Jarduera-denbora"
+      },
+      "vulnerabilities": {
+        "name": "Ahultasunak"
+      },
+      "connection_type": {
+        "name": "Konexio mota",
+        "state": {
+          "socket": "Unix socketa",
+          "direct": "Konexio zuzena",
+          "hawser-standard": "Hawser agentea (estandarra)",
+          "hawser-edge": "Hawser agentea (edge)"
+        }
+      },
+      "containers_running": {
+        "name": "Martxan dauden edukiontziak"
+      },
+      "containers_stopped": {
+        "name": "Geldituta dauden edukiontziak"
+      },
+      "containers_paused": {
+        "name": "Pausatuta dauden edukiontziak"
+      },
+      "containers_restarting": {
+        "name": "Berrabiarazten ari diren edukiontziak"
+      },
+      "containers_unhealthy": {
+        "name": "Osasuntsu ez dauden edukiontziak"
+      },
+      "stacks_running": {
+        "name": "Martxan dauden stackak"
+      },
+      "stacks_partial": {
+        "name": "Partzialki martxan dauden stackak"
+      },
+      "stacks_stopped": {
+        "name": "Geldituta dauden stackak"
+      },
+      "pending_updates": {
+        "name": "Zain dauden eguneratzeak"
+      },
+      "installable_updates": {
+        "name": "Instala daitezkeen eguneratzeak"
+      },
+      "system_updates": {
+        "name": "Sistema-edukiontzien eguneratzeak"
+      },
+      "version_tag_updates": {
+        "name": "Bertsio-etiketa berriagoak"
+      },
+      "pinned_digest_updates": {
+        "name": "Finkatutako digesten eguneratzeak"
+      },
+      "held_updates": {
+        "name": "Atxikitako eguneratzeak"
+      },
+      "memory_used": {
+        "name": "Erabilitako memoria"
+      },
+      "memory_total": {
+        "name": "Memoria guztira"
+      },
+      "disk_usage_images": {
+        "name": "Irudien disko-erabilera"
+      },
+      "disk_usage_containers": {
+        "name": "Edukiontzien disko-erabilera"
+      },
+      "disk_usage_volumes": {
+        "name": "Bolumenen disko-erabilera"
+      },
+      "disk_usage_build_cache": {
+        "name": "Eraikuntza-cachearen disko-erabilera"
+      },
+      "volume_containers": {
+        "name": "Edukiontziak",
+        "state_attributes": {
+          "containers": {
+            "name": "Edukiontziak"
+          },
+          "created": {
+            "name": "Sortze-data"
+          },
+          "driver": {
+            "name": "Kontrolatzailea"
+          },
+          "in_use": {
+            "name": "Erabilian"
+          },
+          "labels": {
+            "name": "Etiketak"
+          },
+          "mountpoint": {
+            "name": "Muntatze-puntua"
+          },
+          "scope": {
+            "name": "Esparrua"
+          }
+        }
+      },
+      "volume_size": {
+        "name": "Tamaina"
+      },
+      "activity_events_today": {
+        "name": "Gaurko jarduera-gertaerak"
+      },
+      "vulnerabilities_critical": {
+        "name": "Ahultasun kritikoak"
+      },
+      "vulnerabilities_high": {
+        "name": "Ahultasun altuak"
+      },
+      "vulnerabilities_medium": {
+        "name": "Ahultasun ertainak"
+      },
+      "vulnerabilities_low": {
+        "name": "Ahultasun baxuak"
+      },
+      "images_scanned": {
+        "name": "Eskaneatutako irudiak"
+      },
+      "hawser_last_seen": {
+        "name": "Hawser-en azken kontaktua"
+      },
+      "container_memory_cache": {
+        "name": "Memoria-cachea"
+      },
+      "stack_running_containers": {
+        "name": "Martxan dauden edukiontziak"
+      },
+      "stack_pending_updates": {
+        "name": "Zain dauden eguneratzeak"
+      },
+      "image": {
+        "unit_of_measurement": "edukiontzi",
+        "state_attributes": {
+          "containers": {
+            "name": "Edukiontziak"
+          },
+          "created": {
+            "name": "Sortze-data"
+          },
+          "digests": {
+            "name": "Digestak"
+          },
+          "size_bytes": {
+            "name": "Tamaina (byte)"
+          },
+          "source": {
+            "name": "Iturburua"
+          },
+          "tags": {
+            "name": "Etiketak"
+          },
+          "title": {
+            "name": "Izenburua"
+          },
+          "vendor": {
+            "name": "Hornitzailea"
+          },
+          "version": {
+            "name": "Bertsioa"
+          }
+        }
+      },
+      "untagged_images": {
+        "name": "Etiketarik gabe",
+        "unit_of_measurement": "edukiontzi",
+        "state_attributes": {
+          "containers": {
+            "name": "Edukiontziak"
+          },
+          "created": {
+            "name": "Sortze-data"
+          },
+          "digests": {
+            "name": "Digestak"
+          },
+          "size_bytes": {
+            "name": "Tamaina (byte)"
+          },
+          "source": {
+            "name": "Iturburua"
+          },
+          "tags": {
+            "name": "Etiketak"
+          },
+          "title": {
+            "name": "Izenburua"
+          },
+          "vendor": {
+            "name": "Hornitzailea"
+          },
+          "version": {
+            "name": "Bertsioa"
+          }
+        }
+      },
+      "network": {
+        "unit_of_measurement": "edukiontzi",
+        "state_attributes": {
+          "addresses": {
+            "name": "Helbideak"
+          },
+          "containers": {
+            "name": "Edukiontziak"
+          },
+          "driver": {
+            "name": "Kontrolatzailea"
+          },
+          "internal": {
+            "name": "Barnekoa"
+          },
+          "scope": {
+            "name": "Esparrua"
+          },
+          "subnet": {
+            "name": "Azpisarea"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "online": {
+        "name": "Linean",
+        "state_attributes": {
+          "connection_host": {
+            "name": "Ostalaria"
+          },
+          "connection_port": {
+            "name": "Ataka"
+          },
+          "labels": {
+            "name": "Etiketak"
+          }
+        }
+      },
+      "vulnerability_scanning": {
+        "name": "Ahultasunen eskaneatzea"
+      },
+      "git_stack_sync_error": {
+        "name": "Sinkronizazio-errorea",
+        "state_attributes": {
+          "sync_error": {
+            "name": "Sinkronizazio-errorea"
+          }
+        }
+      },
+      "stack_updates_available": {
+        "name": "Eguneratzeak erabilgarri",
+        "state_attributes": {
+          "pending_container_names": {
+            "name": "Eguneratzeak dituzten edukiontziak"
+          }
+        }
+      },
+      "live_updates": {
+        "name": "Zuzeneko eguneratzeak",
+        "state_attributes": {
+          "in_use": {
+            "name": "Erabilian"
+          }
+        }
+      }
+    },
+    "switch": {
+      "container_auto_update": {
+        "name": "Eguneratze automatikoa"
+      },
+      "git_stack_auto_deploy": {
+        "name": "Hedapen automatikoa"
+      },
+      "schedule_enabled": {
+        "name": "Gaituta"
+      },
+      "activity_logging": {
+        "name": "Jardueren bilketa"
+      },
+      "metrics_collection": {
+        "name": "Metriken bilketa"
+      },
+      "update_checks": {
+        "name": "Eguneratzeen egiaztapena"
+      },
+      "auto_update": {
+        "name": "Eguneratze automatikoa"
+      },
+      "image_pruning": {
+        "name": "Irudien garbiketa"
+      },
+      "build_cache_pruning": {
+        "name": "Eraikuntza-cachearen garbiketa"
+      }
+    },
+    "button": {
+      "check_updates": {
+        "name": "Bilatu irudien eguneratzeak"
+      },
+      "restart": {
+        "name": "Berrabiarazi"
+      },
+      "git_stack_deploy": {
+        "name": "Hedatu"
+      },
+      "git_stack_sync": {
+        "name": "Sinkronizatu Git-etik"
+      },
+      "stack_deploy": {
+        "name": "Berriro hedatu"
+      },
+      "env_bulk_update": {
+        "name": "Eguneratu edukiontzi guztiak"
+      },
+      "pause": {
+        "name": "Pausatu"
+      },
+      "schedule_run": {
+        "name": "Exekutatu orain"
+      },
+      "prune_images": {
+        "name": "Garbitu erabili gabeko irudiak"
+      },
+      "prune_containers": {
+        "name": "Garbitu geldituta dauden edukiontziak"
+      },
+      "prune_networks": {
+        "name": "Garbitu erabili gabeko sareak"
+      },
+      "prune_volumes": {
+        "name": "Garbitu erabili gabeko bolumenak"
+      },
+      "prune_build_cache": {
+        "name": "Garbitu eraikuntza-cachea"
+      }
+    },
+    "number": {
+      "container_memory_limit": {
+        "name": "Memoria-muga"
+      },
+      "container_cpu_limit": {
+        "name": "CPU muga"
+      },
+      "container_pids_limit": {
+        "name": "Prozesu-muga"
+      }
+    },
+    "select": {
+      "container_restart_policy": {
+        "name": "Berrabiarazte-politika",
+        "state": {
+          "no": "Ez",
+          "always": "Beti",
+          "unless-stopped": "Gelditu ezean",
+          "on-failure": "Huts egitean"
+        }
+      },
+      "vulnerability_scanner": {
+        "name": "Ahultasun-eskanerra",
+        "state": {
+          "none": "Bat ere ez",
+          "grype": "Grype",
+          "trivy": "Trivy",
+          "both": "Grype eta Trivy"
+        }
+      },
+      "image_prune_mode": {
+        "name": "Irudien garbiketa-modua",
+        "state": {
+          "dangling": "Irudi umezurtzak soilik",
+          "all": "Erabili gabeko irudi guztiak"
+        }
+      },
+      "build_cache_prune_mode": {
+        "name": "Eraikuntza-cachearen garbiketa-modua",
+        "state": {
+          "dangling": "Cache umezurtza soilik",
+          "all": "Erabili gabeko cache guztia"
+        }
+      },
+      "default_vulnerability_scanner": {
+        "name": "Ahultasun-eskaner lehenetsia",
+        "state": {
+          "none": "Bat ere ez",
+          "grype": "Grype",
+          "trivy": "Trivy",
+          "both": "Grype eta Trivy"
+        }
+      },
+      "event_collection_mode": {
+        "name": "Gertaeren bilketa-modua",
+        "state": {
+          "stream": "Transmisioa",
+          "poll": "Galdeketa"
+        }
+      },
+      "event_poll_interval": {
+        "name": "Gertaeren galdeketa-tartea",
+        "state": {
+          "30": "30 segundo",
+          "60": "60 segundo",
+          "120": "120 segundo",
+          "300": "300 segundo"
+        }
+      }
+    },
+    "event": {
+      "docker_event": {
+        "name": "Docker gertaera",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "die": "Amaituta",
+              "health_status_healthy": "Osasun-egiaztapena gaindituta",
+              "health_status_starting": "Osasun-egiaztapena hasten",
+              "health_status_unhealthy": "Osasun-egiaztapenak huts egin du",
+              "kill": "Indarrez amaituta",
+              "oom": "Memoria agortuta",
+              "pause": "Pausatuta",
+              "restart": "Berrabiarazita",
+              "start": "Abiarazita",
+              "stop": "Geldituta",
+              "unpause": "Berrekinda",
+              "update": "Eguneratuta"
+            }
+          },
+          "exit_code": {
+            "name": "Irteera-kodea"
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "action_failed": {
+      "message": "Ekintzak huts egin du: {error}"
+    },
+    "container_not_found": {
+      "message": "Ez da edukiontzia aurkitu — agian ezabatu egin da"
+    },
+    "entry_not_loaded": {
+      "message": "Dockhand instantzia hori ez dago kargatuta. Egiaztatu Ezarpenak → Gailuak eta zerbitzuak atalean."
+    },
+    "git_stack_not_found": {
+      "message": "Ez da Git stacka aurkitu — agian ezabatu egin da"
+    },
+    "invalid_target": {
+      "message": "Gailu hori ez da ekintza honek erabil dezakeen Dockhand ingurune edo edukiontzi bat."
+    },
+    "permission_denied": {
+      "message": "Dockhand-ek ukatu egin du: API tokenaren erabiltzaileak ez du horretarako baimenik. Egiaztatu erabiltzailearen rola Dockhand-en."
+    },
+    "system_container": {
+      "message": "Dockhand-en beraren edukiontzia eta Hawser agenteak ezin dira Home Assistant-etik birsortu."
+    },
+    "session_auth_unsupported": {
+      "message": "Sarrera honek saio-cookie batekin hasten du saioa, eta hori jada ez da onartzen. Erabili Berriro konfiguratu aukera API token bat sartzeko (Profila → API tokenak, Dockhand-en)."
+    },
+    "setup_failed": {
+      "message": "Ezin izan dira Dockhand-eko datuak kargatu: {error}"
+    },
+    "update_failed": {
+      "message": "Ezin izan da Dockhand-etik eguneratu: {error}"
+    },
+    "token_invalid": {
+      "message": "Dockhand-en API tokena baliogabea da edo ezeztatu egin da. Berriro autentifikatu integrazioa Ezarpenak → Gailuak eta zerbitzuak atalean."
+    },
+    "stack_not_found": {
+      "message": "Ez da stacka aurkitu — agian ezabatu egin da"
+    },
+    "no_pending_updates": {
+      "message": "Ez dago instalatzeko eguneratzerik"
+    },
+    "dockhand_failed": {
+      "message": "Dockhand-ek huts egin duela jakinarazi du, zergatik esan gabe. Haren erregistroetan informazio gehiago egon daiteke."
+    },
+    "unexpected_response": {
+      "message": "Dockhand-ek integrazio honek ulertzen ez duen erantzun bat eman du. Egiaztatu Dockhand eguneratuta dagoela."
+    },
+    "cannot_connect": {
+      "message": "Ezin izan da Dockhand-era iritsi. Egiaztatu martxan dagoela eta Home Assistant-etik eskuragarri dagoela."
+    }
+  },
+  "issues": {
+    "fetch_failed_top_level": {
+      "title": "Dockhand-ek ezin du bere datuen zati bat eskuratu",
+      "description": "Azkenekoz {resources} eskuratzen saiatu denean huts egin du, eta ordutik ez du lortu. Honi lotuta lehendik dauden gailuak eta entitateak bere horretan geratzen dira — ez da ezer kentzen huts egiten duen bitartean —, baina horren mende dagoen guztiak datu zaharkituak erakutsiko ditu edo ez da erabilgarri egongo berreskuratu arte. Begiratu Home Assistant-en erregistroa azpiko errorea aurkitzeko (bilatu \"Dockhand: error fetching\"), eta egiaztatu Dockhand instantzia eskuragarri dagoela eta normal erantzuten duela. Hau automatikoki desagertuko da berriro eskuratzea lortzen denean."
+    },
+    "fetch_failed_env": {
+      "title": "Dockhand-ek ezin ditu {env_name} ingurunearen datu batzuk eskuratu",
+      "description": "Azkenekoz \"{env_name}\" ingurunearen {resources} eskuratzen saiatu denean huts egin du, eta ordutik ez du lortu. Ingurune honetan lehendik dauden gailuak eta entitateak bere horretan geratzen dira — ez da ezer kentzen huts egiten duen bitartean —, baina eragindako datuen mende dagoen guztiak datu zaharkituak erakutsiko ditu edo ez da erabilgarri egongo berreskuratu arte. Begiratu Home Assistant-en erregistroa azpiko errorea aurkitzeko (bilatu \"Dockhand: error fetching\"), eta egiaztatu ingurune hau Dockhand-etik eskuragarri dagoela. Hau automatikoki desagertuko da berriro eskuratzea lortzen denean."
+    },
+    "runtime_update_warning": {
+      "title": "Dockhand-ek abisu bat eman du {container} edukiontzia eguneratzean",
+      "description": "Ondo aldatu da \"{container}\" edukiontziaren {field}, baina Dockhand-ek azpian Docker Engine-ri egindako deiak abisu bat itzuli du, eta baliteke aldaketa guztiz aplikatu ez izana: {warnings}\n\nEgiaztatu edukiontzia Dockhand-en interfazean uneko balioa baieztatzeko."
+    },
+    "runtime_memory_reverted": {
+      "title": "{container} edukiontziaren memoria-muga automatikoki leheneratu da",
+      "description": "\"{container}\" edukiontzia gelditu egin da haren memoria-muga jaitsi eta gutxira; hori gerta daiteke muga berria edukiontziaren benetako erabilera baino txikiagoa denean eta kernelak berehala aplikatzen duenean. Memoria-muga automatikoki leheneratu da aurreko baliora ({memory_bytes} byte). Egiaztatu edukiontziaren erregistroak eta uneko osasun-egoera Dockhand-en."
+    },
+    "retired_entities_automation": {
+      "title": "{name} automatizazioak Dockhand-en entitate ordeztuak erabiltzen ditu",
+      "description": "Dockhand-ek bere entitate batzuk berriekin ordeztu ditu, eta {link} automatizazioak entitate zaharrak erabiltzen ditu oraindik. Editatu entitate berriak erabil ditzan (entitate zaharra → entitate berria):\n\n{entities}\n\nKonponketa hau desagertu egingo da haiek erabiltzeari uzten dionean."
+    },
+    "retired_entities_script": {
+      "title": "{name} scriptak Dockhand-en entitate ordeztuak erabiltzen ditu",
+      "description": "Dockhand-ek bere entitate batzuk berriekin ordeztu ditu, eta {link} scriptak entitate zaharrak erabiltzen ditu oraindik. Editatu entitate berriak erabil ditzan (entitate zaharra → entitate berria):\n\n{entities}\n\nKonponketa hau desagertu egingo da haiek erabiltzeari uzten dionean."
+    }
+  },
+  "services": {
+    "prune": {
+      "name": "Garbitu erabili gabeko baliabideak",
+      "description": "Erabili gabeko Docker baliabideak ezabatzen ditu Dockhand ingurune batean, eta kendutakoaren berri ematen du.",
+      "fields": {
+        "device_id": {
+          "name": "Ingurunea",
+          "description": "Garbitu beharreko Dockhand ingurunea."
+        },
+        "resources": {
+          "name": "Baliabideak",
+          "description": "Zer ezabatu."
+        },
+        "all_images": {
+          "name": "Erabili gabeko irudi guztiak",
+          "description": "Ezabatu, halaber, edukiontzi batek ere erabiltzen ez dituen irudi etiketadunak, ez soilik umezurtzak (etiketarik gabeak)."
+        },
+        "all_build_cache": {
+          "name": "Erabili gabeko eraikuntza-cache guztia",
+          "description": "Ezabatu, halaber, jada erabiltzen ez den eraikuntza-cachea, ez soilik cache umezurtza. Hedatzean eraikitzen diren stackek zerbitzu guztiak berreraikiko dituzte hurrengo hedapenean."
+        }
+      }
+    },
+    "recreate_container": {
+      "name": "Birsortu edukiontzia",
+      "description": "Edukiontzi bat birsortzen du uneko konfiguraziotik abiatuta, Dockhand-en editorean gordetzean bezala, eta, nahi izanez gero, lehenik haren irudia deskargatzen du.",
+      "fields": {
+        "device_id": {
+          "name": "Edukiontzia",
+          "description": "Birsortu beharreko edukiontzia."
+        },
+        "pull": {
+          "name": "Deskargatu irudia",
+          "description": "Deskargatu berriro edukiontziaren irudia lehenik, etiketa bereko irudi berriagoa eskuratzeko."
+        }
+      }
+    }
+  },
+  "selector": {
+    "prune_resources": {
+      "options": {
+        "containers": "Geldituta dauden edukiontziak",
+        "images": "Irudiak",
+        "volumes": "Erabili gabeko bolumenak",
+        "networks": "Erabili gabeko sareak",
+        "build_cache": "Eraikuntza-cachea"
+      }
+    },
+    "environment_entities": {
+      "options": {
+        "vulnerability_scanning": "Ahultasunen eskaneatzea",
+        "activity_events": "Jarduera-gertaerak",
+        "disk_usage": "Disko-erabilera",
+        "vulnerabilities": "Ahultasunak",
+        "prune_images": "Garbitu erabili gabeko irudiak",
+        "prune_containers": "Garbitu geldituta dauden edukiontziak",
+        "prune_networks": "Garbitu erabili gabeko sareak",
+        "prune_volumes": "Garbitu erabili gabeko bolumenak",
+        "prune_build_cache": "Garbitu eraikuntza-cachea",
+        "pinned_digest_updates": "Finkatutako digesten eguneratzeak",
+        "held_updates": "Atxikitako eguneratzeak",
+        "hawser_agent_version": "Hawser agentearen bertsioa",
+        "hawser_last_seen": "Hawser-en azken kontaktua",
+        "host_docker_version": "Docker bertsioa",
+        "host_platform": "Ostalariaren plataforma",
+        "uptime": "Jarduera-denbora"
+      }
+    },
+    "container_entities": {
+      "options": {
+        "docker_event": "Docker gertaera",
+        "pause": "Pausatu",
+        "container_auto_update": "Eguneratze automatikoa",
+        "state_since": "Egoera noiztik",
+        "vulnerabilities": "Ahultasunak"
+      }
+    },
+    "stack_entities": {
+      "options": {
+        "git_stack_auto_deploy": "Hedapen automatikoa"
+      }
+    }
+  },
+  "common": {
+    "release_notes_image": "Irudia: {image}",
+    "newer_tag_available": "Bertsio-etiketa berriago bat dago erabilgarri: **{tag}**.",
+    "newer_tag_also_available": "Bertsio-etiketa berriago bat ere badago erabilgarri: **{tag}**. Hartara aldatzeko, etiketa eguneratu behar da zure compose fitxategian edo edukiontziaren konfigurazioan.",
+    "newer_tag_advisory_only": "Informazio gisa soilik da hau — edukiontzia bere uneko etiketan finkatuta dago; beraz, Instalatu aukerak ez du bertsio honetara eramango. Bertsio-berritzeko, eguneratu etiketa zure compose fitxategian edo edukiontziaren konfigurazioan.",
+    "release_notes_truncated": "… (moztuta)",
+    "versions_skipped": "_Bidean saltatutako bertsioak: {count}._",
+    "view_full_release_notes": "Ikusi bertsio-ohar osoak",
+    "view_release_notes": "Ikusi bertsio-oharrak",
+    "pinned_to_digest": "**Digest batean finkatuta.** Irudiaren etiketa digest berri batera aldatu da, baina edukiontzi hau zaharrean finkatuta dago. Eguneratzeko, aldatu digesta haren compose fitxategian edo exekuzio-komandoan; Instalatu aukerak finkatutako irudia berriro deskargatuko luke soilik.",
+    "update_held": "**Eguneratzea atxikita:** {hours} ordu itxaron behar da oraindik irudiak Dockhand-en ezarritako gutxieneko adina bete arte. Horren ondoren instalatu ahal izango da.",
+    "update_held_until_check": "**Eguneratzea atxikita:** irudi berriak Dockhand-en ezarritako gutxieneko adina bete du. Dockhand-ek eguneratzeak bilatzen dituen hurrengo aldian instalatu ahal izango da (edo **Bilatu irudien eguneratzeak** sakatu ondoren).",
+    "scanner_may_block_update": "Ingurune honek irudiak eskaneatzen ditu ahultasunen bila, eguneratu aurretik. Konfiguratutako politikaren arabera, eguneratze hau blokeatu egin daiteke aurkikuntzek atalasea gainditzen badute.",
+    "system_container_update": "Sistema-edukiontzi bat da hau, eta zuzenean Docker ostalarian eguneratu behar da.",
+    "updates_disabled_by_label": "Eguneratzeak desgaituta daude `dockhand.update=false` etiketaren bidez.",
+    "fetch_resource_auto_update_settings": "eguneratze automatikoaren ezarpenak",
+    "fetch_resource_container_stats": "edukiontzien estatistikak",
+    "fetch_resource_container_vulnerabilities": "edukiontzi bakoitzeko ahultasunak",
+    "fetch_resource_containers": "edukiontziak",
+    "fetch_resource_environments": "inguruneak",
+    "fetch_resource_git_stacks": "Git stackak",
+    "fetch_resource_host": "ostalariaren xehetasunak",
+    "fetch_resource_images": "irudiak",
+    "fetch_resource_networks": "sareak",
+    "fetch_resource_pending_updates": "zain dauden eguneratzeak",
+    "fetch_resource_recent_events": "azken gertaerak",
+    "fetch_resource_runtime_config": "edukiontzien exekuzio-garaiko ezarpenak",
+    "fetch_resource_schedules": "programazioak",
+    "fetch_resource_stack_stats": "stacken estatistikak",
+    "fetch_resource_stacks": "stackak",
+    "fetch_resource_volume_sizes": "bolumenen tamainak",
+    "fetch_resource_volumes": "bolumenak",
+    "fetch_resource_vulnerabilities": "ahultasun kopuruak"
+  }
+}

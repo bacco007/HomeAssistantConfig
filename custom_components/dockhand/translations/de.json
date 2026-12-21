@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Verbindung zu Dockhand fehlgeschlagen. API-URL und Netzwerkverbindung prüfen.",
+      "cannot_connect": "Verbindung zu Dockhand fehlgeschlagen ({reason}). API-URL und Netzwerkverbindung prüfen.",
       "not_dockhand": "Diese Adresse hat geantwortet, aber nicht als Dockhand-API. Gib die eigene Adresse und den Port von Dockhand ein, keine Home-Assistant-Seite und keine vorgeschaltete Anmeldeseite; für eine Dockhand-App in Home Assistant siehe die Einrichtungsanleitung.",
       "invalid_auth": "Ungültiges API-Token. Stelle sicher, dass du das vollständige Token beginnend mit dh_ kopiert hast.",
       "already_configured": "Diese Dockhand-Instanz ist bereits konfiguriert."
@@ -269,6 +269,9 @@
             "name": "Container"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "Version"
       },
       "hawser_agent_version": {
         "name": "Hawser-Agent-Version",

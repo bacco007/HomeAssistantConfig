@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Não é possível conectar ao Dockhand. Verifique a URL da API e a conectividade de rede.",
+      "cannot_connect": "Não é possível conectar ao Dockhand ({reason}). Verifique a URL da API e a conectividade de rede.",
       "not_dockhand": "Esse endereço respondeu, mas não como a API do Dockhand. Introduza o endereço e a porta do próprio Dockhand, não uma página do Home Assistant nem uma página de início de sessão à frente dele; para uma app do Dockhand no Home Assistant, consulte a documentação de configuração.",
       "invalid_auth": "Token de API inválido. Certifique-se de que copiou o token completo começando com dh_.",
       "already_configured": "Esta instância do Dockhand já está configurada."
@@ -269,6 +269,9 @@
             "name": "Contêineres"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "Versão"
       },
       "hawser_agent_version": {
         "name": "Versão do agente Hawser",

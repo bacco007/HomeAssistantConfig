@@ -43,22 +43,20 @@ RETRY_UNAVAILABLE = 3600.0
 def events_expected(fast_data: dict[str, Any] | None) -> bool:
     """Whether Dockhand watches Docker events for any environment.
 
-    It does for an environment that collects activity or metrics, and a
-    Hawser Edge agent always sends its own. Otherwise the feed would only
-    ever carry heartbeats.
+    Otherwise the feed would only ever carry heartbeats.
     """
     return any(env_sends_events(env) for env in _all_envs(fast_data).values())
 
 
 def env_sends_events(env: dict[str, Any]) -> bool:
     """Whether Dockhand sends Docker events for this environment's slice of
-    the fast coordinator's data."""
-    stats = env.get("stats") or {}
-    return bool(
-        stats.get("collectActivity")
-        or stats.get("collectMetrics")
-        or stats.get("connectionType") == "hawser-edge"
-    )
+    the fast coordinator's data.
+
+    Dockhand watches an environment's events only while its activity
+    collection is on, Hawser Edge agents included; metrics collection alone
+    doesn't start it.
+    """
+    return bool((env.get("stats") or {}).get("collectActivity"))
 
 
 def container_event_signal(entry_id: str, env_id: int, name: str) -> str:

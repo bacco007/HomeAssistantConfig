@@ -34,6 +34,10 @@ def _raise_failure(message: object) -> NoReturn:
     raise DockhandFailedError
 
 
+# Set by Dockhand on a list it answered empty because Docker was unreachable.
+ENV_ERROR_HEADER = "X-Dockhand-Env-Error"
+
+
 class DockhandError(Exception):
     """Base class for Dockhand API errors."""
 
@@ -52,6 +56,13 @@ class DockhandPermissionError(DockhandError):
 class DockhandUnexpectedResponseError(DockhandError):
     """Dockhand answered, but not in the shape this integration expects:
     usually a Dockhand version that changed the route."""
+
+
+class DockhandEnvUnreachableError(DockhandError):
+    """Dockhand answered for an environment whose Docker it couldn't reach.
+    Its container, stack and image lists answer 200 with `[]` then, marked
+    by an `X-Dockhand-Env-Error: unreachable` header (1.0.61+); the empty
+    list says nothing about what the environment holds."""
 
 
 class DockhandFailedError(DockhandError):
@@ -164,6 +175,10 @@ class DockhandClient:
             method, url, headers=headers, timeout=timeout, **kwargs
         ) as resp:
             await self._raise_for_status(resp, method, path)
+            if resp.headers.get(ENV_ERROR_HEADER) == "unreachable":
+                raise DockhandEnvUnreachableError(
+                    f"{path}: Docker in this environment is unreachable"
+                )
             try:
                 return await resp.json(content_type=None)
             except ValueError:

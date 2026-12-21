@@ -109,6 +109,14 @@ def _kind(entry_id: str, identifiers: Iterable[tuple[str, str]]) -> str | None:
     return None
 
 
+def _identifiers(info: Any) -> Iterable[tuple[str, str]]:
+    """A DeviceInfo's identifiers: a dataclass from Home Assistant 2026.12
+    (its dict access deprecated), a dict before."""
+    if isinstance(info, dict):
+        return info.get("identifiers") or ()
+    return getattr(info, "identifiers", None) or ()
+
+
 def enabling_chosen(
     entry_id: str, options: Mapping[str, Any], add: AddEntitiesCallback
 ) -> AddEntitiesCallback:
@@ -118,7 +126,7 @@ def enabling_chosen(
     def _add(new_entities: Iterable[Entity], update_before_add: bool = False) -> None:
         entities = list(new_entities)
         for entity in entities:
-            kind = _kind(entry_id, (entity.device_info or {}).get("identifiers") or ())
+            kind = _kind(entry_id, _identifiers(entity.device_info))
             if kind and entity.translation_key in turned_on[kind]:
                 entity._attr_entity_registry_enabled_default = True
         add(entities, update_before_add)

@@ -1,6 +1,10 @@
 {
   "domain": "dockhand",
   "name": "Dockhand",
+  "after_dependencies": [
+    "frontend",
+    "http"
+  ],
   "categories": [
     "computers_network.nas_servers"
   ],
@@ -21,5 +25,5 @@
   ],
   "quality_scale": "platinum",
   "requirements": [],
-  "version": "2.2.0"
+  "version": "2.3.0"
 }

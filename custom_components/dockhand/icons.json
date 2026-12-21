@@ -73,11 +73,13 @@
       "state": {
         "default": "mdi:docker",
         "state": {
+          "created": "mdi:plus-circle-outline",
           "running": "mdi:play-circle",
-          "stopped": "mdi:stop-circle",
           "paused": "mdi:pause-circle",
           "restarting": "mdi:restart",
-          "exited": "mdi:stop-circle-outline"
+          "removing": "mdi:delete-circle",
+          "exited": "mdi:stop-circle-outline",
+          "dead": "mdi:close-circle"
         }
       },
       "health": {
@@ -93,7 +95,9 @@
         "state": {
           "running": "mdi:play-circle",
           "partial": "mdi:circle-half-full",
-          "stopped": "mdi:stop-circle"
+          "restarting": "mdi:restart",
+          "stopped": "mdi:stop-circle",
+          "created": "mdi:circle-outline"
         }
       },
       "containers_in_stack": {

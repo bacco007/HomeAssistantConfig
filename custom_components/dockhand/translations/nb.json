@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Kan ikke koble til Dockhand. Sjekk API-URL og nettverkstilkobling.",
+      "cannot_connect": "Kan ikke koble til Dockhand ({reason}). Sjekk API-URL og nettverkstilkobling.",
       "not_dockhand": "Den adressen svarte, men ikke som Dockhands API. Skriv inn Dockhands egen adresse og port, ikke en Home Assistant-side eller en innloggingsside foran den; for en Dockhand-app i Home Assistant, se oppsettdokumentasjonen.",
       "invalid_auth": "Ugyldig API-token. Sørg for at du kopierte hele tokenet som starter med dh_.",
       "already_configured": "Denne Dockhand-instansen er allerede konfigurert."
@@ -269,6 +269,9 @@
             "name": "Beholdere"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "Versjon"
       },
       "hawser_agent_version": {
         "name": "Hawser-agentversjon",

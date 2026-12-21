@@ -65,8 +65,7 @@ class DockhandContainerEventEntity(DockhandContainerEntity, EventEntity):
 
     Off by default: it's for automations, and every container gets one.
     Only fires while the live feed is connected; Dockhand sends events only
-    for environments that collect activity or metrics (or use Hawser Edge),
-    so elsewhere it's unavailable.
+    for environments that collect activity, so elsewhere it's unavailable.
     """
 
     _attr_translation_key = "docker_event"

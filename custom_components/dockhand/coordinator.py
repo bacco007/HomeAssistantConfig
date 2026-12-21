@@ -96,7 +96,7 @@ def _unwrap(
 
     `failures`/`key` are optional for genuinely inconsequential fetches — but
     every call site that feeds into anything cleanup logic could act on (see
-    __init__.py's _build_live_sets) MUST pass both. Without them, a real fetch
+    registry_cleanup.py's _build_live_sets) MUST pass both. Without them, a real fetch
     failure (DNS resolution failure, timeout, connection reset, a 5xx —
     anything) silently becomes indistinguishable from "genuinely empty," and
     downstream cleanup — which exists specifically to remove entities for
@@ -127,8 +127,10 @@ class _RemovalGuard:
     on its evidence.
 
     Dockhand's containers, stacks and images routes answer HTTP 200 with
-    `[]` when Docker can't be reached, and a container being recreated (an
-    update) briefly drops out of the list. Removing a device loses its
+    `[]` when Docker can't be reached (1.0.61 and later mark that, and the
+    client raises DockhandEnvUnreachableError, a plain failed fetch; older
+    releases don't), and a container being recreated (an update) briefly
+    drops out of the list on any version. Removing a device loses its
     entities' history in between, so whatever went missing has to still be
     missing on the next refresh, and an empty list also needs Dockhand's
     own count (when there is one) to agree.
@@ -750,7 +752,7 @@ class DockhandFastCoordinator(_TimedCoordinator[dict[str, Any]]):
             "container_tags": container_tags,
             "stack_tags": stack_tags,
             "state_since": state_since,
-            # Checked by __init__.py's _build_live_sets before an empty
+            # Checked by registry_cleanup.py's _build_live_sets before an empty
             # list counts as grounds for cleanup. Unconfirmed emptiness
             # isn't a failure, so it raises no repair issue.
             "fetch_failures": failures,

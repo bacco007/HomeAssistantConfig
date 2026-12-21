@@ -73,7 +73,7 @@
       }
     },
     "error": {
-      "cannot_connect": "Impossible de se connecter à Dockhand. Vérifiez l'URL de l'API et la connectivité réseau.",
+      "cannot_connect": "Impossible de se connecter à Dockhand ({reason}). Vérifiez l'URL de l'API et la connectivité réseau.",
       "not_dockhand": "Cette adresse a répondu, mais pas comme l'API de Dockhand. Saisissez l'adresse et le port de Dockhand lui-même, pas une page de Home Assistant ni une page de connexion placée devant ; pour une app Dockhand dans Home Assistant, consultez la documentation d'installation.",
       "invalid_auth": "Jeton API invalide. Assurez-vous d'avoir copié le jeton complet commençant par dh_.",
       "already_configured": "Cette instance Dockhand est déjà configurée."
@@ -269,6 +269,9 @@
             "name": "Conteneurs"
           }
         }
+      },
+      "dockhand_version": {
+        "name": "Version"
       },
       "hawser_agent_version": {
         "name": "Version de l'agent Hawser",
