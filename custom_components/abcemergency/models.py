@@ -108,8 +108,10 @@ class EmergencyIncident:
         default=None, repr=False, compare=False
     )
     _tier_consistent: bool = field(default=False, repr=False, compare=False)
+    _tier_absent: bool = field(default=False, repr=False, compare=False)
     _geometry_corroborated: bool = field(default=False, repr=False, compare=False)
     _area_preserved: bool = field(default=False, repr=False, compare=False)
+    _archive_explicitly_null: bool = field(default=False, repr=False, compare=False)
 
 
 @dataclass(frozen=True)

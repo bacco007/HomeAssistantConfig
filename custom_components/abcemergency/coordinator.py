@@ -16,6 +16,7 @@ import asyncio
 import logging
 import re
 import threading
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -109,7 +110,7 @@ from .helpers import (
     sanitize_plain_text,
     sanitize_web_url,
 )
-from .helpers_geo import check_incident_containment, point_in_incident, prepare_incident_geometry
+from .helpers_geo import check_incident_containment, prepare_incident_geometry
 from .models import Coordinate, CoordinatorData, EmergencyIncident
 from .notification import AnnouncedWarnings, select_notification_incident
 from .warning_levels import (
@@ -335,7 +336,10 @@ def _nonmatching_containment(
 
 
 async def _async_fetch_state(
-    hass: HomeAssistant, client: ABCEmergencyClient, state: str
+    hass: HomeAssistant,
+    client: ABCEmergencyClient,
+    state: str,
+    reads: set[asyncio.Task[EmergencySearchResponse]] | None = None,
 ) -> EmergencySearchResponse:
     """Share identical in-flight state reads within this Home Assistant instance.
 
@@ -364,11 +368,15 @@ async def _async_fetch_state(
         request.task.add_done_callback(release)
 
     request.waiters += 1
+    if reads is not None:
+        reads.add(request.task)
     try:
         # Unlike awaiting the task, wait() does not forward our cancellation
         await asyncio.wait([request.task])
         response: EmergencySearchResponse = request.task.result()
     finally:
+        if reads is not None:
+            reads.discard(request.task)
         request.waiters -= 1
         if not request.waiters and not request.task.done():
             del requests[key]
@@ -693,7 +701,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._publication_token: object | None = None
         self._checked_at = monotonic()
         self._pending_zone_containment: tuple[CoordinatorData, frozenset[str]] | None = None
-        self._unpublished_zone: CoordinatorData | None = None
+        self._unpublished_location: CoordinatorData | None = None
+        self._location_inputs_pending: bool = False
+        self._active_state_reads: set[asyncio.Task[EmergencySearchResponse]] = set()
         self._state_publication_pending: bool = False
         self._publication_cancelled: bool = False
         self._diagnostics_recovery: CoordinatorData | None = None
@@ -1108,7 +1118,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._instance_type != INSTANCE_TYPE_ZONE
             # The next poll can already contain new instructions while its
             # history save leaves the previous snapshot visible to listeners.
-            or self._unpublished_zone is not None
+            or self._unpublished_location is not None
             or not self.coverage_config_current
             or not self.last_update_success
             or data is None
@@ -1129,15 +1139,28 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         return monotonic() - self._checked_at
 
     @property
+    def _feed_result_pending(self) -> bool:
+        """Include shared task completion before asyncio.wait resumes this entry."""
+        return self._location_inputs_pending or any(
+            task.done() for task in self._active_state_reads
+        )
+
+    @property
     def diagnostics_publication_gap(self) -> str | None:
-        """Explain a pending Zone or State publication or a cancelled check in any mode."""
-        if self._unpublished_zone is not None or self._state_publication_pending:
+        """Explain a pending publication or a cancelled check in any mode."""
+        if (
+            self._feed_result_pending
+            or self._unpublished_location is not None
+            or self._state_publication_pending
+        ):
             return "publication_pending"
         return "publication_cancelled" if self._publication_cancelled else None
 
-    def zone_miss_uncertain(self, event_type: str | None) -> bool:
-        """Reject absence contradicted by a processed but unpublished Zone poll."""
-        pending = self._unpublished_zone
+    def location_miss_uncertain(self, event_type: str | None) -> bool:
+        """Reject absence while inputs are unchecked or a pending result contradicts it."""
+        if self._feed_result_pending:
+            return True
+        pending = self._unpublished_location
         return pending is not None and (
             pending.feed_incomplete
             or any(
@@ -1177,7 +1200,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         pending = self._pending_zone_containment
         if pending is not None and pending[0] is self.data:
             self._pending_zone_containment = None
-            self._unpublished_zone = None
+            self._unpublished_location = None
             if self.last_update_success and self._is_current_entry() and not self._history_removed:
                 self._publication_token = object()
                 self._dispatch_current_containment_events(*pending)
@@ -1231,6 +1254,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         """
         checkpoint: asyncio.Task[None] | None = None
         async with self._publish_lock:
+            # A shared read may already hold changed instructions before the
+            # first result reaches this coordinator. Only publication of a new
+            # Zone poll can restore private eligibility, even after cancellation.
+            self._publication_token = None
             publication = self._person_publication = (
                 _PersonPublication(self.data, self._last_successful_feed_check)
                 if self._instance_type == INSTANCE_TYPE_PERSON
@@ -1288,7 +1315,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._state_publication_pending = False
                 self._diagnostics_recovery = None
                 self._pending_zone_containment = None
-                self._unpublished_zone = None
+                self._unpublished_location = None
                 self._person_publication = None
                 if publication is not None and publication.unsubscribe is not None:
                     publication.unsubscribe()
@@ -1332,12 +1359,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if fix is None or state is None:
             return False, False
         data = self.data
+        revision = self._person_diagnostics_revision
         return True, bool(
             entity_id == self._person_entity_id
             and data is not None
             and data.location_available
             and (fix.latitude, fix.longitude) == (data.current_latitude, data.current_longitude)
-            and self._person_diagnostics_revision == (fix, state.last_updated, state.context.id)
+            and revision is not None
+            and revision[0] == fix
+            # A return after GPS loss can reuse both the context and the
+            # timestamp value. Core keeps this datetime object on identical
+            # writes but replaces it on changes. Avoid retaining a whole State.
+            and revision[1] is state.last_updated
+            and revision[2] == state.context.id
         )
 
     def _remember_seen_warnings(self) -> None:
@@ -1451,7 +1485,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 if data.location_available
                 else self.data
             )
-            data = self._preserve_incomplete_snapshot(previous, data)
+            data = self._preserve_incomplete_snapshot(previous, data, self._recheck_boundary)
             data = self._preserve_previous_aggregates(previous, data)
         if data.feed_incomplete:
             self._last_feed_incomplete = True
@@ -1485,7 +1519,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 # for storage. Cancellation must not revive the old token.
                 self._publication_token = None
                 self._checked_at = monotonic()
-                self._unpublished_zone = data
+                self._unpublished_location = data
             elif self._instance_type == INSTANCE_TYPE_STATE and self._publish_lock.locked():
                 # Until Core publishes, State counts and freshness still belong
                 # to the previous check. No candidate details are needed here.
@@ -1543,10 +1577,24 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             <= 0.1
         )
 
+    def _recheck_boundary(
+        self, latitude: float, longitude: float, incident: EmergencyIncident
+    ) -> tuple[bool, bool]:
+        """Retire a failed prepared set without evicting newer geometry for this ID."""
+        matches, failed = check_incident_containment(latitude, longitude, incident)
+        if failed:
+            cached = self._prepared_geometry_by_id.get(incident.id)
+            if cached is not None and cached[1] is incident._prepared_polygons:
+                del self._prepared_geometry_by_id[incident.id]
+        return matches, failed
+
     @staticmethod
     def _preserve_incomplete_snapshot(
         previous: CoordinatorData,
         current: CoordinatorData,
+        recheck: Callable[
+            [float, float, EmergencyIncident], tuple[bool, bool]
+        ] = check_incident_containment,
     ) -> CoordinatorData:
         """Retain prior alerts and containment when coverage is incomplete."""
         observed_nearby_by_id = {incident.id: incident for incident in current.incidents}
@@ -1628,12 +1676,17 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # higher tier in place of a new covering report with the same ID.
         hazards = {report.event_type for report in current.containing_incidents}
         hazards.update(current._polled_covering_hazards or ())
+        rejected = current.polygon_rejected
         if current.instance_type == INSTANCE_TYPE_PERSON and current.location_available:
             # A retained polygon must independently cover this fix.
             lat, lon = current.current_latitude, current.current_longitude
             if lat is not None and lon is not None:
                 for report in containing:
-                    if report.event_type not in hazards and point_in_incident(lat, lon, report):
+                    if report.event_type in hazards:
+                        continue
+                    matches, failed = recheck(lat, lon, report)
+                    rejected |= failed
+                    if matches:
                         hazards.add(report.event_type)
         elif current.instance_type == INSTANCE_TYPE_ZONE:
             # The fixed location also keeps its retained matches.
@@ -1641,6 +1694,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         return replace(
             current,
             _polled_covering_hazards=frozenset(hazards),
+            polygon_rejected=rejected,
             incidents=incidents,
             total_count=max(current.total_count, previous.total_count),
             containing_incidents=containing,
@@ -1795,7 +1849,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         try:
             _LOGGER.debug("Fetching emergency data for configured state")
-            response = await _async_fetch_state(self.hass, self._client, self._state)
+            response = await _async_fetch_state(
+                self.hass, self._client, self._state, self._active_state_reads
+            )
         except (ABCEmergencyConnectionError, TimeoutError) as err:
             category = (
                 "timeout"
@@ -1852,11 +1908,20 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         async def fetch(
             state: str,
         ) -> tuple[str, EmergencySearchResponse | None, Exception | None]:
+            error: Exception | None = None
             try:
-                response = await _async_fetch_state(self.hass, self._client, state)
-                return state, response, None
+                response = await _async_fetch_state(
+                    self.hass, self._client, state, self._active_state_reads
+                )
             except (ABCEmergencyConnectionError, ABCEmergencyAPIError, TimeoutError) as err:
-                return state, None, err
+                response = None
+                error = err
+            finally:
+                # Keep the veto until all workers drain, even for cancellation
+                # or an unexpected exception that must still reach Core.
+                self._publication_token = None
+                self._location_inputs_pending = True
+            return state, response, error
 
         tasks = [asyncio.create_task(fetch(state)) for state in states]
         try:
@@ -1874,6 +1939,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             raise
+        finally:
+            self._location_inputs_pending = False
         for state, response, err in results:
             if err is not None:
                 failures.append((state, err))
@@ -2160,7 +2227,16 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 )
                 check_source()
                 if self._history_needs_checkpoint() or self._history_lock.locked():
-                    await asyncio.shield(self._queue_person_history_checkpoint())
+                    # While earlier history drains, a processed warning or a
+                    # failed state fetch can invalidate an old negative. Do
+                    # not publish this candidate until the fix is rechecked.
+                    self._unpublished_location = (
+                        data if feed_complete else replace(data, feed_incomplete=True)
+                    )
+                    try:
+                        await asyncio.shield(self._queue_person_history_checkpoint())
+                    finally:
+                        self._unpublished_location = None
                     check_source()
             if publication is not None:
                 publication.check = check_source
@@ -2256,12 +2332,20 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 incident._prepared_polygon_source = cached[0]
             else:
                 work.append(incident)
-        for offset in range(0, len(work), 8):
-            batch = work[offset : offset + 8]
-            await self.hass.async_add_executor_job(_prepare_geometry_batch, batch)
-            await asyncio.sleep(0)
-            if not self._is_current_entry():
-                break
+        if work:
+            # The new reports are here but their boundaries are not checked.
+            # Do not let a previous miss or private Zone grant survive the wait.
+            self._publication_token = None
+            self._location_inputs_pending = True
+            try:
+                for offset in range(0, len(work), 8):
+                    batch = work[offset : offset + 8]
+                    await self.hass.async_add_executor_job(_prepare_geometry_batch, batch)
+                    await asyncio.sleep(0)
+                    if not self._is_current_entry():
+                        break
+            finally:
+                self._location_inputs_pending = False
         if not self._is_current_entry():
             self._prepared_geometry_by_id.clear()
             return CoordinatorData(
@@ -2272,15 +2356,27 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 current_latitude=latitude,
                 current_longitude=longitude,
             )
+        rejected_ids: set[str] = set()
         result = self._process_location_emergencies_from_incidents(
-            incidents, latitude, longitude, instance_type
+            incidents, latitude, longitude, instance_type, rejected_ids=rejected_ids
         )
         result.geometry_generation = generation
+        # Even a fully prepared set can raise during containment. Retire the
+        # cached set and prevent re-admission until a fresh check succeeds.
+        for incident_id in rejected_ids:
+            self._prepared_geometry_by_id.pop(incident_id, None)
+            active_polygons.pop(incident_id, None)
         for incident in incidents:
             if incident.id in active_polygons:
                 geometry_snapshot = incident._prepared_polygon_source
                 prepared = incident._prepared_polygons
-                if geometry_snapshot is not None and prepared is not None:
+                # A preparation error may be transient. Keep usable parts for
+                # this poll, but retry incomplete sets on the next poll (#278).
+                if (
+                    geometry_snapshot is not None
+                    and prepared is not None
+                    and len(prepared) == len(geometry_snapshot)
+                ):
                     self._prepared_geometry_by_id[incident.id] = (
                         geometry_snapshot,
                         cast(list[object], prepared),
@@ -2341,6 +2437,13 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 feature_affected_abc_region=matched.affected_abc_region,
             )
             if incident is not None:
+                # Private veto only. Null is not proof of an active warning.
+                if observation.feature is not None:
+                    properties = observation.feature["properties"]
+                    incident._archive_explicitly_null = (
+                        "systemArchivedTime" in properties
+                        and properties["systemArchivedTime"] is None
+                    )
                 incidents.append(incident)
             else:
                 self._last_feed_incomplete = True
@@ -2352,6 +2455,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         latitude: float,
         longitude: float,
         instance_type: Literal["zone", "person"],
+        *,
+        rejected_ids: set[str] | None = None,
     ) -> CoordinatorData:
         """Compute containment and publish the location snapshot on the loop."""
         # CRITICAL: Check containment for ALL incidents BEFORE radius filtering
@@ -2365,6 +2470,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 contains, failed = check_incident_containment(latitude, longitude, incident)
                 if failed:
                     polygon_rejected = True
+                    if rejected_ids is not None:
+                        rejected_ids.add(incident.id)
                     self._note_malformed_feed()
                 # Use object.__setattr__ to modify frozen-like dataclass field
                 object.__setattr__(incident, "contains_point", contains)
@@ -2646,6 +2753,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             hazard_severity=warning_levels.hazard_severity,
             official_warning_tier=warning_levels.official_warning_tier,
             _tier_consistent=warning_levels.tier_consistent,
+            _tier_absent=warning_levels.tier_absent,
             _geometry_corroborated=geometry_corroborated,
             _area_preserved=area_preserved,
             warning_freshness=freshness,
@@ -3141,16 +3249,13 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # A partial snapshot can carry a warning across many small GPS
             # moves. Keep that warning, but do not repeat an inside claim
             # beyond its own polygon. A missed reminder is not an exit.
-            if (
-                self._instance_type == INSTANCE_TYPE_PERSON
-                and data.feed_incomplete
-                and (
-                    monitored_lat is None
-                    or monitored_lon is None
-                    or not point_in_incident(monitored_lat, monitored_lon, incident)
-                )
-            ):
-                continue
+            if self._instance_type == INSTANCE_TYPE_PERSON and data.feed_incomplete:
+                if monitored_lat is None or monitored_lon is None:
+                    continue
+                matches, failed = self._recheck_boundary(monitored_lat, monitored_lon, incident)
+                data.polygon_rejected |= failed
+                if not matches:
+                    continue
             self._fire_inside_polygon_event(incident, data, monitored_lat, monitored_lon)
             check_dispatch()
 

@@ -146,6 +146,12 @@ class _AttemptsView(HomeAssistantView):
                 and isinstance(handle, str)
                 and await backend.async_seen(user.id, handle)
             ):
+                # The write can commit while access is withdrawn. Preserve the
+                # result, but do not confirm it to a retired login or binding.
+                if not user.is_active:
+                    return _error(HTTPStatus.UNAUTHORIZED, "unauthorized")
+                if self._resolve(user.id, session_id) is not backend:
+                    return _error(HTTPStatus.NOT_FOUND, "not_found")
                 return web.json_response({"seen": True}, headers=_HEADERS)
         except Exception:
             # Neither a resolver/journal exception nor its traceback is a safe response or log.

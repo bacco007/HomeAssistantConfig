@@ -70,6 +70,13 @@ class Warning:
     The provider must supply canonical, nonempty single-line material, including
     a verified actionable link. This module checks shape, not meaning or origin.
     A material change must carry a strictly newer source time.
+    ``instructions`` is None only when the qualified search response has none. The
+    warning page can still have some, so a consumer must link there and must never
+    say that no action is needed. None is material, not a wildcard (#304).
+    Tier ``untiered`` means the source published no tier label at all, as for
+    Bureau of Meteorology warnings. It is not a lower tier and says nothing about
+    urgency. ``headline`` is then required, because it alone can show a change of
+    warning class. It must be None for every tiered warning.
     """
 
     issuer: str
@@ -78,9 +85,10 @@ class Warning:
     source_time: int
     tier: str
     relation: str
-    instructions: str
+    instructions: str | None
     affected_area: str
     action_link: str
+    headline: str | None = None
 
 
 @dataclass(frozen=True, repr=False)
@@ -375,6 +383,8 @@ def _typed_warning(warning: Warning) -> bool:
     return (
         type(warning) is Warning
         and type(warning.source_time) is int
+        and (warning.instructions is None or type(warning.instructions) is str)
+        and (warning.headline is None or type(warning.headline) is str)
         and all(
             type(part) is str
             for part in (
@@ -383,7 +393,6 @@ def _typed_warning(warning: Warning) -> bool:
                 warning.source_id,
                 warning.tier,
                 warning.relation,
-                warning.instructions,
                 warning.affected_area,
                 warning.action_link,
             )
@@ -401,16 +410,20 @@ def _typed_warnings(warnings: tuple[Warning, ...]) -> bool:
 
 
 def _observe(state: _State, warning: Warning) -> tuple[str, str]:
+    published = () if warning.instructions is None else (warning.instructions,)
+    untiered = warning.tier == "untiered"
+    headline = () if warning.headline is None else (warning.headline,)
     if (
         not all(
             _label(part) and part.isprintable() and part == part.strip()
             for part in (warning.issuer, warning.feed, warning.source_id)
         )
-        or warning.tier not in {"advice", "watch_and_act", "emergency_warning"}
+        or warning.tier not in {"advice", "watch_and_act", "emergency_warning", "untiered"}
+        or untiered is not bool(headline)
         or warning.relation not in {"inside", "nearby"}
         or any(
             not field or len(field) > 16384 or not field.isprintable() or field != field.strip()
-            for field in (warning.instructions, warning.affected_area, warning.action_link)
+            for field in (*published, *headline, warning.affected_area, warning.action_link)
         )
     ):
         raise ValueError
@@ -418,12 +431,16 @@ def _observe(state: _State, warning: Warning) -> tuple[str, str]:
     return (
         state.digest("incident", warning.issuer, warning.feed, warning.source_id),
         state.digest(
-            "material",
+            # A separate label keeps absence distinct from any published text.
+            # Digests of warnings with instructions are unchanged.
+            "material" if published else "material_without_instructions",
             warning.tier,
             warning.relation,
-            warning.instructions,
+            *published,
             warning.affected_area,
             warning.action_link,
+            # Empty for tiered warnings, so their digests are unchanged.
+            *headline,
         ),
     )
 

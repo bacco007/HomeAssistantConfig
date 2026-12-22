@@ -18,6 +18,8 @@ class WarningLevels:
     alert_text: str
     official_warning_tier: str | None
     tier_consistent: bool = False
+    # No tier label in any source field. An unknown or suppressed label is not absence.
+    tier_absent: bool = False
 
 
 _OFFICIAL_TIER_TO_LEVEL: dict[str, tuple[str, str]] = {
@@ -80,6 +82,7 @@ def resolve_warning_levels(
             alert_level="minor" if hazard_severity == "minor" else "",
             alert_text="",
             official_warning_tier=None,
+            tier_absent=not any((prepared_text, feature_alert_level, nested_text)),
         )
 
     alert_level, official_tier = resolved

@@ -22,9 +22,9 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, PATCH_VERSION
 from homeassistant.core import HomeAssistant
 
-from ._attempts import Attempts, Snapshot, _snapshot_generation, _typed_warnings
+from ._attempts import Attempts, Snapshot, Warning, _snapshot_generation, _typed_warnings
 from .const import CONF_INSTANCE_TYPE, DEFAULT_SCAN_INTERVAL, DOMAIN, INSTANCE_TYPE_ZONE
-from .models import CoordinatorData
+from .models import CoordinatorData, EmergencyIncident
 from .warning_levels import official_warning_url, warning_freshness
 
 _TIERS = {
@@ -32,6 +32,23 @@ _TIERS = {
     "watch_and_act": "Watch and Act",
     "emergency_warning": "Emergency Warning",
 }
+
+
+def _tier_matches(incident: EmergencyIncident, warning: Warning) -> bool:
+    """Match the exact published tier, or its explicit absence with the headline."""
+    if warning.tier == "untiered":
+        return (
+            incident._tier_absent
+            and incident.official_warning_tier is None
+            and warning.headline is not None
+            and incident.headline == warning.headline
+        )
+    return (
+        incident._tier_consistent
+        and incident.official_warning_tier is not None
+        and incident.official_warning_tier == _TIERS.get(warning.tier)
+        and warning.headline is None
+    )
 
 
 def _corroborated(data: CoordinatorData, observation: Snapshot, now: datetime) -> bool:
@@ -50,10 +67,9 @@ def _corroborated(data: CoordinatorData, observation: Snapshot, now: datetime) -
             or incident.warning_freshness != "current"
             or warning_freshness(incident.updated, now)[0] != "current"
             or warning.relation != ("inside" if contained else "nearby")
-            or not incident.official_warning_tier
-            or not incident._tier_consistent
+            or not _tier_matches(incident, warning)
             or not incident._geometry_corroborated
-            or incident.official_warning_tier != _TIERS.get(warning.tier)
+            or not incident._archive_explicitly_null
             or incident.instructions != warning.instructions
             or not incident._area_preserved
             or incident.area_description != warning.affected_area
