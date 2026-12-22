@@ -143,21 +143,30 @@ def point_in_incident(
     Returns:
         True if point is inside any of the incident's polygons, False otherwise.
     """
+    return check_incident_containment(latitude, longitude, incident)[0]
+
+
+def check_incident_containment(
+    latitude: float, longitude: float, incident: EmergencyIncident
+) -> tuple[bool, bool]:
+    """Return (verified match, boundary failure), preserving independent positives."""
     if not incident.has_polygon:
-        return False
+        return False, False
 
     prepared_polys = get_prepared_polygons(incident)
     if not prepared_polys:
-        return False
+        return False, True
 
     point = Point(longitude, latitude)  # Shapely: (x, y) = (lon, lat)
 
+    failed = len(prepared_polys) != len(incident.polygons or [])
     for prepared in prepared_polys:
         try:
             if prepared.contains(point):
-                return True
+                return True, failed
         except Exception:
             _LOGGER.debug("Error during prepared geometry containment check")
+            failed = True
             continue
 
-    return False
+    return False, failed

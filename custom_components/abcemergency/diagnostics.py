@@ -15,7 +15,7 @@ names only on a Core that reads it. It never removes the entry ID.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING, Final, get_args
 
 from homeassistant.config_entries import ConfigEntryState
@@ -73,7 +73,7 @@ def _known_types(counts: dict[str, int]) -> dict[str, int]:
     return known
 
 
-def _freshness_counts(data: CoordinatorData) -> dict[str, int] | None:
+def _freshness_counts(data: CoordinatorData, now: datetime | None) -> dict[str, int] | None:
     """Count the warnings listed for a state by source age at this report.
 
     Only state entries use this: the feed is public and not tied to a place. A
@@ -86,11 +86,15 @@ def _freshness_counts(data: CoordinatorData) -> dict[str, int] | None:
     """
     if data.ambiguous_ids:
         return None
-    now = datetime.now(UTC)
     counts: dict[str, int] = {}
     for incident in data.incidents:
         updated = incident.updated
-        if updated is None or updated.tzinfo is None or updated - now > MAX_FUTURE_SKEW:
+        if (
+            now is None
+            or updated is None
+            or updated.tzinfo is None
+            or updated - now > MAX_FUTURE_SKEW
+        ):
             key = "unknown"
         else:
             key, _ = warning_freshness(updated, now)
@@ -270,9 +274,9 @@ async def async_get_config_entry_diagnostics(
     coverage = assess_coverage(coordinator)
     live_available: bool | None = None
     marker_coordinator: ABCEmergencyCoordinator | None = coordinator
-    if coverage.counts_basis == "latest_check" and coordinator.zone_publication_pending:
+    if coverage.counts_basis == "latest_check" and (gap := coordinator.diagnostics_publication_gap):
         # Keep published positives. Do not inspect the uncommitted candidate.
-        coverage = Coverage("incomplete", "publication_pending", "earlier_check")
+        coverage = Coverage("incomplete", gap, "earlier_check")
         marker_coordinator = None
     if coordinator.instance_type == INSTANCE_TYPE_PERSON:
         live_available, matches = coordinator.person_diagnostics_location()
@@ -314,7 +318,7 @@ async def async_get_config_entry_diagnostics(
             and basis == "latest_check"
             and coordinator.instance_type == INSTANCE_TYPE_STATE
         ):
-            counts = _freshness_counts(data)
+            counts = _freshness_counts(data, coordinator.source_age_clock())
             if counts:
                 diagnostics["source_freshness"] = counts
                 diagnostics["source_freshness_population"] = "listed_records_after_state_filter"

@@ -109,7 +109,7 @@ from .helpers import (
     sanitize_plain_text,
     sanitize_web_url,
 )
-from .helpers_geo import get_prepared_polygons, point_in_incident, prepare_incident_geometry
+from .helpers_geo import check_incident_containment, point_in_incident, prepare_incident_geometry
 from .models import Coordinate, CoordinatorData, EmergencyIncident
 from .notification import AnnouncedWarnings, select_notification_incident
 from .warning_levels import (
@@ -272,9 +272,10 @@ def _project_incidents(incidents: list[EmergencyIncident]) -> list[EmergencyInci
     return list(selected.values())
 
 
-def _age_retained_reports(snapshot: CoordinatorData) -> CoordinatorData:
+def _age_retained_reports(snapshot: CoordinatorData, now: datetime | None) -> CoordinatorData:
     """Advance source ages without changing earlier publications or joining conflicting IDs."""
-    now = datetime.now(UTC)
+    if now is None:
+        return snapshot
     aged: dict[int, EmergencyIncident] = {}
 
     def advance(report: EmergencyIncident) -> EmergencyIncident:
@@ -693,6 +694,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._checked_at = monotonic()
         self._pending_zone_containment: tuple[CoordinatorData, frozenset[str]] | None = None
         self._unpublished_zone: CoordinatorData | None = None
+        self._state_publication_pending: bool = False
+        self._publication_cancelled: bool = False
+        self._diagnostics_recovery: CoordinatorData | None = None
         self._instance_type = instance_type
         self._state = state
         self._latitude = latitude
@@ -712,6 +716,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._geometry_work_generation = 0
         self._geometry_cache_valid = True
         self._geometry_generation_lock = threading.Lock()
+        self._source_clock_lock = threading.Lock()
+        self._latest_source_check: datetime | None = None
         self._refresh_lock = asyncio.Lock()
         self._logged_failure_signature: tuple[tuple[str, int | None], ...] = ()
         self._single_mode_error_key: tuple[str, int | None] | None = None
@@ -766,6 +772,20 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._geometry_work_generation += 1
             self._geometry_cache_valid = False
         self._prepared_geometry_by_id.clear()
+
+    def source_age_clock(self) -> datetime | None:
+        """Withhold age estimates during an observed UTC rollback (#434).
+
+        Keep one high-water mark per loaded coordinator, not per incident or
+        location. Keep sampling, comparison and update together for both
+        incident parsing and State diagnostics.
+        """
+        with self._source_clock_lock:
+            now = datetime.now(UTC)
+            if self._latest_source_check is not None and now < self._latest_source_check:
+                return None
+            self._latest_source_check = now
+            return now
 
     def _is_current_entry(self) -> bool:
         """Return whether this coordinator still belongs to the loaded entry."""
@@ -1109,9 +1129,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         return monotonic() - self._checked_at
 
     @property
-    def zone_publication_pending(self) -> bool:
-        """A processed Zone poll has not yet replaced the published snapshot."""
-        return self._unpublished_zone is not None
+    def diagnostics_publication_gap(self) -> str | None:
+        """Explain a pending Zone or State publication or a cancelled check in any mode."""
+        if self._unpublished_zone is not None or self._state_publication_pending:
+            return "publication_pending"
+        return "publication_cancelled" if self._publication_cancelled else None
 
     def zone_miss_uncertain(self, event_type: str | None) -> bool:
         """Reject absence contradicted by a processed but unpublished Zone poll."""
@@ -1142,6 +1164,16 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # the existing ordering before entity callbacks, but let inline event
         # conditions read this poll, not the preceding one. Consume once, even
         # if a bus callback synchronously notifies listeners again.
+        if (
+            self._diagnostics_recovery is not None
+            and self._diagnostics_recovery is self.data
+            and self.last_update_success
+            and self._is_current_entry()
+            and not self._history_removed
+        ):
+            self._publication_cancelled = False
+            self._state_publication_pending = False
+            self._diagnostics_recovery = None
         pending = self._pending_zone_containment
         if pending is not None and pending[0] is self.data:
             self._pending_zone_containment = None
@@ -1238,6 +1270,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         else None
                     )
             except asyncio.CancelledError:
+                # Core 2024.12 keeps the previous success flag even when the
+                # fetch itself was cancelled, before a candidate existed. Only
+                # a new publication, not a listener replay, closes this gap.
+                self._publication_cancelled = True
                 # Newer Core marks a cancelled read as failed without telling
                 # listeners, and later failures then stay silent too.
                 if (
@@ -1249,6 +1285,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     self.async_update_listeners()
                 raise
             finally:
+                self._state_publication_pending = False
+                self._diagnostics_recovery = None
                 self._pending_zone_containment = None
                 self._unpublished_zone = None
                 self._person_publication = None
@@ -1327,6 +1365,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             publication = self._person_publication
             announcements = publication.announcements if publication is not None else None
             marked = (announcements or self._announced_warnings).mark(data)
+            if (
+                self._publication_cancelled or self._state_publication_pending
+            ) and self._publish_lock.locked():
+                # Only this poll's marked result can close the diagnostics gap.
+                self._diagnostics_recovery = marked
             if self._instance_type == INSTANCE_TYPE_ZONE and self._publish_lock.locked():
                 prior = self.data.conflicting_source_ids if self.data is not None else frozenset()
                 self._pending_zone_containment = (marked, prior)
@@ -1403,7 +1446,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             data = replace(data, malformed_feed=self._malformed_feed or self.data.malformed_feed)
             # GPS loss keeps an exact historical snapshot; HA suppresses its
             # detail attributes until the monitored location is available.
-            previous = _age_retained_reports(self.data) if data.location_available else self.data
+            previous = (
+                _age_retained_reports(self.data, self.source_age_clock())
+                if data.location_available
+                else self.data
+            )
             data = self._preserve_incomplete_snapshot(previous, data)
             data = self._preserve_previous_aggregates(previous, data)
         if data.feed_incomplete:
@@ -1439,6 +1486,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._publication_token = None
                 self._checked_at = monotonic()
                 self._unpublished_zone = data
+            elif self._instance_type == INSTANCE_TYPE_STATE and self._publish_lock.locked():
+                # Until Core publishes, State counts and freshness still belong
+                # to the previous check. No candidate details are needed here.
+                self._state_publication_pending = True
             await self._handle_new_incident_detection(data)
 
         # Unload or a newer location poll can supersede this result while the
@@ -1526,18 +1577,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 # Preserve the entire older observation. Do not copy its
                 # tier onto the new geometry or promote the old marker.
                 current_by_id[prior.id] = prior
+        replacements: dict[str, EmergencyIncident] = {}
         for previous_incident in previous.containing_incidents:
             # Only an observation that covers the location can change the
             # retained containment tier. A nearby report is independent evidence.
             current_incident = observed_containing_by_id.get(previous_incident.id)
             if current_incident is None:
                 continue
-            if not _retain_prior_alert(previous_incident, current_incident):
-                continue
-            containing = [
-                previous_incident if incident.id == previous_incident.id else incident
-                for incident in containing
-            ]
+            if _retain_prior_alert(previous_incident, current_incident):
+                replacements[previous_incident.id] = previous_incident
+        if replacements:
+            # Keep display order and whole observations without rescanning
+            # every polygon for each downgrade on the event loop.
+            containing = [replacements.get(incident.id, incident) for incident in containing]
         incidents = list(current_by_id.values())
         retained_containing_levels = [incident.alert_level for incident in containing]
         if current.feed_incomplete:
@@ -2310,10 +2362,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         for incident in all_incidents:
             if incident.has_polygon:
                 # Use cached prepared geometries for efficient containment check
-                if len(get_prepared_polygons(incident)) != len(incident.polygons or []):
+                contains, failed = check_incident_containment(latitude, longitude, incident)
+                if failed:
                     polygon_rejected = True
                     self._note_malformed_feed()
-                contains = point_in_incident(latitude, longitude, incident)
                 # Use object.__setattr__ to modify frozen-like dataclass field
                 object.__setattr__(incident, "contains_point", contains)
                 if contains:
@@ -2561,10 +2613,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         )
         freshness: str
         age_seconds: int | None
-        if updated is None:
+        if updated is None or (age_clock := self.source_age_clock()) is None:
             freshness, age_seconds = "unknown", None
         else:
-            freshness, age_seconds = warning_freshness(updated)
+            freshness, age_seconds = warning_freshness(updated, age_clock)
 
         # Affected ABC local radio station: a plain brand name plus a verified
         # user-initiated link, built only from feed data already present on
