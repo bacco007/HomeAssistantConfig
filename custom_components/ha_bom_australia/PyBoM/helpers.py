@@ -643,6 +643,63 @@ def _slug(text: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")
 
 
+# BOM's warning "type" short codes (Spatial Data User Guide, Table 6,
+# <sub-service>) mapped to the integration's snake_case sensor keys. Codes with
+# no dedicated sensor are omitted and fall through to the title slug.
+WARNING_TYPE_CODES: dict[str, str] = {
+    "WFT": "flood_watch",
+    "WFL": "flood_warning",
+    "WST": "severe_thunderstorm_warning",
+    "WSW": "severe_weather_warning",
+    "WMS": "marine_wind_warning",
+    "WHS": "hazardous_surf_warning",
+    "WHW": "heatwave_warning",
+    "WFR": "frost_warning",
+    "WBU": "bushwalkers_alert",
+    "WFW": "fire_weather_warning",
+    "WTC": "tropical_cyclone_warning",
+    "WRW": "road_weather_alert",
+    "WSG": "sheep_graziers_warning",
+}
+
+
+def _warning_type(code: str | None, title: str | None) -> str:
+    """Resolve a warning to the integration's snake_case sensor key.
+
+    Prefers BOM's stable short ``type`` code; falls back to slugifying the title
+    when the code is unknown (a new or unmapped warning type), so a warning still
+    lights its sensor whenever its title follows the usual "<Thing> Warning"
+    wording.
+    """
+    mapped = WARNING_TYPE_CODES.get((code or "").upper())
+    return mapped if mapped else _slug(title)
+
+
+# BOM's <hazard> severities (Spatial Data User Guide, Table 13), collapsed into
+# the old API's major/minor warning_group_type.
+_MAJOR_SEVERITIES = frozenset(
+    {"EXT", "SEV", "MAJ", "CAT", "CAPEXT", "CAPSEV", "MINMAJ", "MODMAJ",
+     "HURR", "STO", "VH", "HIGH"}
+)
+_MINOR_SEVERITIES = frozenset(
+    {"STD", "MIN", "MOD", "MINMOD", "MARG", "LOW", "MED", "BLWMIN",
+     "CAPMIN", "CAPMOD", "GALE", "STR", "SMCRFT"}
+)
+
+
+def _warning_group_type(severity_code: Any) -> str | None:
+    """Collapse a warning's severity codes into "major" or "minor"."""
+    codes = {
+        str(c).upper()
+        for c in (severity_code if isinstance(severity_code, list) else [])
+    }
+    if codes & _MAJOR_SEVERITIES:
+        return "major"
+    if codes & _MINOR_SEVERITIES:
+        return "minor"
+    return None
+
+
 def _warning_phase(issue_type: str | None, severity_code: Any) -> str:
     """Map the website API's issue type to the old API's phase vocabulary.
 
@@ -674,17 +731,18 @@ def build_warnings(
         if not isinstance(warning, dict):
             continue
         title = warning.get("title")
+        severity_code = warning.get("severity_code")
         warnings.append(
             {
                 "id": warning.get("id"),
                 "title": title,
-                # The old API's type was the snake_case name the sensors match on;
-                # the new API's "type" is a short code (e.g. "WFW"), so derive it.
-                "type": _slug(title),
-                "warning_group_type": _slug(title),
-                "phase": _warning_phase(
-                    warning.get("issue_type"), warning.get("severity_code")
-                ),
+                # "type" is a short product code (e.g. "WSG"); map it to the
+                # sensor key, falling back to the title for unmapped codes.
+                "type": _warning_type(warning.get("type"), title),
+                "type_code": warning.get("type"),
+                "warning_group_type": _warning_group_type(severity_code),
+                "severity": severity_code if isinstance(severity_code, list) else None,
+                "phase": _warning_phase(warning.get("issue_type"), severity_code),
                 "issue_time": warning.get("issue_datetime_utc"),
                 "expiry_time": warning.get("expires_datetime_utc"),
                 "sub_title": warning.get("sub_title"),

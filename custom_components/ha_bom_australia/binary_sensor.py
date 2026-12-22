@@ -203,7 +203,9 @@ class BomWarningSensor(BinarySensorEntity):
                     if self._matches_warning_type(warning_id, warning_title, warning_type_api):
                         attrs["ID"] = warning.get("id")
                         attrs["title"] = warning.get("title")
+                        attrs["type_code"] = warning.get("type_code")
                         attrs["warning_group_type"] = warning.get("warning_group_type")
+                        attrs["severity"] = warning.get("severity")
                         attrs["phase"] = phase
                         attrs["issue_time"] = warning.get("issue_time")
                         attrs["expiry_time"] = warning.get("expiry_time")
