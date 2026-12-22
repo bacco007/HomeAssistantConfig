@@ -434,6 +434,96 @@ SENSOR_TYPES: tuple[WeatherFlowSensorEntityDescription, ...] = (
     ),
 )
 
+
+@dataclass(frozen=True)
+class WeatherFlowYearStatsSensorEntityDescription(SensorEntityDescription):
+    """Describes a WeatherFlow year-to-date statistics sensor."""
+
+    # Year stats properties added as state attributes (attribute name -> property)
+    attributes: tuple[tuple[str, str], ...] = ()
+
+
+YEAR_STATS_ATTRIBUTES_COMMON = (("year", "year"),)
+
+YEAR_STATS_SENSOR_TYPES: tuple[WeatherFlowYearStatsSensorEntityDescription, ...] = (
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="observations",
+        name="Year Observations",
+        icon="mdi:access-point",
+        suggested_display_precision=0,
+        attributes=(
+            ("observation_days", "observation_days"),
+            ("first_day", "first_day"),
+            ("last_day", "last_day"),
+        ),
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="temperature_high",
+        name="Year Temperature High",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        icon="mdi:thermometer-high",
+        attributes=(("date", "temperature_high_date"),),
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="temperature_low",
+        name="Year Temperature Low",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        icon="mdi:thermometer-low",
+        attributes=(("date", "temperature_low_date"),),
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        # A temperature difference, so it is converted by hand in native_value
+        # instead of using the temperature device class.
+        key="temperature_swing",
+        name="Year Biggest Temperature Swing",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        icon="mdi:thermometer-lines",
+        suggested_display_precision=1,
+        attributes=(("date", "temperature_swing_date"),),
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="precipitation",
+        name="Year Precipitation",
+        native_unit_of_measurement=UnitOfPrecipitationDepth.MILLIMETERS,
+        device_class=SensorDeviceClass.PRECIPITATION,
+        suggested_display_precision=1,
+        attributes=(("rain_days", "rain_days"),),
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="rain_days",
+        name="Year Days With Rain",
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        icon="mdi:weather-rainy",
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="wettest_day",
+        name="Year Wettest Day",
+        native_unit_of_measurement=UnitOfPrecipitationDepth.MILLIMETERS,
+        device_class=SensorDeviceClass.PRECIPITATION,
+        suggested_display_precision=1,
+        attributes=(("date", "wettest_day_date"),),
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="solar_energy",
+        name="Year Solar Energy",
+        native_unit_of_measurement="kWh/m²",
+        icon="mdi:solar-power-variant",
+        suggested_display_precision=0,
+    ),
+    WeatherFlowYearStatsSensorEntityDescription(
+        key="freeze_free_days",
+        name="Year Freeze-Free Days",
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        icon="mdi:snowflake-off",
+        attributes=(
+            ("start", "freeze_free_start"),
+            ("end", "freeze_free_end"),
+        ),
+    ),
+)
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -455,6 +545,12 @@ async def async_setup_entry(
         for description in SENSOR_TYPES
         if getattr(coordinator.data.sensor_data, description.key, None) is not None
     ]
+
+    if coordinator.data.year_stats is not None:
+        entities.extend(
+            WeatherFlowYearStatsSensor(coordinator, description, config_entry)
+            for description in YEAR_STATS_SENSOR_TYPES
+        )
 
     async_add_entities(entities, False)
 
@@ -592,3 +688,58 @@ class WeatherFlowSensor(  # pyright: ignore[reportIncompatibleVariableOverride]
         self.async_on_remove(
             self.coordinator.async_add_listener(self.async_write_ha_state)
         )
+
+
+class WeatherFlowYearStatsSensor(WeatherFlowSensor):
+    """A WeatherFlow year-to-date statistics sensor."""
+
+    entity_description: WeatherFlowYearStatsSensorEntityDescription  # type: ignore[override]
+
+    def __init__(
+        self,
+        coordinator: WeatherFlowForecastDataUpdateCoordinator,
+        description: WeatherFlowYearStatsSensorEntityDescription,
+        config: ConfigEntry,
+    ) -> None:
+        """Initialize a WeatherFlow year statistics sensor."""
+        super().__init__(coordinator, description, config)  # type: ignore[arg-type]
+        self._attr_unique_id = f"{config.data[CONF_STATION_ID]} year_{description.key}"
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:  # type: ignore[override]
+        """Return unit of sensor."""
+        if (
+            self.entity_description.key == "temperature_swing"
+            and self.hass.config.units is not METRIC_SYSTEM
+        ):
+            return UnitOfTemperature.FAHRENHEIT
+        return self.entity_description.native_unit_of_measurement
+
+    @property
+    def native_value(self) -> StateType:  # type: ignore[override]
+        """Return state of the sensor."""
+        year_stats = self.coordinator.data.year_stats
+        if year_stats is None:
+            return None
+        value = getattr(year_stats, self.entity_description.key, None)
+        if (
+            value is not None
+            and self.entity_description.key == "temperature_swing"
+            and self.hass.config.units is not METRIC_SYSTEM
+        ):
+            return round(value * 1.8, 1)
+        return value
+
+    @property
+    def extra_state_attributes(self) -> dict | None:  # type: ignore[override]
+        """Return the date(s) and other details belonging to the value."""
+        year_stats = self.coordinator.data.year_stats
+        if year_stats is None:
+            return None
+        return {
+            name: getattr(year_stats, prop, None)
+            for name, prop in (
+                *YEAR_STATS_ATTRIBUTES_COMMON,
+                *self.entity_description.attributes,
+            )
+        }

@@ -10,7 +10,7 @@
     "iot_class": "cloud_polling",
     "issue_tracker": "https://github.com/briis/weatherflow_forecast/issues",
     "requirements": [
-        "pyweatherflow-forecast==1.2.1"
+        "pyweatherflow-forecast==1.3.0"
     ],
-    "version": "1.1.3"
+    "version": "1.2.0"
 }

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from random import randrange
 from types import MappingProxyType
@@ -20,6 +20,7 @@ from pyweatherflow_forecast import (
     WeatherFlowForecastWongStationId,
     WeatherFlowSensorData,
     WeatherFlowStationData,
+    WeatherFlowYearStatsData,
 )
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -35,6 +36,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DEFAULT_ADD_SENSOR,
@@ -50,6 +52,10 @@ from .const import (
 PLATFORMS = [Platform.WEATHER, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 _LOGGER = logging.getLogger(__name__)
+
+# The station statistics only change once a day, so they are fetched far less
+# often than the live sensor data.
+YEAR_STATS_INTERVAL = timedelta(hours=1)
 
 
 def _get_platforms(config_entry: ConfigEntry) -> bool:
@@ -297,6 +303,8 @@ class WeatherFlowForecastWeatherData:
         self.hourly_forecast: list[WeatherFlowForecastHourly] = []
         self.sensor_data: WeatherFlowSensorData | None = None
         self.station_data: WeatherFlowStationData | None = None
+        self.year_stats: WeatherFlowYearStatsData | None = None
+        self._year_stats_updated: datetime | None = None
 
     def initialize_data(self) -> bool:
         """Establish connection to API."""
@@ -375,4 +383,24 @@ class WeatherFlowForecastWeatherData:
                     "Weather Station either is offline or no recent observations from station. Remove Sensors to avoid this warning."
                 )
 
+            await self._async_update_year_stats()
+
         return self
+
+    async def _async_update_year_stats(self) -> None:
+        """Fetch year-to-date statistics, at most once per YEAR_STATS_INTERVAL.
+
+        A failure here is logged and the previous values are kept, so a problem
+        with the statistics endpoint never takes the other sensors offline.
+        """
+        now = dt_util.utcnow()
+        if (
+            self._year_stats_updated is not None
+            and now - self._year_stats_updated < YEAR_STATS_INTERVAL
+        ):
+            return
+        self._year_stats_updated = now
+        try:
+            self.year_stats = await self._weather_data.async_get_year_stats()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Could not fetch year statistics from WeatherFlow: %s", err)
