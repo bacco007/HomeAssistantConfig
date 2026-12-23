@@ -5,10 +5,9 @@ ideal for automations and notifications.
 
 Binary sensors are created for all instance types (state, zone, person).
 For state instances, the sensors indicate if any alert is active in the state.
-For zone instances, active_alert is on when the monitored point is inside an
-incident polygon or an incident centroid is within configured radii. For person
-instances, active_alert follows the configured radii only; warning-level sensors
-also account for polygon containment.
+For zone and person instances, active_alert is on when the monitored point is
+inside an incident polygon or an incident centroid is within configured radii.
+Warning-level sensors also account for polygon containment.
 """
 
 from __future__ import annotations
@@ -244,18 +243,14 @@ def _is_active_alert(data: CoordinatorData) -> bool:
     """Check if there's an active alert in the monitored area.
 
     State mode: any incident in the state.
-    Zone mode (issue #177): the monitored point is inside any incident polygon
-    (containing_count > 0) or any incident centroid is within its radius
-    (nearby_count > 0).
-    Person mode: active_alert follows the configured radius only; warning-level
-    binaries include an incident whose polygon contains the monitored point.
+    Zone and Person mode (issues #177, #278): the monitored point is inside any
+    incident polygon (containing_count > 0) or any incident centroid is within
+    its radius (nearby_count > 0).
     """
     if data.instance_type == INSTANCE_TYPE_STATE:
         return data.total_count > 0
     nearby = data.nearby_count is not None and data.nearby_count > 0
-    if data.instance_type == INSTANCE_TYPE_ZONE:
-        return nearby or bool(data.containing_incidents)
-    return nearby
+    return nearby or bool(data.containing_incidents)
 
 
 # Sensors for all instance types (based on highest_alert_level which works for all)

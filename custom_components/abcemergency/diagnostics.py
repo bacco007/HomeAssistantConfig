@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import TYPE_CHECKING, Final, get_args
+from typing import TYPE_CHECKING, Final
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
@@ -29,10 +29,10 @@ from .const import (
     INSTANCE_TYPE_STATE,
     SETUP_FAILURES,
     SOURCE,
-    EventLabelLiteral,
 )
 from .coverage_status import Coverage, assess_coverage
 from .entity import entity_source_for_entry, scoped_marker_entity_id, scoped_marker_prefix
+from .models import DiagnosticCounts
 from .warning_levels import MAX_FUTURE_SKEW, warning_freshness
 
 if TYPE_CHECKING:
@@ -47,8 +47,6 @@ if TYPE_CHECKING:
 # earlier releases do not read it (#288). List each placeholder in strings.json.
 ISSUE_KEYS_TO_REDACT: Final[tuple[str, ...]] = ("restore",)
 
-_EVENT_TYPES: frozenset[str] = frozenset(get_args(EventLabelLiteral))
-
 # Snapshot fields whose empty value would read as "no warnings".
 _NEGATIVE_UNPROVEN_KEYS = (
     "total_count",
@@ -62,15 +60,6 @@ _NEGATIVE_UNPROVEN_KEYS = (
 
 # Settings domains where Home Assistant itself stores a "should_expose" flag.
 _ASSISTANTS = frozenset({"conversation", "cloud.alexa", "cloud.google_assistant"})
-
-
-def _known_types(counts: dict[str, int]) -> dict[str, int]:
-    """Count by known event type, so that no upstream text reaches the file."""
-    known: dict[str, int] = {}
-    for label, count in counts.items():
-        key = label if label in _EVENT_TYPES else "unrecognised"
-        known[key] = known.get(key, 0) + count
-    return known
 
 
 def _freshness_counts(data: CoordinatorData, now: datetime | None) -> dict[str, int] | None:
@@ -239,6 +228,7 @@ async def async_get_config_entry_diagnostics(
         "nearby_count": None,
         "containing_count": None,
         "inside_polygon": None,
+        "rejected_polygon_count": None,
         "incidents_by_type": None,
         "source_freshness": None,
         "source_freshness_population": None,
@@ -305,12 +295,21 @@ async def async_get_config_entry_diagnostics(
         seen = coordinator.seen_snapshot
         if seen is not None and not (data.total_count or data.containing_incidents):
             # This snapshot lists none: keep reporting the earlier warnings
-            data, basis = seen, "earlier_check"
-        diagnostics["total_count"] = data.total_count
-        diagnostics["nearby_count"] = data.nearby_count
-        diagnostics["containing_count"] = len(data.containing_incidents)
-        diagnostics["inside_polygon"] = data.inside_polygon
-        diagnostics["incidents_by_type"] = _known_types(data.incidents_by_type)
+            summary, basis = seen, "earlier_check"
+        else:
+            summary = DiagnosticCounts.from_data(data)
+        diagnostics["total_count"] = summary.total_count
+        diagnostics["nearby_count"] = summary.nearby_count
+        diagnostics["containing_count"] = summary.containing_count
+        diagnostics["inside_polygon"] = summary.inside_polygon
+        diagnostics["incidents_by_type"] = dict(summary.incidents_by_type)
+        if (
+            coordinator.instance_type != INSTANCE_TYPE_STATE
+            and basis in ("latest_check", "unconfirmed")
+            and data.location_available
+        ):
+            # All fetched states, wherever the boundary is. Never which or where.
+            diagnostics["rejected_polygon_count"] = data.rejected_polygon_count
         # Only the latest successful check has tracked provenance. A retained,
         # merged or earlier snapshot, or one with a gap, is withheld.
         if (

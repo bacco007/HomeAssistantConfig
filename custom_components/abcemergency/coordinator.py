@@ -110,8 +110,14 @@ from .helpers import (
     sanitize_plain_text,
     sanitize_web_url,
 )
-from .helpers_geo import check_incident_containment, prepare_incident_geometry
-from .models import Coordinate, CoordinatorData, EmergencyIncident
+from .helpers_geo import (
+    ExclusionHull,
+    boundary_settled,
+    check_incident_boundary,
+    check_incident_containment,
+    prepare_incident_geometry,
+)
+from .models import Coordinate, CoordinatorData, DiagnosticCounts, EmergencyIncident
 from .notification import AnnouncedWarnings, select_notification_incident
 from .warning_levels import (
     abc_local_radio_url,
@@ -723,6 +729,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._malformed_feed: bool = False
         self._announced_warnings = AnnouncedWarnings()
         self._prepared_geometry_by_id: dict[str, tuple[list[StoredPolygon], list[object]]] = {}
+        # Beside the entry above, only for a set with distant broken parts.
+        self._exclusion_hulls_by_id: dict[str, list[ExclusionHull]] = {}
         self._geometry_work_generation = 0
         self._geometry_cache_valid = True
         self._geometry_generation_lock = threading.Lock()
@@ -742,14 +750,18 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._seen_incidents: dict[str, str] = {}
         self._persisted_seen_incidents: dict[str, str] = {}
         self._has_persisted_seen_incidents: bool = False
+        # IDs that covered this location when that could last be proven. None
+        # means the history cannot say, for example from an older release (#253).
+        self._covering_ids: set[str] | None = set()
+        self._persisted_covering_ids: set[str] | None = set()
         self._history_removed: bool = False
         self._first_refresh: bool = True
 
         # Last time an ABC response was fetched and processed successfully (UTC).
         # Not advanced by failed requests, parse failures, or skipped GPS polls.
         self._last_successful_feed_check: datetime | None = None
-        # Last snapshot that listed warnings, for diagnostics only (#253)
-        self.seen_snapshot: CoordinatorData | None = None
+        # Keep only redacted counts across gaps, never an earlier fix (#276).
+        self.seen_snapshot: DiagnosticCounts | None = None
 
         # Containment tracking for enter/exit events
         # Maps incident ID to its previous containment state (was_containing, alert_level)
@@ -782,6 +794,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             self._geometry_work_generation += 1
             self._geometry_cache_valid = False
         self._prepared_geometry_by_id.clear()
+        self._exclusion_hulls_by_id.clear()
 
     def source_age_clock(self) -> datetime | None:
         """Withhold age estimates during an observed UTC rollback (#434).
@@ -956,6 +969,13 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         data = await self._store.async_load()
         if data is None:
             return
+        covering = data.get("covering_ids")
+        self._covering_ids = (
+            set(covering)
+            if isinstance(covering, list) and all(isinstance(item, str) for item in covering)
+            else None
+        )
+        self._persisted_covering_ids = self._covering_ids
 
         # Handle v2 format: dict with timestamps
         if "seen_incidents" in data and isinstance(data["seen_incidents"], dict):
@@ -1030,17 +1050,24 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if not self._history_needs_checkpoint():
             return
         snapshot = dict(self._seen_incidents)
+        covering = self._covering_ids
+        history: dict[str, dict[str, str] | list[str]] = {"seen_incidents": snapshot}
+        if covering is not None and self._instance_type != INSTANCE_TYPE_STATE:
+            history["covering_ids"] = sorted(covering)
         try:
-            await self._store.async_save({"seen_incidents": snapshot})
+            await self._store.async_save(history)
         except WriteError as err:
             _LOGGER.warning("Incident history not saved, will retry: %s", err)
             return
         self._persisted_seen_incidents = snapshot
+        self._persisted_covering_ids = covering
         self._has_persisted_seen_incidents = True
 
     def _history_needs_checkpoint(self) -> bool:
-        return self._seen_incidents != self._persisted_seen_incidents or (
-            not self._has_persisted_seen_incidents and not self._first_refresh
+        return (
+            self._seen_incidents != self._persisted_seen_incidents
+            or self._covering_ids != self._persisted_covering_ids
+            or (not self._has_persisted_seen_incidents and not self._first_refresh)
         )
 
     def _queue_person_history_checkpoint(self) -> asyncio.Task[None]:
@@ -1380,7 +1407,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         if not self.last_update_success or data is None or not data.location_available:
             return
         if data.total_count or data.containing_incidents:
-            self.seen_snapshot = data
+            self.seen_snapshot = DiagnosticCounts.from_data(data)
         elif not data.feed_incomplete:
             self.seen_snapshot = None
 
@@ -1581,8 +1608,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self, latitude: float, longitude: float, incident: EmergencyIncident
     ) -> tuple[bool, bool]:
         """Retire a failed prepared set without evicting newer geometry for this ID."""
-        matches, failed = check_incident_containment(latitude, longitude, incident)
-        if failed:
+        matches, failed, _, retry = check_incident_boundary(latitude, longitude, incident)
+        if retry:
             cached = self._prepared_geometry_by_id.get(incident.id)
             if cached is not None and cached[1] is incident._prepared_polygons:
                 del self._prepared_geometry_by_id[incident.id]
@@ -1839,6 +1866,12 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Merge current IDs into history: refresh last-seen timestamps for
         # current incidents and keep absent ones until retention expires.
         self._seen_incidents.update(dict.fromkeys(current_ids, now))
+        covering_ids = {incident.id for incident in data.containing_incidents}
+        if not data.feed_incomplete:
+            self._covering_ids = covering_ids
+        elif self._covering_ids is not None:
+            # A check with a gap cannot prove that a report stopped covering.
+            self._covering_ids = self._covering_ids | covering_ids
         self._cleanup_old_incidents()
         self._first_refresh = False
 
@@ -2322,6 +2355,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             for incident_id, value in self._prepared_geometry_by_id.items()
             if incident_id in active_polygons and value[0] == active_polygons[incident_id]
         }
+        self._exclusion_hulls_by_id = {
+            incident_id: hulls
+            for incident_id, hulls in self._exclusion_hulls_by_id.items()
+            if incident_id in self._prepared_geometry_by_id
+        }
         work: list[EmergencyIncident] = []
         for incident in incidents:
             if not incident.has_polygon or not incident.polygons:
@@ -2330,6 +2368,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if cached is not None and cached[0] == incident.polygons:
                 incident._prepared_polygons = cached[1]
                 incident._prepared_polygon_source = cached[0]
+                incident._exclusion_hulls = self._exclusion_hulls_by_id.get(incident.id, [])
             else:
                 work.append(incident)
         if work:
@@ -2348,6 +2387,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 self._location_inputs_pending = False
         if not self._is_current_entry():
             self._prepared_geometry_by_id.clear()
+            self._exclusion_hulls_by_id.clear()
             return CoordinatorData(
                 incidents=[],
                 instance_type=instance_type,
@@ -2365,6 +2405,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # cached set and prevent re-admission until a fresh check succeeds.
         for incident_id in rejected_ids:
             self._prepared_geometry_by_id.pop(incident_id, None)
+            self._exclusion_hulls_by_id.pop(incident_id, None)
             active_polygons.pop(incident_id, None)
         for incident in incidents:
             if incident.id in active_polygons:
@@ -2375,8 +2416,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 if (
                     geometry_snapshot is not None
                     and prepared is not None
-                    and len(prepared) == len(geometry_snapshot)
+                    and boundary_settled(incident)
                 ):
+                    if incident._exclusion_hulls:
+                        self._exclusion_hulls_by_id[incident.id] = incident._exclusion_hulls
                     self._prepared_geometry_by_id[incident.id] = (
                         geometry_snapshot,
                         cast(list[object], prepared),
@@ -2464,13 +2507,31 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # polygon itself may still contain the monitored point (issue #73)
         containing_incidents: list[EmergencyIncident] = []
         polygon_rejected = False
+        rejected_polygon_count = 0
+        # A hull can only rule a location out. It cannot show that a report
+        # which covered this location has stopped covering it (#253).
+        # The saved IDs keep that true after a restart.
+        known_covering = self._covering_ids
         for incident in all_incidents:
             if incident.has_polygon:
                 # Use cached prepared geometries for efficient containment check
-                contains, failed = check_incident_containment(latitude, longitude, incident)
+                contains, failed, rejected, retry = check_incident_boundary(
+                    latitude, longitude, incident
+                )
+                rejected_polygon_count += rejected
+                if (
+                    rejected
+                    and not contains
+                    and (
+                        known_covering is None
+                        or incident.id in known_covering
+                        or incident.id in self._previously_containing_incidents
+                    )
+                ):
+                    failed = True
                 if failed:
                     polygon_rejected = True
-                    if rejected_ids is not None:
+                    if retry and rejected_ids is not None:
                         rejected_ids.add(incident.id)
                     self._note_malformed_feed()
                 # Use object.__setattr__ to modify frozen-like dataclass field
@@ -2560,6 +2621,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             current_longitude=longitude,
             feed_incomplete=self._last_feed_incomplete,
             polygon_rejected=polygon_rejected,
+            rejected_polygon_count=rejected_polygon_count,
             alert_unclassified=any(
                 not incident.alert_level
                 for incident in [*nearby_incidents, *containment_data["containing_incidents"]]

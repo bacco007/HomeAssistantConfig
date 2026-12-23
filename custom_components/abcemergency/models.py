@@ -8,10 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, get_args
+
+from .const import EventLabelLiteral
 
 if TYPE_CHECKING:
     from .const import StoredPolygon
+    from .helpers_geo import ExclusionHull
 
 
 @dataclass
@@ -107,6 +110,8 @@ class EmergencyIncident:
     _prepared_polygon_source: list[StoredPolygon] | None = field(
         default=None, repr=False, compare=False
     )
+    # Set only by the worker step, for parts that are not prepared (#253).
+    _exclusion_hulls: list[ExclusionHull] = field(default_factory=list, repr=False, compare=False)
     _tier_consistent: bool = field(default=False, repr=False, compare=False)
     _tier_absent: bool = field(default=False, repr=False, compare=False)
     _geometry_corroborated: bool = field(default=False, repr=False, compare=False)
@@ -223,6 +228,8 @@ class CoordinatorData:
     geometry_generation: int | None = None
     # Current check only, not a property of retained warnings or the location.
     polygon_rejected: bool = False
+    # Unusable boundary parts in this check, including distant ones ruled out.
+    rejected_polygon_count: int = 0
     source_conflict: bool = False
     # Partial polls can hide overlapping hazards behind one displayed ID or
     # carry retained Person polygons from a different fix.
@@ -235,3 +242,32 @@ class CoordinatorData:
     def feed_complete(self) -> bool:
         """Whether this snapshot can prove that no warning is active."""
         return not self.feed_incomplete
+
+
+_EVENT_TYPES: frozenset[str] = frozenset(get_args(EventLabelLiteral))
+
+
+@dataclass(frozen=True, slots=True)
+class DiagnosticCounts:
+    """Earlier counts need neither the monitored fix nor individual warnings."""
+
+    total_count: int
+    nearby_count: int | None
+    containing_count: int
+    inside_polygon: bool
+    incidents_by_type: tuple[tuple[str, int], ...]
+
+    @classmethod
+    def from_data(cls, data: CoordinatorData) -> DiagnosticCounts:
+        """Discard upstream labels before retaining or reporting counts."""
+        known: dict[str, int] = {}
+        for label, count in data.incidents_by_type.items():
+            key = label if label in _EVENT_TYPES else "unrecognised"
+            known[key] = known.get(key, 0) + count
+        return cls(
+            data.total_count,
+            data.nearby_count,
+            len(data.containing_incidents),
+            data.inside_polygon,
+            tuple(known.items()),
+        )
