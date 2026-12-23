@@ -10,7 +10,7 @@
       },
       "tariff": {
         "title": "Select your tariff",
-        "description": "Choose your network tariff code (check your bill or ask your retailer).",
+        "description": "Choose your network tariff code (check your bill or ask your retailer). Residential tariffs are listed first.",
         "data": {
           "tariff": "Tariff"
         }

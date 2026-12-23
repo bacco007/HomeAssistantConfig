@@ -1,6 +1,7 @@
 """Config flow for OEC Tariff integration."""
 
 import logging
+import re
 
 import aiohttp
 import voluptuous as vol
@@ -25,6 +26,40 @@ _LOGGER = logging.getLogger(__name__)
 BILLING_DAY_OPTIONS = {i: f"{i}{'st' if i == 1 else 'nd' if i == 2 else 'rd' if i == 3 else 'th'} of month" for i in range(1, 29)}
 
 
+# tariff-service `tariff_class` values, in picker order; any other class follows them.
+TARIFF_CLASS_ORDER = ("residential", "business", "large")
+
+
+def _tariff_class(tariff: dict) -> str | None:
+    tariff_class = tariff.get("tariff_class")
+    return tariff_class if isinstance(tariff_class, str) and tariff_class else None
+
+
+def _tariff_label(tariff: dict) -> str:
+    """`code · Class · name`, or `code · name` when the name already holds the class as a word.
+
+    A tariff with no class is `code · name`. The name is shown as the distributor writes it.
+    """
+    tariff_class = _tariff_class(tariff)
+    if tariff_class is None or re.search(
+        rf"\b{re.escape(tariff_class)}\b", tariff["name"], re.IGNORECASE
+    ):
+        return f"{tariff['code']} · {tariff['name']}"
+    return f"{tariff['code']} · {tariff_class.title()} · {tariff['name']}"
+
+
+def _tariff_order(tariff: dict) -> tuple[int, str]:
+    """Residential, business, large, any other class, then no class; each by code."""
+    tariff_class = _tariff_class(tariff)
+    if tariff_class is None:
+        rank = len(TARIFF_CLASS_ORDER) + 1
+    elif tariff_class in TARIFF_CLASS_ORDER:
+        rank = TARIFF_CLASS_ORDER.index(tariff_class)
+    else:
+        rank = len(TARIFF_CLASS_ORDER)
+    return rank, tariff["code"]
+
+
 class OecTariffConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for OEC Tariff."""
 
@@ -38,7 +73,7 @@ class OecTariffConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._selected_tariff: str = ""
 
     async def async_step_user(self, user_input=None):
-        """Handle the initial step — select DNSP."""
+        """Handle the initial step. Select the DNSP."""
         errors = {}
 
         if user_input is not None:
@@ -120,7 +155,7 @@ class OecTariffConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
 
         tariff_options = {
-            t["code"]: f"{t['code']} — {t['name']}" for t in self._tariffs
+            t["code"]: _tariff_label(t) for t in sorted(self._tariffs, key=_tariff_order)
         }
 
         return self.async_show_form(

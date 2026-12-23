@@ -161,7 +161,7 @@ class DemandManager:
             return
 
         if not self.cache.covers(now):
-            self._flush_all()
+            self._interrupt_all()
             return
 
         cached = self.cache.charges(now)
@@ -170,20 +170,23 @@ class DemandManager:
             in_window = charge is not None and in_windows(charge.windows, now)
             tracker.sample(now, power_kw, in_window)
 
-    def _flush_all(self) -> None:
+    def _interrupt_all(self) -> None:
+        """Process every pending 30-min block; an open daily_window_avg day stays open."""
         for tracker in self.trackers.values():
-            tracker.flush()
+            tracker.interrupt()
 
     @callback
     def _async_handle_hass_stop(self, event: Event) -> None:
-        """Flush every pending block before RestoreEntity snapshots state on shutdown.
+        """Process every pending block before RestoreEntity snapshots state on shutdown.
+
+        An open daily_window_avg day is saved with the state, not closed.
 
         Runs inline as a @callback during the stop event, so it completes before the
         scheduled RestoreEntity dump (see the ha-tariff-au#8 investigation).
         The listener removed itself on firing, so its removal function is spent.
         """
         self._unsub_hass_stop = None
-        self._flush_all()
+        self._interrupt_all()
 
     def start(self) -> None:
         """Start the 30 s sampling, the stop-event flush and the cache listener."""
@@ -201,8 +204,8 @@ class DemandManager:
         )
 
     def stop(self) -> None:
-        """Flush every pending block, then unsubscribe."""
-        self._flush_all()
+        """Process every pending block, then unsubscribe."""
+        self._interrupt_all()
         for name in ("_unsub_timer", "_unsub_hass_stop", "_unsub_cache"):
             unsub = getattr(self, name)
             if unsub:
