@@ -9,7 +9,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .charge_tracker import ChargeTracker
+from .charge_tracker import ChargeTracker, saved_time
 from .demand_windows import ChargeKey, charge_key, in_windows
 from .window_cache import DemandWindowCache
 
@@ -17,6 +17,18 @@ _LOGGER = logging.getLogger(__name__)
 
 SAMPLE_INTERVAL = timedelta(seconds=30)
 STATE_VERSION = 2
+
+
+def _saved_key(saved: object) -> ChargeKey | None:
+    """The charge key of a saved tracker entry; none when it cannot be read."""
+    if not isinstance(saved, dict) or not isinstance(saved.get("period"), str):
+        return None
+    months = saved.get("months")
+    if months is None:
+        return (saved["period"], None)
+    if not isinstance(months, list) or not all(type(m) is int for m in months):
+        return None
+    return (saved["period"], tuple(months))
 
 
 class DemandManager:
@@ -243,10 +255,10 @@ class DemandManager:
         """Restore a saved blob: version 2, or a 1.2.x single-tracker blob.
 
         A 1.2.x blob holds the single tracker's state, so it goes to the charge in season
-        now (see `_legacy_restore_key`).
+        now (see `_legacy_restore_key`). A value that cannot be read counts as not saved,
+        and a tracker entry whose key cannot be read is skipped.
         """
-        last_reset = data.get("last_reset")
-        self.last_reset = datetime.fromisoformat(last_reset) if last_reset else None
+        self.last_reset = saved_time(data.get("last_reset"))
 
         if "version" not in data:
             key = self._legacy_restore_key()
@@ -254,16 +266,21 @@ class DemandManager:
                 self.trackers[key].restore_state(data)
             return
 
-        for saved in data.get("trackers", []):
-            months = saved.get("months")
-            key: ChargeKey = (saved["period"], tuple(months) if months is not None else None)
-            state = saved.get("state", {})
+        entries = data.get("trackers")
+        for saved in entries if isinstance(entries, list) else []:
+            key = _saved_key(saved)
+            if key is None:
+                continue
+            state = saved.get("state")
+            if not isinstance(state, dict):
+                state = {}
             tracker = self.trackers.get(key)
             if tracker is None:
                 # A key the tariff no longer lists bills as last saved until the reset.
-                charge = {
-                    **saved.get("charge", {"period": key[0], "months": months}),
-                    "rate": state.get("rate"),
-                }
-                tracker = self.trackers[key] = ChargeTracker(key, charge)
+                charge = saved.get("charge")
+                if not isinstance(charge, dict):
+                    charge = {"period": key[0], "months": saved.get("months")}
+                tracker = self.trackers[key] = ChargeTracker(
+                    key, {**charge, "rate": state.get("rate")}
+                )
             tracker.restore_state(state)

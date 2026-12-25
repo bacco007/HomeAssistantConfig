@@ -1,7 +1,9 @@
 """Sensor entities for OEC Tariff."""
 
+import math
 from collections.abc import Callable
 from datetime import datetime
+from typing import Literal
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -35,6 +37,41 @@ CHARGE_FIELDS = (
     "peak_period",
 )
 
+# Fields of each `terms` entry on the export sensors, and the detail `export[]` field
+# each comes from, `{kind}` being `credit` or `charge`.
+EXPORT_TERM_FIELDS = (
+    ("rate", "{kind}_rate"),
+    ("start", "{kind}_window_start"),
+    ("end", "{kind}_window_end"),
+    ("months", "{kind}_season_months"),
+    ("days", "days"),
+    ("public_holidays", "public_holidays"),
+)
+# The free allowance, listed on Export Charge only.
+EXPORT_ALLOWANCE_FIELDS = (
+    "free_threshold_kwh",
+    "free_threshold_period",
+    "free_threshold_rollover",
+)
+
+
+def _is_rate(value: object) -> bool:
+    """A finite number that is not a bool."""
+    return (
+        not isinstance(value, bool) and isinstance(value, int | float) and math.isfinite(value)
+    )
+
+
+def export_sides(detail: dict | None) -> list[Literal["credit", "charge"]]:
+    """The export sides the tariff detail prices: those with a rate in any `export` entry."""
+    export = detail.get("export") if isinstance(detail, dict) else None
+    entries = [e for e in export if isinstance(e, dict)] if isinstance(export, list) else []
+    return [
+        kind
+        for kind in ("credit", "charge")
+        if any(_is_rate(entry.get(f"{kind}_rate")) for entry in entries)
+    ]
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -53,6 +90,10 @@ async def async_setup_entry(
     if coordinator.tariff_detail and coordinator.tariff_detail.get("demand_charges"):
         entities.append(OecDemandRateSensor(coordinator, entry))
         entities.append(OecDemandWindowStatusSensor(coordinator, entry, cache))
+    entities.extend(
+        OecExportRateSensor(coordinator, entry, kind)
+        for kind in export_sides(coordinator.tariff_detail)
+    )
     async_add_entities(entities)
 
     # Demand tracking sensors, when a power entity is configured
@@ -155,6 +196,55 @@ class OecDailySupplyChargeSensor(OecBaseSensor):
         if self.coordinator.data and self.coordinator.data.get("detail"):
             return self.coordinator.data["detail"].get("daily_supply_charge")
         return None
+
+
+class OecExportRateSensor(OecBaseSensor):
+    """Export Credit or Export Charge: a two-way tariff's export price in force now."""
+
+    def __init__(
+        self,
+        coordinator: OecTariffCoordinator,
+        entry: ConfigEntry,
+        kind: Literal["credit", "charge"],
+    ) -> None:
+        """Initialize."""
+        super().__init__(coordinator, entry, f"export_{kind}")
+        self._kind = kind
+        self._attr_name = f"Export {kind.capitalize()}"
+        self._attr_native_unit_of_measurement = "$/kWh"
+        self._attr_state_class = SensorStateClass.MEASUREMENT
+        self._attr_suggested_display_precision = 5
+        self._attr_icon = "mdi:cash-plus" if kind == "credit" else "mdi:cash-minus"
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the rate in force, 0.0 outside its window, None when none was given."""
+        rate = self.coordinator.data.get("rate") if self.coordinator.data else None
+        export = rate.get("export") if isinstance(rate, dict) else None
+        if not isinstance(export, dict):
+            return None
+        value = export.get(f"{self._kind}_rate")
+        if value is None:
+            return 0.0
+        return float(value) if _is_rate(value) else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Return the tariff detail's export terms for this sensor's side."""
+        detail = self.coordinator.data.get("detail") if self.coordinator.data else None
+        export = detail.get("export") if isinstance(detail, dict) else None
+        terms = []
+        for entry in export if isinstance(export, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            term = {
+                name: entry.get(source.format(kind=self._kind))
+                for name, source in EXPORT_TERM_FIELDS
+            }
+            if self._kind == "charge":
+                term.update({name: entry.get(name) for name in EXPORT_ALLOWANCE_FIELDS})
+            terms.append(term)
+        return {"terms": terms}
 
 
 class OecDemandRateSensor(OecBaseSensor):

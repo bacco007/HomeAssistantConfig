@@ -1,5 +1,6 @@
 """Demand charge sensors for OEC Tariff, over the per-charge trackers of a DemandManager."""
 
+import logging
 from datetime import datetime
 
 from homeassistant.components.sensor import (
@@ -20,6 +21,8 @@ from .coordinator import OecTariffCoordinator
 from .demand_manager import DemandManager
 from .demand_windows import billing_month_range, window_hours
 from .window_cache import DemandWindowCache
+
+_LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_demand_sensors(
@@ -173,7 +176,11 @@ class OecMonthPeakDemandSensor(OecDemandBaseSensor):
         await super().async_added_to_hass()
         last_state = await self.async_get_last_extra_data()
         if last_state:
-            self._manager.restore_state(last_state.as_dict())
+            try:
+                self._manager.restore_state(last_state.as_dict())
+            except Exception:
+                # Measurement starts whatever the saved data holds.
+                _LOGGER.exception("Demand restore data could not be read")
         self._manager.start()
 
     async def async_will_remove_from_hass(self) -> None:

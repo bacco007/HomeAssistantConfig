@@ -1,11 +1,34 @@
 """Per-charge demand accumulator. Pure state: no hass, timers or billing-day logic."""
 
 import logging
+import math
 from datetime import datetime
 
 from .demand_windows import ChargeKey
 
 _LOGGER = logging.getLogger(__name__)
+
+KNOWN_METHODS = frozenset(
+    {"30min_avg", "30min_max", "rolling_12month_max", "monthly_peak", "daily_window_avg"}
+)
+
+
+def saved_time(value: object) -> datetime | None:
+    """A saved ISO time with a UTC offset; anything else counts as not saved."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.utcoffset() is not None else None
+
+
+def _saved_number(value: object) -> float | None:
+    """A saved finite number of at least 0; anything else counts as not saved."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
 
 
 class ChargeTracker:
@@ -27,10 +50,27 @@ class ChargeTracker:
         self.day_start: datetime | None = None
         self.day_sum: float = 0.0
         self.day_count: int = 0
+        self._warned_methods: set[str] = set()
+        self._warn_unknown_method()
 
     def update_charge(self, charge: dict) -> None:
         """Replace the charge definition (rate, method, period)."""
         self.charge = charge
+        self._warn_unknown_method()
+
+    def _warn_unknown_method(self) -> None:
+        """Warn once per unknown method; it is measured as 30min_avg."""
+        method = self.charge.get("measurement_method")
+        if method is None or repr(method) in self._warned_methods:
+            return
+        if isinstance(method, str) and method in KNOWN_METHODS:
+            return
+        self._warned_methods.add(repr(method))
+        _LOGGER.warning(
+            "Demand charge %s has unknown measurement method %r; measuring it as 30min_avg",
+            self.key,
+            method,
+        )
 
     @staticmethod
     def _get_block_start(now: datetime) -> datetime:
@@ -154,32 +194,41 @@ class ChargeTracker:
         return self._chargeable_peak()[1]
 
     def restore_state(self, data: dict) -> None:
-        """Restore state from a saved blob. The rate in the blob is not applied."""
-        self.month_peak_kw = data.get("month_peak_kw", 0.0)
-        self.previous_month_peak_kw = data.get("previous_month_peak_kw", 0.0)
+        """Restore state from a saved blob. The rate in the blob is not applied.
 
-        recorded_at = data.get("month_peak_recorded_at")
-        self.month_peak_recorded_at = datetime.fromisoformat(recorded_at) if recorded_at else None
+        A value that cannot be read counts as not saved.
+        """
+        if not isinstance(data, dict):
+            return
+        self.month_peak_kw = _saved_number(data.get("month_peak_kw")) or 0.0
+        self.previous_month_peak_kw = _saved_number(data.get("previous_month_peak_kw")) or 0.0
+        self.month_peak_recorded_at = saved_time(data.get("month_peak_recorded_at"))
 
         # monthly_peaks_12 entries are [value, iso-timestamp]; older blobs hold plain floats.
         peaks = []
-        for entry in data.get("monthly_peaks_12", []):
-            if isinstance(entry, (list, tuple)):
-                value, ts = entry[0], entry[1] if len(entry) > 1 else None
-            else:
-                value, ts = entry, None
-            peaks.append((value, datetime.fromisoformat(ts) if ts else None))
+        entries = data.get("monthly_peaks_12")
+        for entry in entries if isinstance(entries, list) else []:
+            value, ts = entry, None
+            if isinstance(entry, list):
+                value = entry[0] if entry else None
+                ts = entry[1] if len(entry) > 1 else None
+            kw = _saved_number(value)
+            if kw is not None:
+                peaks.append((kw, saved_time(ts)))
         self.monthly_peaks_12 = peaks
 
-        last_reset = data.get("last_reset")
-        if last_reset:
-            self.last_reset = datetime.fromisoformat(last_reset)
+        last_reset = saved_time(data.get("last_reset"))
+        if last_reset is not None:
+            self.last_reset = last_reset
 
-        day_start = data.get("day_start")
-        if day_start:
-            self.day_start = datetime.fromisoformat(day_start)
-            self.day_sum = data.get("day_sum", 0.0)
-            self.day_count = data.get("day_count", 0)
+        day_start = saved_time(data.get("day_start"))
+        day_sum = _saved_number(data.get("day_sum", 0.0))
+        day_count = data.get("day_count", 0)
+        count_ok = isinstance(day_count, int) and not isinstance(day_count, bool) and day_count >= 0
+        if day_start is not None and day_sum is not None and count_ok:
+            self.day_start = day_start
+            self.day_sum = day_sum
+            self.day_count = day_count
 
     def save_state(self) -> dict:
         """Return state for HA storage."""
