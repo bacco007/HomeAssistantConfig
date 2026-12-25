@@ -3,8 +3,9 @@
  * https://github.com/artech-lab/blood-pressure-monitor-card
  *
  * A dashboard card for blood pressure monitors: the last reading on the bands
- * of the ESH 2023, ESC 2024 or ACC/AHA 2025 guideline, its category, the pulse,
- * a 7-day average and a daily history of the readings.
+ * of the ESH 2023, ESC 2024 or ACC/AHA 2025 guideline, its category, the pulse
+ * and a history of the readings by day and by month. Two layouts: "wave" (a
+ * waveform that beats with the pulse) and "classic" (the card of version 2).
  *
  * Works out of the box: the card finds the systolic, diastolic and pulse
  * sensors of the monitor by itself (Withings, Omron, Health Connect, ESPHome,
@@ -27,7 +28,7 @@
  * The source is plain ASCII: non-ASCII characters are written as \u escapes.
  */
 
-const BPC_VERSION = "2.0.0";
+const BPC_VERSION = "3.0.0";
 const BPC_TAG = "blood-pressure-monitor-card";
 const BPC_EDITOR_TAG = BPC_TAG + "-editor";
 const BPC_REPO_URL = "https://github.com/artech-lab/blood-pressure-monitor-card";
@@ -60,12 +61,23 @@ const BPC_HELPER_KEYS = ["last_entity", "systolic_today_entity", "diastolic_toda
 const BPC_NEVER = "2000-01-01 00:00:00";
 const BPC_NEVER_MS = Date.UTC(2001, 0, 1);
 
+/* history_days, show_average and show_reference apply to the classic layout only;
+   default_period and animate to the wave layout only. */
 const BPC_DEFAULTS = {
+  layout: "wave",
+  default_period: 30,
+  animate: true,
   history_days: 60,
   show_history: true,
   show_average: false,
   show_reference: true
 };
+
+/* Periods of the wave layout, in days; 365 stands for the last 12 calendar months. */
+const BPC_PERIODS = [7, 30, 365];
+/* History of the wave layout in px: height, top and bottom of the scale, room for the
+   labels on the right, largest width of a drop by period. */
+const BPC_CHART = { height: 190, top: 10, bottom: 160, axis: 30, drop: { 7: 22, 30: 9, 365: 18 } };
 
 /* Office blood pressure classifications. "systolic" and "diastolic" hold the
    lower bound (mmHg) of every category after the first. A reading takes the
@@ -73,13 +85,15 @@ const BPC_DEFAULTS = {
    A repeated bound means the category in between cannot be reached by that
    value alone: in the ACC/AHA table "elevated" needs a diastolic below 80.
    "scales" (optional) fixes the drawing of the bands: range and segment bounds of
-   each value. Without it the bands follow the categories. */
+   each value. Without it the bands follow the categories.
+   "limits": the two reference lines of the history in the wave layout. */
 const BPC_GUIDELINES = {
   // 2023 ESH Guidelines for the management of arterial hypertension.
   esh_2023: {
     categories: ["optimal", "normal", "high_normal", "grade_1_hypertension", "grade_2_hypertension", "grade_3_hypertension"],
     systolic: [120, 130, 140, 160, 180],
     diastolic: [80, 85, 90, 100, 110],
+    limits: [140, 90],
     /* Five segments as in the original card: grade 3 has no segment of its own, a
        value >= 180 / 110 sits at the end of the red segment. */
     scales: {
@@ -91,13 +105,15 @@ const BPC_GUIDELINES = {
   esc_2024: {
     categories: ["non_elevated", "elevated", "hypertension"],
     systolic: [120, 140],
-    diastolic: [70, 90]
+    diastolic: [70, 90],
+    limits: [140, 90]
   },
   // 2025 AHA/ACC guideline for high blood pressure in adults (same categories as 2017).
   acc_aha_2025: {
     categories: ["normal", "elevated", "stage_1_hypertension", "stage_2_hypertension"],
     systolic: [120, 130, 140],
-    diastolic: [80, 80, 90]
+    diastolic: [80, 80, 90],
+    limits: [130, 80]
   }
 };
 const BPC_DEFAULT_GUIDELINE = "esh_2023";
@@ -126,7 +142,7 @@ const BPC_WORDS = {
 const BPC_I18N = {
   en: {
     card_name: "Blood Pressure Monitor Card",
-    card_description: "Blood pressure on the bands of the ESH, ESC or ACC/AHA guideline, with category, pulse, 7-day average and daily history.",
+    card_description: "Blood pressure on the bands of the ESH, ESC or ACC/AHA guideline, with category, pulse and history by day and by month.",
     default_title: "Blood pressure",
     systolic: "Systolic",
     diastolic: "Diastolic",
@@ -147,6 +163,23 @@ const BPC_I18N = {
     min: "min",
     mean: "avg",
     max: "max",
+    wave_sys: "systolic",
+    wave_dia: "diastolic",
+    wave_sys_label: "Systolic",
+    wave_dia_label: "Diastolic",
+    period: "Period",
+    period_7: "Last 7 days",
+    period_30: "Last 30 days",
+    period_365: "Last 12 months",
+    period_short_7: "7 d",
+    period_short_30: "30 d",
+    period_short_365: "Year",
+    period_average: "Average {sys}/{dia} mmHg",
+    reading_one: "{n} reading",
+    reading_many: "{n} readings",
+    choose_day: "Choose a day",
+    choose_month: "Choose a month",
+    day_value: "{date}: {sys} over {dia}, {category}",
     g_esh_2023: "ESC/ESH guidelines",
     g_esc_2024: "ESC 2024 guideline",
     g_acc_aha_2025: "ACC/AHA 2025 guideline",
@@ -171,6 +204,12 @@ const BPC_I18N = {
     ed_esh_2023: "ESH 2023 (Europe): optimal ... hypertension grade 3",
     ed_esc_2024: "ESC 2024 (Europe): non-elevated, elevated, hypertension",
     ed_acc_aha_2025: "ACC/AHA 2025 (United States): normal ... hypertension stage 2",
+    ed_layout: "Layout",
+    ed_layout_wave: "Wave: waveform at the rhythm of the pulse, history by day and month",
+    ed_layout_classic: "Classic: the card of version 2",
+    ed_default_period: "Period shown at the start (wave layout only)",
+    ed_animate: "Animate waveform and heart (wave layout only)",
+    ed_classic: "Options of the classic layout only",
     ed_title: "Title",
     ed_icon: "Icon",
     ed_history_days: "History days",
@@ -193,7 +232,7 @@ const BPC_I18N = {
   },
   it: {
     card_name: "Blood Pressure Monitor Card",
-    card_description: "Pressione arteriosa sulle fasce della linea guida ESH, ESC o ACC/AHA, con categoria, battito, media di 7 giorni e storico giornaliero.",
+    card_description: "Pressione arteriosa sulle fasce della linea guida ESH, ESC o ACC/AHA, con categoria, battito e storico per giorno e per mese.",
     default_title: "Pressione arteriosa",
     systolic: "Sistolica",
     diastolic: "Diastolica",
@@ -214,6 +253,23 @@ const BPC_I18N = {
     min: "min",
     mean: "media",
     max: "max",
+    wave_sys: "massima",
+    wave_dia: "minima",
+    wave_sys_label: "Massima",
+    wave_dia_label: "Minima",
+    period: "Periodo",
+    period_7: "Ultimi 7 giorni",
+    period_30: "Ultimi 30 giorni",
+    period_365: "Ultimi 12 mesi",
+    period_short_7: "7 g",
+    period_short_30: "30 g",
+    period_short_365: "Anno",
+    period_average: "Media {sys}/{dia} mmHg",
+    reading_one: "{n} misura",
+    reading_many: "{n} misure",
+    choose_day: "Scegli un giorno",
+    choose_month: "Scegli un mese",
+    day_value: "{date}: {sys} su {dia}, {category}",
     g_esh_2023: "linee guida ESC/ESH",
     g_esc_2024: "linee guida ESC 2024",
     g_acc_aha_2025: "linee guida ACC/AHA 2025",
@@ -238,6 +294,12 @@ const BPC_I18N = {
     ed_esh_2023: "ESH 2023 (Europa): ottimale ... ipertensione grado 3",
     ed_esc_2024: "ESC 2024 (Europa): non elevata, elevata, ipertensione",
     ed_acc_aha_2025: "ACC/AHA 2025 (Stati Uniti): normale ... ipertensione stadio 2",
+    ed_layout: "Layout",
+    ed_layout_wave: "Wave: onda a ritmo con il battito, storico per giorno e per mese",
+    ed_layout_classic: "Classic: la card della versione 2",
+    ed_default_period: "Periodo mostrato all'apertura (solo layout wave)",
+    ed_animate: "Anima onda e cuore (solo layout wave)",
+    ed_classic: "Opzioni valide solo per il layout classic",
     ed_title: "Titolo",
     ed_icon: "Icona",
     ed_history_days: "Giorni di storico",
@@ -413,6 +475,9 @@ function bpcResolve(config, hass) {
       if (!("pulse_entity" in (config || {}))) c.pulse_entity = found.pulse;
     }
   }
+  c.layout = c.layout === "classic" ? "classic" : BPC_DEFAULTS.layout;
+  c.default_period = BPC_PERIODS.indexOf(Number(c.default_period)) >= 0 ? Number(c.default_period) : BPC_DEFAULTS.default_period;
+  c.animate = c.animate !== false;
   c.history_days = Math.min(365, Math.max(7, Math.round(Number(c.history_days) || BPC_DEFAULTS.history_days)));
   return c;
 }
@@ -576,6 +641,149 @@ function bpcAverage(days, now) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Wave layout: periods, days and shapes                                */
+/* ------------------------------------------------------------------ */
+
+function bpcHasValue(d) {
+  return !!(d && (d.systolic || d.diastolic));
+}
+
+/* Mean of the daily means of the given days (each value on its own days). */
+function bpcPeriodAverage(days) {
+  const mean = (axis) => {
+    const v = (days || []).map((d) => d[axis] && d[axis].mean).filter((x) => typeof x === "number");
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const systolic = mean("systolic"), diastolic = mean("diastolic");
+  return systolic === null || diastolic === null ? null : { systolic, diastolic };
+}
+
+/* Adds to every day the mean pulse at its readings: the state of the pulse sensor when
+   each reading was taken. Days not built from exact readings use the daily statistics. */
+function bpcDaysWithPulse(days, readings, pulseRows, pulseStats) {
+  const rows = (pulseRows || []).map((r) => {
+    const raw = r.lu !== undefined ? r.lu : (r.lc !== undefined ? r.lc : r.last_updated);
+    return { t: typeof raw === "number" ? (raw < 1e11 ? raw * 1000 : raw) : Date.parse(raw),
+      v: bpcNumber(r.s !== undefined ? r.s : r.state) };
+  });
+  const exact = {}, stats = {};
+  for (const r of readings || []) {
+    let v = null;
+    for (const p of rows) if (p.t <= r.t + BPC_PAIR_MS) v = p.v;
+    if (v !== null && v > 0) (exact[bpcDayKey(r.t)] = exact[bpcDayKey(r.t)] || []).push(v);
+  }
+  for (const r of pulseStats || []) {
+    if (r.mean == null) continue;
+    stats[bpcDayKey(typeof r.start === "number" ? (r.start < 1e11 ? r.start * 1000 : r.start) : Date.parse(r.start))] = r.mean;
+  }
+  return days.map((d) => {
+    const own = bpcSummary(exact[d.date] || []);
+    const pulse = own ? own.mean : (d.source !== "readings" && stats[d.date] > 0 ? stats[d.date] : null);
+    return Object.assign({}, d, { pulse });
+  });
+}
+
+/* First local day (ms) of a period that ends today: 7 or 30 calendar days, or the
+   last 12 calendar months. */
+function bpcPeriodStart(period, now) {
+  const d = new Date(now);
+  return (period === 365 ? new Date(d.getFullYear(), d.getMonth() - 11, 1)
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate() - period + 1)).getTime();
+}
+
+/* The last 12 calendar months, the current one last. The range of a month goes from the
+   lowest to the highest daily mean, so that one odd reading does not distort the chart;
+   its value is the mean of the daily means. A month without readings has null values. */
+function bpcMonths(days, now) {
+  const d = new Date(now), out = [];
+  for (let i = 11; i >= 0; i--) {
+    const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    const date = bpcDayKey(m.getTime()).slice(0, 7);
+    const list = (days || []).filter((x) => x.date.slice(0, 7) === date && bpcHasValue(x));
+    const axis = (k) => bpcSummary(list.map((x) => x[k] && x[k].mean).filter((v) => typeof v === "number"));
+    const pulse = bpcSummary(list.map((x) => x.pulse).filter((v) => typeof v === "number"));
+    const exact = list.length > 0 && list.every((x) => x.count > 0);
+    out.push({ date, days: list.length, systolic: axis("systolic"), diastolic: axis("diastolic"),
+      pulse: pulse ? pulse.mean : null, count: exact ? list.reduce((a, x) => a + x.count, 0) : null });
+  }
+  return out;
+}
+
+/* One place per calendar day (per month for the year), empty when nothing was measured. */
+function bpcSlots(days, period, now) {
+  if (period === 365) return bpcMonths(days, now);
+  const byDate = {}, out = [], first = new Date(bpcPeriodStart(period, now));
+  for (const d of days || []) byDate[d.date] = d;
+  for (let i = 0; i < period; i++) {
+    const date = bpcDayKey(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i).getTime());
+    out.push(byDate[date] || { date, systolic: null, diastolic: null, pulse: null, count: null });
+  }
+  return out;
+}
+
+/* The place to select for index i: itself when it has readings, otherwise the previous
+   one with readings, then the next one. With dir > 0 (keyboard, moving forward) the next
+   one comes first, or an arrow key could never cross an empty day. -1: no readings. */
+function bpcPickSlot(slots, i, dir) {
+  const seek = (step) => {
+    for (let k = i; k >= 0 && k < slots.length; k += step) if (bpcHasValue(slots[k])) return k;
+    return -1;
+  };
+  const first = seek(dir > 0 ? 1 : -1);
+  return first >= 0 ? first : seek(dir > 0 ? -1 : 1);
+}
+
+/* The waveform is an illustration, not a measured trace: its crest is at the height of
+   the systolic value and its foot at the height of the diastolic one. Reference area:
+   398 x 216 px; wider cards get more beats on the left. */
+const BPC_WAVE = { width: 398, height: 216, start: 36, beat: 110, beats: 5, top: 58, span: 104 };
+
+/* One beat: x = start, w = width, a = y of the crest, b = y of the foot. */
+function bpcBeatPath(x, w, a, b) {
+  const h = b - a;
+  const q = (u, v) => (x + u * w).toFixed(1) + " " + v.toFixed(1);
+  return " C" + q(.06, b) + " " + q(.09, a) + " " + q(.17, a) +
+    " C" + q(.27, a) + " " + q(.31, a + .52 * h) + " " + q(.41, a + .55 * h) +
+    " C" + q(.46, a + .56 * h) + " " + q(.47, a + .45 * h) + " " + q(.54, a + .48 * h) +
+    " C" + q(.68, a + .54 * h) + " " + q(.8, b) + " " + q(1, b);
+}
+
+function bpcWave(systolic, diastolic, width) {
+  const W = BPC_WAVE;
+  const hi = Math.max(systolic, 130), lo = Math.min(diastolic, 80);
+  const y = (v) => W.top + (hi - v) / (hi - lo) * W.span;
+  const crest = y(Math.max(systolic, diastolic)), foot = y(Math.min(systolic, diastolic));
+  const extra = Math.max(0, Math.ceil(((width || W.width) - W.width) / W.beat));
+  const x0 = W.start - extra * W.beat;
+  let path = "M" + x0 + " " + foot.toFixed(1);
+  for (let i = 0; i < W.beats + extra; i++) path += bpcBeatPath(x0 + i * W.beat, W.beat, crest, foot);
+  return { path, crest, foot };
+}
+
+/* The drop of a day: upper lobe = range of the systolic value (y1 top, y2 bottom), lower
+   lobe = range of the diastolic one (y3, y4), joined by a thin thread. Two capsules when
+   the lobes meet, one when the day has a single value (the other pair is null). */
+function bpcDropPath(x, y1, y2, y3, y4, W) {
+  const f = (q) => +q.toFixed(1), r = W / 2, R = W * 0.4;
+  const has = (p, q) => typeof p === "number" && typeof q === "number" && isFinite(p) && isFinite(q);
+  const top = has(y1, y2), low = has(y3, y4);
+  const capsule = (c, h, q) => `M${f(x - q)} ${f(c - h / 2 + q)}A${f(q)} ${f(q)} 0 0 1 ${f(x + q)} ${f(c - h / 2 + q)}` +
+    `L${f(x + q)} ${f(c + h / 2 - q)}A${f(q)} ${f(q)} 0 0 1 ${f(x - q)} ${f(c + h / 2 - q)}Z`;
+  const hS = top ? Math.max(W, y2 - y1) : 0, hD = low ? Math.max(W * 0.8, y4 - y3) : 0;
+  if (!top || !low) return top ? capsule((y1 + y2) / 2, hS, r) : low ? capsule((y3 + y4) / 2, hD, R) : "";
+  const a = (y1 + y2) / 2 - hS / 2, b = (y3 + y4) / 2 - hD / 2;
+  const A1 = a + r, A2 = a + hS - r, B1 = b + R, B2 = b + hD - R;
+  if (B1 <= A2) return capsule((y1 + y2) / 2, hS, r) + capsule((y3 + y4) / 2, hD, R);
+  const m = (A2 + B1) / 2, w = Math.max(0.8, W * 0.09), k = (B1 - A2) * 0.2;
+  return `M${f(x - r)} ${f(A1)}A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(A1)}L${f(x + r)} ${f(A2)}` +
+    `C${f(x + r)} ${f(A2 + k * 1.3)} ${f(x + w)} ${f(m - k * 1.5)} ${f(x + w)} ${f(m)}` +
+    `C${f(x + w)} ${f(m + k * 1.5)} ${f(x + R)} ${f(B1 - k * 1.3)} ${f(x + R)} ${f(B1)}L${f(x + R)} ${f(B2)}` +
+    `A${f(R)} ${f(R)} 0 0 1 ${f(x - R)} ${f(B2)}L${f(x - R)} ${f(B1)}` +
+    `C${f(x - R)} ${f(B1 - k * 1.3)} ${f(x - w)} ${f(m + k * 1.5)} ${f(x - w)} ${f(m)}` +
+    `C${f(x - w)} ${f(m - k * 1.5)} ${f(x - r)} ${f(A2 + k * 1.3)} ${f(x - r)} ${f(A2)}Z`;
+}
+
+/* ------------------------------------------------------------------ */
 /* Editor schema                                                       */
 /* ------------------------------------------------------------------ */
 
@@ -595,11 +803,23 @@ function bpcEditorSchema(lang) {
       }
     },
     {
+      name: "layout",
+      selector: { select: { mode: "dropdown", options: ["wave", "classic"].map((k) => ({ value: k, label: bpcT(lang, "ed_layout_" + k) })) } }
+    },
+    {
       type: "grid", name: "", schema: [
         { name: "title", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
+        { name: "default_period", selector: { select: { mode: "dropdown",
+          options: BPC_PERIODS.map((p) => ({ value: String(p), label: bpcT(lang, "period_" + p) })) } } },
+        { name: "animate", selector: { boolean: {} } },
+        { name: "show_history", selector: { boolean: {} } }
+      ]
+    },
+    {
+      type: "expandable", name: "classic", flatten: true, title: bpcT(lang, "ed_classic"), icon: "mdi:view-agenda-outline",
+      schema: [
         { name: "history_days", selector: { number: { min: 7, max: 365, mode: "box" } } },
-        { name: "show_history", selector: { boolean: {} } },
         { name: "show_average", selector: { boolean: {} } },
         { name: "show_reference", selector: { boolean: {} } }
       ]
@@ -673,6 +893,80 @@ ha-card{padding:12px 16px 14px}
 [hidden]{display:none !important}
 `;
 
+/* Wave layout. Text always uses the text colours of the theme (contrast); the colour of
+   the category is on the icon, the dots, the waveform, the bands and the drops. The three
+   animations share one duration, start together (class "run") and only move transforms. */
+const BPC_STYLE_WAVE = `
+:host{display:block}
+ha-card{padding:14px 16px 16px;color:var(--primary-text-color)}
+button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+.head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.hic{width:40px;height:40px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--bpc-c);background:color-mix(in srgb, var(--bpc-c) 20%, transparent)}
+.hic ha-icon{--mdc-icon-size:22px}
+.ht{flex:1 1 130px;min-width:0}
+.htitle{font-size:16px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hsub{font-size:13px;line-height:1.35;min-height:1.35em;color:var(--secondary-text-color)}
+.chip{display:inline-flex;align-items:center;gap:7px;border-radius:14px;padding:5px 12px 5px 10px;font-size:13px;font-weight:600;line-height:1.35;white-space:nowrap;background:color-mix(in srgb, var(--bpc-c) 20%, transparent)}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--bpc-c)}
+.stage{position:relative;height:216px;margin-top:4px}
+.nums{position:absolute;left:0;top:0;height:100%;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.num{display:block;border-radius:8px}
+.num .v{display:block;font-size:52px;font-weight:700;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.num .l{display:block;font-size:12px;line-height:1.4;color:var(--secondary-text-color);white-space:nowrap}
+.clip{position:absolute;left:112px;right:33px;top:0;bottom:0;overflow:hidden;-webkit-mask-image:linear-gradient(to right,transparent,#000 72px);mask-image:linear-gradient(to right,transparent,#000 72px)}
+.line{position:absolute;right:-33px;top:0;width:398px;height:216px;overflow:visible}
+.line path{fill:none;stroke:var(--bpc-c);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.dotbox{position:absolute;right:32px;width:0}
+.dotmv{position:absolute;left:0;top:0;width:0;height:100%}
+.dotmv i{position:absolute;left:-7px;bottom:-7px;width:14px;height:14px;border-radius:50%;box-sizing:border-box;background:var(--bpc-c);border:2px solid var(--ha-card-background,var(--card-background-color,#1c1c1c))}
+.bpm{position:absolute;right:0;bottom:0;height:44px;padding:0 14px 0 12px;display:flex;align-items:center;gap:8px;border-radius:22px;font-size:15px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, var(--primary-text-color) 8%, transparent)}
+.heart{display:flex;color:var(--red-color,#f44336)}
+.heart ha-icon{--mdc-icon-size:20px}
+.run .line{animation:bpc-wave var(--bpc-t) linear infinite}
+.run .dotmv{animation:bpc-dot var(--bpc-t) linear infinite}
+.run .heart{animation:bpc-heart var(--bpc-t) linear infinite}
+.paused .line,.paused .dotmv,.paused .heart{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.run .line,.run .dotmv,.run .heart{animation:none}}
+@keyframes bpc-wave{from{transform:translateX(0)}to{transform:translateX(-110px)}}
+@keyframes bpc-heart{0%{transform:scale(1)}17%{transform:scale(1.2)}45%{transform:scale(1)}100%{transform:scale(1)}}
+@keyframes bpc-dot{0%{transform:translateY(0%)}3%{transform:translateY(-8.6%)}5%{transform:translateY(-23.5%)}7%{transform:translateY(-42.5%)}9%{transform:translateY(-61.9%)}11%{transform:translateY(-79.0%)}13%{transform:translateY(-91.0%)}15%{transform:translateY(-97.7%)}17%{transform:translateY(-100.0%)}20%{transform:translateY(-98.4%)}23%{transform:translateY(-93.3%)}26%{transform:translateY(-84.5%)}29%{transform:translateY(-73.6%)}32%{transform:translateY(-62.6%)}35%{transform:translateY(-53.3%)}38%{transform:translateY(-47.4%)}41%{transform:translateY(-45.0%)}44%{transform:translateY(-45.9%)}47%{transform:translateY(-49.6%)}50%{transform:translateY(-52.2%)}54%{transform:translateY(-52.0%)}60%{transform:translateY(-47.1%)}66%{transform:translateY(-38.8%)}72%{transform:translateY(-28.5%)}78%{transform:translateY(-18.3%)}84%{transform:translateY(-10.1%)}90%{transform:translateY(-4.0%)}95%{transform:translateY(-0.9%)}100%{transform:translateY(0%)}}
+.row{margin-top:14px;cursor:pointer}
+.rowhead{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px;line-height:1.35}
+.rlab{color:var(--secondary-text-color)}
+.rzone{font-weight:600}
+.bandwrap{position:relative;padding-bottom:20px}
+.band{position:relative;display:flex;height:10px}
+.seg{height:100%}
+.seg.first{border-radius:5px 0 0 5px}.seg.last{border-radius:0 5px 5px 0}.seg.first.last{border-radius:5px}
+.marker{position:absolute;top:-4px;width:18px;height:18px;border-radius:50%;box-sizing:border-box;border:3px solid var(--ha-card-background,var(--card-background-color,#1c1c1c));box-shadow:0 0 0 1px color-mix(in srgb, var(--primary-text-color) 30%, transparent);transform:translateX(-9px)}
+.tick{position:absolute;top:0;transform:translateX(-50%);font-size:12px;line-height:14px;color:var(--secondary-text-color)}
+.ticks{position:absolute;left:0;right:0;top:16px}
+.hist{margin-top:16px;padding-top:14px;border-top:1px solid var(--divider-color)}
+.histhead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-bottom:8px}
+.hh{flex:1 1 150px;min-width:0;min-height:40px}
+.pt{font-size:15px;font-weight:600;line-height:1.35}
+.pt::first-letter{text-transform:uppercase}
+.ps{font-size:13px;line-height:1.35;color:var(--secondary-text-color)}
+.periods{display:flex;border-radius:12px;background:color-mix(in srgb, var(--primary-text-color) 8%, transparent)}
+.periods button{height:40px;min-width:46px;padding:0 10px;border-radius:12px;font-size:13px;text-align:center}
+.periods button[aria-pressed=true]{font-weight:700;background:color-mix(in srgb, var(--primary-color) 28%, transparent)}
+.plot{position:relative;height:190px;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:pointer}
+.plot svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+.plot input{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.ring{position:absolute;inset:-4px;border-radius:8px;pointer-events:none}
+.plot:not(.mouse) input:focus-visible ~ .ring{outline:2px solid var(--primary-color)}
+.limit{stroke:color-mix(in srgb, var(--primary-text-color) 40%, transparent);stroke-dasharray:3 4}
+.plot text{font-size:12px;fill:var(--secondary-text-color)}
+.xlab{text-anchor:middle}
+.dim{opacity:.5}
+.msg{display:flex;height:100%;align-items:center;justify-content:center;font-size:13px;color:var(--secondary-text-color)}
+[hidden]{display:none !important}
+`;
+
+/* Number of the card in the page: ids of SVG gradients must not repeat. */
+let bpcInstances = 0;
+
 class BloodPressureCard extends HTMLElement {
   static getStubConfig() {
     return {};
@@ -688,6 +982,12 @@ class BloodPressureCard extends HTMLElement {
     this._sig = null;
     this._histSig = null;
     this._hist = null;
+    this._uid = this._uid || ++bpcInstances;
+    this._cache = {};
+    this._busy = false;
+    this._epoch = 0;
+    this._sel = this._prev = this._seen = null;
+    this._period = bpcResolve(this._config, null).default_period;
     if (this._hass) this._render();
   }
 
@@ -697,7 +997,8 @@ class BloodPressureCard extends HTMLElement {
   }
 
   getCardSize() {
-    return this._config && this._config.show_history === false ? 4 : 7;
+    const c = bpcResolve(this._config, null), history = c.show_history !== false;
+    return c.layout === "wave" ? (history ? 13 : 8) : (history ? 7 : 4);
   }
 
   getGridOptions() {
@@ -706,11 +1007,13 @@ class BloodPressureCard extends HTMLElement {
 
   connectedCallback() {
     if (!this._timer) this._timer = setInterval(() => this._maybeFetch(true), BPC_HOUR);
+    this._observe();
   }
 
   disconnectedCallback() {
     if (this._timer) clearInterval(this._timer);
     this._timer = null;
+    this._unobserve();
   }
 
   _root() {
@@ -781,19 +1084,21 @@ class BloodPressureCard extends HTMLElement {
   </div>
 </ha-card>`;
     const root = this.shadowRoot;
-    const open = (ev) => {
-      const el = ev.target.closest && ev.target.closest("[data-entity]");
-      if (!el) return;
-      if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
-      const which = el.dataset.entity;
-      const id = which === "sys" ? this._c.systolic_entity : which === "dia" ? this._c.diastolic_entity : this._c.pulse_entity;
-      if (!id) return;
-      if (ev.type === "keydown") ev.preventDefault();
-      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
-    };
+    const open = (ev) => this._moreInfo(ev);
     root.querySelector("ha-card").addEventListener("click", open);
     root.querySelector("ha-card").addEventListener("keydown", open);
     this._built = true;
+  }
+
+  _moreInfo(ev) {
+    const el = ev.target.closest && ev.target.closest("[data-entity]");
+    if (!el) return;
+    if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
+    const which = el.dataset.entity;
+    const id = which === "sys" ? this._c.systolic_entity : which === "dia" ? this._c.diastolic_entity : this._c.pulse_entity;
+    if (!id) return;
+    if (ev.type === "keydown") ev.preventDefault();
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
   }
 
   _setRow(key, v, scale, bounds, g, lang) {
@@ -828,6 +1133,7 @@ class BloodPressureCard extends HTMLElement {
     const c = bpcResolve(this._config, h);
     this._c = c;
     if (!c.systolic_entity || !c.diastolic_entity) return this._empty(lang);
+    if (c.layout === "wave") return this._renderWave(h, c, lang);
     const layout = JSON.stringify([c.guideline, c.title, c.name, c.icon, c.history_days, lang]);
     if (!this._built || layout !== this._layout) {
       this._build(c, lang);
@@ -887,6 +1193,10 @@ class BloodPressureCard extends HTMLElement {
   /* History: on first render, when a value or the last measurement changes, and every hour. */
   _maybeFetch(force) {
     const c = this._c, h = this._hass;
+    if (c && c.layout === "wave") {
+      if (force) this._epoch += 1;
+      return this._loadWave();
+    }
     if (!h || !c || !this._built || this._loading) return;
     if (c.show_history === false && !c.show_average) return;
     const st = (id) => (id && h.states[id] ? h.states[id].state : "");
@@ -901,50 +1211,65 @@ class BloodPressureCard extends HTMLElement {
   async _fetch(c) {
     const h = this._hass;
     this._loading = true;
-    const ids = [c.systolic_entity, c.diastolic_entity];
-    const today = this._todayIds(c);
-    const statIds = ids.concat([today.sys, today.dia].filter((id) => id && ids.indexOf(id) < 0));
     const end = new Date();
     end.setHours(24, 0, 0, 0);
     const start = new Date(end);
     start.setDate(start.getDate() - c.history_days);
-    const now = new Date();
-    const range = { start_time: start.toISOString(), end_time: now.toISOString() };
     try {
-      const [raw, stats] = await Promise.all([
-        h.callWS(Object.assign({
-          type: "history/history_during_period", entity_ids: ids, minimal_response: true,
-          no_attributes: true, significant_changes_only: false
-        }, range)).catch(() => ({})),
-        h.callWS(Object.assign({
-          type: "recorder/statistics_during_period", statistic_ids: statIds, period: "day",
-          types: ["min", "max", "mean"]
-        }, range)).catch(() => ({}))
-      ]);
-      const sysRaw = (raw && raw[ids[0]]) || [], diaRaw = (raw && raw[ids[1]]) || [];
-      const firsts = [sysRaw[0], diaRaw[0]].filter(Boolean).map((r) => {
-        const v = r.lu !== undefined ? r.lu : r.last_updated;
-        return typeof v === "number" ? (v < 1e11 ? v * 1000 : v) : Date.parse(v);
-      }).filter((t) => isFinite(t));
-      const rawFrom = firsts.length ? Math.max.apply(null, firsts) : null;
-      const readings = bpcReadings(sysRaw, diaRaw);
-      const stat = (id) => (id && stats ? stats[id] : null);
-      const days = bpcMergeDays(bpcDaysFromReadings(readings),
-        bpcDaysFromHelpers(stat(today.sys), stat(today.dia)),
-        bpcDaysFromStatistics(stat(ids[0]), stat(ids[1])), rawFrom)
-        .filter((d) => d.date >= bpcDayKey(start.getTime()));
-      let last = null;
-      if (readings.length) last = { t: readings[readings.length - 1].t, exact: true };
-      else if (days.length) last = { t: bpcDayStart(days[days.length - 1].date) + BPC_DAY / 2, exact: false };
+      const { days, last } = await this._read(c, start.getTime(), false);
       this._hist = { days, last, average: bpcAverage(days), start: start.getTime(), end: end.getTime(), n: c.history_days };
       this._sig = null;
-      this._renderHist();
+      if (this._c.layout === "classic") this._renderHist();
       this._render();
     } catch (e) {
       const plot = this.shadowRoot && this.shadowRoot.getElementById("plot");
       if (plot) plot.innerHTML = `<div class="msg">${bpcEsc(bpcT(bpcLang(h), "history_error"))}</div>`;
     }
     this._loading = false;
+  }
+
+  /* Days with readings and last measurement from `start` (ms) to now: recorder history
+     and daily statistics of the sensors and of the helpers; with the pulse on request. */
+  async _read(c, start, withPulse) {
+    const h = this._hass;
+    const ids = [c.systolic_entity, c.diastolic_entity];
+    const today = this._todayIds(c);
+    const pulse = withPulse && c.pulse_entity && h.states[c.pulse_entity] ? c.pulse_entity : null;
+    const unique = (list) => list.filter((id, i) => id && list.indexOf(id) === i);
+    const range = { start_time: new Date(start).toISOString(), end_time: new Date().toISOString() };
+    let errors = 0;
+    const none = () => { errors += 1; return {}; };
+    const [raw, stats] = await Promise.all([
+      h.callWS(Object.assign({
+        type: "history/history_during_period", entity_ids: unique(ids.concat([pulse])), minimal_response: true,
+        no_attributes: true, significant_changes_only: false
+      }, range)).catch(none),
+      h.callWS(Object.assign({
+        type: "recorder/statistics_during_period", statistic_ids: unique(ids.concat([today.sys, today.dia, pulse])), period: "day",
+        types: ["min", "max", "mean"]
+      }, range)).catch(none)
+    ]);
+    const sysRaw = (raw && raw[ids[0]]) || [], diaRaw = (raw && raw[ids[1]]) || [];
+    const firsts = [sysRaw[0], diaRaw[0]].filter(Boolean).map((r) => {
+      const v = r.lu !== undefined ? r.lu : r.last_updated;
+      return typeof v === "number" ? (v < 1e11 ? v * 1000 : v) : Date.parse(v);
+    }).filter((t) => isFinite(t));
+    const rawFrom = firsts.length ? Math.max.apply(null, firsts) : null;
+    const readings = bpcReadings(sysRaw, diaRaw);
+    const stat = (id) => (id && stats ? stats[id] : null);
+    let days = bpcMergeDays(bpcDaysFromReadings(readings),
+      bpcDaysFromHelpers(stat(today.sys), stat(today.dia)),
+      bpcDaysFromStatistics(stat(ids[0]), stat(ids[1])), rawFrom)
+      .filter((d) => d.date >= bpcDayKey(start));
+    if (withPulse) {
+      days = bpcDaysWithPulse(days, readings, pulse && raw ? raw[pulse] : null, stat(pulse));
+      /* the first day of the recorder history can miss readings: their number is not known */
+      for (const d of days) if (rawFrom && d.date === bpcDayKey(rawFrom) && rawFrom > bpcDayStart(d.date) + 1000) d.count = null;
+    }
+    let last = null;
+    if (readings.length) last = { t: readings[readings.length - 1].t, exact: true };
+    else if (days.length) last = { t: bpcDayStart(days[days.length - 1].date) + BPC_DAY / 2, exact: false };
+    return { days, last, failed: errors === 2 };
   }
 
   _dayLevel(d, g) {
@@ -1051,6 +1376,349 @@ class BloodPressureCard extends HTMLElement {
     svg.addEventListener("mouseleave", hide);
     svg.addEventListener("touchstart", move, { passive: true });
     svg.addEventListener("touchend", hide);
+  }
+
+  /* ---------------- wave layout ---------------- */
+
+  _buildWave(c, lang) {
+    const g = BPC_GUIDELINES[c.guideline];
+    const sc = this._scales(g);
+    const t = (k) => bpcEsc(bpcT(lang, k));
+    const num = (k, unit) => `<button type="button" class="num" data-entity="${k}"><span class="v" id="v_${k}">--</span><span class="l">${t("wave_" + k)}${unit}</span></button>`;
+    const row = (k) => `<div class="row" id="row_${k}" data-entity="${k}"><div class="rowhead"><span class="rlab">${t("wave_" + k + "_label")}</span><span class="rzone" id="rz_${k}"></span></div>${this._band(g, sc[k], k)}</div>`;
+    this._root().innerHTML = `<style>${BPC_STYLE_WAVE}</style>
+<ha-card>
+  <div class="head"><div class="hic"><ha-icon icon="${bpcEsc(c.icon || "mdi:heart-pulse")}"></ha-icon></div>
+    <div class="ht"><div class="htitle">${bpcEsc(c.title || c.name || bpcT(lang, "default_title"))}</div><div class="hsub" id="hsub"></div></div>
+    <div class="chip" id="chip" hidden><i></i><span id="chipt"></span></div></div>
+  <div class="stage" id="stage">
+    <div class="clip" id="clip" aria-hidden="true"><svg class="line" viewBox="0 0 ${BPC_WAVE.width} ${BPC_WAVE.height}"><path id="wave"/></svg></div>
+    <div class="dotbox" id="dotbox" aria-hidden="true"><div class="dotmv"><i></i></div></div>
+    <div class="nums">${num("sys", "")}${num("dia", " " + BPC_DOT + " mmHg")}</div>
+    <button type="button" class="bpm" id="pulse" data-entity="pulse" hidden><span class="heart"><ha-icon icon="mdi:heart"></ha-icon></span><span id="pv"></span></button>
+  </div>
+  ${row("sys")}${row("dia")}
+  <div class="hist" id="hist"${c.show_history === false ? " hidden" : ""}>
+    <div class="histhead"><div class="hh"><div class="pt" id="pt"></div><div class="ps" id="ps"></div></div>
+      <div class="periods" role="group" aria-label="${t("period")}">${BPC_PERIODS.map((p) =>
+    `<button type="button" data-period="${p}" aria-label="${t("period_" + p)}">${t("period_short_" + p)}</button>`).join("")}</div></div>
+    <div class="plot" id="plotw"><input type="range" id="range" min="0" max="0" step="1" hidden><div class="ring"></div><div id="chart" style="height:100%"></div></div>
+  </div>
+</ha-card>`;
+    const root = this.shadowRoot;
+    root.querySelector("ha-card").addEventListener("click", (ev) => this._moreInfo(ev));
+    root.querySelector(".periods").addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-period]");
+      if (!b) return;
+      this._period = Number(b.dataset.period);
+      this._sel = null;
+      this._render();
+    });
+    this._bindRange(root.getElementById("plotw"), root.getElementById("range"));
+    this._built = true;
+    this._observe();
+  }
+
+  /* The range input serves the keyboard and screen readers. Mouse and touch are handled on
+     its container: iOS does not move a range input when its track is tapped, and a vertical
+     scroll that starts on the chart must not choose a day. */
+  _bindRange(plot, range) {
+    range.addEventListener("input", () => {
+      const v = Number(range.value);
+      this._select(bpcPickSlot(this._slots, v, v - this._index));
+    });
+    /* a range input is always "focus-visible": no focus ring after a click */
+    range.addEventListener("keydown", () => plot.classList.remove("mouse"));
+    range.addEventListener("blur", () => plot.classList.remove("mouse"));
+    let down = null;
+    const pick = (ev) => {
+      const r = plot.getBoundingClientRect(), n = this._slots.length;
+      const i = Math.floor((ev.clientX - r.left) / Math.max(1, r.width - BPC_CHART.axis) * n);
+      this._select(bpcPickSlot(this._slots, Math.max(0, Math.min(n - 1, i)), 0));
+    };
+    plot.addEventListener("pointerdown", (ev) => {
+      if (range.hidden || !ev.isPrimary || ev.button !== 0) return;
+      down = { x: ev.clientX, drag: ev.pointerType === "mouse" };
+      if (!down.drag) return;
+      ev.preventDefault();
+      plot.setPointerCapture(ev.pointerId);
+      plot.classList.add("mouse");
+      range.focus({ preventScroll: true });
+      pick(ev);
+    });
+    plot.addEventListener("pointermove", (ev) => {
+      if (!down || !ev.isPrimary) return;
+      if (Math.abs(ev.clientX - down.x) > 6) down.drag = true;
+      if (down.drag) pick(ev);
+    });
+    plot.addEventListener("pointerup", (ev) => {
+      if (down && !down.drag) pick(ev);
+      down = null;
+    });
+    plot.addEventListener("pointercancel", () => { down = null; });
+  }
+
+  _select(i) {
+    if (i < 0) return;
+    this._sel = this._slots[i].date;
+    this._render();
+  }
+
+  /* Redraw when the width changes, stop the movement when the card cannot be seen. */
+  _observe() {
+    if (!this.isConnected || this._ro || !this._c || this._c.layout !== "wave") return;
+    this._ro = new ResizeObserver(() => {
+      if (this._c && this._c.layout === "wave" && this.clientWidth !== this._width) this._render();
+    });
+    this._ro.observe(this);
+    this._io = new IntersectionObserver((list) => {
+      this._offscreen = !list[list.length - 1].isIntersecting;
+      this._setPaused();
+    });
+    this._io.observe(this);
+    this._onVisibility = () => this._setPaused();
+    document.addEventListener("visibilitychange", this._onVisibility);
+  }
+
+  _unobserve() {
+    clearTimeout(this._late);
+    if (!this._ro) return;
+    this._ro.disconnect();
+    this._io.disconnect();
+    document.removeEventListener("visibilitychange", this._onVisibility);
+    this._ro = this._io = null;
+  }
+
+  _setPaused() {
+    const stage = this.shadowRoot && this.shadowRoot.getElementById("stage");
+    if (stage) stage.classList.toggle("paused", !!this._offscreen || document.hidden);
+  }
+
+  /* 30 days are read at the start, the year only when it is shown. Each result is kept in
+     memory until a value, the last measurement or the day changes, and for one hour. */
+  async _loadWave() {
+    const c = this._c, h = this._hass;
+    if (!h || !c || !this._built || this._busy) return;
+    const cache = this._cache;
+    const key = this._period === 365 ? 365 : 30;
+    const st = (id) => (id && h.states[id] ? h.states[id].state : "");
+    const today = this._todayIds(c);
+    const sig = [this._epoch, c.systolic_entity, c.diastolic_entity, c.pulse_entity, st(c.systolic_entity),
+      st(c.diastolic_entity), c.last_entity, st(c.last_entity), today.sys, today.dia, bpcDayKey(Date.now())].join("|");
+    if (cache[key] && cache[key].sig === sig) return;
+    this._busy = true;
+    let data;
+    try {
+      data = await this._read(c, bpcPeriodStart(key, Date.now()), true);
+    } catch (e) {
+      data = { days: [], last: null, failed: true };
+    }
+    if (cache !== this._cache) return; // the configuration changed in the meantime
+    cache[key] = Object.assign(data, { sig });
+    this._busy = false;
+    this._render(); // also reads again if something changed during the request
+  }
+
+  _renderWave(h, c, lang) {
+    const layout = JSON.stringify(["wave", c.guideline, c.title, c.name, c.icon, lang, bpcLocale(h)]);
+    if (!this._built || layout !== this._layout) {
+      this._buildWave(c, lang);
+      this._layout = layout;
+      this._sig = this._runSig = this._chartSig = null;
+    }
+    const now = Date.now();
+    const sysNow = bpcNum(h, c.systolic_entity), diaNow = bpcNum(h, c.diastolic_entity);
+    const helperTime = bpcHelperTime(h, c.last_entity);
+    /* a new measurement goes back to the last reading; the history is read again a little
+       later too, because the recorder writes new states every few seconds */
+    const prev = this._prev || {};
+    const moved = (a, b) => a !== null && a !== undefined && b !== null && a !== b;
+    if (moved(prev.sys, sysNow) || moved(prev.dia, diaNow)) this._seen = now;
+    if (this._seen === now || moved(prev.helper, helperTime)) {
+      this._sel = null;
+      clearTimeout(this._late);
+      this._late = setTimeout(() => { this._epoch += 1; this._loadWave(); }, 10000);
+    }
+    this._prev = { sys: sysNow === null ? prev.sys : sysNow, dia: diaNow === null ? prev.dia : diaNow,
+      helper: helperTime === null ? prev.helper : helperTime };
+    this._loadWave();
+
+    const period = this._period;
+    const data = this._cache[period === 365 ? 365 : 30] || null;
+    const slots = this._slots = data ? bpcSlots(data.days, period, now) : [];
+    const lastIndex = bpcPickSlot(slots, slots.length - 1, 0);
+    let index = this._sel ? slots.findIndex((s) => s.date === this._sel && bpcHasValue(s)) : -1;
+    if (index < 0 || index === lastIndex) {
+      if (data) this._sel = null;
+      index = lastIndex;
+    }
+    this._index = index;
+    const day = this._sel && index >= 0 ? slots[index] : null;
+
+    const round = (v) => (typeof v === "number" ? Math.round(v) : null);
+    const mean = (k) => round(day[k] && day[k].mean);
+    const sys = day ? mean("systolic") : round(sysNow), dia = day ? mean("diastolic") : round(diaNow);
+    const pulse = round(day ? day.pulse : bpcNum(h, c.pulse_entity));
+    const dateText = (s) => (s.date.length === 7
+      ? new Date(bpcDayStart(s.date + "-01")).toLocaleDateString(bpcLocale(h), { month: "long", year: "numeric" })
+      : new Date(bpcDayStart(s.date)).toLocaleDateString(bpcLocale(h), { day: "numeric", month: "long" }));
+    let when = "";
+    if (day) when = dateText(day);
+    else {
+      const any = data || this._cache[30] || this._cache[365];
+      let last = any ? any.last : null;
+      for (const t of [helperTime, this._seen]) if (t && (!last || t > last.t)) last = { t, exact: true };
+      if (last) when = last.exact ? bpcRelative(h, last.t, now)
+        : new Date(last.t).toLocaleDateString(bpcLocale(h), { day: "numeric", month: "long" });
+    }
+    this._width = this.clientWidth;
+    const from = bpcDayKey(bpcPeriodStart(period, now));
+    const sig = JSON.stringify([sys, dia, pulse, when, period, this._sel, index, data && data.sig, this._width, c.animate, from]);
+    if (sig === this._sig) return;
+    this._sig = sig;
+
+    const $ = (id) => this.shadowRoot.getElementById(id);
+    const g = BPC_GUIDELINES[c.guideline], sc = this._scales(g), n = g.categories.length;
+    const known = sys !== null || dia !== null;
+    const level = bpcClassify(g, sys, dia);
+    const category = known ? bpcT(lang, "c_" + g.categories[level]) : "";
+    this.shadowRoot.querySelector("ha-card").style.setProperty("--bpc-c", known ? bpcColor(level, n) : "var(--secondary-text-color)");
+    $("hsub").textContent = when;
+    $("chip").hidden = !known;
+    $("chipt").textContent = category;
+    for (const [k, v, bounds] of [["sys", sys, g.systolic], ["dia", dia, g.diastolic]]) {
+      const mk = $(k + "_mk"), zone = v === null ? 0 : bpcLevel(v, bounds);
+      $("v_" + k).textContent = v === null ? "--" : v;
+      $("rz_" + k).textContent = v === null ? "" : bpcT(lang, "c_" + g.categories[zone]);
+      mk.hidden = v === null;
+      if (v === null) continue;
+      mk.style.left = Math.max(0, Math.min(100, (v - sc[k].min) / (sc[k].max - sc[k].min) * 100)) + "%";
+      mk.style.background = bpcColor(zone, n);
+    }
+    this._spaceTicks();
+    this._renderStage($, sys, dia, pulse, c);
+
+    if (c.show_history === false) return;
+    for (const b of this.shadowRoot.querySelectorAll("[data-period]")) {
+      b.setAttribute("aria-pressed", String(Number(b.dataset.period) === period));
+    }
+    const avg = data ? bpcPeriodAverage(data.days.filter((d) => d.date >= from)) : null;
+    const span = (b) => (!b ? "--" : Math.round(b.min) === Math.round(b.max) ? Math.round(b.min)
+      : Math.round(b.min) + "\u2013" + Math.round(b.max));
+    $("pt").textContent = day ? dateText(day) : bpcT(lang, "period_" + period);
+    $("ps").textContent = day
+      ? span(day.systolic) + " / " + span(day.diastolic) + " mmHg" +
+        (day.count ? " " + BPC_DOT + " " + bpcT(lang, day.count === 1 ? "reading_one" : "reading_many", { n: day.count }) : "")
+      : avg ? bpcT(lang, "period_average", { sys: Math.round(avg.systolic), dia: Math.round(avg.diastolic) }) : "";
+    this._renderChart($, slots, data, g, lang, h);
+    const range = $("range");
+    range.hidden = index < 0;
+    if (index < 0) return;
+    range.max = String(slots.length - 1);
+    range.value = String(index);
+    range.setAttribute("aria-label", bpcT(lang, period === 365 ? "choose_month" : "choose_day"));
+    range.setAttribute("aria-valuetext", bpcT(lang, "day_value", { date: dateText(slots[index]),
+      sys: sys === null ? "--" : sys, dia: dia === null ? "--" : dia, category }));
+    this.shadowRoot.querySelectorAll(".drop").forEach((el) => {
+      el.classList.toggle("dim", !!day && Number(el.dataset.i) !== index);
+    });
+  }
+
+  /* On narrow cards leaves out the thresholds that would touch the previous one. */
+  _spaceTicks() {
+    for (const box of this.shadowRoot.querySelectorAll(".ticks")) {
+      let end = -Infinity;
+      for (const tick of box.children) {
+        tick.style.visibility = "";
+        const r = tick.getBoundingClientRect();
+        if (r.left < end + 3) tick.style.visibility = "hidden";
+        else end = r.right;
+      }
+    }
+  }
+
+  /* Waveform, dot and pulse. The class "run" is removed and added again when the values
+     change, so that the three animations restart together. */
+  _renderStage($, sys, dia, pulse, c) {
+    const stage = $("stage"), drawn = sys !== null && dia !== null;
+    $("clip").toggleAttribute("hidden", !drawn);
+    $("dotbox").hidden = !drawn;
+    if (drawn) {
+      const w = bpcWave(sys, dia, stage.clientWidth);
+      $("wave").setAttribute("d", w.path);
+      $("dotbox").style.top = w.crest.toFixed(1) + "px";
+      $("dotbox").style.height = (w.foot - w.crest).toFixed(1) + "px";
+    }
+    const beats = pulse !== null && pulse > 0;
+    $("pulse").hidden = !beats;
+    if (beats) $("pv").textContent = pulse + " bpm";
+    const run = [sys, dia, pulse, c.animate].join("|");
+    if (run === this._runSig) return;
+    this._runSig = run;
+    stage.classList.remove("run");
+    if (!beats || !c.animate) return;
+    stage.style.setProperty("--bpc-t", (60 / pulse).toFixed(4) + "s");
+    void stage.offsetWidth; // the removal must be seen before the class comes back
+    this._setPaused();
+    stage.classList.add("run");
+  }
+
+  /* History as drops: still by design, no animations and no transitions. */
+  _renderChart($, slots, data, g, lang, h) {
+    const box = $("chart"), K = BPC_CHART, period = this._period;
+    const width = $("plotw").clientWidth || 366;
+    const sig = [period, width, data ? data.sig : "", slots.length ? slots[0].date : ""].join("|");
+    if (sig === this._chartSig) return;
+    this._chartSig = sig;
+    const full = slots.filter(bpcHasValue);
+    if (!full.length) {
+      box.innerHTML = `<div class="msg">${bpcEsc(bpcT(lang, !data ? "loading" : data.failed ? "history_error" : "no_history"))}</div>`;
+      return;
+    }
+    let lo = 75, hi = 145;
+    for (const s of full) for (const b of [s.systolic, s.diastolic]) if (b) { lo = Math.min(lo, b.min); hi = Math.max(hi, b.max); }
+    lo -= 3;
+    hi += 3;
+    const y = (v) => K.top + (hi - v) / (hi - lo) * (K.bottom - K.top);
+    const right = width - K.axis, step = right / slots.length;
+    const W = Math.min(K.drop[period], step * 0.86);
+    const n = g.categories.length;
+    let svg = "", defs = "";
+    for (const v of g.limits) {
+      svg += `<line class="limit" x1="0" y1="${y(v).toFixed(1)}" x2="${right}" y2="${y(v).toFixed(1)}"/><text x="${width}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${v}</text>`;
+    }
+    const grads = {};
+    slots.forEach((s, i) => {
+      const x = (i + 0.5) * step;
+      if (period !== 30 || (slots.length - 1 - i) % 7 === 0) {
+        const d = new Date(bpcDayStart(period === 365 ? s.date + "-01" : s.date));
+        const label = period === 30 ? d.getDate()
+          : d.toLocaleDateString(bpcLocale(h), period === 7 ? { weekday: "narrow" } : { month: "narrow" });
+        svg += `<text class="xlab" x="${x.toFixed(1)}" y="${K.height - 4}">${bpcEsc(label)}</text>`;
+      }
+      if (!bpcHasValue(s)) return;
+      const color = (b, bounds) => (b ? bpcColor(bpcLevel(Math.round(b.mean), bounds), n) : null);
+      const cs = color(s.systolic, g.systolic), cd = color(s.diastolic, g.diastolic);
+      let fill = cs || cd;
+      if (cs && cd && cs !== cd) {
+        const pair = cs + cd;
+        if (!grads[pair]) {
+          grads[pair] = "bpc-" + this._uid + "-" + Object.keys(grads).length;
+          defs += `<linearGradient id="${grads[pair]}" x1="0" y1="0" x2="0" y2="1"><stop offset="25%" style="stop-color:${cs}"/><stop offset="85%" style="stop-color:${cd}"/></linearGradient>`;
+        }
+        fill = "url(#" + grads[pair] + ")";
+      }
+      const p = (b) => (b ? [y(b.max), y(b.min)] : [null, null]);
+      const a = p(s.systolic), b = p(s.diastolic);
+      let drop = `<path d="${bpcDropPath(x, a[0], a[1], b[0], b[1], W)}" style="fill:${fill}"/>`;
+      if (W > 12) {
+        const t = s.systolic ? a : b, w = s.systolic ? W : W * 0.8;
+        const top = (t[0] + t[1]) / 2 - Math.max(w, t[1] - t[0]) / 2;
+        drop += `<ellipse cx="${(x - w * 0.17).toFixed(1)}" cy="${(top + w * 0.34).toFixed(1)}" rx="${(w * 0.1).toFixed(1)}" ry="${(w * 0.14).toFixed(1)}" fill="#fff" fill-opacity="0.55"/>`;
+      }
+      svg += `<g class="drop" data-i="${i}">${drop}</g>`;
+    });
+    box.innerHTML = `<svg viewBox="0 0 ${width} ${K.height}" aria-hidden="true"><defs>${defs}</defs>${svg}</svg>`;
   }
 }
 
@@ -1231,6 +1899,8 @@ function bpcCleanConfig(config) {
   if (out.dia_entity && !out.diastolic_entity) out.diastolic_entity = out.dia_entity;
   delete out.sys_entity;
   delete out.dia_entity;
+  /* the select of the editor returns a string */
+  if (out.default_period) out.default_period = Number(out.default_period);
   for (const k of Object.keys(out)) {
     if (out[k] === "" || out[k] === undefined || out[k] === null) delete out[k];
     else if (k in BPC_DEFAULTS && out[k] === BPC_DEFAULTS[k]) delete out[k];
@@ -1274,6 +1944,9 @@ class BloodPressureCardEditor extends HTMLElement {
       diastolic_entity: shown.diastolic_entity || undefined,
       pulse_entity: shown.pulse_entity || undefined,
       guideline: shown.guideline,
+      layout: shown.layout,
+      default_period: String(shown.default_period),
+      animate: shown.animate,
       title: this._config.title,
       icon: this._config.icon,
       history_days: shown.history_days,
@@ -1367,7 +2040,7 @@ if (customElements.get(BPC_TAG)) {
   window.customCards.push({
     type: BPC_TAG,
     name: "Blood Pressure Monitor Card",
-    description: "Blood pressure on the bands of the ESH, ESC or ACC/AHA guideline, with category, pulse, 7-day average and history.",
+    description: "Blood pressure on the bands of the ESH, ESC or ACC/AHA guideline, with category, pulse and history by day and by month.",
     preview: true,
     documentationURL: BPC_REPO_URL
   });
