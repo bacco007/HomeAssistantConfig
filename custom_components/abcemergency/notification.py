@@ -62,6 +62,8 @@ def select_notification_incident(
         event_type=winner.event_type,
         hazard_severity=winner.hazard_severity,
         warning_url=winner.warning_url,
+        notice_effective=winner.notice_effective,
+        notice_sent=winner.notice_sent,
     )
 
 

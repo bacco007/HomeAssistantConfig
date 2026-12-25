@@ -8,13 +8,37 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, Protocol, get_args
 
 from .const import EventLabelLiteral
 
 if TYPE_CHECKING:
     from .const import StoredPolygon
     from .helpers_geo import ExclusionHull
+
+
+class _NoticeTimes(Protocol):
+    """Anything that carries the source notice times (#479)."""
+
+    @property
+    def notice_effective(self) -> datetime | None: ...
+
+    @property
+    def notice_sent(self) -> datetime | None: ...
+
+
+def notice_time_attributes(record: _NoticeTimes) -> dict[str, str | None]:
+    """Return both notice times in the ``updated`` format: ISO 8601 or None.
+
+    ``notice_effective`` is when the notice takes effect according to the
+    source. It is not a hazard start time and the feed has no expiry (#479).
+    """
+    return {
+        "notice_effective": (
+            record.notice_effective.isoformat() if record.notice_effective else None
+        ),
+        "notice_sent": record.notice_sent.isoformat() if record.notice_sent else None,
+    }
 
 
 @dataclass
@@ -73,6 +97,10 @@ class EmergencyIncident:
         abc_radio_url: Public, user-initiated ABC local radio live-audio link
             built only from a safe region slug, or None when no safe link can
             be built. Never fetched, polled, or autoplayed by the integration.
+        notice_effective: When the notice takes effect according to the source
+            (feature ``effective``), or None. Not when the hazard starts, and
+            never used to delay, hide, rank or deactivate anything (#479).
+        notice_sent: When the source sent the notice (feature ``sent``), or None.
     """
 
     id: str
@@ -105,6 +133,10 @@ class EmergencyIncident:
     source_url: str | None = None
     abc_radio_station: str | None = None
     abc_radio_url: str | None = None
+    # Display only (#479). Excluded from repr and equality so that a time can
+    # never influence selection, de-duplication or any existing comparison.
+    notice_effective: datetime | None = field(default=None, repr=False, compare=False)
+    notice_sent: datetime | None = field(default=None, repr=False, compare=False)
     # Cache for prepared Shapely geometries (not serializable, excluded from repr)
     _prepared_polygons: list[Any] | None = field(default=None, repr=False, compare=False)
     _prepared_polygon_source: list[StoredPolygon] | None = field(
@@ -144,6 +176,9 @@ class NotificationIncident:
             constant while it stays selected. A new number means a tiered record,
             level or covering area newly selected here, not a newly issued
             warning. None when untiered, or selected again after it had one.
+        notice_effective: The selected incident's own source ``effective`` time,
+            or None. Not a hazard start time (#479).
+        notice_sent: The selected incident's own source ``sent`` time, or None.
     """
 
     id: str
@@ -155,6 +190,8 @@ class NotificationIncident:
     hazard_severity: str
     warning_url: str | None = None
     notice_id: int | None = None
+    notice_effective: datetime | None = field(default=None, compare=False)
+    notice_sent: datetime | None = field(default=None, compare=False)
 
 
 @dataclass
@@ -172,7 +209,9 @@ class CoordinatorData:
         highest_alert_level: Compatibility level bucket for explicit AWS tiers.
         highest_official_warning_tier: Highest explicit AWS tier or empty when none is issued.
         highest_hazard_severity: Highest source severity, separate from an official tier.
-        incidents_by_type: Count of incidents grouped by event type.
+        incidents_by_type: Count of incidents grouped by event type. Zone and
+            Person entries count incidents that are nearby or cover the location,
+            one per ID (#477). Used by diagnostics; count sensors read the lists.
         instance_type: Type of instance (state, zone, person).
         location_available: Whether location is available (for person mode).
         current_latitude: Current latitude used for calculations.

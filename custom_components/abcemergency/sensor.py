@@ -32,14 +32,14 @@ from .const import (
     INSTANCE_TYPE_STATE,
     AlertLevel,
 )
-from .coordinator import ABCEmergencyCoordinator
+from .coordinator import ABCEmergencyCoordinator, _project_incidents
 from .dashboard_state import (
     dashboard_state_attributes,
     dashboard_state_unknown_attributes,
     dashboard_state_value,
 )
 from .entity import ABCEmergencyEntity, entity_source_for_entry
-from .models import CoordinatorData, EmergencyIncident
+from .models import CoordinatorData, EmergencyIncident, notice_time_attributes
 from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
@@ -58,6 +58,10 @@ class ABCEmergencySensorEntityDescription(SensorEntityDescription):
     # unavailable (which would hide that explicit unknown behind a blank
     # dashboard tile). See issue #148, review finding 1.
     reports_own_unknown: bool = False
+    # A warning count. A 0 is shown only after a complete check; after an
+    # incomplete one (including a Person outside the supported area, where
+    # nothing is checked) it is unknown. A positive count is shown (#287, #477).
+    zero_needs_complete_check: bool = False
 
 
 def _notification_incident_attr(data: CoordinatorData) -> dict[str, Any] | None:
@@ -75,6 +79,7 @@ def _notification_incident_attr(data: CoordinatorData) -> dict[str, Any] | None:
         "hazard_severity": record.hazard_severity,
         "warning_url": record.warning_url,
         "notice_id": record.notice_id,
+        **notice_time_attributes(record),
     }
 
 
@@ -150,6 +155,7 @@ def _incident_to_dict(incident: EmergencyIncident) -> dict[str, Any]:
         "warning_status": warning_status_label(incident.warning_freshness),
         "source": incident.source,
         "warning_url": incident.warning_url,
+        **notice_time_attributes(incident),
         "event_type": incident.event_type,
         "distance_km": incident.distance_km,
         "direction": incident.direction,
@@ -177,6 +183,18 @@ class _SensorProjection:
     containing_by_level: dict[str, int]
 
 
+def _counted_incidents(data: CoordinatorData) -> list[EmergencyIncident]:
+    """Return the incidents that the level and type counts include, one per ID.
+
+    State entries count the listed incidents. Zone and Person entries count
+    every incident that is nearby or whose area covers the location (#477).
+    When a nearby and a covering report share an ID, the one the display
+    already prefers wins: the higher official tier first, so a lower report
+    never hides a covering Emergency Warning. Levels are only official tiers.
+    """
+    return _project_incidents([*data.incidents, *data.containing_incidents])
+
+
 def _projection_incidents(data: CoordinatorData) -> _SensorProjection:
     """Build or retrieve incident groups cached on this snapshot."""
     cached = data._sensor_projection
@@ -186,10 +204,18 @@ def _projection_incidents(data: CoordinatorData) -> _SensorProjection:
     by_level: dict[str, list[dict[str, Any]]] = {}
     containing_by_type: dict[str, int] = {}
     containing_by_level: dict[str, int] = {}
-    serialized = tuple(_incident_to_dict(incident) for incident in data.incidents)
-    for incident, attributes in zip(data.incidents, serialized, strict=True):
-        by_type.setdefault(incident.event_type, []).append(attributes)
-        by_level.setdefault(incident.alert_level, []).append(attributes)
+    serialized: dict[int, dict[str, Any]] = {}
+
+    def attributes(incident: EmergencyIncident) -> dict[str, Any]:
+        key = id(incident)
+        if key not in serialized:
+            serialized[key] = _incident_to_dict(incident)
+        return serialized[key]
+
+    listed = tuple(attributes(incident) for incident in data.incidents)
+    for incident in _counted_incidents(data):
+        by_type.setdefault(incident.event_type, []).append(attributes(incident))
+        by_level.setdefault(incident.alert_level, []).append(attributes(incident))
         if incident.contains_point:
             containing_by_type[incident.event_type] = (
                 containing_by_type.get(incident.event_type, 0) + 1
@@ -198,7 +224,7 @@ def _projection_incidents(data: CoordinatorData) -> _SensorProjection:
                 containing_by_level.get(incident.alert_level, 0) + 1
             )
     projection = _SensorProjection(
-        serialized,
+        listed,
         {key: tuple(values) for key, values in by_type.items()},
         {key: tuple(values) for key, values in by_level.items()},
         containing_by_type,
@@ -364,6 +390,7 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
     ABCEmergencySensorEntityDescription(
         key="incidents_total",
         translation_key="incidents_total",
+        zero_needs_complete_check=True,
         native_unit_of_measurement=None,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: data.total_count,
@@ -396,28 +423,32 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
     ABCEmergencySensorEntityDescription(
         key="bushfires",
         translation_key="bushfires",
+        zero_needs_complete_check=True,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data.incidents_by_type.get("Bushfire", 0),
+        value_fn=lambda data: len(_projection_incidents(data).by_type.get("Bushfire", ())),
         attr_fn=lambda data: _get_incidents_list_by_type_attrs(data, "Bushfire"),
     ),
     ABCEmergencySensorEntityDescription(
         key="floods",
         translation_key="floods",
+        zero_needs_complete_check=True,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data.incidents_by_type.get("Flood", 0),
+        value_fn=lambda data: len(_projection_incidents(data).by_type.get("Flood", ())),
         attr_fn=lambda data: _get_incidents_list_by_type_attrs(data, "Flood"),
     ),
     ABCEmergencySensorEntityDescription(
         key="storms",
         translation_key="storms",
+        zero_needs_complete_check=True,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data.incidents_by_type.get("Storm", 0),
+        value_fn=lambda data: len(_projection_incidents(data).by_type.get("Storm", ())),
         attr_fn=lambda data: _get_incidents_list_by_type_attrs(data, "Storm"),
     ),
     # Alert-level sensors for map card integration (Issue #101)
     ABCEmergencySensorEntityDescription(
         key="emergency_warnings",
         translation_key="emergency_warnings",
+        zero_needs_complete_check=True,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: len(
             _projection_incidents(data).by_level.get(AlertLevel.EMERGENCY, ())
@@ -427,6 +458,7 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
     ABCEmergencySensorEntityDescription(
         key="watch_and_acts",
         translation_key="watch_and_acts",
+        zero_needs_complete_check=True,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: len(
             _projection_incidents(data).by_level.get(AlertLevel.WATCH_AND_ACT, ())
@@ -444,6 +476,7 @@ COMMON_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = (
     ABCEmergencySensorEntityDescription(
         key="advices",
         translation_key="advices",
+        zero_needs_complete_check=True,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda data: len(_projection_incidents(data).by_level.get(AlertLevel.ADVICE, ())),
         attr_fn=lambda data: _get_incidents_list_by_alert_level_attrs(data, AlertLevel.ADVICE),
@@ -455,9 +488,11 @@ LOCATION_SENSOR_DESCRIPTIONS: tuple[ABCEmergencySensorEntityDescription, ...] = 
     ABCEmergencySensorEntityDescription(
         key="incidents_nearby",
         translation_key="incidents_nearby",
+        zero_needs_complete_check=True,
         native_unit_of_measurement=None,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda data: data.nearby_count if data.nearby_count is not None else 0,
+        # The listed nearby incidents, so the count always matches its list (#477).
+        value_fn=lambda data: len(_projection_incidents(data).all_incidents),
         attr_fn=_get_incidents_list_attrs,
         location_only=True,
     ),
@@ -546,7 +581,17 @@ class ABCEmergencySensor(ABCEmergencyEntity, SensorEntity):
         other ``UpdateFailed``), the value function receives a reset dataset
         rather than the coordinator's own stale success-time snapshot.
         """
-        return self.entity_description.value_fn(self._effective_data())
+        data = self._effective_data()
+        value = self.entity_description.value_fn(data)
+        if (
+            self.entity_description.zero_needs_complete_check
+            and data.feed_incomplete
+            and value == 0
+        ):
+            # Only a complete check can show that there is nothing: an
+            # unconfirmed 0 would be a false all-clear (#287, #477).
+            return None
+        return value
 
     def _effective_data(self) -> CoordinatorData:
         """Return the data value_fn/attr_fn should read for this sensor.

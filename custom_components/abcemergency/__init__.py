@@ -28,6 +28,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
+from ._attempt_lifecycle import async_withdraw_attempt_owner
 from ._attempts import async_close_entry_journal, async_remove_entry_journal
 from .activity_anchor import async_setup_warning_activity_anchor
 from .api import ABCEmergencyClient
@@ -52,6 +53,7 @@ from .const import (
 )
 from .coordinator import ABCEmergencyCoordinator
 from .coverage_status import failure_reason
+from .marker_retirement import async_stop_marker_retirement
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -187,6 +189,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         True if unload was successful.
     """
     coordinator: ABCEmergencyCoordinator | None = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    # First, before any await: no late caller may resolve a private grant (#304).
+    await async_withdraw_attempt_owner(hass, entry)
+    # No marker may be deleted while its platform unloads (#124).
+    await async_stop_marker_retirement(hass, entry.entry_id)
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         if coordinator is not None:
             coordinator.async_invalidate_geometry_cache()

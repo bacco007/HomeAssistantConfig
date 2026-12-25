@@ -121,8 +121,12 @@ class AttemptOwner:
         async with self._lock:
             await self._drain()
 
-    async def async_close(self) -> None:
-        """Permanently retire this owner before waiting for any pending open."""
+    def withdraw(self) -> None:
+        """Permanently refuse grants and fence the current one, without awaiting."""
         self._closed = True
         self.revoke()
+
+    async def async_close(self) -> None:
+        """Permanently retire this owner before waiting for any pending open."""
+        self.withdraw()
         await self._wait_for_cleanup(self._hass.async_create_task(self._close()))

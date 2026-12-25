@@ -116,14 +116,13 @@ _SOURCE_TIME_RE = re.compile(
 )
 
 
-def parse_source_updated(raw: object, now: datetime | None = None) -> datetime | None:
-    """Return a trustworthy zoned source update time, else ``None`` (unknown).
+def parse_source_time(raw: object) -> datetime | None:
+    """Return a zoned source date-time in the strict feed grammar, else ``None``.
 
     Never raises and never invents a time: non-strings, unparseable text,
-    date-only or zone-less values (their age would depend on the host time
-    zone), values whose UTC conversion is out of range and times beyond the
-    allowed clock skew in the future are all unknown. A warning with an unknown
-    time is still published with its tier (issue #282).
+    date-only or zone-less values (their meaning would depend on the host time
+    zone) and values whose UTC conversion is out of range are all unknown. No
+    limit on future times applies here: a notice can take effect later (#479).
     """
     if not isinstance(raw, str):
         return None
@@ -143,13 +142,26 @@ def parse_source_updated(raw: object, now: datetime | None = None) -> datetime |
         tzinfo = timezone(-delta if zone.startswith("-") else delta)
     try:
         parsed = datetime(year, month, day, hour, minute, second, int(fraction), tzinfo=tzinfo)
-        in_utc = parsed.astimezone(UTC)
+        parsed.astimezone(UTC)
     except (OverflowError, ValueError):
+        return None
+    return parsed
+
+
+def parse_source_updated(raw: object, now: datetime | None = None) -> datetime | None:
+    """Return a trustworthy zoned source update time, else ``None`` (unknown).
+
+    As ``parse_source_time``, and times beyond the allowed clock skew in the
+    future are also unknown. A warning with an unknown time is still published
+    with its tier (issue #282).
+    """
+    parsed = parse_source_time(raw)
+    if parsed is None:
         return None
     current = now or datetime.now(UTC)
     if current.tzinfo is None:
         current = current.replace(tzinfo=UTC)
-    if in_utc - current > MAX_FUTURE_SKEW:
+    if parsed.astimezone(UTC) - current > MAX_FUTURE_SKEW:
         return None
     return parsed
 

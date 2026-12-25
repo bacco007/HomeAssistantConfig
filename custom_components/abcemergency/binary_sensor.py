@@ -27,7 +27,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN, INSTANCE_TYPE_PERSON, INSTANCE_TYPE_STATE, INSTANCE_TYPE_ZONE, AlertLevel
 from .coordinator import ABCEmergencyCoordinator
 from .entity import ABCEmergencyEntity, entity_source_for_entry
-from .models import CoordinatorData, EmergencyIncident
+from .models import CoordinatorData, EmergencyIncident, notice_time_attributes
 from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
@@ -92,6 +92,7 @@ def _binary_incident_groups(data: CoordinatorData) -> _BinaryIncidentGroups:
                     "event_type": incident.event_type,
                     "instructions": incident.instructions,
                     "warning_url": incident.warning_url,
+                    **notice_time_attributes(incident),
                 },
             )
         )
@@ -112,6 +113,7 @@ def _binary_incident_groups(data: CoordinatorData) -> _BinaryIncidentGroups:
                 "warning_status": warning_status_label(incident.warning_freshness),
                 "instructions": incident.instructions,
                 "warning_url": incident.warning_url,
+                **notice_time_attributes(incident),
             }
         )
     combined_ordered = (*data.incidents, *data.containing_incidents)

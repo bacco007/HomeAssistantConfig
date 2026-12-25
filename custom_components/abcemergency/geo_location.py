@@ -7,6 +7,7 @@ as markers on the Home Assistant map.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from weakref import WeakValueDictionary
 
@@ -29,7 +30,8 @@ from .const import (
 )
 from .coordinator import ABCEmergencyCoordinator
 from .entity import entity_source_for_entry, scoped_marker_entity_id, scoped_marker_prefix
-from .models import CoordinatorData, EmergencyIncident
+from .marker_retirement import MarkerIdentity, MarkerRetirement
+from .models import CoordinatorData, EmergencyIncident, notice_time_attributes
 from .warning_levels import format_warning_age, warning_status_label
 
 if TYPE_CHECKING:
@@ -218,6 +220,7 @@ class ABCEmergencyGeolocationEvent(
             "agency": self._incident.source,  # Renamed from 'source' to avoid conflict with geo_location source property
             "direction": self._incident.direction,
             "updated": self._incident.updated.isoformat() if self._incident.updated else None,
+            **notice_time_attributes(self._incident),
             "warning_url": self._incident.warning_url,
         }
         if self._incident.size:
@@ -350,6 +353,8 @@ class ABCEmergencyPersonGeolocationEvent(ABCEmergencyGeolocationEvent):
             "status",
             "size",
             "updated",
+            "notice_effective",
+            "notice_sent",
             "warning_url",
             "agency",
             "area_description",
@@ -398,6 +403,8 @@ class ABCEmergencyGeoLocationManager:
         )
         self._submitted_ids: set[str] = set()
         self._index = _MarkerIndex()
+        # Runs after each update; set only by a loaded config entry (#124).
+        self.after_update: Callable[[], None] | None = None
 
     @callback
     def async_update(self) -> None:
@@ -421,9 +428,16 @@ class ABCEmergencyGeoLocationManager:
                 for marker in new_entities:
                     self._reserve_identity(marker, self._entry_id)
             self._async_add_entities(new_entities)
-            # HA owns admitted entities. Keep the IDs even across omissions
-            # (#124), without holding objects HA rejected or later detached.
+            # HA owns admitted entities. Keep the IDs across omissions, until
+            # retirement deletes the marker (#124). Hold no rejected objects.
             self._submitted_ids.update(new_ids)
+        if self.after_update is not None:
+            self.after_update()
+
+    @callback
+    def async_forget(self, incident_id: str) -> None:
+        """Let a returning incident get a new marker after its row was deleted."""
+        self._submitted_ids.discard(incident_id)
 
     def _reserve_identity(self, marker: ABCEmergencyGeolocationEvent, entry_id: str) -> None:
         """Resolve ownership before HA can adopt another entry's registry row."""
@@ -488,3 +502,15 @@ async def async_setup_entry(
     entry.async_on_unload(
         coordinator.async_add_listener(manager.async_update, MARKER_MANAGER_CONTEXT)
     )
+
+    # Delete unchanged markers absent from complete checks for 30 days (#124).
+    retirement = MarkerRetirement(
+        hass,
+        entry,
+        coordinator,
+        MarkerIdentity(entry.entry_id, instance_source),
+        manager.async_forget,
+    )
+    retirement.async_register()
+    manager.after_update = retirement.async_schedule
+    retirement.async_schedule()

@@ -117,12 +117,20 @@ from .helpers_geo import (
     check_incident_containment,
     prepare_incident_geometry,
 )
-from .models import Coordinate, CoordinatorData, DiagnosticCounts, EmergencyIncident
+from .marker_absence import MarkerAbsenceLedger
+from .models import (
+    Coordinate,
+    CoordinatorData,
+    DiagnosticCounts,
+    EmergencyIncident,
+    notice_time_attributes,
+)
 from .notification import AnnouncedWarnings, select_notification_incident
 from .warning_levels import (
     abc_local_radio_url,
     highest_hazard_severity,
     official_warning_url,
+    parse_source_time,
     parse_source_updated,
     resolve_warning_levels,
     warning_freshness,
@@ -274,9 +282,38 @@ def _project_incidents(incidents: list[EmergencyIncident]) -> list[EmergencyInci
 
     for incident in incidents:
         prior = selected.get(incident.id)
+        if prior is incident:
+            # One report can be both nearby and covering. Ranking writes out its
+            # whole boundary, so do not compare it with itself (#477).
+            continue
         if prior is None or rank(incident) < rank(prior):
             selected[incident.id] = incident
     return list(selected.values())
+
+
+def _exact(value: datetime | None) -> str | None:
+    """Compare times as published, so a different offset is a disagreement."""
+    return value.isoformat() if value is not None else None
+
+
+def _withhold_disputed_notice_times(incidents: list[EmergencyIncident]) -> None:
+    """Publish no time that reports of one ID disagree on, never pick one (#479).
+
+    Each time is checked on its own, including its offset; a missing value
+    disagrees with a present one. The reports themselves are unchanged.
+    """
+    by_id: dict[str, list[EmergencyIncident]] = {}
+    for incident in incidents:
+        by_id.setdefault(incident.id, []).append(incident)
+    for copies in by_id.values():
+        if len(copies) < 2:
+            continue
+        if len({_exact(copy.notice_effective) for copy in copies}) > 1:
+            for copy in copies:
+                copy.notice_effective = None
+        if len({_exact(copy.notice_sent) for copy in copies}) > 1:
+            for copy in copies:
+                copy.notice_sent = None
 
 
 def _age_retained_reports(snapshot: CoordinatorData, now: datetime | None) -> CoordinatorData:
@@ -756,6 +793,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._persisted_covering_ids: set[str] | None = set()
         self._history_removed: bool = False
         self._first_refresh: bool = True
+        # Absence of unchanged markers from complete checks (#124). Saved with
+        # the history above, never in a store of its own.
+        self.marker_absence = MarkerAbsenceLedger()
+        self._persisted_marker_absence: tuple[dict[str, str], list[str]] = ({}, [])
 
         # Last time an ABC response was fetched and processed successfully (UTC).
         # Not advanced by failed requests, parse failures, or skipped GPS polls.
@@ -976,6 +1017,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             else None
         )
         self._persisted_covering_ids = self._covering_ids
+        self.marker_absence.load(data.get("marker_absent_since"), data.get("marker_checked"))
+        self._persisted_marker_absence = self.marker_absence.export()
 
         # Handle v2 format: dict with timestamps
         if "seen_incidents" in data and isinstance(data["seen_incidents"], dict):
@@ -1047,13 +1090,21 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     async def _checkpoint_seen_incidents(self) -> None:
         """Write accepted history while holding the history lock."""
-        if not self._history_needs_checkpoint():
+        marker_absence = self.marker_absence.export()
+        if (
+            not self._history_needs_checkpoint()
+            and marker_absence == self._persisted_marker_absence
+        ):
             return
         snapshot = dict(self._seen_incidents)
         covering = self._covering_ids
         history: dict[str, dict[str, str] | list[str]] = {"seen_incidents": snapshot}
         if covering is not None and self._instance_type != INSTANCE_TYPE_STATE:
             history["covering_ids"] = sorted(covering)
+        absent_since, marker_checked = marker_absence
+        if marker_checked:
+            history["marker_absent_since"] = absent_since
+            history["marker_checked"] = marker_checked
         try:
             await self._store.async_save(history)
         except WriteError as err:
@@ -1061,7 +1112,33 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return
         self._persisted_seen_incidents = snapshot
         self._persisted_covering_ids = covering
+        self._persisted_marker_absence = marker_absence
         self._has_persisted_seen_incidents = True
+
+    async def async_save_marker_absence(self) -> None:
+        """Persist the marker absence ledger with the incident history (#124).
+
+        Incident history keeps its own retry schedule; only a changed ledger
+        writes from here.
+        """
+        if self.marker_absence.export() != self._persisted_marker_absence:
+            await self._save_seen_incidents()
+
+    @property
+    def history_retired(self) -> bool:
+        """Whether this coordinator's entry is unloading or has unloaded."""
+        return self._history_removed
+
+    @property
+    def covering_ids(self) -> frozenset[str] | None:
+        """IDs that covered the location when last proven; None if unknown (#253)."""
+        covering = self._covering_ids
+        return None if covering is None else frozenset(covering)
+
+    @property
+    def previously_containing_ids(self) -> frozenset[str]:
+        """IDs whose last containment state was inside the location."""
+        return frozenset(self._previously_containing_incidents)
 
     def _history_needs_checkpoint(self) -> bool:
         return (
@@ -2044,6 +2121,15 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         return feed
 
     def _state_observations(self, feed: ValidatedFeed, state: str) -> list[_SourceObservation]:
+        carded = {card["id"] for card in feed.emergencies}
+        if any(
+            feature["id"] not in carded
+            and (feature["properties"].get("state") or state).casefold() == state.casefold()
+            for feature in feed.features
+        ):
+            # Incidents are built only from cards. Map data for this state with
+            # no card is an incident we cannot show, not a complete check (#476).
+            self._last_feed_incomplete = True
         first_card: dict[str, Emergency] = {}
         disputed: set[str] = set()
         for card in feed.emergencies:
@@ -2240,6 +2326,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     instance_type=INSTANCE_TYPE_PERSON,
                     location_available=True,
                     feed_incomplete=True,
+                    # Nothing was requested, so the zeros are not a check (#287).
                     alert_unclassified=True,
                     current_latitude=latitude,
                     current_longitude=longitude,
@@ -2487,9 +2574,14 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                         "systemArchivedTime" in properties
                         and properties["systemArchivedTime"] is None
                     )
+                    # Display only (#479). A future effective time is normal;
+                    # a sent time beyond the clock skew is untrusted, as updated.
+                    incident.notice_effective = parse_source_time(properties.get("effective"))
+                    incident.notice_sent = parse_source_updated(properties.get("sent"))
                 incidents.append(incident)
             else:
                 self._last_feed_incomplete = True
+        _withhold_disputed_notice_times(incidents)
         return incidents
 
     def _process_location_emergencies_from_incidents(
@@ -2596,12 +2688,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         # Determine compatibility alert level and explicit official AWS tier.
         highest_alert_level = self._get_highest_alert_level(nearby_observations)
-        highest_official_warning_tier = self._get_highest_official_warning_tier(nearby_observations)
-        highest_severity = highest_hazard_severity([i.hazard_severity for i in nearby_observations])
+        # Read every observation, not one winner per ID. A warning or hazard that
+        # covers the location counts even when its centre is outside the radius
+        # (#278, #482).
+        highest_official_warning_tier = self._get_highest_official_warning_tier(
+            [*nearby_observations, *covering]
+        )
+        highest_severity = highest_hazard_severity(
+            [i.hazard_severity for i in (*nearby_observations, *covering)]
+        )
 
-        # Count incidents by type (for nearby incidents)
+        # Count incidents by type: nearby or covering the location, once per ID (#477).
         incidents_by_type: dict[str, int] = {}
-        for incident in nearby_incidents:
+        for incident in _project_incidents([*nearby_incidents, *containing_incidents]):
             event_type = incident.event_type
             incidents_by_type[event_type] = incidents_by_type.get(event_type, 0) + 1
 
@@ -3089,6 +3188,17 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             return dict.fromkeys(fields)
         return fields
 
+    def _notice_time_fields(self, incident: EmergencyIncident) -> dict[str, str | None]:
+        """Return the notice times, always none for a person (#479).
+
+        An exact source time can identify a public warning, and Recorder keeps
+        events after entity purge and entry removal. ``updated`` is already
+        there, but a new field must not add another way to match the warning.
+        """
+        if self._instance_type == INSTANCE_TYPE_PERSON:
+            return {"notice_effective": None, "notice_sent": None}
+        return notice_time_attributes(incident)
+
     def _in_event_order(self, incidents: list[EmergencyIncident]) -> list[EmergencyIncident]:
         """Return incidents in the order their events fire.
 
@@ -3131,6 +3241,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 "size": incident.size,
                 "source": incident.source,
                 "updated": incident.updated.isoformat() if incident.updated else None,
+                **self._notice_time_fields(incident),
                 "warning_url": incident.warning_url,
             }
 
@@ -3571,6 +3682,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             "status": incident.status,
             "source": incident.source,
             "updated": incident.updated.isoformat() if incident.updated else None,
+            **self._notice_time_fields(incident),
             "warning_url": incident.warning_url,
         }
         # Containment events have no distance, direction or bearing to publish
