@@ -24,6 +24,7 @@ Public API:
     - async_setup(hass, config): Initialize integration from YAML
     - async_setup_entry(hass, entry): Set up individual config entries
     - async_unload_entry(hass, entry): Clean shutdown of config entries
+    - async_remove_entry(hass, entry): Remove an account's linked device entries
     - DysonDataUpdateCoordinator: Device state coordination
     - DysonCloudAccountCoordinator: Cloud account management
 
@@ -805,12 +806,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:  #
         raise ConfigEntryNotReady(f"Failed to connect to Dyson device: {err}") from err
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove linked device entries when an account entry is deleted."""
+    if "devices" not in entry.data:
+        return
+
+    device_entries_to_remove = [
+        device_entry
+        for device_entry in hass.config_entries.async_entries(DOMAIN)
+        if device_entry.data.get("parent_entry_id") == entry.entry_id
+    ]
+    for device_entry in device_entries_to_remove:
+        _LOGGER.info("Removing child device entry: %s", device_entry.title)
+        await hass.config_entries.async_remove(device_entry.entry_id)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a Dyson device or account config entry with proper cleanup.
 
     This function handles the complete shutdown and cleanup of Dyson devices
-    or cloud accounts, including coordinator shutdown, service removal,
-    and child entry cleanup for account-level entries.
+    or cloud accounts, including coordinator shutdown and service removal.
 
     Args:
         entry: Configuration entry to unload. Can be either:
@@ -835,15 +850,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         Account entry unload:
 
-        >>> # All child device entries are removed
+        >>> # Child device entries remain configured
         >>> # Cloud coordinator is shut down
         >>> # Cloud services are removed (if last account)
         >>> # Account entry cleanup is completed
         >>> success = await async_unload_entry(hass, account_entry)
 
     Note:
-        Account entries automatically remove all associated child device
-        entries as part of the cleanup process.
+        Child device entries are removed only when their account is deleted,
+        not when it is unloaded or reloaded.
 
         Cloud services are only removed when the last cloud account is
         unloaded to avoid affecting other cloud accounts.
@@ -858,7 +873,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Check if this is an account-level entry
     if "devices" in entry.data and entry.data.get("devices"):
-        _LOGGER.info("Unloading account-level entry - removing child device entries")
+        _LOGGER.info("Unloading account-level entry")
 
         # Clean up cloud coordinator if it exists
         cloud_coordinator_key = f"{entry.entry_id}_cloud"
@@ -882,17 +897,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not remaining_cloud_accounts:
             await async_remove_cloud_services(hass)
             _LOGGER.info("Removed cloud services - no more cloud accounts configured")
-
-        # Find and remove all child device entries
-        device_entries_to_remove = [
-            device_entry
-            for device_entry in hass.config_entries.async_entries(DOMAIN)
-            if device_entry.data.get("parent_entry_id") == entry.entry_id
-        ]
-
-        for device_entry in device_entries_to_remove:
-            _LOGGER.info("Removing child device entry: %s", device_entry.title)
-            await hass.config_entries.async_remove(device_entry.entry_id)
 
         # Account entries don't have coordinators themselves
         return True

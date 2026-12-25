@@ -476,6 +476,16 @@
           "breeze": "Brise"
         }
       },
+      "air_quality_target": {
+        "name": "Luftqualitätsziel",
+        "state": {
+          "off": "Aus",
+          "good": "Gut",
+          "default": "Standard",
+          "sensitive": "Empfindlich",
+          "very_sensitive": "Sehr empfindlich"
+        }
+      },
       "heating_mode": {
         "name": "Heizmodus"
       },
@@ -893,14 +903,6 @@
     "product_error": {
       "title": "{device_name} meldet einen Gerätefehler",
       "description": "{device_name} meldet fehlgeschlagene Selbsttests: {errors}. Die meisten dieser Fehler erfordern einen Eingriff am Gerät. Den Stecker für eine Minute zu ziehen, kann einen vorübergehenden Fehler beheben. Diese Meldung verschwindet von selbst, sobald alle Tests wieder bestehen. Für Automationen lässt sich der Diagnose-Sensor „Gerätefehler“ mit den fehlerhaften Einträgen aktivieren."
-    },
-    "configured_host_unreachable": {
-      "title": "{device_name} ist unter der konfigurierten Adresse nicht erreichbar",
-      "description": "Für {device_name} ist in den Verbindungsoptionen eine statische Adresse ({hostname}) festgelegt. Lokale Verbindungsversuche schlagen auch nach mindestens 15 Minuten über die Cloud-Ersatzverbindung fehl. Wenn sich die Adresse des Geräts geändert hat, öffnen Sie die Verbindungsoptionen und aktualisieren Sie sie oder löschen Sie das Feld, um die automatische Erkennung zu verwenden. Beim Speichern neuer Verbindungsoptionen oder über die Schaltfläche „Erneut verbinden“ wird die Verbindung neu hergestellt. Diese Warnung wird automatisch ausgeblendet, sobald eine lokale Verbindung besteht."
-    },
-    "discovered_host_unreachable": {
-      "title": "{device_name} ist im lokalen Netzwerk nicht erreichbar",
-      "description": "{device_name} bevorzugt eine lokale Verbindung, aber lokale Verbindungsversuche zu {hostname} schlagen auch nach mindestens 15 Minuten über die Cloud-Ersatzverbindung fehl. Das Gerät funktioniert weiterhin, jedoch langsamer und ohne lokale Steuerung. Diese Adresse wurde automatisch erkannt und nicht manuell eingegeben. Daher wird mDNS entweder im Netzwerk gefiltert oder die Adresse hat sich geändert. Legen Sie die IP-Adresse des Geräts in den Verbindungsoptionen fest, um die Erkennung zu umgehen, oder beheben Sie mDNS im Netzwerk. Weitere Informationen finden Sie in der Anleitung zur Fehlerbehebung. Diese Warnung wird automatisch ausgeblendet, sobald eine lokale Verbindung besteht."
     },
     "temperature_unit_changed": {
       "title": "{device_name} neu laden, um die Temperatureinheit anzuwenden",

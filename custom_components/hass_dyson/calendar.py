@@ -138,11 +138,10 @@ def _describe_settings(settings: dict[str, Any]) -> str:
 
 
 def _group_events(events: list[Any]) -> list[list[Any]]:
-    """Group ``ScheduledEvent`` objects by ``groupId``, sorted by ``start_time``.
+    """Group ``ScheduledEvent`` objects by ``groupId``.
 
     Events without a ``groupId`` each become their own singleton group.
-    Returns a list of groups; each group is a list of events in ascending
-    ``startTime`` order.
+    Returns a list of groups.
     """
     buckets: dict[Any, list[Any]] = {}
     ungrouped: list[list[Any]] = []
@@ -153,10 +152,7 @@ def _group_events(events: list[Any]) -> list[list[Any]]:
         else:
             buckets.setdefault(gid, []).append(event)
 
-    groups = list(buckets.values()) + ungrouped
-    for group in groups:
-        group.sort(key=lambda e: e.start_time or "")
-    return groups
+    return list(buckets.values()) + ungrouped
 
 
 def expand_schedule_to_calendar_events(
@@ -171,10 +167,10 @@ def expand_schedule_to_calendar_events(
     the given date range.
 
     Each enabled schedule group is turned into weekly recurring events.
-    The **start** of each calendar event is the group's earliest ``startTime``;
-    the **end** is the group's latest ``startTime`` (or start + 1 hour when the
-    group has only a single event).  Overnight schedules (end < start) are
-    handled by advancing the end date by one day.
+    The **start** of each calendar event is the group's first event
+    ``startTime``; the **end** is the group's last event ``startTime`` (or
+    start + 1 hour when the group has only a single event).  Overnight
+    schedules (end <= start) are handled by advancing the end date by one day.
 
     Args:
         data: A ``ScheduledEventsData`` instance (or ``None``).
@@ -213,16 +209,15 @@ def expand_schedule_to_calendar_events(
         if start_t is None:
             continue
 
-        # Collect weekdays (Python 0=Mon … 6=Sun).
+        # Collect weekdays (Python 0=Mon … 6=Sun) only from the first event.
         # Dyson API uses 0=Sunday (JS convention), so convert:
         #   python_weekday = (dyson_day - 1) % 7
         weekdays: set[int] = set()
-        for ev in group:
-            for d in ev.days:
-                try:
-                    weekdays.add((int(d) - 1) % 7)
-                except ValueError, TypeError:
-                    pass
+        for d in first.days:
+            try:
+                weekdays.add((int(d) - 1) % 7)
+            except ValueError, TypeError:
+                pass
         if not weekdays:
             weekdays = set(range(7))
 
@@ -248,7 +243,8 @@ def expand_schedule_to_calendar_events(
         # Walk dates in the local timezone to avoid boundary edge cases.
         local_start = range_start.astimezone(tz)
         local_end = range_end.astimezone(tz)
-        current_date = local_start.date()
+        # Start one day before since `ev_end` may fall in requested range.
+        current_date = local_start.date() - timedelta(days=1)
         while current_date <= local_end.date():
             if current_date.weekday() in weekdays:
                 ev_start = datetime.combine(current_date, start_t, tzinfo=tz)

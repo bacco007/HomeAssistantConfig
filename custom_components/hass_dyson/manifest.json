@@ -32,8 +32,8 @@
   ],
   "quality_scale": "gold",
   "requirements": [
-    "libdyson-rest==0.17.2",
+    "libdyson-rest==0.18.0",
     "paho-mqtt>=2.1.0"
   ],
-  "version": "0.40.1"
+  "version": "0.41.0"
 }

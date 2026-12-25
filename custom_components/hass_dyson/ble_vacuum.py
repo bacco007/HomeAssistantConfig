@@ -88,6 +88,11 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+
+class _BleConnectError(RuntimeError):
+    """bleak_retry_connector could not connect; already logged."""
+
+
 # Maximum auth handshake attempts before giving up on a connection.
 _MAX_AUTH_ATTEMPTS = 3
 
@@ -299,6 +304,7 @@ class DysonBleVacuumDevice:
         # any data — hence a separate per-session set.
         self._session_attrs: set[bytes] = set()
         self._lock = asyncio.Lock()
+        self._connect_failing = False
 
     # ── Internal helpers ──────────────────────────────────────────────────────
 
@@ -680,9 +686,8 @@ class DysonBleVacuumDevice:
     async def _connect_via_service_info(self, service_info: Any) -> Any:
         """Connect to a discovered ``BluetoothServiceInfoBleak`` via bleak-retry-connector.
 
-        Falls back to a raw (unconnected) ``BleakClient`` wrapping the same
-        device on failure so the caller's retry loop can still attempt a
-        manual ``.connect()``.
+        On failure, retries once more through bleak-retry-connector with a
+        fresh device lookup and no services cache, then raises.
         """
         from bleak import BleakClient  # provided by HA core
 
@@ -701,6 +706,7 @@ class DysonBleVacuumDevice:
                 "BLE connection to %s established via bleak_retry_connector",
                 mask_serial(self.serial_number),
             )
+            self._connected_ok()
             return client
         except ImportError:
             _LOGGER.warning(
@@ -710,13 +716,59 @@ class DysonBleVacuumDevice:
             )
             return BleakClient(service_info.device)
         except Exception as exc:  # noqa: BLE001
-            _LOGGER.warning(
-                "establish_connection() failed for %s (%s) — "
-                "falling back to direct BleakClient",
+            self._log_connect_failure(
+                "establish_connection() failed for %s (%s) — retrying with a "
+                "fresh device and no services cache",
                 mask_serial(self.serial_number),
                 exc,
             )
-            return BleakClient(service_info.device)
+
+        # Retry through bleak_retry_connector, not a raw BleakClient.connect():
+        # HA warns on every raw connect, which floods the log during an outage.
+        from homeassistant.components import bluetooth as _bt
+
+        device = (
+            _bt.async_ble_device_from_address(
+                self.hass, self.mac_address, connectable=True
+            )
+            or service_info.device
+        )
+        try:
+            client = await establish_connection(
+                BleakClient,
+                device,
+                self.serial_number,
+                disconnected_callback=self._on_bleak_disconnect,
+                max_attempts=3,
+                use_services_cache=False,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._log_connect_failure(
+                "BLE connection to %s failed: %s: %s",
+                mask_serial(self.serial_number),
+                type(exc).__name__,
+                exc,
+            )
+            raise _BleConnectError(
+                f"Failed to connect to {mask_serial(self.serial_number)}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+        self._connected_ok()
+        return client
+
+    def _log_connect_failure(self, msg: str, *args: Any) -> None:
+        """Warn on the first connect failure of an outage, debug after that."""
+        _LOGGER.log(
+            logging.DEBUG if self._connect_failing else logging.WARNING, msg, *args
+        )
+        self._connect_failing = True
+
+    def _connected_ok(self) -> None:
+        if self._connect_failing:
+            _LOGGER.info(
+                "BLE connection to %s recovered", mask_serial(self.serial_number)
+            )
+            self._connect_failing = False
 
     def _rescan_by_serial_name(self, _bt: Any) -> Any | None:
         """Search all currently discovered advertisements for this serial's name.
@@ -769,7 +821,7 @@ class DysonBleVacuumDevice:
                     client = await self._connect_via_service_info(rediscovered)
                 else:
                     scanner_count = _bt.async_scanner_count(self.hass, connectable=True)
-                    _LOGGER.warning(
+                    self._log_connect_failure(
                         "BLE vacuum %s (%s) not currently seen as connectable, and no "
                         "advertisement matching its serial name was found (%d "
                         "connectable scanner(s) registered) — check range / ESPHome "
@@ -778,18 +830,29 @@ class DysonBleVacuumDevice:
                         self.mac_address,
                         scanner_count,
                     )
+                    # Nothing connectable is known: a raw connect() would only
+                    # fail (and warn) again, so let the lifecycle back off.
+                    raise _BleConnectError(
+                        f"{mask_serial(self.serial_number)} not seen as connectable"
+                    )
+        except _BleConnectError:
+            raise
         except ImportError:
-            _LOGGER.warning(
+            self._log_connect_failure(
                 "HA bluetooth integration unavailable for %s — "
                 "falling back to raw MAC address",
                 mask_serial(self.serial_number),
             )
         except Exception as exc:  # noqa: BLE001
-            _LOGGER.warning(
+            self._log_connect_failure(
                 "Error querying HA bluetooth integration for %s: %s",
                 mask_serial(self.serial_number),
                 exc,
             )
+            raise _BleConnectError(
+                f"Error querying HA bluetooth for {mask_serial(self.serial_number)}: "
+                f"{exc}"
+            ) from exc
         if client is None:
             client = BleakClient(self.mac_address)
         if getattr(client, "is_connected", False):
@@ -809,10 +872,11 @@ class DysonBleVacuumDevice:
         for attempt in range(1, attempts + 1):
             try:
                 await client.connect()
+                self._connected_ok()
                 break
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
-                _LOGGER.warning(
+                self._log_connect_failure(
                     "BLE fallback connect attempt %d/%d failed for %s: %s: %s",
                     attempt,
                     attempts,
@@ -1239,10 +1303,19 @@ class DysonBleVacuumDevice:
         if self._client is None or not getattr(self._client, "is_connected", False):
             self._client = await self._get_bleak_client()
 
-        self._log_gatt_table(self._client)
-        await self._ensure_bonded(self._client)
-        await self._probe_link(self._client)
-        if self._auth_char_is_absent(self._client):
+        client = self._client
+        self._log_gatt_table(client)
+        await self._ensure_bonded(client)
+        if self._client is not client or not client.is_connected:
+            raise RuntimeError(
+                f"BLE vacuum {mask_serial(self.serial_number)} disconnected during pairing"
+            )
+        await self._probe_link(client)
+        if self._client is not client or not client.is_connected:
+            raise RuntimeError(
+                f"BLE vacuum {mask_serial(self.serial_number)} disconnected during link probe"
+            )
+        if self._auth_char_is_absent(client):
             # Better to say so than to sit through three handshake timeouts:
             # the link is up but this is not a Dyson GATT table, which usually
             # means a stale service cache or a wrong MAC.
@@ -1252,7 +1325,7 @@ class DysonBleVacuumDevice:
                 "Dyson service"
             )
 
-        await self._client.start_notify(BLE_AUTH_CHAR_UUID, self._on_auth_notification)
+        await client.start_notify(BLE_AUTH_CHAR_UUID, self._on_auth_notification)
         _LOGGER.debug(
             "Started auth notifications for %s", mask_serial(self.serial_number)
         )

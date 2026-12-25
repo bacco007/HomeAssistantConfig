@@ -75,11 +75,6 @@ from .device_utils import is_non_connected, mask_email, mask_serial
 
 _LOGGER = logging.getLogger(__name__)
 
-# How long the local host may fail, with the cloud fallback in use, before a
-# repair issue is raised. Long enough to ride out a device reboot or a wifi
-# blip, short enough that a stale address is noticed the same day.
-CONFIGURED_HOST_ISSUE_DELAY: Final = 900
-
 # Compiled regex patterns for culture/language normalisation (module-level for efficiency).
 _CULTURE_PATTERN = re.compile(r"^[a-z]{2}-[A-Z]{2}$")
 _EXTENDED_CULTURE_PATTERN = re.compile(r"^([a-z]{2})-[A-Za-z]+-([A-Z]{2})$")
@@ -289,6 +284,10 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(self, hass: HomeAssistant, config_entry) -> None:  # type: ignore
         """Initialize the coordinator."""
         self.config_entry = config_entry
+        # Clear persisted host-fallback repairs created by earlier releases.
+        ir.async_delete_issue(
+            hass, DOMAIN, f"configured_host_unreachable_{config_entry.entry_id}"
+        )
         # Cache serial number to avoid repeated config-entry dict lookups and
         # debug log spam on every property access.
         self._serial_number: str = config_entry.data.get(
@@ -1934,7 +1933,6 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     fault_err,
                 )
 
-            self._async_update_configured_host_issue()
             self._async_update_product_error_issue()
 
             return device_state
@@ -2158,76 +2156,10 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.async_update_listeners()
             return False
 
-    @property
-    def _configured_host_issue_id(self) -> str:
-        """Return the repair issue id for this device entry.
-
-        The id keeps its original wording so that an issue raised by an earlier
-        version is still the one cleared here, even when the warning now
-        describes a discovered address rather than a configured one.
-        """
-        return f"configured_host_unreachable_{self.config_entry.entry_id}"
-
     @callback
     def _on_connection_change(self) -> None:
-        """Update Repairs and entities when connection state or retry evidence changes."""
-        self._async_update_configured_host_issue()
+        """Update entities when the device connection changes."""
         self.async_update_listeners()
-
-    @callback
-    def _async_update_configured_host_issue(self) -> None:
-        """Warn in Repairs while the local host fails and cloud is used instead.
-
-        A device that prefers a local connection and ends up on its cloud
-        fallback keeps working, so nothing in the UI says the local path is
-        broken. That holds whichever address was tried: a static hostname
-        always wins over discovery and goes stale when the device moves, and a
-        discovered address is just as silent when mDNS is filtered or a DHCP
-        lease has expired. The two cases call for different remedies, so they
-        get different wording, but both are worth a warning.
-
-        The issue is raised only after the fallback has lasted a while, so a
-        short local outage does not flash a warning, and it clears itself once
-        the local connection is back.
-        """
-        device = self.device
-        if (
-            device is None
-            or device.preferred_connection_type != "local"
-            or device.fallback_since is None
-        ):
-            ir.async_delete_issue(self.hass, DOMAIN, self._configured_host_issue_id)
-            return
-
-        if not device.is_connected or not device.using_fallback:
-            return
-        failure_at = device.preferred_failure_at
-        if (
-            failure_at is None
-            or failure_at - device.fallback_since < CONFIGURED_HOST_ISSUE_DELAY
-        ):
-            ir.async_delete_issue(self.hass, DOMAIN, self._configured_host_issue_id)
-            return
-
-        configured = self._host_source == HOST_SOURCE_CONFIGURED
-        hostname = self.config_entry.data.get(CONF_HOSTNAME, "").strip()
-        host = getattr(device, "host", "") or hostname or "unknown"
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            self._configured_host_issue_id,
-            is_fixable=False,
-            severity=ir.IssueSeverity.WARNING,
-            translation_key=(
-                "configured_host_unreachable"
-                if configured
-                else "discovered_host_unreachable"
-            ),
-            translation_placeholders={
-                "device_name": self.config_entry.title,
-                "hostname": host,
-            },
-        )
 
     @property
     def _product_error_issue_id(self) -> str:
@@ -2273,7 +2205,6 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Shutdown the coordinator and cleanup connections."""
         _LOGGER.debug("Shutting down coordinator for device %s", self.serial_number)
 
-        ir.async_delete_issue(self.hass, DOMAIN, self._configured_host_issue_id)
         ir.async_delete_issue(self.hass, DOMAIN, self._product_error_issue_id)
 
         if self.device:
@@ -2549,8 +2480,7 @@ class DysonDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         4. Fall back to {serial}.local for mDNS resolution
 
         The branch taken is recorded in :attr:`host_source`, so the IP address
-        sensor can tell a user-entered address apart from a discovered one and
-        the Repairs warning can name the right remedy.
+        sensor can tell a user-entered address apart from a discovered one.
         """
         # Check if user provided a static IP/hostname in config entry
         configured_hostname = self.config_entry.data.get(CONF_HOSTNAME, "").strip()
@@ -3593,12 +3523,14 @@ class DysonBLEVacuumDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]])
 
     async def _ble_lifecycle_task(self) -> None:
         """Long-lived task managing the connect/reconnect loop."""
+        from .ble_vacuum import _BleConnectError
         from .const import BLE_VACUUM_KEEPALIVE_INTERVAL, BLE_VACUUM_RECONNECT_DELAYS
 
         _LOGGER.info(
             "BLE vacuum lifecycle task started for %s", mask_serial(self.serial_number)
         )
         attempt = 0
+        failing = False  # warn once per outage, debug for repeats
         while not self._stop_event.is_set():
             if self.ble_device is None:
                 _LOGGER.warning(
@@ -3616,6 +3548,12 @@ class DysonBLEVacuumDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]])
                 )
                 await self.ble_device.connect_and_authenticate()
                 attempt = 0
+                if failing:
+                    _LOGGER.info(
+                        "BLE vacuum lifecycle: %s reconnected",
+                        mask_serial(self.serial_number),
+                    )
+                    failing = False
                 # Product info only arrives after authentication, long after
                 # the entities (and therefore the device registry entry) were
                 # created — push it into the registry now.
@@ -3636,12 +3574,17 @@ class DysonBLEVacuumDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]])
                 )
                 return
             except Exception as exc:  # noqa: BLE001
-                _LOGGER.warning(
+                _LOGGER.log(
+                    # _BleConnectError was already logged by the device
+                    logging.DEBUG
+                    if failing or isinstance(exc, _BleConnectError)
+                    else logging.WARNING,
                     "BLE vacuum lifecycle: connection error for %s (%s: %s)",
                     mask_serial(self.serial_number),
                     type(exc).__name__,
                     exc,
                 )
+                failing = True
                 # Ensure the device is actually disconnected before the next
                 # attempt so assemblers, queues and subscribed-attribute state
                 # cannot carry over from a half-failed session.

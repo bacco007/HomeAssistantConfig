@@ -366,6 +366,7 @@ SERVICE_SET_OSCILLATION_ANGLES: Final = "set_oscillation_angles"
 SERVICE_REFRESH_ACCOUNT_DATA: Final = "refresh_account_data"
 SERVICE_GET_CLOUD_DEVICES: Final = "get_cloud_devices"
 SERVICE_START_ZONE_CLEAN: Final = "start_zone_clean"
+SERVICE_START_TARGET_CLEAN: Final = "start_target_clean"
 SERVICE_SET_ZONE_BEHAVIOUR: Final = "set_zone_behaviour"
 SERVICE_SET_ROOM_CLEANING_MODES: Final = "set_room_cleaning_modes"
 SERVICE_SET_ROBOT_SCHEDULE: Final = "set_robot_schedule"
@@ -715,8 +716,19 @@ ROBOT_POWER_OPTIONS_VIS_NAV: Final = {
     ROBOT_POWER_VIS_NAV_BOOST: "Boost Mode",
 }
 
+# Air quality target (qtar) option keys mapped to device codes
+AIR_QUALITY_TARGET_CODES: Final = {
+    "off": "OFF",
+    "good": "0004",
+    "default": "0002",
+    "sensitive": "0003",
+    "very_sensitive": "0001",
+}
+
 ROBOT_STATE_TO_HA_STATE: Final = {
     # Active cleaning states
+    "SPOT_CLEANING_RUNNING": VacuumActivity.CLEANING,
+    "ZONE_CLEANING_RUNNING": VacuumActivity.CLEANING,
     ROBOT_STATE_FULL_CLEAN_RUNNING: VacuumActivity.CLEANING,
     ROBOT_STATE_FULL_CLEAN_DISCOVERING: VacuumActivity.CLEANING,
     ROBOT_STATE_FULL_CLEAN_TRAVERSING: VacuumActivity.CLEANING,

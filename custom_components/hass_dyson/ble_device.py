@@ -125,6 +125,7 @@ class DysonFragmentAssembler:
         self._expected_fragments = 0
         self._received_fragments = 0
         self._type_id = 0
+        self._last_fragment = b""
 
     def reset(self) -> None:
         """Reset internal state, discarding any partial message."""
@@ -132,6 +133,7 @@ class DysonFragmentAssembler:
         self._expected_fragments = 0
         self._received_fragments = 0
         self._type_id = 0
+        self._last_fragment = b""
 
     def feed(self, fragment: bytes) -> DysonMessage | None:
         """Feed a raw GATT fragment.
@@ -165,11 +167,22 @@ class DysonFragmentAssembler:
         else:
             if self._expected_fragments == 0:
                 return None
+            if (
+                header & 0x7F
+            ) == self._received_fragments - 1 and fragment == self._last_fragment:
+                # Exact repeat of the fragment that was just accepted.  BlueZ
+                # can deliver every GATT notification twice after a reconnect
+                # (seen with StartNotify on a local adapter).  A repeat carries
+                # no new data, so ignore it rather than treating it as an
+                # out-of-sequence fragment and discarding the whole message.
+                return None
             if (header & 0x7F) != self._received_fragments:
                 self.reset()
                 return None
             self._received_fragments = (header & 0x7F) + 1
             self._buffer.extend(fragment[1:])
+
+        self._last_fragment = fragment
 
         if (
             self._expected_fragments

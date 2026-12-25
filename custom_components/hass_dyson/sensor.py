@@ -3721,7 +3721,8 @@ def _extract_zone_ids(clean) -> list[str]:
     """Return the zone IDs targeted by this CleanRecord (v1 or v2 schema).
 
     v2: ``zones`` list of ``CleanZone`` objects; selected zones only.
-    v1: derived from ``cleaning_programme`` ordered/unordered zone IDs.
+    v1: ``cleaning_programme`` ordered/unordered zone IDs, else the zones
+    ``zone_status`` marks as requested.
     Whole-house ("global") cleans may return all zone IDs or an empty list.
     """
     # v2: zones list with is_selected flag
@@ -3730,9 +3731,21 @@ def _extract_zone_ids(clean) -> list[str]:
         return [z.id for z in zones if z.is_selected]
     # v1 fallback
     prog = getattr(clean, "cleaning_programme", None)
-    if not prog:
-        return []
-    return list(prog.unordered_zones) + list(prog.ordered_zones)
+    programme_ids = (
+        list(prog.unordered_zones) + list(prog.ordered_zones) if prog else []
+    )
+    if programme_ids:
+        return programme_ids
+    return [z.zone_id for z in getattr(clean, "zone_status", []) if z.is_requested]
+
+
+def _extract_cant_clean_zone_ids(clean) -> list[str]:
+    """Return the v1 zones the robot reported it could not clean."""
+    return [
+        z.zone_id
+        for z in getattr(clean, "zone_status", [])
+        if z.clean_status == "CANT_CLEAN"
+    ]
 
 
 def _extract_clean_type(clean) -> str:
@@ -3747,20 +3760,31 @@ def _extract_clean_type(clean) -> str:
     return getattr(clean, "clean_type", "unknown")
 
 
-def _extract_fault_count(clean) -> int:
-    """Return the number of fault events (v1 or v2 schema).
-
-    v2: length of the ``faults`` list.
-    v1: count of timeline events carrying a fault location or name.
-    """
-    faults = getattr(clean, "faults", None)
-    if faults is not None:
-        return len(faults)
-    return sum(
-        1
+def _extract_faults(clean) -> list[dict[str, Any]]:
+    """Return a clean's faults: v1 timeline events with a code, then v2 codes."""
+    # Each schema leaves the other's list empty, so no version check is needed.
+    v1 = [
+        {
+            "time": e.time,
+            "event": e.event_name,
+            "code": e.fault_code,
+            "subsystem": e.fault_type,
+            "name": None,
+        }
         for e in (getattr(clean, "timeline", None) or [])
-        if e.fault_location is not None or "fault" in (e.event_name or "").lower()
-    )
+        if e.fault_code is not None
+    ]
+    v2 = [
+        {
+            "time": None,
+            "event": None,
+            "code": f.type,
+            "subsystem": None,
+            "name": ROBOT_NUMERIC_FAULT_NAMES.get(f.type),
+        }
+        for f in (getattr(clean, "faults", None) or [])
+    ]
+    return v1 + v2
 
 
 class DysonLastCleanSensor(DysonEntity, SensorEntity):
@@ -3813,13 +3837,14 @@ class DysonLastCleanSensor(DysonEntity, SensorEntity):
         zone_source = "cloud" if zone_ids else None
         stitch_map_id: str | None = None
         if not zone_ids:
-            # The cloud records MQTT-initiated zone cleans as plain "global"
-            # entries with no zone info — the robot's retained programme
-            # echo (matched by cleanId) is the only zone record for them.
+            # A record with no programme or requested zone status: the robot's
+            # retained programme echo (matched by cleanId) is the only zone record.
             zone_ids, stitch_map_id = self._stitch_zone_ids_from_mqtt(clean)
             if zone_ids:
                 zone_source = "device_mqtt"
+        cant_clean_ids = _extract_cant_clean_zone_ids(clean)
         zone_names: list[str] = []
+        cant_clean_names: list[str] = []
         if zone_ids:
             try:
                 from .services import _persistent_map_cache
@@ -3843,9 +3868,13 @@ class DysonLastCleanSensor(DysonEntity, SensorEntity):
                         for z in pmap.zones:
                             id_to_name.setdefault(z.id, z.name or z.id)
                     zone_names = [id_to_name.get(zid, zid) for zid in zone_ids]
+                    cant_clean_names = [
+                        id_to_name.get(zid, zid) for zid in cant_clean_ids
+                    ]
             except Exception:  # noqa: BLE001 — names are a nice-to-have
                 zone_names = []
 
+        faults = _extract_faults(clean)
         self._attr_extra_state_attributes = {
             "clean_id": clean.clean_id,
             "clean_type": _extract_clean_type(clean),
@@ -3854,7 +3883,10 @@ class DysonLastCleanSensor(DysonEntity, SensorEntity):
             "zone_ids": zone_ids,
             "zone_names": zone_names,
             "zone_source": zone_source,
-            "fault_count": _extract_fault_count(clean),
+            "cant_clean_zone_ids": cant_clean_ids,
+            "cant_clean_zone_names": cant_clean_names,
+            "fault_count": len(faults),
+            "faults": faults,
             "sequence_number": getattr(clean, "sequence_number", None),
             # v2 fields (None on v1 records)
             "start_battery": getattr(clean, "start_battery", None),

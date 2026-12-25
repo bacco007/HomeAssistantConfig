@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CAPABILITY_ENVIRONMENTAL_DATA, DOMAIN
+from .const import DOMAIN, STATE_KEY_CONTINUOUS_MONITORING
 from .coordinator import DysonBLEDataUpdateCoordinator, DysonDataUpdateCoordinator
 from .device_utils import mask_serial, uses_jdm_commands
 from .entity import DysonBLEEntity, DysonEntity
@@ -77,27 +77,25 @@ async def async_setup_entry(
             coordinator.serial_number,
         )
 
-    # Add additional switches based on capabilities
-    device_capabilities = coordinator.device_capabilities
-
     # Note: Oscillation is now handled natively by the fan platform via FanEntityFeature.OSCILLATE
     # Advanced oscillation modes are available through the oscillation mode select entity
 
     # Note: Heating functionality is now integrated into the fan entity's HVAC modes
     # No separate heating switch needed
 
-    if CAPABILITY_ENVIRONMENTAL_DATA in device_capabilities:
+    product_state: dict = {}
+    if coordinator.data:
+        raw_ps = coordinator.data.get("product-state", {})
+        if isinstance(raw_ps, dict):
+            product_state = raw_ps
+
+    if STATE_KEY_CONTINUOUS_MONITORING in product_state:
         entities.append(DysonContinuousMonitoringSwitch(coordinator))
 
     # Add Find+Follow switch for devices that report the 'soon' state key.
     # No dedicated capability flag exists; presence of 'soon' in product-state is
     # the sole gating criterion (same pattern as 'oton' for tilt oscillation).
-    ff_product_state: dict = {}
-    if coordinator.data:
-        raw_ps = coordinator.data.get("product-state", {})
-        if isinstance(raw_ps, dict):
-            ff_product_state = raw_ps
-    if "soon" in ff_product_state:
+    if "soon" in product_state:
         entities.append(DysonFindFollowSwitch(coordinator))
 
     async_add_entities(entities, True)

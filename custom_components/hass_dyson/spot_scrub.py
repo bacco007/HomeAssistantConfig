@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
+import math
 from typing import Any
+
+_LOGGER = logging.getLogger(__name__)
 
 MODE_CODES = {
     "vacuum_only": 0,
@@ -33,9 +37,41 @@ ROOM_SETTINGS: dict[str, tuple[int, dict[Any, int]]] = {
 }
 
 # Preferences are only written while the robot is docked or finished.
+# A docked robot with a full battery reports INACTIVE_DISCHARGING.
 IDLE_STATES = frozenset(
-    {"INACTIVE_CHARGING", "INACTIVE_CHARGED", "FULL_CLEAN_FINISHED"}
+    {
+        "INACTIVE_CHARGING",
+        "INACTIVE_CHARGED",
+        "INACTIVE_DISCHARGING",
+        "FULL_CLEAN_FINISHED",
+    }
 )
+
+
+def target_rectangle_points(rectangle: Any) -> list[dict[str, float]]:
+    """Validate a rectangle in robot metres and return its ordered corners."""
+    if not isinstance(rectangle, list | tuple) or len(rectangle) != 4:
+        raise ValueError("Rectangle must contain four coordinates")
+    try:
+        valid = all(
+            not isinstance(value, bool)
+            and isinstance(value, int | float)
+            and math.isfinite(value)
+            for value in rectangle
+        )
+    except OverflowError as err:
+        raise ValueError("Rectangle coordinates must be finite numbers") from err
+    if not valid:
+        raise ValueError("Rectangle coordinates must be finite numbers")
+    xmin, ymin, xmax, ymax = rectangle
+    if xmin >= xmax or ymin >= ymax:
+        raise ValueError("Rectangle must have positive width and height")
+    return [
+        {"x": xmin, "y": ymin},
+        {"x": xmin, "y": ymax},
+        {"x": xmax, "y": ymax},
+        {"x": xmax, "y": ymin},
+    ]
 
 
 def validate_preferences(data: dict[str, Any]) -> list[list[Any]]:
@@ -151,8 +187,9 @@ def room_settings_payload(
         # room (captured 2026-11), so write what the app writes.
         uv = [[row[0], 1] for row in rows]
     else:
-        if preferences.get("prefer_on") != 1:
-            raise ValueError("Unsupported RB05 preference flags")
+        # prefer_on is not checked: since the RB05 Matter firmware
+        # (RB05PR.01.109.6314, 2026-12) the robot reports 0 after every run and
+        # MyDyson writes the rows again before each start.
         uv = preferences.get("uv_switch")
         if not isinstance(uv, list) or any(
             not isinstance(item, list) or len(item) != 2 for item in uv
@@ -207,4 +244,130 @@ async def read_preferences(device: Any) -> tuple[int, dict[str, Any]]:
         "service.get_preference", {"map_id": map_id}
     )
     validate_preferences(preferences)
-    return map_id, preferences
+    plan = get_room_plan(device)
+    await plan.async_load()
+    return map_id, plan.fill_missing(map_id, preferences)
+
+
+async def arm_room_preferences(device: Any) -> bool:
+    """Re-send the robot's current room rows just before a START.
+
+    Since the RB05 Matter firmware the robot uses its per-room rows only for a
+    run that follows a ``service.set_preference`` (it then reports
+    ``custom_type`` 1); after each run it falls back to the whole-home setting.
+    MyDyson, and the robot's own Matter handling, write the rows right before
+    every start (captured 2026-12-06), so do the same. Returns True when the
+    rows were written; a failure is logged and the start goes ahead.
+    """
+    try:
+        map_id, preferences = await read_preferences(device)
+        payload = get_room_plan(device).apply(
+            map_id, room_settings_payload(map_id, preferences, {})
+        )
+    except (RuntimeError, ValueError, TimeoutError) as err:
+        _LOGGER.warning("Could not read room settings before the start: %s", err)
+        return False
+    try:
+        await device.send_jdm_command("service.set_preference", payload)
+    except RuntimeError as err:
+        # Some RB05 replies use a non-zero code on success.
+        _LOGGER.debug("set_preference reply before start: %s", err)
+    except TimeoutError as err:
+        _LOGGER.warning("Room settings not confirmed before the start: %s", err)
+        return False
+    return True
+
+
+class RoomPlan:
+    """The room rows HA last wrote, per map.
+
+    Since the Matter firmware the robot does not keep them: a Matter start
+    replaces the list with just that run's rooms, and MyDyson rewrites it
+    before each of its own starts. HA keeps its own copy and sends it again
+    before each START it makes.
+    """
+
+    def __init__(self, hass: Any, serial: str) -> None:
+        """Create an empty plan; ``async_load`` fills it from storage."""
+        self._store: Any = None
+        from homeassistant.core import HomeAssistant
+
+        if isinstance(hass, HomeAssistant):
+            from homeassistant.helpers.storage import Store
+
+            self._store = Store(hass, 1, f"hass_dyson.room_plan.{serial}")
+        self._plans: dict[str, dict[str, dict[str, Any]]] = {}
+        self._loaded = False
+
+    async def async_load(self) -> None:
+        """Load the stored plan once."""
+        if self._loaded:
+            return
+        self._loaded = True
+        if self._store is not None:
+            stored = await self._store.async_load()
+            if isinstance(stored, dict):
+                self._plans = stored
+
+    def remember(self, payload: dict[str, Any]) -> None:
+        """Record the rows of a set_preference HA sent."""
+        rows = payload.get("room_preference")
+        map_id = payload.get("map_id")
+        if map_id is None or not isinstance(rows, list):
+            return
+        uv = {
+            str(item[0]): item[1]
+            for item in payload.get("uv_switch") or []
+            if isinstance(item, list) and len(item) == 2
+        }
+        plan = self._plans.setdefault(str(map_id), {})
+        for row in rows:
+            if isinstance(row, list) and len(row) == 11 and type(row[0]) is int:
+                plan[str(row[0])] = {"row": list(row), "uv": uv.get(str(row[0]))}
+        if self._store is not None:
+            self._store.async_delay_save(lambda: self._plans, 2)
+
+    def rooms(self, map_id: int) -> dict[str, dict[str, Any]]:
+        """Planned rooms of one map."""
+        return self._plans.get(str(map_id), {})
+
+    def fill_missing(self, map_id: int, preferences: dict[str, Any]) -> dict[str, Any]:
+        """Add planned rooms the robot's reply no longer lists."""
+        planned = self.rooms(map_id)
+        present = {row[0] for row in preferences["room"]}
+        missing = [entry for key, entry in planned.items() if int(key) not in present]
+        if not missing:
+            return preferences
+        filled = copy.deepcopy(preferences)
+        for entry in missing:
+            filled["room"].append([*entry["row"], 0])
+            if isinstance(filled.get("uv_switch"), list) and entry["uv"] is not None:
+                filled["uv_switch"].append([entry["row"][0], entry["uv"]])
+        return filled
+
+    def apply(self, map_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+        """Put the planned settings into a set_preference payload."""
+        planned = self.rooms(map_id)
+        if not planned:
+            return payload
+        out = copy.deepcopy(payload)
+        uv = {item[0]: item for item in out.get("uv_switch") or []}
+        for row in out["room_preference"]:
+            entry = planned.get(str(row[0]))
+            if entry is None:
+                continue
+            row[3:10] = entry["row"][3:10]
+            if entry["uv"] is not None and row[0] in uv:
+                uv[row[0]][1] = entry["uv"]
+        return out
+
+
+def get_room_plan(device: Any) -> RoomPlan:
+    """Return the one room plan of this robot."""
+    plan = getattr(device, "_spot_scrub_room_plan", None)
+    if not isinstance(plan, RoomPlan):
+        plan = RoomPlan(
+            getattr(device, "hass", None), str(getattr(device, "serial_number", ""))
+        )
+        device._spot_scrub_room_plan = plan
+    return plan

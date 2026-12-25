@@ -382,9 +382,11 @@ class DysonVacuumEntity(DysonEntity, StateVacuumEntity):
         device = self.coordinator.device
         robot_state = device.robot_state or ""
 
-        # Anything in an INACTIVE_* / FULL_CLEAN_FINISHED / FAULT_ON_DOCK*
-        # state means the robot isn't mid-clean, so vacuum.start must begin a
-        # new cycle rather than send RESUME (which the device would ignore).
+        if uses_jdm_commands(device) and robot_state == "FULL_CLEAN_FINISHED":
+            raise HomeAssistantError("Wait until the robot has returned to its dock")
+
+        # Docked and terminal states start a new cycle, not a paused resume.
+        # Spot+Scrub FINISHED is rejected above while it returns to the dock.
         dock_states = {
             "INACTIVE_CHARGED",
             "INACTIVE_CHARGING",

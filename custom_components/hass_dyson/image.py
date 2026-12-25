@@ -22,14 +22,15 @@ v2 devices (e.g. RB05 Spot+Scrub):
        Returns JSON with {dimensions, dustMap, cleanPath, dockLocation, …}.
        Rendered client-side by _render_v2_map_png (purple→white heatmap +
        blue robot path + green dock icon).
-  Floor plan strategy (priority order):
+  Floor plan strategy:
     1. Presentation bitmap in GET /v2/app/{serial}/persistent-maps/{id}
        (v1 Vis Nav only — not present for RB05).
     2. Map Visualizer API: GET /v1/mapvisualizer/devices/{serial}/map/{pmapId}
        (returns 404 for RB05).
-    3. Zone boundary lines from GET /v2/{serial}/clean-maps-data/{cleanId}
-       Rendered client-side by _render_v2_floor_plan_png (white background +
-       dark zone boundary line segments + green dock icon).
+    3. For JDM devices, zone boundaries from the raw persistent-map response
+       exposed by libdyson-rest; this remains available while docked.
+    4. For other v2 devices, zone boundary lines from
+       GET /v2/{serial}/clean-maps-data/{cleanId}.
 
 Bitmap rendering ported from thoukydides/matterbridge-dyson-robot
 (src/dyson-bitmap-octet.ts + src/dyson-device-360-map.ts).
@@ -40,7 +41,10 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import logging
+import math
+import time
 import zlib
 from datetime import UTC, datetime
 from functools import partial
@@ -48,10 +52,11 @@ from typing import Any
 
 from homeassistant.components.image import ImageEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DEVICE_CATEGORY_ROBOT, DOMAIN
+from .const import DEVICE_CATEGORY_ROBOT, DOMAIN, ROBOT_MSG_MAP_MANIFEST_UPDATED
 from .coordinator import DysonDataUpdateCoordinator, TTLCache
 from .device_utils import uses_jdm_commands
 from .entity import DysonEntity
@@ -136,6 +141,7 @@ async def async_setup_entry(
 _persist_map_cache = TTLCache(6 * 3600)
 _map_image_cache = TTLCache(10 * 60)
 _floor_plan_cache = TTLCache(6 * 3600)
+_ACTIVE_MAP_REFRESH_SECONDS = 60
 
 
 async def _fetch_map_image(
@@ -297,14 +303,89 @@ async def _fetch_v2_floor_plan_image(
 
     rotation = int(data.get("orientation") or 0)
     png = _render_v2_floor_plan_png(data, rotation)
+    if png:
+        _floor_plan_cache.set(f"{key}:transform", _floor_plan_transform(data, png))
     _floor_plan_cache.set(key, png if png else b"")
     return png
 
 
-async def _fetch_persist_map(coordinator: DysonDataUpdateCoordinator, map_id: str):
+def _floor_plan_transform(data: dict, png: bytes) -> dict[str, Any] | None:
+    """Describe the exact world-to-pixel transform of a rendered v2 floor plan."""
+    dims = data.get("dimensions")
+    if not isinstance(dims, dict):
+        return None
+    width = dims.get("width")
+    height = dims.get("height")
+    resolution = dims.get("resolution")
+    offset_x, offset_y = _v2_map_offsets(dims)
+    orientation = data.get("orientation") or 0
+    if (
+        type(width) is not int
+        or type(height) is not int
+        or type(orientation) is not int
+        or any(type(v) not in (int, float) for v in (resolution, offset_x, offset_y))
+        or any(abs(v) > 1e100 for v in (resolution, offset_x, offset_y))
+    ):
+        return None
+    orientation %= 360
+    if (
+        width <= 0
+        or height <= 0
+        or resolution <= 0
+        or not all(math.isfinite(v) for v in (resolution, offset_x, offset_y))
+        or orientation not in (0, 90, 180, 270)
+    ):
+        return None
+    factor = max(1, 800 // max(width, height))
+    scale = factor / resolution
+    x0 = -offset_x * scale
+    y0 = (height - 1) * factor + offset_y * scale
+    transforms = {
+        0: (scale, 0, x0, 0, -scale, y0),
+        90: (0, scale, (height - 1) * factor - y0, scale, 0, x0),
+        180: (
+            -scale,
+            0,
+            (width - 1) * factor - x0,
+            0,
+            scale,
+            (height - 1) * factor - y0,
+        ),
+        270: (0, -scale, y0, -scale, 0, (width - 1) * factor - x0),
+    }
+    image_width, image_height = (
+        (width * factor, height * factor)
+        if orientation in (0, 180)
+        else (height * factor, width * factor)
+    )
+    result: dict[str, Any] = {
+        "version": 1,
+        "units": "m",
+        "image_width": image_width,
+        "image_height": image_height,
+        "image_sha256": hashlib.sha256(png).hexdigest(),
+        "world_to_image": list(transforms[orientation]),
+        "orientation": orientation,
+    }
+    if orientation == 0:
+        result.update(
+            pixels_per_metre=scale,
+            padding=0,
+            min_x=offset_x,
+            max_y=offset_y + (height - 1) * resolution,
+        )
+    return result
+
+
+async def _fetch_persist_map(
+    coordinator: DysonDataUpdateCoordinator,
+    map_id: str,
+    *,
+    allow_stale: bool = True,
+):
     """Fetch a persistent map via libdyson-rest (cached 6 h).
 
-    Returns a ``PersistentMap`` object or the stale cached value on failure.
+    Returns a ``PersistentMap`` object or, when allowed, the stale cached value.
     """
     from libdyson_rest.exceptions import DysonAPIError, DysonAuthError
 
@@ -315,7 +396,7 @@ async def _fetch_persist_map(coordinator: DysonDataUpdateCoordinator, map_id: st
 
     async with coordinator.async_cloud_client() as client:
         if client is None:
-            return _persist_map_cache.get_stale(key)
+            return _persist_map_cache.get_stale(key) if allow_stale else None
         try:
             pmap = await client.get_persistent_map(
                 coordinator.serial_number,
@@ -329,10 +410,21 @@ async def _fetch_persist_map(coordinator: DysonDataUpdateCoordinator, map_id: st
                 coordinator.serial_number,
                 err,
             )
-            return _persist_map_cache.get_stale(key)
+            return _persist_map_cache.get_stale(key) if allow_stale else None
 
     _persist_map_cache.set(key, pmap)
     return pmap
+
+
+def _persistent_map_geometry_fingerprint(raw: dict[str, Any]) -> str | None:
+    """Return a stable fingerprint of a raw persistent-map response."""
+    try:
+        encoded = json.dumps(
+            raw, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode()
+    except TypeError, ValueError:
+        return None
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _pmap_fingerprint(pmap) -> tuple | None:
@@ -559,8 +651,9 @@ def _render_v2_map_png(data: dict, rotation_deg: int = 0) -> bytes | None:
         width = int(dims.get("width") or 0)
         height = int(dims.get("height") or 0)
         resolution = float(dims.get("resolution") or 0.0)
-        offset_x = float(dims.get("offsetX") or 0.0)
-        offset_y = float(dims.get("offsetY") or 0.0)
+        offset_x_raw, offset_y_raw = _v2_map_offsets(dims)
+        offset_x = float(offset_x_raw or 0.0)
+        offset_y = float(offset_y_raw or 0.0)
 
         if width <= 0 or height <= 0:
             _LOGGER.debug("v2 map: invalid dimensions %dx%d", width, height)
@@ -654,6 +747,19 @@ def _render_v2_map_png(data: dict, rotation_deg: int = 0) -> bytes | None:
     return buf.getvalue()
 
 
+def _v2_map_offsets(dimensions: dict) -> tuple[Any, Any]:
+    """Return world-coordinate offsets from clean or persistent-map geometry."""
+    origin = dimensions.get("origin")
+    if not isinstance(origin, dict):
+        origin = {}
+    offset_x = dimensions.get("offsetX")
+    offset_y = dimensions.get("offsetY")
+    return (
+        origin.get("x") if offset_x is None else offset_x,
+        origin.get("y") if offset_y is None else offset_y,
+    )
+
+
 def _render_v2_floor_plan_png(data: dict, rotation_deg: int = 0) -> bytes | None:
     """Render zone boundary lines from a v2 clean-maps-data response as a floor plan PNG.
 
@@ -670,8 +776,8 @@ def _render_v2_floor_plan_png(data: dict, rotation_deg: int = 0) -> bytes | None
         {
           "dimensions": {"width": int, "height": int,
                          "resolution": float,     /* metres per cell */
-                         "offsetX": float,
-                         "offsetY": float},
+                         "offsetX": float, "offsetY": float,
+                         "origin": {"x": float, "y": float}},
           "zones": [
             {"presentation": [{"start": {"x": float, "y": float},
                                "end":   {"x": float, "y": float},
@@ -692,8 +798,9 @@ def _render_v2_floor_plan_png(data: dict, rotation_deg: int = 0) -> bytes | None
         width = int(dims.get("width") or 0)
         height = int(dims.get("height") or 0)
         resolution = float(dims.get("resolution") or 0.0)
-        offset_x = float(dims.get("offsetX") or 0.0)
-        offset_y = float(dims.get("offsetY") or 0.0)
+        offset_x_raw, offset_y_raw = _v2_map_offsets(dims)
+        offset_x = float(offset_x_raw or 0.0)
+        offset_y = float(offset_y_raw or 0.0)
 
         if width <= 0 or height <= 0:
             _LOGGER.debug("v2 floor plan: invalid dimensions %dx%d", width, height)
@@ -962,16 +1069,17 @@ class DysonDustMapImage(DysonEntity, ImageEntity):
 
 
 class DysonFloorPlanImage(DysonEntity, ImageEntity):
-    """Floor plan image entity — rendered from the persistent map or v2 zone boundaries.
+    """Floor plan image entity — rendered from the persistent map or clean data.
 
     For v1 devices (Vis Nav): uses the pre-rendered presentation PNG embedded in
     ``GET /v2/app/{serial}/persistent-maps/{id}``.
-    For v2 devices (e.g. RB05 Spot+Scrub): renders zone boundary lines from
-    ``GET /v2/{serial}/clean-maps-data/{cleanId}`` via ``_render_v2_floor_plan_png``.
+    For JDM devices (e.g. RB05 Spot+Scrub): renders the raw geometry from the
+    active persistent map returned by libdyson-rest.
     """
 
     coordinator: DysonDataUpdateCoordinator
     _attr_content_type = "image/png"
+    _unrecorded_attributes = frozenset({"map_calibration", "map_transform"})
 
     def __init__(
         self, hass: HomeAssistant, coordinator: DysonDataUpdateCoordinator
@@ -983,6 +1091,95 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
         self._attr_icon = "mdi:floor-plan"
         self._render_cache_key: tuple | None = None
         self._cached_png: bytes | None = None
+        self._map_transform: dict[str, Any] | None = None
+        self._map_invalidated_at = time.time()
+        self._map_transform_started: float | None = None
+        self._manifest_listener_active = False
+        self._map_transform_source: str | None = None
+        self._active_map_metadata_checked_at = 0.0
+        self._active_map_metadata_refresh_required = True
+        self._last_robot_map_id: str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Refresh active-map geometry after connection or manifest changes."""
+        await super().async_added_to_hass()
+        device = self.coordinator.device
+        if device is None or not uses_jdm_commands(device):
+            return
+        self._manifest_listener_active = True
+        self._last_robot_map_id = device.robot_current_map_id
+
+        def on_message(_topic: str, data: dict[str, Any]) -> None:
+            if data.get("msg") == ROBOT_MSG_MAP_MANIFEST_UPDATED:
+                invalidate()
+            elif data.get("msg") in {"CURRENT-STATE", "STATE-CHANGE"}:
+                self.hass.loop.call_soon_threadsafe(check_map_id)
+
+        def check_map_id() -> None:
+            map_id = device.robot_current_map_id
+            if map_id != self._last_robot_map_id:
+                self._last_robot_map_id = map_id
+                invalidate()
+
+        def invalidate() -> None:
+            self._map_invalidated_at = time.time()
+            self.hass.loop.call_soon_threadsafe(self._invalidate_map_transform)
+
+        device.add_message_callback(on_message)
+        device.add_connection_callback(invalidate)
+
+        @callback
+        def remove_listener() -> None:
+            self._manifest_listener_active = False
+            device.remove_message_callback(on_message)
+            device.remove_connection_callback(invalidate)
+
+        self.async_on_remove(remove_listener)
+
+    @callback
+    def _invalidate_map_transform(self) -> None:
+        if not self._manifest_listener_active:
+            return
+        self._map_invalidated_at = time.time()
+        self._map_transform = None
+        self._map_transform_source = None
+        self._active_map_metadata_refresh_required = True
+        self._active_map_metadata_checked_at = 0.0
+        from .services import _persistent_map_cache
+
+        _persistent_map_cache.invalidate(self.coordinator.serial_number)
+        _persist_map_cache.invalidate_prefix(f"{self.coordinator.serial_number}:")
+        self.async_write_ha_state()
+        self.async_schedule_update_ha_state(force_refresh=True)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Publish calibration only for a confirmed map and matching image."""
+        from .services import _robot_session_active
+
+        device = self.coordinator.device
+        transform = self._map_transform
+        if (
+            device is None
+            or not uses_jdm_commands(device)
+            or not device.is_connected
+            or not transform
+            or self._map_transform_started is None
+            or self._map_transform_started <= self._map_invalidated_at
+            or not self._cached_png
+            or hashlib.sha256(self._cached_png).hexdigest() != transform["image_sha256"]
+        ):
+            return {}
+        if self._map_transform_source == "robot":
+            if (
+                not _robot_session_active(device)
+                or device.robot_current_map_id != transform["map_id"]
+            ):
+                return {}
+        elif self._map_transform_source != "cloud":
+            return {}
+        key = "map_calibration" if transform["orientation"] == 0 else "map_transform"
+        return {key: dict(transform)}
 
     @property
     def should_poll(self) -> bool:
@@ -990,11 +1187,16 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
         return True
 
     async def _build(self) -> bytes | None:
+        if uses_jdm_commands(self.coordinator.device):
+            return await self._build_jdm()
+
         cleans = await fetch_clean_maps(self.coordinator)
         if not cleans:
+            self._map_transform = None
             return None
         pmap_id = cleans[0].persistent_map_id
         if not pmap_id:
+            self._map_transform = None
             _LOGGER.warning(
                 "Floor plan for %s: most recent clean record has no"
                 " persistent_map_id — cannot render floor plan",
@@ -1003,6 +1205,7 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
             return None
         pmap = await _fetch_persist_map(self.coordinator, pmap_id)
         if not pmap:
+            self._map_transform = None
             _LOGGER.warning(
                 "Floor plan for %s: persistent map %s could not be fetched"
                 " (API error or unsupported endpoint for this device model)",
@@ -1025,6 +1228,7 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
             if render_key == self._render_cache_key and self._cached_png:
                 return self._cached_png
             png = await _fetch_map_image(self.coordinator, pmap_id)
+            self._map_transform = None
             if png is None:
                 _LOGGER.debug(
                     "Floor plan for %s: map visualizer returned no image for"
@@ -1038,6 +1242,17 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
                 clean_id = cleans[0].clean_id
                 if clean_id:
                     png = await _fetch_v2_floor_plan_image(self.coordinator, clean_id)
+                    transform = _floor_plan_cache.get(
+                        f"{self.coordinator.serial_number}:fp:{clean_id}:transform"
+                    )
+                    started = cleans[0].start_time_epoch
+                    fresh_after_change = (
+                        isinstance(started, int | float)
+                        and started > self._map_invalidated_at
+                    )
+                    if png and transform and fresh_after_change:
+                        self._map_transform = {**transform, "map_id": str(pmap_id)}
+                        self._map_transform_started = started
                 if png is None:
                     _LOGGER.debug(
                         "Floor plan for %s: no floor plan image available for"
@@ -1055,6 +1270,7 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
         # The map UUID never changes across map versions — fingerprint the
         # map's content so post-clean re-versions replace the cached render.
         render_key = ("v1fp", pmap_id, _pmap_fingerprint(pmap))
+        self._map_transform = None
         if render_key == self._render_cache_key and self._cached_png:
             return self._cached_png
         try:
@@ -1074,6 +1290,132 @@ class DysonFloorPlanImage(DysonEntity, ImageEntity):
             self._render_cache_key = render_key
             self._cached_png = png
             self._attr_image_last_updated = datetime.now(UTC)
+        return png
+
+    async def _build_jdm(self) -> bytes | None:
+        """Render from the confirmed active JDM persistent map."""
+        from .services import (
+            _current_map,
+            _fetch_persistent_map_metadata,
+            _robot_session_active,
+        )
+
+        self._map_transform = None
+        self._map_transform_source = None
+        generation = self._map_invalidated_at
+        now = time.monotonic()
+        refresh_metadata = (
+            self._active_map_metadata_refresh_required
+            or now - self._active_map_metadata_checked_at >= _ACTIVE_MAP_REFRESH_SECONDS
+        )
+        if refresh_metadata:
+            self._active_map_metadata_checked_at = now
+            self._active_map_metadata_refresh_required = False
+        try:
+            maps = await _fetch_persistent_map_metadata(
+                self.coordinator,
+                force_refresh=refresh_metadata,
+                allow_stale=False,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.debug(
+                "Could not confirm active map for %s: %s",
+                self.coordinator.serial_number,
+                err,
+            )
+            return None
+
+        device = self.coordinator.device
+        source = "cloud"
+        active_map = None
+        robot_map_id = getattr(device, "robot_current_map_id", None)
+        if _robot_session_active(device) and robot_map_id:
+            active_map = next(
+                (pmap for pmap in maps if str(pmap.id) == str(robot_map_id)), None
+            )
+            source = "robot"
+            if active_map is None:
+                _LOGGER.debug(
+                    "Robot-reported map %s for %s is absent from cloud metadata",
+                    robot_map_id,
+                    self.coordinator.serial_number,
+                )
+                return None
+        else:
+            active_map = _current_map(maps)
+
+        if active_map is None or not active_map.id:
+            _LOGGER.debug(
+                "No unambiguous active persistent map for %s",
+                self.coordinator.serial_number,
+            )
+            return None
+
+        map_id = str(active_map.id)
+        pmap = await _fetch_persist_map(self.coordinator, map_id, allow_stale=False)
+        if not pmap or str(pmap.id) != map_id:
+            _LOGGER.debug(
+                "Could not fetch active persistent map %s for %s",
+                map_id,
+                self.coordinator.serial_number,
+            )
+            return None
+        if generation != self._map_invalidated_at:
+            return None
+
+        raw = getattr(pmap, "raw", None)
+        if not isinstance(raw, dict) or (
+            raw.get("id") is not None and str(raw["id"]) != map_id
+        ):
+            _LOGGER.warning(
+                "Persistent map %s for %s has no matching raw map response",
+                map_id,
+                self.coordinator.serial_number,
+            )
+            return None
+
+        rotation = raw.get("orientation")
+        if type(rotation) is not int:
+            rotation = pmap.display_orientation
+        render_data = (
+            raw
+            if raw.get("orientation") == rotation
+            else {**raw, "orientation": rotation}
+        )
+        fingerprint = _persistent_map_geometry_fingerprint(render_data)
+        render_key = (
+            ("jdm-persistent-map", map_id, fingerprint)
+            if fingerprint is not None
+            else None
+        )
+        png = (
+            self._cached_png
+            if render_key is not None and render_key == self._render_cache_key
+            else None
+        )
+        if png is None:
+            png = await self.hass.async_add_executor_job(
+                _render_v2_floor_plan_png, render_data, rotation
+            )
+        if png is None:
+            _LOGGER.debug(
+                "Could not render active persistent map %s for %s",
+                map_id,
+                self.coordinator.serial_number,
+            )
+            return None
+        if generation != self._map_invalidated_at:
+            return None
+
+        transform = _floor_plan_transform(render_data, png)
+        if transform is not None:
+            self._map_transform = {**transform, "map_id": map_id}
+            self._map_transform_started = time.time()
+            self._map_transform_source = source
+
+        self._render_cache_key = render_key
+        self._cached_png = png
+        self._attr_image_last_updated = datetime.now(UTC)
         return png
 
     async def async_image(self) -> bytes | None:

@@ -476,6 +476,16 @@
           "breeze": "Brise"
         }
       },
+      "air_quality_target": {
+        "name": "Cible de qualité de l'air",
+        "state": {
+          "off": "Désactivé",
+          "good": "Bon",
+          "default": "Par défaut",
+          "sensitive": "Sensible",
+          "very_sensitive": "Très sensible"
+        }
+      },
       "heating_mode": {
         "name": "Mode de chauffage"
       },
@@ -893,14 +903,6 @@
     "product_error": {
       "title": "{device_name} signale un défaut de l'appareil",
       "description": "{device_name} signale des autotests en échec : {errors}. La plupart de ces défauts nécessitent une intervention sur l'appareil. Le débrancher pendant une minute peut effacer un défaut temporaire. Ce problème disparaît de lui-même dès que tous les tests réussissent à nouveau. Un capteur binaire de diagnostic « Erreur de l'appareil » avec les entrées en échec peut être activé pour les automatisations."
-    },
-    "configured_host_unreachable": {
-      "title": "{device_name} est inaccessible à l'adresse configurée",
-      "description": "{device_name} a une adresse statique ({hostname}) définie dans ses options de connexion. Les tentatives de connexion locale échouent encore après au moins 15 minutes sur la connexion cloud de secours. Si l'adresse de l'appareil a changé, ouvrez ses options de connexion pour la mettre à jour, ou effacez le champ pour utiliser la découverte automatique. L'enregistrement de nouvelles options de connexion, ou l'utilisation du bouton Reconnecter, rétablit la connexion. Cet avertissement disparaît automatiquement dès que la connexion locale est rétablie."
-    },
-    "discovered_host_unreachable": {
-      "title": "{device_name} est inaccessible sur le réseau local",
-      "description": "{device_name} préfère une connexion locale, mais les tentatives de connexion locale à {hostname} échouent encore après au moins 15 minutes sur la connexion cloud de secours. L'appareil continue de fonctionner ainsi, mais plus lentement et sans contrôle local. Cette adresse a été découverte automatiquement et non saisie manuellement : mDNS est donc peut-être filtré sur le réseau ou l'adresse a changé. Définissez l'adresse IP de l'appareil dans ses options de connexion pour contourner la découverte, ou corrigez mDNS sur le réseau ; consultez le guide de dépannage. Cet avertissement disparaît automatiquement dès que la connexion locale est rétablie."
     },
     "temperature_unit_changed": {
       "title": "Recharger {device_name} pour appliquer l’unité de température",

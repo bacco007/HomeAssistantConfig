@@ -8,10 +8,12 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import (
+    AIR_QUALITY_TARGET_CODES,
     DEVICE_CATEGORY_ROBOT,
     DOMAIN,
     ROBOT_POWER_OPTIONS_360_EYE,
@@ -106,6 +108,13 @@ async def async_setup_entry(
             product_state = coordinator.data.get("product-state", {})
         if "oton" in product_state:
             entities.append(DysonTiltOscillationModeSelect(coordinator))
+
+    # Add air quality target select for any device that reports the qtar key.
+    # No dedicated capability flag exists; presence of qtar in product-state is the
+    # sole gating criterion.
+    ps = coordinator.data.get("product-state", {}) if coordinator.data else {}
+    if isinstance(ps, dict) and "qtar" in ps:
+        entities.append(DysonAirQualityTargetSelect(coordinator))
 
     # Note: Heating mode control is now integrated into the fan entity's preset modes
     # No separate heating mode select needed
@@ -858,6 +867,74 @@ class DysonHeatingModeSelect(DysonEntity, SelectEntity):
             pass
 
         return attributes
+
+
+class DysonAirQualityTargetSelect(DysonEntity, SelectEntity):
+    """Select entity for the air quality target (sensitivity) used in auto mode.
+
+    Gated on the presence of the ``qtar`` key in the device ``product-state``.
+    """
+
+    coordinator: DysonDataUpdateCoordinator
+
+    def __init__(self, coordinator: DysonDataUpdateCoordinator) -> None:
+        """Initialize the air quality target select."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.serial_number}_air_quality_target"
+        self._attr_translation_key = "air_quality_target"
+        self._attr_icon = "mdi:air-filter"
+        self._attr_entity_category = EntityCategory.CONFIG
+        self._attr_options = list(AIR_QUALITY_TARGET_CODES)
+        self._attr_current_option = self._detect_option()
+
+    def _detect_option(self) -> str | None:
+        """Map the device ``qtar`` value to an option, or None if unknown."""
+        if not self.coordinator.device or not self.coordinator.data:
+            return None
+        product_state = self.coordinator.data.get("product-state", {})
+        value = self.coordinator.device.get_state_value(product_state, "qtar", "")
+        return next(
+            (name for name, code in AIR_QUALITY_TARGET_CODES.items() if code == value),
+            None,
+        )
+
+    def _handle_coordinator_update(self) -> None:
+        """Handle updated data from the coordinator."""
+        self._attr_current_option = self._detect_option()
+        super()._handle_coordinator_update()
+
+    async def async_select_option(self, option: str) -> None:
+        """Set the air quality target."""
+        if not self.coordinator.device:
+            return
+
+        if option not in AIR_QUALITY_TARGET_CODES:
+            _LOGGER.error(
+                "Invalid air quality target '%s' for %s. Valid options: %s",
+                option,
+                self.coordinator.serial_number,
+                list(AIR_QUALITY_TARGET_CODES),
+            )
+            return
+
+        try:
+            await self.coordinator.device.send_command(
+                "STATE-SET", {"qtar": AIR_QUALITY_TARGET_CODES[option]}
+            )
+            self._attr_current_option = option
+            self.async_write_ha_state()
+            _LOGGER.debug(
+                "Set air quality target to '%s' for %s",
+                option,
+                self.coordinator.serial_number,
+            )
+        except Exception as err:
+            _LOGGER.error(
+                "Error setting air quality target to '%s' for %s: %s",
+                option,
+                self.coordinator.serial_number,
+                err,
+            )
 
 
 class DysonWaterHardnessSelect(DysonEntity, SelectEntity):

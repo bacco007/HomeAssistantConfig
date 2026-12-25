@@ -476,6 +476,16 @@
           "breeze": "Breeze"
         }
       },
+      "air_quality_target": {
+        "name": "Air Quality Target",
+        "state": {
+          "off": "Off",
+          "good": "Good",
+          "default": "Default",
+          "sensitive": "Sensitive",
+          "very_sensitive": "Very Sensitive"
+        }
+      },
       "heating_mode": {
         "name": "Heating Mode"
       },
@@ -893,14 +903,6 @@
     "product_error": {
       "title": "{device_name} reports a device fault",
       "description": "{device_name} reports failed self-checks: {errors}. Most of these faults need attention at the device. Unplugging it for a minute can clear a temporary fault. This issue clears itself once all checks pass again. A diagnostic \"Product Error\" binary sensor with the failing keys can be enabled for automations."
-    },
-    "configured_host_unreachable": {
-      "title": "{device_name} is not reachable at its configured address",
-      "description": "{device_name} has a static address ({hostname}) set in its connection options. Local connection attempts are still failing after at least 15 minutes on the cloud fallback. If the device's address changed, open the device's connection options and update it, or clear the field to use automatic discovery. Saving new connection options reconnects the device, as does its Reconnect button; this warning clears itself once it connects locally."
-    },
-    "discovered_host_unreachable": {
-      "title": "{device_name} is not reachable on the local network",
-      "description": "{device_name} prefers a local connection, but local connection attempts to {hostname} are still failing after at least 15 minutes on the cloud fallback. The device keeps working this way, only slower and without local control. This address was discovered rather than entered by hand, so either mDNS is being filtered on the network or the address has changed. Set the device's IP address in its connection options to bypass discovery, or fix mDNS on the network; see the troubleshooting guide. This warning clears itself once the device connects locally."
     },
     "temperature_unit_changed": {
       "title": "Reload {device_name} to apply temperature units",

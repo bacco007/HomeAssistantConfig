@@ -75,6 +75,7 @@ from .const import (
     CONF_COUNTRY,
     CONF_CULTURE,
     CONF_DISCOVERY_METHOD,
+    CONNECTION_STATUS_CLOUD,
     DISCOVERY_CLOUD,
     DOMAIN,
     SERVICE_CANCEL_SLEEP_TIMER,
@@ -87,13 +88,18 @@ from .const import (
     SERVICE_SET_ROOM_CLEANING_MODES,
     SERVICE_SET_SLEEP_TIMER,
     SERVICE_SET_ZONE_BEHAVIOUR,
+    SERVICE_START_TARGET_CLEAN,
     SERVICE_START_ZONE_CLEAN,
     SLEEP_TIMER_MAX,
     SLEEP_TIMER_MIN,
 )
 from .coordinator import DysonDataUpdateCoordinator, TTLCache
 from .device_utils import mask_email, mask_serial, uses_jdm_commands
-from .spot_scrub import MODE_CODES, resolve_room_settings
+from .spot_scrub import (
+    MODE_CODES,
+    resolve_room_settings,
+    target_rectangle_points,
+)
 from .spot_scrub_room_select import (
     SpotScrubInvalidRequestError,
     SpotScrubNotIdleError,
@@ -137,6 +143,7 @@ DEVICE_CATEGORY_SERVICES = {
     "robot": [  # Robot vacuum/cleaning devices
         SERVICE_RESET_FILTER,  # Different filter types for cleaning devices
         SERVICE_START_ZONE_CLEAN,  # Vis Nav zone cleaning via cleaningProgramme
+        SERVICE_START_TARGET_CLEAN,
         SERVICE_SET_ZONE_BEHAVIOUR,  # Vis Nav per-zone power/strategy overrides
         SERVICE_SET_ROOM_CLEANING_MODES,  # Spot+Scrub per-room vacuum/mop modes
         SERVICE_SET_ROBOT_SCHEDULE,  # Spot+Scrub schedules kept on the robot
@@ -214,6 +221,25 @@ SERVICE_START_ZONE_CLEAN_SCHEMA = vol.Schema(
     }
 )
 
+SERVICE_START_TARGET_CLEAN_SCHEMA = vol.Schema(
+    {
+        vol.Required("device_id"): str,
+        vol.Required("map_id"): vol.Any(str, int),
+        vol.Required("rectangle"): list,
+        vol.Optional("cleaning_mode", default="vacuum"): vol.In(
+            ("vacuum", "vacuumAndMop", "mop", "vacuumThenMop")
+        ),
+        vol.Optional("vacuum_power", default="auto"): vol.In(
+            ("auto", "boost", "quiet", "quick")
+        ),
+        vol.Optional("water_level", default="low"): vol.In(
+            ("veryLow", "low", "medium", "high")
+        ),
+        vol.Optional("mop_passes", default=1): vol.In((1, 2)),
+        vol.Optional("dry_passes", default=1): vol.In((1, 2)),
+    }
+)
+
 # Spot+Scrub (RB05) per-room settings, written over MQTT the same way as the
 # cleaning mode select. Keys are room ids or MyDyson room names. A value is a
 # cleaning mode, or a mapping of cleaning_mode / vacuum_power / hydration /
@@ -238,6 +264,13 @@ def _day_name(value: Any) -> str:
     return day
 
 
+def _schedule_room(value: Any) -> int | str:
+    """Validate a room ID or name in a schedule selection."""
+    if type(value) is int or (isinstance(value, str) and value.strip()):
+        return value
+    raise vol.Invalid("A room must be an ID or a non-empty name")
+
+
 # Spot+Scrub schedules kept on the robot. Without schedule_id a new schedule is
 # created (days and time required) using the robot's current room settings,
 # changed by room_modes (same shape as set_room_cleaning_modes) when given.
@@ -249,6 +282,7 @@ SERVICE_SET_ROBOT_SCHEDULE_SCHEMA = vol.Schema(
         vol.Optional("days"): vol.All(cv.ensure_list, [_day_name], vol.Length(min=1)),
         vol.Optional("time"): cv.time,
         vol.Optional("enabled"): cv.boolean,
+        vol.Optional("rooms"): vol.All([_schedule_room], vol.Length(min=1)),
         vol.Optional("room_modes"): vol.All(
             {vol.Coerce(str): vol.Any(vol.In(tuple(MODE_CODES)), dict)},
             vol.Length(min=1),
@@ -701,8 +735,14 @@ _persistent_map_cache = TTLCache(3600)
 
 async def _fetch_persistent_map_metadata(
     coordinator: DysonDataUpdateCoordinator,
+    *,
+    force_refresh: bool = False,
+    allow_stale: bool = True,
 ) -> list:
     """Fetch and cache the Vis Nav persistent-map metadata via libdyson-rest.
+
+    ``force_refresh`` bypasses the TTL cache; ``allow_stale=False`` makes
+    identity-sensitive callers reject metadata from a failed refresh.
 
     Returns a list of ``PersistentMapMeta`` objects (one per stored map).
     Raises ``HomeAssistantError`` on hard failures so service callers can
@@ -711,13 +751,13 @@ async def _fetch_persistent_map_metadata(
     from libdyson_rest.exceptions import DysonAPIError, DysonAuthError
 
     serial = coordinator.serial_number
-    fresh = _persistent_map_cache.get(serial)
+    fresh = None if force_refresh else _persistent_map_cache.get(serial)
     if fresh is not None:
         return fresh
 
     async with coordinator.async_cloud_client() as client:
         if client is None:
-            stale = _persistent_map_cache.get_stale(serial)
+            stale = _persistent_map_cache.get_stale(serial) if allow_stale else None
             if stale is not None:
                 return stale
             raise HomeAssistantError(
@@ -730,7 +770,7 @@ async def _fetch_persistent_map_metadata(
                 api_version=await coordinator.async_discover_map_api_version(client),
             )
         except (DysonAPIError, DysonAuthError) as err:
-            stale = _persistent_map_cache.get_stale(serial)
+            stale = _persistent_map_cache.get_stale(serial) if allow_stale else None
             if stale is not None:
                 return stale
             raise HomeAssistantError(
@@ -903,7 +943,7 @@ async def _rb05_set_room_modes(
             f"Robot's current map {current_map} is not the requested map {map_id}"
         )
     rows = copy.deepcopy(validate_preferences(preferences))
-    if preferences.get("prefer_on") != 1 or any(row[11] != 0 for row in rows):
+    if any(row[11] != 0 for row in rows):
         raise HomeAssistantError("Unsupported RB05 preference flags")
     uv = preferences.get("uv_switch")
     if not isinstance(uv, list) or any(
@@ -950,6 +990,104 @@ async def _rb05_set_room_modes(
     if wrong:
         raise HomeAssistantError(f"Robot did not store {option} for rooms {wrong}")
     _LOGGER.info("Set rooms %s to %s", room_ids, option)
+
+
+async def _handle_start_target_clean(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Start a rectangular target on the robot's currently selected map."""
+    coordinator = await _get_coordinator_from_device_id(hass, call.data["device_id"])
+    if not coordinator or not coordinator.device:
+        raise ServiceValidationError("Device not found or not available")
+    device = coordinator.device
+    if not uses_jdm_commands(device):
+        raise ServiceValidationError("Target cleaning is not supported on this robot")
+    value = call.data["map_id"]
+    if isinstance(value, bool) or not isinstance(value, str | int):
+        raise ServiceValidationError("Map ID must be a positive integer")
+    try:
+        map_id = str(value)
+    except ValueError as err:
+        raise ServiceValidationError("Map ID must be a positive integer") from err
+    if not map_id.isascii() or not map_id.isdecimal():
+        raise ServiceValidationError("Map ID must be a positive integer")
+    try:
+        numeric_map_id = int(map_id)
+    except ValueError as err:
+        raise ServiceValidationError("Map ID must be a positive integer") from err
+    if not 0 < numeric_map_id <= 9007199254740991:
+        raise ServiceValidationError("Map ID must be a positive integer")
+    map_id = str(numeric_map_id)
+    try:
+        points = target_rectangle_points(call.data["rectangle"])
+    except ValueError as err:
+        raise ServiceValidationError(str(err)) from err
+    if any(isinstance(call.data[key], bool) for key in ("mop_passes", "dry_passes")):
+        raise ServiceValidationError("Pass counts must be 1 or 2")
+
+    def check_ready() -> None:
+        if not device.is_connected or device.robot_state not in (
+            "INACTIVE_CHARGED",
+            "INACTIVE_CHARGING",
+            "INACTIVE_DISCHARGING",
+        ):
+            raise HomeAssistantError("Robot is not ready to start a target clean")
+        if device.connection_status != CONNECTION_STATUS_CLOUD:
+            raise HomeAssistantError("Target cleaning requires a cloud connection")
+        if device.robot_dock_state not in ("IDLE", "DOCKED", "DRYING_MOP"):
+            raise HomeAssistantError("Dock is not ready to start a target clean")
+        if device.robot_action_required_faults:
+            raise HomeAssistantError("Robot needs attention before starting")
+
+    async def check_map() -> None:
+        try:
+            maps = await device.send_jdm_command("service.get_map_list", {})
+        except (RuntimeError, TimeoutError, OSError) as err:
+            raise HomeAssistantError(
+                "Could not confirm the robot's active map"
+            ) from err
+        if not isinstance(maps, dict):
+            raise HomeAssistantError("Could not confirm the robot's active map")
+        entries = maps.get("map_list")
+        if not isinstance(entries, list) or not all(
+            isinstance(item, dict) for item in entries
+        ):
+            raise HomeAssistantError("Could not confirm the robot's active map")
+        current = [item for item in entries if item.get("cur") is True]
+        if len(current) != 1 or str(current[0].get("id")) != map_id:
+            raise ServiceValidationError("The requested map is not the active map")
+
+    store = get_room_store(coordinator)
+    async with store.lock:
+        check_ready()
+        await check_map()
+        if device.robot_dock_state == "DRYING_MOP":
+            try:
+                await device.robot_cancel_drying()
+            except (RuntimeError, TimeoutError, OSError) as err:
+                raise HomeAssistantError("Could not stop mop drying") from err
+        check_ready()
+        await check_map()
+        check_ready()
+        try:
+            await device.robot_start_clean(
+                cleaning_mode="spotZoneConfigured",
+                cleaning_programme={
+                    "persistentMapId": map_id,
+                    "spotZones": [{"id": "1", "points": points}],
+                    "defaultSpotZoneSettings": {
+                        "cleanType": call.data["cleaning_mode"],
+                        "cleaningStrategy": call.data["vacuum_power"],
+                        "waterLevel": call.data["water_level"],
+                        "mopPasses": int(call.data["mop_passes"]),
+                        "dryPasses": int(call.data["dry_passes"]),
+                        "isUvScanOn": True,
+                    },
+                },
+            )
+        except (RuntimeError, TimeoutError, OSError) as err:
+            raise HomeAssistantError(
+                "Could not start the target clean; check the robot and any "
+                "previous start before trying again"
+            ) from err
 
 
 async def _handle_start_zone_clean(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -1195,6 +1333,7 @@ async def _handle_set_robot_schedule(
             hour=at.hour if at else None,
             minute=at.minute if at else None,
             enabled=call.data.get("enabled"),
+            rooms=call.data.get("rooms"),
             room_modes=call.data.get("room_modes"),
         )
     except (RuntimeError, ValueError, TimeoutError) as err:
@@ -2199,6 +2338,14 @@ async def _register_services(
         service_handlers[SERVICE_START_ZONE_CLEAN] = async_handle_start_zone_clean
         service_schemas[SERVICE_START_ZONE_CLEAN] = SERVICE_START_ZONE_CLEAN_SCHEMA
 
+    if SERVICE_START_TARGET_CLEAN in services_to_register:
+
+        async def async_handle_start_target_clean(call: ServiceCall) -> None:
+            await _handle_start_target_clean(hass, call)
+
+        service_handlers[SERVICE_START_TARGET_CLEAN] = async_handle_start_target_clean
+        service_schemas[SERVICE_START_TARGET_CLEAN] = SERVICE_START_TARGET_CLEAN_SCHEMA
+
     if SERVICE_SET_ZONE_BEHAVIOUR in services_to_register:
 
         async def async_handle_set_zone_behaviour(call: ServiceCall) -> None:
@@ -2591,8 +2738,12 @@ async def _get_coordinator_from_device_id(
     if not device_entry:
         return None
 
-    # Find the config entry associated with this device
-    for config_entry_id in device_entry.config_entries:
+    # Find the config entry associated with this device. Since HA 2026.12 a device
+    # belongs to one config entry (config_entry_id) and the config_entries set is a
+    # deprecated shim, removed in HA 2027.10. Older cores only have the set.
+    entry_id = getattr(device_entry, "config_entry_id", None)
+    entry_ids = [entry_id] if entry_id else list(device_entry.config_entries)
+    for config_entry_id in entry_ids:
         coordinator = hass.data.get(DOMAIN, {}).get(config_entry_id)
         if isinstance(coordinator, DysonDataUpdateCoordinator):
             return coordinator

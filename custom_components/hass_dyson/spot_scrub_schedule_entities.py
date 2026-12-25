@@ -182,6 +182,7 @@ class DysonJdmSchedulesSensor(_ScheduleEntity, SensorEntity):
                 )
             ],
             "in_sync": self._manager.in_sync,
+            "active_map_id": self._manager.active_map_id,
             "robot_total": summary.get("total"),
             "robot_enabled": summary.get("enable"),
             "robot_checksum": summary.get("md5"),

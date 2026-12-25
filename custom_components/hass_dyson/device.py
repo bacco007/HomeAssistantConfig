@@ -202,11 +202,13 @@ class DysonDevice:
         self._rst_during_handshake = False  # RST arrived before CONNACK (async path)
         self._network_attempted = False
         self._connect_lock = asyncio.Lock()
+        self._robot_start_lock = asyncio.Lock()
+        self._robot_start_pending = False
+        self._robot_start_previous_clean_id: str | None = None
         self._connection_callback_lock = threading.RLock()
         self._reconnect_task: asyncio.Task | None = None
         self._preferred_retry_task: asyncio.Task | None = None
         self._fallback_since: float | None = None
-        self._preferred_failure_at: float | None = None
         self._connection_callbacks: list[Callable[[], None]] = []
         self._local_connect_block_until = 0.0
         self._local_failure_count = 0
@@ -509,16 +511,10 @@ class DysonDevice:
         """Return the monotonic start of the current fallback episode."""
         return self._fallback_since
 
-    @property
-    def preferred_failure_at(self) -> float | None:
-        """Return the monotonic time of the latest completed preferred retry failure."""
-        return self._preferred_failure_at
-
     def _start_preferred_retry(self) -> None:
         """Start the periodic preferred-connection retry when using fallback."""
         if self._fallback_since is None:
             self._fallback_since = time.monotonic()
-            self._preferred_failure_at = None
         if self._preferred_retry_task is None or self._preferred_retry_task.done():
             self._preferred_retry_task = self.hass.async_create_background_task(
                 self._preferred_retry_loop(),
@@ -528,7 +524,6 @@ class DysonDevice:
     def _end_fallback_episode(self) -> None:
         """Clear fallback evidence and stop any other retry task."""
         self._fallback_since = None
-        self._preferred_failure_at = None
         task = self._preferred_retry_task
         if task is not None and not task.done():
             try:
@@ -620,13 +615,6 @@ class DysonDevice:
                             await close_task
                             raise
                         return
-                if (
-                    not success
-                    and candidate._network_attempted
-                    and self._fallback_since is not None
-                ):
-                    self._preferred_failure_at = time.monotonic()
-                    self._notify_connection_callbacks()
             finally:
                 if not candidate.promoted:
                     await candidate.disconnect()
@@ -1352,6 +1340,7 @@ class DysonDevice:
                 await self.hass.async_add_executor_job(self._mqtt_client.loop_stop)
                 self._mqtt_client = None
                 self._connected = False
+                self._state_data.pop("currentCleaningMode", None)
                 self._current_connection_type = CONNECTION_STATUS_DISCONNECTED
                 # Don't reset _using_fallback here - we want to remember if we were using fallback
                 # for the next reconnection attempt
@@ -1603,6 +1592,7 @@ class DysonDevice:
                 self._rst_during_handshake = True
 
         self._connected = False
+        self._state_data.pop("currentCleaningMode", None)
         self._current_connection_type = CONNECTION_STATUS_DISCONNECTED
         self._notify_connection_callbacks()
 
@@ -1809,6 +1799,14 @@ class DysonDevice:
             self._state_data.setdefault("product-state", {}).update(
                 guarded_product_state
             )
+        new_state = data.get("state") or data.get("newstate")
+        if (
+            new_state
+            and new_state != self._state_data.get("state")
+            and "currentCleaningMode" not in data
+            and not self._robot_session_active
+        ):
+            self._state_data.pop("currentCleaningMode", None)
         other_data = {k: v for k, v in data.items() if k != "product-state"}
         self._state_data.update(other_data)
         self._current_state_received = True
@@ -2027,8 +2025,17 @@ class DysonDevice:
         # the latest values so the current-map sensor and cross-map zone
         # guards can read them (CURRENT-STATE merges whole payloads above,
         # but STATE-CHANGE arrives first when a clean starts).
+        new_state = data.get("newstate") or data.get("state")
+        if (
+            new_state
+            and new_state != self._state_data.get("state")
+            and "currentCleaningMode" not in data
+            and not self._robot_session_active
+        ):
+            self._state_data.pop("currentCleaningMode", None)
         for key in (
             "persistentMapId",
+            "currentCleaningMode",
             "zoneStatus",
             "newZoneId",
             "faults",
@@ -2153,8 +2160,13 @@ class DysonDevice:
             or state == "MACHINE_OFF"
         ):
             self._robot_session_active = False
-        elif state.startswith(("FULL_CLEAN", "MAPPING")):
+            self._state_data.pop("currentCleaningMode", None)
+        elif state.startswith(("FULL_CLEAN", "MAPPING")) or state in {
+            "SPOT_CLEANING_RUNNING",
+            "ZONE_CLEANING_RUNNING",
+        }:
             self._robot_session_active = True
+            self._robot_start_pending = False
 
     def _notify_callbacks(self, topic: str, data: dict[str, Any]) -> None:
         """Notify registered callbacks of new message."""
@@ -2260,11 +2272,6 @@ class DysonDevice:
         return self._using_fallback
 
     @property
-    def preferred_connection_type(self) -> str:
-        """Return the preferred connection type, "local" or "cloud"."""
-        return self._preferred_connection_type
-
-    @property
     def has_current_state(self) -> bool:
         """Return True once a full CURRENT-STATE message has been received."""
         return self._current_state_received
@@ -2357,6 +2364,12 @@ class DysonDevice:
             )
             if result.rc != mqtt.MQTT_ERR_SUCCESS:
                 raise RuntimeError("Unable to publish Spot+Scrub request")
+            if method == "service.set_preference":
+                # The robot no longer keeps room rows between runs; remember
+                # what HA wrote so it can be sent again before a start.
+                from .spot_scrub import get_room_plan
+
+                get_room_plan(self).remember(params)
             response = await asyncio.wait_for(future, timeout)
             data = response.get("data", {})
             if (
@@ -3425,6 +3438,12 @@ class DysonDevice:
         return str(value) if value else None
 
     @property
+    def robot_current_cleaning_mode(self) -> str | None:
+        """Return the cleaning mode reported by the robot."""
+        value = self._state_data.get("currentCleaningMode")
+        return value if isinstance(value, str) and value else None
+
+    @property
     def robot_zone_status(self) -> list | None:
         """Return the robot's per-zone clean progress, if reported.
 
@@ -4225,16 +4244,18 @@ class DysonDevice:
         Sends a START command via MQTT. Pass ``cleaning_mode="global"`` for a
         full-home clean (equivalent to pressing the button on the dock), or
         ``cleaning_mode="zoneConfigured"`` together with a ``cleaning_programme``
-        dict for zone-specific cleaning (Vis Nav only).
+        dict for zone-specific cleaning, or ``"spotZoneConfigured"`` with
+        a rectangle programme for Spot+Scrub.
 
         Args:
-            cleaning_mode: ``"global"`` (default) or ``"zoneConfigured"``.
+            cleaning_mode: ``"global"``, ``"zoneConfigured"``, or
+                ``"spotZoneConfigured"``.
             full_clean_type: Clean trigger type; ``"immediate"`` for on-demand.
             cleaning_programme: Zone cleaning plan dict required when
-                ``cleaning_mode="zoneConfigured"``.
+                a zone or target cleaning mode.
 
         Raises:
-            RuntimeError: If device is not connected.
+            RuntimeError: If disconnected or a JDM start is active or unconfirmed.
             Exception: If command transmission fails.
         """
         if not self.is_connected:
@@ -4251,14 +4272,39 @@ class DysonDevice:
         command_data: dict = {
             "msg": ROBOT_CMD_START,
             "cleaningMode": cleaning_mode,
-            "fullCleanType": full_clean_type,
-            "mode-reason": "LAPP",
+            "mode-reason": (
+                "RAPP" if cleaning_mode == "spotZoneConfigured" else "LAPP"
+            ),
             "time": self._get_command_timestamp(),
         }
+        if cleaning_mode != "spotZoneConfigured":
+            command_data["fullCleanType"] = full_clean_type
         if cleaning_programme is not None:
             command_data["cleaningProgramme"] = cleaning_programme
 
-        await self._send_robot_command(command_data)
+        if not uses_jdm_commands(self):
+            await self._send_robot_command(command_data)
+            return
+
+        async with self._robot_start_lock:
+            clean_id = self.robot_clean_id
+            if self._robot_start_pending:
+                if self.robot_session_active or (
+                    clean_id and clean_id != self._robot_start_previous_clean_id
+                ):
+                    self._robot_start_pending = False
+                else:
+                    raise RuntimeError("The previous robot start is not confirmed")
+            if self.robot_session_active:
+                raise RuntimeError("The robot already has an active cleaning session")
+            if cleaning_mode != "spotZoneConfigured":
+                # The robot needs its room rows armed before a room or global run.
+                from .spot_scrub import arm_room_preferences
+
+                await arm_room_preferences(self)
+            self._robot_start_previous_clean_id = clean_id
+            self._robot_start_pending = True
+            await self._send_robot_command(command_data)
 
     async def robot_pause(self) -> None:
         """Pause robot vacuum cleaning operation.
@@ -4283,6 +4329,15 @@ class DysonDevice:
             "msg": ROBOT_CMD_PAUSE,
             "time": self._get_command_timestamp(),
         }
+        if uses_jdm_commands(self):
+            mode = self.robot_current_cleaning_mode
+            if not mode:
+                raise RuntimeError("The current cleaning mode is not known")
+            if mode == "spotZoneConfigured":
+                if self.connection_status != CONNECTION_STATUS_CLOUD:
+                    raise RuntimeError("Target cleaning requires a cloud connection")
+                command_data["cleaningMode"] = mode
+                command_data["mode-reason"] = "RAPP"
 
         await self._send_robot_command(command_data)
 
@@ -4309,8 +4364,28 @@ class DysonDevice:
             "msg": ROBOT_CMD_RESUME,
             "time": self._get_command_timestamp(),
         }
+        if uses_jdm_commands(self):
+            mode = self.robot_current_cleaning_mode
+            if not mode:
+                raise RuntimeError("The current cleaning mode is not known")
+            if mode == "spotZoneConfigured":
+                if self.connection_status != CONNECTION_STATUS_CLOUD:
+                    raise RuntimeError("Target cleaning requires a cloud connection")
+                command_data["cleaningMode"] = mode
+                command_data["mode-reason"] = "RAPP"
 
         await self._send_robot_command(command_data)
+
+    async def robot_cancel_drying(self) -> None:
+        """Request cancellation of the dock's mop drying cycle."""
+        await self._send_robot_command(
+            {
+                "msg": "ABORT-DOCK-ACTION",
+                "action": "DRY_MOP",
+                "mode-reason": "RAPP",
+                "time": self._get_command_timestamp(),
+            }
+        )
 
     async def robot_abort(self) -> None:
         """Abort robot vacuum cleaning and return to dock.
@@ -4386,7 +4461,11 @@ class DysonDevice:
             "Sending robot command to %s on topic %s: %s",
             self._log_serial,
             topic,
-            command_data,
+            (
+                {"msg": command_data["msg"], "cleaningMode": "spotZoneConfigured"}
+                if command_data.get("cleaningMode") == "spotZoneConfigured"
+                else command_data
+            ),
         )
 
         try:
@@ -4399,6 +4478,11 @@ class DysonDevice:
             def _publish_command():
                 result = self._mqtt_client.publish(topic, message)
                 result.wait_for_publish(timeout=5.0)  # 5 second timeout
+                if (
+                    command_data.get("cleaningMode") == "spotZoneConfigured"
+                    or command_data.get("msg") == "ABORT-DOCK-ACTION"
+                ) and not result.is_published():
+                    raise RuntimeError("Robot command was not published")
 
             await loop.run_in_executor(None, _publish_command)
 
