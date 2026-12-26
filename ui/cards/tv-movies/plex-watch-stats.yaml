@@ -1,0 +1,61 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Viewing statistics
+    icon: mdi:chart-box-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% macro length(v) -%}
+        {% set s = v | float(none) %}
+        {% if s is not none and s >= 0 %}
+          {{ (s // 3600) | int }}h {{ '%02d' | format((s % 3600 // 60) | int) }}m
+        {% else %}—{% endif %}
+      {%- endmacro %}
+      {% macro number(v) -%}
+        {% set n = v | int(none) %}
+        {{ '{:,}'.format(n) if n is not none and n >= 0 else '—' }}
+      {%- endmacro %}
+
+      <div class="p-2">
+        {% for title,e,colour,icon in [
+          ('TV','sensor.plex_tautulli_watch_stats_tv','#60a5fa','mdi:television-classic'),
+          ('Movies','sensor.plex_tautulli_watch_stats_movies','#fbbf24','mdi:movie-outline')
+        ] %}
+          {% set raw = state_attr(e,'data') %}
+          {% set valid = has_value(e) and raw is sequence and raw is not mapping and raw is not string %}
+          {% set ns = namespace(rows=[]) %}
+          {% for r in (raw[:30] if valid else []) if r is mapping and r.get('query_days') | int(none) is not none %}
+            {% set ns.rows = ns.rows + [{'days':r.get('query_days') | int,'plays':r.get('total_plays') | int(none),'seconds':r.get('total_time') | float(none)}] %}
+          {% endfor %}
+          {% set rows = ns.rows | sort(attribute='days') | list %}
+          <div class="flex items-center gap-1 text-sm font-semibold py-2" style="color:{{ colour }}">
+            <ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px"></ha-icon>{{ title }}
+          </div>
+          {% if rows %}
+            <div style="display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,.7fr) minmax(0,1.2fr) minmax(0,1fr);gap:4px;font-variant-numeric:tabular-nums">
+              {% for heading in ['Period','Plays','Watch time','Avg / play'] %}<div class="text-xs opacity-65 {{ 'text-right' if not loop.first else '' }}">{{ heading }}</div>{% endfor %}
+              {% for r in rows[:12] %}
+                <div class="text-xs py-2" style="border-top:1px solid rgba(128,128,128,.12)">{{ r.days }}d</div>
+                <div class="text-sm font-semibold text-right py-2" style="border-top:1px solid rgba(128,128,128,.12);color:{{ colour }}">{{ number(r.plays) }}</div>
+                <div class="text-xs text-right py-2" style="border-top:1px solid rgba(128,128,128,.12)">{{ length(r.seconds) }}</div>
+                <div class="text-xs text-right py-2" style="border-top:1px solid rgba(128,128,128,.12)">{{ length(r.seconds/r.plays if r.seconds is not none and r.plays is not none and r.plays > 0 else none) }}</div>
+              {% endfor %}
+            </div>
+          {% else %}<div class="text-xs opacity-70 py-2">{{ 'No statistics returned' if valid else 'Statistics unavailable' }}</div>{% endif %}
+        {% endfor %}
+      </div>

@@ -9,6 +9,7 @@ views:
   - !include /config/ui/dashboards/shared/views/cameras.yaml
   - !include /config/ui/dashboards/shared/views/devices.yaml
   - !include /config/ui/dashboards/shared/views/flighttracker.yaml
+  - !include /config/ui/dashboards/shared/views/flighttracker-feeders.yaml
   - !include /config/ui/dashboards/shared/views/homeassistant.yaml
   - !include /config/ui/dashboards/shared/views/music.yaml
   - !include /config/ui/dashboards/shared/views/network.yaml

@@ -1,40 +1,50 @@
 ---
+# All metrics share one snapshot. Retain the original 24h state/device
+# threshold and 36h count threshold (they measure different signals).
+triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: "/1"
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      mesh_health: >
+        {% set current = as_timestamp(now()) %}
+        {% set ns = namespace(last_seen_sensors=0, count=0, devices=[]) %}
+
+        {% for entity in states.sensor %}
+          {% if entity.entity_id.endswith('_last_seen') %}
+            {% set ns.last_seen_sensors = ns.last_seen_sensors + 1 %}
+            {% if entity.state == 'unavailable'
+              or current - as_timestamp(entity.state, 0) > 36 * 3600 %}
+              {% set ns.count = ns.count + 1 %}
+            {% endif %}
+          {% endif %}
+
+          {% set last_seen = entity.attributes.get('last_seen') %}
+          {% if last_seen is not none and 'linkquality' in entity.name %}
+            {% set dt = as_datetime(last_seen, none) %}
+            {% if dt is not none and current - as_timestamp(dt) > 24 * 3600 %}
+              {% set ns.devices = ns.devices + [
+                entity.name | replace(' linkquality', '') ~ ' - ' ~
+                relative_time(dt) ~ ' ago'
+              ] %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+
+        {{ dict(available=ns.last_seen_sensors > 0,
+                count=ns.count, devices=ns.devices) }}
+
 binary_sensor:
   - name: "[Z2M] Mesh Health"
     unique_id: z2m_mesh_health
-    state: >-
-      {%- macro CheckDroppedZigbee() -%}
-      {% for state in states.sensor -%}
-        {%- if ("linkquality" in state.name and state_attr(state.entity_id, "last_seen") != None and (as_timestamp(now()) - as_timestamp(state_attr(state.entity_id, "last_seen")) > (24 * 60 * 60))) -%}
-        {{ state.name }}
-        {%- endif -%}
-      {%- endfor %}
-      {%- endmacro -%}
-      {% set output = CheckDroppedZigbee() %}
-      {%- if output | trim == "" %}
-      False
-      {%- else -%}
-      True
-      {% endif %}
-    availability: >
-      {{states.sensor | selectattr('entity_id', 'search', '.*_last_seen$')|list|count > 0}}
+    state: "{{ mesh_health.devices | count > 0 }}"
+    availability: "{{ mesh_health.available }}"
     attributes:
       category: "zigbee"
-      count: >-
-        {%- set lapsed_hours = 36 %}
-        {%- set ns = namespace(count=0) %}
-        {%- for state in states.sensor | selectattr('entity_id', 'search', '.*_last_seen$')  %}
-          {%- if states(state.entity_id) == 'unavailable' or ((as_timestamp(now()) - as_timestamp(states(state.entity_id),0)) > ((lapsed_hours | int) * 60 * 60)) %}
-            {%- set ns.count = ns.count + 1 %}
-          {%- endif %}
-        {%- endfor %}
-        {{ ns.count }}
-      devices: >-
-        {%- macro GetDroppedZigbee() -%}
-        {% for state in states.sensor -%}
-          {%- if ("linkquality" in state.name and state_attr(state.entity_id, "last_seen") != None and (as_timestamp(now()) - as_timestamp(state_attr(state.entity_id, "last_seen")) > (24 * 60 * 60))) -%}
-          {{ state.name | regex_replace(find=' linkquality', replace='', ignorecase=False) }} - {{ relative_time(strptime(state_attr(state.entity_id, "last_seen"), '%Y-%m-%dT%H:%M:%S%z')) }} ago {{- '\n' -}}
-          {%- endif -%}
-        {%- endfor %}
-        {%- endmacro -%}
-        {{ GetDroppedZigbee() }}
+      count: "{{ mesh_health.count }}"
+      devices: "{{ mesh_health.devices | join('\n') }}"

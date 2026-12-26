@@ -1,0 +1,31 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Receiver trends · 14 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: statistics-graph
+    title: Messages per second
+    chart_type: line
+    days_to_show: 14
+    period: day
+    stat_types:
+      - mean
+      - max
+    entities:
+      - sensor.ads_b_station_message_rate
+  - type: statistics-graph
+    title: Signal to noise (dB)
+    chart_type: line
+    days_to_show: 14
+    period: day
+    stat_types:
+      - mean
+    entities:
+      - sensor.ads_b_station_signal_to_noise_ratio

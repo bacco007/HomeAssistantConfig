@@ -1,0 +1,70 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Next 24 hours · WeatherFlow
+  icon: mdi:clock-outline
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  card_mod:
+    style: |-
+      ha-card {
+        box-shadow: none !important;
+        border: none !important;
+        min-width: 0;
+      }
+  content: |-
+    {% macro val(e, places=1, factor=1, unit=none) -%}
+      {% set n=states(e)|float(none) %}
+      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+      {% else %}—{% endif %}
+    {%- endmacro %}
+    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+      </div>
+    {%- endmacro %}
+    {% macro row(label,e,places=1,factor=1,unit=none) -%}
+      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+    {%- endmacro %}
+    {% macro clock(e,fmt='%H:%M') -%}
+      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+    {%- endmacro %}
+    {% macro dt(v,fmt='%H:%M') -%}
+      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+    {%- endmacro %}
+    {% macro num(v,p=0,suffix='') -%}
+      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+    {%- endmacro %}
+    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+    {% macro weather_icon(c) -%}
+      {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
+    {%- endmacro %}
+    <div class="p-2">
+    {% set data=state_attr('sensor.weather_forecasts','weatherflow_forecast_brisbane_st_hourly') %}
+    {% set ns=namespace(n=0) %}
+    {% if data is iterable and data is not string and data is not mapping %}
+      <table class="w-full text-xs" style="table-layout:fixed;font-variant-numeric:tabular-nums">
+        <thead class="opacity-60"><tr><th class="text-left">Time</th><th></th><th class="text-right">Temp</th><th class="text-right">Rain</th><th class="text-right">mm</th><th class="text-right">Gust</th></tr></thead><tbody>
+        {% for x in data[:48] if x is mapping %}
+          {% set d=as_datetime(x.get('datetime'),none) %}
+          {% if d is not none and d.tzinfo is not none and as_timestamp(now()) <= as_timestamp(d) < as_timestamp(now())+86400 and ns.n < 24 %}
+            {% set ns.n=ns.n+1 %}
+            {% if ns.n == 9 %}</tbody></table><details class="mt-2"><summary class="text-xs opacity-75 py-1">More hourly forecasts</summary><table class="w-full text-xs" style="table-layout:fixed"><tbody>{% endif %}
+            <tr style="border-top:1px solid rgba(128,128,128,.1)"><td class="py-1.5">{{ as_local(d).strftime('%H:%M') }}</td><td class="text-center"><ha-icon icon="{{ weather_icon(x.get('condition'))|trim }}" style="--mdc-icon-size:20px;color:#60a5fa"></ha-icon></td><td class="text-right font-semibold">{{ num(x.get('temperature'),0,'°') }}</td><td class="text-right" style="color:#60a5fa">{{ num(x.get('precipitation_probability'),0,'%') }}</td><td class="text-right">{{ num(x.get('precipitation'),1) }}</td><td class="text-right">{{ num(x.get('wind_gust_speed'),0) }}</td></tr>
+          {% endif %}
+        {% endfor %}
+        </tbody></table>{% if ns.n>8 %}</details>{% endif %}
+    {% endif %}
+    {% if ns.n==0 %}<div class="text-sm opacity-75">No upcoming hourly records available</div>{% endif %}
+    <div class="text-xs opacity-65 mt-2">Rain probability and amount per forecast entry; gust in km/h. Times are local.</div>
+    </div>

@@ -1,0 +1,137 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Tamworth Airport · TMW / YSTW
+    icon: mdi:airport
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    sub_button:
+      - icon: mdi:open-in-new
+        show_background: false
+        tap_action:
+          action: url
+          url_path: https://www.tamworthairport.com.au/
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set daily = 'sensor.tamworth_airport_daily_flights' %}
+      {% set today = now().date().isoformat() %}
+      {% set now_ts = as_timestamp(now()) %}
+      {% set cached = state_attr(daily,'flights') %}
+      {% set valid = is_state(daily,today) and cached is sequence and cached is not string and cached is not mapping %}
+      {% set fids = cached[:80] | select('mapping') | list if valid else [] %}
+      {% set directions = [
+        {'leg':'A','kind':'arrival','name':'Arrivals','icon':'mdi:airplane-landing','colour':'#4ade80','id':'sensor.flightradar24_airport_arrivals','next':'sensor.tamworth_airport_next_arrival','route':'origin','count':'sensor.tamworth_airport_today_arrivals'},
+        {'leg':'D','kind':'departure','name':'Departures','icon':'mdi:airplane-takeoff','colour':'#60a5fa','id':'sensor.flightradar24_airport_departures','next':'sensor.tamworth_airport_next_departure','route':'destination','count':'sensor.tamworth_airport_today_departures'}
+      ] %}
+      {% macro render_row(row, d, featured=false) -%}
+        <div class="flex items-center gap-2 py-2" style="min-width:0;border-top:1px solid rgba(128,128,128,.12);{{ 'background:rgba(128,128,128,.06);border-radius:8px;padding:8px' if featured else '' }}">
+          <div style="width:58px;flex-shrink:0;font-variant-numeric:tabular-nums">
+            <div class="{{ 'text-xl' if featured else 'text-sm' }} font-bold leading-tight" style="color:{{ d.colour if featured else 'var(--primary-text-color)' }}">{{ row.ts | timestamp_custom('%H:%M',true) }}</div>
+            {% if row.ts | timestamp_custom('%Y-%m-%d',true) != today %}<div class="text-xs opacity-70">{{ row.ts | timestamp_custom('%a %d %b',true) }}</div>{% endif %}
+            {% if row.ts != row.scheduled and row.scheduled is not none %}<div class="text-xs opacity-55" style="text-decoration:line-through">{{ row.scheduled | timestamp_custom('%H:%M',true) }}</div>{% endif %}
+          </div>
+          <div class="flex-1 min-w-0" style="overflow-wrap:anywhere">
+            <div class="text-sm font-semibold">{{ row.number | e }} <span class="text-xs opacity-70 font-normal">{{ row.route | default('',true) | e }}</span></div>
+            {% if row.aircraft or row.reg %}<div class="text-xs opacity-65">{{ [row.aircraft,row.reg] | reject('none') | reject('equalto','') | join(' · ') | e }}</div>{% endif %}
+            <div class="text-xs opacity-55">{{ row.source }}</div>
+          </div>
+          <div class="text-right text-xs" style="max-width:32%;overflow-wrap:anywhere;color:{{ '#f87171' if row.cancel else '#4ade80' if row.actual else 'var(--secondary-text-color)' }}">{{ row.status | e }}</div>
+        </div>
+      {%- endmacro %}
+      <div class="p-2">
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          {% for d in directions %}
+            {% set n = states(d.count) | int(none) if valid else none %}
+            <div class="rounded-lg flex items-center gap-2 p-2" style="background:rgba(128,128,128,.07)">
+              <ha-icon icon="{{ d.icon }}" style="color:{{ d.colour }};--mdc-icon-size:22px;flex-shrink:0"></ha-icon>
+              <div><div class="text-lg font-bold leading-tight">{{ n if n is not none else '—' }}</div><div class="text-xs opacity-70">{{ d.name }} recorded today</div></div>
+            </div>
+          {% endfor %}
+        </div>
+        {% for d in directions %}
+          {% set raw = state_attr(d.id,'flights') %}
+          {% set frvalid = has_value(d.id) and raw is sequence and raw is not mapping and raw is not string %}
+          {% set fr = namespace(rows=[]) %}
+          {% for r in (raw[:80] if frvalid else []) if r is mapping %}
+            {% set stamps = namespace(values=[]) %}
+            {% for field in ['scheduled','estimated','real'] %}
+              {% set v = r.get('time_' ~ field ~ '_' ~ d.kind) %}
+              {% set num = v | float(none) %}
+              {% set dt = num / 1000 if num is not none and num > 100000000000 else num if num is not none else as_timestamp(v,none) %}
+              {% set stamps.values = stamps.values + [dt] %}
+            {% endfor %}
+            {% set sch,est,act = stamps.values %}
+            {% set sch = sch if sch is not none and sch > 0 else none %}
+            {% set est = est if est is not none and est > 0 else none %}
+            {% set act = act if act is not none and act > 0 else none %}
+            {% set t = act if act is not none else est if est is not none else sch %}
+            {% set number = r.get('flight_number') or r.get('callsign') or r.get('aircraft_registration') or 'Unknown flight' %}
+            {% set status = (r.get('status_text') or r.get('status') or '') | string %}
+            {% set low = status | lower %}
+            {% set cancelled = 'cancel' in low or 'divert' in low %}
+            {% set terminal = cancelled or act is not none or 'arrived' in low or 'landed' in low or (d.kind == 'departure' and 'departed' in low) %}
+            {% if t is not none %}
+              {% set fr.rows = fr.rows + [{'idx':loop.index0,'key':number | upper | replace(' ','') | replace('-',''),'number':number,'scheduled':sch,'ts':t,'estimated':est,'actual':act is not none,'terminal':terminal,'cancel':cancelled,'route':r.get('airport_city') or r.get('airport_name') or r.get('airport_code_iata'),'aircraft':r.get('aircraft_code') or r.get('aircraft_model'),'reg':r.get('aircraft_registration'),'status':status or ('Actual time' if act is not none else 'Scheduled'),'source':'FR24'}] %}
+            {% endif %}
+          {% endfor %}
+          {% set group = namespace(rows=[],used=[],keys=[]) %}
+          {% set ff = fids | selectattr('leg','eq',d.leg) | list %}
+          {# The live next-flight sensor may contain a flight not yet in today's recorded schedule. #}
+          {% set nextn = states(d.next) %}
+          {% set nexts = state_attr(d.next,'scheduled') %}
+          {% set nextt = as_timestamp(nexts,none) %}
+          {% if has_value('sensor.tamworth_airport_fids') and has_value(d.next) and nextn | lower not in ['none','unknown','unavailable',''] and nextt is not none and nextt >= now_ts - 3600 %}
+            {% set found = namespace(value=false) %}
+            {% for f in ff %}
+              {% if f.get('flight_number') == nextn and (as_timestamp(f.get('scheduled'),0) - nextt) | abs < 10800 %}{% set found.value = true %}{% endif %}
+            {% endfor %}
+            {% if not found.value %}{% set ff = ff + [{'flight_number':nextn,'scheduled':nexts,'estimated':state_attr(d.next,'estimated'),'location':state_attr(d.next,d.route)}] %}{% endif %}
+          {% endif %}
+          {% for f in ff %}
+            {% set sc = as_timestamp(f.get('scheduled'),none) %}{% set es = as_timestamp(f.get('estimated'),none) %}
+            {% set t = es if es is not none else sc %}
+            {% set num = f.get('flight_number') or 'Unknown flight' %}
+            {% set k = num | upper | replace(' ','') | replace('-','') %}
+            {% if t is not none %}
+              {% set match = namespace(row=none,diff=999999) %}
+              {% for r in fr.rows if r.idx not in group.used and r.key == k and k != 'UNKNOWNFLIGHT' and sc is not none and r.scheduled is not none %}
+                {% set diff = (r.scheduled-sc) | abs %}
+                {% if diff <= 10800 and r.scheduled | timestamp_custom('%Y-%m-%d',true) == sc | timestamp_custom('%Y-%m-%d',true) and diff < match.diff %}
+                  {% set match.row = r %}{% set match.diff = diff %}
+                {% endif %}
+              {% endfor %}
+              {% set r = match.row %}
+              {% if r is not none %}{% set group.used = group.used + [r.idx] %}{% endif %}
+              {% set display = r.ts if r is not none and (r.actual or (r.estimated is not none and (es is none or es == sc))) else t %}
+              {% set stat = r.status if r is not none else ('Past scheduled' if display < now_ts else 'Scheduled') %}
+              {% set group.rows = group.rows + [{'number':num,'scheduled':sc,'ts':display,'status':stat,'source':'FIDS + FR24' if r is not none else 'Airport FIDS','route':f.get('location') or (r.route if r is not none else none),'aircraft':r.aircraft if r is not none else none,'reg':r.reg if r is not none else none,'actual':r.actual if r is not none else false,'terminal':r.terminal if r is not none else false,'cancel':r.cancel if r is not none else false}] %}
+            {% endif %}
+          {% endfor %}
+          {% for r in fr.rows if r.idx not in group.used %}{% set group.rows = group.rows + [r] %}{% endfor %}
+          {% set upcoming = group.rows | rejectattr('terminal') | selectattr('ts','ge',now_ts) | sort(attribute='ts') | list %}
+          {% set other = namespace(rows=[]) %}
+          {% for r in group.rows if r.terminal or r.ts < now_ts %}
+            {% if r.ts | timestamp_custom('%Y-%m-%d',true) == today %}{% set other.rows = other.rows + [r] %}{% endif %}
+          {% endfor %}
+          <div class="rounded-lg p-2 mt-2" style="background:rgba(128,128,128,.045)">
+            <div class="flex items-center gap-2 mb-1 text-sm font-semibold" style="color:{{ d.colour }}"><ha-icon icon="{{ d.icon }}" style="--mdc-icon-size:19px"></ha-icon><span class="flex-1">{{ d.name }}</span><span class="text-xs opacity-80">{{ upcoming | count }} upcoming</span></div>
+            {% for row in upcoming[:3] %}{{ render_row(row,d,loop.first) }}{% else %}<div class="text-xs opacity-70 py-2">{{ 'No upcoming flight listed' if valid or frvalid else 'Flight data unavailable' }}</div>{% endfor %}
+            {% if upcoming | count > 3 %}<details class="mt-1"><summary class="text-xs opacity-80" style="cursor:pointer">More upcoming ({{ upcoming | count - 3 }})</summary>{% for row in upcoming[3:12] %}{{ render_row(row,d) }}{% endfor %}{% if upcoming | count > 12 %}<div class="text-xs opacity-60">Limited to 12 upcoming records</div>{% endif %}</details>{% endif %}
+            {% if other.rows %}<details class="mt-2"><summary class="text-xs opacity-80" style="cursor:pointer">Earlier / completed today ({{ other.rows | count }})</summary>{% for row in (other.rows | sort(attribute='ts',reverse=true))[:12] %}{{ render_row(row,d) }}{% endfor %}</details>{% endif %}
+          </div>
+        {% endfor %}
+        <div class="text-xs opacity-55 mt-2">FIDS schedule + FR24 reports · recorded counts are FIDS only; scheduled times are not confirmed movements.</div>
+      </div>

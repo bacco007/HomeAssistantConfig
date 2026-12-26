@@ -1,0 +1,80 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Rainfall & solar trends
+  icon: mdi:chart-bar
+  styles: ".bubble-line {\n  background: var(--ha-card-background);\n  opacity: 1;\n}"
+- type: custom:statistics-graph-chart-card
+  card_header: Home daily rain counter · 30 days
+  hours_to_show: 720
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.brisbane_st_precipitation_today
+    name: Home daily max
+    aggregate_func: max
+    color: '#60a5fa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: Peak UV · 7 days
+  hours_to_show: 168
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.st_00056115_uv_index
+    name: Measured
+    aggregate_func: max
+    color: '#fbbf24'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: Peak solar radiation · 7 days
+  hours_to_show: 168
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.st_00056115_irradiance
+    name: Measured
+    aggregate_func: max
+    color: '#fbbf24'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []

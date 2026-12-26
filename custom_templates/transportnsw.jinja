@@ -44,10 +44,13 @@
 {% endmacro %}
 
 
-{% macro get_poll_interval(returns) %}
+{% macro get_poll_interval(returns, entities=none) %}
   {% set ns = namespace(interval=120) %}
 
-  {% for entity in integration_entities('ha_transportnsw')
+  {% if entities is none %}
+    {% set entities = integration_entities('ha_transportnsw') %}
+  {% endif %}
+  {% for entity in entities
       if '_average_api_calls_per_poll_' in entity %}
     {% set ns.interval =
       state_attr(entity, 'update_interval_secs') | int(120) %}
@@ -57,13 +60,17 @@
 {% endmacro %}
 
 
-{% macro get_journey(entity, returns) %}
+{% macro get_journey(entity, returns, interval=none, current=none) %}
 
   {% set prefix = entity[:-4] %}
-  {% set current = as_timestamp(now()) %}
+  {% if current is none %}
+    {% set current = as_timestamp(now()) %}
+  {% endif %}
   {% set source = states[entity] %}
   {% set names = (stop_names | as_function)() %}
-  {% set interval = (get_poll_interval | as_function)() %}
+  {% if interval is none %}
+    {% set interval = (get_poll_interval | as_function)() %}
+  {% endif %}
 
   {% set device_name = device_attr(entity, 'name') or prefix %}
 
@@ -317,15 +324,23 @@
 {% endmacro %}
 
 
-{% macro get_journeys(returns) %}
+{% macro get_journeys(returns, entities=none, interval=none) %}
 
   {% set ns = namespace(items=[]) %}
   {% set get = get_journey | as_function %}
 
-  {% for entity in integration_entities('ha_transportnsw') | sort
-      if entity.endswith('_due') %}
+  {% if entities is none %}
+    {% set entities = integration_entities('ha_transportnsw') %}
+  {% endif %}
+  {% if interval is none %}
+    {% set interval = (get_poll_interval | as_function)(entities=entities) %}
+  {% endif %}
+  {% set current = as_timestamp(now()) %}
+  {% for entity in entities | sort if entity.endswith('_due') %}
 
-    {% set ns.items = ns.items + [get(entity)] %}
+    {% set ns.items = ns.items + [
+      get(entity, interval=interval, current=current)
+    ] %}
 
   {% endfor %}
 
@@ -401,8 +416,9 @@
 
 {% macro get_integration_status(returns) %}
 
-  {% set journeys = (get_journeys | as_function)() %}
-  {% set interval = (get_poll_interval | as_function)() %}
+  {% set entities = integration_entities('ha_transportnsw') %}
+  {% set interval = (get_poll_interval | as_function)(entities=entities) %}
+  {% set journeys = (get_journeys | as_function)(entities=entities, interval=interval) %}
 
   {% set ns = namespace(
     calls=none,
@@ -420,7 +436,7 @@
     alert_not_applicable=0
   ) %}
 
-  {% for entity in integration_entities('ha_transportnsw') %}
+  {% for entity in entities %}
 
     {% if '_average_api_calls_per_poll_' in entity %}
       {% set ns.average = states(entity) | float(none) %}

@@ -1,0 +1,100 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Wi-Fi & network clients
+    icon: mdi:wifi
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% macro value(e, digits=1, divisor=1, unit=none) -%}
+        {% set n = states(e) | float(none) if has_value(e) else none %}
+        {% set u = unit if unit is not none else state_attr(e,'unit_of_measurement') %}
+        {% if n is not none %}
+          {{ ('{:,.%df}' | format(digits)).format(n/divisor) }}{% if u %}<span class="text-xs font-normal opacity-70"> {{ u | e }}</span>{% endif %}
+        {% elif has_value(e) %}{{ states(e) | e }}
+        {% else %}—
+        {% endif %}
+      {%- endmacro %}
+      {% macro tile(label,e,icon,colour='#60a5fa',digits=1,divisor=1,unit=none) -%}
+        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
+          <div class="flex items-center gap-1 text-xs" style="color:var(--secondary-text-color)">
+            <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:17px;flex-shrink:0"></ha-icon>{{ label }}
+          </div>
+          <div class="text-lg font-semibold leading-tight mt-1" style="color:{{ colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ value(e,digits,divisor,unit) }}</div>
+        </div>
+      {%- endmacro %}
+      {% macro status(e,on_label='Connected',off_label='Disconnected',good_on=true) -%}
+        {% set s = states(e) %}
+        {% set good = (s == 'on' and good_on) or (s == 'off' and not good_on) %}
+        <span style="color:{{ '#4ade80' if good else '#f87171' if s in ['on','off'] else 'var(--secondary-text-color)' }};font-weight:600">
+          {{ on_label if s == 'on' else off_label if s == 'off' else 'Unavailable' }}
+        </span>
+      {%- endmacro %}
+      {% macro line(label,e,digits=1) -%}
+        <div class="flex items-center justify-between gap-2 py-1 text-xs" style="border-top:1px solid rgba(128,128,128,.10)">
+          <span class="opacity-75">{{ label }}</span><span class="font-medium text-right" style="overflow-wrap:anywhere">{{ value(e,digits) }}</span>
+        </div>
+      {%- endmacro %}
+      {% macro time(e) -%}
+        {% set t = as_timestamp(states(e),none) if has_value(e) else none %}
+        {{ t | timestamp_custom('%d %b %Y · %H:%M',true) if t is not none else '—' }}
+      {%- endmacro %}
+      <div class="p-2">
+      {% set wifi = [["Baxter Wi-Fi", "wifi_baxter_wi_fi"], ["IoT", "wifi_iot"], ["Test", "wifi_test"], ["UniFi Identity", "wifi_unifi_identity"]] %}
+      {% set ns = namespace(total=0,valid=0) %}
+      {% for label,p in wifi %}
+        {% set n = states('sensor.'~p~'_connected_clients') | int(none) %}
+        {% if n is not none %}{% set ns.total=ns.total+n %}{% set ns.valid=ns.valid+1 %}{% endif %}
+      {% endfor %}
+      <div class="p-2 rounded-lg mb-2" style="background:rgba(96,165,250,.08)">
+        <div class="text-xs opacity-75">Clients across reported Wi-Fi networks</div>
+        <div class="text-2xl font-semibold" style="color:#60a5fa">{{ ns.total if ns.valid else '—' }}</div>
+        {% if ns.valid < wifi|count %}<div class="text-xs opacity-65">{{ ns.valid }} of {{ wifi|count }} networks reported</div>{% endif %}
+      </div>
+      {% for label,p in wifi %}
+        {% set e = 'sensor.'~p~'_connected_clients' %}
+        {% set enabled = state_attr(e,'enabled') %}
+        {% set count = states(e) | int(none) %}
+        <div class="py-2" style="border-top:1px solid rgba(128,128,128,.12)">
+          <div class="flex justify-between items-center gap-1">
+            <div class="text-sm font-semibold">{{ label }} <span class="text-xs font-normal opacity-70">{{ 'Disabled' if enabled == false else 'Enabled' if enabled == true else '' }}</span></div>
+            <div class="text-sm font-semibold">{{ value(e,0) }}</div>
+          </div>
+          {% if count is not none and ns.total > 0 %}
+            <div class="mt-1" style="height:4px;background:rgba(128,128,128,.12);border-radius:3px;overflow:hidden"><div style="height:100%;width:{{ [100*count/ns.total,100]|min }}%;background:#60a5fa"></div></div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      <details class="mt-2"><summary class="text-xs opacity-75 py-2" style="cursor:pointer">Radio transmit retries</summary><div class="grid grid-cols-2 gap-2">
+      {{ tile("Gateway 2.4 GHz","sensor.the_dream_police_100_105_201_134_network_wi_fi_2_4_ghz_tx_retries","mdi:wifi","#fbbf24",1) }}
+      {{ tile("Gateway 5 GHz","sensor.the_dream_police_100_105_201_134_network_wi_fi_5_ghz_tx_retries","mdi:wifi","#60a5fa",1) }}
+      {{ tile("FF6 2.4 GHz","sensor.fast_furious_6_192_168_1_39_wi_fi_2_4_ghz_tx_retries","mdi:wifi","#fbbf24",1) }}
+      {{ tile("FF6 5 GHz","sensor.fast_furious_6_192_168_1_39_wi_fi_5_ghz_tx_retries","mdi:wifi","#60a5fa",1) }}
+      </div></details>
+      </div>
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: switch.wifi_baxter_wi_fi_wifi_baxter_wi_fi
+        name: Baxter Wi-Fi
+      - entity: switch.wifi_iot_wifi_iot
+        name: IoT
+      - entity: switch.wifi_test_wifi_test
+        name: Test
+      - entity: switch.wifi_unifi_identity_wifi_unifi_identity
+        name: UniFi Identity

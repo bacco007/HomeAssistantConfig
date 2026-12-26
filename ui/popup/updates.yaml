@@ -1,422 +1,59 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    hash: "#updates"
-    button_type: state
-    name: Updates
-    icon: mdi:update
-    sub_button: []
-    entity: sensor.summary_updates
-    show_state: false
-    show_last_updated: false
-    show_attribute: false
-    scrolling_effect: false
-
-  - type: entities
+- type: custom:bubble-card
+  card_type: pop-up
+  hash: '#updates'
+  button_type: state
+  name: Updates
+  icon: mdi:update
+  sub_button: []
+  entity: sensor.summary_updates
+  show_state: false
+  show_last_updated: false
+  show_attribute: false
+  scrolling_effect: false
+  background_update: false
+- type: markdown
+  content: |-
+    {% set e = 'sensor.summary_update_groups' %}
+    | Category | Available | Current |
+    | :--- | ---: | ---: |
+    {% for k,n in [('homeassistant','Home Assistant'),('hacs','HACS'),('docker','Docker'),('unifi','UniFi'),('zigbee2mqtt','Zigbee2MQTT'),('other','Other')] -%}
+      {% set d = state_attr(e,k) -%}
+      | {{ n }} | {{ d.get('available','—') if d is mapping else '—' }} | {{ d.get('current','—') if d is mapping else '—' }} |
+    {% endfor %}
+- type: custom:auto-entities
+  show_empty: true
+  card:
+    type: entities
+    title: Updates available
     show_header_toggle: false
     state_color: true
-
-    entities:
-
-      #########################################################################
-      # HOME ASSISTANT
-      #########################################################################
-
-      - type: custom:fold-entity-row
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.summary_update_groups
-          name: Home Assistant
-          icon: mdi:home-assistant
-          state: >
-            {% set data = state_attr(
-              'sensor.summary_update_groups',
-              'homeassistant'
-            ) or {} %}
-            {{ data.get('available', 0) }} /
-            {{ data.get('current', 0) }}
-
-        entities:
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: Updates Available
-                icon: mdi:update
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'homeassistant'
-                  ) or {}).get('available', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_homeassistant
-                  state: "on"
-
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: No Updates Available
-                icon: mdi:check-circle-outline
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'homeassistant'
-                  ) or {}).get('current', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_homeassistant
-                  state: "off"
-
-      #########################################################################
-      # HACS
-      #########################################################################
-
-      - type: custom:fold-entity-row
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.summary_update_groups
-          name: Home Assistant Community Store
-          icon: hacs:hacs
-          state: >
-            {% set data = state_attr(
-              'sensor.summary_update_groups',
-              'hacs'
-            ) or {} %}
-            {{ data.get('available', 0) }} /
-            {{ data.get('current', 0) }}
-
-        entities:
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: Updates Available
-                icon: mdi:update
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'hacs'
-                  ) or {}).get('available', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_hacs
-                  state: "on"
-
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: No Updates Available
-                icon: mdi:check-circle-outline
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'hacs'
-                  ) or {}).get('current', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_hacs
-                  state: "off"
-
-      - type: section
-
-      #########################################################################
-      # DOCKER
-      #########################################################################
-
-      - type: custom:fold-entity-row
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.summary_update_groups
-          name: Docker
-          icon: mdi:docker
-          state: >
-            {% set data = state_attr(
-              'sensor.summary_update_groups',
-              'docker'
-            ) or {} %}
-            {{ data.get('available', 0) }} /
-            {{ data.get('current', 0) }}
-
-        entities:
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: Updates Available
-                icon: mdi:update
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'docker'
-                  ) or {}).get('available', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_docker
-                  state: "on"
-
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: No Updates Available
-                icon: mdi:check-circle-outline
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'docker'
-                  ) or {}).get('current', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_docker
-                  state: "off"
-
-      #########################################################################
-      # UNIFI
-      #########################################################################
-
-      - type: custom:fold-entity-row
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.summary_update_groups
-          name: UniFi
-          icon: si:ubiquiti
-          state: >
-            {% set data = state_attr(
-              'sensor.summary_update_groups',
-              'unifi'
-            ) or {} %}
-            {{ data.get('available', 0) }} /
-            {{ data.get('current', 0) }}
-
-        entities:
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: Updates Available
-                icon: mdi:update
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'unifi'
-                  ) or {}).get('available', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_unifi
-                  state: "on"
-
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: No Updates Available
-                icon: mdi:check-circle-outline
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'unifi'
-                  ) or {}).get('current', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_unifi
-                  state: "off"
-
-      #########################################################################
-      # ZIGBEE2MQTT
-      #########################################################################
-
-      - type: custom:fold-entity-row
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.summary_update_groups
-          name: Zigbee2MQTT
-          icon: mdi:zigbee
-          state: >
-            {% set data = state_attr(
-              'sensor.summary_update_groups',
-              'zigbee2mqtt'
-            ) or {} %}
-            {{ data.get('available', 0) }} /
-            {{ data.get('current', 0) }}
-
-        entities:
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: Updates Available
-                icon: mdi:update
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'zigbee2mqtt'
-                  ) or {}).get('available', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_zigbee2mqtt
-                  state: "on"
-
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: No Updates Available
-                icon: mdi:check-circle-outline
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'zigbee2mqtt'
-                  ) or {}).get('current', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_zigbee2mqtt
-                  state: "off"
-
-      #########################################################################
-      # OTHER
-      #########################################################################
-
-      - type: custom:fold-entity-row
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.summary_update_groups
-          name: Other
-          icon: mdi:update
-          state: >
-            {% set data = state_attr(
-              'sensor.summary_update_groups',
-              'other'
-            ) or {} %}
-            {{ data.get('available', 0) }} /
-            {{ data.get('current', 0) }}
-
-        entities:
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: Updates Available
-                icon: mdi:update
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'other'
-                  ) or {}).get('available', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_other
-                  state: "on"
-
-          - type: custom:auto-entities
-            card:
-              type: custom:fold-entity-row
-              padding: 5
-              head:
-                type: custom:template-entity-row
-                entity: sensor.summary_update_groups
-                name: No Updates Available
-                icon: mdi:check-circle-outline
-                state: >
-                  {{ (state_attr(
-                    'sensor.summary_update_groups',
-                    'other'
-                  ) or {}).get('current', 0) }}
-            show_empty: true
-            sort:
-              method: friendly_name
-            filter:
-              include:
-                - group: group.updates_other
-                  state: "off"
-
-    card_mod:
-      style: |
-        ha-card {
-          border-width: 0px;
-          box-shadow: none !important;
-        }
-
-        #states {
-          padding-top: 0 !important;
-        }
-
-        #states > * {
-          margin: 0 !important;
-        }
+  filter:
+    include:
+    - domain: update
+      state: 'on'
+    - group: group.updates_homeassistant
+      state: 'on'
+    - group: group.updates_hacs
+      state: 'on'
+    - group: group.updates_docker
+      state: 'on'
+    - group: group.updates_unifi
+      state: 'on'
+    - group: group.updates_zigbee2mqtt
+      state: 'on'
+    - group: group.updates_other
+      state: 'on'
+  sort:
+    method: friendly_name
+    ignore_case: true
+  unique: true
+- type: button
+  name: Manage updates
+  icon: mdi:update
+  show_state: false
+  tap_action:
+    action: navigate
+    navigation_path: /config/updates

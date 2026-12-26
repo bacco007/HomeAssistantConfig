@@ -409,7 +409,9 @@
   {#- set defaults for input if not entered #}
     {%- if input | typeof == 'timedelta' -%}
       {%- set date = utcnow() + input -%}
-    {%- elif input in states | map(attribute='entity_id') -%}
+    {%- elif input is string
+      and input is match('^[a-z0-9_]+[.][a-z0-9_]+$')
+      and states[input] is not none -%}
       {%- if input | has_value and is_state_attr(input, 'device_class', 'duration') -%}
         {%- set duration = true -%}
         {%- set duration_unit = state_attr(input, 'unit_of_measurement') -%}

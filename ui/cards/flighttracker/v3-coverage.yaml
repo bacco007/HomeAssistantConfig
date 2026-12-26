@@ -1,0 +1,41 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Receiver coverage
+    icon: mdi:compass-rose
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set directions=[{'name':'N','key':'north'},{'name':'NE','key':'northeast'},{'name':'E','key':'east'},{'name':'SE','key':'southeast'},{'name':'S','key':'south'},{'name':'SW','key':'southwest'},{'name':'W','key':'west'},{'name':'NW','key':'northwest'}] %}
+      {% set ns=namespace(rows=[],maximum=0) %}
+      {% for d in directions %}{% set id='sensor.ads_b_station_maximum_range_' ~ d.key %}{% set v=states(id) | float(none) %}{% set ns.rows=ns.rows+[{'name':d.name,'v':v,'id':id}] %}{% if v is not none and v>=0 and v>ns.maximum %}{% set ns.maximum=v %}{% endif %}{% endfor %}
+      {% set complete = (ns.rows | selectattr('v','none') | list | count) == 0 %}
+      {% set scale=([ns.maximum,1] | max) %}
+      {% set poly=namespace(points=[]) %}
+      {% set factors=[[0,-1],[0.707,-0.707],[1,0],[0.707,0.707],[0,1],[-0.707,0.707],[-1,0],[-0.707,-0.707]] %}
+      {% for r in ns.rows %}{% set radius=([r.v | float(0),0] | max)/scale*44 %}{% set f=factors[loop.index0] %}{% set poly.points=poly.points+[('%.2f' | format(50+f[0]*radius)) ~ '% ' ~ ('%.2f' | format(50+f[1]*radius)) ~ '%'] %}{% endfor %}
+      <div class="p-2">
+        <div style="display:grid;grid-template-columns:1fr minmax(100px,2.2fr) 1fr;grid-template-rows:auto auto auto;align-items:center;gap:3px;text-align:center">
+          {% for i in [7,0,1,6,-1,2,5,4,3] %}
+            {% if i == -1 %}<div style="aspect-ratio:1;position:relative;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0,transparent calc(25% - 1px),rgba(128,128,128,.18) 25%,transparent calc(25% + 1px));overflow:hidden">{% if complete and ns.maximum > 0 %}<div style="position:absolute;inset:0;background:rgba(96,165,250,.35);clip-path:polygon({{ poly.points | join(',') }});"></div>{% endif %}<div class="text-xs font-semibold" style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:var(--primary-text-color)">{{ 'ADS-B' if complete else 'Partial data' }}</div></div>
+            {% else %}{% set r=ns.rows[i] %}<div class="rounded-lg p-1" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">{{ r.name }}</div><div class="text-sm font-semibold" style="color:{{ '#60a5fa' if r.v is not none and r.v == ns.maximum and ns.maximum>0 else 'var(--primary-text-color)' }}">{{ ('%.0f' | format(r.v)) if r.v is not none else '—' }}</div><div class="text-xs opacity-60">km</div></div>{% endif %}
+          {% endfor %}
+        </div>
+        {% set current=states('sensor.ads_b_station_maximum_range') | float(none) %}{% set record=states('sensor.ads_b_station_range_record') | float(none) %}
+        <div class="grid grid-cols-2 gap-2 mt-2"><div class="rounded-lg p-2" style="background:rgba(128,128,128,.07)"><div class="text-xs opacity-65">Current furthest</div><div class="text-lg font-bold">{{ ('%.1f' | format(current)) ~ ' km' if current is not none else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.07)"><div class="text-xs opacity-65">Overall range record</div><div class="text-lg font-bold">{{ ('%.1f' | format(record)) ~ ' km' if record is not none else '—' }}</div></div></div>
+        <div class="text-xs opacity-55 mt-2">Directional maxima as reported by ADS-B Station; their recording periods may differ from the overall record. The compass shape is hidden when any sector is unavailable.</div>
+      </div>

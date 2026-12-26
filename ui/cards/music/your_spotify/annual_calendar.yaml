@@ -4,6 +4,8 @@ ignore_line_breaks: true
 content: |-
   {% set entity = 'sensor.thomas_baxter_last_365_days_listening_calendar' %}
   {% set rows = state_attr(entity, 'items') or [] %}
+  {% set reversed_rows = rows | reverse | list %}
+  {% set by_date = dict(zip(reversed_rows | map(attribute='date'), reversed_rows)) %}
   {% set today = now().date() %}
   {% set start = today - timedelta(days=364) %}
   {% set first = start - timedelta(days=start.weekday()) %}
@@ -95,10 +97,7 @@ content: |-
 
               {% for weekday in range(7) %}
                 {% set day = monday + timedelta(days=weekday) %}
-                {% set record = rows
-                  | selectattr('date', 'eq', day.isoformat())
-                  | first
-                  | default(none) %}
+                {% set record = by_date.get(day.isoformat()) %}
                 {% set plays = record.plays | int(0) if record else 0 %}
 
                 {% if plays == 0 %}

@@ -1,6 +1,9 @@
 """Support for ICS Calendar."""
 
+import asyncio
 import logging
+from functools import partial
+from threading import Lock
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
@@ -280,6 +283,11 @@ class ICSCalendarData:  # pylint: disable=R0902
             device_data[CONF_INCLUDE],
         )
         self.parser = None  # Will be initialized in async_init
+        # Serialize download/parse/query for each calendar, not globally.
+        self._refresh_lock = asyncio.Lock()
+        # Executor work can outlive a cancelled coroutine. Guard the parser
+        # inside the worker as well so it is never accessed concurrently.
+        self._parser_lock = Lock()
         self.offset = None
         self.event = None
         self._hass = hass
@@ -322,6 +330,33 @@ class ICSCalendarData:  # pylint: disable=R0902
                 )
             )
 
+    def _run_parser(self, work):
+        """Run one parser operation under the per-calendar worker lock."""
+        with self._parser_lock:
+            return work()
+
+    async def _async_run_parser(self, work):
+        """Await executor work without cancelling it when the caller is cancelled."""
+        job = self._hass.async_add_executor_job(self._run_parser, work)
+        try:
+            return await asyncio.shield(job)
+        except asyncio.CancelledError:
+            # Do not let a normal caller cancellation let a second refresh
+            # overtake a parser job that is still running.
+            try:
+                await asyncio.shield(job)
+            except Exception:
+                _LOGGER.debug("%s: Cancelled parser job failed", self.name, exc_info=True)
+            raise
+
+    async def _async_refresh_parser(self):
+        """Refresh downloaded content before querying, with refresh lock held."""
+        if await self._calendar_data.download_calendar():
+            _LOGGER.debug("%s: Setting calendar content", self.name)
+            await self._async_run_parser(
+                lambda: self.parser.set_content(self._calendar_data.get()),
+            )
+
     async def async_get_events(
         self, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
@@ -333,25 +368,25 @@ class ICSCalendarData:  # pylint: disable=R0902
         :type end_date: datetime
         """
         event_list: list[ParserEvent] = []
-        if await self._calendar_data.download_calendar():
-            _LOGGER.debug("%s: Setting calendar content", self.name)
-            await self._hass.async_add_executor_job(
-                lambda: self.parser.set_content(self._calendar_data.get())
-            )
-        try:
-            event_list = self.parser.get_event_list(
-                start=start_date,
-                end=end_date,
-                include_all_day=self.include_all_day,
-                offset_hours=self._offset_hours,
-            )
-        except Exception:  # pylint: disable=W0718
-            _LOGGER.error(
-                "async_get_events: %s: Failed to parse ICS!",
-                self.name,
-                exc_info=True,
-            )
-            event_list: list[ParserEvent] = []
+        async with self._refresh_lock:
+            await self._async_refresh_parser()
+            try:
+                event_list = await self._async_run_parser(
+                    partial(
+                        self.parser.get_event_list,
+                        start=start_date,
+                        end=end_date,
+                        include_all_day=self.include_all_day,
+                        offset_hours=self._offset_hours,
+                    ),
+                )
+            except Exception:  # pylint: disable=W0718
+                _LOGGER.error(
+                    "async_get_events: %s: Failed to parse ICS!",
+                    self.name,
+                    exc_info=True,
+                )
+                event_list = []
 
         for event in event_list:
             event.summary = self._summary_prefix + event.summary
@@ -367,22 +402,22 @@ class ICSCalendarData:  # pylint: disable=R0902
         """Get the current or next event."""
         _LOGGER.debug("%s: Update was called", self.name)
         parser_event: ParserEvent | None = None
-        if await self._calendar_data.download_calendar():
-            _LOGGER.debug("%s: Setting calendar content", self.name)
-            await self._hass.async_add_executor_job(
-                lambda: self.parser.set_content(self._calendar_data.get())
-            )
-        try:
-            parser_event: ParserEvent | None = self.parser.get_current_event(
-                include_all_day=self.include_all_day,
-                now=hanow(),
-                days=self._days,
-                offset_hours=self._offset_hours,
-            )
-        except Exception:  # pylint: disable=W0718
-            _LOGGER.error(
-                "update: %s: Failed to parse ICS!", self.name, exc_info=True
-            )
+        async with self._refresh_lock:
+            await self._async_refresh_parser()
+            try:
+                parser_event = await self._async_run_parser(
+                    partial(
+                        self.parser.get_current_event,
+                        include_all_day=self.include_all_day,
+                        now=hanow(),
+                        days=self._days,
+                        offset_hours=self._offset_hours,
+                    ),
+                )
+            except Exception:  # pylint: disable=W0718
+                _LOGGER.error(
+                    "update: %s: Failed to parse ICS!", self.name, exc_info=True
+                )
         if parser_event is not None:
             _LOGGER.debug(
                 "%s: got event: %s; start: %s; end: %s; all_day: %s",

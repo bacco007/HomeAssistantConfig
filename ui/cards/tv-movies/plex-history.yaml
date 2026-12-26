@@ -1,0 +1,55 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Recently watched
+    icon: mdi:history
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set e = 'sensor.plex_tautulli_history' %}
+      {% set raw = state_attr(e,'data') %}
+      {% set valid = has_value(e) and raw is sequence and raw is not string and raw is not mapping %}
+      {% set ns = namespace(rows=[]) %}
+      {% for r in (raw[:100] if valid else []) if r is mapping and r.get('full_title') %}
+        {% set n = r.get('date') | float(none) %}
+        {% set t = (n / 1000 if n > 100000000000 else n) if n is not none else as_timestamp(r.get('date'),none) %}
+        {% set t = t if t is not none and t > 0 else none %}
+        {% set ns.rows = ns.rows + [{'title':r.get('full_title'),'user':r.get('user'),'ts':t,'sort_ts':t if t is not none else -1}] %}
+      {% endfor %}
+      {% set rows = ns.rows | sort(attribute='sort_ts',reverse=true) | list %}
+      {% macro row(r) -%}
+        <div class="flex items-center gap-2 py-2" style="border-top:1px solid rgba(128,128,128,.12);min-width:0">
+          <ha-icon icon="mdi:play-circle-outline" style="color:#fbbf24;--mdc-icon-size:19px;flex-shrink:0"></ha-icon>
+          <div class="flex-1 min-w-0" style="overflow-wrap:anywhere">
+            <div class="text-sm font-semibold">{{ r.title | e }}</div>
+            {% if r.user %}<div class="text-xs opacity-70">{{ r.user | e }}</div>{% endif %}
+          </div>
+          <div class="text-xs text-right opacity-75" style="flex-shrink:0">
+            {% if r.ts is not none %}{{ r.ts | timestamp_custom('%d %b',true) }}<div>{{ r.ts | timestamp_custom('%H:%M',true) }}</div>{% else %}—{% endif %}
+          </div>
+        </div>
+      {%- endmacro %}
+      <div class="p-2">
+        {% for r in rows[:4] %}{{ row(r) }}{% else %}
+          <div class="text-sm opacity-75 p-2">{{ 'No recent plays returned' if valid else 'Watch history unavailable' }}</div>
+        {% endfor %}
+        {% if rows | count > 4 %}
+          <details class="mt-1"><summary class="text-xs py-2 opacity-75" style="cursor:pointer">Earlier plays ({{ [rows | count - 4,11] | min }} shown)</summary>
+            {% for r in rows[4:15] %}{{ row(r) }}{% endfor %}
+          </details>
+        {% endif %}
+      </div>

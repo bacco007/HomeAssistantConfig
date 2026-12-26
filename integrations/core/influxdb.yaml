@@ -1,5 +1,6 @@
 ---
 # https://www.home-assistant.io/integrations/influxdb/
+# Existing connection settings intentionally left unchanged.
 influxdb:
   # api_version: 2
   # ssl: false
@@ -10,9 +11,20 @@ influxdb:
   # bucket: !secret influxdb_bucket
   tags:
     source: HA
+  # Preserve existing Grafana series/tag schema.
   tags_attributes:
     - friendly_name
   default_measurement: units
+  # Metadata generally does not need a historical copy on every state update.
+  # These are HA attribute names, not the InfluxDB field names ending in _str.
+  ignore_attributes:
+    - icon
+    - entity_picture
+    - attribution
+    - state_class
+    - device_class
+
+  # Explicit entity includes take priority over the exclusion glob.
   include:
     entities:
       - sensor.untappd_checked
@@ -78,10 +90,12 @@ influxdb:
       - sensor.weather_wind_bearing
       - sensor.ha_automation_run_history
       - sensor.weather_forecasts
+      # Added after the December 2026 TSM audit.
+      - sensor.jdownloader_tbsmarthome_links
+      - sensor.f1_driver_positions
+
     entity_globs:
       - binary_sensor.vmtbsh03*
-      - sensor.192_168_1_50*
-      - sensor.192_168_1_131*
       - sensor.date*
       - sensor.here_travel_*
       - sensor.waze_travel_*
@@ -126,7 +140,6 @@ influxdb:
       - sensor.plex_tautulli*
       - sensor.watchman*
       - sensor.plane_overhead_detail*
-      - sensor.mqtt_total*
       - sensor.mqtt_uptime*
       - sensor.mqtt_load*
       - sensor.mqtt_total*
@@ -137,9 +150,7 @@ influxdb:
       - sensor.node_*
       - sensor.b7158737*
       - sensor.pve_ha_*
-      - sensor.watchman_*
       - sensor.pi4srv*
-      - update.*
       - sensor.waveshare_75_ink*
       - sensor.washer*
       - sensor.noaa*
@@ -177,7 +188,6 @@ influxdb:
       - sensor.client_signal*
       - sensor.nobito*
       - sensor.pixelclock*
-      - sensor.qbittorrent*
       - sensor.pirateweather*
       - sensor.disabled_entities*
       - sensor.radio_state*
@@ -188,3 +198,75 @@ influxdb:
       - sensor.*distance_to_*
       - sensor.*_distance
       - sensor.*_nearest_scanner
+
+      # High-volume raw sports and timekeeping payloads.
+      # Leave unrelated ESPN entities (e.g. TV channel entities) alone.
+      - sensor.alternative_time_*
+      - sensor.espn_*_playoffs
+      - sensor.espn_*_scoreboard_raw
+      - sensor.espn_*_standings_raw
+      - sensor.espn_*_player_leaders_raw
+      - sensor.espn_*_next_game
+
+  # Retain entity states and other attributes, but do not archive bulky lists.
+  component_config:
+
+    sensor.unavailable_devices:
+      ignore_attributes:
+        - devices
+
+    sensor.network_connections:
+      ignore_attributes:
+        - connections
+
+    sensor.tautulli_activity:
+      ignore_attributes:
+        - sessions
+
+    sensor.aircraft:
+      ignore_attributes:
+        - geojson
+
+    sensor.flighttracker_adsb_aircraft_list:
+      ignore_attributes:
+        - aircraft
+
+    sensor.skyradar_fusion_current_in_area:
+      ignore_attributes:
+        - recent_aircraft
+
+    sensor.plex_recently_added:
+      ignore_attributes:
+        - data
+
+    sensor.system_ha_global_health_score:
+      ignore_attributes:
+        - zombie_entities
+
+    sensor.hass_main_config:
+      ignore_attributes:
+        - components
+
+    # Optional: if you do not need full historical AEMO forecast snapshots
+    # for forecast accuracy analysis, uncomment this block.
+    # sensor.aemo_nsw_unified_forecast:
+    #   ignore_attributes:
+    #     - intervals
+
+  component_config_glob:
+
+    sensor.football_hub_*_matches_today:
+      ignore_attributes:
+        - matches
+
+    sensor.football_hub_*_live_matches:
+      ignore_attributes:
+        - matches
+
+    # Leave the current counter and last_period intact.
+    sensor.starlink_*_daily:
+      ignore_attributes:
+        - last_valid_state
+        - last_reset
+        - next_reset
+        - status

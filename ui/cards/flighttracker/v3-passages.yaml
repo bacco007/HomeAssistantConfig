@@ -1,0 +1,39 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Recent local passages
+    icon: mdi:airplane-marker
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set id = 'sensor.ads_b_station_passages_today' %}
+      {% set raw = state_attr(id,'passages') %}
+      {% set valid = has_value(id) and raw is sequence and raw is not string and raw is not mapping %}
+      {% set rows = namespace(items=[]) %}
+      {% if valid %}{% for r in raw[:40] if r is mapping %}{% set t = as_timestamp(r.get('at'),none) %}{% if t is not none %}{% set rows.items = rows.items + [{'ts':t,'r':r}] %}{% endif %}{% endfor %}{% endif %}
+      {% set ordered = rows.items | sort(attribute='ts',reverse=true) | list %}
+      {% set count = states(id) | int(none) %}
+      {% macro passage(p) -%}
+        {% set r = p.r %}{% set d = r.get('distance') | float(none) %}{% set a = r.get('altitude') | float(none) %}
+        <div class="flex items-center gap-2 py-2" style="border-top:1px solid rgba(128,128,128,.12)"><div class="text-xs opacity-70" style="width:40px;flex-shrink:0">{{ p.ts | timestamp_custom('%H:%M',true) }}</div><div class="flex-1 min-w-0"><div class="text-sm font-semibold">{{ (r.get('flight') or r.get('registration') or r.get('hex') or 'Unknown aircraft') | e }} <span class="text-xs font-normal opacity-65">{{ r.get('route') | default('',true) | e }}</span></div><div class="text-xs opacity-65" style="overflow-wrap:anywhere">{{ [r.get('airline'),r.get('registration'),r.get('aircraft_type')] | reject('none') | reject('equalto','') | join(' · ') | e }}</div></div><div class="text-right text-xs"><div class="font-semibold">{{ ('%.1f' | format(d)) ~ ' km' if d is not none else '—' }}</div><div class="opacity-65">{{ ('%.0f' | format(a)) ~ ' ' ~ (state_attr(id,'altitude_unit') or 'm') if a is not none else '—' }}</div></div></div>
+      {%- endmacro %}
+      <div class="p-2">
+        <div class="flex items-center gap-2 rounded-lg p-2" style="background:rgba(167,139,250,.08)"><ha-icon icon="mdi:radar" style="--mdc-icon-size:24px;color:#a78bfa"></ha-icon><span class="text-sm font-semibold flex-1">Passages today</span><span class="text-2xl font-bold" style="color:#a78bfa">{{ count if count is not none else '—' }}</span></div>
+        <div class="mt-1">{% for p in ordered[:5] %}{{ passage(p) }}{% else %}<div class="text-xs opacity-70 p-2">{{ 'No passage records' if valid else 'Passage data unavailable' }}</div>{% endfor %}</div>
+        {% if ordered | count > 5 %}<details class="mt-2"><summary class="text-xs opacity-80" style="cursor:pointer">Earlier passages ({{ ordered | count - 5 }})</summary>{% for p in ordered[5:20] %}{{ passage(p) }}{% endfor %}</details>{% endif %}
+        <div class="text-xs opacity-55 mt-2">ADS-B Station passage events · {{ ordered | count }} recent records supplied. Not airport movements.</div>
+      </div>

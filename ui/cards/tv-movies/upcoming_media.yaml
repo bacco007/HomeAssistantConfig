@@ -3,190 +3,161 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Upcoming Media
-    icon: mdi:television
+    name: Release planner
+    icon: mdi:calendar-clock
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
         }
-  - type: custom:mushroom-legacy-template-card
-    entity: sensor.frontpage_plex_unwatched_tv
-    primary: Plex (New, Unwatched TV)
-    secondary: >
-      {% from 'easy_time.jinja' import custom_relative_time -%}
+    content: |-
+      {% macro val(e) -%}
+        {% set s = states(e) %}
+        {{ s | e if has_value(e) else '—' }}
+      {%- endmacro %}
+      {% macro num(e) -%}
+        {% set n = states(e) | int(none) %}
+        {{ '{:,}'.format(n) if n is not none and n >= 0 else '—' }}
+      {%- endmacro %}
+      {% macro metric(label, e, icon, colour='#60a5fa', units=false, numeric=true) -%}
+        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
+          <div class="flex items-center gap-1 text-xs" style="color:var(--secondary-text-color)">
+            <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:16px;flex-shrink:0"></ha-icon>
+            {{ label }}
+          </div>
+          <div class="text-xl font-semibold leading-tight mt-1" style="font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:{{ colour }}">
+            {{ num(e) if numeric else val(e) }}
+            {% if units and has_value(e) and state_attr(e,'unit_of_measurement') %}
+              <span class="text-xs font-normal opacity-75">{{ state_attr(e,'unit_of_measurement') | e }}</span>
+            {% endif %}
+          </div>
+        </div>
+      {%- endmacro %}
+      {% macro versions(installed, latest) -%}
+        {% set a = states(installed) %}
+        {% set b = states(latest) %}
+        <div class="flex items-center justify-between gap-2 mt-2 pt-2" style="border-top:1px solid rgba(128,128,128,.15)">
+          <div class="min-w-0" style="overflow-wrap:anywhere">
+            <div class="text-xs opacity-70">Installed version</div>
+            <div class="text-sm">{{ val(installed) }}</div>
+          </div>
+          <div class="text-right min-w-0" style="overflow-wrap:anywhere">
+            {% if has_value(installed) and has_value(latest) and a == b %}
+              <span class="text-xs" style="color:#4ade80">Versions match</span>
+            {% else %}
+              <div class="text-xs opacity-70">Latest reported</div>
+              <div class="text-sm" style="color:{{ '#fbbf24' if has_value(installed) and has_value(latest) else 'var(--secondary-text-color)' }}">{{ val(latest) }}</div>
+            {% endif %}
+          </div>
+        </div>
+      {%- endmacro %}
 
-      {{ state_attr(entity,'data')[1].title }} - {{
-      state_attr(entity,'data')[1].episode }} ({{
-      state_attr(entity,'data')[1].number }})
-
-      Added {{ custom_relative_time(state_attr(entity,'data')[1].airdate,
-      values='day') }}
-    multiline_secondary: true
-    badge_icon: none
-    badge_color: none
-    icon: mdi:plex
-    tap_action: none
-    hold_action: none
-    fill_container: true
-    layout: horizontal
-    card_mod:
-      style:
-        mushroom-shape-icon$: |
-          .shape {
-            --shape-color: none !important;
-          }
-        .: |
-          ha-card:before {
-            content: '';
-            position: absolute;
-            height: 100%;
-            width: 100%;
-            right: 5px;
-            background: url( {{ state_attr('sensor.frontpage_plex_unwatched_tv','data')[1].poster }} ) center no-repeat, linear-gradient(to left, transparent, var(--background-color) 50%);
-            background-repeat: no-repeat;
-            background-size: 40%, cover;
-            background-position: right;
-            background-blend-mode: saturation;
-            filter: opacity(0.25);
-          }
-
-          ha-card {
-            --icon-size: 35px;
-            --icon-symbol-size: 25px;
-            #--card-secondary-font-size: 10px;
-            #--card-primary-font-size: 12px;
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
-          }
-  - type: custom:mushroom-legacy-template-card
-    entity: sensor.frontpage_plex_unwatched_movies
-    primary: Plex (New, Unwatched Movies)
-    secondary: >
-      {% from 'easy_time.jinja' import custom_relative_time -%}
-
-      {{ state_attr(entity,'data')[1].title }}
-
-      Added {{ custom_relative_time(state_attr(entity,'data')[1].airdate,
-      values='day') }}
-    multiline_secondary: true
-    badge_icon: none
-    badge_color: none
-    icon: mdi:plex
-    tap_action: none
-    hold_action: none
-    fill_container: true
-    layout: horizontal
-    card_mod:
-      style:
-        .: |
-          ha-card:before {
-            content: '';
-            position: absolute;
-            height: 100%;
-            width: 100%;
-            right: 5px;
-            background: url( {{ state_attr('sensor.frontpage_plex_unwatched_movies','data')[1].poster }} ) center no-repeat, linear-gradient(to left, transparent, var(--background-color) 50%);
-            background-repeat: no-repeat;
-            background-size: 40%, cover;
-            background-position: right;
-            background-blend-mode: saturation;
-            filter: opacity(0.25);
-          }
-
-          ha-card {
-            --icon-size: 35px;
-            --icon-symbol-size: 25px;
-            #--card-secondary-font-size: 10px;
-            #--card-primary-font-size: 12px;
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
-          }
-  - type: custom:mushroom-legacy-template-card
-    entity: sensor.frontpage_sonarr_upcoming
-    primary: Sonarr (Upcoming TV)
-    secondary: >
-      {% from 'easy_time.jinja' import custom_relative_time -%}
-
-      {{ state_attr(entity,'data')[1].title }} - {{
-      state_attr(entity,'data')[1].episode }} ({{
-      state_attr(entity,'data')[1].number }})
-
-      Airing {{ custom_relative_time(state_attr(entity,'data')[1].airdate,
-      values='day, hour') }}
-    multiline_secondary: true
-    badge_icon: none
-    badge_color: none
-    icon: mdi:television
-    tap_action: none
-    hold_action: none
-    fill_container: true
-    layout: horizontal
-    card_mod:
-      style:
-        .: |
-          ha-card:before {
-            content: '';
-            position: absolute;
-            height: 100%;
-            width: 100%;
-            right: 5px;
-            background: url( {{ state_attr('sensor.frontpage_sonarr_upcoming','data')[1].poster }} ) center no-repeat, linear-gradient(to left, transparent, var(--background-color) 50%);
-            background-repeat: no-repeat;
-            background-size: 40%, cover;
-            background-position: right;
-            background-blend-mode: saturation;
-            filter: opacity(0.25);
-          }
-
-          ha-card {
-            --icon-size: 35px;
-            --icon-symbol-size: 25px;
-            #--card-secondary-font-size: 10px;
-            #--card-primary-font-size: 12px;
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
-          }
-  - type: custom:mushroom-legacy-template-card
-    entity: sensor.frontpage_radarr_upcoming
-    primary: Radarr (Upcoming Movies)
-    secondary: >
-      {% from 'easy_time.jinja' import custom_relative_time -%}
-
-      {{ state_attr(entity,'data')[1].title }}
-
-      Released {{ custom_relative_time(state_attr(entity,'data')[1].airdate,
-      values='day') }}
-    multiline_secondary: true
-    badge_icon: none
-    badge_color: none
-    icon: mdi:filmstrip
-    tap_action: none
-    hold_action: none
-    fill_container: true
-    layout: horizontal
-    card_mod:
-      style:
-        .: |
-          ha-card:before {
-            content: '';
-            position: absolute;
-            height: 100%;
-            width: 100%;
-            right: 5px;
-            background: url( {{ state_attr('sensor.frontpage_radarr_upcoming','data')[1].poster }} ) center no-repeat, linear-gradient(to left, transparent, var(--background-color) 50%);
-            background-repeat: no-repeat;
-            background-size: 40%, cover;
-            background-position: right;
-            background-blend-mode: saturation;
-            filter: opacity(0.25);
-          }
-
-          ha-card {
-            --icon-size: 35px;
-            --icon-symbol-size: 25px;
-            #--card-secondary-font-size: 10px;
-            #--card-primary-font-size: 12px;
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
-          }
+      {% set now_ts = as_timestamp(now()) %}
+      {% set today = now().date().isoformat() %}
+      {% set tomorrow = (now().date() + timedelta(days=1)).isoformat() %}
+      {% set sources = [
+        ('sensor.sonarr_upcoming_media','TV','#60a5fa'),
+        ('sensor.radarr_upcoming_media','Movie','#fbbf24')
+      ] %}
+      {% set ns = namespace(rows=[],undated=[],available=0,issues=[]) %}
+      {% for e,kind,colour in sources %}
+        {% set raw = state_attr(e,'data') %}
+        {% set reported = states(e) | int(none) %}
+        {% if has_value(e) and raw is sequence and raw is not string and raw is not mapping %}
+          {% set ns.available = ns.available + 1 %}
+          {% set count = namespace(n=0) %}
+          {% for r in raw[:100] if r is mapping %}
+            {% set title = r.get('title') %}
+            {% set ep = r.get('episode') %}
+            {% set title_ok = title is string and title | trim and title | lower not in ['unknown','unavailable','none','n/a'] and not title.startswith('$') %}
+            {% set ep_ok = ep is string and ep | trim and ep | lower not in ['unknown','unavailable','none','n/a'] and not ep.startswith('$') %}
+            {% if title_ok or ep_ok %}
+              {% set count.n = count.n + 1 %}
+              {% set d = r.get('airdate') %}
+              {% set n = d | float(none) %}
+              {% set ts = (n / 1000 if n > 100000000000 else n) if n is not none else as_timestamp(d,none) %}
+              {% set ts = ts if ts is not none and ts > 0 else none %}
+              {% set is_timed = n is not none or (d is string and d | length > 10) %}
+              {% set day = (d if d is string and d | length == 10 else ts | timestamp_custom('%Y-%m-%d',true)) if ts is not none else none %}
+              {% set past = day < today or (day == today and kind == 'TV' and is_timed and ts < now_ts) if ts is not none else false %}
+              {% set row = {'title': title if title_ok else ep, 'episode':ep if title_ok and ep_ok else '', 'unknown_title':not title_ok, 'number':r.get('number'), 'kind':kind, 'colour':colour, 'ts':ts, 'day':day, 'timed':is_timed, 'past':past} %}
+              {% if ts is not none %}{% set ns.rows = ns.rows + [row] %}{% else %}{% set ns.undated = ns.undated + [row] %}{% endif %}
+            {% endif %}
+          {% endfor %}
+          {% if reported is not none and reported > count.n and raw | count <= 100 %}
+            {% set ns.issues = ns.issues + [kind ~ ': ' ~ count.n ~ ' of ' ~ reported ~ ' reported records have titles'] %}
+          {% endif %}
+        {% elif has_value(e) %}
+          {% set ns.issues = ns.issues + [kind ~ ': release details unavailable'] %}
+        {% else %}
+          {% set ns.issues = ns.issues + [kind ~ ': source unavailable'] %}
+        {% endif %}
+      {% endfor %}
+      {% set upcoming = ns.rows | rejectattr('past') | sort(attribute='ts') | list %}
+      {% set earlier = ns.rows | selectattr('past') | sort(attribute='ts',reverse=true) | list %}
+      {% macro row(r, faded=false) -%}
+        <div class="flex items-center gap-2 py-2" style="border-top:1px solid rgba(128,128,128,.11);min-width:0;{{ 'opacity:.72' if faded else '' }}">
+          <div class="flex items-center justify-center rounded-md" style="width:30px;height:34px;flex-shrink:0;background:rgba(128,128,128,.07);color:{{ r.colour }}">
+            <ha-icon icon="{{ 'mdi:television-classic' if r.kind == 'TV' else 'mdi:movie-outline' }}" style="--mdc-icon-size:19px"></ha-icon>
+          </div>
+          <div class="flex-1 min-w-0" style="overflow-wrap:anywhere">
+            <div class="text-sm font-semibold leading-tight">{{ r.title | e }}</div>
+            {% if r.kind == 'TV' %}
+              {% set detail = [r.number,r.episode] | reject('none') | reject('equalto','') | list %}
+              {% if detail %}<div class="text-xs opacity-75">{{ detail | join(' · ') | e }}</div>{% endif %}
+              {% if r.unknown_title %}<div class="text-xs opacity-65">Series title unavailable</div>{% endif %}
+            {% endif %}
+          </div>
+          <div class="text-right" style="flex-shrink:0;font-variant-numeric:tabular-nums">
+            {% if r.ts is not none %}
+              <div class="text-xs font-medium">{{ 'Today' if r.day == today else 'Tomorrow' if r.day == tomorrow else r.ts | timestamp_custom('%a %d %b',true) }}</div>
+              {% if r.kind == 'TV' and r.timed %}<div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%H:%M',true) }}</div>{% endif %}
+            {% else %}<div class="text-xs opacity-75">No date</div>{% endif %}
+          </div>
+        </div>
+      {%- endmacro %}
+      <div class="p-2">
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          {{ metric('TV episodes','sensor.sonarr_upcoming_media','mdi:television-classic','#60a5fa') }}
+          {{ metric('Movies','sensor.radarr_upcoming_media','mdi:movie-outline','#fbbf24') }}
+        </div>
+        {% if upcoming %}
+          <div class="text-xs font-semibold pt-1 pb-1" style="color:#60a5fa">Next releases</div>
+          {% for r in upcoming[:6] %}{{ row(r) }}{% endfor %}
+          {% if upcoming | count > 6 %}
+            <details class="mt-1">
+              <summary class="text-xs py-2 opacity-75" style="cursor:pointer">More upcoming ({{ upcoming | count - 6 }})</summary>
+              {% for r in upcoming[6:60] %}{{ row(r) }}{% endfor %}
+              {% if upcoming | count > 60 %}<div class="text-xs opacity-65">First 60 displayed</div>{% endif %}
+            </details>
+          {% endif %}
+        {% elif ns.available > 0 %}
+          <div class="text-sm py-2 opacity-75">No future dated releases returned</div>
+        {% else %}
+          <div class="text-sm py-2" style="color:#fbbf24">Release data unavailable</div>
+        {% endif %}
+        {% if earlier %}
+          <details class="mt-1">
+            <summary class="text-xs py-2 opacity-75" style="cursor:pointer">Earlier scheduled releases ({{ earlier | count }})</summary>
+            {% for r in earlier[:15] %}{{ row(r,true) }}{% endfor %}
+            {% if earlier | count > 15 %}<div class="text-xs opacity-65">15 most recent displayed</div>{% endif %}
+          </details>
+        {% endif %}
+        {% if ns.undated %}
+          <details class="mt-1">
+            <summary class="text-xs py-2 opacity-75" style="cursor:pointer">Undated releases ({{ ns.undated | count }})</summary>
+            {% for r in ns.undated[:10] %}{{ row(r) }}{% endfor %}
+            {% if ns.undated | count > 10 %}<div class="text-xs opacity-65">First 10 displayed</div>{% endif %}
+          </details>
+        {% endif %}
+        {% for issue in ns.issues %}<div class="text-xs mt-1" style="color:#fbbf24">{{ issue | e }}</div>{% endfor %}
+      </div>

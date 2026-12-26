@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:television
 subview: true
 path: tv-movies
@@ -13,23 +12,44 @@ cards:
       grid-area: header
     card: !include /config/ui/cards/common/header.yaml
 
-  # Nav Sidebar
+  # Navigation
   - !include /config/ui/cards/common/sidebar-menu.yaml
+  - !include /config/ui/cards/common/mobile-menu.yaml
+  - !include /config/ui/cards/common/mobile-navigation-popup.yaml
 
   # Content
-  - type: "custom:layout-card"
+  - type: custom:layout-card
     view_layout:
       grid-area: content
     layout_type: custom:masonry-layout
     layout:
       max_cols: 4
-      width: 500
-      max_width: 1000
+      width: 450
+      max_width: 900
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+            :host, .column, .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
     cards:
+      - !include /config/ui/cards/tv-movies/upcoming_media.yaml
       - !include /config/ui/cards/tv-movies/sonarr.yaml
       - !include /config/ui/cards/tv-movies/radarr.yaml
+      - !include /config/ui/cards/tv-movies/storage.yaml
       - !include /config/ui/cards/tv-movies/plex.yaml
-      - !include /config/ui/cards/tv-movies/upcoming_media.yaml
+      - !include /config/ui/cards/tv-movies/plex-activity.yaml
+      - !include /config/ui/cards/tv-movies/plex-history.yaml
+      - !include /config/ui/cards/tv-movies/plex-watch-stats.yaml
+      - !include /config/ui/cards/tv-movies/plex-rankings.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

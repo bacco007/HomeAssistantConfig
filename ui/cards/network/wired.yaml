@@ -1,0 +1,70 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Wired client link speeds
+    icon: mdi:ethernet
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% macro value(e, digits=1, divisor=1, unit=none) -%}
+        {% set n = states(e) | float(none) if has_value(e) else none %}
+        {% set u = unit if unit is not none else state_attr(e,'unit_of_measurement') %}
+        {% if n is not none %}
+          {{ ('{:,.%df}' | format(digits)).format(n/divisor) }}{% if u %}<span class="text-xs font-normal opacity-70"> {{ u | e }}</span>{% endif %}
+        {% elif has_value(e) %}{{ states(e) | e }}
+        {% else %}—
+        {% endif %}
+      {%- endmacro %}
+      {% macro tile(label,e,icon,colour='#60a5fa',digits=1,divisor=1,unit=none) -%}
+        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
+          <div class="flex items-center gap-1 text-xs" style="color:var(--secondary-text-color)">
+            <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:17px;flex-shrink:0"></ha-icon>{{ label }}
+          </div>
+          <div class="text-lg font-semibold leading-tight mt-1" style="color:{{ colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ value(e,digits,divisor,unit) }}</div>
+        </div>
+      {%- endmacro %}
+      {% macro status(e,on_label='Connected',off_label='Disconnected',good_on=true) -%}
+        {% set s = states(e) %}
+        {% set good = (s == 'on' and good_on) or (s == 'off' and not good_on) %}
+        <span style="color:{{ '#4ade80' if good else '#f87171' if s in ['on','off'] else 'var(--secondary-text-color)' }};font-weight:600">
+          {{ on_label if s == 'on' else off_label if s == 'off' else 'Unavailable' }}
+        </span>
+      {%- endmacro %}
+      {% macro line(label,e,digits=1) -%}
+        <div class="flex items-center justify-between gap-2 py-1 text-xs" style="border-top:1px solid rgba(128,128,128,.10)">
+          <span class="opacity-75">{{ label }}</span><span class="font-medium text-right" style="overflow-wrap:anywhere">{{ value(e,digits) }}</span>
+        </div>
+      {%- endmacro %}
+      {% macro time(e) -%}
+        {% set t = as_timestamp(states(e),none) if has_value(e) else none %}
+        {{ t | timestamp_custom('%d %b %Y · %H:%M',true) if t is not none else '—' }}
+      {%- endmacro %}
+      <div class="p-2">
+      {{ line("Eufycam","sensor.eufycam_link_speed",0) }}
+      {{ line("Hdhomerun","sensor.hdhomerun_link_speed",0) }}
+      {{ line("Home Assistant","sensor.home_assistant_link_speed",0) }}
+      {{ line("Jetkvm 658F92037F19Ad6C","sensor.jetkvm_658f92037f19ad6c_link_speed",0) }}
+      {{ line("Pvcnuc","sensor.pvcnuc_link_speed",0) }}
+      {{ line("Pvenuc2","sensor.pvenuc2_link_speed",0) }}<details class="mt-2"><summary class="text-xs opacity-75 py-2" style="cursor:pointer">Other reported links</summary>{{ line("Sonos One Office","sensor.sonos_one_office_link_speed",0) }}
+      {{ line("Tbmacstudio Gbe","sensor.tbmacstudio_gbe_link_speed",0) }}
+      {{ line("Tbsh1","sensor.tbsh1_link_speed",0) }}
+      {{ line("Tbsh2","sensor.tbsh2_link_speed",0) }}
+      {{ line("Tbsh3","sensor.tbsh3_link_speed",0) }}
+      {{ line("Tbsh5","sensor.tbsh5_link_speed",0) }}
+      {{ line("Thecube2","sensor.thecube2_link_speed",0) }}
+      {{ line("Xzg","sensor.xzg_link_speed",0) }}</details><div class="text-xs mt-2 opacity-65">Negotiated link speed, not measured throughput.</div>
+      </div>

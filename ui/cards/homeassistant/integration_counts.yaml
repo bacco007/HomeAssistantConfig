@@ -1,0 +1,84 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Largest integrations
+  icon: mdi:chart-bar
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  card_mod:
+    style: |-
+      ha-card {
+        box-shadow: none !important;
+        border: none !important;
+        min-width: 0;
+      }
+  content: |-
+    {% macro val(e, places=1, factor=1, unit=none) -%}
+      {% set n=states(e)|float(none) %}
+      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+      {% else %}—{% endif %}
+    {%- endmacro %}
+    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+      </div>
+    {%- endmacro %}
+    {% macro row(label,e,places=1,factor=1,unit=none) -%}
+      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+    {%- endmacro %}
+    {% macro clock(e,fmt='%H:%M') -%}
+      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+    {%- endmacro %}
+    {% macro dt(v,fmt='%H:%M') -%}
+      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+    {%- endmacro %}
+    {% macro num(v,p=0,suffix='') -%}
+      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+    {%- endmacro %}
+    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+
+    {% macro chip(text,color) -%}<span class="rounded-md px-2 py-0.5 text-xs font-medium" style="background:rgba(128,128,128,.09);color:{{ color }}">{{ text|e }}</span>{%- endmacro %}
+    {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
+    {% macro list_strings(e,key,limit=12) -%}
+      {% set items=state_attr(e,key) %}
+      {% if not has_value(e) %}<div class="text-xs opacity-75">Source unavailable</div>
+      {% elif items is sequence and items is not string and items is not mapping %}
+        {% for item in items[:limit] %}
+          <div class="text-xs py-1.5 break-words" style="border-bottom:1px solid rgba(128,128,128,.11)">{{ item|string|e }}</div>
+        {% else %}<div class="text-xs opacity-70">No details reported</div>{% endfor %}
+        {% if items|count>limit %}<div class="text-xs opacity-65 mt-1">Showing {{ limit }} of {{ items|count }}</div>{% endif %}
+      {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
+    {%- endmacro %}
+    <div class="p-2">
+    {% set data=state_attr('sensor.ha_integrations_entity_count','details') %}
+    {% set total=states('sensor.entities')|int(none) %}
+    {% if data is sequence and data is not mapping and data is not string %}
+      {% set ns=namespace(rows=[]) %}
+      {% for r in data if r is mapping %}
+        {% set n=r.get('count')|int(none) %}
+        {% if r.get('integration') and n is not none and n>=0 %}{% set ns.rows=ns.rows+[{'integration':r.get('integration'),'count':n}] %}{% endif %}
+      {% endfor %}
+      {% set ranked=ns.rows|sort(attribute='count',reverse=true) %}
+      {% if ranked|count %}
+        {% set maxcount=ranked[0].get('count') %}
+        {% for r in ranked[:12] %}
+        <div class="py-1.5"><div class="flex justify-between gap-2 text-xs"><span class="font-medium break-words">{{ r.get('integration')|replace('_',' ')|title|e }}</span><span class="font-semibold" style="white-space:nowrap">{{ r.get('count') }}{% if total is not none and total>0 %} <span class="opacity-65 font-normal">({{ (100*r.get('count')/total)|round(1) }}%)</span>{% endif %}</span></div>
+        <div class="mt-1" style="height:4px;background:rgba(128,128,128,.12);border-radius:3px;overflow:hidden"><div style="height:100%;background:#60a5fa;width:{{ 100*r.get('count')/maxcount if maxcount>0 else 0 }}%"></div></div></div>
+        {% endfor %}
+        {% if states('sensor.ha_integrations_entity_count')|float(none)==0 and ranked|count>0 %}
+        <div class="text-xs mt-2" style="color:#fbbf24">Summary state is zero; ranking uses the populated detail records.</div>
+        {% endif %}
+        <div class="text-xs opacity-65 mt-2">Top {{ [12,ranked|count]|min }} of {{ ranked|count }} integration records. Shares use the separately reported entity count.</div>
+      {% else %}<div class="text-xs opacity-75">No usable integration records</div>{% endif %}
+    {% else %}<div class="text-xs opacity-75">Integration details unavailable</div>{% endif %}
+    </div>

@@ -1,0 +1,64 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Rainfall intensity · Tamworth IFD
+  icon: mdi:chart-timeline-variant
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  card_mod:
+    style: |-
+      ha-card {
+        box-shadow: none !important;
+        border: none !important;
+        min-width: 0;
+      }
+  content: |-
+    {% macro val(e, places=1, factor=1, unit=none) -%}
+      {% set n=states(e)|float(none) %}
+      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+      {% else %}—{% endif %}
+    {%- endmacro %}
+    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+      </div>
+    {%- endmacro %}
+    {% macro row(label,e,places=1,factor=1,unit=none) -%}
+      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+    {%- endmacro %}
+    {% macro clock(e,fmt='%H:%M') -%}
+      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+    {%- endmacro %}
+    {% macro dt(v,fmt='%H:%M') -%}
+      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+    {%- endmacro %}
+    {% macro num(v,p=0,suffix='') -%}
+      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+    {%- endmacro %}
+    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+    {% macro weather_icon(c) -%}
+      {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
+    {%- endmacro %}
+    <div class="p-2">
+    <table class="w-full text-xs" style="table-layout:fixed;font-variant-numeric:tabular-nums">
+    <thead class="opacity-65"><tr><th class="text-left">Window</th>{% for label in ['Now','Event','Week','Year'] %}<th class="text-right">{{ label }}</th>{% endfor %}</tr></thead><tbody>
+    {% for label,duration in [['5m',5],['10m',10],['20m',20],['30m',30],['1h',60],['2h',120],['6h',360],['12h',720],['24h',1440]] %}
+    <tr style="border-top:1px solid rgba(128,128,128,.1)"><td class="py-2 font-medium">{{ label }}</td>
+    {% for prefix in ['intensity','event_max','weekly_max','yearly_max'] %}
+     {% set e='sensor.rainfall_'~prefix~'_'~duration~'m' %}
+     {% set n=states(e)|float(none) %}
+     {% set frequency=state_attr(e,'frequency') %}
+     <td class="text-right py-2"><div class="font-semibold" style="color:{{ '#60a5fa' if loop.first else 'var(--primary-text-color)' }}">{{ num(n,1) }}</div>{% if n is not none and frequency is string and frequency %}<div class="opacity-75" style="font-size:10px;color:#fbbf24;overflow-wrap:anywhere">{{ frequency|replace('1 EY / 63.2% AEP','1 EY')|replace('1 in 100 AEP / 1% AEP','1% AEP')|e }}</div>{% endif %}</td>
+    {% endfor %}</tr>{% endfor %}
+    </tbody></table><div class="text-xs opacity-65 mt-2">mm/h · Frequency shown when supplied by the IFD integration. Missing rolling windows are not zero rainfall.</div>
+    </div>

@@ -1,0 +1,35 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Regional traffic · FlightRadar24
+    icon: mdi:radar
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set id='sensor.flightradar24_current_in_area' %}
+      {% set raw=state_attr(id,'flights') %}
+      {% set valid=has_value(id) and raw is sequence and raw is not string and raw is not mapping %}
+      {% set rows=raw | select('mapping') | list if valid else [] %}
+      {% set n=states(id) | int(none) %}
+      {% macro flight(r) -%}
+        {% set origin=r.get('airport_origin_code_iata') or r.get('airport_origin_code_icao') %}{% set dest=r.get('airport_destination_code_iata') or r.get('airport_destination_code_icao') %}
+        <div class="flex items-center gap-2 py-2" style="border-top:1px solid rgba(128,128,128,.12)"><div class="flex-1 min-w-0"><div class="text-sm font-semibold">{{ (r.get('flight_number') or r.get('callsign') or r.get('aircraft_registration') or 'Unknown flight') | e }} <span class="text-xs opacity-65 font-normal">{{ r.get('aircraft_code') | default('',true) | e }}</span></div><div class="text-xs opacity-70" style="overflow-wrap:anywhere">{{ [r.get('airline_short') or r.get('airline'),r.get('aircraft_registration')] | reject('none') | reject('equalto','') | join(' · ') | e }}</div></div>{% if origin or dest %}<span class="text-xs text-right opacity-80">{{ origin | default('—',true) | e }} → {{ dest | default('—',true) | e }}</span>{% endif %}</div>
+      {%- endmacro %}
+      <div class="p-2"><div class="flex items-center gap-2 rounded-lg p-2 mb-1" style="background:rgba(96,165,250,.08)"><ha-icon icon="mdi:radar" style="color:#60a5fa;--mdc-icon-size:24px"></ha-icon><div class="flex-1 text-sm font-semibold">Aircraft in FR24 area</div><div class="text-2xl font-bold" style="color:#60a5fa">{{ n if n is not none else '—' }}</div></div>
+      {% for r in rows[:4] %}{{ flight(r) }}{% else %}<div class="text-xs opacity-70 p-2">{{ 'No flights in area' if valid else 'Regional data unavailable' }}</div>{% endfor %}
+      {% if rows | count > 4 %}<details class="mt-1"><summary class="text-xs opacity-75" style="cursor:pointer">More aircraft ({{ rows | count - 4 }})</summary>{% for r in rows[4:12] %}{{ flight(r) }}{% endfor %}{% if rows | count > 12 %}<div class="text-xs opacity-60">Showing 12 of {{ rows | count }}</div>{% endif %}</details>{% endif %}
+      <div class="text-xs opacity-55 mt-2">FR24 regional area differs from local ADS-B receiver coverage.</div></div>

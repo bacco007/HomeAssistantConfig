@@ -1,6 +1,7 @@
 ---
 type: vertical-stack
 cards:
+
   - type: custom:bubble-card
     card_type: separator
     name: Webcam - Tamworth Airport
@@ -9,25 +10,52 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
+      }
+
+  # Primary camera
+
+  - type: picture-glance
+    title: Camera 1
+    image: https://view.myairportcams.com/YSTW/showimagecamera1.php
+    entities: []
+    tap_action:
+      action: url
+      url_path: https://view.myairportcams.com/YSTW/showimagecamera1.php
+    hold_action:
+      action: none
+    card_mod: &webcam_style
+      style: |
+        ha-card {
+          border-radius: 12px;
+          overflow: hidden;
+          box-shadow: none !important;
         }
-  - type: custom:tabbed-card
-    options: {}
-    tabs:
-      - card:
-          type: picture
-          image: https://view.myairportcams.com/YSTW/showimagecamera1.php
 
-        attributes:
-          label: Camera 1
-      - card:
-          type: picture
-          image: https://view.myairportcams.com/YSTW/showimagecamera2.php
+  # # Secondary cameras
 
-        attributes:
-          label: Camera 2
-      - card:
-          type: picture
-          image: https://view.myairportcams.com/YSTW/showimagecamera3.php
+  # - type: grid
+  #   columns: 2
+  #   square: false
+  #   cards:
 
-        attributes:
-          label: Camera 3
+  #     - type: picture-glance
+  #       title: Camera 2
+  #       image: https://view.myairportcams.com/YSTW/showimagecamera2.php
+  #       entities: []
+  #       tap_action:
+  #         action: url
+  #         url_path: https://view.myairportcams.com/YSTW/showimagecamera2.php
+  #       hold_action:
+  #         action: none
+  #       card_mod: *webcam_style
+
+  #     - type: picture-glance
+  #       title: Camera 3
+  #       image: https://view.myairportcams.com/YSTW/showimagecamera3.php
+  #       entities: []
+  #       tap_action:
+  #         action: url
+  #         url_path: https://view.myairportcams.com/YSTW/showimagecamera3.php
+  #       hold_action:
+  #         action: none
+  #       card_mod: *webcam_style

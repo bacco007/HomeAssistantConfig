@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 title: Now Playing
 path: media
 type: custom:grid-layout

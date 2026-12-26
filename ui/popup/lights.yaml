@@ -1,55 +1,37 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    hash: '#lights'
-    button_type: state
-    name: Lights
-    icon: mdi:lightbulb
-    show_state: false
-    show_last_updated: false
-    show_attribute: false
-    scrolling_effect: false
-  - entity: light.lights
-    type: custom:bubble-card
-    card_type: button
-    button_type: slider
-    show_state: true
-    styles: >-
-      ${state === 'on' ? icon.setAttribute("icon", "mdi:lightbulb") :
-      icon.setAttribute("icon", "mdi:lightbulb-off")};
-    sub_button:
-      - show_background: false
-        show_icon: false
-        show_name: false
-        show_attribute: true
-        attribute: brightness
-  - type: custom:auto-entities
-    filter:
-      include:
-        - domain: light
-          options:
-            type: custom:bubble-card
-            card_type: button
-            button_type: slider
-            show_state: true
-            styles: >-
-              ${state === 'on' ? icon.setAttribute("icon", "mdi:lightbulb") :
-              icon.setAttribute("icon", "mdi:lightbulb-off")};
-            sub_button:
-              - show_background: false
-                show_icon: false
-                show_name: false
-                show_attribute: true
-                attribute: brightness
-      exclude:
-        - entity_id: light.lights
-        - entity_id: light.browser*
-        - state: unavailable
-    card:
-      type: custom:layout-card
-      cards: []
-      layout_type: masonry
-    sort:
-      method: friendly_name
+- type: custom:bubble-card
+  card_type: pop-up
+  hash: '#lights'
+  button_type: state
+  name: Lights
+  icon: mdi:lightbulb
+  show_state: false
+  show_last_updated: false
+  show_attribute: false
+  scrolling_effect: false
+  background_update: false
+- type: tile
+  entity: light.lights
+  name: All lights
+  features:
+  - type: light-brightness
+- type: custom:auto-entities
+  show_empty: true
+  card:
+    type: entities
+    title: Lights
+    show_header_toggle: false
+    state_color: true
+  filter:
+    include:
+    - domain: light
+    exclude:
+    - entity_id: light.lights
+    - entity_id: light.browser*
+    - state: unavailable
+    - state: unknown
+  sort:
+    method: friendly_name
+    ignore_case: true

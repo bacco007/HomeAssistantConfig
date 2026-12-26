@@ -1,0 +1,58 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Reception performance
+    icon: mdi:waveform
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set metrics=[
+        {'id':'sensor.ads_b_station_message_rate','label':'Messages','unit':'msg/s','digits':1,'icon':'mdi:chart-timeline-variant','colour':'#60a5fa'},
+        {'id':'sensor.ads_b_station_signal_to_noise_ratio','label':'Signal / noise','unit':'dB','digits':1,'icon':'mdi:signal-cellular-3','colour':'#60a5fa'},
+        {'id':'sensor.ads_b_station_demodulator_load','label':'Decoder load','unit':'%','digits':1,'icon':'mdi:cpu-64-bit','colour':'var(--primary-text-color)'},
+        {'id':'sensor.ads_b_station_signal_level','label':'Signal','unit':'dBFS','digits':1,'icon':'mdi:signal','colour':'var(--primary-text-color)'},
+        {'id':'sensor.ads_b_station_noise_level','label':'Noise','unit':'dBFS','digits':1,'icon':'mdi:waveform','colour':'var(--primary-text-color)'},
+        {'id':'sensor.ads_b_station_gain','label':'Gain','unit':'dB','digits':1,'icon':'mdi:amplifier','colour':'var(--primary-text-color)'},
+        {'id':'sensor.ads_b_station_message_error_rate','label':'Error rate','unit':'%','digits':1,'icon':'mdi:alert-outline','colour':'var(--primary-text-color)'},
+        {'id':'sensor.ads_b_station_gps_interference','label':'GPS interference','unit':'%','digits':1,'icon':'mdi:crosshairs-gps','colour':'var(--primary-text-color)'},
+        {'id':'sensor.ads_b_station_samples_dropped','label':'Samples dropped','unit':'','digits':0,'icon':'mdi:database-remove-outline','colour':'var(--primary-text-color)'}
+      ] %}
+      {% set ns=namespace(periods=[]) %}
+      <div class="p-2">
+        <div class="grid grid-cols-3 gap-1.5">
+          {% for m in metrics %}
+            {% set v=states(m.id)|float(none) %}{% set period=state_attr(m.id,'period') %}
+            {% if period and period not in ns.periods %}{% set ns.periods=ns.periods+[period] %}{% endif %}
+            <div class="rounded-lg px-2 py-1.5 min-w-0" title="{{ (m.label ~ (' · ' ~ period|string if period else ''))|e }}" style="background:rgba(128,128,128,.06)">
+              <div class="flex gap-1 items-center" style="font-size:10px;line-height:1.25;color:var(--secondary-text-color)">
+                <ha-icon icon="{{ m.icon }}" style="--mdc-icon-size:13px;flex-shrink:0"></ha-icon>
+                <span style="min-width:0;overflow-wrap:anywhere">{{ m.label }}</span>
+              </div>
+              <div class="mt-1 font-semibold" style="font-size:16px;line-height:1.15;color:{{ m.colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">
+                {% if v is not none %}{{ ('%.' ~ m.digits ~ 'f')|format(v) }}{% if m.unit %}<span class="font-normal" style="font-size:10px;color:var(--secondary-text-color)"> {{ m.unit }}</span>{% endif %}{% else %}—{% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        {% set start=as_timestamp(states('sensor.ads_b_station_decoder_started'),none) %}
+        {% set updated=as_timestamp(states('sensor.ads_b_station_receiver_updated'),none) %}
+        <div class="text-xs opacity-65 mt-2" style="line-height:1.35">
+          {% if ns.periods %}<div>Reported measurement windows: {{ ns.periods|map('string')|join(', ')|replace('last1min','last 1 min')|e }}</div>{% endif %}
+          {% if start is not none %}<div>Decoder started {{ start|timestamp_custom('%d %b %H:%M',true) }}</div>{% endif %}
+          {% if updated is not none %}<div>Receiver updated {{ updated|timestamp_custom('%H:%M:%S',true) }}</div>{% endif %}
+        </div>
+      </div>

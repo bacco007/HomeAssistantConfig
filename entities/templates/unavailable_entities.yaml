@@ -78,15 +78,15 @@ actions:
           {% set dev_id = device_id(entity) %}
 
           {% if dev_id %}
-            {% set existing = ns.devices.get(
-              dev_id,
-              {
+            {% set existing = ns.devices.get(dev_id) %}
+            {% if existing is none %}
+              {% set existing = {
                 'name': device_attr(dev_id, 'name_by_user')
                   or device_attr(dev_id, 'name')
                   or dev_id,
                 'count': 0
-              }
-            ) %}
+              } %}
+            {% endif %}
 
             {% set ns.devices = dict(
               ns.devices,
@@ -127,13 +127,14 @@ actions:
           none=[]
         ) %}
 
+        {% set excluded = set(ignored_entities) %}
         {% for entity in states
           if entity.state in problem_states %}
 
           {% set ns.total = ns.total + 1 %}
 
           {% if entity.domain not in excluded_domains
-            and entity.entity_id not in ignored_entities %}
+            and entity.entity_id not in excluded %}
 
             {% if entity.state == 'unknown' %}
               {% set ns.unknown =

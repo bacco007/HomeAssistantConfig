@@ -1,259 +1,69 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:bubble-card
-    card_type: separator
-    name: Weather Long Term Stats
-    icon: mdi:weather-partly-snowy-rainy
-    styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
-    entities:
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.weather_temperature
-          name: Temperature
-          state: ""
-        entities:
-          - type: custom:hui-element
-            card_type: grid
-            columns: 3
-            square: false
-            cards:
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_temperature
-                name: Min Day
-                stat_type: min
-                period:
-                  calendar:
-                    period: day
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_temperature
-                name: Min Month
-                stat_type: min
-                period:
-                  calendar:
-                    period: month
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_temperature
-                name: Min Year
-                stat_type: min
-                period:
-                  calendar:
-                    period: year
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_temperature
-                name: Max Day
-                stat_type: max
-                period:
-                  calendar:
-                    period: day
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_temperature
-                name: Max Month
-                stat_type: max
-                period:
-                  calendar:
-                    period: month
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_temperature
-                name: Max Year
-                stat_type: max
-                period:
-                  calendar:
-                    period: year
-          - type: custom:hui-element
-            style: |
-              ha-card {
-                background-color: none;
-                box-shadow: none;
-              }
-            card_type: statistics-graph
-            chart_type: line
-            period: day
-            entities:
-              - sensor.weather_temperature
-            days_to_show: 365
-            stat_types:
-              - mean
-              - max
-              - min
-            hide_legend: true
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.weather_precipitation_today
-          name: Rainfall
-          state: ""
-        entities:
-          - type: custom:hui-element
-            card_type: grid
-            columns: 3
-            square: false
-            cards:
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_precipitation_today
-                name: Max Day
-                stat_type: max
-                period:
-                  calendar:
-                    period: day
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_precipitation_today
-                name: Max Month
-                stat_type: max
-                period:
-                  calendar:
-                    period: month
-              - type: statistic
-                style: |
-                  ha-card {
-                    background-color: none;
-                    box-shadow: none;
-                  }
-                entity: sensor.weather_precipitation_today
-                name: Max Year
-                stat_type: max
-                period:
-                  calendar:
-                    period: year
-          - type: custom:hui-element
-            style: |
-              ha-card {
-                background-color: none;
-                box-shadow: none;
-              }
-            card_type: statistics-graph
-            chart_type: line
-            period: day
-            entities:
-              - sensor.weather_precipitation_today
-            days_to_show: 365
-            stat_types:
-              - mean
-              - max
-              - min
-            hide_legend: true
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.weather_humidity
-          name: Humidity
-          state: ""
-        entities:
-          - type: custom:hui-element
-            style: |
-              ha-card {
-                background-color: none;
-                box-shadow: none;
-              }
-            card_type: statistics-graph
-            chart_type: line
-            period: day
-            entities:
-              - sensor.weather_humidity
-            days_to_show: 365
-            stat_types:
-              - mean
-              - max
-              - min
-            hide_legend: true
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 5
-        head:
-          type: custom:template-entity-row
-          entity: sensor.weather_barometric_pressure
-          name: Pressure
-          state: ""
-        entities:
-          - type: custom:hui-element
-            style: |
-              ha-card {
-                background-color: none;
-                box-shadow: none;
-              }
-            card_type: statistics-graph
-            chart_type: line
-            period: day
-            entities:
-              - sensor.weather_barometric_pressure
-            days_to_show: 365
-            stat_types:
-              - mean
-              - max
-              - min
-            hide_legend: true
+- type: custom:bubble-card
+  card_type: separator
+  name: Weather records & historical context
+  icon: mdi:calendar-clock
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  card_mod:
+    style: |-
+      ha-card {
+        box-shadow: none !important;
+        border: none !important;
+        min-width: 0;
+      }
+  content: |-
+    {% macro val(e, places=1, factor=1, unit=none) -%}
+      {% set n=states(e)|float(none) %}
+      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+      {% else %}—{% endif %}
+    {%- endmacro %}
+    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+      </div>
+    {%- endmacro %}
+    {% macro row(label,e,places=1,factor=1,unit=none) -%}
+      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+    {%- endmacro %}
+    {% macro clock(e,fmt='%H:%M') -%}
+      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+    {%- endmacro %}
+    {% macro dt(v,fmt='%H:%M') -%}
+      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+    {%- endmacro %}
+    {% macro num(v,p=0,suffix='') -%}
+      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+    {%- endmacro %}
+    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+    {% macro weather_icon(c) -%}
+      {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
+    {%- endmacro %}
+    <div class="p-2">
+    <table class="w-full text-xs" style="font-variant-numeric:tabular-nums"><thead class="opacity-65"><tr><th class="text-left">Period</th><th class="text-right">Low °C</th><th class="text-right">High °C</th></tr></thead><tbody>
+    {% for label,period in [['Week','week'],['Month','month'],['Year','year'],['All time','all_time']] %}
+    <tr style="border-top:1px solid rgba(128,128,128,.1)"><td class="py-2">{{ label }}</td><td class="text-right" style="color:#60a5fa">{{ num(states('sensor.weather_station_temperature_low_'~period),1) }}</td><td class="text-right font-semibold" style="color:#f87171">{{ num(states('sensor.weather_station_temperature_high_'~period),1) }}</td></tr>
+    {% endfor %}</tbody></table>
+    <div class="text-xs opacity-65 mt-2">Weather Station Core record sensors. WeatherFlow year statistics below are a separate dataset.</div><div class="grid grid-cols-2 gap-2 mt-2">
+    {{ tile("Year high","sensor.brisbane_st_sensors_year_temperature_high","mdi:thermometer-high","#f87171",1,1,none) }}
+    {{ tile("Year low","sensor.brisbane_st_sensors_year_temperature_low","mdi:thermometer-low","#60a5fa",1,1,none) }}
+    {{ tile("Rain days","sensor.brisbane_st_sensors_year_days_with_rain","mdi:weather-rainy","#60a5fa",0,1,none) }}
+    {{ tile("Freeze-free days","sensor.brisbane_st_sensors_year_freeze_free_days","mdi:snowflake-off","#2dd4bf",0,1,none) }}
+    {{ tile("Year solar energy","sensor.brisbane_st_sensors_year_solar_energy","mdi:solar-power","#fbbf24",1,1,none) }}
+    {{ tile("Year temperature swing","sensor.brisbane_st_sensors_year_biggest_temperature_swing","mdi:thermometer-lines","#a78bfa",1,1,none) }}
+    </div>{{ heading("Station records") }}{{ row("Maximum gust · year","sensor.weather_station_wind_gust_max_year",1,3.6,"km/h") }}
+    {{ row("Longest dry streak","sensor.weather_station_dry_streak_record",0,1,none) }}
+    {{ row("Longest heat streak","sensor.weather_station_heat_streak_record",0,1,none) }}
+    {{ row("Longest frost streak","sensor.weather_station_frost_streak_record",0,1,none) }}{{ heading("Existing temperature differential sensors") }}{{ row("High differential","sensor.weather_high_temperature_differential",1,1,none) }}
+    {{ row("Low differential","sensor.weather_low_temperature_differential",1,1,none) }}<div class="text-xs opacity-65 mt-2">Differentials retain their existing definitions; archive periods are not combined across providers.</div>
+    </div>

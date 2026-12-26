@@ -1,22 +1,33 @@
 ---
+triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: "/5"
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      low_battery_count: >
+        {% set ignore_entities = [] %}
+        {% set ns = namespace(count=0) %}
+        {% for entity in states.sensor
+          if 'battery' in entity.entity_id
+          and entity.entity_id not in ignore_entities
+          and entity.state not in ['unknown', 'unavailable'] %}
+          {% set level = entity.state | int(-1) %}
+          {% if 0 <= level <= 30 %}
+            {% set ns.count = ns.count + 1 %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.count }}
+
 sensor:
   - name: "Devices with Low Battery"
     unique_id: devices_with_low_battery
     unit_of_measurement: devices
-    state: >-
-      {%- set ignore_entities = [] %}
-      {{ states.sensor
-        | selectattr('entity_id', 'match', '.*battery.*')
-        | rejectattr('entity_id', 'in', ignore_entities)
-        | map(attribute='state')
-        | reject('in', ['unknown', 'unavailable'])
-        | map('int', -1) | select('le', 30)
-        | select('ge', 0)
-        | list | count
-      }}
-    icon: >-
-      {%- if is_state('sensor.devices_with_low_battery', '0') %}
-        mdi:battery-check
-      {%- else %}
-        mdi:battery-alert
-      {%- endif %}
+    state: "{{ low_battery_count }}"
+    icon: >
+      {{ 'mdi:battery-check' if low_battery_count == 0
+        else 'mdi:battery-alert' }}

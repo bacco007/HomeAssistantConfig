@@ -1,0 +1,60 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: DNS performance · 7 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:statistics-graph-chart-card
+    card_header: DNS blocked ratio (%)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.adguard_home_dns_queries_blocked_ratio
+        name: Daily average
+        aggregate_func: avg
+        color: "#c4b5fd"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: DNS processing (ms)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.adguard_home_average_processing_speed
+        name: Daily average
+        aggregate_func: avg
+        color: "#60a5fa"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []

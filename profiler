@@ -1,0 +1,19 @@
+ha_profile() {
+  curl -sS -X POST \
+    -H "Authorization: Bearer $SUPERVISOR_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d "${2:-{}}" \
+    "http://supervisor/core/api/services/profiler/$1"
+}
+
+ha_profile start '{"seconds": 60}'
+ha_profile memory '{"seconds": 60}'
+ha_profile log_current_tasks '{}'
+ha_profile log_scheduled '{}'
+
+
+  curl -sS -X POST \
+    -H "Authorization: Bearer $SUPERVISOR_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d "'{"seconds": 60}'" \
+    "http://supervisor/core/api/services/profiler/start"

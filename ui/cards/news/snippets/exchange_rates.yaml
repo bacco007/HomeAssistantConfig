@@ -3,40 +3,130 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Exchange Rates
+    name: AUD exchange rates
     icon: mdi:currency-usd
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
         }
+    content: |-
+      {% set groups = [["", [["sensor.yahoofinance_audusd_x", "AUDUSD=X", "AUD/USD", "USD"], ["sensor.yahoofinance_audeur_x", "AUDEUR=X", "AUD/EUR", "EUR"], ["sensor.yahoofinance_audgbp_x", "AUDGBP=X", "AUD/GBP", "GBP"], ["sensor.yahoofinance_audnzd_x", "AUDNZD=X", "AUD/NZD", "NZD"]]]] %}
+      {% set mode = "currency" %}
+      {% set limit = 0 %}
 
-    # {% for s in states | selectattr('entity_id','search','sensor.yahoofinance') | selectattr('entity_id','search','_x') | sort(attribute="attributes.friendly_name")  -%}
-    # {% if s.attributes.quoteType != "EQUITY" and s.attributes.quoteType != "INDEX" -%}
-    # - type: custom:decluttering-card
-    #   template: mushroom_finance
-    #   variables:
-    #     - entity: {{s.entity_id}}
-    # {% endif %}
-    # {%- endfor %}
-
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - type: custom:decluttering-card
-        template: mushroom_finance
-        variables:
-          - entity: sensor.yahoofinance_audeur_x
-      - type: custom:decluttering-card
-        template: mushroom_finance
-        variables:
-          - entity: sensor.yahoofinance_audgbp_x
-      - type: custom:decluttering-card
-        template: mushroom_finance
-        variables:
-          - entity: sensor.yahoofinance_audnzd_x
-      - type: custom:decluttering-card
-        template: mushroom_finance
-        variables:
-          - entity: sensor.yahoofinance_audusd_x
+      {% macro amount(n, mode) -%}
+        {% if n is none %}—
+        {% elif mode == 'index' %}{{ '{:,.2f}'.format(n) }}
+        {% elif mode == 'currency' %}{{ '{:.4f}'.format(n) }}
+        {% elif n == 0 %}0
+        {% elif mode == 'crypto' and n | abs < 1 %}{{ ('%.10f' | format(n)).rstrip('0').rstrip('.') }}
+        {% elif n | abs < 1 %}{{ '{:,.4f}'.format(n) }}
+        {% else %}{{ '{:,.2f}'.format(n) }}
+        {% endif %}
+      {%- endmacro %}
+      {% macro quote_row(r, mode) -%}
+        {% set c = '#4ade80' if r.pct is not none and r.pct > 0 else '#f87171' if r.pct is not none and r.pct < 0 else 'var(--secondary-text-color)' %}
+        <div class="py-2" style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,.66fr);align-items:center;gap:6px;min-width:0;border-top:1px solid rgba(128,128,128,.12)">
+          <div class="min-w-0" style="overflow-wrap:anywhere">
+            <div class="text-sm font-semibold leading-tight">{{ (r.name if mode == 'index' or mode == 'currency' else r.symbol) | e }}</div>
+            {% if mode not in ['index','currency'] and r.name != r.symbol %}
+              <div class="text-xs opacity-70" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ r.name | e }}">{{ r.name | e }}</div>
+            {% endif %}
+            <div class="text-xs opacity-65" style="overflow-wrap:anywhere">
+              {% if not r.available %}Unavailable
+              {% else %}
+                <span style="color:{{ '#4ade80' if r.market == 'REGULAR' else '#fbbf24' if r.market in ['PRE','POST','PREPRE','POSTPOST'] else 'var(--secondary-text-color)' }}">{{ {'REGULAR':'Open','CLOSED':'Closed','PRE':'Pre-market','POST':'After-hours','PREPRE':'Pre-market','POSTPOST':'After-hours'}.get(r.market,r.market | replace('_',' ') | title if r.market else 'Status unknown') | e }}</span>
+                {% if r.ts is not none %} · {{ r.ts | timestamp_custom('%d %b %H:%M',true) }}{% endif %}
+              {% endif %}
+            </div>
+          </div>
+          <div class="text-right min-w-0" style="font-variant-numeric:tabular-nums;overflow-wrap:anywhere">
+            <div class="text-sm font-semibold">{{ amount(r.price,mode) }}</div>
+            {% if r.unit %}<div class="text-xs opacity-65">{{ r.unit | e }}</div>{% endif %}
+          </div>
+          <div class="text-right min-w-0" style="color:{{ c }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">
+            <div class="text-sm font-semibold">{{ '%+.2f%%' | format(r.pct) if r.pct is not none else '—' }}</div>
+            {% if r.change is not none %}<div class="text-xs opacity-80">{{ '+' if r.change > 0 else '−' if r.change < 0 else '' }}{{ amount(r.change | abs,mode) }}</div>{% endif %}
+          </div>
+        </div>
+      {%- endmacro %}
+      <div class="p-2">
+        {% for group in groups %}
+          {% set ns = namespace(rows=[],up=0,down=0,flat=0,valid=0,known=0) %}
+          {% for q in group[1] %}
+            {% set e = q[0] %}
+            {% set available = has_value(e) %}
+            {% set price = state_attr(e,'regularMarketPrice') | float(none) if available else none %}
+            {% if price is none and available %}{% set price = states(e) | float(none) %}{% endif %}
+            {% set pct = state_attr(e,'regularMarketChangePercent') | float(none) if available else none %}
+            {% set change = state_attr(e,'regularMarketChange') | float(none) if available else none %}
+            {% if pct is not none %}
+              {% set ns.known = ns.known + 1 %}
+              {% if pct > 0 %}{% set ns.up = ns.up + 1 %}{% elif pct < 0 %}{% set ns.down = ns.down + 1 %}{% else %}{% set ns.flat = ns.flat + 1 %}{% endif %}
+            {% endif %}
+            {% if price is not none %}{% set ns.valid = ns.valid + 1 %}{% endif %}
+            {% set t = state_attr(e,'regularMarketTime') if available else none %}
+            {% set n = t | float(none) %}
+            {% set ts = (n/1000 if n > 100000000000 else n) if n is not none else as_timestamp(t,none) %}
+            {% set ts = ts if ts is not none and ts > 0 else none %}
+            {% set name = q[2] if mode == 'index' or mode == 'currency' else state_attr(e,'friendly_name') or q[2] %}
+            {% set symbol = state_attr(e,'symbol') or q[1] %}
+            {% set unit = 'pts' if mode == 'index' else state_attr(e,'unit_of_measurement') or q[3] %}
+            {% set ns.rows = ns.rows + [{'symbol':symbol,'name':name,'unit':unit,'available':available,'price':price,'pct':pct,'change':change,'ts':ts,'market':state_attr(e,'marketState') | default('',true) if available else '', 'sort_change':pct | abs if pct is not none else -1}] %}
+          {% endfor %}
+          {% if group[0] %}
+            <div class="text-sm font-semibold pt-2 pb-1" style="color:#60a5fa">{{ group[0] }}</div>
+          {% endif %}
+          {% if limit > 0 %}
+            <div class="rounded-lg px-2 py-2 my-1" style="background:rgba(128,128,128,.055)">
+              <div class="flex items-center justify-between gap-1 text-xs" style="font-variant-numeric:tabular-nums">
+                <span style="color:#4ade80">▲ {{ ns.up }}</span>
+                <span style="color:#f87171">▼ {{ ns.down }}</span>
+                <span class="opacity-70">Unchanged {{ ns.flat }}</span>
+                <span class="opacity-65">{{ ns.known }}/{{ ns.rows | count }} changes</span>
+              </div>
+              {% if ns.known > 0 %}
+                <div class="flex mt-1.5" style="height:5px;border-radius:4px;overflow:hidden">
+                  <div style="width:{{ 100*ns.up/ns.known }}%;background:#4ade80"></div>
+                  <div style="width:{{ 100*ns.flat/ns.known }}%;background:rgba(128,128,128,.45)"></div>
+                  <div style="width:{{ 100*ns.down/ns.known }}%;background:#f87171"></div>
+                </div>
+              {% endif %}
+            </div>
+            {% set ranked = ns.rows | sort(attribute='sort_change',reverse=true) | list %}
+            <div class="text-xs opacity-75 mt-2">Largest reported session moves</div>
+            {% set shown = ranked[:limit] %}
+          {% else %}
+            {% set ranked = ns.rows %}
+            {% set shown = ranked %}
+          {% endif %}
+          <div class="grid grid-cols-3 gap-1 py-1 mt-1 text-xs opacity-65" style="grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,.66fr)">
+            <span>{{ 'Market' if mode == 'index' else 'Pair' if mode == 'currency' else 'Symbol' }}</span><span class="text-right">{{ 'Rate' if mode == 'currency' else 'Price' }}</span><span class="text-right">Change</span>
+          </div>
+          {% for row in shown %}{{ quote_row(row,mode) }}{% endfor %}
+          {% if limit > 0 and ranked | count > limit %}
+            <details class="mt-1 mb-2">
+              <summary class="text-xs py-2 opacity-75" style="cursor:pointer">Other listings ({{ ranked | count - limit }})</summary>
+              {% for row in ranked[limit:] | sort(attribute='symbol') %}{{ quote_row(row,mode) }}{% endfor %}
+            </details>
+          {% endif %}
+          {% if ns.valid < ns.rows | count %}<div class="text-xs py-1" style="color:#fbbf24">{{ ns.valid }} of {{ ns.rows | count }} quotes available</div>{% endif %}
+        {% endfor %}
+        {% if mode == 'crypto' %}
+          <div class="text-xs opacity-65 mt-2">Zero values reflect the feed's reported precision; small prices use extra decimals when available.</div>
+        {% endif %}
+        {% if mode == 'currency' %}
+          <div class="text-xs opacity-65 mt-2">Quote currency per 1 AUD.</div>
+        {% endif %}
+        <div class="text-xs opacity-60 mt-2">Yahoo Finance · reported regular-session quotes, not necessarily live. Times are local.</div>
+      </div>

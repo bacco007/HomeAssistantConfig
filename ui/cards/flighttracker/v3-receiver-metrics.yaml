@@ -1,0 +1,38 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Reception performance
+    icon: mdi:waveform
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set metrics=[
+        {'id':'sensor.ads_b_station_message_rate','label':'Messages','unit':'msg/s','digits':1,'icon':'mdi:chart-timeline-variant'},
+        {'id':'sensor.ads_b_station_signal_level','label':'Signal','unit':'dBFS','digits':1,'icon':'mdi:signal'},
+        {'id':'sensor.ads_b_station_noise_level','label':'Noise','unit':'dBFS','digits':1,'icon':'mdi:waveform'},
+        {'id':'sensor.ads_b_station_signal_to_noise_ratio','label':'Signal / noise','unit':'dB','digits':1,'icon':'mdi:signal-cellular-3'},
+        {'id':'sensor.ads_b_station_gain','label':'Gain','unit':'dB','digits':1,'icon':'mdi:amplifier'},
+        {'id':'sensor.ads_b_station_demodulator_load','label':'Decoder load','unit':'%','digits':1,'icon':'mdi:cpu-64-bit'},
+        {'id':'sensor.ads_b_station_message_error_rate','label':'Reported error rate','unit':'%','digits':1,'icon':'mdi:alert-outline'},
+        {'id':'sensor.ads_b_station_gps_interference','label':'GPS interference','unit':'%','digits':1,'icon':'mdi:crosshairs-gps'},
+        {'id':'sensor.ads_b_station_samples_dropped','label':'Samples dropped','unit':'','digits':0,'icon':'mdi:database-remove-outline'}] %}
+      <div class="p-2"><div class="grid grid-cols-2 gap-2">
+      {% for m in metrics %}{% set v=states(m.id) | float(none) %}<div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.07)"><div class="flex gap-1 items-center text-xs opacity-70"><ha-icon icon="{{ m.icon }}" style="--mdc-icon-size:16px"></ha-icon>{{ m.label }}</div><div class="text-lg font-semibold" style="font-variant-numeric:tabular-nums">{{ (('%.' ~ m.digits ~ 'f') | format(v)) ~ (' ' ~ m.unit if m.unit else '') if v is not none else '—' }}</div>{% if state_attr(m.id,'period') %}<div class="text-xs opacity-55">{{ state_attr(m.id,'period') | e }}</div>{% endif %}</div>{% endfor %}
+      </div>
+      {% set start=as_timestamp(states('sensor.ads_b_station_decoder_started'),none) %}{% set updated=as_timestamp(states('sensor.ads_b_station_receiver_updated'),none) %}
+      <div class="text-xs opacity-65 mt-2">{% if start is not none %}Decoder started {{ start | timestamp_custom('%d %b %H:%M',true) }}{% endif %}{% if updated is not none %} · Receiver updated {{ updated | timestamp_custom('%H:%M:%S',true) }}{% endif %}</div>
+      </div>

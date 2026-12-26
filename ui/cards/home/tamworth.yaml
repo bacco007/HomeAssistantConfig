@@ -77,19 +77,11 @@ cards:
          Configuration
          -------------------------------------------------------- #}
 
-      {% set summary_entity = 'sensor.tamworth_summary' %}
-
       {% set nearby_entity =
         'binary_sensor.livetrafficnsw_nearby_active_incident' %}
 
       {% set regional_entity =
         'sensor.live_traffic_nsw_regional_incidents' %}
-
-      {% set current_outages_entity =
-        'sensor.essential_energy_outages_current' %}
-
-      {% set planned_outages_entity =
-        'sensor.essential_energy_outages_future' %}
 
       {% set fire_entity =
         'sensor.nsw_rfs_alerts_near_me' %}
@@ -98,7 +90,6 @@ cards:
         'sensor.nswhazardwatch_current' %}
 
       {% set max_traffic = 6 %}
-      {% set max_outages = 5 %}
 
       {% set neutral = 'var(--secondary-text-color)' %}
       {% set amber = '#fbbf24' %}
@@ -122,16 +113,8 @@ cards:
 
       {% set metrics = [
         {
-          'label': 'Outages',
-          'attribute': 'ee_outages',
-          'source': current_outages_entity,
-          'icon': 'mdi:transmission-tower-off',
-          'colour': amber,
-          'background': 'rgba(251,191,36,0.10)'
-        },
-        {
           'label': 'Traffic · ' ~ nearby_radius ~ 'km',
-          'attribute': 'livetraffic_incidents',
+          'attribute': 'count',
           'source': nearby_entity,
           'icon': 'mdi:traffic-cone',
           'colour': amber,
@@ -139,7 +122,7 @@ cards:
         },
         {
           'label': 'Fires',
-          'attribute': 'fires_near_me',
+          'attribute': none,
           'source': fire_entity,
           'icon': 'mdi:fire-alert',
           'colour': red,
@@ -147,7 +130,7 @@ cards:
         },
         {
           'label': 'Hazards',
-          'attribute': 'hazardwatch',
+          'attribute': none,
           'source': hazard_entity,
           'icon': 'mdi:waves',
           'colour': red,
@@ -164,10 +147,10 @@ cards:
       {% for metric in metrics %}
 
         {% set count =
-          state_attr(summary_entity, metric.attribute)
-          | int(none)
-          if has_value(summary_entity)
-            and has_value(metric.source)
+          (state_attr(metric.source, metric.attribute)
+            if metric.attribute is not none
+            else states(metric.source)) | int(none)
+          if has_value(metric.source)
           else none %}
 
         {% set valid =
@@ -280,114 +263,6 @@ cards:
         commenced | count + upcoming | count %}
 
       {# --------------------------------------------------------
-         Essential Energy outages
-         -------------------------------------------------------- #}
-
-      {% set outage_sources = [
-        {
-          'entity': current_outages_entity,
-          'type': 'current'
-        },
-        {
-          'entity': planned_outages_entity,
-          'type': 'planned'
-        }
-      ] %}
-
-      {% set outages = namespace(
-        current=[],
-        planned=[],
-        unavailable=0
-      ) %}
-
-      {% for source in outage_sources %}
-
-        {% set records =
-          state_attr(source.entity, 'data') %}
-
-        {% if has_value(source.entity)
-          and records is sequence
-          and records is not string
-          and records is not mapping %}
-
-          {% for item in records %}
-
-            {% if item is mapping %}
-
-              {% set start =
-                strptime(
-                  item.get('starttime') or '',
-                  '%d/%m/%Y %H:%M:%S',
-                  none
-                ) %}
-
-              {% set end =
-                strptime(
-                  item.get('endtime') or '',
-                  '%d/%m/%Y %H:%M:%S',
-                  none
-                ) %}
-
-              {% set distance =
-                item.get('dist_km') | float(none) %}
-
-              {% set customers =
-                item.get('customers_impacted') | int(none) %}
-
-              {% set record = {
-                'id': item.get('id') or '',
-                'reason': item.get('reason')
-                  or 'Reason unavailable',
-                'distance': distance,
-                'customers': customers,
-                'start': start,
-                'end': end,
-                'sort_date': start.strftime('%Y%m%d%H%M%S')
-                  if start is not none
-                  else '99999999999999',
-                'sort_distance': distance
-                  if distance is not none
-                  else 999999
-              } %}
-
-              {% if source.type == 'current' %}
-
-                {% set outages.current =
-                  outages.current + [record] %}
-
-              {% elif end is none
-                or end >= current.replace(tzinfo=none) %}
-
-                {% set outages.planned =
-                  outages.planned + [record] %}
-
-              {% endif %}
-
-            {% endif %}
-
-          {% endfor %}
-
-        {% else %}
-
-          {% set outages.unavailable =
-            outages.unavailable + 1 %}
-
-        {% endif %}
-
-      {% endfor %}
-
-      {% set current_outages =
-        outages.current | sort(attribute='sort_distance') %}
-
-      {% set planned_outages =
-        outages.planned
-        | sort(attribute='sort_distance')
-        | sort(attribute='sort_date') %}
-
-      {% set next_outage =
-        planned_outages | first | default(none) %}
-
-      {# --------------------------------------------------------
          NSW RFS alert statistics
          -------------------------------------------------------- #}
 
@@ -469,13 +344,11 @@ cards:
          -------------------------------------------------------- #}
 
       {% set data_complete =
-        summary.valid == 4
-        and state_attr(summary_entity, 'data_complete') == true
+        summary.valid == (metrics | count)
         and state_attr(nearby_entity, 'data_complete') == true
         and state_attr(nearby_entity, 'counts_match') == true
         and traffic_available
-        and state_attr(regional_entity, 'data_complete') == true
-        and outages.unavailable == 0 %}
+        and state_attr(regional_entity, 'data_complete') == true %}
 
       {# --------------------------------------------------------
          Reusable section heading
@@ -748,170 +621,6 @@ cards:
       {%- endmacro %}
 
       {# --------------------------------------------------------
-         Power outage row
-         -------------------------------------------------------- #}
-
-      {% macro outage_row(item, colour, planned=false) -%}
-
-        <div class="rounded-lg p-1.5"
-             style="background:rgba(128,128,128,0.06)">
-
-          <div class="flex items-start gap-2">
-
-            <div class="rounded-md flex items-center justify-center"
-                 style="
-                   width:30px;
-                   height:30px;
-                   flex-shrink:0;
-                   background:rgba(128,128,128,0.08);
-                 ">
-
-              <ha-icon
-                icon="{{ 'mdi:calendar-clock'
-                  if planned
-                  else 'mdi:transmission-tower-off' }}"
-                style="
-                  color:{{ colour }};
-                  --mdc-icon-size:19px;
-                ">
-              </ha-icon>
-
-            </div>
-
-            <div class="flex-1 min-w-0">
-
-              <div class="flex items-center gap-1">
-
-                <div class="text-sm font-semibold flex-1">
-
-                  {% if planned and item.start is not none %}
-
-                    {{ item.start.strftime('%a %d %b') }}
-
-                  {% else %}
-
-                    {{ item.reason | e }}
-
-                  {% endif %}
-
-                </div>
-
-                {% if item.distance is not none %}
-
-                  <div class="text-xs font-medium"
-                       style="
-                         color:{{ colour }};
-                         white-space:nowrap;
-                       ">
-
-                    {{ '%.1f' | format(item.distance) }} km
-
-                  </div>
-
-                {% endif %}
-
-              </div>
-
-              {% if item.start is not none
-                or item.end is not none %}
-
-                <div class="text-xs opacity-75 mt-0.5">
-
-                  {% if planned %}
-
-                    {% if item.start is not none %}
-
-                      {{ item.start.strftime('%H:%M') }}
-
-                    {% endif %}
-
-                    {% if item.end is not none %}
-
-                      {% if item.start is not none %} – {% endif %}
-
-                      {% if item.start is not none
-                        and item.start.date() != item.end.date() %}
-
-                        {{ item.end.strftime('%d %b, %H:%M') }}
-
-                      {% else %}
-
-                        {{ item.end.strftime('%H:%M') }}
-
-                      {% endif %}
-
-                    {% endif %}
-
-                  {% else %}
-
-                    {% if item.end is not none %}
-
-                      Estimated restoration:
-                      {{ item.end.strftime('%d %b, %H:%M') }}
-
-                    {% elif item.start is not none %}
-
-                      Started:
-                      {{ item.start.strftime('%d %b, %H:%M') }}
-
-                    {% endif %}
-
-                  {% endif %}
-
-                </div>
-
-              {% endif %}
-
-              <div class="flex items-center gap-1 mt-1">
-
-                <ha-icon
-                  icon="mdi:home-group"
-                  style="
-                    color:{{ colour }};
-                    --mdc-icon-size:14px;
-                    flex-shrink:0;
-                  ">
-                </ha-icon>
-
-                <div class="text-xs font-medium"
-                     style="color:{{ colour }}">
-
-                  {% if item.customers is not none %}
-
-                    {{ '{:,}'.format(item.customers) }}
-                    {{ 'customer'
-                      if item.customers == 1
-                      else 'customers' }}
-
-                  {% else %}
-
-                    Customers unavailable
-
-                  {% endif %}
-
-                </div>
-
-              </div>
-
-              {% if planned %}
-
-                <div class="text-xs opacity-70 mt-0.5">
-
-                  {{ item.reason | e }}
-
-                </div>
-
-              {% endif %}
-
-            </div>
-
-          </div>
-
-        </div>
-
-      {%- endmacro %}
-
-      {# --------------------------------------------------------
          Card rendering
          -------------------------------------------------------- #}
 
@@ -919,7 +628,7 @@ cards:
 
         <!-- Summary counters -->
 
-        <div class="grid grid-cols-4 gap-1.5">
+        <div class="grid grid-cols-3 gap-1.5">
 
           {% for metric in summary.items %}
 
@@ -1130,46 +839,6 @@ cards:
             </div>
 
           </div>
-
-        {% endif %}
-
-        <!-- Current power outages -->
-
-        {% if current_outages | count > 0 %}
-
-          <details open
-                   class="mt-2 pt-2"
-                   style="border-top:1px solid rgba(128,128,128,0.15)">
-
-            {{ section_heading(
-              'Current power outages',
-              'mdi:transmission-tower-off',
-              amber,
-              (current_outages | count) ~ ' active'
-            ) }}
-
-            <div class="flex flex-col gap-1.5 mt-2">
-
-              {% for item in current_outages[:max_outages] %}
-
-                {{ outage_row(item, amber) }}
-
-              {% endfor %}
-
-              {% if current_outages | count > max_outages %}
-
-                <div class="text-xs text-right opacity-70">
-
-                  + {{ current_outages | count - max_outages }}
-                  further outages
-
-                </div>
-
-              {% endif %}
-
-            </div>
-
-          </details>
 
         {% endif %}
 
@@ -1407,62 +1076,9 @@ cards:
 
         {% endif %}
 
-        <!-- Planned power outages -->
-
-        {% if planned_outages | count > 0 %}
-
-          {% set outage_summary =
-            (planned_outages | count) ~ ' planned' %}
-
-          {% if next_outage is not none
-            and next_outage.start is not none %}
-
-            {% set outage_summary =
-              (planned_outages | count)
-              ~ ' · Next '
-              ~ next_outage.start.strftime('%d %b') %}
-
-          {% endif %}
-
-          <details class="mt-2 pt-2"
-                   style="border-top:1px solid rgba(128,128,128,0.15)">
-
-            {{ section_heading(
-              'Planned power outages',
-              'mdi:calendar-clock',
-              blue,
-              outage_summary
-            ) }}
-
-            <div class="flex flex-col gap-1.5 mt-2">
-
-              {% for item in planned_outages[:max_outages] %}
-
-                {{ outage_row(item, blue, true) }}
-
-              {% endfor %}
-
-              {% if planned_outages | count > max_outages %}
-
-                <div class="text-xs text-right opacity-70">
-
-                  + {{ planned_outages | count - max_outages }}
-                  further planned outages
-
-                </div>
-
-              {% endif %}
-
-            </div>
-
-          </details>
-
-        {% endif %}
-
         <!-- No unplanned incidents -->
 
         {% if data_complete
-          and current_outages | count == 0
           and unplanned | count == 0
           and other_traffic | count == 0
           and fire_count == 0

@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:weather-cloudy-alert
 subview: true
 path: weather
@@ -13,71 +12,52 @@ cards:
       grid-area: header
     card: !include /config/ui/cards/common/header.yaml
 
-  # Nav Sidebar
+  # Navigation
   - !include /config/ui/cards/common/sidebar-menu.yaml
+  - !include /config/ui/cards/common/mobile-menu.yaml
+  - !include /config/ui/cards/common/mobile-navigation-popup.yaml
 
   # Content
-  - type: "custom:layout-card"
+  - type: custom:layout-card
     view_layout:
       grid-area: content
     layout_type: custom:masonry-layout
     layout:
       max_cols: 4
-      width: 500
-      max_width: 1000
+      width: 450
+      max_width: 900
     card_mod:
       style:
         masonry-layout$: |
           hui-vertical-stack-card {
             height: auto !important;
           }
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+            :host, .column, .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
     cards:
       - !include /config/ui/cards/weather/current_weather.yaml
+      - !include /config/ui/cards/weather/forecast_daily.yaml
+      - !include /config/ui/cards/weather/hazards.yaml
+      - !include /config/ui/cards/weather/forecast_hourly.yaml
       - !include /config/ui/cards/weather/meteogram.yaml
+      - !include /config/ui/cards/weather/forecast_comparison.yaml
+      - !include /config/ui/cards/weather/rainfall.yaml
+      - !include /config/ui/cards/weather/rainfall_ifd.yaml
+      - !include /config/ui/cards/weather/airport.yaml
       - !include /config/ui/cards/weather/thermal_comfort.yaml
-      - !include /config/ui/cards/weather/weather_other.yaml
-      - !include /config/ui/cards/weather/weather_graphs.yaml
-      - !include /config/ui/cards/weather/settings_controls.yaml
-      - !include /config/ui/cards/weather/today_vs_history.yaml
+      - !include /config/ui/cards/weather/sun_uv.yaml
       - !include /config/ui/cards/weather/long_term_stats.yaml
-      - !include /config/ui/cards/devices/weatherflow.yaml
-      # - type: "custom:bom-radar-card"
-      #   frame_count: 25
-      #   center_latitude: "-31.09"
-      #   center_longitude: "150.93"
-      #   marker_latitude: "-31.09"
-      #   marker_longitude: "150.93"
-      #   show_marker: true
-      #   show_range: true
-      #   show_zoom: true
-      #   show_recenter: true
-      #   show_playback: true
-      #   extra_labels: true
-      #   show_radar_coverage: true
-      #   show_radar_location: true
-      #   zoom_level: "8"
-      # - !include /config/ui/cards/weather/lookahead.yaml
-      # - type: vertical-stack
-      #   cards:
-      #     - !include /config/ui/cards/weather/home_temp.yaml
-      #     - !include /config/ui/cards/weather/home_rainfall.yaml
-      #     - !include /config/ui/cards/weather/home_humidity.yaml
-      #     - !include /config/ui/cards/weather/home_pressure.yaml
-      #     - !include /config/ui/cards/weather/home_cloud.yaml
-      #     - !include /config/ui/cards/weather/home_wind.yaml
-      #     - !include /config/ui/cards/weather/home_lightning.yaml
-      #     - !include /config/ui/cards/weather/home_uv.yaml
-      # - type: custom:swipe-card
-      #   start_card: 1
-      #   reset_after: 300
-      #   parameters: !include /config/ui/cards/card-config/swipe-card.yaml
-      #   cards:
-      - !include /config/ui/cards/tamworth/snippets/sun_moon.yaml
-      - !include /config/ui/cards/tamworth/snippets/uv.yaml
-      - !include /config/ui/cards/tamworth/snippets/aqi_waqi.yaml
-      - !include /config/ui/cards/weather/rain_daily.yaml
-      - !include /config/ui/cards/weather/rain_weekly.yaml
-      - !include /config/ui/cards/weather/temperature_weekly.yaml
+      - !include /config/ui/cards/weather/temperature_trends.yaml
+      - !include /config/ui/cards/weather/weather_trends.yaml
+      - !include /config/ui/cards/weather/rainfall_trends.yaml
+      - !include /config/ui/cards/weather/station_health.yaml
+      - !include /config/ui/cards/weather/settings_controls.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

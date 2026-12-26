@@ -1,0 +1,132 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Internet performance · 7 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:statistics-graph-chart-card
+    card_header: Download test (Mbit/s)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.unifi_wan_192_168_1_1_default_unifi_speedtest_download
+        name: Gateway
+        aggregate_func: avg
+        color: "#60a5fa"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.speedtest_download
+        name: HA Ookla
+        aggregate_func: avg
+        color: "#c4b5fd"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Upload test (Mbit/s)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.unifi_wan_192_168_1_1_default_unifi_speedtest_upload
+        name: Gateway
+        aggregate_func: avg
+        color: "#4ade80"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.speedtest_upload
+        name: HA Ookla
+        aggregate_func: avg
+        color: "#c4b5fd"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Latency (ms)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.starlink_ping
+        name: Starlink
+        aggregate_func: avg
+        color: "#fbbf24"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.speedtest_ping
+        name: HA Ookla
+        aggregate_func: avg
+        color: "#c4b5fd"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.unifi_wan_192_168_1_1_default_unifi_speedtest_ping
+        name: Gateway test
+        aggregate_func: avg
+        color: "#60a5fa"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []

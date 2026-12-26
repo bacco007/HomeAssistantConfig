@@ -1,0 +1,79 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Receiver coverage
+    icon: mdi:compass-rose
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set directions=[{'name':'N','key':'north'},{'name':'NE','key':'northeast'},{'name':'E','key':'east'},{'name':'SE','key':'southeast'},{'name':'S','key':'south'},{'name':'SW','key':'southwest'},{'name':'W','key':'west'},{'name':'NW','key':'northwest'}] %}
+      {% set ns=namespace(rows=[],maximum=0) %}
+      {% for d in directions %}{% set id='sensor.ads_b_station_maximum_range_' ~ d.key %}{% set v=states(id) | float(none) %}{% set v=v if v is not none and v>=0 else none %}{% set ns.rows=ns.rows+[{'name':d.name,'v':v}] %}{% if v is not none and v>ns.maximum %}{% set ns.maximum=v %}{% endif %}{% endfor %}
+      {% set complete=(ns.rows | selectattr('v','none') | list | count)==0 %}
+      {% set step=25 if ns.maximum<=100 else 50 if ns.maximum<=200 else 100 if ns.maximum<=400 else 200 if ns.maximum<=800 else ((ns.maximum/400)|round(0,'ceil')|int)*100 %}
+      {% set scale=step*4 %}
+      {% set poly=namespace(points=[],dots=[]) %}
+      {% set factors=[[0,-1],[0.707,-0.707],[1,0],[0.707,0.707],[0,1],[-0.707,0.707],[-1,0],[-0.707,-0.707]] %}
+      {% for r in ns.rows %}
+        {% set radius=(r.v | float(0))/scale*42 %}
+        {% set f=factors[loop.index0] %}{% set x=50+f[0]*radius %}{% set y=50+f[1]*radius %}
+        {% set poly.points=poly.points+[('%.2f' | format(x)) ~ '% ' ~ ('%.2f' | format(y)) ~ '%'] %}
+        {% if r.v is not none %}{% set poly.dots=poly.dots+[{'x':x,'y':y,'name':r.name,'v':r.v}] %}{% endif %}
+      {% endfor %}
+      {% set current=states('sensor.ads_b_station_maximum_range') | float(none) %}{% set record=states('sensor.ads_b_station_range_record') | float(none) %}
+      <div class="p-2">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center">
+          <div style="width:100%;max-width:185px;aspect-ratio:1;position:relative;margin:auto;font-variant-numeric:tabular-nums">
+            {% if complete and ns.maximum>0 %}
+              <div style="position:absolute;inset:0;background:rgba(96,165,250,.36);clip-path:polygon({{ poly.points | join(',') }});"></div>
+            {% endif %}
+            {% for angle in [0,45,90,135] %}
+              <div style="position:absolute;left:50%;top:50%;width:84%;height:1px;background:rgba(148,163,184,.30);transform:translate(-50%,-50%) rotate({{ angle }}deg)"></div>
+            {% endfor %}
+            {% for ring in [1,2,3,4] %}
+              <div style="position:absolute;left:50%;top:50%;width:{{ ring*21 }}%;height:{{ ring*21 }}%;box-sizing:border-box;border-radius:50%;border:1px solid rgba(148,163,184,{{ 0.55 if ring==4 else 0.32 }});transform:translate(-50%,-50%)"></div>
+              <span style="position:absolute;left:53%;top:{{ 50-ring*10.5 }}%;font-size:9px;line-height:1;transform:translateY(-50%);color:var(--primary-text-color);padding:0 1px;background:var(--ha-card-background,var(--card-background-color));border-radius:2px;opacity:.85">{{ ring*step }}</span>
+            {% endfor %}
+            {% for d in poly.dots if complete and ns.maximum>0 %}
+              <div style="position:absolute;left:{{ '%.2f' | format(d.x) }}%;top:{{ '%.2f' | format(d.y) }}%;height:5px;width:5px;background:{{ '#fbbf24' if d.v==ns.maximum else '#60a5fa' }};border-radius:50%;transform:translate(-50%,-50%)"></div>
+            {% endfor %}
+            <div style="position:absolute;left:50%;top:50%;width:4px;height:4px;transform:translate(-50%,-50%);border-radius:50%;background:var(--primary-text-color)"></div>
+            <span style="position:absolute;left:50%;top:0;transform:translateX(-50%);font-size:10px;font-weight:600;line-height:1">N</span>
+            <span style="position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;line-height:1">E</span>
+            <span style="position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:10px;font-weight:600;line-height:1">S</span>
+            <span style="position:absolute;left:0;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;line-height:1">W</span>
+          </div>
+          <div class="min-w-0">
+            <div class="text-xs opacity-65 mb-1">Sector maxima (km)</div>
+            <div class="grid grid-cols-2 gap-1">
+              {% for r in ns.rows %}
+                {% set best=r.v is not none and r.v==ns.maximum and ns.maximum>0 %}
+                <div class="rounded-md px-1.5 py-1 flex items-baseline justify-between gap-1" style="background:{{ 'rgba(251,191,36,.10)' if best else 'rgba(128,128,128,.06)' }};min-width:0;font-variant-numeric:tabular-nums">
+                  <span class="text-xs opacity-70">{{ r.name }}</span>
+                  <span class="text-xs font-semibold" style="color:{{ '#fbbf24' if best else 'var(--primary-text-color)' }}">{{ '%.0f'|format(r.v) if r.v is not none else '—' }}</span>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="text-xs opacity-55 mt-1">Rings: {{ step }} km{% if not complete %} · partial data{% endif %}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 mt-2">
+          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">Current furthest</div><div class="text-base font-bold">{{ ('%.1f'|format(current)) ~ ' km' if current is not none else '—' }}</div></div>
+          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">Overall range record</div><div class="text-base font-bold">{{ ('%.1f'|format(record)) ~ ' km' if record is not none else '—' }}</div></div>
+        </div>
+        <div class="text-xs opacity-55 mt-1.5">Directional and overall records may cover different periods.{% if not complete %} Shape hidden until all sectors are available.{% endif %}</div>
+      </div>

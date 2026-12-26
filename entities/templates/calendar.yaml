@@ -1,16 +1,27 @@
 ---
+# Check the state machine only; this does not fetch calendar events.
+triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: "/1"
+  - trigger: event
+    event_type: event_template_reloaded
+
+actions:
+  - variables:
+      empty_calendars: >
+        {% set ns = namespace(items=[]) %}
+        {% for calendar in states.calendar
+          if calendar.attributes.get('start_time') is none %}
+          {% set ns.items = ns.items + [calendar.name] %}
+        {% endfor %}
+        {{ ns.items | sort }}
+
 binary_sensor:
   - name: "[Calendar] Empty Alert"
     unique_id: calendar_empty_alert
-    state: >
-      {% set entities = state_attr(this.entity_id, 'entity_id') %}
-      {{ false if entities == none else entities | count > 0 }}
+    state: "{{ empty_calendars | count > 0 }}"
     attributes:
       category: calendar
-      entity_id: >
-        {{ states.calendar
-            | selectattr('attributes.start_time', 'eq', null)
-            | map(attribute='name') | list | sort }}
-    # availability: >
-    #   {{ is_state('binary_sensor.ha_connected_integration_ical', 'on')
-    #     or is_state('binary_sensor.ha_connected_integration_ics_calendar', 'on') }}
+      entity_id: "{{ empty_calendars }}"

@@ -1,0 +1,30 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Receiver records
+    icon: mdi:trophy-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set metrics=[{'id':'sensor.ads_b_station_range_record','name':'Distance','unit':'km','icon':'mdi:map-marker-distance','colour':'#60a5fa'},{'id':'sensor.ads_b_station_altitude_record','name':'Altitude','unit':'m','icon':'mdi:altimeter','colour':'#a78bfa'},{'id':'sensor.ads_b_station_speed_record','name':'Speed','unit':'km/h','icon':'mdi:speedometer','colour':'#4ade80'}] %}
+      <div class="p-2">
+      {% for m in metrics %}
+        {% set v=states(m.id) | float(none) %}{% set t=as_timestamp(state_attr(m.id,'recorded_at'),none) %}
+        <div class="rounded-lg p-2 mb-2" style="background:rgba(128,128,128,.07)"><div class="flex items-center gap-2"><ha-icon icon="{{ m.icon }}" style="color:{{ m.colour }};--mdc-icon-size:25px;flex-shrink:0"></ha-icon><span class="text-sm font-semibold flex-1">{{ m.name }}</span><span class="text-xl font-bold" style="color:{{ m.colour }}">{{ ('%.1f' | format(v) if m.unit=='km' else '%.0f' | format(v)) ~ ' ' ~ m.unit if v is not none else '—' }}</span></div>
+        {% if v is not none %}<div class="text-xs opacity-80 mt-1">{{ [state_attr(m.id,'flight'),state_attr(m.id,'registration'),state_attr(m.id,'aircraft_type')] | reject('none') | reject('equalto','') | join(' · ') | e }}</div>{% if state_attr(m.id,'description') %}<div class="text-xs opacity-65">{{ state_attr(m.id,'description') | e }}</div>{% endif %}{% if t is not none %}<div class="text-xs opacity-60 mt-1">{{ t | timestamp_custom('%d %b %Y %H:%M',true) }}</div>{% endif %}{% endif %}</div>
+      {% endfor %}
+      </div>

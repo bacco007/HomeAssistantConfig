@@ -1,0 +1,33 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Station activity & diversity
+    icon: mdi:chart-donut
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set id='sensor.ads_b_station_aircraft_ever_heard' %}
+      {% set categories=[{'id':'sensor.ads_b_station_airline_flights','label':'Airline','colour':'#60a5fa'},{'id':'sensor.ads_b_station_helicopters','label':'Helicopters','colour':'#a78bfa'},{'id':'sensor.ads_b_station_military_aircraft','label':'Military','colour':'#fbbf24'},{'id':'sensor.ads_b_station_other_aircraft','label':'Other','colour':'#94a3b8'}] %}
+      <div class="p-2">
+        <div class="grid grid-cols-2 gap-2">
+        {% for m in [{'label':'Ever heard','value':states(id) | int(none)},{'label':'Heard today','value':states('sensor.ads_b_station_heard_today') | int(none)},{'label':'Distinct types','value':state_attr(id,'types') | int(none)},{'label':'Distinct airlines','value':state_attr(id,'airlines') | int(none)}] %}<div class="rounded-lg p-2" style="background:rgba(128,128,128,.07)"><div class="text-xl font-bold" style="color:#60a5fa">{{ m.value if m.value is not none else '—' }}</div><div class="text-xs opacity-70">{{ m.label }}</div></div>{% endfor %}
+        </div>
+        {% if state_attr(id,'since') %}<div class="text-xs opacity-65 mt-2">Lifetime statistics since {{ state_attr(id,'since') | string | e }}</div>{% endif %}
+        <div class="text-sm font-semibold mt-3 mb-1">Current classifications</div>
+        <div class="grid grid-cols-4 gap-1">{% for m in categories %}{% set v=states(m.id) | int(none) %}<div class="rounded-lg p-1.5 text-center min-w-0" style="background:rgba(128,128,128,.06)"><div class="text-lg font-bold" style="color:{{ m.colour }}">{{ v if v is not none else '—' }}</div><div class="text-xs opacity-65" style="overflow-wrap:anywhere">{{ m.label }}</div></div>{% endfor %}</div>
+        <div class="text-xs opacity-55 mt-2">Station counts and classifications have their own definitions; not added to ADS-B Tracker counts.</div>
+      </div>

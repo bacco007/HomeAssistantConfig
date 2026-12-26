@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:home-assistant
 subview: true
 path: homeassistant
@@ -13,55 +12,55 @@ cards:
       grid-area: header
     card: !include /config/ui/cards/common/header.yaml
 
-  # Nav Sidebar
+  # Navigation
   - !include /config/ui/cards/common/sidebar-menu.yaml
+  - !include /config/ui/cards/common/mobile-menu.yaml
+  - !include /config/ui/cards/common/mobile-navigation-popup.yaml
 
   # Content
-  - type: vertical-stack
+  - type: custom:layout-card
     view_layout:
       grid-area: content
-    cards:
-      - type: custom:bubble-card
-        card_type: separator
-        styles: |-
-          .bubble-line {
-            background: var(--ha-card-background);
-            opacity: 1;
+    layout_type: custom:masonry-layout
+    layout:
+      max_cols: 4
+      width: 450
+      max_width: 900
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+            :host, .column, .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
             }
-        name: Home Assistant
-        icon: mdi:home-assistant
-        card_layout: large
-        sub_button:
-          - icon: mdi:cog
-            tap_action:
-              action: navigate
-              navigation_path: "#homeassistant-settings"
-      - type: "custom:layout-card"
-        view_layout:
-          grid-area: content
-        layout_type: custom:masonry-layout
-        layout:
-          max_cols: 4
-          width: 500
-          max_width: 1000
-        cards:
-          - !include /config/ui/cards/homeassistant/uptime.yaml
-          - !include /config/ui/cards/homeassistant/logfile.yaml
-          - !include /config/ui/cards/homeassistant/homeassistant.yaml
-          - !include /config/ui/cards/homeassistant/integration_connectivity.yaml
-          - !include /config/ui/cards/homeassistant/updates.yaml
-          - !include /config/ui/cards/homeassistant/addons.yaml
-          - !include /config/ui/cards/homeassistant/ha_versions.yaml
-          - !include /config/ui/cards/homeassistant/nabucasa.yaml
-          - !include /config/ui/cards/homeassistant/inputs_helpers.yaml
-          - !include /config/ui/cards/homeassistant/automation_history.yaml
-          - !include /config/ui/cards/homeassistant/snapshots.yaml
-          - !include /config/ui/cards/homeassistant/graph_entitycount.yaml
-          - !include /config/ui/cards/homeassistant/graph_sensorcount.yaml
-          - !include /config/ui/cards/homeassistant/graph_dbsize.yaml
-          - !include /config/ui/cards/homeassistant/dbsize_influx.yaml
-          - !include /config/ui/cards/homeassistant/graph_countyamllines.yaml
-          - !include /config/ui/cards/homeassistant/graph_countyamlfiles.yaml
+          }
+    cards:
+      - !include /config/ui/cards/homeassistant/overview.yaml
+      - !include /config/ui/cards/homeassistant/connectivity.yaml
+      - !include /config/ui/cards/homeassistant/resources.yaml
+      - !include /config/ui/cards/homeassistant/storage.yaml
+      - !include /config/ui/cards/homeassistant/instance_stats.yaml
+      - !include /config/ui/cards/homeassistant/integration_counts.yaml
+      - !include /config/ui/cards/homeassistant/domain_counts.yaml
+      - !include /config/ui/cards/homeassistant/startup.yaml
+      - !include /config/ui/cards/homeassistant/entity_issues.yaml
+      - !include /config/ui/cards/homeassistant/disabled_entities.yaml
+      - !include /config/ui/cards/homeassistant/logs.yaml
+      - !include /config/ui/cards/homeassistant/automations.yaml
+      - !include /config/ui/cards/homeassistant/addons.yaml
+      - !include /config/ui/cards/homeassistant/versions_updates.yaml
+      - !include /config/ui/cards/homeassistant/backups.yaml
+      - !include /config/ui/cards/homeassistant/labels.yaml
+      - !include /config/ui/cards/homeassistant/resource_trends.yaml
+      - !include /config/ui/cards/homeassistant/database_trends.yaml
+      - !include /config/ui/cards/homeassistant/configuration_trends.yaml
+      - !include /config/ui/cards/homeassistant/settings_controls.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml
@@ -74,4 +73,3 @@ cards:
 
   # Popups
   - !include /config/ui/dashboards/shared/includes/popup.yaml
-  - !include /config/ui/cards/homeassistant/settings_controls.yaml

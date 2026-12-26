@@ -1,0 +1,40 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Receiver status
+    icon: mdi:antenna
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    sub_button:
+      - icon: mdi:arrow-top-right-thin
+        name: Receiver diagnostics
+        show_background: false
+        tap_action:
+          action: navigate
+          navigation_path: flighttracker-feeders
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set receiver=states('binary_sensor.adsb_receiver_connected') %}
+      {% set feeders=[{"name": "Aussie ADS-B", "id": "binary_sensor.ads_b_station_connection_aussieadsb_com_30107"}, {"name": "AvDelphi", "id": "binary_sensor.ads_b_station_connection_data_avdelphi_com_24999"}, {"name": "FlyItaly", "id": "binary_sensor.ads_b_station_connection_dati_flyitalyadsb_com_4905"}, {"name": "ADS-B Exchange", "id": "binary_sensor.ads_b_station_connection_feed1_adsbexchange_com_30004"}, {"name": "adsb.fi", "id": "binary_sensor.ads_b_station_connection_feed_adsb_fi_30004"}, {"name": "ADSB One", "id": "binary_sensor.ads_b_station_connection_feed_adsb_one_64004"}, {"name": "ADSB IQ", "id": "binary_sensor.ads_b_station_connection_feed_adsbiq_com_30004"}, {"name": "Airplanes.live", "id": "binary_sensor.ads_b_station_connection_feed_airplanes_live_30004"}, {"name": "Planespotters", "id": "binary_sensor.ads_b_station_connection_feed_planespotters_net_30004"}, {"name": "RadarPlane", "id": "binary_sensor.ads_b_station_connection_feed_radarplane_com_30001"}, {"name": "TheAirTraffic", "id": "binary_sensor.ads_b_station_connection_feed_theairtraffic_com_30004"}, {"name": "adsb.lol", "id": "binary_sensor.ads_b_station_connection_in_adsb_lol_30004"}, {"name": "SkyFeed", "id": "binary_sensor.ads_b_station_connection_skyfeed_hpradar_com_30004"}] %}
+      {% set ns=namespace(on=0,known=0) %}
+      {% for f in feeders %}{% set s=states(f.id) %}{% if s in ['on','off'] %}{% set ns.known=ns.known+1 %}{% endif %}{% if s=='on' %}{% set ns.on=ns.on+1 %}{% endif %}{% endfor %}
+      {% set rate=states('sensor.ads_b_station_message_rate') | float(none) %}
+      {% set snr=states('sensor.ads_b_station_signal_to_noise_ratio') | float(none) %}
+      <div class="p-2">
+        <div class="flex items-center gap-2 p-2 rounded-lg" style="background:rgba(128,128,128,.07)"><ha-icon icon="mdi:antenna" style="--mdc-icon-size:26px;color:{{ '#4ade80' if receiver=='on' else '#f87171' if receiver=='off' else '#fbbf24' }}"></ha-icon><div class="flex-1 min-w-0"><div class="text-sm font-semibold">Local receiver</div><div class="text-xs opacity-70">{{ 'Connected' if receiver=='on' else 'Offline' if receiver=='off' else 'Status unavailable' }}</div></div><div class="text-right"><div class="text-lg font-bold" style="color:#60a5fa">{{ ns.on }}/{{ ns.known if ns.known else '—' }}</div><div class="text-xs opacity-65">Known TCP feeds</div></div></div>
+        <div class="grid grid-cols-2 gap-2 mt-2"><div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">Message rate</div><div class="text-lg font-semibold">{{ ('%.1f' | format(rate)) ~ ' msg/s' if rate is not none else '—' }}</div></div><div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">Signal to noise</div><div class="text-lg font-semibold">{{ ('%.1f' | format(snr)) ~ ' dB' if snr is not none else '—' }}</div></div></div>
+        {% if ns.known < feeders | count %}<div class="text-xs opacity-60 mt-2">{{ feeders | count - ns.known }} connection states unavailable</div>{% endif %}
+      </div>

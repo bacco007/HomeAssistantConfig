@@ -1,0 +1,74 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Receiver trends · 14 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+        }
+
+  # Message rate: daily mean and maximum
+  - type: custom:statistics-graph-chart-card
+    card_header: Messages per second
+    hours_to_show: 336
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.ads_b_station_message_rate
+        name: Daily average
+        aggregate_func: avg
+        color: "#60a5fa"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - avg
+          - max
+      - entity: sensor.ads_b_station_message_rate
+        name: Daily peak
+        aggregate_func: max
+        color: "#fbbf24"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        show_fill: false
+        legend_stats:
+          - max
+    annotations: []
+
+  # Signal quality: daily average
+  - type: custom:statistics-graph-chart-card
+    card_header: Signal-to-noise ratio (dB)
+    hours_to_show: 336
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.ads_b_station_signal_to_noise_ratio
+        name: Daily average
+        aggregate_func: avg
+        color: "#4ade80"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []

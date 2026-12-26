@@ -16,7 +16,7 @@ actions:
 
         {% for tunnel in expand(
           integration_entities('cloudflare_tunnel_monitor')
-        ) %}
+        ) | selectattr('domain', 'eq', 'sensor') %}
           {% if tunnel.state == 'healthy' %}
             {% set ns.healthy = ns.healthy + [tunnel.entity_id] %}
           {% else %}

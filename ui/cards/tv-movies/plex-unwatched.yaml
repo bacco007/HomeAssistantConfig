@@ -1,0 +1,111 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Unwatched on Plex
+    icon: mdi:play-circle-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set upcoming = false %}
+      {% set sources = [
+        {'entity':'sensor.frontpage_plex_unwatched_tv','kind':'TV'},
+        {'entity':'sensor.frontpage_plex_unwatched_movies','kind':'Movie'}
+      ] %}
+
+      {% set ns = namespace(rows=[], available=0, supplied=0, undated=0) %}
+      {% for source in sources %}
+        {% set raw = state_attr(source.entity,'data') %}
+        {% set valid = has_value(source.entity) and raw is sequence and raw is not string and raw is not mapping %}
+        {% if not valid and source.get('fallback') %}
+          {% set raw = state_attr(source.fallback,'data') %}
+          {% set valid = has_value(source.fallback) and raw is sequence and raw is not string and raw is not mapping %}
+        {% endif %}
+        {% if valid %}
+          {% set ns.available = ns.available + 1 %}
+          {% set ns.supplied = ns.supplied + raw | count %}
+          {% for r in raw[:100] if r is mapping %}
+            {% set title = r.get('title') %}
+            {% set date = r.get('airdate') %}
+            {% set n = date | float(none) %}
+            {% set ts = (n / 1000 if n > 100000000000 else n) if n is not none else as_timestamp(date,none) %}
+            {% set ts = ts if ts is not none and ts > 0 else none %}
+            {% if title is string and title | trim and not title.startswith('$') and title | lower not in ['unknown','unavailable','none','n/a'] %}
+              {% if ts is none %}{% set ns.undated = ns.undated + 1 %}{% endif %}
+              {% set timed = n is not none or (date is string and date | length > 10) %}
+              {% set usable = not upcoming or (ts is not none and (ts >= as_timestamp(now()) if source.kind == 'TV' and timed else ts | timestamp_custom('%Y-%m-%d',true) >= now().date().isoformat())) %}
+              {% if usable %}
+                {% set ns.rows = ns.rows + [{
+                  'title': title, 'kind':source.kind, 'number':r.get('number',''), 'episode':r.get('episode',''),
+                  'poster':r.get('poster'), 'ts':ts, 'timed':timed,
+                  'sort_ts':ts if ts is not none else -1
+                }] %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      {% endfor %}
+      {% set rows = ns.rows | sort(attribute='sort_ts',reverse=not upcoming) | list %}
+
+      {% macro media_row(r, colour, show_time=false, date_format='%a %d %b') -%}
+        <div class="flex items-center gap-2 py-2" style="min-width:0;border-top:1px solid rgba(128,128,128,.12)">
+          {% set poster = r.get('poster') %}
+          {% if poster is string and (poster.startswith('https://') or poster.startswith('http://') or (poster.startswith('/') and not poster.startswith('//'))) %}
+            <img src="{{ poster | e }}" loading="lazy" alt="" style="width:40px;height:58px;object-fit:cover;border-radius:5px;flex-shrink:0;background:rgba(128,128,128,.12)">
+          {% else %}
+            <div class="rounded-md flex items-center justify-center" style="width:40px;height:58px;flex-shrink:0;background:rgba(128,128,128,.08);color:{{ colour }}">
+              <ha-icon icon="{{ 'mdi:television-classic' if r.kind == 'TV' else 'mdi:movie-outline' }}" style="--mdc-icon-size:22px"></ha-icon>
+            </div>
+          {% endif %}
+          <div class="flex-1 min-w-0" style="overflow-wrap:anywhere">
+            <div class="text-sm font-semibold leading-tight">{{ r.title | e }}</div>
+            {% if r.kind == 'TV' and (r.number or r.episode) %}
+              <div class="text-xs opacity-75">{{ [r.number,r.episode] | reject('none') | reject('equalto','') | join(' · ') | e }}</div>
+            {% endif %}
+            <div class="text-xs mt-1" style="color:{{ colour }}">{{ r.kind }}</div>
+          </div>
+          <div class="text-right text-xs" style="max-width:30%;flex-shrink:0;font-variant-numeric:tabular-nums">
+            {% if r.ts is not none %}
+              <div class="font-medium">{{ r.ts | timestamp_custom(date_format,true) }}</div>
+              {% if show_time and r.kind == 'TV' and r.timed %}<div class="opacity-65">{{ r.ts | timestamp_custom('%H:%M',true) }}</div>{% endif %}
+            {% else %}<span class="opacity-60">Date unknown</span>{% endif %}
+          </div>
+        </div>
+      {%- endmacro %}
+
+      <div class="p-2">
+        {% for kind,colour,ic in [('TV','#60a5fa','mdi:television-classic'),('Movie','#fbbf24','mdi:movie-outline')] %}
+          {% set list = rows | selectattr('kind','equalto',kind) | list %}
+          {% set source = (sources | selectattr('kind','equalto',kind) | list)[0] %}
+          {% set raw = state_attr(source.entity,'data') %}
+          {% set valid = has_value(source.entity) and raw is sequence and raw is not string and raw is not mapping %}
+          <div class="flex items-center justify-between gap-2 py-2 text-sm font-semibold" style="color:{{ colour }}">
+            <span><ha-icon icon="{{ ic }}" style="--mdc-icon-size:17px"></ha-icon> {{ 'TV episodes' if kind == 'TV' else 'Movies' }}</span>
+          </div>
+          {% if list %}
+            {% for r in list[:2] %}{{ media_row(r,colour) }}{% endfor %}
+            {% if list | count > 2 %}
+              <details class="mt-1">
+                <summary class="text-xs opacity-75 py-2" style="cursor:pointer">More {{ 'episodes' if kind == 'TV' else 'movies' }} ({{ [list | count - 2,8] | min }} shown)</summary>
+                {% for r in list[2:10] %}{{ media_row(r,colour) }}{% endfor %}
+              </details>
+            {% endif %}
+            {% if list | count > 10 %}<div class="text-xs opacity-60">Showing 10 of {{ list | count }} entries evaluated</div>{% endif %}
+          {% else %}
+            <div class="text-xs opacity-75 py-2">{{ 'No items returned' if valid else 'Data unavailable' }}</div>
+          {% endif %}
+        {% endfor %}
+      </div>

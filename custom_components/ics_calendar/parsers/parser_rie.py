@@ -18,6 +18,8 @@ class ParserRIE(ICalendarParser):
     def __init__(self):
         """Construct ParserRIE."""
         self._calendar = None
+        self._content = None
+        self._recurrence_query = None
         self.oneday = timedelta(days=1)
         self.oneday2 = timedelta(hours=23, minutes=59, seconds=59)
         self._filter = Filter("", "")
@@ -30,7 +32,21 @@ class ParserRIE(ICalendarParser):
         :param content is the calendar data
         :type content str
         """
-        self._calendar = Calendar.from_ical(content)
+        # An unchanged feed does not need reparsing or a new recurrence index.
+        if self._calendar is not None and content == self._content:
+            return
+        calendar = Calendar.from_ical(content)
+        self._calendar = calendar
+        self._content = content
+        self._recurrence_query = None
+
+    def _get_recurrence_query(self):
+        """Reuse the recurrence index for the current calendar content."""
+        if self._recurrence_query is None:
+            self._recurrence_query = rie.of(
+                self._calendar, skip_bad_series=True
+            )
+        return self._recurrence_query
 
     def set_filter(self, filt: Filter):
         """Set a Filter object to filter events.
@@ -65,7 +81,7 @@ class ParserRIE(ICalendarParser):
         event_list: list[ParserEvent] = []
 
         if self._calendar is not None:
-            for event in rie.of(self._calendar, skip_bad_series=True).between(
+            for event in self._get_recurrence_query().between(
                 start - timedelta(hours=offset_hours),
                 end - timedelta(hours=offset_hours),
             ):
@@ -120,7 +136,7 @@ class ParserRIE(ICalendarParser):
         temp_end: date | datetime = None
         temp_all_day: bool = None
         end: datetime = now + timedelta(days=days)
-        for event in rie.of(self._calendar, skip_bad_series=True).between(
+        for event in self._get_recurrence_query().between(
             now - timedelta(hours=offset_hours),
             end - timedelta(hours=offset_hours),
         ):

@@ -1,0 +1,89 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Storage trends · 30 days
+  icon: mdi:chart-line
+  styles: ".bubble-line {\n  background: var(--ha-card-background);\n  opacity: 1;\n\
+    }"
+- type: custom:statistics-graph-chart-card
+  card_header: Recorder size (source unit)
+  hours_to_show: 720
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.ha_db_size
+    name: Recorder
+    aggregate_func: max
+    color: '#60a5fa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: Host disk usage (%)
+  hours_to_show: 720
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.system_monitor_disk_use_percent
+    name: Disk used
+    aggregate_func: max
+    color: '#fbbf24'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: conditional
+  conditions:
+  - condition: state
+    entity: sensor.influxdb_size_homeassistant
+    state_not:
+    - unknown
+    - unavailable
+  card:
+    type: custom:statistics-graph-chart-card
+    card_header: InfluxDB bucket size (source unit)
+    hours_to_show: 720
+    group_by: date
+    height: 155
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+    - entity: sensor.influxdb_size_homeassistant
+      name: InfluxDB
+      aggregate_func: max
+      color: '#2dd4bf'
+      decimals: 1
+      show_state: false
+      show_trend_icon: false
+      show_in_legend: true
+      legend_stats:
+      - min
+      - avg
+      - max
+    annotations: []

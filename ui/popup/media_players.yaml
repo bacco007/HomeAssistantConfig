@@ -3,27 +3,23 @@ action: fire-dom-event
 browser_mod:
   service: browser_mod.popup
   data:
-    title: Media Players
+    title: Media players
     content:
-      type: custom:stack-in-card
+      type: vertical-stack
       cards:
-        - type: custom:mushroom-legacy-template-card
-          primary: Media Players
-          icon: mdi:play-network
-          icon_color: blue
-          card_mod:
-            style: |
-              ha-card {
-                box-shadow: none !important;
-              }
-        - type: custom:auto-entities
-          show_empty: false
-          filter:
-            include:
-              - domain: media_player
-            exclude:
-              - state: unavailable
-          sort:
-            method: friendly_name
-          card:
-            type: entities
+      - type: custom:auto-entities
+        show_empty: true
+        card:
+          type: entities
+          title: Available players
+          show_header_toggle: false
+          state_color: true
+        filter:
+          include:
+          - domain: media_player
+          exclude:
+          - state: unavailable
+          - state: unknown
+        sort:
+          method: friendly_name
+          ignore_case: true

@@ -128,7 +128,7 @@
       awtrix_device:
       - awtrixng1
       app_name: planes_overhead
-      entity: sensor.flighttracker_flights_now
+      entity: sensor.adsb_aircraft_overhead_count
       suffix_text: ' Planes'
 - id: '1790913363338'
   alias: '[AWTRIX NG] Solar Production'

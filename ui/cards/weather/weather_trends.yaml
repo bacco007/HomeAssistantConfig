@@ -1,0 +1,108 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Wind, humidity & pressure
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:statistics-graph-chart-card
+  card_header: Wind speed · 48 hours
+  hours_to_show: 48
+  group_by: hour
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.st_00056115_wind_speed
+    name: Home
+    aggregate_func: avg
+    color: '#2dd4bf'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  - entity: sensor.st_00056115_wind_gust
+    name: Gust
+    aggregate_func: max
+    color: '#fbbf24'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: Humidity · 7 days
+  hours_to_show: 168
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.st_00056115_humidity
+    name: Home
+    aggregate_func: avg
+    color: '#60a5fa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  - entity: sensor.tamworth_airport_humidity
+    name: Airport
+    aggregate_func: avg
+    color: '#fbbf24'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: Sea-level pressure · 7 days
+  hours_to_show: 168
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.brisbane_st_pressure_sea_level
+    name: Sea level
+    aggregate_func: avg
+    color: '#a78bfa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []

@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:badge-account
 subview: true
 path: random

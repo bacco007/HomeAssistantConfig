@@ -1,0 +1,70 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Local aircraft · ADS-B
+    icon: mdi:radar
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% set source = 'sensor.adsb_aircraft_list' %}
+      {% set raw = state_attr(source,'aircraft') %}
+      {% set valid = has_value(source) and raw is sequence and raw is not string and raw is not mapping %}
+      {% set rows = raw | select('mapping') | list if valid else [] %}
+      {% set total = states('sensor.adsb_aircraft_count') | int(none) %}
+      {% set nearby = states('sensor.adsb_aircraft_nearby') | int(none) %}
+      {% set overhead = states('sensor.adsb_aircraft_overhead_count') | int(none) %}
+      {% set nearest = 'sensor.adsb_nearest_aircraft' %}
+      {% set detail = 'sensor.plane_overhead_detail' %}
+      {% set station = 'sensor.ads_b_station_overhead_flight' %}
+      {% set h = state_attr(nearest,'hex') %}
+      {% set match = h and h == state_attr(detail,'hex') and has_value(detail) %}
+      {% set station_match = h and h == state_attr(station,'hex') and has_value(station) %}
+      {% set speed = state_attr(nearest,'speed') | float(none) %}
+      {% set alt = state_attr(nearest,'altitude') | float(none) %}
+      {% set dist = state_attr(nearest,'distance') | float(none) %}
+      {% set ground = state_attr(nearest,'ground') == true %}
+      {% set approaching = station_match and state_attr(station,'approaching') == true and state_attr(station,'seen') | float(999) <= 30 %}
+      {% set eta = state_attr(station,'seconds_to_closest') | float(none) if approaching else none %}
+      {% set cpa = state_attr(station,'closest_passing_distance') | float(none) if approaching else none %}
+      <div class="p-2">
+        <div class="grid grid-cols-3 gap-2">
+          {% for m in [{'label':'Tracking','value':total},{'label':'Nearby','value':nearby},{'label':'Overhead','value':overhead}] %}
+          <div class="rounded-lg p-2 text-center" style="background:rgba(96,165,250,.08)"><div class="text-2xl font-bold" style="color:#60a5fa">{{ m.value if m.value is not none else '—' }}</div><div class="text-xs opacity-75">{{ m.label }}</div></div>
+          {% endfor %}
+        </div>
+        {% if has_value(nearest) and h %}
+        <div class="rounded-lg p-2 mt-2" style="background:rgba(128,128,128,.07)">
+          <div class="flex items-center gap-2"><span class="text-xs opacity-70 flex-1">Nearest aircraft</span>{% if dist is not none %}<span class="text-xs" style="color:#4ade80">{{ '%.1f' | format(dist) }} km</span>{% endif %}</div>
+          <div class="text-lg font-bold mt-1">{{ states(nearest) | e }}</div>
+          <div class="text-xs opacity-75">{{ [state_attr(nearest,'registration'),state_attr(detail,'aircraft') if match else state_attr(nearest,'icao_type')] | reject('none') | reject('equalto','') | join(' · ') | e }}</div>
+          {% set airline = state_attr(station,'airline') if station_match else state_attr(detail,'aircraft_owner') if match else state_attr(nearest,'owner') %}
+          {% if airline %}<div class="text-xs opacity-75">{{ airline | e }}</div>{% endif %}
+          {% if station_match and state_attr(station,'route') %}<div class="text-xs mt-1">{{ state_attr(station,'route') | e }}</div>{% elif match and (state_attr(detail,'origin_airport') or state_attr(detail,'destination_airport')) %}<div class="text-xs mt-1">{{ state_attr(detail,'origin_airport') | default('—',true) | e }} → {{ state_attr(detail,'destination_airport') | default('—',true) | e }}</div>{% endif %}
+          <div class="flex gap-3 mt-2 text-xs opacity-80"><span>{{ 'Ground' if ground else ('%.0f' | format(alt)) ~ ' ft' if alt is not none else '— ft' }}</span><span>{{ ('%.0f' | format(speed)) ~ ' kt' if speed is not none else '— kt' }}</span>{% if eta is not none and eta >= 0 and cpa is not none %}<span style="color:#fbbf24">Est. closest {{ '%.1f' | format(cpa) }} km in {{ eta | int }}s</span>{% endif %}</div>
+        </div>
+        {% endif %}
+        {% if rows %}
+          <div class="mt-2" style="font-variant-numeric:tabular-nums">
+            <div class="text-xs opacity-60 py-1" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.65fr) minmax(0,.85fr) minmax(0,.75fr);gap:4px"><span>Flight</span><span>Rego</span><span>Type</span><span class="text-right">Alt (ft)</span><span class="text-right">Dist (km)</span></div>
+            {% for r in rows[:12] %}
+              {% set a = r.get('altitude') | float(none) %}{% set d = r.get('distance') | float(none) %}
+              <div class="text-xs py-2" style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.65fr) minmax(0,.85fr) minmax(0,.75fr);gap:4px;overflow-wrap:anywhere;border-top:1px solid rgba(128,128,128,.12)"><span class="font-semibold">{{ (r.get('flight') or r.get('hex') or '—') | e }}</span><span>{{ r.get('registration') | default('—',true) | e }}</span><span>{{ r.get('icao_type') | default('—',true) | e }}</span><span class="text-right">{{ 'GND' if r.get('ground') == true else a | int if a is not none else '—' }}</span><span class="text-right">{{ '%.1f' | format(d) if d is not none else '—' }}</span></div>
+            {% endfor %}
+            {% set n = state_attr(source,'total') | int(rows | count) %}{% if n > 12 or n > rows | count %}<div class="text-xs opacity-60 mt-1">Showing {{ [rows | count,12] | min }} of {{ n }}</div>{% endif %}
+          </div>
+        {% else %}<div class="text-xs opacity-65 py-2">{{ 'No aircraft currently listed' if valid else 'Aircraft list unavailable' }}</div>{% endif %}
+      </div>

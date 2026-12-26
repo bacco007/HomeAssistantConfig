@@ -1,0 +1,32 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Tamworth Airport webcam
+    icon: mdi:cctv
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    sub_button:
+      - icon: mdi:numeric-2-box-outline
+        show_background: false
+        tap_action:
+          action: url
+          url_path: https://view.myairportcams.com/YSTW/showimagecamera2.php
+      - icon: mdi:numeric-3-box-outline
+        show_background: false
+        tap_action:
+          action: url
+          url_path: https://view.myairportcams.com/YSTW/showimagecamera3.php
+  - type: picture-glance
+    title: Camera 1 · North-west
+    image: https://view.myairportcams.com/YSTW/showimagecamera1.php
+    entities: []
+    aspect_ratio: "4:3"
+    fit_mode: contain
+    tap_action:
+      action: url
+      url_path: https://view.myairportcams.com/YSTW/showimagecamera1.php

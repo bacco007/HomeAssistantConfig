@@ -223,10 +223,12 @@ def getdata_untappd_project52():
 
     ATTR_STATS_MONTH = []
     for x in sorted(countOccurrence(BEER_MONTH).items(), key=lambda x: x[0], reverse=False):
-        ATTR_STATS_MONTH.append({
-                    "item": calendar.month_name[x[0]],
-                    "count": x[1],
-        })        
+        ATTR_STATS_MONTH.append(
+            {
+                "item": calendar.month_name[x[0]],
+                "count": x[1],
+            }
+        )
 
     # Project 52
     attributes_project52 = {}
@@ -252,7 +254,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = b[0]
-    #attributes_brewery["count"] = ATTR_STATS_BREWERY[0]['count']
+    # attributes_brewery["count"] = ATTR_STATS_BREWERY[0]['count']
     attributes_brewery["max"] = max_new
     attributes_brewery["max_desc"] = max_new_value
     attributes_brewery["icon"] = "mdi:untappd"
@@ -269,7 +271,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = b[0]
-    #attributes_brewerycountry["count"] = ATTR_STATS_BREWERY_COUNTRY[0]['count']
+    # attributes_brewerycountry["count"] = ATTR_STATS_BREWERY_COUNTRY[0]['count']
     attributes_brewerycountry["max"] = max_new
     attributes_brewerycountry["max_desc"] = max_new_value
     attributes_brewerycountry["icon"] = "mdi:untappd"
@@ -286,7 +288,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = b[0]
-    #attributes_beerstyle["count"] = ATTR_STATS_BEERSTYLE[0]['count']
+    # attributes_beerstyle["count"] = ATTR_STATS_BEERSTYLE[0]['count']
     attributes_beerstyle["max"] = max_new
     attributes_beerstyle["max_desc"] = max_new_value
     attributes_beerstyle["icon"] = "mdi:untappd"
@@ -303,7 +305,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = b[0]
-    #attributes_beerrating["count"] = len(ATTR_STATS_RATING)
+    # attributes_beerrating["count"] = len(ATTR_STATS_RATING)
     attributes_beerrating["max"] = max_new
     attributes_beerrating["max_desc"] = max_new_value
     attributes_beerrating["icon"] = "mdi:untappd"
@@ -320,7 +322,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = b[0]
-    #attributes_beerabv["count"] = len(ATTR_STATS_ABV)
+    # attributes_beerabv["count"] = len(ATTR_STATS_ABV)
     attributes_beerabv["max"] = max_new
     attributes_beerabv["max_desc"] = max_new_value
     attributes_beerabv["icon"] = "mdi:untappd"
@@ -331,7 +333,7 @@ def getdata_untappd_project52():
     # Stats by Beer Check-in Count
     attributes_beercheckincnt = {}
     attributes_beercheckincnt["data"] = ATTR_STATS_BEER_COUNT
-    #attributes_beercheckincnt["count"] = ATTR_STATS_BEER_COUNT[0]['count']
+    # attributes_beercheckincnt["count"] = ATTR_STATS_BEER_COUNT[0]['count']
     attributes_beercheckincnt["icon"] = "mdi:untappd"
     attributes_beercheckincnt["unit_of_measurement"] = "beers"
     attributes_beercheckincnt["friendly_name"] = "Untappd: Stats by Beer Check-in Count"
@@ -400,7 +402,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = b[0]
-    #attributes_firstcheckin_year["count"] = len(sorted(countOccurrence(BEER_YEAR).items(), key=lambda x: x[0], reverse=False))
+    # attributes_firstcheckin_year["count"] = len(sorted(countOccurrence(BEER_YEAR).items(), key=lambda x: x[0], reverse=False))
     attributes_firstcheckin_year["max"] = max_new
     attributes_firstcheckin_year["max_desc"] = max_new_value
     attributes_firstcheckin_year["icon"] = "mdi:untappd"
@@ -417,7 +419,7 @@ def getdata_untappd_project52():
         if b[1] > max_new:
             max_new = b[1]
             max_new_value = calendar.month_name[b[0]]
-    #attributes_firstcheckin_month["count"] = len(sorted(countOccurrence(BEER_MONTH).items(), key=lambda x: x[0], reverse=False))
+    # attributes_firstcheckin_month["count"] = len(sorted(countOccurrence(BEER_MONTH).items(), key=lambda x: x[0], reverse=False))
     attributes_firstcheckin_month["max"] = max_new
     attributes_firstcheckin_month["max_desc"] = max_new_value
     attributes_firstcheckin_month["icon"] = "mdi:untappd"

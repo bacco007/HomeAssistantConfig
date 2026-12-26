@@ -222,17 +222,10 @@ cards:
 
   # WEEKLY WAITING TREND
 
-  - type: custom:bubble-card
-    card_type: separator
-    name: Last 7 Days
-    icon: mdi:chart-timeline-variant
-    styles: |
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-      }
-    modules:
-      - default
+  - type: heading
+    heading: Last 7 Days Waiting Trend
+    heading_style: subtitle
+    icon: mdi:chart-line
 
   - type: statistics-graph
     title: Hourly Average People Waiting

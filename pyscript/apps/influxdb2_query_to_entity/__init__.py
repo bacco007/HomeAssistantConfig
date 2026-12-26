@@ -1,8 +1,25 @@
 #!/usr/bin/env python
+"""Execute InfluxDB queries without blocking the Home Assistant event loop."""
 
-import datetime
 
-from influxdb_client import InfluxDBClient
+@pyscript_compile
+def _query_influxdb(url, token, org, query):
+    """Run the full synchronous client lifecycle in an executor."""
+    from influxdb_client import InfluxDBClient
+
+    points = {}
+    last_point = None
+
+    # The original client uses a 10-second HTTP timeout by default.
+    with InfluxDBClient(url=url, token=token, org=org, timeout=10000) as client:
+        response = client.query_api().query(query)
+        for table in response:
+            for record in table.records:
+                last_point = record.get_value()
+                points[record.get_time().isoformat()] = last_point
+
+    # Only plain result data crosses back into Pyscript.
+    return points, last_point
 
 
 @service
@@ -15,8 +32,8 @@ def influxdb2_query_to_entity(
     fields:
       query:
         name: Query
-        description: InfluxDB query. The query should return at least the two fields specified by key_field_name and value_field_name. The field `time` is always returned so typically `query` will only specify one field
-        example: SELECT sum("consumption") FROM "electricity" WHERE time >= now() - 30d GROUP BY time(1d) fill(none)
+        description: InfluxDB query. The Flux query should return records with a timestamp and value.
+        example: 'from(bucket: "homeassistant") |> range(start: -30d) |> filter(fn: (r) => r._field == "value") |> limit(n: 10)'
         required: true
         selector:
           text:
@@ -48,53 +65,42 @@ def influxdb2_query_to_entity(
         required: false
         selector:
           text:"""
-    log.debug("Received Parameters: " + str(locals()))
 
-    if query is None:
-        log.error('"query" is required but not passed on service call to influxdb_query')
+    if not query or not entity_id:
+        log.error("Both query and entity_id are required")
         return
 
-    client = InfluxDBClient(
-        url=get_config("url"), token=get_config("token"), org=get_config("org")
-    )
-
-    queryparam = client.query_api()
+    url = get_config("url")
+    token = get_config("token")
+    org = get_config("org")
+    if not url or not token or not org:
+        log.error("Incomplete InfluxDB configuration; entity left unchanged")
+        return
 
     try:
-        response = task.executor(queryparam.query, query)
-    except Exception as e:
-        log.error(f"Exception when executing query: {e}")
-        log.error("Parameters: " + str({k: v for k, v in locals().items() if k != 'client'}))
+        points, last_point = task.executor(_query_influxdb, url, token, org, query)
+    except Exception as exc:
+        # Do not dump query contents, tokens or entire response objects.
+        log.error(f"InfluxDB query failed for {entity_id}: {type(exc).__name__}")
         raise
 
-    log.info("query result: " + str(response))
-
     attributes = {}
-
     if unit_of_measurement:
         attributes["unit_of_measurement"] = unit_of_measurement
-
     if friendly_name:
         attributes["friendly_name"] = friendly_name
-
     if icon:
         attributes["icon"] = icon
+    attributes.update(points)
 
-    lastTime = ""
-    lastPoint = None  # prevent NameError when no records are returned
-
-    for table in response:
-        for record in table.records:
-            attributes[record.get_time().isoformat()] = record.get_value()
-            lastPoint = record.get_value()
-            lastTime = record.get_time().isoformat()
-
-    if lastPoint is None:
-        log.warning('InfluxDB query returned no records; setting state to "unknown"')
+    if last_point is None:
+        log.warning(
+            f"InfluxDB returned no final value for {entity_id}; setting unknown"
+        )
         state.set(entity_id, value="unknown", new_attributes=attributes)
         return
 
-    state.set(entity_id, value=lastPoint, new_attributes=attributes)
+    state.set(entity_id, value=last_point, new_attributes=attributes)
 
 
 def get_config(name):

@@ -1,0 +1,72 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Starlink trends · 7 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:statistics-graph-chart-card
+    card_header: Ping drop rate (%)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.starlink_ping_drop_rate
+        name: Daily average
+        aggregate_func: avg
+        color: "#f87171"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.starlink_ping_drop_rate
+        name: Daily maximum
+        aggregate_func: max
+        color: "#fbbf24"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Dish power (W)
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.starlink_power
+        name: Daily average
+        aggregate_func: avg
+        color: "#60a5fa"
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []

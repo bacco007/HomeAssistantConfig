@@ -1,0 +1,96 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Instance growth · 30 days
+  icon: mdi:chart-line
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:statistics-graph-chart-card
+  card_header: Entities & sensors
+  hours_to_show: 720
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.entities
+    name: Entities
+    aggregate_func: max
+    color: '#60a5fa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  - entity: sensor.sensors
+    name: Sensors
+    aggregate_func: max
+    color: '#2dd4bf'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: YAML file count
+  hours_to_show: 720
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.count_yaml_files
+    name: Files
+    aggregate_func: max
+    color: '#60a5fa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []
+- type: custom:statistics-graph-chart-card
+  card_header: YAML lines
+  hours_to_show: 720
+  group_by: date
+  height: 155
+  show_grid: false
+  show_y2_axis: false
+  show_now_line: false
+  animate_graph: false
+  state_layout: horizontal
+  entities:
+  - entity: sensor.count_yaml_lines
+    name: Lines
+    aggregate_func: max
+    color: '#a78bfa'
+    decimals: 1
+    show_state: false
+    show_trend_icon: false
+    show_in_legend: true
+    legend_stats:
+    - min
+    - avg
+    - max
+  annotations: []

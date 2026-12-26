@@ -1,5 +1,4 @@
 ---
-theme: geek_light
 icon: mdi:newspaper
 subview: true
 path: news
@@ -13,25 +12,46 @@ cards:
       grid-area: header
     card: !include /config/ui/cards/common/header.yaml
 
-  # Nav Sidebar
+  # Navigation
   - !include /config/ui/cards/common/sidebar-menu.yaml
+  - !include /config/ui/cards/common/mobile-menu.yaml
+  - !include /config/ui/cards/common/mobile-navigation-popup.yaml
 
   # Content
-  - type: "custom:layout-card"
+  - type: custom:layout-card
     view_layout:
       grid-area: content
     layout_type: custom:masonry-layout
     layout:
       max_cols: 3
-      width: 500
-      max_width: 1000
+      width: 450
+      max_width: 900
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+            :host, .column, .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
     cards:
-      - !include /config/ui/cards/news/rssfeeds.yaml
-      - !include /config/ui/cards/news/snippets/stocks.yaml
-      - !include /config/ui/cards/news/snippets/stocks_international.yaml
+      - !include /config/ui/cards/news/local.yaml
+      - !include /config/ui/cards/news/australia.yaml
       - !include /config/ui/cards/news/snippets/indicies.yaml
-      - !include /config/ui/cards/news/snippets/cryptocurrency.yaml
+      - !include /config/ui/cards/news/world.yaml
       - !include /config/ui/cards/news/snippets/exchange_rates.yaml
+      - !include /config/ui/cards/news/sport.yaml
+      - !include /config/ui/cards/news/snippets/stocks.yaml
+      - !include /config/ui/cards/news/technology.yaml
+      - !include /config/ui/cards/news/snippets/stocks_international.yaml
+      - !include /config/ui/cards/news/snippets/cryptocurrency.yaml
+      - !include /config/ui/cards/news/snippets/funds.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

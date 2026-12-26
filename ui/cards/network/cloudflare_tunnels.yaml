@@ -3,111 +3,78 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Cloudflare Tunnels
-    icon: si:cloudflare
-    styles: |
+    name: Cloudflare tunnels
+    icon: mdi:cloud-check-outline
+    styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
       }
-    modules:
-      - default
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% macro value(e, digits=1, divisor=1, unit=none) -%}
+        {% set n = states(e) | float(none) if has_value(e) else none %}
+        {% set u = unit if unit is not none else state_attr(e,'unit_of_measurement') %}
+        {% if n is not none %}
+          {{ ('{:,.%df}' | format(digits)).format(n/divisor) }}{% if u %}<span class="text-xs font-normal opacity-70"> {{ u | e }}</span>{% endif %}
+        {% elif has_value(e) %}{{ states(e) | e }}
+        {% else %}—
+        {% endif %}
+      {%- endmacro %}
+      {% macro tile(label,e,icon,colour='#60a5fa',digits=1,divisor=1,unit=none) -%}
+        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
+          <div class="flex items-center gap-1 text-xs" style="color:var(--secondary-text-color)">
+            <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:17px;flex-shrink:0"></ha-icon>{{ label }}
+          </div>
+          <div class="text-lg font-semibold leading-tight mt-1" style="color:{{ colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ value(e,digits,divisor,unit) }}</div>
+        </div>
+      {%- endmacro %}
+      {% macro status(e,on_label='Connected',off_label='Disconnected',good_on=true) -%}
+        {% set s = states(e) %}
+        {% set good = (s == 'on' and good_on) or (s == 'off' and not good_on) %}
+        <span style="color:{{ '#4ade80' if good else '#f87171' if s in ['on','off'] else 'var(--secondary-text-color)' }};font-weight:600">
+          {{ on_label if s == 'on' else off_label if s == 'off' else 'Unavailable' }}
+        </span>
+      {%- endmacro %}
+      {% macro line(label,e,digits=1) -%}
+        <div class="flex items-center justify-between gap-2 py-1 text-xs" style="border-top:1px solid rgba(128,128,128,.10)">
+          <span class="opacity-75">{{ label }}</span><span class="font-medium text-right" style="overflow-wrap:anywhere">{{ value(e,digits) }}</span>
+        </div>
+      {%- endmacro %}
+      {% macro time(e) -%}
+        {% set t = as_timestamp(states(e),none) if has_value(e) else none %}
+        {{ t | timestamp_custom('%d %b %Y · %H:%M',true) if t is not none else '—' }}
+      {%- endmacro %}
+      <div class="p-2">
 
-  # OVERALL STATUS - HEALTHY
+      {% set tunnels = [('Home Assistant','sensor.cloudflare_tunnel_home_assistant'),('Homelab','sensor.cloudflare_tunnel_homelab')] %}
+      {% for name,e in tunnels %}
+        {% set s = states(e) %}
+        {% set colour = '#4ade80' if s == 'healthy' else '#f87171' if s in ['down','inactive'] else '#fbbf24' if has_value(e) else 'var(--secondary-text-color)' %}
+        <div class="rounded-lg p-2 mb-2" style="background:rgba(128,128,128,.055)">
+          <div class="flex items-center justify-between gap-2"><span class="text-sm font-semibold">{{ name }}</span><span class="text-sm font-semibold" style="color:{{ colour }}">{{ s | title if has_value(e) else 'Unavailable' }}</span></div>
+          {% if has_value(e) %}
+            <div class="grid grid-cols-2 gap-2 mt-2">
+              {% for label,key in [('Connectors','connector_count'),('Connections','connection_count')] %}
+              <div class="text-xs opacity-75">{{ label }}<div class="text-lg font-semibold" style="color:#60a5fa">{{ state_attr(e,key) | default('—',true) if state_attr(e,key) is none else state_attr(e,key) }}</div></div>
+              {% endfor %}
+            </div>
+            {% set edges = state_attr(e,'edge_locations') %}
+            {% if edges is sequence and edges is not string and edges is not mapping %}
+              <div class="text-xs opacity-70 mt-1">Edges: {{ edges | join(', ') | e }}</div>
+            {% endif %}
+            {% set u = state_attr(e,'update_available') %}
+            {% if u == true %}<div class="text-xs mt-1" style="color:#fbbf24">Connector update available</div>{% endif %}
+          {% endif %}
+        </div>
+      {% endfor %}
 
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: binary_sensor.cloudflare_tunnel_status
-        state: "off"
-    card:
-      type: tile
-      entity: binary_sensor.cloudflare_tunnel_status
-      name: All Tunnels Operational
-      icon: mdi:shield-check
-      color: green
-      hide_state: true
-      state_content:
-        - last_changed
-      tap_action:
-        action: more-info
-
-  # OVERALL STATUS - DEGRADED
-
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: binary_sensor.cloudflare_tunnel_status
-        state: "on"
-    card:
-      type: tile
-      entity: binary_sensor.cloudflare_tunnel_status
-      name: Tunnel Connectivity Issue
-      icon: mdi:shield-alert
-      color: red
-      state_content:
-        - last_changed
-      tap_action:
-        action: more-info
-
-  # OVERALL STATUS - UNAVAILABLE
-
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: binary_sensor.cloudflare_tunnel_status
-        state_not:
-          - "on"
-          - "off"
-    card:
-      type: tile
-      entity: binary_sensor.cloudflare_tunnel_status
-      name: Tunnel Status Unavailable
-      icon: mdi:shield-question
-      color: grey
-      tap_action:
-        action: more-info
-
-  # INDIVIDUAL TUNNELS
-
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.cloudflare_tunnel_home_assistant
-    name: Home Assistant
-    icon: si:cloudflare
-    show_name: true
-    show_state: true
-    button_action:
-      tap_action:
-        action: more-info
-    styles: |
-      .bubble-icon {
-        color: #f48120 !important;
-      }
-      .bubble-icon-container {
-        background: rgba(244, 129, 32, 0.12) !important;
-      }
-    modules:
-      - default
-
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.cloudflare_tunnel_homelab
-    name: Homelab
-    icon: si:cloudflare
-    show_name: true
-    show_state: true
-    button_action:
-      tap_action:
-        action: more-info
-    styles: |
-      .bubble-icon {
-        color: #f48120 !important;
-      }
-      .bubble-icon-container {
-        background: rgba(244, 129, 32, 0.12) !important;
-      }
-    modules:
-      - default
+      </div>

@@ -1,76 +1,43 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    name: Upcoming Sports
-    icon: mdi:shoe-cleat
-    hash: "#sport24hrs"
-    scrolling_effect: false
-  - type: custom:layout-card
-    layout_type: custom:grid-layout
-    layout:
-      margin: 0
-      grid-template-columns: 1fr
-      grid-template-rows: 1fr
-      grid-template-areas: |
-        "col1"
-    cards:
-      - type: custom:hui-element
-        view_layout:
-          grid-area: col1
-        card_type: custom:flex-table-card
-        entities:
-          include: sensor.upcoming_sport_this_week
-        css:
-          table+: "border-collapse: collapse;"
-          th.left:nth-child(2): "width: 12%;"
-          th.left:nth-child(3): "width: 12%;"
-        columns:
-          - name: " "
-            data: scheduled_events
-            modify: |-
-              var start = new Date(x.start);
-              var end = new Date(x.end);
-              var now = Date.now();
-              if(now <= end && now >= start) {
-                '<ha-icon icon="mdi:calendar-check" style="color: rgba(0,202,139,1)">'
-              } else { "" };
-          - name: Start
-            data: scheduled_events
-            modify: |-
-              if(x.start == 0)
-              {"-"}
-              else {
-                var date = new Date(x.start);
-                date.toLocaleDateString('en-US', {weekday: 'short'}) +
-                " "+
-                String(date.getHours()).padStart(2,'0')+":"+
-                String(date.getMinutes()).padStart(2,'0')
-              }
-          - name: End
-            data: scheduled_events
-            modify: |-
-              if(x.end == 0)
-              {"-"}
-              else {
-                var date = new Date(x.end);
-                date.toLocaleDateString('en-US', {weekday: 'short'}) +
-                " "+
-                String(date.getHours()).padStart(2,'0')+":"+
-                String(date.getMinutes()).padStart(2,'0')
-              }
-          - name: Event
-            data: scheduled_events
-            modify: |-
-              x.calendar + ": " + x.summary + '<br/><i>' + x.location + '</i>'
-        card_mod:
-          style: |
-            ha-card {
-              background: none;
-              border: 0;
-              box-shadow: none;
-              overflow: auto;
-              padding-top: 5px;
-              font-size: 12px;
-            }
+- type: custom:bubble-card
+  card_type: pop-up
+  name: Upcoming sport
+  icon: mdi:shoe-cleat
+  hash: '#sport24hrs'
+  scrolling_effect: false
+  background_update: false
+- type: custom:flex-table-card
+  entities:
+    include: sensor.upcoming_sport_this_week
+  strict: false
+  columns:
+  - name: Now
+    data: scheduled_events
+    modify: '(() => { const ts = v => { if(v == null || v === '''' || Number(v) === 0) return NaN; const n=Number(v);
+      return Number.isFinite(n) ? (n<1e12?n*1000:n) : Date.parse(v); }; return Date.now() >= ts(x?.start) && Date.now()
+      <= ts(x?.end) ? ''●'' : ''''; })()'
+  - name: Start
+    data: scheduled_events
+    modify: '(v => { if (v == null || v === '''' || Number(v) === 0) return ''—''; const z = Number.isFinite(Number(v))
+      ? (Number(v) < 1e12 ? Number(v)*1000 : Number(v)) : v; const d = new Date(z); return Number.isNaN(d.getTime())
+      ? ''—'' : d.toLocaleString(''en-AU'',{weekday:''short'',hour:''2-digit'',minute:''2-digit'',hour12:false,timeZone:''Australia/Sydney''});
+      })(x?.start)'
+  - name: End
+    data: scheduled_events
+    modify: '(v => { if (v == null || v === '''' || Number(v) === 0) return ''—''; const z = Number.isFinite(Number(v))
+      ? (Number(v) < 1e12 ? Number(v)*1000 : Number(v)) : v; const d = new Date(z); return Number.isNaN(d.getTime())
+      ? ''—'' : d.toLocaleString(''en-AU'',{weekday:''short'',hour:''2-digit'',minute:''2-digit'',hour12:false,timeZone:''Australia/Sydney''});
+      })(x?.end)'
+  - name: Event
+    data: scheduled_events
+    modify: '(() => { const s = v => String(v ?? ''—'').replace(/&/g,''&amp;'').replace(/</g,''&lt;'').replace(/>/g,''&gt;'').replace(/"/g,''&quot;'').replace(/''/g,''&#39;'');
+      return s(x?.calendar) + ": " + s(x?.summary) + (x?.location ? "<br><small>" + s(x.location) + "</small>" :
+      ""); })()'
+  css:
+    table+: width:100%; border-collapse:collapse;
+    td+: padding:5px;
+    th+: white-space:nowrap;
+  card_mod:
+    style: ha-card { overflow-x:auto; min-width:0; font-size:12px; }

@@ -3,98 +3,46 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Network Settings and Controls
-    icon: mdi:lan-pending
+    name: Network settings
+    icon: mdi:cog-outline
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
+    sub_button:
+      - icon: mdi:open-in-new
+        show_background: false
+        tap_action:
+          action: url
+          url_path: "https://192.168.1.1/settings/system"
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: input_boolean.alerts_network
+        state_not:
+          - unavailable
+          - unknown
+    card:
+      type: entities
+      show_header_toggle: false
+      entities:
+        - entity: input_boolean.alerts_network
+          name: Network alert notifications
   - type: entities
     show_header_toggle: false
-    state_color: true
-    card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
     entities:
-      - entity: input_boolean.alerts_network
-        name: Alert Notifications
-      - type: section
-      - type: custom:auto-entities
-        filter:
-          include:
-            - entity_id: automation.network_*
-        sort:
-          method: name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          padding: 5
-          head:
-            type: custom:template-entity-row
-            name: Network Automations
-            icon: mdi:sync-alert
-            state: ""
-      - type: custom:auto-entities
-        filter:
-          include:
-            - domain: alert
-              attributes:
-                category: network
-            - entity_id: alert.adguard_connected
-            - entity_id: alert.unifi_connected
-        sort:
-          method: name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: Network Alerts
-            icon: mdi:alert-circle
-            state: ""
-      - type: custom:auto-entities
-        filter:
-          include:
-            - domain: binary_sensor
-              attributes:
-                category: network_alert
-            # - entity_id: binary_sensor.alerts_connect_adguard
-            # - entity_id: binary_sensor.alerts_connect_unifi
-        sort:
-          method: name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: Network Alert Sensors
-            icon: mdi:alert-circle
-            state: ""
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #measure > * {
-              margin: 0 !important;
-            }
-        head:
-          type: custom:template-entity-row
-          name: Network HA Integrations Connected
-          icon: mdi:weather-partly-snowy-rainy
-          state: ""
-        entities:
-          - entity: binary_sensor.ha_connected_integration_adguard
-          - entity: binary_sensor.ha_connected_integration_uptime_kuma
-          - entity: binary_sensor.ha_connected_integration_unifi
+      - type: button
+        name: UniFi clients
+        icon: mdi:account-network
+        action_name: OPEN
+        tap_action:
+          action: url
+          url_path: https://192.168.1.1/network/default/clients
+      - type: button
+        name: AdGuard admin
+        icon: mdi:shield-check
+        action_name: OPEN
+        tap_action:
+          action: url
+          url_path: http://192.168.1.10

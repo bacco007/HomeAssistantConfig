@@ -1,0 +1,65 @@
+---
+type: vertical-stack
+cards:
+- type: custom:bubble-card
+  card_type: separator
+  name: Tamworth Airport · observations
+  icon: mdi:airport
+  styles: |-
+    .bubble-line {
+      background: var(--ha-card-background);
+      opacity: 1;
+    }
+- type: custom:tailwindcss-template-card
+  ignore_line_breaks: true
+  card_mod:
+    style: |-
+      ha-card {
+        box-shadow: none !important;
+        border: none !important;
+        min-width: 0;
+      }
+  content: |-
+    {% macro val(e, places=1, factor=1, unit=none) -%}
+      {% set n=states(e)|float(none) %}
+      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+      {% else %}—{% endif %}
+    {%- endmacro %}
+    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+      </div>
+    {%- endmacro %}
+    {% macro row(label,e,places=1,factor=1,unit=none) -%}
+      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+    {%- endmacro %}
+    {% macro clock(e,fmt='%H:%M') -%}
+      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+    {%- endmacro %}
+    {% macro dt(v,fmt='%H:%M') -%}
+      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+    {%- endmacro %}
+    {% macro num(v,p=0,suffix='') -%}
+      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+    {%- endmacro %}
+    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+    {% macro weather_icon(c) -%}
+      {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
+    {%- endmacro %}
+    <div class="p-2">
+    <div class="grid grid-cols-2 gap-2 mt-2">
+    {{ tile("Temperature","sensor.tamworth_airport_temp","mdi:thermometer","#60a5fa",1,1,none) }}
+    {{ tile("Feels like","sensor.tamworth_airport_temp_feels_like","mdi:thermometer","#60a5fa",1,1,none) }}
+    {{ tile("Humidity","sensor.tamworth_airport_humidity","mdi:water-percent","#2dd4bf",0,1,none) }}
+    {{ tile("Dew point","sensor.tamworth_airport_dew_point","mdi:water-thermometer-outline","#60a5fa",1,1,none) }}
+    {{ tile("Wind","sensor.tamworth_airport_wind_speed_kilometre","mdi:weather-windy","#2dd4bf",0,1,none) }}
+    {{ tile("Gust","sensor.tamworth_airport_gust_speed_kilometre","mdi:weather-windy-variant","#fbbf24",0,1,none) }}
+    {{ tile("Rain since 9am","sensor.tamworth_airport_rain_since_9am","mdi:weather-rainy","#60a5fa",1,1,none) }}
+    {{ tile("QNH","sensor.bom_east_tamworth_pressure_qnh","mdi:gauge","#a78bfa",1,1,none) }}
+    </div>{{ row("Direction","sensor.tamworth_airport_wind_direction",1,1,none) }}
+    {{ row("Maximum reported","sensor.tamworth_airport_max_temp",1,1,none) }}
+    {{ row("Minimum reported","sensor.tamworth_airport_min_temp",1,1,none) }}<div class="text-xs opacity-65 mt-2">Airport observations are not the same location or rainfall reporting period as the home station.</div>
+    </div>
