@@ -151,7 +151,7 @@
           "enable_lightning": "Capteurs de détection de foudre",
           "enable_indoor": "Prendre en compte les capteurs intérieurs",
           "enable_soil": "Capteurs de sol (humidité, température, besoin en irrigation)",
-          "enable_snow": "Neige (phase de précipitation + accumulation estimée à partir de votre intensité de pluie actuelle)",
+          "enable_snow": "Neige (phase de précipitation + accumulation estimée)",
           "enable_weathercloud": "Envoi vers Weathercloud",
           "enable_pwsweather": "Envoi vers PWSWeather",
           "enable_wow": "Envoi vers WOW (UK Met Office)",
@@ -185,7 +185,7 @@
           "enable_lightning": "Calcule la distance estimée et la fréquence des impacts de foudre détectés à proximité.",
           "enable_indoor": "Permet de lier vos sondes intérieures pour affiner les calculs de confort thermique global.",
           "enable_soil": "Calcule le besoin en eau des plantes, l'évaporation et suit vos sondes d'humidité du sol.",
-          "enable_snow": "Heuristique, pas une mesure : il n'existe aucun nivomètre indépendant de la station. Estime la phase de précipitation à partir de la température du thermomètre mouillé et l'accumulation de neige à partir de votre intensité de pluie actuelle via un rapport neige/eau liquide dépendant de la température.",
+          "enable_snow": "Estimation, pas une mesure. Utilise la température du thermomètre mouillé pour la phase de précipitation et votre pluviomètre pour l'accumulation. Un pluviomètre non chauffé reste à zéro quand il neige : les chutes de neige Open-Meteo pour vos coordonnées prennent alors le relais. Cette partie nécessite le contrôle de cohérence des capteurs ou l'étalonnage adaptatif.",
           "enable_auto_calibration": "Désactivé par défaut. Ajuste cal_temp_c/cal_humidity/cal_pressure_hpa d'une valeur faible et limitée au maximum une fois par jour, uniquement lorsqu'environ 10 jours de relevés horaires montrent un biais persistant. Vérifiez sensor.ws_auto_calibration avant d'activer.",
           "enable_neighbor_qc": "Activé par défaut. Une fois par heure, compare votre température, humidité et pression à la valeur Open-Meteo pour vos coordonnées configurées et liste les écarts importants dans sensor.ws_neighbor_qc_flags. Désactivez-le pour arrêter la requête. L'étalonnage adaptatif, s'il est activé, continue de l'utiliser.",
           "enable_pattern_forecast": "Apprend de l'historique propre à votre station pour estimer la probabilité de pluie, de gel, d'une journée chaude, de fortes rafales et (avec un détecteur de foudre local) d'orages dans les prochaines heures. Chaque prévision affiche des valeurs dès qu'elle a vu assez d'exemples sur votre station, souvent immédiatement si Home Assistant conserve déjà l'historique à long terme de vos capteurs. Fonctionne entièrement sur cette machine.",
@@ -555,7 +555,7 @@
           "enable_neighbor_qc": "Contrôle de cohérence des capteurs (comparaison horaire avec Open-Meteo ; envoie vos coordonnées)",
           "enable_pattern_forecast": "Prévision par motifs (probabilité apprise de pluie, gel, chaleur, rafales et orages ; fonctionne en local)",
           "enable_climate_normals": "Historique des normales climatiques (compare la journée d'aujourd'hui à environ 10 ans d'historiques locaux, archives Open-Meteo, sans clé API)",
-          "enable_snow": "Neige (phase de précipitation + accumulation estimée à partir de votre intensité de pluie actuelle)"
+          "enable_snow": "Neige (phase de précipitation + accumulation estimée)"
         },
         "data_description": {
           "enable_display_sensors": "Génère des capteurs textuels d'état et de tendances (ex: conditions actuelles en clair).",
@@ -582,7 +582,7 @@
           "enable_neighbor_qc": "Activé par défaut. Une fois par heure, compare votre température, humidité et pression à la valeur Open-Meteo pour vos coordonnées configurées et liste les écarts importants dans sensor.ws_neighbor_qc_flags. Désactivez-le pour arrêter la requête. L'étalonnage adaptatif, s'il est activé, continue de l'utiliser.",
           "enable_pattern_forecast": "Apprend de l'historique propre à votre station pour estimer la probabilité de pluie, de gel, d'une journée chaude, de fortes rafales et (avec un détecteur de foudre local) d'orages dans les prochaines heures. Chaque prévision affiche des valeurs dès qu'elle a vu assez d'exemples sur votre station, souvent immédiatement si Home Assistant conserve déjà l'historique à long terme de vos capteurs. Fonctionne entièrement sur cette machine.",
           "enable_climate_normals": "Désactivé par défaut. Une requête à l'API d'archives (actualisée mensuellement) génère un tableau des moyennes historiques de températures minimales/maximales et de précipitations pour chaque jour de l'année, de sorte que sensor.ws_temp_anomaly_normal reflète la journée d'aujourd'hui par rapport à l'historique plutôt que par rapport à la moyenne récente de votre propre station.",
-          "enable_snow": "Heuristique, pas une mesure : il n'existe aucun nivomètre indépendant de la station. Estime la phase de précipitation à partir de la température du thermomètre mouillé et l'accumulation de neige à partir de votre intensité de pluie actuelle via un rapport neige/eau liquide dépendant de la température."
+          "enable_snow": "Estimation, pas une mesure. Utilise la température du thermomètre mouillé pour la phase de précipitation et votre pluviomètre pour l'accumulation. Un pluviomètre non chauffé reste à zéro quand il neige : les chutes de neige Open-Meteo pour vos coordonnées prennent alors le relais. Cette partie nécessite le contrôle de cohérence des capteurs ou l'étalonnage adaptatif."
         }
       },
       "indoor_rooms_opt": {

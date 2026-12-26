@@ -3,7 +3,7 @@
 from typing import Any
 
 DOMAIN = "ws_core"
-_INTEGRATION_VERSION = "3.1.1"
+_INTEGRATION_VERSION = "3.1.2"
 
 PLATFORMS = ["sensor", "binary_sensor", "weather", "select", "switch", "number", "event"]
 
@@ -1114,8 +1114,10 @@ KEY_IRRIGATION_NEED_SCORE = "irrigation_need_score"  # 0-100 numeric
 # No station-agnostic snow gauge exists, so this is a heuristic estimate from
 # temperature, humidity, and the existing liquid-equivalent rain rate - not a
 # measurement. See algorithms.py's classify_precip_phase / estimate_snowfall_cm.
+# Unheated gauges read dry in snow, so Open-Meteo snowfall backs them up (#232).
 CONF_ENABLE_SNOW = "enable_snow"
 DEFAULT_ENABLE_SNOW = False
+SNOW_MODEL_BUCKET_S = 900  # Open-Meteo minutely_15 step
 
 KEY_SNOW_PHASE = "snow_precip_phase"  # "snow" / "sleet" / "rain" / "none"
 KEY_SNOW_FALLING = "snow_falling"  # bool

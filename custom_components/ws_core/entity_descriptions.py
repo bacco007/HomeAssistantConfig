@@ -1363,6 +1363,7 @@ SENSORS: list[WSSensorDescription] = [
         options=["snow", "sleet", "rain", "none"],
         native_unit=None,
         state_class=None,
+        attrs_fn=lambda d: {"source": d.get("_snow_source")},
     ),
     WSSensorDescription(
         key=KEY_SNOW_RATE_CM_H,
@@ -1384,6 +1385,7 @@ SENSORS: list[WSSensorDescription] = [
         state_class=SensorStateClass.TOTAL_INCREASING,
         unit_group="snow",
         suggested_display_precision=1,
+        attrs_fn=lambda d: {"source": d.get("_snow_today_source")},
     ),
     WSSensorDescription(
         key=KEY_SNOW_THIS_MONTH_CM,

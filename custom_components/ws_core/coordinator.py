@@ -50,6 +50,7 @@ from .algorithms import (
     CONDITION_DESCRIPTIONS,
     CONDITION_ICONS,
     NOWCAST_BUCKET_THRESHOLD_MM,
+    WET_BULB_RAIN_C,
     ZAMBRETTI_RAIN_PCT,
     ConditionHold,
     KalmanFilter,
@@ -606,6 +607,7 @@ from .const import (
     RAIN_RATE_PHYSICAL_CAP_MMPH,
     RAIN_RATE_WINDOW_H,
     REQUIRED_SOURCES,
+    SNOW_MODEL_BUCKET_S,
     SPIKE_MIN_SAMPLES,
     SPIKE_MIN_STEP,
     SPIKE_SIGMA_THRESHOLD,
@@ -965,10 +967,16 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # v2.7 - Snow (opt-in): estimated depth, integrated locally from the
         # liquid rain rate (not a cumulative-sensor delta like rain above,
         # since no snow gauge exists) so it never touches the rain accumulators.
+        # An unheated gauge reads dry while it snows (issue #232), so modelled
+        # snowfall is tallied alongside and the larger daily total is published.
         self.snow_enabled = bool(_get(CONF_ENABLE_SNOW, DEFAULT_ENABLE_SNOW))
         self._snow_last_calc_ts: Any = None
         self._snow_today_cm: float = 0.0
         self._snow_today_date: str = ""
+        self._snow_gauge_today_cm: float = 0.0
+        self._snow_model_today_cm: float = 0.0
+        self._snow_model_last_ts: float = 0.0  # start of the last model bucket tallied
+        self._snow_model_buckets: list[tuple[float, float]] = []  # (start UTC timestamp, cm)
         self._snow_this_month_cm: float = 0.0
         self._snow_this_month_key: str = ""  # "YYYY-MM"
         self._snow_this_year_cm: float = 0.0
@@ -3351,12 +3359,18 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Heuristic, not a measurement: no station-agnostic snow gauge exists.
         See algorithms.py's classify_precip_phase / estimate_snowfall_cm for
         the method (wet-bulb phase threshold + temperature-dependent
-        snow-to-liquid ratio) and its caveats. Snow depth is integrated
+        snow-to-liquid ratio) and its caveats. Gauge snow depth is integrated
         locally from the smoothed liquid rain rate over elapsed real time -
         deliberately *not* a delta of the cumulative rain-total sensor like
         the rain accumulators use, since there is no cumulative snow sensor
         to delta against, and this keeps it fully isolated from (never
         touches) the existing rain sensors' behaviour.
+
+        An unheated tipping bucket reads dry until the snow in its funnel melts
+        (issue #232). Open-Meteo snowfall, when the neighbor-QC fetch supplies
+        it, therefore keeps a second daily tally. Today's total is the larger of
+        the two rather than their sum, so snow seen by both, or melting into the
+        gauge later the same day, is not counted twice.
         """
         if not self.snow_enabled:
             return
@@ -3368,7 +3382,19 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         wet_bulb = calculate_wet_bulb(float(tc), float(rh))
-        phase = classify_precip_phase(wet_bulb) if rain_rate > 0.1 else "none"
+        gauge_wet = rain_rate > 0.1
+        # The local wet bulb vetoes modelled snow when it is too warm here.
+        model_allowed = wet_bulb < WET_BULB_RAIN_C
+        model_bucket_cm = self._snow_model_bucket_cm(now) if model_allowed else 0.0
+        if gauge_wet:
+            phase = classify_precip_phase(wet_bulb)
+            data["_snow_source"] = "rain_gauge"
+        elif model_bucket_cm > 0:
+            phase = "snow"
+            data["_snow_source"] = "open_meteo"
+        else:
+            phase = "none"
+            data["_snow_source"] = None
         data[KEY_SNOW_PHASE] = phase
         data[KEY_SNOW_FALLING] = phase == "snow"
 
@@ -3381,20 +3407,35 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             elapsed_h = min(elapsed_h, 0.5)
         self._snow_last_calc_ts = now
 
-        new_snow_cm = 0.0
-        if phase == "snow":
+        gauge_snow_cm = 0.0
+        if phase == "snow" and gauge_wet:
             data[KEY_SNOW_RATE_CM_H] = round(estimate_snowfall_cm(rain_rate, float(tc)), 2)
             if elapsed_h > 0:
-                new_snow_cm = estimate_snowfall_cm(rain_rate * elapsed_h, float(tc))
+                gauge_snow_cm = estimate_snowfall_cm(rain_rate * elapsed_h, float(tc))
+        elif phase == "snow":
+            data[KEY_SNOW_RATE_CM_H] = round(model_bucket_cm * 3600.0 / SNOW_MODEL_BUCKET_S, 2)
         else:
             data[KEY_SNOW_RATE_CM_H] = 0.0
 
         date_str = dt_util.now().strftime("%Y-%m-%d")
         if date_str != self._snow_today_date:
             self._snow_today_cm = 0.0
+            self._snow_gauge_today_cm = 0.0
+            self._snow_model_today_cm = 0.0
             self._snow_today_date = date_str
-        self._snow_today_cm += new_snow_cm
+        self._snow_gauge_today_cm += gauge_snow_cm
+        self._tally_model_snow(now, date_str, model_allowed)
+        # Never steps down, and only the increase reaches the month and year.
+        today_cm = max(self._snow_today_cm, self._snow_gauge_today_cm, self._snow_model_today_cm)
+        new_snow_cm = today_cm - self._snow_today_cm
+        self._snow_today_cm = today_cm
         data[KEY_SNOW_TODAY_CM] = round(self._snow_today_cm, 1)
+        if self._snow_today_cm <= 0:
+            data["_snow_today_source"] = None
+        elif self._snow_model_today_cm > self._snow_gauge_today_cm:
+            data["_snow_today_source"] = "open_meteo"
+        else:
+            data["_snow_today_source"] = "rain_gauge"
 
         # All-time "snowiest day" record (issue #144). Compared every tick so
         # the record updates live as today accumulates; never resets.
@@ -3418,6 +3459,48 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._snow_this_year_cm += new_snow_cm
         data[KEY_SNOW_THIS_YEAR_CM] = round(self._snow_this_year_cm, 1)
 
+    def _snow_model_bucket_cm(self, now: Any) -> float:
+        """Modelled snowfall in the 15-minute bucket in progress, 0.0 without one.
+
+        The fetch looks two hours ahead, so if fetching stops, the buckets run
+        out and this falls back to 0.0 with no separate staleness check.
+        """
+        now_ts = now.timestamp()
+        for start_ts, snow_cm in self._snow_model_buckets:
+            if start_ts <= now_ts < start_ts + SNOW_MODEL_BUCKET_S:
+                return snow_cm
+        return 0.0
+
+    def _tally_model_snow(self, now: Any, date_str: str, allowed: bool) -> None:
+        """Add each started model bucket to today's modelled snowfall, once.
+
+        Tracking the last bucket tallied (persisted) keeps repeated ticks, the
+        hourly refetch and restarts from adding the same snow again.
+        """
+        now_ts = now.timestamp()
+        for start_ts, snow_cm in self._snow_model_buckets:
+            if start_ts > now_ts:
+                break
+            if start_ts <= self._snow_model_last_ts:
+                continue
+            self._snow_model_last_ts = start_ts
+            local_start = dt_util.as_local(dt_util.utc_from_timestamp(start_ts))
+            if allowed and local_start.strftime("%Y-%m-%d") == date_str:
+                self._snow_model_today_cm += snow_cm
+
+    @staticmethod
+    def _parse_snow_buckets(payload: dict) -> list[tuple[float, float]]:
+        """Open-Meteo minutely_15 snowfall as (bucket start timestamp, cm), oldest first.
+
+        Each value is the sum over the 15 minutes before its timestamp.
+        """
+        minutely = payload.get("minutely_15") or {}
+        buckets: list[tuple[float, float]] = []
+        for end_ts, snow_cm in zip(minutely.get("time") or [], minutely.get("snowfall") or [], strict=False):
+            if isinstance(end_ts, (int, float)) and isinstance(snow_cm, (int, float)):
+                buckets.append((float(end_ts) - SNOW_MODEL_BUCKET_S, max(0.0, float(snow_cm))))
+        return sorted(buckets)
+
     def _neighbor_qc_fetch_needed(self) -> bool:
         """Whether the hourly neighbor-QC fetch has a consumer.
 
@@ -3435,7 +3518,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Compares local station readings against the nearest NWP grid point.
         Flags large deviations (>5°C temperature, >20 hPa pressure, >20% humidity)
         as potential sensor errors. Runs hourly; results cached in coordinator.
-        Only scheduled when _neighbor_qc_fetch_needed() is true.
+        Only scheduled when _neighbor_qc_fetch_needed() is true. With the snow
+        feature on, the same request also returns 15-minute snowfall covering
+        today and the next two hours (issue #232).
         """
         lat = self.forecast_lat
         lon = self.forecast_lon
@@ -3450,11 +3535,15 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "&current=temperature_2m,relative_humidity_2m,surface_pressure"
                 "&wind_speed_unit=ms&timezone=auto"
             )
+            if self.snow_enabled:
+                url += "&minutely_15=snowfall&past_minutely_15=100&forecast_minutely_15=8&timeformat=unixtime"
             session = async_get_clientsession(self.hass)
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
                 if resp.status != 200:
                     return
                 payload = await resp.json()
+            if self.snow_enabled:
+                self._snow_model_buckets = self._parse_snow_buckets(payload)
             current = payload.get("current", {})
             self._neighbor_qc_cache = {
                 "temp_c": current.get("temperature_2m"),
@@ -5086,6 +5175,9 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # v2.7 - snow accumulation (opt-in)
             "snow_today_cm": self._snow_today_cm,
             "snow_today_date": self._snow_today_date,
+            "snow_gauge_today_cm": self._snow_gauge_today_cm,
+            "snow_model_today_cm": self._snow_model_today_cm,
+            "snow_model_last_ts": self._snow_model_last_ts,
             "snow_this_month_cm": self._snow_this_month_cm,
             "snow_this_month_key": self._snow_this_month_key,
             "snow_this_year_cm": self._snow_this_year_cm,
@@ -5315,6 +5407,10 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if data.get("snow_today_date") == today:
             self._snow_today_cm = float(data.get("snow_today_cm") or 0.0)
             self._snow_today_date = today
+            # Stores written before the modelled tally existed held gauge snow only.
+            self._snow_gauge_today_cm = float(data.get("snow_gauge_today_cm", self._snow_today_cm) or 0.0)
+            self._snow_model_today_cm = float(data.get("snow_model_today_cm") or 0.0)
+            self._snow_model_last_ts = float(data.get("snow_model_last_ts") or 0.0)
         if data.get("snow_this_month_key") == month_key:
             self._snow_this_month_cm = float(data.get("snow_this_month_cm") or 0.0)
             self._snow_this_month_key = month_key
