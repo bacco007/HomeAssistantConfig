@@ -3,161 +3,105 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Synology NAS (theCube2)
+    name: Synology NAS · theCube2
     icon: mdi:nas
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-
-  - type: entities
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
     card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {{ bar('CPU utilisation','sensor.thecube2_cpu_load_total') }}
+      {{ bar('Memory usage','sensor.thecube2_memory_usage_real','#a78bfa') }}
+      <div class="grid grid-cols-2 gap-2 mt-2">
+       {{ metric('Temperature','sensor.thecube2_temperature','#7eb5e8',1) }}
+       {{ textmetric('Last boot',date('sensor.thecube2_last_boot')) }}
+       {{ metric('Download','sensor.thecube2_network_down','var(--primary-text-color)',1) }}
+       {{ metric('Upload','sensor.thecube2_network_up','var(--primary-text-color)',1) }}
+      </div>
+      <div class="text-sm font-semibold mt-3">Storage volumes</div>
+      {% for label,pct,used,total,stat in [
+       ('Volume 1','sensor.thecube2_volume_1_volume_used','sensor.thecube2_volume_1_used_space','sensor.thecube2_volume_1_total_size','sensor.thecube2_volume_1_status'),
+       ('Volume 2','sensor.thecube2_volume_2_volume_used','sensor.thecube2_volume_2_used_space','sensor.thecube2_volume_2_total_size','sensor.thecube2_volume_2_status'),
+       ('Volume 3','sensor.thecube2_volume_used','sensor.thecube2_used_space','sensor.thecube2_total_size','sensor.thecube2_status_2')] %}
+       {{ bar(label,pct,'#a78bfa') }}
+       <div class="text-xs opacity-70">{{ value(used,1) }} / {{ value(total,1) }} · {{ value(stat) }}</div>
+      {% endfor %}
+      <div class="text-sm font-semibold mt-3 mb-1">Drive temperatures</div>
+      <div class="grid grid-cols-2 gap-2">
+      {% for i,e in [(1,'sensor.thecube2_drive_1_temperature'),(2,'sensor.thecube2_drive_2_temperature'),(3,'sensor.thecube2_temperature_2'),(4,'sensor.thecube2_drive_4_temperature')] %}
+       {{ metric('Drive '~i,e,'var(--primary-text-color)',1) }}
+      {% endfor %}
+      </div>
+      <div class="text-xs opacity-70 mt-2">Security status: {{ value('binary_sensor.thecube2_security_status') }}</div>
+      </div>
+  - type: entities
+    show_header_toggle: false
+    state_color: true
     entities:
+      - entity: update.thecube2_dsm_update
+        name: DSM update
       - type: button
-        icon: mdi:television-guide
         name: Admin Panel
+        icon: mdi:open-in-new
         action_name: OPEN
         tap_action:
           action: url
           url_path: http://192.168.1.100:5000
-      - type: section
-      - entity: binary_sensor.thecube2_security_status
-        name: Security Status
-      - entity: sensor.thecube2_last_boot
-        name: Last Boot
-      - type: section
-      - entity: sensor.thecube2_cpu_load_total
-        name: CPU Utilisation
-      - entity: sensor.thecube2_memory_usage_real
-        name: Memory Usage
-      - entity: sensor.thecube2_temperature
-        name: Temperature
-      - type: section
-      - entity: sensor.thecube2_network_down
-        name: Network Traffic - Down
-      - entity: sensor.thecube2_network_up
-        name: Network Traffic - Up
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #items {
-              padding-left: 12px !important;
-              padding-right: 12px !important;
-            }
-            #measure {
-              padding-top: 0 !important;
-            }
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 0
-        head:
-          type: custom:template-entity-row
-          name: Drive Temperatures
-          icon: mdi:thermometer
-          state: ""
-        entities:
-          - entity: sensor.thecube2_drive_1_temperature
-            name: Drive 1
-          - entity: sensor.thecube2_drive_2_temperature
-            name: Drive 2
-          - entity: sensor.thecube2_temperature_2
-            name: Drive 3
-          - entity: sensor.thecube2_drive_4_temperature
-            name: Drive 4
-      - type: section
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #items {
-              padding-left: 12px !important;
-              padding-right: 12px !important;
-            }
-            #measure {
-              padding-top: 0 !important;
-            }
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 0
-        head:
-          type: custom:template-entity-row
-          name: Volume 1
-          icon: mdi:harddisk
-          state: ""
-        entities:
-          - entity: sensor.thecube2_volume_1_status
-            name: Status
-          - entity: sensor.thecube2_volume_1_volume_used
-            name: Volume %
-          - entity: sensor.thecube2_volume_1_total_size
-            name: Total Space
-          - entity: sensor.thecube2_volume_1_used_space
-            name: Used Space
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #items {
-              padding-left: 12px !important;
-              padding-right: 12px !important;
-            }
-            #measure {
-              padding-top: 0 !important;
-            }
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 0
-        head:
-          type: custom:template-entity-row
-          name: Volume 2
-          icon: mdi:harddisk
-          state: ""
-        entities:
-          - entity: sensor.thecube2_volume_2_status
-            name: Status
-          - entity: sensor.thecube2_volume_2_volume_used
-            name: Volume %
-          - entity: sensor.thecube2_volume_2_total_size
-            name: Total Space
-          - entity: sensor.thecube2_volume_2_used_space
-            name: Used Space
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #items {
-              padding-left: 12px !important;
-              padding-right: 12px !important;
-            }
-            #measure {
-              padding-top: 0 !important;
-            }
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 0
-        head:
-          type: custom:template-entity-row
-          name: Volume 3
-          icon: mdi:harddisk
-          state: ""
-        entities:
-          - entity: sensor.thecube2_status_2
-            name: Status
-          - entity: sensor.thecube2_volume_used
-            name: Volume %
-          - entity: sensor.thecube2_total_size
-            name: Total Space
-          - entity: sensor.thecube2_used_space
-            name: Used Space
-      - type: section
-      - type: custom:template-entity-row
-        entity: update.thecube2_dsm_update
-        name: "{{ state_attr(config.entity, 'friendly_name').split(':',1)[0] }}"
-        state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-        secondary: "Current: {{ state_attr(config.entity, 'installed_version')}}"
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

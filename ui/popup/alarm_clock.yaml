@@ -1,17 +1,16 @@
 ---
-type: vertical-stack
+type: custom:bubble-card
+card_type: pop-up
+hash: '#alarmclock'
+button_type: state
+name: Alarm Clock
+icon: mdi:alarm
+show_state: false
+show_last_updated: false
+show_attribute: false
+scrolling_effect: false
+background_update: false
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    hash: "#alarmclock"
-    button_type: state
-    name: Alarm Clock
-    icon: mdi:alarm
-    show_state: false
-    show_last_updated: false
-    show_attribute: false
-    scrolling_effect: false
-    background_update: false
   - type: entities
     title: Alarm schedule
     show_header_toggle: false

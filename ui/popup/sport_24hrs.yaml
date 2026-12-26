@@ -1,13 +1,12 @@
 ---
-type: vertical-stack
+type: custom:bubble-card
+card_type: pop-up
+name: Upcoming sport
+icon: mdi:shoe-cleat
+hash: '#sport24hrs'
+scrolling_effect: false
+background_update: false
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    name: Upcoming sport
-    icon: mdi:shoe-cleat
-    hash: "#sport24hrs"
-    scrolling_effect: false
-    background_update: false
   - type: custom:flex-table-card
     entities:
       include: sensor.upcoming_sport_this_week
@@ -15,28 +14,24 @@ cards:
     columns:
       - name: Now
         data: scheduled_events
-        modify:
-          "(() => { const ts = v => { if(v == null || v === '' || Number(v) === 0) return NaN; const n=Number(v);
+        modify: '(() => { const ts = v => { if(v == null || v === '''' || Number(v) === 0) return NaN; const n=Number(v);
           return Number.isFinite(n) ? (n<1e12?n*1000:n) : Date.parse(v); }; return Date.now() >= ts(x?.start) && Date.now()
-          <= ts(x?.end) ? '●' : ''; })()"
+          <= ts(x?.end) ? ''●'' : ''''; })()'
       - name: Start
         data: scheduled_events
-        modify:
-          "(v => { if (v == null || v === '' || Number(v) === 0) return '—'; const z = Number.isFinite(Number(v))
+        modify: '(v => { if (v == null || v === '''' || Number(v) === 0) return ''—''; const z = Number.isFinite(Number(v))
           ? (Number(v) < 1e12 ? Number(v)*1000 : Number(v)) : v; const d = new Date(z); return Number.isNaN(d.getTime())
-          ? '—' : d.toLocaleString('en-AU',{weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Australia/Sydney'});
-          })(x?.start)"
+          ? ''—'' : d.toLocaleString(''en-AU'',{weekday:''short'',hour:''2-digit'',minute:''2-digit'',hour12:false,timeZone:''Australia/Sydney''});
+          })(x?.start)'
       - name: End
         data: scheduled_events
-        modify:
-          "(v => { if (v == null || v === '' || Number(v) === 0) return '—'; const z = Number.isFinite(Number(v))
+        modify: '(v => { if (v == null || v === '''' || Number(v) === 0) return ''—''; const z = Number.isFinite(Number(v))
           ? (Number(v) < 1e12 ? Number(v)*1000 : Number(v)) : v; const d = new Date(z); return Number.isNaN(d.getTime())
-          ? '—' : d.toLocaleString('en-AU',{weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Australia/Sydney'});
-          })(x?.end)"
+          ? ''—'' : d.toLocaleString(''en-AU'',{weekday:''short'',hour:''2-digit'',minute:''2-digit'',hour12:false,timeZone:''Australia/Sydney''});
+          })(x?.end)'
       - name: Event
         data: scheduled_events
-        modify:
-          '(() => { const s = v => String(v ?? ''—'').replace(/&/g,''&amp;'').replace(/</g,''&lt;'').replace(/>/g,''&gt;'').replace(/"/g,''&quot;'').replace(/''/g,''&#39;'');
+        modify: '(() => { const s = v => String(v ?? ''—'').replace(/&/g,''&amp;'').replace(/</g,''&lt;'').replace(/>/g,''&gt;'').replace(/"/g,''&quot;'').replace(/''/g,''&#39;'');
           return s(x?.calendar) + ": " + s(x?.summary) + (x?.location ? "<br><small>" + s(x.location) + "</small>" :
           ""); })()'
     css:

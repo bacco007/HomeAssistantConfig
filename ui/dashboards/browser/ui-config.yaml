@@ -6,7 +6,7 @@ apexcharts_card_templates: !include_dir_merge_named /config/ui/templates/apexcha
 streamline_templates: !include_dir_merge_named /config/ui/templates/streamline
 views:
   - !include /config/ui/dashboards/browser/views/1_home.yaml
-  #- !include /config/ui/dashboards/shared/views/cameras.yaml
+  # - !include /config/ui/dashboards/shared/views/cameras.yaml
   - !include /config/ui/dashboards/shared/views/devices.yaml
   - !include /config/ui/dashboards/shared/views/electricity.yaml
   - !include /config/ui/dashboards/shared/views/flighttracker.yaml
@@ -31,4 +31,4 @@ views:
   # - !include /config/ui/dashboards/shared/views/tvguide.yaml
   - !include /config/ui/dashboards/shared/views/untappd.yaml
   - !include /config/ui/dashboards/shared/views/weather.yaml
-  #- !include /config/ui/dashboards/shared/views/testing.yaml
+  # - !include /config/ui/dashboards/shared/views/testing.yaml

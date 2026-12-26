@@ -3,88 +3,90 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Rocket Launches
-    icon: mdi:rocket-launch
+    name: Rocket launches
+    icon: mdi:rocket-launch-outline
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
         }
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      entity: sensor.next_spaceflight
-      primary: Upcoming Rocket Launches
-      secondary: >-
-        {{ iif(state_attr(entity, 'nextevent_time') == 'No Event Scheduled', 'No Event
-        Scheduled', state_attr(entity, 'nextevent_desc') + ' ' + state_attr(entity,
-        'nextevent_time')) }}
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
 
-        {{ iif(state_attr(entity, 'afterevent_time') == 'No Event Scheduled', 'No
-        Event Scheduled', state_attr(entity, 'afterevent_desc') + ' ' +
-        state_attr(entity, 'afterevent_time')) }}
-      fill_container: true
-      multiline_secondary: true
-      badge_icon: "{%- if is_state_attr(entity, 'nextevent_timeto', 0) %} mdi:clock {%- endif %}"
-      badge_color: green
-      icon: mdi:rocket-launch-outline
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: custom:flex-table-card
-        entities:
-          include: sensor.next_spaceflight
-        sort_by: all_events
-        card_mod:
-          style: |
-            ha-card {
-              border: 0;
-              box-shadow: none;
-              overflow: auto;
-              padding-top: 5px;
-              font-size: 12px;
-            }
-            tbody tr:hover {
-              background-color: coral !important
-            }
-        css:
-          table+: "padding: 16px;"
-          tbody tr+: "user-select: text; vertical-align: middle;"
-          tbody tr td:nth-child(1)+: "font-weight: 700 !important"
-          tbody tr td:nth-child(4)+: "min-width: 1fr; width: 1fr;"
-          th+: "border-bottom: 1px solid rgb(127,127,127);"
-        columns:
-          - name: test
-            data: all_events
-            modify: x.start
-            hidden: true
-          - name: Start
-            data: all_events
-            modify: |-
-              if(x.start == 0)
-              {"-"}
-              else {
-                var date = new Date(x.start);
-                date.toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'}) +
-                " @ "+
-                String(date.getHours()).padStart(2,'0')+":"+
-                String(date.getMinutes()).padStart(2,'0')
-              }
-          - name: Event
-            data: all_events
-            modify: x.summary + '<br/><i>' + x.location + '</i>'
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set e='sensor.next_spaceflight' %}
+      {% set events=state_attr(e,'all_events') %}
+      {% set ns=namespace(rows=[]) %}
+      {% set current=as_timestamp(now()) %}
+      {% if has_value(e) and events is iterable and events is not string and events is not mapping %}
+       {% for item in events[:30] if item is mapping %}
+         {% set raw=item.get('start') %}
+         {% set n=raw|float(none) %}
+         {% set t=(n/1000 if n>100000000000 else n) if n is not none else as_timestamp(raw,none) %}
+         {% if t is not none and t>=current %}
+           {% set ns.rows=ns.rows+[{'start':t,'summary':item.get('summary') or 'Unnamed mission','location':item.get('location') or ''}] %}
+         {% endif %}
+       {% endfor %}
+      {% endif %}
+      {% set rows=ns.rows|sort(attribute='start') %}
+      {% if rows %}
+       {% set mission=rows[0] %}
+       <div class="rounded-xl p-3 mb-2" style="background:rgba(96,165,250,.09)">
+         <div class="text-xs opacity-75">Next scheduled launch</div>
+         <div class="text-lg font-semibold" style="color:#7eb5e8">{{ mission.summary|e }}</div>
+         <div class="text-xs opacity-75">{{ mission.location|e }}</div>
+         <div class="font-semibold mt-2">{{ mission.start|timestamp_custom('%a %d %b · %H:%M',true) }}</div>
+         {% set mins=((mission.start-current)/60)|int %}
+         <div class="text-xs opacity-80">In {{ mins//1440 }}d {{ (mins%1440)//60 }}h {{ mins%60 }}m</div>
+       </div>
+       {% for mission in rows[1:7] %}
+         <div class="py-2" style="border-bottom:1px solid rgba(128,128,128,.15)">
+           <div class="text-xs" style="color:#7eb5e8">{{ mission.start|timestamp_custom('%a %d %b · %H:%M',true) }}</div>
+           <div class="font-semibold text-sm">{{ mission.summary|e }}</div>
+           <div class="text-xs opacity-70">{{ mission.location|e }}</div>
+         </div>
+       {% endfor %}
+       {% if rows|count>7 %}
+       <details class="mt-2"><summary class="text-xs opacity-75">More launches ({{ rows|count-7 }})</summary>
+       {% for mission in rows[7:15] %}
+       <div class="py-2" style="border-bottom:1px solid rgba(128,128,128,.15)"><div class="text-xs" style="color:#7eb5e8">{{ mission.start|timestamp_custom('%a %d %b · %H:%M',true) }}</div><div class="text-sm font-semibold">{{ mission.summary|e }}</div><div class="text-xs opacity-70">{{ mission.location|e }}</div></div>
+       {% endfor %}
+       </details>
+       {% endif %}
+      {% else %}
+       <div class="text-sm opacity-70">No future launches returned by the calendar.</div>
+       {% if has_value(e) %}<div class="text-xs opacity-70 mt-2">{{ states(e)|e }}</div>{% endif %}
+      {% endif %}
+      <div class="text-xs opacity-60 mt-2">Scheduled times can change. All times are local.</div>
+      </div>

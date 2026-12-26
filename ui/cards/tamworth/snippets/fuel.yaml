@@ -3,719 +3,181 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Petrol Prices
+    name: Fuel prices
     icon: mdi:gas-station
     styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.fuel_prices_dsl
-    name: Diesel
-    show_state: false
-    sub_button:
-      - name: Max
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: max
-      - name: Min
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: min
-      - name: Avg
-        show_background: true
-        show_icon: false
-        show_attribute: false
-        show_state: true
-        show_name: true
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.fuel_prices_pdsl
-    name: Premium Diesel
-    show_state: false
-    sub_button:
-      - name: Max
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: max
-      - name: Min
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: min
-      - name: Avg
-        show_background: true
-        show_icon: false
-        show_attribute: false
-        show_state: true
-        show_name: true
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.fuel_prices_e10
-    name: Unleaded E10
-    show_state: false
-    sub_button:
-      - name: Max
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: max
-      - name: Min
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: min
-      - name: Avg
-        show_background: true
-        show_icon: false
-        show_attribute: false
-        show_state: true
-        show_name: true
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.fuel_prices_u91
-    name: Unleaded 91
-    show_state: false
-    sub_button:
-      - name: Max
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: max
-      - name: Min
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: min
-      - name: Avg
-        show_background: true
-        show_icon: false
-        show_attribute: false
-        show_state: true
-        show_name: true
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.fuel_prices_u95
-    name: Unleaded 95
-    show_state: false
-    sub_button:
-      - name: Max
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: max
-      - name: Min
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: min
-      - name: Avg
-        show_background: true
-        show_icon: false
-        show_attribute: false
-        show_state: true
-        show_name: true
-  - type: custom:bubble-card
-    card_type: button
-    button_type: state
-    entity: sensor.fuel_prices_u98
-    name: Unleaded 98
-    show_state: false
-    sub_button:
-      - name: Max
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: max
-      - name: Min
-        show_background: false
-        show_icon: false
-        show_attribute: true
-        show_state: false
-        show_name: true
-        attribute: min
-      - name: Avg
-        show_background: true
-        show_icon: false
-        show_attribute: false
-        show_state: true
-        show_name: true
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      primary: Petrol Price Detail
-      icon: mdi:gas-station
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: custom:auto-entities
-        filter:
-          template: |
-            {%- set list_of_lists = [
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.DSL", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.DIESEL", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.E10", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.PDSL", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.PremDSL", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.U91", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.U95", 'defined')| map(attribute='entity_id') | list,
-                expand(integration_entities('fuel_prices')) | selectattr("attributes.U98", 'defined')| map(attribute='entity_id') | list,
-            ] -%}
-
-            {%- set ns = namespace(flattened_list=[]) -%}
-            {%- for list in list_of_lists -%}
-              {%- set ns.flattened_list = ns.flattened_list + list -%}
-            {%- endfor %}
-            {{ ns.flattened_list | unique | list | sort }}
-        sort:
-          method: attribute
-          attribute: name
-          reverse: false
-        card:
-          type: custom:flex-table-card
-          css:
-            table+: "padding: 0px; width: 100%; border-collapse: collapse;"
-            tbody tr:hover: >-
-              background-color: rgba(180, 70, 70,0.2) !important; color:white
-              !important;
-            tbody tr td:nth-child(1): "min-width: 1fr;width: 1fr; white-space: nowrap;"
-            th+: "border-bottom: 1px solid rgb(127,127,127);"
-          card_mod:
-            style:
-              .: |
-                ha-card {
-                  overflow: auto;
-                  box-shadow: none !important;
-                  font-size: 12px;
-                  }
-          columns:
-            - name: Name
-              data: name,brand,address
-              multi_delimiter: ","
-              modify: >
-                x.split(",")[0] + " (" + x.split(",")[1] + ")<br/>" +
-                x.split(",")[2]
-            - data: available_fuels
-              name: Diesel
-              align: center
-              modify: |
-                if(x.DSL != null)
-                  {x.DSL}
-                else if (x.DIESEL != null)
-                  {x.DIESEL}
-                else {
-                    '<div style="color:red;">' + "-" + '</div>';
-                }
-            - data: available_fuels
-              name: Prem Diesel
-              align: center
-              modify: |
-                if(x.PDSL != null )
-                  {x.PDSL}
-                else if (x.PremDSL != null)
-                  {x.PremDSL}
-                  else {
-                    '<div style="color:red;">' + "-" + '</div>';
-                }
-            - data: available_fuels
-              name: E10
-              align: center
-              modify: |
-                if(x.E10 != null )
-                  {x.E10}
-                  else {
-                    '<div style="color:red;">' + "-" + '</div>';
-                }
-            - data: available_fuels
-              name: ULP91
-              align: center
-              modify: |
-                if(x.U91 != null )
-                  {x.U91}
-                  else {
-                    '<div style="color:red;">' + "-" + '</div>';
-                }
-            - data: available_fuels
-              name: ULP95
-              align: center
-              modify: |
-                if(x.U95 != null )
-                  {x.U95}
-                  else {
-                    '<div style="color:red;">' + "-" + '</div>';
-                }
-            - data: available_fuels
-              name: ULP98
-              align: center
-              modify: |
-                if(x.U98 != null )
-                  {x.U98}
-                  else {
-                    '<div style="color:red;">' + "-" + '</div>';
-                }
-
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
+      .bubble-line { background: var(--ha-card-background); opacity: 1; }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |-
+      {% set fuels = [('dsl','Diesel',['DIESEL','DSL']),('pdsl','Premium diesel',['PremDSL','PDSL']),('e10','E10',['E10']),('u91','U91',['U91']),('u95','U95',['U95','P95']),('u98','U98',['U98','P98'])] %}
+      {% macro cents(v) -%}
+        {{ '%.1f' | format(v * 100) if v is not none else '—' }}
+      {%- endmacro %}
+      {% set ns = namespace(rows=[], stations=0, missing=0, valid=0) %}
+      {% for s in expand(integration_entities('fuel_prices')) %}
+        {% set f = s.attributes.get('available_fuels') %}
+        {% if f is mapping %}
+          {% set ns.stations = ns.stations + 1 %}
+          {% set p = namespace(values={}) %}
+          {% for key,label,aliases in fuels %}
+            {% set found = namespace(value=none) %}
+            {% for alias in aliases %}
+              {% set v = f.get(alias) | float(none) %}
+              {% if found.value is none and v is not none and v > 0 %}
+                {% set found.value = v %}
+              {% endif %}
+            {% endfor %}
+            {% set p.values = dict(p.values, **{key:found.value}) %}
+          {% endfor %}
+          {% if s.state not in ['unknown','unavailable'] and (p.values.values() | reject('none') | list | count) > 0 %}
+            {% set ns.valid = ns.valid + 1 %}
+            {% set ns.rows = ns.rows + [dict(name=s.attributes.get('name') or s.name, address=s.attributes.get('address') or '', prices=p.values)] %}
+          {% else %}
+            {% set ns.missing = ns.missing + 1 %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      <div style="padding:12px;min-width:0;font-variant-numeric:tabular-nums">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px">
+          <div class="font-semibold">Regional fuel prices</div>
+          <div class="text-xs opacity-70">¢/L</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
+          {% for key,label,aliases in fuels %}
+            {% set id = 'sensor.fuel_prices_' ~ key %}
+            {% set avg = states(id) | float(none) %}
+            {% set lo = state_attr(id,'min') | float(none) %}
+            {% set hi = state_attr(id,'max') | float(none) %}
+            {% set good = avg is not none and avg > 0 %}
+            <div style="padding:9px;border-radius:10px;background:rgba(128,128,128,.08);min-width:0">
+              <div class="text-xs opacity-75">{{ label }}</div>
+              <div style="font-size:21px;font-weight:650;color:{{ '#60a5fa' if good else 'var(--secondary-text-color)' }}">{{ cents(avg) if good else '—' }}</div>
+              <div style="display:flex;justify-content:space-between;gap:3px;font-size:11px">
+                <span style="color:#4ade80">{{ cents(lo) if lo is not none and lo > 0 else '—' }}</span>
+                <span style="color:#fbbf24">{{ cents(hi) if hi is not none and hi > 0 else '—' }}</span>
+              </div>
+              {% if good and lo is not none and hi is not none and hi > lo and lo > 0 %}
+                {% set pos = [0,[100,100*(avg-lo)/(hi-lo)]|min]|max %}
+                <div style="position:relative;height:4px;border-radius:4px;background:linear-gradient(90deg,#4ade80,#fbbf24);margin-top:5px">
+                  <div style="position:absolute;left:{{ pos }}%;top:-2px;width:8px;height:8px;border-radius:50%;background:var(--primary-text-color);transform:translateX(-50%)"></div>
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+        <div class="text-xs opacity-70" style="margin-top:7px">Mean · minimum (green) · maximum (amber). Regional coverage includes surrounding towns.</div>
+        {% set low = state_attr('sensor.fuel_prices_u95','min') | float(none) %}
+        {% set high = state_attr('sensor.fuel_prices_u95','max') | float(none) %}
+        {% if has_value('sensor.fuel_prices_u95') and low is not none and high is not none and high >= low and low > 0 %}
+          <div style="margin-top:9px;padding:9px;border-radius:9px;background:rgba(34,197,94,.08);display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <div><div class="text-sm font-semibold">U95 price spread</div><div class="text-xs opacity-75">Potential difference on a 50 L fill</div></div>
+            <div style="color:#4ade80;font-size:19px;font-weight:650">${{ '%.2f' | format((high-low)*50) }}</div>
+          </div>
+        {% endif %}
+        <div style="margin-top:14px;font-weight:600">Selected Tamworth U95 stations</div>
+        {% set selected = [('sensor.home_eg_ampol_tamworth_p95','EG Ampol Tamworth'),('sensor.home_ampol_foodary_tamworth_p95','Ampol Foodary Tamworth'),('sensor.home_ampol_foodary_tamworth_orana_p95','Ampol Foodary Orana')] %}
+        {% set q = namespace(rows=[]) %}
+        {% for id,name in selected %}
+          {% set v = states(id)|float(none) %}
+          {% set q.rows = q.rows + [dict(name=name,value=v,sort=v if v is not none and v > 0 else 99999)] %}
+        {% endfor %}
+        {% for r in q.rows | sort(attribute='sort') %}
+          <div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.12)">
+            <span class="text-sm">{{ r.name }}</span>
+            <span style="white-space:nowrap;color:{{ '#4ade80' if loop.first and r.sort < 99999 else 'var(--primary-text-color)' }}">{{ '%.1f' | format(r.value) ~ ' ¢/L' if r.sort < 99999 else '—' }}</span>
+          </div>
+        {% endfor %}
+        <div style="margin-top:12px;font-weight:600">NSW FuelCheck search results</div>
+        {% set hits = namespace(keys=[], count=0) %}
+        {% for id in ['sensor.home_cheapest_home_1','sensor.home_cheapest_home_2'] %}
+          {% set price = states(id) | float(none) %}
+          {% set code = state_attr(id,'station_code') %}
+          {% set grade = state_attr(id,'fuel_type') or state_attr(id,'search_fuel_type') or 'Fuel type not reported' %}
+          {% set k = (code|string) ~ ':' ~ (grade|string) %}
+          {% if price is not none and price > 0 and (not code or k not in hits.keys) %}
+            {% set hits.count = hits.count+1 %}
+            {% if code %}{% set hits.keys = hits.keys+[k] %}{% endif %}
+            <div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.12)">
+              <div style="min-width:0"><div class="text-sm">{{ (state_attr(id,'station_name') or 'Search result')|e }}</div><div class="text-xs opacity-70">{{ grade|e }}</div></div>
+              <span style="white-space:nowrap;color:#4ade80">{{ '%.1f'|format(price) }} ¢/L</span>
+            </div>
+          {% endif %}
+        {% endfor %}
+        {% if not hits.count %}<div class="text-xs opacity-70">No prices returned.</div>{% endif %}
+        <div style="margin-top:14px;font-weight:600">Regional station prices</div>
+        <div class="text-xs opacity-75" style="margin:4px 0">{{ ns.valid }} of {{ ns.stations }} station records have usable prices. {{ ns.missing }} missing prices.</div>
+        {% set p95 = ns.rows | rejectattr('prices.u95','none') | sort(attribute='prices.u95') | list %}
+        {% if p95 %}
+          <div class="text-xs" style="color:#60a5fa;margin-top:6px">Lowest reported U95</div>
+          {% for r in p95[:3] %}
+            <div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0"><span class="text-sm">{{ r.name|e }}</span><span style="color:#4ade80;white-space:nowrap">{{ cents(r.prices.u95) }} ¢/L</span></div>
+          {% endfor %}
+        {% endif %}
+        {% if ns.rows %}
+          <details style="margin-top:10px">
+            <summary style="cursor:pointer;font-weight:600;font-size:13px">Compare {{ [ns.rows|count,40]|min }} stations</summary>
+            <div style="overflow-x:auto;max-width:100%;margin-top:8px">
+              <table style="border-collapse:collapse;width:100%;font-size:11px;white-space:nowrap">
+                <thead><tr><th style="text-align:left;padding:5px">Station</th>{% for key,label,aliases in fuels %}<th style="text-align:right;padding:5px">{{ 'PD' if key=='pdsl' else 'DSL' if key=='dsl' else label }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                {% for r in (ns.rows | sort(attribute='name'))[:40] %}
+                  <tr style="border-top:1px solid rgba(128,128,128,.12)">
+                    <td style="text-align:left;padding:6px 5px;white-space:normal;min-width:105px" title="{{ r.address|e }}">{{ r.name|e }}</td>
+                    {% for key,label,aliases in fuels %}<td style="text-align:right;padding:5px">{{ cents(r.prices[key]) }}</td>{% endfor %}
+                  </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% if ns.rows|count > 40 %}<div class="text-xs opacity-70">First 40 stations shown alphabetically.</div>{% endif %}
+          </details>
+        {% else %}<div class="text-xs opacity-70">No station-level prices available from this integration.</div>{% endif %}
+        <div class="text-xs opacity-60" style="margin-top:8px">Sources are displayed separately. Missing values are not zero; prices may change.</div>
+      </div>
+  - type: custom:statistics-graph-chart-card
+    title: Regional fuel prices · 7 days
+    hours_to_show: 168
+    group_by: date
+    height: 210
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
     entities:
-      - type: custom:fold-entity-row
-        head:
-          type: custom:template-entity-row
-          name: Unleaded 95
-          icon: mdi:gas-station
-          state: ""
-          card_mod:
-            style: |
-              #measures > * {
-                margin: 0 !important;
-              }
-        padding: 0
-        open: true
-        entities:
-          - entity: sensor.tamworth_fuel_average_ulp95
-            name: Unleaded 95 (Tamworth Average)
-          - type: custom:auto-entities
-            filter:
-              include:
-                - entity_id: "*p95*"
-                  options:
-                    secondary_info: last-changed
-              exclude:
-                - entity_id: sensor.tamworth_fuel_average_ulp95
-            sort:
-              method: state
-            card:
-              type: custom:fold-entity-row
-              head:
-                name: Individual Service Stations
-                type: custom:template-entity-row
-                state: ""
-                icon: mdi:gas-station
-          - type: custom:plotly-graph
-            style: |
-              ha-card {
-                box-shadow: none !important;
-              }
-            entities:
-              - entity: sensor.tamworth_fuel_average_ulp95
-                name: Average
-                legendgroup: 1
-              - entity: sensor.tamworth_fuel_average_ulp95
-                attribute: max
-                name: Max
-                legendgroup: 2
-              - entity: sensor.tamworth_fuel_average_ulp95
-                attribute: min
-                name: Min
-                legendgroup: 3
-            hours_to_show: 1w
-            refresh_interval: auto
-            defaults:
-              entity:
-                connectgaps: true
-                legendgroup: 1
-                filters:
-                  - force_numeric
-                  - resample: 1h
-                texttemplate: <b>%{y:,.1f}</b>
-                show_value: true
-                line:
-                  width: 3
-                  shape: spline
-            layout:
-              paper_bgcolor: rgba(0,0,0,0)
-              plot_bgcolor: rgba(0,0,0,0)
-              showlegend: true
-              height: 250
-              margin:
-                autoexpand: true
-                l: 30
-                r: 30
-              xaxis:
-                autorange: true
-                showline: true
-                showgrid: false
-                tickformat: "%a"
-                showticklabels: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                autotick: false
-                ticks: outside
-                tickwidth: 2
-                ticklen: 5
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              yaxis:
-                title: ""
-                autorange: true
-                zeroline: true
-                fixedrange: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              dragmode: false
-            config:
-              scrollZoom: false
-      - type: custom:fold-entity-row
-        head:
-          type: custom:template-entity-row
-          name: Unleaded 98
-          icon: mdi:gas-station
-          state: ""
-          card_mod:
-            style: |
-              #measures > * {
-                margin: 0 !important;
-              }
-        padding: 0
-        entities:
-          - entity: sensor.tamworth_fuel_average_ulp98
-            name: Unleaded 98 (Tamworth Average)
-          - type: custom:auto-entities
-            filter:
-              include:
-                - entity_id: "*p98*"
-                  options:
-                    secondary_info: last-changed
-              exclude:
-                - entity_id: sensor.tamworth_fuel_average_ulp98
-            sort:
-              method: state
-            card:
-              type: custom:fold-entity-row
-              head:
-                name: Individual Service Stations
-                type: custom:template-entity-row
-                state: ""
-                icon: mdi:gas-station
-          - type: custom:plotly-graph
-            style: |
-              ha-card {
-                box-shadow: none !important;
-              }
-            entities:
-              - entity: sensor.tamworth_fuel_average_ulp98
-                name: Average
-                legendgroup: 1
-              - entity: sensor.tamworth_fuel_average_ulp98
-                attribute: max
-                name: Max
-                legendgroup: 2
-              - entity: sensor.tamworth_fuel_average_ulp98
-                attribute: min
-                name: Min
-                legendgroup: 3
-            hours_to_show: 1w
-            refresh_interval: auto
-            defaults:
-              entity:
-                connectgaps: true
-                legendgroup: 1
-                filters:
-                  - force_numeric
-                  - resample: 1h
-                texttemplate: <b>%{y:,.1f}</b>
-                show_value: true
-                line:
-                  width: 3
-                  shape: spline
-            layout:
-              paper_bgcolor: rgba(0,0,0,0)
-              plot_bgcolor: rgba(0,0,0,0)
-              showlegend: true
-              height: 250
-              margin:
-                autoexpand: true
-                l: 30
-                r: 30
-              xaxis:
-                autorange: true
-                showline: true
-                showgrid: false
-                tickformat: "%a"
-                showticklabels: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                autotick: false
-                ticks: outside
-                tickwidth: 2
-                ticklen: 5
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              yaxis:
-                title: ""
-                autorange: true
-                zeroline: true
-                fixedrange: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              dragmode: false
-            config:
-              scrollZoom: false
-      - type: custom:fold-entity-row
-        head:
-          type: custom:template-entity-row
-          name: Unleaded 91
-          icon: mdi:gas-station
-          state: ""
-          card_mod:
-            style: |
-              #measures > * {
-                margin: 0 !important;
-              }
-        padding: 0
-        entities:
-          - entity: sensor.tamworth_fuel_average_ulp91
-            name: Unleaded 91 (Tamworth Average)
-          - type: custom:auto-entities
-            filter:
-              include:
-                - entity_id: "*p91*"
-                  options:
-                    secondary_info: last-changed
-              exclude:
-                - entity_id: sensor.tamworth_fuel_average_ulp91
-            sort:
-              method: state
-            card:
-              type: custom:fold-entity-row
-              head:
-                name: Individual Service Stations
-                type: custom:template-entity-row
-                state: ""
-                icon: mdi:gas-station
-          - type: custom:plotly-graph
-            style: |
-              ha-card {
-                box-shadow: none !important;
-              }
-            entities:
-              - entity: sensor.tamworth_fuel_average_ulp91
-                name: Average
-                legendgroup: 1
-              - entity: sensor.tamworth_fuel_average_ulp91
-                attribute: max
-                name: Max
-                legendgroup: 2
-              - entity: sensor.tamworth_fuel_average_ulp91
-                attribute: min
-                name: Min
-                legendgroup: 3
-            hours_to_show: 1w
-            refresh_interval: auto
-            defaults:
-              entity:
-                connectgaps: true
-                legendgroup: 1
-                filters:
-                  - force_numeric
-                  - resample: 1h
-                texttemplate: <b>%{y:,.1f}</b>
-                show_value: true
-                line:
-                  width: 3
-                  shape: spline
-            layout:
-              paper_bgcolor: rgba(0,0,0,0)
-              plot_bgcolor: rgba(0,0,0,0)
-              showlegend: true
-              height: 250
-              margin:
-                autoexpand: true
-                l: 30
-                r: 30
-              xaxis:
-                autorange: true
-                showline: true
-                showgrid: false
-                tickformat: "%a"
-                showticklabels: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                autotick: false
-                ticks: outside
-                tickwidth: 2
-                ticklen: 5
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              yaxis:
-                title: ""
-                autorange: true
-                zeroline: true
-                fixedrange: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              dragmode: false
-            config:
-              scrollZoom: false
-      - type: custom:fold-entity-row
-        head:
-          type: custom:template-entity-row
-          name: Unleaded E10
-          icon: mdi:gas-station
-          state: ""
-          card_mod:
-            style: |
-              #measures > * {
-                margin: 0 !important;
-              }
-        padding: 0
-        entities:
-          - entity: sensor.tamworth_fuel_average_e10
-            name: Unleaded E10 (Tamworth Average)
-          - type: custom:auto-entities
-            filter:
-              include:
-                - entity_id: "*e10*"
-                  options:
-                    secondary_info: last-changed
-              exclude:
-                - entity_id: sensor.tamworth_fuel_average_e10
-            sort:
-              method: state
-            card:
-              type: custom:fold-entity-row
-              head:
-                name: Individual Service Stations
-                type: custom:template-entity-row
-                state: ""
-                icon: mdi:gas-station
-          - type: custom:plotly-graph
-            style: |
-              ha-card {
-                box-shadow: none !important;
-              }
-            entities:
-              - entity: sensor.tamworth_fuel_average_e10
-                name: Average
-                legendgroup: 1
-              - entity: sensor.tamworth_fuel_average_e10
-                attribute: max
-                name: Max
-                legendgroup: 2
-              - entity: sensor.tamworth_fuel_average_e10
-                attribute: min
-                name: Min
-                legendgroup: 3
-            hours_to_show: 1w
-            refresh_interval: auto
-            defaults:
-              entity:
-                connectgaps: true
-                legendgroup: 1
-                filters:
-                  - force_numeric
-                  - resample: 1h
-                texttemplate: <b>%{y:,.1f}</b>
-                show_value: true
-                line:
-                  width: 3
-                  shape: spline
-            layout:
-              paper_bgcolor: rgba(0,0,0,0)
-              plot_bgcolor: rgba(0,0,0,0)
-              showlegend: true
-              height: 250
-              margin:
-                autoexpand: true
-                l: 30
-                r: 30
-              xaxis:
-                autorange: true
-                showline: true
-                showgrid: false
-                tickformat: "%a"
-                showticklabels: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                autotick: false
-                ticks: outside
-                tickwidth: 2
-                ticklen: 5
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              yaxis:
-                title: ""
-                autorange: true
-                zeroline: true
-                fixedrange: true
-                linecolor: rgb(204,204,204)
-                linewidth: 2
-                tickfont:
-                  family: Roboto
-                  size: 12
-                  color: rgb(204,204,204)
-              dragmode: false
-            config:
-              scrollZoom: false
+      - entity: sensor.fuel_prices_e10
+        name: E10
+        value_factor: 2
+        unit: ¢/L
+        decimals: 1
+        color: '#4ade80'
+        show_in_legend: true
+        show_state: false
+        show_fill: false
+      - entity: sensor.fuel_prices_u91
+        name: U91
+        value_factor: 2
+        unit: ¢/L
+        decimals: 1
+        color: '#60a5fa'
+        show_in_legend: true
+        show_state: false
+        show_fill: false
+      - entity: sensor.fuel_prices_u95
+        name: U95
+        value_factor: 2
+        unit: ¢/L
+        decimals: 1
+        color: '#fbbf24'
+        show_in_legend: true
+        show_state: false
+        show_fill: false
+      - entity: sensor.fuel_prices_u98
+        name: U98
+        value_factor: 2
+        unit: ¢/L
+        decimals: 1
+        color: '#a78bfa'
+        show_in_legend: true
+        show_state: false
+        show_fill: false

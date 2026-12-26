@@ -32,7 +32,6 @@ cards:
           }
     cards:
       - !include /config/ui/cards/tamworth/snippets/livetraffic.yaml
-      # - !include /config/ui/cards/tamworth/snippets/essential_energy.yaml
       - !include /config/ui/cards/tamworth/snippets/fuel.yaml
       - type: vertical-stack
         cards:
@@ -62,6 +61,3 @@ cards:
   # Popups
   - !include /config/ui/dashboards/shared/includes/popup.yaml
   - !include /config/ui/cards/tamworth/snippets/livetrafficpopup.yaml
-  - !include /config/ui/cards/tamworth/essential_energy/current.yaml
-  - !include /config/ui/cards/tamworth/essential_energy/future.yaml
-  - !include /config/ui/cards/tamworth/essential_energy/cancelled.yaml

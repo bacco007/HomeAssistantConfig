@@ -4,58 +4,118 @@ cards:
   - type: custom:bubble-card
     card_type: separator
     name: Bedroom Dyson
-    icon: phu:dyson-floor
+    icon: mdi:fan
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-
-  - features:
-      - type: climate-hvac-modes
-        hvac_modes:
-          - "off"
-          - cool
-          - heat
-      - type: target-temperature
-      - type: custom:service-call
-        buttons:
-          - service: fan.set_preset_mode
-            icon: mdi:fan
-            data:
-              preset_mode: Normal
-              entity_id: fan.bedroom
-          - service: fan.set_preset_mode
-            icon: mdi:fan-auto
-            data:
-              preset_mode: Auto
-              entity_id: fan.bedroom
-      - type: custom:mushroom-fan-card
-        entity: fan.bedroom
-        primary_info: none
-        show_percentage_control: true
-        layout: horizontal
-        secondary_info: none
-        icon_type: none
-        icon_animation: false
-        fill_container: true
-        show_oscillate_control: true
-        collapsible_controls: true
-        card_mod:
-          style: |
-            ha-card {
-              margin: 0px 0px 0px 0px;
-              --rgb-state-fan: {{ 'var(--rgb-deep-orange)' if is_state('climate.bedroom','heat') else 'var(--rgb-blue)' }}
-            }
-
-    type: tile
-    name: Bedroom Dyson
+      }
+  - type: tile
     entity: climate.bedroom
-    icon: phu:dyson-floor
-    vertical: false
-    show_entity_picture: false
-    hide_state: false
-    state_content:
-      - state
-      - current_temperature
-      - current_humidity
+    name: Dyson climate
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
+    features:
+      - type: climate-hvac-modes
+      - type: target-temperature
+  - type: tile
+    entity: fan.bedroom
+    name: Fan
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
+    features:
+      - type: fan-speed
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      <div class="grid grid-cols-2 gap-2">
+      {{ metric('Temperature','sensor.bedroom_temperature','#7eb5e8',1) }}
+      {{ metric('Humidity','sensor.bedroom_humidity','#7eb5e8',0) }}
+      {{ metric('Air quality','sensor.dyson_sz2_au_kka0995a_air_quality_category','#4ade80',none) }}
+      {{ metric('Particulates','sensor.dyson_sz2_au_kka0995a_particulates','#a78bfa',1) }}
+      {{ metric('VOC','sensor.dyson_sz2_au_kka0995a_voc','var(--primary-text-color)',3) }}
+      {{ metric('Wi-Fi','sensor.dyson_sz2_au_kka0995a_wifi_signal','var(--primary-text-color)',0) }}
+      </div>
+      {{ bar('Filter remaining','sensor.bedroom_filter_life_percentage','#4ade80') }}
+      {% set faults=['motor','power_supply','system','temperature_sensor','wifi_connection'] %}
+      {% set ns=namespace(active=[],known=0) %}
+      {% for fault in faults %}
+       {% set s=states('binary_sensor.dyson_sz2_au_kka0995a_fault_'~fault) %}
+       {% if s in ['on','off'] %}{% set ns.known=ns.known+1 %}{% endif %}
+       {% if s=='on' %}{% set ns.active=ns.active+[fault|replace('_',' ')] %}{% endif %}
+      {% endfor %}
+      <div class="text-xs mt-2" style="color:{{ '#f87171' if ns.active else '#4ade80' if ns.known==5 else 'var(--secondary-text-color)' }}">{{ 'Faults: '~(ns.active|join(', ')) if ns.active else 'No reported hardware faults' if ns.known==5 else 'Fault monitoring incomplete' }}</div>
+      </div>
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: switch.bedroom_continuous_monitoring
+        name: Continuous monitoring
+      - entity: switch.bedroom_focus_mode
+        name: Focus mode
+      - entity: switch.bedroom_night_mode
+        name: Night mode
+      - entity: number.dyson_sz2_au_kka0995a_sleep_timer
+        name: Sleep timer
+      - entity: update.dyson_sz2_au_kka0995a_firmware_update
+        name: Firmware
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

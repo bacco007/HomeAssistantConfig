@@ -37,6 +37,7 @@ ignore: |
   backups/
   .ha-yamlfix-backup/
   bubble_card/
+  entities_disabled/
 
 rules:
   anchors:

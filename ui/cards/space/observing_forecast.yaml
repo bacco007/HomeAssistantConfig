@@ -1,0 +1,70 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Night sky forecast
+    icon: mdi:weather-night
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
+        }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set p='sensor.astroweather_' %}
+      {% for label,day in [('Tonight','today'),('Tomorrow night','tomorrow')] %}
+        {% set e=p~'deepsky_forecast_'~day %}
+        <div class="rounded-lg p-2 mb-2" style="background:rgba(128,128,128,.065)">
+          <div class="flex justify-between items-center gap-2">
+            <div><div class="font-semibold">{{ label }}</div>
+            <div class="text-xs opacity-70">{{ states(e~'_description')|replace('_',' ')|e if has_value(e~'_description') else 'Forecast unavailable' }}</div></div>
+            <div class="text-2xl font-semibold" style="color:#7eb5e8">{{ val(e,'%') }}</div>
+          </div>
+          {% if has_value(e~'_plain') %}<div class="mt-1" style="font-family:monospace;letter-spacing:3px;color:#7eb5e8;font-size:19px">{{ states(e~'_plain')|e }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <div class="text-sm font-semibold mt-3 mb-2">Recommended imaging window</div>
+      {% set start=p~'backyard_imaging_window_start' %}
+      {% set end=p~'backyard_imaging_window_end' %}
+      <div class="grid grid-cols-2 gap-2">
+        {{ metric('Starts',dateval(start),'#7eb5e8') }}
+        {{ metric('Ends',dateval(end),'#7eb5e8') }}
+        {{ metric('Duration',val(p~'backyard_imaging_window_duration',' h',1)) }}
+        {{ metric('Forecast quality',val(p~'backyard_imaging_window_condition','%'),'#4ade80') }}
+      </div>
+      <div class="text-xs opacity-60 mt-2">AstroWeather forecast. Compact bars are the integration's own summary, not a timed hourly chart.</div>
+      </div>

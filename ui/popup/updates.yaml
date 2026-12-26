@@ -1,19 +1,18 @@
 ---
-type: vertical-stack
+type: custom:bubble-card
+card_type: pop-up
+hash: '#updates'
+button_type: state
+name: Updates
+icon: mdi:update
+sub_button: []
+entity: sensor.summary_updates
+show_state: false
+show_last_updated: false
+show_attribute: false
+scrolling_effect: false
+background_update: false
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    hash: '#updates'
-    button_type: state
-    name: Updates
-    icon: mdi:update
-    sub_button: []
-    entity: sensor.summary_updates
-    show_state: false
-    show_last_updated: false
-    show_attribute: false
-    scrolling_effect: false
-    background_update: false
   - type: markdown
     content: |-
       {% set e = 'sensor.summary_update_groups' %}

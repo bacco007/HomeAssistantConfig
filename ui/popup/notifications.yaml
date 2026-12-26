@@ -7,68 +7,68 @@ browser_mod:
     content:
       type: vertical-stack
       cards:
-        - type: custom:auto-entities
-          show_empty: true
-          card:
-            type: entities
-            title: Active / acknowledged alerts
-            show_header_toggle: false
-            state_color: true
-          filter:
-            include:
-              - domain: alert
-                state: 'on'
-                options:
-                  secondary_info: last-changed
-              - domain: alert
-                state: 'off'
-                options:
-                  secondary_info: last-changed
-          sort:
-            method: friendly_name
-            ignore_case: true
-        - type: custom:auto-entities
-          show_empty: true
-          card:
-            type: entities
-            title: Alert controls
-            show_header_toggle: false
-            state_color: true
-          filter:
-            include:
-              - entity_id: input_boolean.alerts_*
-                options:
-                  secondary_info: last-changed
-          sort:
-            method: friendly_name
-            ignore_case: true
-        - type: custom:auto-entities
-          show_empty: true
-          card:
-            type: entities
-            title: Notification automations
-            show_header_toggle: false
-            state_color: true
-          filter:
-            include:
-              - entity_id: automation.notifications*
-                options:
-                  secondary_info: last-triggered
-          sort:
-            method: friendly_name
-            ignore_case: true
-        - type: custom:auto-entities
-          show_empty: true
-          card:
-            type: entities
-            title: All alerts
-            show_header_toggle: false
-            state_color: true
-          filter:
-            include:
-              - domain: alert
-                options:
-                  secondary_info: last-changed
-          sort:
-            method: friendly_name
-            ignore_case: true
+      - type: custom:auto-entities
+        show_empty: true
+        card:
+          type: entities
+          title: Active / acknowledged alerts
+          show_header_toggle: false
+          state_color: true
+        filter:
+          include:
+          - domain: alert
+            state: 'on'
+            options:
+              secondary_info: last-changed
+          - domain: alert
+            state: 'off'
+            options:
+              secondary_info: last-changed
+        sort:
+          method: friendly_name
+          ignore_case: true
+      - type: custom:auto-entities
+        show_empty: true
+        card:
+          type: entities
+          title: Alert controls
+          show_header_toggle: false
+          state_color: true
+        filter:
+          include:
+          - entity_id: input_boolean.alerts_*
+            options:
+              secondary_info: last-changed
+        sort:
+          method: friendly_name
+          ignore_case: true
+      - type: custom:auto-entities
+        show_empty: true
+        card:
+          type: entities
+          title: Notification automations
+          show_header_toggle: false
+          state_color: true
+        filter:
+          include:
+          - entity_id: automation.notifications*
+            options:
+              secondary_info: last-triggered
+        sort:
+          method: friendly_name
+          ignore_case: true
+      - type: custom:auto-entities
+        show_empty: true
+        card:
+          type: entities
+          title: All alerts
+          show_header_toggle: false
+          state_color: true
+        filter:
+          include:
+          - domain: alert
+            options:
+              secondary_info: last-changed
+        sort:
+          method: friendly_name
+          ignore_case: true

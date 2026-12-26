@@ -1,0 +1,73 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Moon & darkness
+    icon: mdi:moon-waning-crescent
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
+        }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set p='sensor.astroweather_' %}
+      {% set phase=states('sensor.moon') %}
+      {% set phases=['new_moon','waxing_crescent','first_quarter','waxing_gibbous','full_moon','waning_gibbous','last_quarter','waning_crescent'] %}
+      {% set moon_icon='mdi:moon-'~phase|replace('_','-') if phase in phases else 'mdi:moon-waning-crescent' %}
+      <div class="flex items-center gap-3 rounded-lg p-3" style="background:rgba(167,139,250,.09)">
+        <ha-icon icon="{{ moon_icon }}" style="color:#c4b5fd;--mdc-icon-size:42px"></ha-icon>
+        <div class="flex-1"><div class="text-sm opacity-75">{{ phase|replace('_',' ')|title|e if phase in phases else 'Moon phase unavailable' }}</div>
+        <div class="text-2xl font-semibold">{{ val(p~'moon_phase','%',1) }}</div><div class="text-xs opacity-60">Illumination</div></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+        {{ metric('Next moonrise',dateval(p~'moon_next_rising')) }}
+        {{ metric('Next moonset',dateval(p~'moon_next_setting')) }}
+        {{ metric('Distance',val(p~'backyard_moon_distance',' km')) }}
+        {{ metric('Constellation',states(p~'backyard_moon_constellation') if has_value(p~'backyard_moon_constellation') else '—') }}
+        {{ metric('Next new moon',dateval(p~'moon_next_new_moon','%d %b %H:%M')) }}
+        {{ metric('Next full moon',dateval(p~'moon_next_full_moon','%d %b %H:%M')) }}
+      </div>
+      <div class="text-sm font-semibold mt-3 mb-2">Astronomical darkness</div>
+      <div class="grid grid-cols-2 gap-2">
+        {{ metric('Next astronomical dusk',dateval(p~'sun_next_setting_astronomical')) }}
+        {{ metric('Next astronomical dawn',dateval(p~'sun_next_rising_astronomical')) }}
+        {{ metric('Astronomical night',val('sensor.tbsmarthome_sun_astronomical_night',' h',1)) }}
+        {% set seconds=states(p~'deep_sky_darkness')|float(none) %}
+        {{ metric('Deep-sky darkness',('%0.1f h'|format(seconds/3600)) if seconds is not none else '—') }}
+      </div>
+      </div>

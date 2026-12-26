@@ -1,0 +1,129 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Kiosker display
+    icon: mdi:tablet
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      <div class="grid grid-cols-2 gap-2">
+      {{ metric('Battery','sensor.kiosker_2824a57d_battery','#4ade80',0) }}
+      {{ metric('Ambient light','sensor.kiosker_2824a57d_ambient_light','var(--primary-text-color)',none) }}
+      </div>
+      {{ status('Charging','binary_sensor.kiosker_2824a57d_charging','Charging','Not charging') }}
+      {{ status('Screensaver','binary_sensor.kiosker_2824a57d_screensaver','Active','Inactive','off') }}
+      {{ status('Blackout','binary_sensor.kiosker_2824a57d_blackout','Active','Inactive','off') }}
+      <div class="grid grid-cols-2 gap-2 mt-2">{{ textmetric('Last motion',date('sensor.kiosker_2824a57d_last_motion')) }}{{ textmetric('Last interaction',date('sensor.kiosker_2824a57d_last_interaction')) }}</div>
+      </div>
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: button
+        entity: button.kiosker_2824a57d_refresh_page
+        name: Refresh page
+        icon: mdi:refresh
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.kiosker_2824a57d_refresh_page
+      - type: button
+        entity: button.kiosker_2824a57d_go_home
+        name: Home
+        icon: mdi:home-outline
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.kiosker_2824a57d_go_home
+      - type: button
+        entity: button.kiosker_2824a57d_dismiss_screensaver
+        name: Wake display
+        icon: mdi:monitor
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.kiosker_2824a57d_dismiss_screensaver
+      - type: button
+        entity: button.kiosker_2824a57d_clear_blackout
+        name: Clear blackout
+        icon: mdi:brightness-6
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.kiosker_2824a57d_clear_blackout
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: switch.kiosker_2824a57d_disable_screensaver
+        name: Disable screensaver
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

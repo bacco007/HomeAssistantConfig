@@ -1,0 +1,242 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Air Quality
+    icon: mdi:weather-hazy
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
+        }
+    content: |-
+      {% set source = 'sensor.waqi_tamworth_north_west_slopes' %}
+      {% set raw = states(source) | float(none) %}
+      {% set aqi = raw if raw is not none and raw >= 0 else none %}
+      {% set bands = [
+        (50, 'Good', '#009966', '#4ade80', 10),
+        (100, 'Moderate', '#ffde33', '#fbbf24', 10),
+        (150, 'Unhealthy for sensitive groups', '#ff9933', '#fb923c', 10),
+        (200, 'Unhealthy', '#cc0033', '#f87171', 10),
+        (300, 'Very unhealthy', '#660099', '#c084fc', 20),
+        (500, 'Hazardous', '#7e0023', '#fb7185', 40)
+      ] %}
+      {% set level = namespace(label='Unavailable', colour='var(--secondary-text-color)', matched=false) %}
+      {% if aqi is not none %}
+        {% set level.label = 'Hazardous' %}
+        {% set level.colour = '#fb7185' %}
+        {% for upper, label, dark, light, width in bands %}
+          {% if aqi <= upper and not level.matched %}
+            {% set level.label = label %}
+            {% set level.colour = light %}
+            {% set level.matched = true %}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {% set alert = states('binary_sensor.waqi_air_quality_alert') %}
+      {% set low = states('sensor.waqi_tamworth_min_aqi') | float(none) %}
+      {% set high = states('sensor.waqi_tamworth_max_aqi') | float(none) %}
+      {% set change = states('sensor.waqi_tamworth_change_aqi') | float(none) %}
+      {% macro metric(v, signed=false) -%}
+        {% if v is not none %}
+          {{ '%+.0f' | format(v) if signed else '%.0f' | format(v) }}
+        {% else %}—{% endif %}
+      {%- endmacro %}
+
+      <div class="p-2">
+
+        <div class="rounded-lg p-3"
+          style="background:rgba(128,128,128,.075)">
+
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs opacity-75">Tamworth · North West Slopes</div>
+              <div class="flex items-baseline gap-2 mt-1">
+                <div class="text-3xl font-bold"
+                  style="color:{{ level.colour }};font-variant-numeric:tabular-nums">
+                  {{ metric(aqi) }}
+                </div>
+                <div class="text-xs opacity-75">AQI</div>
+              </div>
+              <div class="text-sm font-semibold mt-1" style="color:{{ level.colour }}">
+                {{ level.label }}
+              </div>
+            </div>
+
+            <div class="rounded-md px-2 py-1 text-xs text-right"
+              style="background:rgba(128,128,128,.1);color:{{ '#f87171' if alert == 'on' else '#4ade80' if alert == 'off' and aqi is not none else 'var(--secondary-text-color)' }}">
+              {{ 'Alert active' if alert == 'on'
+                 else 'No alert reported' if alert == 'off' and aqi is not none
+                 else 'Alert status unavailable' }}
+            </div>
+          </div>
+
+          <!-- WAQI scale, capped visually at 500 -->
+          <div style="position:relative;margin-top:18px;padding-bottom:15px">
+            <div style="display:flex;height:7px;border-radius:4px;overflow:hidden">
+              {% if aqi is not none %}
+                {% for upper,label,dark,light,width in bands %}
+                  <div style="width:{{ width }}%;background:{{ dark }}"></div>
+                {% endfor %}
+              {% else %}
+                <div style="width:100%;background:rgba(128,128,128,.25)"></div>
+              {% endif %}
+            </div>
+            {% if aqi is not none %}
+              <div style="
+                position:absolute;top:-3px;
+                left:{{ [0.0, [aqi / 5, 100.0] | min] | max }}%;
+                width:3px;height:13px;border-radius:2px;
+                background:var(--primary-text-color);
+                box-shadow:0 0 0 1px var(--ha-card-background);
+                transform:translateX(-50%);
+              "></div>
+            {% endif %}
+            <div style="position:relative;font-size:9px;opacity:.7;line-height:1;top:5px">
+              {% for v in [0,50,100,150,200,300,500] %}
+                <span style="position:absolute;left:{{ v / 5 }}%;transform:translateX({{ '0' if v == 0 else '-100%' if v == 500 else '-50%' }})">
+                  {{ '500+' if v == 500 else v }}
+                </span>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 mt-2 text-center">
+            {% for label,value,signed in [
+              ('24h min',low,false),
+              ('24h max',high,false),
+              ('24h change',change,true)
+            ] %}
+              <div class="rounded-md p-2" style="background:rgba(128,128,128,.075)">
+                <div class="text-xs opacity-75">{{ label }}</div>
+                <div class="text-lg font-semibold" style="font-variant-numeric:tabular-nums;color:{{ '#f87171' if signed and value is not none and value > 0 else '#4ade80' if signed and value is not none and value < 0 else 'var(--primary-text-color)' }}">
+                  {{ metric(value,signed) }}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+
+        </div>
+
+        <!-- Pollutants: values and units as provided, no AQI colouring -->
+        <div class="text-xs font-semibold mt-3 mb-1 opacity-75">
+          Individual pollutants
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          {% for label,entity in [
+            ('PM2.5','sensor.waqi_particulate_matter_2_5'),
+            ('PM10','sensor.waqi_particulate_matter_10'),
+            ('Ozone','sensor.waqi_ozone'),
+            ('Nitrogen dioxide','sensor.waqi_nitrogen_dioxide')
+          ] %}
+            {% set value = states(entity) | float(none) %}
+            {% set unit = state_attr(entity,'unit_of_measurement') %}
+            <div class="rounded-lg p-2 min-w-0"
+              style="background:rgba(128,128,128,.075)">
+              <div class="text-xs opacity-75">{{ label }}</div>
+              <div class="text-lg font-semibold mt-0.5"
+                style="font-variant-numeric:tabular-nums;overflow-wrap:anywhere">
+                {{ '%.1f' | format(value) if value is not none and value >= 0 else '—' }}
+                {% if unit and value is not none and value >= 0 %}
+                  <span class="text-xs font-normal opacity-75">{{ unit | e }}</span>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+        <div class="text-xs opacity-60 mt-2">
+          Source: WAQI · Air quality scale follows WAQI conventions.
+        </div>
+      </div>
+
+  - type: custom:statistics-graph-chart-card
+    card_header: Air quality · 72 hours
+    hours_to_show: 72
+    group_by: hour
+    height: 180
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.waqi_tamworth_north_west_slopes
+        name: Hourly maximum AQI
+        aggregate_func: max
+        color: "#60a5fa"
+        decimals: 0
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+
+  - type: custom:flex-table-card
+    title: Daily forecast
+    entities:
+      include: sensor.waqi_dailyforecast_*
+    clickable: true
+    strict: false
+    columns:
+      - data: friendly_name
+        name: Measure
+        modify: "String(x ?? '').replace('[WAQI] Daily Forecast - ', '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+      - data: 2d_ago
+        name: "-2d"
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+      - data: 1d_ago
+        name: "-1d"
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+      - data: 0d
+        name: Today
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+      - data: 1d
+        name: "+1d"
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+      - data: 2d
+        name: "+2d"
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+      - data: 3d
+        name: "+3d"
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+      - data: 4d
+        name: "+4d"
+        modify: "(typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x)) ? Number(x) : '—'"
+        align: center
+    css:
+      table+: "width:100%;border-collapse:collapse;"
+      "thead th, tbody td": "padding:6px 4px;white-space:nowrap;"
+      "thead th:nth-child(4), tbody td:nth-child(4)": "background:rgba(96,165,250,.14);font-weight:600;"
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+          max-width: 100%;
+          overflow-x: auto;
+          box-sizing: border-box;
+          font-size: 11px;
+        }

@@ -27,7 +27,6 @@ bubble_entity_graph:
         }
 
     cards:
-
       # Compact entity header
 
       - type: custom:mushroom-legacy-template-card

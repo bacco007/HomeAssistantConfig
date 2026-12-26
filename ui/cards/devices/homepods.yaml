@@ -1,0 +1,44 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: HomePod Minis
+    icon: mdi:speaker-wireless
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: media_player.bedroom_3
+        name: Bedroom
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+      - type: tile
+        entity: media_player.homepod_mini_bedroom_left
+        name: Bedroom left
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+      - type: tile
+        entity: media_player.homepod_mini_bedroom_right
+        name: Bedroom right
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info
+      - type: tile
+        entity: media_player.office
+        name: Office
+        tap_action:
+          action: more-info
+        icon_tap_action:
+          action: more-info

@@ -1,0 +1,84 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Eve Energy · infrastructure
+    icon: mdi:power-plug
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set a=states('sensor.eve_energy_rack_power_2')|float(none) %}
+      {% set b=states('sensor.eve_energy_server_power_2')|float(none) %}
+      <div class="rounded-lg p-3 flex justify-between items-center" style="background:rgba(96,165,250,.08)">
+       <div><div class="text-xs opacity-70">Combined measured power</div><div class="font-semibold">Rack + server</div></div>
+       <div class="text-xl font-semibold" style="color:#7eb5e8">{{ '%0.1f W'|format(a+b) if a is not none and b is not none else '—' }}</div>
+      </div>
+      {% for name,p in [('Rack','rack'),('Server','server')] %}
+       {% set prefix='sensor.eve_energy_'~p~'_' %}
+       <div class="mt-3 font-semibold text-sm">{{ name }} <span class="text-xs" style="color:{{ '#4ade80' if is_state('switch.eve_energy_'~p,'on') else 'var(--secondary-text-color)' }}">{{ ' · On' if is_state('switch.eve_energy_'~p,'on') else ' · Off' if is_state('switch.eve_energy_'~p,'off') else ' · Unknown' }}</span></div>
+       <div class="grid grid-cols-2 gap-2 mt-1">
+        {{ metric('Power',prefix~'power_2','#7eb5e8',1) }}
+        {{ metric('Total energy',prefix~'energy_2','#a78bfa',2) }}
+        {{ metric('Voltage',prefix~'voltage_2','var(--primary-text-color)',1) }}
+        {{ metric('Current',prefix~'current_2','var(--primary-text-color)',3) }}
+       </div>
+      {% endfor %}
+      <div class="text-xs opacity-60 mt-2">Read-only to avoid accidental infrastructure shutdown. Totals are meter lifetime readings, not daily usage.</div>
+      </div>

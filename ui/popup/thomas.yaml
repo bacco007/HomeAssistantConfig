@@ -10,33 +10,33 @@ browser_mod:
     content:
       type: vertical-stack
       cards:
-        - type: tile
-          entity: person.thomas_baxter
-          name: Thomas
-          show_entity_picture: true
-        - type: entities
-          title: Location · last 24 hours
-          show_header_toggle: false
-          state_color: true
-          entities:
-            - entity: sensor.historystats_tom_home
-              name: Home
-            - entity: sensor.historystats_tom_work
-              name: Work
-            - entity: sensor.historystats_tom_away
-              name: Away
-        - type: entities
-          title: Phone
-          show_header_toggle: false
-          state_color: true
-          entities:
-            - entity: sensor.tbiphone17promax_battery_level
-              name: Battery
-            - entity: sensor.tbiphone17promax_activity
-              name: Activity
-            - entity: sensor.tbiphone17promax_geocoded_location
-              name: Location
-        - type: map
-          entities:
-            - entity: person.thomas_baxter
-          hours_to_show: 24
+      - type: tile
+        entity: person.thomas_baxter
+        name: Thomas
+        show_entity_picture: true
+      - type: entities
+        title: Location · last 24 hours
+        show_header_toggle: false
+        state_color: true
+        entities:
+        - entity: sensor.historystats_tom_home
+          name: Home
+        - entity: sensor.historystats_tom_work
+          name: Work
+        - entity: sensor.historystats_tom_away
+          name: Away
+      - type: entities
+        title: Phone
+        show_header_toggle: false
+        state_color: true
+        entities:
+        - entity: sensor.tbiphone17promax_battery_level
+          name: Battery
+        - entity: sensor.tbiphone17promax_activity
+          name: Activity
+        - entity: sensor.tbiphone17promax_geocoded_location
+          name: Location
+      - type: map
+        entities:
+        - entity: person.thomas_baxter
+        hours_to_show: 24

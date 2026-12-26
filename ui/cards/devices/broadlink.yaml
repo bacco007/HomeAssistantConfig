@@ -1,0 +1,19 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Broadlink RM4 Pro
+    icon: mdi:remote
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: tile
+    entity: remote.universal_remote
+    name: Universal remote
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info

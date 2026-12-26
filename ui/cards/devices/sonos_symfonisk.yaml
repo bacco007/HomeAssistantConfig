@@ -3,61 +3,38 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Sonos, Bedroom Symfonisk
-    icon: si:sonos
+    name: Bedroom Symfonisk
+    icon: mdi:speaker
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-
-  - type: grid
-    columns: 1
-    square: false
-    cards:
-      - type: custom:mini-media-player
-        entity: media_player.bedroom_symfonisk
-        name: Office Sonos
-        volume_stateless: false
-        group: false
-        artwork: cover
-        source: icon
-        info: scroll
-        style: |
-          ha-card {
-            background-color: var(--background-color) !important;
-            box-shadow: none !important;
-          }
-      - type: entities
-        card_mod:
-          style: |
-            #states {
-              padding-top: 0 !important;
-            }
-            #states > * {
-              margin: 0 !important;
-            }
-        entities:
-          - type: custom:auto-entities
-            unique: true
-            show_empty: true
-            card:
-              type: custom:fold-entity-row
-              card_mod:
-                style: |
-                  #measure > * {
-                    margin: 0 !important;
-                  }
-              head:
-                type: custom:template-entity-row
-                name: Settings
-                icon: si:sonos
-                state: ""
-            filter:
-              include:
-                - device: Bedroom Symfonisk
-              exclude:
-                - domain: device_tracker
-                - domain: media_player
-            sort:
-              method: friendly_name
+      }
+  - type: media-control
+    entity: media_player.bedroom_symfonisk
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: number.bedroom_symfonisk_bass
+        name: Bass
+      - entity: number.bedroom_symfonisk_treble
+        name: Treble
+      - entity: number.bedroom_symfonisk_balance
+        name: Balance
+      - entity: switch.bedroom_symfonisk_loudness
+        name: Loudness
+      - entity: switch.bedroom_symfonisk_crossfade
+        name: Crossfade
+      - entity: switch.bedroom_symfonisk_status_light
+        name: Status light
+      - entity: switch.bedroom_symfonisk_touch_controls
+        name: Touch controls
+      - entity: switch.bedroom_symfonisk_tv_autoplay
+        name: TV autoplay
+      - entity: switch.bedroom_symfonisk_ungroup_on_autoplay
+        name: Ungroup on autoplay
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

@@ -3,258 +3,87 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Weatherflow Tempest Weather Station
-    icon: mdi:weather-cloudy-clock
+    name: WeatherFlow Tempest
+    icon: mdi:weather-partly-cloudy
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {{ status('Local integration','binary_sensor.ha_connected_integration_weatherflow','Connected','Disconnected') }}
+      {{ status('Cloud integration','binary_sensor.ha_connected_integration_weatherflow_cloud','Connected','Disconnected') }}
+      <div class="grid grid-cols-2 gap-2 mt-2">
+       {{ metric('Battery','sensor.weatherflow_forecast_battery','#7eb5e8') }}
+       {{ metric('Voltage','sensor.weatherflow_forecast_voltage','#a78bfa',2) }}
+      </div>
+      <div class="text-xs opacity-70 mt-2">Weather observations and forecast remain on the Weather dashboard.</div>
+      </div>
   - type: entities
     show_header_toggle: false
     state_color: true
-    card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
     entities:
-      - entity: binary_sensor.ha_connected_integration_weatherflow_cloud
-        name: Weatherflow Cloud Connected
-        type: custom:multiple-entity-row
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - icon: mdi:alert-decagram
-          - icon: mdi:check-decagram
-        card_mod:
-          style:
-            hui-generic-entity-row $: ''
-            .: |
-              div.entity:nth-child(1) state-badge {
-                color: {% if is_state(config.entity, 'off') %} #db4437 {% else %} var(--secondary-text-color) {% endif %}
-              }
-              div.entity:nth-child(2) state-badge {
-                color: {% if is_state(config.entity, 'on') %} #43a047 {% else %} var(--secondary-text-color) {% endif %}
-              }
-      - entity: binary_sensor.ha_connected_integration_weatherflow
-        name: Weatherflow Local Connected
-        type: custom:multiple-entity-row
-        secondary_info: last-changed
-        show_state: false
-        entities:
-          - icon: mdi:alert-decagram
-          - icon: mdi:check-decagram
-        card_mod:
-          style:
-            hui-generic-entity-row $: ''
-            .: |
-              div.entity:nth-child(1) state-badge {
-                color: {% if is_state(config.entity, 'off') %} #db4437 {% else %} var(--secondary-text-color) {% endif %}
-              }
-              div.entity:nth-child(2) state-badge {
-                color: {% if is_state(config.entity, 'on') %} #43a047 {% else %} var(--secondary-text-color) {% endif %}
-              }
-      - type: section
-      - entity: sensor.weatherflow_forecast_battery
-        name: Tempest Battery
-      - entity: sensor.weatherflow_forecast_voltage
-        name: Tempest Voltage
-      - type: section
-      - type: custom:fold-entity-row
-        card_mod:
-          style: &style |
-            #items {
-              padding-left: 12px !important;
-              padding-right: 12px !important;
-            }
-            #measure {
-              padding-top: 0 !important;
-            }
-            #measure > * {
-              margin: 0 !important;
-            }
-        padding: 0
-        head:
-          type: custom:template-entity-row
-          name: Weatherflow (Cloud)
-          icon: mdi:weather-lightning-rainy
-          state: ""
-        entities:
-          - entity: weather.weatherflow_forecast_brisbane_st
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: sensor.weatherflow_forecast_temperature
-              name: Temperature
-            entities:
-              - entity: sensor.weatherflow_forecast_apparent_temperature
-              - entity: sensor.weatherflow_forecast_heat_index
-              - entity: sensor.weatherflow_forecast_wind_chill
-              - entity: sensor.weatherflow_forecast_wet_bulb_temperature
-              - entity: sensor.weatherflow_forecast_wet_bulb_globe_temperature
-              - entity: sensor.weatherflow_forecast_dew_point
-              - entity: sensor.weatherflow_forecast_delta_t
-              - entity: sensor.weatherflow_forecast_freezing_altitude
-              - entity: binary_sensor.brisbane_st_binary_sensors_is_freezing
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: sensor.weatherflow_forecast_humidity
-              name: Humidity
-            entities:
-              - entity: sensor.weatherflow_forecast_absolute_humidity
-              - entity: sensor.weatherflow_forecast_air_density
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: binary_sensor.brisbane_st_binary_sensors_is_raining
-              name: Precipitation
-            entities:
-              - entity: sensor.weatherflow_forecast_precipitation_duration_today
-              - entity: sensor.weatherflow_forecast_precipitation_duration_yesterday
-              - entity: sensor.weatherflow_forecast_precipitation_intensity
-              - entity: sensor.weatherflow_forecast_precipitation_last_hour
-              - entity: sensor.weatherflow_forecast_precipitation_rate
-              - entity: sensor.weatherflow_forecast_precipitation_today
-              - entity: sensor.weatherflow_forecast_precipitation_type
-              - entity: sensor.weatherflow_forecast_precipitation_yesterday
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: binary_sensor.brisbane_st_binary_sensors_is_lightning
-              name: Lightning
-            entities:
-              - entity: sensor.weatherflow_forecast_lightnings_strikes
-              - entity: sensor.weatherflow_forecast_lightning_strikes_last_3_hours
-              - entity: sensor.weatherflow_forecast_lightning_strikes_last_hour
-              - entity: sensor.weatherflow_forecast_distance_last_lightning_strike
-              - entity: sensor.weatherflow_forecast_time_of_last_lightning_strike
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: sensor.weatherflow_forecast_barometric_pressure
-              name: Pressure
-            entities:
-              - entity: sensor.weatherflow_forecast_pressure_trend
-              - entity: sensor.weatherflow_forecast_sea_level_pressure
-              - entity: sensor.weatherflow_forecast_station_pressure
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: sensor.weatherflow_forecast_illuminance
-              name: Illuminance
-            entities:
-              - entity: sensor.weatherflow_forecast_solar_radiation
-              - entity: sensor.weatherflow_forecast_uv_description
-              - entity: sensor.weatherflow_forecast_uv_index
-              - entity: sensor.weatherflow_forecast_visibility
-              - entity: sensor.weatherflow_forecast_cloud_base
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: sensor.weatherflow_forecast_wind_speed
-              name: Wind Speed
-            entities:
-              - entity: sensor.weatherflow_forecast_wind_cardinal
-              - entity: sensor.weatherflow_forecast_wind_direction
-              - entity: sensor.weatherflow_forecast_wind_gust
-              - entity: sensor.weatherflow_forecast_wind_lull
-          - type: custom:fold-entity-row
-            card_mod:
-              style: *style
-            padding: 0
-            head:
-              entity: sensor.weatherflow_forecast_station_name
-              name: WeatherFlow Status
-            entities:
-              - entity: sensor.weatherflow_forecast_voltage
-      - type: custom:fold-entity-row
-        card_mod:
-          style: *style
-        padding: 0
-        head:
-          type: custom:template-entity-row
-          name: Weatherflow (Local)
-          icon: mdi:weather-lightning-rainy
-          state: ""
-        entities:
-          - type: custom:fold-entity-row
-            padding: 0
-            card_mod:
-              style: *style
-            head:
-              entity: sensor.st_00056115_temperature
-              name: Temperature
-            entities:
-              - entity: sensor.st_00056115_wet_bulb_temperature
-              - entity: sensor.st_00056115_dew_point
-              - entity: sensor.st_00056115_feels_like
-          - type: custom:fold-entity-row
-            padding: 0
-            card_mod:
-              style: *style
-            head:
-              entity: sensor.st_00056115_humidity
-              name: Humidity
-            entities:
-              - entity: sensor.st_00056115_air_density
-          - type: custom:fold-entity-row
-            padding: 0
-            card_mod:
-              style: *style
-            head:
-              entity: sensor.st_00056115_precipitation
-              name: Precipitation
-            entities:
-              - entity: sensor.st_00056115_precipitation_type
-              - entity: sensor.st_00056115_precipitation_intensity
-          - entity: sensor.st_00056115_lightning_count
-            name: Lightning Count
-          - entity: sensor.st_00056115_lightning_average_distance
-            name: Lightning Average Distance
-          - type: custom:fold-entity-row
-            padding: 0
-            card_mod:
-              style: *style
-            head:
-              entity: sensor.st_00056115_air_pressure
-              name: Pressure
-            entities:
-              - entity: sensor.st_00056115_vapor_pressure
-          - type: custom:fold-entity-row
-            padding: 0
-            card_mod:
-              style: *style
-            head:
-              entity: sensor.st_00056115_wind_speed
-              name: Wind Speed
-            entities:
-              - entity: sensor.st_00056115_wind_speed_average
-              - entity: sensor.st_00056115_wind_gust
-              - entity: sensor.st_00056115_wind_lull
-              - entity: sensor.st_00056115_wind_direction
-              - entity: sensor.st_00056115_wind_direction_average
-          - entity: sensor.st_00056115_illuminance
-            name: Illuminance
-          - entity: sensor.st_00056115_uv_index
-            name: UV Index
-          - type: section
-          - entity: sensor.hb_00045437_signal_strength
-            name: Hub Signal Strength
-          - entity: sensor.hb_00045437_uptime
-            name: Hub Uptime
+      - type: button
+        name: Weather dashboard
+        icon: mdi:weather-cloudy
+        action_name: OPEN
+        tap_action:
+          action: navigate
+          navigation_path: weather
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

@@ -9,200 +9,121 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-
-  - type: entities
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
     card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {{ status('Bridge status','binary_sensor.status_zigbee2mqtt','Connected','Disconnected') }}
+      {{ status('Permit join','input_boolean.z2m_permit_join','Enabled','Disabled','off') }}
+      <div class="grid grid-cols-2 gap-2 mt-2">
+       {{ metric('Coordinator','sensor.zigbee2mqtt_coordinator_version') }}
+       {{ metric('Zigbee2MQTT','sensor.zigbee2mqtt_version') }}
+      </div>
+      {% set members=state_attr('group.updates_zigbee2mqtt','entity_id') %}
+      {% if members is iterable and members is not string and members is not mapping %}
+       {% set ns=namespace(active=0,known=0) %}
+       {% for e in members[:150] if e is string %}
+        {% if states(e) in ['on','off'] %}{% set ns.known=ns.known+1 %}{% endif %}
+        {% if is_state(e,'on') %}{% set ns.active=ns.active+1 %}{% endif %}
+       {% endfor %}
+       <div class="text-xs opacity-75 mt-2">{{ ns.active }} pending firmware updates · {{ ns.known }}/{{ members[:150]|count }} indicators reporting{% if members|count>150 %} (first 150){% endif %}</div>
+      {% else %}
+       <div class="text-xs opacity-70 mt-2">Firmware update group unavailable.</div>
+      {% endif %}
+      </div>
+  - type: entities
+    show_header_toggle: false
+    state_color: true
     entities:
+      - entity: timer.z2m_permit_join
+        name: Join time remaining
       - type: button
+        name: Admin Panel / network map
         icon: mdi:monitor-dashboard
-        name: Admin Panel
         action_name: OPEN
         tap_action:
           action: navigate
           navigation_path: /hassio/ingress/45df7312_zigbee2mqtt_edge
-      - entity: binary_sensor.status_zigbee2mqtt
-        secondary_info: last-updated
-        name: Zigbee2MQTT Status
-      - type: section
-      - type: custom:auto-entities
-        filter:
-          include:
-            - entity_id: automation.zigbee2mqtt_*
-        sort:
-          method: name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          padding: 5
-          head:
-            type: custom:template-entity-row
-            name: Zigbee2MQTT Automations
-            icon: mdi:sync-alert
-            state: ""
-      - type: custom:auto-entities
-        filter:
-          include:
-            - domain: alert
-              entity_id: alert.zigbee*
-        sort:
-          method: name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: Zigbee2MQTT Alerts
-            icon: mdi:alert-circle
-            state: ""
-      - type: custom:auto-entities
-        filter:
-          include:
-            - domain: binary_sensor
-              entity_id: binary_sensor.status_zigbee2mqtt
-        sort:
-          method: name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          card_mod:
-            style: |
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: Zigbee2MQTT Alert Sensors
-            icon: mdi:alert-circle
-            state: ""
-      - type: section
-      - entity: sensor.zigbee2mqtt_coordinator_version
-      - entity: sensor.zigbee2mqtt_version
-      - entity: input_boolean.z2m_permit_join
-        name: Permit Join
-        secondary_info: none
-      - entity: timer.z2m_permit_join
-        name: Permit Join Time Remaining
-        secondary_info: none
-      - type: section
-      - type: custom:auto-entities
-        card:
-          type: custom:fold-entity-row
-          padding: 5
-          head:
-            type: custom:template-entity-row
-            name: Firmware Updates
-            icon: mdi:update
-            state: ""
-        show_empty: true
-        sort:
-          method: friendly_name
-        filter:
-          include:
-            - group: group.updates_zigbee2mqtt
-              options:
-                type: custom:template-entity-row
-                name: >-
-                  {{ state_attr(config.entity, 'friendly_name').split(':',1)[0]
-                  }}
-                state: |-
-                  Current: {{ state_attr(config.entity, 'installed_version')
-                      }}
-  - square: false
-    type: grid
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }
+  - type: grid
     columns: 2
+    square: false
     cards:
-      - type: custom:mushroom-entity-card
-        entity: automation.zigbee2mqtt_enable_z2m_join
+      - type: button
+        name: Enable join
+        icon: mdi:lock-open-outline
         tap_action:
-          action: call-service
-          service: automation.trigger
+          action: perform-action
+          perform_action: automation.trigger
           target:
             entity_id: automation.zigbee2mqtt_enable_z2m_join
           data:
             skip_condition: true
-        fill_container: true
-        layout: horizontal
-        name: Enable Join
-        secondary_info: none
-        icon: mdi:zigbee
-        icon_color: green
-      - type: custom:mushroom-entity-card
-        entity: automation.zigbee2mqtt_disable_z2m_join
+          confirmation:
+            text: Allow new Zigbee devices to join?
+      - type: button
+        name: Disable join
+        icon: mdi:lock-outline
         tap_action:
-          action: call-service
-          service: automation.trigger
+          action: perform-action
+          perform_action: automation.trigger
           target:
             entity_id: automation.zigbee2mqtt_disable_z2m_join
           data:
             skip_condition: true
-        fill_container: true
-        layout: horizontal
-        name: Disable Join
-        secondary_info: none
-        icon: mdi:zigbee
-        icon_color: red
-  - type: entities
-    card_mod:
-      style:
-        fold-entity-row$: |
-          ha-icon {
-            color: rgb(var(--rgb-disabled-color));
-            margin-right: 24px;
-          }
-        hui-section-row $: |
-          .divider { display: none; }
-        .: |
-          .card-content {
-            padding: 0;
-          }
-    entities:
-      - type: custom:fold-entity-row
-        head:
-          type: custom:mushroom-legacy-template-card
-          primary: Zigbee2MQTT Network Map
-          icon: mdi:zigbee
-          icon_color: yellow
-          card_mod:
-            style: |
-              ha-card {
-                background: none;
-                border: 0;
-                box-shadow: none;
-              }
-        padding: 0
-        entities:
-          - type: custom:zigbee2mqtt-networkmap
-            entity: sensor.zigbee2mqtt_networkmap
-            mqtt_base_topic: zigbee2mqtt
-            mqtt_topic: zigbee2mqtt/bridge/request/networkmap
-            mqtt_payload:
-              type: raw
-              routes: true
-            force: 4000
-            node_size: 10
-            font_size: 14
-            link_width: 2
-            height: 400
-            css: |
-              :host {
-                --zigbee2mqtt-networkmap-node-color: rgba(18, 120, 98, .7);
-                --zigbee2mqtt-networkmap-node-fill-color: #dcfaf3;
-                --zigbee2mqtt-networkmap-node-pinned-color: rgba(190, 56, 93, .6);
-                --zigbee2mqtt-networkmap-link-color: rgba(18, 120, 98, .5);
-                --zigbee2mqtt-networkmap-hover-color: #be385d;
-                --zigbee2mqtt-networkmap-link-selected-color: rgba(202, 164, 85, .6);
-                --zigbee2mqtt-networkmap-label-color: #fff;
-                --zigbee2mqtt-networkmap-arrow-color: rgba(18, 120, 98, 0.7);
-                --zigbee2mqtt-networkmap-node-coordinator-color: rgba(224, 78, 93, .7);
-                --zigbee2mqtt-networkmap-node-router-color: rgba(0, 165, 255, .7);
-              }
+          confirmation:
+            text: Disable Zigbee joining?

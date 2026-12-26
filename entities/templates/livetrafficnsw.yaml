@@ -21,7 +21,6 @@ triggers:
       - sensor.getdata_livetrafficnsw_alpine
 
 actions:
-
   # ------------------------------------------------------------
   # Configuration
   # ------------------------------------------------------------
@@ -355,7 +354,6 @@ actions:
 ###############################################################################
 
 binary_sensor:
-
   - name: "[Live Traffic NSW] Nearby Active Incident"
     unique_id: livetrafficnsw_nearby_active_incident
     icon: mdi:alert-decagram
@@ -418,7 +416,6 @@ binary_sensor:
 ###############################################################################
 
 sensor:
-
   - name: stats_livetraffic
     unique_id: stats_livetraffic
     icon: mdi:car-multiple

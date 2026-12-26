@@ -3,167 +3,67 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: GNSS Satellites
+    name: Navigation satellites
     icon: mdi:satellite-variant
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
         }
-  - entity: sensor.gnss_satellite_overhead
-    name: GNSS Satellites Overhead
-    type: tile
-    hide_state: false
-    vertical: false
-    card_mod: &style
-      style:
-        ha-tile-info$: |
-          .primary {
-            font-size: 13px !important;
-          }
-          .secondary {
-            font-size: 12px !important;
-          }
-        .: |
-          ha-card {
-            # background-color: var(--background-color);
-            box-shadow: none;
-          }
-          ha-tile-info {
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
-          }
-          ha-tile-icon {
-            --mdc-icon-size: 20px;
-          }
-  - type: custom:plotly-graph
-    entities:
-      - entity: sensor.gnss_satellite_overhead
-        attribute: beidou
-        name: Beidou
-        legendgroup: 1
-      - entity: sensor.gnss_satellite_overhead
-        attribute: galileo
-        name: Galileo
-        legendgroup: 2
-      - entity: sensor.gnss_satellite_overhead
-        attribute: glonass
-        name: GLONASS
-        legendgroup: 3
-      - entity: sensor.gnss_satellite_overhead
-        attribute: gps
-        name: GPS
-        legendgroup: 4
-      - entity: sensor.gnss_satellite_overhead
-        attribute: qzss
-        name: QZSS
-        legendgroup: 5
-    hours_to_show: 24h
-    refresh_interval: auto
-    defaults:
-      entity:
-        connectgaps: true
-        legendgroup: 1
-        filters:
-          - force_numeric
-          - resample: 15m
-        texttemplate: <b>%{y:,.0f}</b>
-        show_value: true
-        line:
-          width: 3
-    layout:
-      paper_bgcolor: rgba(0,0,0,0)
-      plot_bgcolor: rgba(0,0,0,0)
-      showlegend: true
-      height: 300
-      margin:
-        autoexpand: true
-        l: 30
-        r: 30
-      xaxis:
-        showline: true
-        tickformat: "%H:%M"
-        showgrid: false
-        showticklabels: true
-        linecolor: rgb(204,204,204)
-        linewidth: 2
-        autotick: true
-        ticks: outside
-        tickwidth: 2
-        ticklen: 5
-        tickfont:
-          family: Roboto
-          size: 12
-          color: rgb(204,204,204)
-      yaxis:
-        title: ""
-        autorange: true
-        zeroline: true
-        fixedrange: true
-        linecolor: rgb(204,204,204)
-        linewidth: 2
-        tickfont:
-          family: Roboto
-          size: 12
-          color: rgb(204,204,204)
-      dragmode: false
-    config:
-      scrollZoom: false
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - entity: sensor.tbsmarthome_beidou_overhead_satellites
-        type: tile
-        name: GNSS - Beidou
-        card_mod: *style
-      - entity: sensor.tbsmarthome_galileo_overhead_satellites
-        name: GNSS - Galileo
-        type: tile
-        card_mod: *style
-      - entity: sensor.tbsmarthome_glonass_overhead_satellites
-        name: GNSS - GLONASS
-        type: tile
-        card_mod: *style
-      - entity: sensor.tbsmarthome_gps_overhead_satellites
-        name: GNSS - GPS
-        type: tile
-        card_mod: *style
-      - entity: sensor.tbsmarthome_qzss_overhead_satellites
-        name: GNSS - QZSS
-        type: tile
-        card_mod: *style
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      primary: GNSS Map
-      icon: mdi:map-clock
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: iframe
-        url: https://satellitemap.space/?constellation=GPS
-        aspect_ratio: 100%
-        card_mod:
-          style: >
-            :host {margin-bottom: 16px !important;}
-            ha-card { overflow: hidden; }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
 
-            iframe { width: 100% !important; height: 140% !important; position:
-            relative; top: -20% !important; left: 0 !important;
-            filter: hue-rotate(calc(var(--hue-primary-color) - 205deg));}
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set constellations=[('GPS','sensor.tbsmarthome_gps_overhead_satellites','#60a5fa'),('GLONASS','sensor.tbsmarthome_glonass_overhead_satellites','#fbbf24'),('Galileo','sensor.galileo_overhead_satellites','#a78bfa'),('BeiDou','sensor.beidou_overhead_satellites','#4ade80'),('QZSS','sensor.qzss_overhead_satellites','#f472b6')] %}
+      {% set ns=namespace(total=0,count=0) %}
+      {% for label,e,c in constellations %}
+       {% set n=states(e)|int(none) %}
+       {% if n is not none and n>=0 %}{% set ns.total=ns.total+n %}{% set ns.count=ns.count+1 %}{% endif %}
+      {% endfor %}
+      <div class="flex items-center gap-2 rounded-lg p-3" style="background:rgba(96,165,250,.09)">
+       <ha-icon icon="mdi:satellite-variant" style="color:#7eb5e8;--mdc-icon-size:30px"></ha-icon>
+       <div class="flex-1"><div class="font-semibold">Predicted overhead</div><div class="text-xs opacity-70">{{ ns.count }}/5 constellations reporting</div></div>
+       <div class="text-3xl font-semibold" style="color:#7eb5e8">{{ ns.total if ns.count else '—' }}</div>
+      </div>
+      {% for label,e,c in constellations %}
+       {% set n=states(e)|int(none) %}
+       <div class="mt-3">
+         <div class="flex justify-between text-sm"><span>{{ label }}</span><span class="font-semibold" style="color:{{ c }}">{{ n if n is not none else '—' }}</span></div>
+         <div style="height:6px;background:rgba(128,128,128,.15);border-radius:6px;overflow:hidden;margin-top:3px">
+           {% if n is not none and ns.total>0 %}<div style="height:100%;width:{{ [100,[0,100*n/ns.total]|max]|min }}%;background:{{ c }};border-radius:6px"></div>{% endif %}
+         </div>
+       </div>
+      {% endfor %}
+      <div class="text-xs opacity-60 mt-3">Bars show share of the reported total. Predicted satellites overhead, not satellites acquired by your receiver.</div>
+      </div>

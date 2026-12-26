@@ -3,89 +3,40 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Sonos, Office Sonos One
-    icon: si:sonos
+    name: Office Sonos One
+    icon: mdi:speaker
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-
-  - type: grid
-    columns: 1
-    square: false
-    cards:
-      - type: custom:mini-media-player
-        entity: media_player.office_sonos
-        name: Office Sonos
-        volume_stateless: false
-        group: false
-        artwork: cover
-        source: icon
-        info: scroll
-        style: |
-          ha-card {
-            background-color: var(--background-color) !important;
-            box-shadow: none !important;
-          }
-      - type: entities
-        card_mod:
-          style: |
-            #states {
-              padding-top: 0 !important;
-            }
-            #states > * {
-              margin: 0 !important;
-            }
-        entities:
-          - type: custom:auto-entities
-            unique: true
-            show_empty: true
-            card:
-              type: custom:fold-entity-row
-              card_mod:
-                style: |
-                  #measure > * {
-                    margin: 0 !important;
-                  }
-              head:
-                type: custom:template-entity-row
-                name: Settings
-                icon: si:sonos
-                state: ""
-            filter:
-              include:
-                - device: Sonos One (Office)
-              exclude:
-                - domain: device_tracker
-                - domain: media_player
-            sort:
-              method: friendly_name
-          - type: custom:auto-entities
-            unique: true
-            show_empty: true
-            card:
-              type: custom:fold-entity-row
-              card_mod:
-                style: |
-                  #measure > * {
-                    margin: 0 !important;
-                  }
-              head:
-                type: custom:template-entity-row
-                name: Sonos Playlist Automations
-                icon: mdi:bookmark-music
-                state: ""
-            filter:
-              include:
-                - group: group.automations_sonos_playlists
-                  options:
-                    type: button
-                    icon: mdi:bookmark-music
-                    tap_action:
-                      action: call-service
-                      service: scene.turn_on
-                      service_data:
-                        entity_id: this.entity_id
-            sort:
-              method: friendly_name
+      }
+  - type: media-control
+    entity: media_player.office_sonos
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: number.office_sonos_bass
+        name: Bass
+      - entity: number.office_sonos_treble
+        name: Treble
+      - entity: number.sonos_one_office_balance
+        name: Balance
+      - entity: switch.office_sonos_loudness
+        name: Loudness
+      - entity: switch.sonos_office_sonos_crossfade
+        name: Crossfade
+      - entity: switch.sonos_office_sonos_status_light
+        name: Status light
+      - entity: switch.sonos_office_sonos_touch_controls
+        name: Touch controls
+      - entity: switch.sonos_one_office_tv_autoplay
+        name: TV autoplay
+      - entity: switch.sonos_one_office_ungroup_on_autoplay
+        name: Ungroup on autoplay
+      - entity: binary_sensor.office_sonos_microphone
+        name: Microphone
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

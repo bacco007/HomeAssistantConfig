@@ -9,338 +9,54 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-    sub_button:
-      - show_attribute: true
-        entity: sensor.iss_2
-        attribute: visibility
-        show_icon: false
-        show_background: true
-  - type: custom:stack-in-card
-    mode: vertical
-    card_mod:
-      style: |
-        ha-card {
-          background: url('https://maps.geoapify.com/v1/staticmap?style=dark-matter-yellow-roads&width=600&height=230&center=lonlat:{{ state_attr('sensor.iss_2', 'longitude') }},{{ state_attr('sensor.iss_2', 'latitude') }}&zoom=2.0&marker=lonlat:{{ state_attr('sensor.iss_2', 'longitude') }},{{ state_attr('sensor.iss_2', 'latitude') }};type:material;color:%23ff3421;icontype:awesome&scaleFactor=2&apiKey=21b7d0c233fc41ea9d6aba82b85f9b21');
-          border: none !important;
-          --vertical-stack-card-gap: 10px;
-          background-size: 110%;
-        }
-    cards:
-      - type: custom:mushroom-legacy-template-card
-        entity: sensor.iss_2
-        primary: International Space Station
-        icon: mdi:space-station
-        fill_container: true
-        multiline_secondary: false
-        layout: vertical
-        tap_action:
-          action: more-info
-        card_mod:
-          style: |
-            ha-card {
-              border: none !important;
-              background: none !important;
-              box-shadow: none !important;
-              margin-left: -275px !important;
-            }
-            :host {
-              height: 150px;
-              --mush-icon-size: 60px;
-              --secondary-text-color: var(--primary-text-color);
-            }
-      - type: custom:mushroom-chips-card
-        chips:
-          - type: template
-            entity: sensor.iss_2
-            content: "Lat: {{state_attr(entity, 'latitude')|round(4)}}"
-            icon: mdi:map-marker
-          - type: template
-            entity: sensor.iss_2
-            content: "Long: {{state_attr(entity, 'longitude')|round(4)}}"
-            icon: mdi:map-marker
-          - type: template
-            entity: sensor.iss_2
-            content: "Alt: {{state_attr(entity, 'altitude')|round(2)}}"
-            icon: mdi:arrow-up
-          - type: template
-            entity: sensor.iss_2
-            content: "Vel: {{state_attr(entity, 'velocity')|round(2)}}"
-            icon: mdi:speedometer
-          - type: template
-            entity: sensor.iss_2
-            content: "{{state_attr(entity, 'visibility')}}"
-            icon: mdi:eye-check
-        card_mod:
-          style: |
-            ha-card {
-              --chip-box-shadow: 0px 0px 0px 0px;
-              --chip-background: none;
-            }
-
-  - type: custom:bubble-card
-    card_type: button
-    entity: sensor.iss_2
-    name: Location
-    button_type: state
-    styles: |-
-      .bubble-button-card-container {
-        background: rgba(222,176,107,0.5) !important;
       }
-    sub_button:
-      - entity: sensor.iss_2
-        show_icon: false
-        show_background: false
-        show_last_changed: false
-        show_state: false
-        show_attribute: true
-        attribute: latitude
-        name: Lat
-        show_name: true
-      - entity: sensor.iss_2
-        show_background: false
-        show_icon: false
-        show_name: true
-        show_attribute: true
-        name: Long
-        attribute: longitude
-    icon: mdi:space-station
-    show_state: false
-    show_attribute: false
-    scrolling_effect: false
-    card_layout: large-2-rows
-  - type: grid
-    columns: 2
-    square: false
-    cards:
-      - type: custom:bubble-card
-        card_type: button
-        entity: sensor.iss_altitude
-        name: Altitude
-        button_type: state
-        sub_button:
-          - entity: sensor.iss_altitude
-            show_icon: false
-            show_background: false
-            show_last_changed: false
-            show_state: true
-        icon: mdi:space-station
-        show_state: false
-      - type: custom:bubble-card
-        card_type: button
-        entity: sensor.iss_velocity
-        name: Velocity
-        button_type: state
-        sub_button:
-          - entity: sensor.iss_velocity
-            show_icon: false
-            show_background: false
-            show_last_changed: false
-            show_state: true
-        icon: mdi:space-station
-        show_state: false
-  - type: custom:button-card
-    entity: sensor.iss_2
-    name: ISS
-    icon: mdi:space-station
-    show_state: false
-    view_layout:
-      grid-column: span 2
-      grid-row: span 2
-      margin: 0
-    state_display: "[[[ return entity.attributes.number_of_people_in_space ]]]"
-    show_label: true
-    label: "[[[ return entity.attributes.number_of_people_in_space ]]]"
-    color_type: card
-    size: 20px
-    state:
-      - value: "off"
-        styles:
-          card:
-            - background-color: var(--ha-card-background)
-          state:
-            - color: var(--primary-text-color)
-          name:
-            - color: var(--primary-text-color)
-          label:
-            - color: var(--primary-text-color)
-            - opacity: 0.67
-      - value: unavailable
-        styles:
-          card:
-            - background-color: var(--ha-card-background)
-          state:
-            - color: var(--disabled-text-color)
-          name:
-            - color: var(--disabled-text-color)
-          label:
-            - color: var(--disabled-text-color)
-            - opacity: 0.67
-      - operator: default
-        styles:
-          card:
-            - background-color: var(--ha-card-background)
-          state:
-            - color: var(--primary-text-color)
-          name:
-            - color: var(--primary-text-color)
-          label:
-            - color: var(--primary-text-color)
-            - opacity: 0.67
-    hold_action:
-      action: more-info
-    styles:
-      card:
-        - background: |
-            [[[
-              return "url('https://dev.virtualearth.net/REST/v1/Imagery/Map/CanvasDark/" + entity.attributes.latitude + "," + entity.attributes.longitude + "/3?mapSize=400,400&format=png&key=i9z14FvInFRPNIFzFaFL~0zR6Nuq43s9sU6K98GE3ag~AkYCOoSLMS9V-FTwfJKO6kkm0MURigjyxKl5AZlfGEAwA54d-WXzikHqT4ye0zCx')"
-            ]]]
-        - background-size: 120% 120%
-        - background-position: center center
-        - aspect-ratio: 1/1
-        - padding: 0
-      grid:
-        - grid-template-areas: '". i s ." "n n l l"'
-        - grid-template-columns: auto min-content min-content auto
-        - grid-template-rows: auto 16px 0
-      icon:
-        - color: var(--primary-text-color)
-        - width: 40px
-        - height: 40px
-        - margin: 0
-      img_cell:
-        - height: 40px
-        - align-self: center
-        - justify-self: end
-        - padding: 8px 0 0 0
-        - align-self: end
-        - text-align: right
-      state:
-        - color: var(--primary-text-color)
-        - font-size: var(--h2-font-size)
-        - font-weight: var(--h2-font-weight)
-        - align-self: center
-        - justify-self: start
-        - padding: 4px 0px 2px 8px
-        - align-self: start
-        - text-overflow: clip
-        - display: "-webkit-box"
-        - "-webkit-line-clamp": 2
-        - "-webkit-box-orient": vertical
-        - text-transform: capitalize
-      name:
-        - color: var(--primary-text-color)
-        - text-transform: capitalize
-        - position: absolute
-        - font-size: var(--body-font-size)
-        - padding: 4px 4px 10px 12px
-        - white-space: normal
-        - text-align: left
-        - justify-self: start
-        - align-self: end
-      label:
-        - position: absolute
-        - right: 12px
-        - bottom: 10px
-        - height: auto
-        - text-align: right
-        - color: var(--primary-text-color)
-        - opacity: 0.5
-        - padding: 0
-        - justify-self: end
-        - align-self: end
-        - font-size: var(--body-font-size)
-        - justify-self: start
-        - padding: 0px 12px
-        - align-self: start
-        - opacity: 0.67
-        - white-space: normal
-        - text-align: left
-        - height: 100%
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    child-padding: 0.5em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      primary: Next ISS Passes
-      icon: mdi:space-station
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: custom:flex-table-card
-        entities:
-          include: sensor.international_space_station_iss_pass*
-        card_mod:
-          style: |
-            ha-card {
-              border: 0;
-              box-shadow: none;
-              overflow: auto;
-              padding-top: 5px;
-              font-size: 12px;
-            }
-            tbody tr:hover {
-              background-color: coral !important
-            }
-        css:
-          table+: "padding: 16px;"
-          tbody tr+: "user-select: text; vertical-align: middle;"
-          tbody tr td:nth-child(1)+: "font-weight: 700 !important"
-          tbody tr td:nth-child(4)+: "min-width: 1fr; width: 1fr;"
-          th+: "border-bottom: 1px solid rgb(127,127,127);"
-        columns:
-          - name: Start
-            data: pass_start
-          - name: End
-            data: pass_end
-          - name: Length
-            data: state
-            suffix: " sec"
-          - name: Quality
-            data: quality
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      primary: ISS Position & Trajectory
-      icon: mdi:map-clock
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: iframe
-        url: https://isstracker.spaceflight.esa.int/
-        aspect_ratio: 100%
-        card_mod:
-          style: >
-            :host {margin-bottom: 16px !important;} ha-card { overflow: hidden;
-            }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
+        }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
 
-            iframe { width: 100% !important; height: 120% !important;
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set e='device_tracker.international_space_station_iss' %}
+      {% set lat=state_attr(e,'latitude')|float(none) %}
+      {% set lon=state_attr(e,'longitude')|float(none) %}
+      <div class="flex items-center gap-2 p-2 rounded-lg" style="background:rgba(96,165,250,.08)">
+       <ha-icon icon="mdi:space-station" style="--mdc-icon-size:30px;color:#7eb5e8"></ha-icon>
+       <div class="flex-1"><div class="font-semibold">ISS position</div><div class="text-xs opacity-70">{{ 'Location available' if has_value(e) and lat is not none and lon is not none else 'Position unavailable' }}</div></div>
+       <a href="https://www.n2yo.com/satellite/?s=25544" target="_blank" rel="noopener" style="color:#7eb5e8"><ha-icon icon="mdi:open-in-new"></ha-icon></a>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+       {{ metric('Latitude',('%0.2f°'|format(lat)) if has_value(e) and lat is not none else '—') }}
+       {{ metric('Longitude',('%0.2f°'|format(lon)) if has_value(e) and lon is not none else '—') }}
+      </div>
+      {% set w=states('binary_sensor.international_space_station_iss_10_minute_pass_warning') %}
+      <div class="text-xs mt-2" style="color:{{ '#4ade80' if w=='on' else 'var(--secondary-text-color)' }}">{{ 'Visible-pass warning active' if w=='on' else 'No 10-minute visible-pass warning' if w=='off' else 'Pass warning unavailable' }}</div>
+      </div>

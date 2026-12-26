@@ -1,96 +1,386 @@
 ---
-type: custom:stack-in-card
+type: vertical-stack
 cards:
-  - type: custom:mushroom-legacy-template-card
-    primary: Downloads
-    icon: mdi:download-box
-    icon_color: blue
+  - type: custom:bubble-card
+    card_type: separator
+    name: Downloads
+    icon: mdi:download-box-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+
     card_mod:
       style: |
         ha-card {
+          background: transparent !important;
+          border: none !important;
           box-shadow: none !important;
+          padding: 0 !important;
         }
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    card_mod:
-      style: |
-        #states {
-          padding-top: 0 !important;
+
+    content: |-
+      {% set red = '#f87171' %}
+      {% set amber = '#fbbf24' %}
+      {% set green = '#4ade80' %}
+      {% set blue = '#60a5fa' %}
+      {% set muted = 'var(--secondary-text-color)' %}
+
+      {% set clients = [
+        {
+          'name': 'jDownloader',
+          'icon': 'mdi:download-box-outline',
+          'colour': blue,
+          'status': 'sensor.jdownloader_tbsmarthome_status_2',
+          'connection': 'binary_sensor.jdownloader_tbsmarthome_connected',
+          'metrics': [
+            ('Download', 'sensor.jdownloader_tbsmarthome_download_speed_2', 1),
+            ('Speed limit', 'switch.jdownloader_tbsmarthome_limit_2', none),
+            ('Update', 'update.jdownloader_tbsmarthome_update', none)
+          ]
+        },
+        {
+          'name': 'qBittorrent',
+          'icon': 'mdi:swap-vertical-bold',
+          'colour': '#38bdf8',
+          'status': 'sensor.qbittorrent_status',
+          'connection': 'sensor.qbittorrent_connection_status',
+          'metrics': [
+            ('Download', 'sensor.qbittorrent_down_speed', 1),
+            ('Upload', 'sensor.qbittorrent_up_speed', 1),
+            ('Active', 'sensor.qbittorrent_active_torrents', 0),
+            ('Total', 'sensor.qbittorrent_all_torrents', 0),
+            ('Completed', 'sensor.qbittorrent_completed_torrents', 0),
+            ('Paused', 'sensor.qbittorrent_paused_torrents', 0)
+          ]
+        },
+        {
+          'name': 'SABnzbd',
+          'icon': 'mdi:server-network',
+          'colour': amber,
+          'status': 'sensor.sabnzbd_status_2',
+          'connection': none,
+          'metrics': [
+            ('Download', 'sensor.sabnzbd_speed_2', 1),
+            ('Queued', 'sensor.sabnzbd_queue_count_2', 0),
+            ('Remaining', 'sensor.sabnzbd_left_2', 0),
+            ('Today', 'sensor.sabnzbd_daily_total_2', 1),
+            ('This week', 'sensor.sabnzbd_weekly_total_2', 1),
+            ('This month', 'sensor.sabnzbd_monthly_total_2', 1)
+          ]
         }
-        #states > * {
-          margin: 0 !important;
-        }
-    entities:
-      - type: custom:auto-entities
-        filter:
-          include:
-            - integration: myjdownloader
-        sort:
-          method: friendly_name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          padding: 5
-          card_mod:
-            style: |
-              #measure {
-                padding-top: 0 !important;
-              }
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: jDownloader
-            icon: mdi:download-box-outline
-            state: ""
-            secondary: "{{states('sensor.jdownloader_tbsmarthome_status')}}"
-      - type: custom:auto-entities
-        filter:
-          include:
-            - group: group.qbittorrent
-        sort:
-          method: friendly_name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          padding: 5
-          card_mod:
-            style: |
-              #measure {
-                padding-top: 0 !important;
-              }
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: QBitTorrent
-            icon: mdi:download-box-outline
-            state: ""
-            secondary: "{{states('sensor.qbittorrent_status')}}"
-      - type: custom:auto-entities
-        filter:
-          include:
-            - integration: sabnzbd
-        sort:
-          method: friendly_name
-          ignore_case: true
-        card:
-          type: custom:fold-entity-row
-          padding: 5
-          card_mod:
-            style: |
-              #measure {
-                padding-top: 0 !important;
-              }
-              #measure > * {
-                margin: 0 !important;
-              }
-          head:
-            type: custom:template-entity-row
-            name: SABnzbd (Usenet)
-            icon: mdi:download-box-outline
-            state: ""
-            secondary: "{{states('sensor.sabnzbd_status_2')}}"
+      ] %}
+
+      <div style="
+        display:flex;
+        flex-direction:column;
+        gap:7px;
+        min-width:0;
+      ">
+
+        {% for client in clients %}
+
+          {% set status = states(client.status) %}
+          {% set status_key = status | lower %}
+          {% set available = has_value(client.status) %}
+
+          {% set connection =
+            states(client.connection) | lower
+            if client.connection else none %}
+
+          {% set connection_ok =
+            connection in ['on', 'connected']
+            if client.connection else false %}
+
+          {% set connection_bad =
+            connection in ['off', 'disconnected', 'error']
+            if client.connection else false %}
+
+          {% set status_colour =
+            red if connection_bad or status_key in
+              ['error','failed','offline','disconnected']
+            else amber if not available or status_key in
+              ['paused','stalled','warning']
+            else green if status_key in
+              ['downloading','running','seeding','active']
+            else muted %}
+
+          <div style="
+            background:var(--ha-card-background);
+            border:1px solid var(--divider-color);
+            border-radius:var(--ha-card-border-radius,16px);
+            padding:12px;
+            min-width:0;
+            box-sizing:border-box;
+          ">
+
+            <!-- Client header -->
+
+            <div class="flex items-center gap-2">
+
+              <div class="rounded-lg flex items-center justify-center"
+                style="
+                  width:36px;
+                  height:36px;
+                  flex-shrink:0;
+                  background:{{ client.colour }}18;
+                ">
+
+                <ha-icon
+                  icon="{{ client.icon }}"
+                  style="
+                    color:{{ client.colour }};
+                    --mdc-icon-size:23px;
+                  ">
+                </ha-icon>
+
+              </div>
+
+              <div class="flex-1 min-w-0">
+
+                <div class="text-sm font-semibold">
+                  {{ client.name }}
+                </div>
+
+                <div class="text-xs mt-0.5"
+                  style="
+                    color:{{
+                      green if connection_ok
+                      else red if connection_bad
+                      else muted
+                    }};
+                  ">
+
+                  {% if client.connection %}
+
+                    {{ 'Connected' if connection_ok
+                       else 'Disconnected' if connection_bad
+                       else 'Connection unknown' }}
+
+                  {% else %}
+
+                    Usenet
+
+                  {% endif %}
+
+                </div>
+
+              </div>
+
+              <div class="rounded-md px-2 py-1 text-xs font-medium"
+                style="
+                  color:{{ status_colour }};
+                  background:rgba(128,128,128,0.10);
+                ">
+
+                {{ status | replace('_',' ') | title
+                   if available else 'Unavailable' }}
+
+              </div>
+
+            </div>
+
+            <!-- Client metrics -->
+
+            <div style="
+              display:grid;
+              grid-template-columns:repeat(3,minmax(0,1fr));
+              gap:5px;
+              margin-top:10px;
+              padding-top:8px;
+              border-top:1px solid rgba(128,128,128,0.15);
+            ">
+
+              {% for label, entity, decimals in client.metrics %}
+
+                {% set raw = states(entity) %}
+                {% set valid = has_value(entity) %}
+                {% set value = raw | float(none) %}
+                {% set unit =
+                  state_attr(entity,'unit_of_measurement') or '' %}
+
+                <div class="rounded-md p-2"
+                  style="
+                    background:rgba(128,128,128,0.06);
+                    min-width:0;
+                  ">
+
+                  <div class="text-xs"
+                    style="color:{{ muted }}">
+
+                    {{ label }}
+
+                  </div>
+
+                  <div class="text-sm font-semibold mt-0.5"
+                    style="
+                      font-variant-numeric:tabular-nums;
+                      overflow-wrap:anywhere;
+                      {% if label == 'Update' and raw == 'on' %}
+                        color:{{ amber }};
+                      {% endif %}
+                    ">
+
+                    {% if not valid %}
+
+                      —
+
+                    {% elif label == 'Update' %}
+
+                      {{ 'Available' if raw == 'on'
+                         else 'Current' if raw == 'off'
+                         else raw | title }}
+
+                    {% elif decimals is none %}
+
+                      {{ raw | replace('_',' ') | title }}
+
+                    {% elif value is not none %}
+
+                      {{ ('%.' ~ decimals ~ 'f') | format(value) }}
+                      {{ unit }}
+
+                    {% else %}
+
+                      {{ raw | e }}
+
+                    {% endif %}
+
+                  </div>
+
+                </div>
+
+              {% endfor %}
+
+            </div>
+
+            <!-- qBittorrent errors -->
+
+            {% if client.name == 'qBittorrent' %}
+
+              {% set errors =
+                states('sensor.qbittorrent_errored_torrents')
+                | int(none) %}
+
+              {% if errors is not none and errors > 0 %}
+
+                <div class="flex items-center gap-2 rounded-lg p-2 mt-2"
+                  style="
+                    background:rgba(248,113,113,0.09);
+                    color:{{ red }};
+                  ">
+
+                  <ha-icon
+                    icon="mdi:alert-circle-outline"
+                    style="--mdc-icon-size:18px;">
+                  </ha-icon>
+
+                  <div class="flex-1 text-xs font-medium">
+                    Errored torrents
+                  </div>
+
+                  <div class="text-sm font-bold">
+                    {{ errors }}
+                  </div>
+
+                </div>
+
+              {% endif %}
+
+            {% endif %}
+
+            <!-- SABnzbd storage -->
+
+            {% if client.name == 'SABnzbd' %}
+
+              {% set disk =
+                states('sensor.sabnzbd_disk_2') | float(none) %}
+
+              {% set free =
+                states('sensor.sabnzbd_disk_free_2') | float(none) %}
+
+              {% if disk is not none and disk > 0
+                    and free is not none and 0 <= free <= disk %}
+
+                {% set used =
+                  ((disk - free) / disk * 100) | round(1) %}
+
+                {% set disk_colour =
+                  red if used >= 95
+                  else amber if used >= 80
+                  else green %}
+
+                <div class="mt-3">
+
+                  <div class="flex items-center justify-between text-xs">
+
+                    <span style="color:{{ muted }}">
+                      Disk space used
+                    </span>
+
+                    <span class="font-semibold"
+                      style="color:{{ disk_colour }}">
+
+                      {{ used }}%
+
+                    </span>
+
+                  </div>
+
+                  <div class="mt-1 rounded-full overflow-hidden"
+                    style="
+                      height:6px;
+                      background:rgba(128,128,128,0.15);
+                    ">
+
+                    <div style="
+                      height:100%;
+                      width:{{ used }}%;
+                      background:{{ disk_colour }};
+                      border-radius:6px;
+                    ">
+                    </div>
+
+                  </div>
+
+                  <div class="text-xs mt-1"
+                    style="color:{{ muted }}">
+
+                    {{ '{:,.2f}'.format(free) }} GB available
+
+                  </div>
+
+                </div>
+
+              {% endif %}
+
+              {% if is_state('binary_sensor.sabnzbd_warnings','on') %}
+
+                <div class="rounded-lg p-2 mt-2 text-xs"
+                  style="
+                    background:rgba(251,191,36,0.09);
+                    color:{{ amber }};
+                  ">
+
+                  <ha-icon
+                    icon="mdi:alert-outline"
+                    style="--mdc-icon-size:16px;">
+                  </ha-icon>
+
+                  SABnzbd warnings present
+
+                </div>
+
+              {% endif %}
+
+            {% endif %}
+
+          </div>
+
+        {% endfor %}
+
+      </div>

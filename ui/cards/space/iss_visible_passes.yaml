@@ -1,0 +1,81 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: ISS visible passes
+    icon: mdi:eye-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
+        }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set ns=namespace(rows=[]) %}
+      {% set current=as_timestamp(now()) %}
+      {% for i in range(5) %}
+        {% set e='sensor.international_space_station_iss_pass_'~i %}
+        {% set start=state_attr(e,'pass_start_unix')|float(none) %}
+        {% set end=state_attr(e,'pass_end_unix')|float(none) %}
+        {% if has_value(e) and start is not none and ((end is not none and end>current) or (end is none and start>=current)) %}
+          {% set ns.rows=ns.rows+[{'start':start,'end':end,'entity':e}] %}
+        {% endif %}
+      {% endfor %}
+      {% set rows=ns.rows|sort(attribute='start') %}
+      {% if rows %}
+       <div class="text-xs opacity-70 mb-2">{{ rows|count }} predicted passes · local time</div>
+       {% for r in rows %}
+         {% set e=r.entity %}
+         {% set duration=states(e)|float(none) %}
+         {% set elevation=state_attr(e,'max_elevation')|float(none) %}
+         <div class="rounded-lg p-2 mb-2" style="background:{{ 'rgba(96,165,250,.1)' if loop.first else 'rgba(128,128,128,.055)' }}">
+           <div class="flex items-center justify-between gap-2">
+             <div><div class="text-xs opacity-70">{{ r.start|timestamp_custom('%a %d %b',true) }}</div><div class="text-lg font-semibold" style="color:{{ '#7eb5e8' if loop.first else 'var(--primary-text-color)' }}">{{ r.start|timestamp_custom('%H:%M',true) }}</div></div>
+             <div class="text-right"><div class="font-semibold">{{ '%0.0f°'|format(elevation) if elevation is not none else '—' }}</div><div class="text-xs opacity-70">Max elevation</div></div>
+           </div>
+           <div class="flex justify-between gap-2 text-xs opacity-80">
+             <span>{{ state_attr(e,'start_compass')|default('—',true)|e }} → {{ state_attr(e,'end_compass')|default('—',true)|e }}</span>
+             <span>{{ ((duration|int)//60)~'m '~((duration|int)%60)~'s' if duration is not none else '—' }}</span>
+           </div>
+           {% if state_attr(e,'quality') is not none %}<div class="text-xs opacity-70 mt-1">Quality: {{ state_attr(e,'quality')|e }}</div>{% endif %}
+         </div>
+       {% endfor %}
+      {% else %}
+       <div class="text-sm opacity-70">No upcoming passes returned by the integration.</div>
+      {% endif %}
+      <div class="text-xs opacity-60">Predicted visible passes; actual visibility depends on cloud and local conditions.</div>
+      </div>

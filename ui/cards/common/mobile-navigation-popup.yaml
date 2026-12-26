@@ -1,25 +1,24 @@
 ---
-type: vertical-stack
+type: custom:bubble-card
+card_type: pop-up
+hash: "#mobile-navigation"
+name: Navigation
+icon: mdi:compass-outline
+width_desktop: 450px
+margin_top_mobile: 48px
+margin_top_desktop: 10vh
+close_on_click: false
+show_header: true
+bg_opacity: 100
+bg_blur: 0
+shadow_opacity: 20
+background_update: false
 
 view_layout:
   show:
     mediaquery: "(max-width: 768px), (max-width: 1000px) and (pointer: coarse) and (hover: none)"
 
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    hash: "#mobile-navigation"
-    name: Navigation
-    icon: mdi:compass-outline
-    width_desktop: 450px
-    margin_top_mobile: 48px
-    margin_top_desktop: 10vh
-    close_on_click: false
-    show_header: true
-    bg_opacity: 100
-    bg_blur: 10
-    shadow_opacity: 20
-
   - type: custom:auto-entities
 
     card_param: cards

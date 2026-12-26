@@ -78,6 +78,5 @@ cards:
       {% if not has_value('sensor.influxdb_size_homeassistant') %}<div class="rounded-lg p-2 mt-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">InfluxDB size telemetry unavailable. Not treated as zero.</div>{% endif %}
       {{ row("Config disk use","sensor.haserver_disk_use_percent_config",1,1,none) }}
 
-
       <div class="text-xs opacity-65 mt-2">Recorder units are retained as reported by the source. InfluxDB is monitored separately from the HA host disk.</div>
       </div>

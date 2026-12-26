@@ -1,0 +1,94 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |-
+    ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+content: |-
+  {% macro value(e, digits=none) -%}
+    {%- set s=states(e) -%}
+    {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+    {%- if s in ['unknown','unavailable','none','None',''] -%}—
+    {%- elif digits is not none and s|float(none) is not none -%}
+      {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+    {%- else -%}
+      {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+    {%- endif -%}
+  {%- endmacro %}
+  {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+    <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+      <div class="text-xs opacity-70">{{ label|e }}</div>
+      <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+    </div>
+  {% endmacro %}
+  {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+    <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+      <div class="text-xs opacity-70">{{ label|e }}</div>
+      <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+    </div>
+  {% endmacro %}
+  {% macro status(label,e,on,off,good='on') %}
+    {% set s=states(e) %}
+    <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+      <span class="text-sm">{{ label|e }}</span>
+      <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+    </div>
+  {% endmacro %}
+  {% macro bar(label,e,colour='#60a5fa') %}
+    {% set n=states(e)|float(none) %}
+    <div class="mt-2">
+      <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+      <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+      {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+      </div>
+    </div>
+  {% endmacro %}
+  {% macro date(e) -%}
+    {%- set d=as_datetime(states(e),none) -%}
+    {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+  {%- endmacro %}
+  {% macro uptime(e) -%}
+    {%- set s=states(e)|int(none) -%}
+    {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+  {%- endmacro %}
+
+  <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+  {% set batteries=[('iPhone','sensor.tbiphone17promax_battery_level'),('iPad','sensor.ipad_battery_level'),('Kiosker','sensor.kiosker_2824a57d_battery'),('AWTRIX','sensor.90380cb86b5c_work_room_battery'),('MYGGSPRAY','sensor.myggspray_wrlss_mtn_sensor_battery_2'),('TIMMERFLOTTE','sensor.timmerflotte_temp_hmd_sensor_battery')] %}
+  {% set checks=[('Office AC filter','binary_sensor.thomas_s_smart_ac_filter_clean_required'),('Dyson filter','binary_sensor.dyson_sz2_au_kka0995a_filter_replacement'),('Dyson motor','binary_sensor.dyson_sz2_au_kka0995a_fault_motor'),('Dyson power supply','binary_sensor.dyson_sz2_au_kka0995a_fault_power_supply'),('Dyson system','binary_sensor.dyson_sz2_au_kka0995a_fault_system'),('Dyson temperature sensor','binary_sensor.dyson_sz2_au_kka0995a_fault_temperature_sensor'),('Dyson Wi-Fi','binary_sensor.dyson_sz2_au_kka0995a_fault_wifi_connection')] %}
+  {% set updates=[('Dyson','update.dyson_sz2_au_kka0995a_firmware_update'),('Sensibo','update.thomas_s_smart_ac_update_available'),('Weatherman','update.weatherman_dashboard_firmware'),('ALPSTUGA','update.alpstuga_air_quality_monitor_firmware'),('Eve Rack','update.eve_energy_rack'),('Eve Server','update.eve_energy_server'),('MYGGSPRAY','update.myggspray_wrlss_mtn_sensor_firmware_2'),('TIMMERFLOTTE','update.timmerflotte_temp_hmd_sensor_firmware'),('Synology','update.thecube2_dsm_update')] %}
+  {% set reps=[('Apple TV','media_player.bedroom_apple_tv'),('LG Lounge TV','media_player.lounge_tv'),('Cardoons OLED','media_player.cardoons_oled'),('Office Sonos','media_player.office_sonos'),('Bedroom Sonos','media_player.bedroom_symfonisk'),('Washer','sensor.washer_current_status'),('Office AC','climate.thomas_s_smart_ac'),('Dyson','climate.bedroom'),('NAS','sensor.thecube2_cpu_load_total'),('Tempest','sensor.weatherflow_forecast_voltage'),('Zigbee2MQTT','binary_sensor.status_zigbee2mqtt'),('Bluetooth proxy','sensor.btproxy_bedroom_c79d40_bluetooth_proxy_bedroom_wifi_rssi_dbm'),('Weatherman','sensor.weatherman_dash_weatherman_dash_wifi_rssi_dbm'),('AWTRIX','sensor.90380cb86b5c_work_room_battery'),('Kiosker','sensor.kiosker_2824a57d_battery'),('ALPSTUGA','sensor.alpstuga_air_quality_monitor_carbon_dioxide'),('Eve Rack','sensor.eve_energy_rack_power_2'),('Eve Server','sensor.eve_energy_server_power_2')] %}
+  {% set ns=namespace(low=[],warnings=[],updates=[],missing=[],battery_known=0,check_known=0,update_known=0) %}
+  {% for label,e in batteries %}
+   {% set v=states(e)|float(none) %}
+   {% if v is not none %}
+    {% set ns.battery_known=ns.battery_known+1 %}
+    {% if v<=20 %}{% set ns.low=ns.low+[label~' · '~(v|round(0)|int)~'%'] %}{% endif %}
+   {% endif %}
+  {% endfor %}
+  {% for label,e in checks %}
+   {% if states(e) in ['on','off'] %}{% set ns.check_known=ns.check_known+1 %}{% endif %}
+   {% if is_state(e,'on') %}{% set ns.warnings=ns.warnings+[label] %}{% endif %}
+  {% endfor %}
+  {% for label,e in updates %}
+   {% if states(e) in ['on','off'] %}{% set ns.update_known=ns.update_known+1 %}{% endif %}
+   {% if is_state(e,'on') %}{% set ns.updates=ns.updates+[label] %}{% endif %}
+  {% endfor %}
+  {% for label,e in reps %}
+   {% if not has_value(e) %}{% set ns.missing=ns.missing+[label] %}{% endif %}
+  {% endfor %}
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+   {{ textmetric('Reporting',((reps|count)-(ns.missing|count))~' / '~(reps|count),'#4ade80') }}
+   {{ textmetric('Checks active',ns.warnings|count if ns.check_known else '—','#fbbf24') }}
+   {{ textmetric('Low batteries',ns.low|count if ns.battery_known else '—','#fbbf24') }}
+   {{ textmetric('Updates',ns.updates|count if ns.update_known else '—','#7eb5e8') }}
+  </div>
+  {% for title,items,col in [('Maintenance',ns.warnings,'#fbbf24'),('Low batteries',ns.low,'#fbbf24'),('Updates',ns.updates,'#7eb5e8'),('No state reported',ns.missing,'var(--secondary-text-color)')] %}
+   {% if items %}
+   <div class="mt-2 flex flex-wrap gap-1.5">
+    <span class="text-xs font-semibold" style="color:{{ col }}">{{ title }}:</span>
+    {% for item in items %}<span class="rounded-md px-2 py-0.5 text-xs" style="background:rgba(128,128,128,.12);color:{{ col }}">{{ item|e }}</span>{% endfor %}
+   </div>
+   {% endif %}
+  {% endfor %}
+  <div class="text-xs opacity-60 mt-2">Selected dashboard devices only · {{ ns.battery_known }}/{{ batteries|count }} batteries · {{ ns.check_known }}/{{ checks|count }} checks · {{ ns.update_known }}/{{ updates|count }} update indicators reporting. Reporting is not a connectivity test.</div>
+  </div>

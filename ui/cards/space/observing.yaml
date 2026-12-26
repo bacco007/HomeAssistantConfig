@@ -1,0 +1,65 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Observing conditions
+    icon: mdi:telescope
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
+        }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set p='sensor.astroweather_' %}
+      {% set score=states(p~'condition')|float(none) %}
+      {% set condition=states('weather.astroweather_backyard') %}
+      {% set colour='#4ade80' if score is not none and score>=75 else '#fbbf24' if score is not none and score>=50 else '#f87171' if score is not none else 'var(--secondary-text-color)' %}
+      <div class="flex items-center gap-3 rounded-xl p-3" style="background:rgba(96,165,250,.08)">
+        <ha-icon icon="mdi:telescope" style="color:{{ colour }};--mdc-icon-size:32px"></ha-icon>
+        <div class="flex-1"><div class="text-xs opacity-70">Current forecast conditions</div><div class="text-lg font-semibold">{{ condition|e if condition not in ['unknown','unavailable'] else 'Unavailable' }}</div></div>
+        <div class="text-3xl font-semibold" style="color:{{ colour }}">{{ val(p~'condition','%') }}</div>
+      </div>
+      {{ bar('Cloud cover',states(p~'cloud_cover')|float(none),'#7eb5e8') }}
+      {{ bar('Transparency',states(p~'transparency')|float(none),'#4ade80') }}
+      {{ bar('Seeing quality',states(p~'backyard_seeing_percentage')|float(none),'#a78bfa') }}
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        {{ metric('Seeing',val(p~'seeing','',2)) }}
+        {{ metric('Lifted index',val(p~'lifted_index',' °C',1)) }}
+      </div>
+      <div class="text-xs opacity-60 mt-2">Forecast valid {{ dateval(p~'backyard_timestamp','%d %b %H:%M') }} · Current score is not a nighttime visibility assessment.</div>
+      </div>

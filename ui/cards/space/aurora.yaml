@@ -3,45 +3,72 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Aurora
-    icon: mdi:aurora
+    name: Australian space weather
+    icon: mdi:weather-night-partly-cloudy
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: entities
-    entities:
-      - entity: binary_sensor.aurora_visibility_visibility_alert
-        name: Visibility Alert
-      - entity: sensor.aurora_visibility_visibility
-        name: Aurora Visibility
-      - type: section
-      - entity: sensor.aurora_chance
-        name: Aurora Chance
-        icon: mdi:aurora
-      - entity: sensor.aurora_chance
-        type: attribute
-        attribute: aurora
-        name: Aurora
-        icon: mdi:aurora
-      - entity: sensor.aurora_chance
-        type: attribute
-        attribute: cloud_coverage
-        name: Cloud Coverage
-        icon: mdi:aurora
-      - entity: sensor.aurora_chance
-        type: attribute
-        attribute: sky_clarity
-        name: Sky Clarity
-        icon: mdi:aurora
-      - entity: sensor.aurora_chance
-        type: attribute
-        attribute: darkness
-        name: Darkness
-        icon: mdi:aurora
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
     card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
         }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set alerts=[('Magnetic alert','binary_sensor.magnetic_alert'),('Magnetic warning','binary_sensor.magnetic_warning'),('Aurora alert','binary_sensor.aurora_alert'),('Aurora watch','binary_sensor.aurora_watch'),('Aurora outlook','binary_sensor.aurora_outlook')] %}
+      {% set ns=namespace(active=0,known=0) %}
+      {% for label,e in alerts %}
+        {% if states(e) in ['on','off'] %}{% set ns.known=ns.known+1 %}{% endif %}
+        {% if is_state(e,'on') %}{% set ns.active=ns.active+1 %}{% endif %}
+      {% endfor %}
+      {% set colour='#fbbf24' if ns.active else '#4ade80' if ns.known==5 else 'var(--secondary-text-color)' %}
+      <div class="flex items-center gap-2 p-2 rounded-lg" style="background:rgba(128,128,128,.08)">
+       <ha-icon icon="mdi:shield-sun-outline" style="color:{{ colour }};--mdc-icon-size:24px"></ha-icon>
+       <div class="flex-1 font-semibold" style="color:{{ colour }}">{{ ns.active~' active' if ns.active else 'No active alerts' if ns.known==5 else 'Alert data incomplete' }}</div>
+       <div class="text-xs opacity-70">{{ ns.known }}/5 alert indicators</div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+       {{ metric('A index',val('sensor.a_index'),'#7eb5e8','Geomagnetic activity') }}
+       {{ metric('Dst index',val('sensor.dst_index',' nT'),'#a78bfa','Ring current disturbance') }}
+      </div>
+      {% for label,e in alerts %}
+       <div class="flex items-center justify-between gap-2 py-2" style="border-bottom:1px solid rgba(128,128,128,.12)">
+         <span class="text-sm">{{ label }}</span>
+         {% set state=states(e) %}
+         <span class="text-xs font-semibold" style="color:{{ '#fbbf24' if state=='on' else '#4ade80' if state=='off' else 'var(--secondary-text-color)' }}">{{ 'Active' if state=='on' else 'Not active' if state=='off' else 'Unavailable' }}</span>
+       </div>
+      {% endfor %}
+      {% set t=as_datetime(state_attr('sensor.dst_index','valid_time'),none) %}
+      <div class="text-xs opacity-60 mt-2">Australian Space Weather Services{% if t %} · Dst valid {{ as_local(t).strftime('%d %b %H:%M') }}{% endif %}. These alerts are not a Tamworth-specific aurora visibility forecast.</div>
+      <a href="https://www.sws.bom.gov.au/" target="_blank" rel="noopener" class="text-xs" style="color:#7eb5e8">Australian space weather service ↗</a>
+      </div>

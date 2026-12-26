@@ -3,67 +3,45 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: NBN FTTN Upgrade Status
+    name: NBN fibre upgrade
     icon: mdi:network-pos
     styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-  - square: false
-    columns: 1
-    type: grid
-    cards:
-      - type: custom:mushroom-legacy-template-card
-        multiline_secondary: true
-        primary: "NBN FTTN Upgrade > Home"
-        secondary: >-
-          {%- set tech_status = state_attr(entity, 'addressDetail')['techChangeStatus'] %}
-          {%- set status_map = {
-            'Not Planned': 'No FTTP upgrade',
-            'Planned': 'FTTP Planned',
-            'In Design': 'FTTP Upgrade in Design',
-            'Committed': 'FTTP Upgrade Committed',
-            'Build Finalised': 'FTTP Upgrade Build Finalized',
-            'Eligible To Order': 'FTTP Upgrade Eligible to Order',
-            'MDU Complex Eligible To Apply': 'MDU Complex Eligible to Apply',
-            'New Tech Connected': 'New Technology Connected',
-            'Previous Tech Disconnected': 'Previous Technology Disconnected'
-          } %}
-          {{ status_map[tech_status] if tech_status in status_map else tech_status }}
-          {%- if states(entity) == "FTTP_NA" %}
-          Target: {{state_attr(entity, 'addressDetail')['targetEligibilityQuarter']}}
-          {%- else %}
-          No Target Date Yet
-          {%- endif %}
-        icon: mdi:check-network
-        tap_action:
-          action: none
-        hold_action:
-          action: none
-        double_tap_action:
-          action: none
-        entity: sensor.nbn_upgradestatus_home
-        icon_color: |-
-          {% set alt_reason_code = states(entity) %}
-          {% if alt_reason_code == 'NULL_NA' %}
-            red
-          {% elif alt_reason_code == 'FTTP_NA' %}
-            yellow
-          {% elif alt_reason_code == 'FTTP_SA' %}
-            green
-          {% else %}
-            grey
+      .bubble-line { background: var(--ha-card-background); opacity: 1; }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |-
+      {% set id = 'sensor.nbn_upgradestatus_home' %}
+      {% set raw = states(id) %}
+      {% set detail = state_attr(id,'addressDetail') %}
+      {% set d = detail if detail is mapping else {} %}
+      {% set status = d.get('techChangeStatus') %}
+      {% set target = d.get('targetEligibilityQuarter') %}
+      {% set stages = ['Planned','In Design','Committed','Build Finalised','Eligible To Order','New Tech Connected'] %}
+      {% set step = stages.index(status) if status in stages else (4 if status == 'MDU Complex Eligible To Apply' else 5 if status == 'Previous Tech Disconnected' else -1) %}
+      {% set available = raw not in ['unknown','unavailable'] and status %}
+      {% set colour = '#4ade80' if available and step >= 4 else '#60a5fa' if available and step >= 0 else 'var(--secondary-text-color)' %}
+      <div style="padding:12px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="height:38px;width:38px;background:rgba(96,165,250,.12);border-radius:10px;display:flex;align-items:center;justify-content:center"><ha-icon icon="mdi:fiber-optic" style="color:{{ colour }}"></ha-icon></div>
+          <div style="flex:1;min-width:0"><div class="text-xs opacity-70">Home · FTTP upgrade</div><div style="font-size:18px;font-weight:650;color:{{ colour }}">{{ status|e if available else 'Status unavailable' }}</div></div>
+        </div>
+        {% if available %}
+          {% if target and target|string|lower not in ['none','unknown','unavailable','n/a',''] %}
+            <div style="margin-top:10px;background:rgba(128,128,128,.08);border-radius:9px;padding:9px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <div><div class="text-xs opacity-75">Target eligibility</div><div class="text-xs opacity-60">Indicative, subject to change</div></div><div style="font-size:18px;font-weight:650;color:#60a5fa">{{ target|e }}</div>
+            </div>
           {% endif %}
-        card_mod:
-          style:
-            .: |
-              ha-card {
-                #background-color: var(--background-color);
-                --icon-size: 40px;
-                --icon-symbol-size: 30px;
-                --card-secondary-font-size: 10px;
-                --card-primary-font-size: 12px;
-                padding-top: 5px !important;
-                padding-bottom: 5px !important;
-              }
+          {% if step >= 0 %}
+            <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:12px">
+              {% for label in ['Plan','Design','Commit','Build','Order','Connect'] %}
+                <div style="text-align:center;min-width:0">
+                  <div style="height:5px;border-radius:5px;background:{{ colour if loop.index0 <= step else 'rgba(128,128,128,.22)' }}"></div>
+                  <div style="font-size:10px;margin-top:4px;color:{{ colour if loop.index0==step else 'var(--secondary-text-color)' }}">{{ label }}</div>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="text-xs opacity-65" style="margin-top:8px">Reported milestones, not construction % complete.</div>
+          {% endif %}
+          <div class="text-xs opacity-70" style="margin-top:8px">{% if d.get('techType') %}Technology: {{ d.get('techType')|e }} · {% endif %}Status code: {{ raw|e }}</div>
+        {% endif %}
+      </div>

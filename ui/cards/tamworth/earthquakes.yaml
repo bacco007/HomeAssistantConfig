@@ -6,47 +6,30 @@ cards:
     name: Earthquakes
     icon: mdi:pulse
     styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      primary: USGS Earthquakes
-      icon: mdi:pulse
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: markdown
-        card_mod:
-          style: |-
-            ha-card {
-              border: none;
-              box-shadow: none;
-            }
-        content: >-
-          {% for state in states.geo_location %}
-            {% if state.attributes.source=="usgs_earthquakes_feed" %}
-          **{{ state.attributes.place }}**
-
-          Magnitude {{ state.attributes.magnitude }}
-
-          Alert Duration: {{time_since(state.attributes.time)}} ago
-
-          {% endif %} {% endfor %}
+      .bubble-line { background: var(--ha-card-background); opacity: 1; }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |-
+      {% set ns = namespace(rows=[]) %}
+      {% for s in states.geo_location if s.attributes.get('source') == 'usgs_earthquakes_feed' %}
+        {% set ns.rows = ns.rows+[dict(name=s.attributes.get('place') or s.name,magnitude=s.attributes.get('magnitude')|float(none),distance=s.state|float(none),unit=s.attributes.get('unit_of_measurement'),date=s.attributes.get('time'))] %}
+      {% endfor %}
+      <div style="padding:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div><div class="font-semibold">USGS earthquake feed</div><div class="text-xs opacity-70">Events currently returned</div></div>
+          <div style="font-size:24px;font-weight:650;color:{{ '#fbbf24' if ns.rows else 'var(--secondary-text-color)' }}">{{ ns.rows|count }}</div>
+        </div>
+        {% if not ns.rows %}
+          <div class="text-xs opacity-75" style="margin-top:9px">No events returned. This does not confirm feed health or absence of earthquakes.</div>
+        {% else %}
+          {% for r in (ns.rows | rejectattr('magnitude','none') | sort(attribute='magnitude',reverse=true) | list + ns.rows | selectattr('magnitude','none') | list)[:10] %}
+            {% set t = as_datetime(r.date,none) %}
+            <div style="display:flex;gap:9px;align-items:center;padding:9px 0;border-top:1px solid rgba(128,128,128,.14)">
+              <div style="min-width:44px;text-align:center;background:rgba(251,191,36,.10);border-radius:8px;padding:8px 4px;color:#fbbf24;font-weight:650">{{ 'M %.1f'|format(r.magnitude) if r.magnitude is not none else 'M —' }}</div>
+              <div style="flex:1;min-width:0"><div class="text-sm font-medium">{{ r.name|e }}</div><div class="text-xs opacity-70">{% if t %}{{ as_local(t).strftime('%d %b %H:%M') }}{% endif %}{% if r.distance is not none and r.unit %} · {{ '%.0f'|format(r.distance) }} {{ r.unit|e }}{% endif %}</div></div>
+            </div>
+          {% endfor %}
+          {% if ns.rows|count > 10 %}<div class="text-xs opacity-70">Showing 10 events.</div>{% endif %}
+        {% endif %}
+        <a href="https://earthquake.usgs.gov/earthquakes/map/" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:8px;color:var(--primary-color);font-size:12px">USGS earthquake map ↗</a>
+      </div>

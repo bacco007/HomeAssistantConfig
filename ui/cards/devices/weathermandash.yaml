@@ -3,61 +3,111 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Weatherman Dash (eInk Display)
-    icon: mdi:tablet
+    name: Weatherman eInk dashboard
+    icon: mdi:tablet-dashboard
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
 
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      <div class="grid grid-cols-2 gap-2">
+      {{ metric('Wi-Fi signal','sensor.weatherman_dash_weatherman_dash_wifi_rssi_dbm','#7eb5e8',0) }}
+      {{ metric('Refreshes','sensor.weatherman_dash_weatherman_dash_recorded_display_refresh','#a78bfa',0) }}
+      </div>
+      {{ bar('Signal quality','sensor.weatherman_dash_weatherman_dash_wi_fi_signal_percentage') }}
+      <div class="grid grid-cols-2 gap-2 mt-2">{{ metric('Uptime','sensor.weatherman_dash_weatherman_dash_uptime') }}{{ textmetric('Display updated',date('sensor.weatherman_dash_weatherman_dash_display_last_update')) }}</div>
+      </div>
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: button
+        entity: button.weatherman_dash_weatherman_dash_refresh
+        name: Refresh
+        icon: mdi:refresh
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.weatherman_dash_weatherman_dash_refresh
+      - type: button
+        entity: button.weatherman_dash_weatherman_dash_restart
+        name: Restart
+        icon: mdi:restart
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.weatherman_dash_weatherman_dash_restart
+          confirmation:
+            text: Restart the Weatherman display?
   - type: entities
     show_header_toggle: false
     state_color: true
-    card_mod:
-      style: |
-        #states > * {
-          margin: 0 !important;
-        }
     entities:
-      - sensor.weatherman_data
-      - type: section
-      - entity: button.weatherman_dash_weatherman_dash_refresh
-        name: Refresh
-      - entity: button.weatherman_dash_weatherman_dash_restart
-        name: Restart
-      - entity: button.weatherman_dash_weatherman_dash_shutdown
-        name: Shutdown
-      - type: section
-      - entity: sensor.weatherman_dash_weatherman_dash_uptime
-        name: Uptime
-      - type: custom:fold-entity-row
-        card_mod:
-          style: |
-            #measure > * {
-              margin: 0 !important;
-            }
-        head:
-          entity: sensor.weatherman_dash_ip
-          name: Network Connectivity
-          icon: mdi:wifi
-        padding: 5
-        entities:
-          - entity: sensor.weatherman_dash_ssid
-            name: Connected SSID
-          - entity: sensor.weatherman_dash_weatherman_dash_wi_fi_signal_percentage
-            name: WiFi Signal Percentage
-          - entity: sensor.weatherman_dash_weatherman_dash_wifi_rssi_dbm
-            name: WiFi Signal
-      - entity: sensor.weatherman_dash_weatherman_dash_recorded_display_refresh
-        name: Screen Refresh Count
-      - entity: sensor.weatherman_dash_weatherman_dash_display_last_update
-        name: Last Update
       - entity: switch.weatherman_dash_weatherman_dash_status_led
         name: Status LED
-      - type: section
+      - entity: sensor.weatherman_dash_weatherman_dash_esphome_version
+        name: ESPHome version
       - entity: update.weatherman_dashboard_firmware
-        type: custom:template-entity-row
-        name: "{{ state_attr(config.entity, 'friendly_name').split(':',1)[0] }}"
-        state: "New: {{ state_attr(config.entity, 'latest_version') }}"
-        secondary: "Current: {{ state_attr(config.entity, 'installed_version')}}"
+        name: Firmware
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }

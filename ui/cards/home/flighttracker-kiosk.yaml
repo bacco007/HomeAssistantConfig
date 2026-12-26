@@ -71,7 +71,7 @@ cards:
     secondary: >-
       {{state_attr(entity, 'owner')}}
 
-      ({{state_attr(entity, 'tail')}}, {{state_attr(entity, 'callsign')}}, {{state_attr(entity, 'type')}}) / {{state_attr(entity, 'db:tag2')}} / {{state_attr(entity, 'db:link')}} 
+      ({{state_attr(entity, 'tail')}}, {{state_attr(entity, 'callsign')}}, {{state_attr(entity, 'type')}}) / {{state_attr(entity, 'db:tag2')}} / {{state_attr(entity, 'db:link')}}
 
       Last Seen {{ state_attr(entity, 'time:time_at_mindist') | int | timestamp_custom('%A, %B %d at %H:%M', true) }}
     entity: sensor.adsb_planealert

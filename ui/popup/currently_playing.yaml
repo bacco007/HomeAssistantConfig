@@ -7,6 +7,6 @@ browser_mod:
     content:
       type: vertical-stack
       cards:
-        - type: media-control
-          entity: media_player.currently_playing
+      - type: media-control
+        entity: media_player.currently_playing
     title: Now playing

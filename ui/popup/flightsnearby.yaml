@@ -1,16 +1,15 @@
 ---
-type: vertical-stack
+type: custom:bubble-card
+card_type: pop-up
+name: FR24 Tracked Flights Nearby
+icon: mdi:airplane
+hash: '#flightsnear'
+entity: sensor.flightradar24_current_in_area
+scrolling_effect: false
+show_state: true
+width_desktop: 75%
+background_update: false
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    name: FR24 Tracked Flights Nearby
-    icon: mdi:airplane
-    hash: '#flightsnear'
-    entity: sensor.flightradar24_current_in_area
-    scrolling_effect: false
-    show_state: true
-    width_desktop: 75%
-    background_update: false
   - type: custom:flex-table-card
     entities:
       include: sensor.flightradar24_current_in_area

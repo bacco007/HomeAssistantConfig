@@ -3,13 +3,13 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Webcam (TfNSW) - Brisbane Street at Kable
+    name: Brisbane Street · Kable Avenue
     icon: mdi:cctv
     styles: |-
-      .bubble-line {
-        background: var(--ha-card-background);
-        opacity: 1;
-        }
+      .bubble-line { background: var(--ha-card-background); opacity: 1; }
   - type: picture
-    image: >-
-      https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/brisbane_street_tamworth.jpeg?
+    image: https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/brisbane_street_tamworth.jpeg
+    alt_text: TfNSW traffic camera, Brisbane Street at Kable Avenue, Tamworth
+    tap_action:
+      action: url
+      url_path: https://webcams.transport.nsw.gov.au/livetraffic-webcams/cameras/brisbane_street_tamworth.jpeg

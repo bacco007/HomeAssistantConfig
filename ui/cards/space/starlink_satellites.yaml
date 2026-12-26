@@ -3,70 +3,54 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Starlink Satellites
-    icon: si:spacex
+    name: Starlink constellation
+    icon: mdi:satellite-uplink
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          min-width: 0;
+          overflow: hidden;
         }
-  - entity: sensor.tbsmarthome_starlink_overhead_satellites
-    name: Starlink Satellites Overhead
-    type: tile
-    hide_state: false
-    vertical: false
-    card_mod: &style
-      style:
-        ha-tile-info$: |
-          .primary {
-            font-size: 13px !important;
-          }
-          .secondary {
-            font-size: 12px !important;
-          }
-        .: |
-          ha-card {
-            # background-color: var(--background-color);
-            box-shadow: none;
-          }
-          ha-tile-info {
-            padding-top: 5px !important;
-            padding-bottom: 5px !important;
-          }
-          ha-tile-icon {
-            --mdc-icon-size: 20px;
-          }
-  - type: custom:expander-card
-    gap: 0.6em
-    padding: 0
-    clear: false
-    title: Expander
-    overlay-margin: 0em
-    button-background: transparent
-    title-card:
-      type: custom:mushroom-legacy-template-card
-      primary: Starlink Map
-      icon: mdi:map-clock
-      card_mod:
-        style:
-          .: |
-            ha-card {
-              #background-color: var(--background-color);
-              box-shadow: none !important;
-              --icon-size: 40px;
-              --icon-symbol-size: 30px;
-              padding-top: 5px !important;
-              padding-bottom: 5px !important;
-            }
-    cards:
-      - type: iframe
-        url: https://satellitemap.space/?constellation=starlink
-        aspect_ratio: 100%
-        card_mod:
-          style: >
-            :host {margin-bottom: 16px !important;}
-            ha-card { overflow: hidden; }
+    content: |-
+      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
+        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label | e }}</div>
+          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
+          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
+        </div>
+      {% endmacro %}
+      {% macro val(id, suffix='', decimals=0) %}
+        {%- set s=states(id)|float(none) -%}
+        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
+      {% endmacro %}
+      {% macro dateval(id, pattern='%a %H:%M') %}
+        {%- set d=as_datetime(states(id),none) -%}
+        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
+      {% endmacro %}
+      {% macro bar(label, value, colour='#60a5fa') %}
+        <div class="mt-2">
+          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
+          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
+            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
 
-            iframe { width: 100% !important; height: 140% !important; position:
-            relative; top: -20% !important; left: 0 !important;
-            filter: hue-rotate(calc(var(--hue-primary-color) - 205deg));}
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {% set e='sensor.tbsmarthome_starlink_overhead_satellites' %}
+      <div class="flex items-center gap-3 rounded-lg p-3" style="background:rgba(96,165,250,.09)">
+       <ha-icon icon="mdi:satellite-uplink" style="color:#7eb5e8;--mdc-icon-size:32px"></ha-icon>
+       <div class="flex-1"><div class="font-semibold">Satellites overhead</div><div class="text-xs opacity-70">N2YO prediction</div></div>
+       <div class="text-3xl font-semibold" style="color:#7eb5e8">{{ val(e) }}</div>
+      </div>
+      <div class="text-xs opacity-70 mt-2">Not a count of connected or naked-eye visible satellites.</div>
+      <a href="https://satellitemap.space/?constellation=starlink" target="_blank" rel="noopener" class="flex justify-between items-center rounded-lg p-2 mt-2" style="background:rgba(128,128,128,.07);color:#7eb5e8;text-decoration:none"><span class="text-sm">Open live constellation map</span><ha-icon icon="mdi:open-in-new" style="--mdc-icon-size:18px"></ha-icon></a>
+      </div>

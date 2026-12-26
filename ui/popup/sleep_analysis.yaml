@@ -1,13 +1,12 @@
 ---
-type: vertical-stack
+type: custom:bubble-card
+card_type: pop-up
+hash: '#sleepanalysis'
+button_type: name
+name: Sleep Analysis
+icon: mdi:bed
+background_update: false
 cards:
-  - type: custom:bubble-card
-    card_type: pop-up
-    hash: "#sleepanalysis"
-    button_type: name
-    name: Sleep Analysis
-    icon: mdi:bed
-    background_update: false
   - type: custom:plotly-graph
     entities:
       - entity: sensor.sleep_rem_sleep
@@ -17,7 +16,7 @@ cards:
         period: day
         width: 50000000
         marker:
-          color: "#57A0FF"
+          color: '#57A0FF'
           opacity: 0.75
         filters:
           - map_y_numbers: y / 3600
@@ -28,7 +27,7 @@ cards:
         period: day
         width: 50000000
         marker:
-          color: "#006fff"
+          color: '#006fff'
           opacity: 0.75
         filters:
           - map_y_numbers: y / 3600
@@ -39,7 +38,7 @@ cards:
         period: day
         width: 50000000
         marker:
-          color: "#6A34E0"
+          color: '#6A34E0'
           opacity: 0.75
         filters:
           - map_y_numbers: y / 3600
@@ -68,7 +67,7 @@ cards:
         linewidth: 0
         linecolor: null
         nticks: 8
-        tickformat: "%a"
+        tickformat: '%a'
         tickfont:
           family: Roboto
           size: 11

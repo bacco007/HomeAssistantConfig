@@ -3,30 +3,112 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Office Split System
+    name: Office split system
     icon: mdi:air-conditioner
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - entity: climate.thomas_s_smart_ac
+      }
+  - type: tile
+    entity: climate.thomas_s_smart_ac
+    name: Sensibo
+    tap_action:
+      action: more-info
+    icon_tap_action:
+      action: more-info
     features:
-      - hvac_modes:
-          - cool
-          - dry
-          - fan_only
-          - heat
-          - heat_cool
-          - "off"
-        type: climate-hvac-modes
+      - type: climate-hvac-modes
       - type: target-temperature
-    hide_state: false
-    name: Office Split System
-    show_entity_picture: false
-    state_content:
-      - current_humidity
-      - current_temperature
-      - state
-    type: tile
-    vertical: false
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+    content: |-
+      {% macro value(e, digits=none) -%}
+        {%- set s=states(e) -%}
+        {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- elif digits is not none and s|float(none) is not none -%}
+          {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+        {%- else -%}
+          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+        {%- endif -%}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+        </div>
+      {% endmacro %}
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
+        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
+          <div class="text-xs opacity-70">{{ label|e }}</div>
+          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
+        </div>
+      {% endmacro %}
+      {% macro status(label,e,on,off,good='on') %}
+        {% set s=states(e) %}
+        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
+          <span class="text-sm">{{ label|e }}</span>
+          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
+        </div>
+      {% endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') %}
+        {% set n=states(e)|float(none) %}
+        <div class="mt-2">
+          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
+          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
+          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+          </div>
+        </div>
+      {% endmacro %}
+      {% macro date(e) -%}
+        {%- set d=as_datetime(states(e),none) -%}
+        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
+      {%- endmacro %}
+      {% macro uptime(e) -%}
+        {%- set s=states(e)|int(none) -%}
+        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
+      {%- endmacro %}
+
+      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      {{ status('Filter maintenance','binary_sensor.thomas_s_smart_ac_filter_clean_required','Cleaning required','No cleaning required','off') }}
+      <div class="grid grid-cols-2 gap-2 mt-2">
+       {{ textmetric('Filter last reset',date('sensor.thomas_s_smart_ac_filter_last_reset')) }}
+       {{ metric('Timer end','sensor.thomas_s_smart_ac_timer_end_time') }}
+      </div>
+      </div>
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: switch.thomas_s_smart_ac_climate_react
+        name: Climate React
+      - entity: switch.thomas_s_smart_ac_timer
+        name: Timer
+      - entity: select.thomas_s_smart_ac_light
+        name: Display light
+      - entity: update.thomas_s_smart_ac_update_available
+        name: Firmware
+    card_mod:
+      style: |-
+        #states > * { margin: 0 !important; }
+        ha-card { box-shadow: none !important; }
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: button
+        entity: button.thomas_s_smart_ac_reset_filter
+        name: Reset filter
+        icon: mdi:air-filter
+        show_state: false
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.thomas_s_smart_ac_reset_filter
+          confirmation:
+            text: Reset the filter counter after cleaning?
