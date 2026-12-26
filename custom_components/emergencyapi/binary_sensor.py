@@ -6,9 +6,20 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTR_INCIDENT_COUNT, ATTR_MAX_SEVERITY, ATTR_MAX_WARNING_LEVEL, ATTR_NEAREST_DISTANCE, DOMAIN, SEVERITY_ORDER
+from .const import (
+    ATTR_INCIDENT_COUNT,
+    ATTR_INCOMPLETE,
+    ATTR_MAX_SEVERITY,
+    ATTR_MAX_WARNING_LEVEL,
+    ATTR_MAX_WARNING_LEVEL_STATED,
+    ATTR_NEAREST_DISTANCE,
+    ATTR_NEAREST_LOCATION_PRECISION,
+    DOMAIN,
+    SEVERITY_ORDER,
+)
 from .coordinator import EmergencyAPICoordinator
-from .levels import max_warning_level
+from .distance import location_precision, nearest_feature
+from .levels import warning_over
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,24 +53,32 @@ class EmergencyAPIAlertSensor(CoordinatorEntity, BinarySensorEntity):
         if not incidents:
             return {
                 ATTR_INCIDENT_COUNT: 0,
+                ATTR_INCOMPLETE: False,
                 ATTR_NEAREST_DISTANCE: None,
+                ATTR_NEAREST_LOCATION_PRECISION: None,
                 ATTR_MAX_SEVERITY: None,
                 ATTR_MAX_WARNING_LEVEL: None,
+                ATTR_MAX_WARNING_LEVEL_STATED: None,
             }
 
-        severities = [f.get("properties", {}).get("severity", "Unknown") for f in incidents]
+        severities = [(f.get("properties") or {}).get("severity", "Unknown") for f in incidents]
         max_sev = max(severities, key=lambda s: SEVERITY_ORDER.get(s, 0))
 
-        # Over the levels DataQuoll publishes; a missing level is unknown, never "none" (levels.py).
-        max_warn = max_warning_level(incidents)
+        # Over the levels DataQuoll publishes, with its warningLevelStated reason (levels.py): a not-stated record
+        # gives no level and hides none, a not-confirmed one keeps the maximum unknown below an Emergency Warning, and
+        # so does an incomplete answer (more records within the radius than the limit sent).
+        incomplete = self.coordinator.incomplete
+        max_warn, max_warn_stated = warning_over(incidents, incomplete)
 
-        distances = [f.get("properties", {}).get("distance") for f in incidents]
-        valid_distances = [d for d in distances if d is not None]
-        nearest = min(valid_distances) if valid_distances else None
+        # DataQuoll sends no distance: km from the configured home point (distance.py).
+        nearest = nearest_feature(incidents, self.coordinator.home_latitude, self.coordinator.home_longitude)
 
         return {
             ATTR_INCIDENT_COUNT: len(incidents),
-            ATTR_NEAREST_DISTANCE: nearest,
+            ATTR_INCOMPLETE: incomplete,
+            ATTR_NEAREST_DISTANCE: nearest[0] if nearest else None,
+            ATTR_NEAREST_LOCATION_PRECISION: location_precision(nearest[1]) if nearest else None,
             ATTR_MAX_SEVERITY: max_sev,
             ATTR_MAX_WARNING_LEVEL: max_warn,
+            ATTR_MAX_WARNING_LEVEL_STATED: max_warn_stated,
         }

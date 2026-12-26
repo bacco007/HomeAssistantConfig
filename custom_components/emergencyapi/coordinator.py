@@ -7,7 +7,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
-from .const import API_BASE_URL, DOMAIN
+from .const import API_BASE_URL, DOMAIN, NEARBY_LIMIT
+from .levels import answer_incomplete
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
     async def _async_update_data(self) -> dict:
         url = (
             f"{API_BASE_URL}/incidents/nearby"
-            f"?lat={self._latitude}&lng={self._longitude}&radius={self._radius}"
+            f"?lat={self._latitude}&lng={self._longitude}&radius={self._radius}&limit={NEARBY_LIMIT}"
         )
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
@@ -72,7 +73,7 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
         except aiohttp.ClientError as err:
             raise UpdateFailed(f"Error communicating with DataQuoll: {err}") from err
 
-        features = data.get("features", [])
+        features = data.get("features") or []
         _LOGGER.debug("DataQuoll returned %d incidents within %d km", len(features), self._radius)
         # Recovered (or never rate limited): restore cadence and clear any notice.
         self.update_interval = self._base_interval
@@ -80,11 +81,27 @@ class EmergencyAPICoordinator(DataUpdateCoordinator):
         return data
 
     @property
+    def home_latitude(self) -> float:
+        """The latitude sent to /incidents/nearby: every distance is measured from here (distance.py)."""
+        return self._latitude
+
+    @property
+    def home_longitude(self) -> float:
+        """The longitude sent to /incidents/nearby."""
+        return self._longitude
+
+    @property
     def incidents(self) -> list[dict]:
         if self.data is None:
             return []
-        return self.data.get("features", [])
+        return self.data.get("features") or []
 
     @property
     def incident_count(self) -> int:
         return len(self.incidents)
+
+    @property
+    def incomplete(self) -> bool:
+        """The last answer may have left records out (more than NEARBY_LIMIT within the radius): the count stops at
+        the limit and the maximum warning level is unknown below a stated Emergency Warning (levels.py)."""
+        return answer_incomplete(self.data, NEARBY_LIMIT)

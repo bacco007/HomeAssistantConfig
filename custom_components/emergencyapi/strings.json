@@ -15,7 +15,10 @@
       }
     },
     "error": {
-      "invalid_auth": "Invalid API key. Check your key at the DataQuoll dashboard."
+      "invalid_auth": "Invalid API key. Check your key at the DataQuoll dashboard.",
+      "cannot_connect": "Home Assistant cannot connect to dataquoll.io. Check the internet connection of Home Assistant. Then try again.",
+      "limit_reached": "This API key has no requests left. Check your usage at the DataQuoll dashboard.",
+      "server_error": "DataQuoll did not answer correctly. Try again in a few minutes."
     },
     "abort": {
       "already_configured": "This API key is already configured"

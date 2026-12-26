@@ -38,19 +38,17 @@ OPTIONS_SCHEMA = vol.Schema(
 )
 
 
-async def validate_api_key(hass: HomeAssistant, api_key: str) -> bool:
+async def validate_api_key(hass: HomeAssistant, api_key: str) -> str | None:
+    """None when the key works, else the setup form's error. Only a 401 says the key is wrong: with no internet, a full
+    monthly limit or a fault on our side, a good key was called invalid (found 2026-12-25 on a blocked network)."""
     url = f"{API_BASE_URL}/incidents?limit=1"
     headers = {"Authorization": f"Bearer {api_key}"}
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                if resp.status == 401:
-                    return False
-                if resp.status == 200:
-                    return True
-                return False
-    except aiohttp.ClientError:
-        return False
+                return {200: None, 401: "invalid_auth", 429: "limit_reached"}.get(resp.status, "server_error")
+    except (aiohttp.ClientError, TimeoutError):
+        return "cannot_connect"
 
 
 class EmergencyAPIConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -69,9 +67,9 @@ class EmergencyAPIConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             api_key = user_input[CONF_API_KEY]
 
-            valid = await validate_api_key(self.hass, api_key)
-            if not valid:
-                errors["base"] = "invalid_auth"
+            problem = await validate_api_key(self.hass, api_key)
+            if problem:
+                errors["base"] = problem
             else:
                 await self.async_set_unique_id(api_key[:16])
                 self._abort_if_unique_id_configured()

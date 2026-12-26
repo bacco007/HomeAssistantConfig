@@ -6,8 +6,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTR_EVENT_TYPE, ATTR_MAX_SEVERITY, ATTR_SEVERITY, ATTR_WARNING_LEVEL, DOMAIN, SEVERITY_ORDER
+from .const import (
+    ATTR_EVENT_TYPE,
+    ATTR_INCOMPLETE,
+    ATTR_LOCATION_PRECISION,
+    ATTR_MAX_SEVERITY,
+    ATTR_SEVERITY,
+    ATTR_WARNING_LEVEL,
+    ATTR_WARNING_LEVEL_STATED,
+    DOMAIN,
+    SEVERITY_ORDER,
+)
 from .coordinator import EmergencyAPICoordinator
+from .distance import location_precision, nearest_feature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,11 +54,12 @@ class EmergencyAPIIncidentCountSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict:
         incidents = self.coordinator.incidents
         if not incidents:
-            return {ATTR_MAX_SEVERITY: None}
+            return {ATTR_MAX_SEVERITY: None, ATTR_INCOMPLETE: False}
 
-        severities = [f.get("properties", {}).get("severity", "Unknown") for f in incidents]
+        severities = [(f.get("properties") or {}).get("severity", "Unknown") for f in incidents]
         max_sev = max(severities, key=lambda s: SEVERITY_ORDER.get(s, 0))
-        return {ATTR_MAX_SEVERITY: max_sev}
+        # The count stops at the limit the coordinator sends: incomplete says more records were within the radius.
+        return {ATTR_MAX_SEVERITY: max_sev, ATTR_INCOMPLETE: self.coordinator.incomplete}
 
 
 class EmergencyAPINearestSensor(CoordinatorEntity, SensorEntity):
@@ -61,34 +73,26 @@ class EmergencyAPINearestSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self._attr_unique_id = f"{DOMAIN}_{entry.entry_id}_nearest"
 
+    def _nearest(self) -> tuple[float, dict] | None:
+        # DataQuoll sends no distance: km from the configured home point to each incident's point (distance.py).
+        return nearest_feature(self.coordinator.incidents, self.coordinator.home_latitude, self.coordinator.home_longitude)
+
     @property
     def native_value(self) -> float | None:
-        incidents = self.coordinator.incidents
-        if not incidents:
-            return None
-        distances = [f.get("properties", {}).get("distance") for f in incidents]
-        valid = [d for d in distances if d is not None]
-        return round(min(valid), 1) if valid else None
+        nearest = self._nearest()
+        return nearest[0] if nearest else None
 
     @property
     def extra_state_attributes(self) -> dict:
-        incidents = self.coordinator.incidents
-        if not incidents:
+        nearest = self._nearest()
+        if not nearest:
             return {}
-
-        distances = [
-            (f.get("properties", {}).get("distance"), f)
-            for f in incidents
-            if f.get("properties", {}).get("distance") is not None
-        ]
-        if not distances:
-            return {}
-
-        nearest = min(distances, key=lambda x: x[0])
-        props = nearest[1].get("properties", {})
+        props = nearest[1].get("properties") or {}
         return {
             "title": props.get("title"),
             ATTR_EVENT_TYPE: props.get("eventType"),
             ATTR_SEVERITY: props.get("severity"),
             ATTR_WARNING_LEVEL: props.get("warningLevel"),
+            ATTR_WARNING_LEVEL_STATED: props.get("warningLevelStated"),
+            ATTR_LOCATION_PRECISION: location_precision(nearest[1]),
         }
