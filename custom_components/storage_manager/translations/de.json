@@ -25,20 +25,30 @@
           "require_offsite": "Nur löschen, wenn extern vorhanden",
           "backup_before_delete": "Vor dem Löschen in der Datenbank sichern",
           "targeted_backup": "Gezielte Sicherung mit Rückgängig statt vollem Backup",
-          "nightly_run": "Nächtliche Pflege um 04:37",
+          "nightly_run": "Nächtliche Wartung um 04:37",
           "update_interval": "Aktualisierungsintervall",
           "analysis_hour": "Tägliche Datenbankanalyse um",
-          "extra_folders": "Weitere Ordner für den Ordner-Explorer"
+          "extra_folders": "Weitere Ordner für den Ordner-Explorer",
+          "notify_services": "Benachrichtigungen senden an",
+          "notify_disk": "Benachrichtigen, wenn die Platte fast oder bald voll ist",
+          "notify_backups": "Benachrichtigen, wenn der Backup-Schutz rot ist",
+          "notify_database": "Benachrichtigen, wenn die Datenbank beschädigt ist",
+          "notify_test": "Beim Speichern eine Testbenachrichtigung senden"
         },
         "data_description": {
           "low_space_percent": "Reparaturmeldung, wenn der freie Speicher unter diesen Anteil fällt.",
           "forecast_warning_days": "Tage bis der Speicher laut Wachstumstrend voll ist.",
-          "backup_rotation": "Lokale Backup-Kopien außerhalb des Tages-/Wochen-/Monatsschemas beim Aufräumen löschen.",
+          "backup_rotation": "Lokale Backup-Kopien außerhalb des Tages-/Wochen-/Monatsschemas löschen: jede Nacht mit der nächtlichen Wartung (steht in der Aktivität) und beim Aufräumen. Die einzige Kopie eines Backups bleibt, solange eine Kopie außerhalb verlangt ist. Braucht die nächtliche Wartung (oder die Aktion); ohne sie wird nur beim Aufräumen ausgedünnt.",
           "require_offsite": "Lokale Kopie behalten, solange dasselbe Backup nicht an einem anderen Ort (NAS, Cloud) liegt.",
-          "backup_before_delete": "Bevor Verlauf oder Statistiken gelöscht werden, wird ein Backup von Home Assistant mit Datenbank erstellt und geprüft. Ein Backup mit Datenbank aus den letzten sechs Stunden wird wiederverwendet.",
-          "targeted_backup": "Bei verwaisten Verläufen, Statistiken, toten Entitäten und Ereignissen werden nur die gelöschten Zeilen gesichert, und der Verlauf bietet „Rückgängig“. Geht das nicht (zu viele Zeilen, zu wenig Platz), wird wie bisher ein volles Backup erstellt. Der globale Purge nutzt immer das volle Backup.",
-          "nightly_run": "Wendet jede Nacht die Aufbewahrungsstufen und die Grenzen der Langzeitstatistik an. Ausschalten, um stattdessen die Aktion storage_manager.run_nightly aus einer eigenen Automation zu starten.",
-          "extra_folders": "Absolute Pfade von Ordnern, die der Ordner-Explorer zusätzlich durchsuchen darf, zum Beispiel ein eingebundenes Laufwerk. Nur lesend: Darin wird nichts geändert oder gelöscht. Systemordner wie /proc sind nicht erlaubt."
+          "backup_before_delete": "Ist „Gezielte Sicherung mit Rückgängig statt vollem Backup“ aus oder kann sie die Zeilen, die gehen, nicht sichern (zu viele Zeilen, zu wenig Platz), wird vorher ein Backup von Home Assistant mit Datenbank erstellt und geprüft. Ein Backup mit Datenbank aus den letzten zehn Minuten wird wiederverwendet. Ist diese Option aus und jene an, hält ein solches Löschen stattdessen an (ein Aufräumen fragt, ob es ohne Kopie weitergehen soll). Sind beide aus, wird vor dem Löschen nichts gesichert: Die Vorschau sagt das, und gelöscht wird nach deiner Bestätigung.",
+          "targeted_backup": "Vor einem Löschen in der Datenbank (Verlauf gelöschter Entitäten, Statistiken, tote Entitäten, Ereignisse, geänderte Aufbewahrung, Regeln pro Gerät, Integration und Ereignistyp, Langzeitstatistik nach Alter (der erste Lauf), übertragene Statistiken) werden nur die Zeilen gesichert, die gehen, und die Aktivität bietet bis zu 14 Tage „Rückgängig“. Geht das nicht (zu viele Zeilen, zu wenig Platz), wird stattdessen ein volles Backup erstellt, oder das Löschen hält an, wenn „Vor dem Löschen in der Datenbank sichern“ aus ist. Das Löschen allen Verlaufs, der älter als die Aufbewahrung ist, auf einmal (Home Assistants eigenes Bereinigen) hat kein „Rückgängig“: Solange das nächtliche Aufräumen von Home Assistant an ist, sichert es nichts (das löscht diese Zeilen ohnehin), sonst braucht es das volle Backup. Die nächtlichen Läufe, die Regeln einhalten, haben auch kein „Rückgängig“.",
+          "nightly_run": "Wendet jede Nacht die Aufbewahrung (pro Entität, Gerät, Integration und Ereignistyp) und die Grenzen der Langzeitstatistik an und dünnt lokale Backups aus, wenn das eingeschaltet ist. Ausschalten, um stattdessen die Aktion storage_manager.run_nightly aus einer eigenen Automation zu starten; ohne beides wirken sie nur, wenn du sie änderst.",
+          "extra_folders": "Absolute Pfade von Ordnern, die der Ordner-Explorer zusätzlich durchsuchen darf, zum Beispiel ein eingebundenes Laufwerk. Nur lesend: Darin wird nichts geändert oder gelöscht. Systemordner wie /proc sind nicht erlaubt.",
+          "notify_services": "Handys (die Home-Assistant-App) oder andere Benachrichtigungsdienste. Leer: keine Benachrichtigungen; Reparaturhinweise und Problem-Sensor bleiben. Jedes Problem wird einmal gemeldet, wenn es beginnt, erneut erst, nachdem es einen Tag lang weg war, und nicht noch einmal nach einem Neustart.",
+          "notify_disk": "Freier Platz unter der Warnschwelle oder voll innerhalb der oben eingestellten Tage.",
+          "notify_backups": "Das letzte automatische Backup ist fehlgeschlagen, oder es gibt kein Backup mit der Datenbank.",
+          "notify_database": "Die Integritätsprüfung der Datenbank hat Schäden gefunden.",
+          "notify_test": "Sendet beim Speichern eine Nachricht an die oben gewählten Dienste; nimmt keiner sie an, werden die Optionen nicht gespeichert."
         }
       }
     },
@@ -46,7 +56,10 @@
       "folder_not_absolute": "Gib absolute Pfade an, die mit / beginnen.",
       "folder_system": "Systemordner (/, /proc, /sys, /dev, /run) können nicht durchsucht werden.",
       "folder_symlink": "Der Pfad ist ein symbolischer Link. Gib den Ordner an, auf den er zeigt.",
-      "folder_missing": "Den Ordner gibt es nicht, oder Home Assistant sieht ihn nicht."
+      "folder_missing": "Den Ordner gibt es nicht, oder Home Assistant sieht ihn nicht.",
+      "notify_no_services": "Wähle mindestens einen Dienst, an den der Test gehen soll.",
+      "notify_test_failed": "Keiner der gewählten Dienste hat die Testnachricht angenommen. Der Grund steht im Protokoll.",
+      "notify_not_loaded": "Storage Manager läuft nicht; der Test kann jetzt nicht gesendet werden."
     }
   },
   "entity": {
@@ -92,7 +105,7 @@
         "name": "Datenbank analysieren"
       },
       "repack_database": {
-        "name": "Datenbank neu packen"
+        "name": "Datenbankdatei verkleinern"
       }
     }
   },
@@ -103,12 +116,13 @@
         "step": {
           "confirm": {
             "title": "Sicher aufräumen",
-            "description": "{free} frei ({percent} % des Speichers).\n\nDas entfernt lokale Backup-Kopien außerhalb deiner Rotation ({backups}) und Dateien, die sich neu erzeugen, z. B. Caches und alte Logs ({files}).\n\nFür die Datenbank öffne das [Storage-Manager-Panel]({panel})."
+            "description": "{free} frei ({percent} % der Platte).\n\nDas löscht endgültig, ohne Rückgängig:\n- {backup_count} ältere Backups auf dieser Platte, die deine Aufbewahrung (Tage, Wochen, Monate) nicht mehr behält ({backups}): {backup_names}. Kopien an anderen Backup-Orten bleiben; ein Backup ohne andere Kopie ist weg.\n- Dateien, die Home Assistant von selbst neu anlegt, etwa Zwischenspeicher und alte Logs ({files}).\n\nDie Datenbank bleibt hier unberührt: öffne das [Storage-Manager-Panel]({panel})."
           }
         },
         "abort": {
           "not_loaded": "Storage Manager ist nicht geladen.",
-          "nothing_to_clean": "Gerade lässt sich nichts gefahrlos entfernen. Öffne das [Storage-Manager-Panel]({panel}), um die Aufbewahrung der größten Datenbank-Entitäten zu verkürzen."
+          "nothing_to_clean": "Gerade lässt sich nichts gefahrlos entfernen. Öffne das [Storage-Manager-Panel]({panel}), um die Aufbewahrung der größten Datenbank-Entitäten zu verkürzen.",
+          "failed": "Das hat nicht geklappt: {error}"
         }
       }
     },
@@ -118,23 +132,27 @@
         "step": {
           "confirm": {
             "title": "Sicher aufräumen",
-            "description": "{free} frei ({percent} % des Speichers).\n\nDas entfernt lokale Backup-Kopien außerhalb deiner Rotation ({backups}) und Dateien, die sich neu erzeugen ({files}).\n\nFür die Datenbank öffne das [Storage-Manager-Panel]({panel})."
+            "description": "{free} frei ({percent} % der Platte).\n\nDas löscht endgültig, ohne Rückgängig:\n- {backup_count} ältere Backups auf dieser Platte, die deine Aufbewahrung (Tage, Wochen, Monate) nicht mehr behält ({backups}): {backup_names}. Kopien an anderen Backup-Orten bleiben; ein Backup ohne andere Kopie ist weg.\n- Dateien, die Home Assistant von selbst neu anlegt, etwa Zwischenspeicher und alte Logs ({files}).\n\nDie Datenbank bleibt hier unberührt: öffne das [Storage-Manager-Panel]({panel})."
           }
         },
         "abort": {
           "not_loaded": "Storage Manager ist nicht geladen.",
-          "nothing_to_clean": "Gerade lässt sich nichts gefahrlos entfernen. Öffne das [Storage-Manager-Panel]({panel}), um die Aufbewahrung der größten Datenbank-Entitäten zu verkürzen."
+          "nothing_to_clean": "Gerade lässt sich nichts gefahrlos entfernen. Öffne das [Storage-Manager-Panel]({panel}), um die Aufbewahrung der größten Datenbank-Entitäten zu verkürzen.",
+          "failed": "Das hat nicht geklappt: {error}"
         }
       }
     },
     "restart_required": {
-      "title": "Neustart für Recorder-Ausschlüsse nötig",
+      "title": "Neustart für Recorder-Änderungen nötig",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Home Assistant neu starten",
-            "description": "Der Recorder liest seine Filter nur beim Start. {count} geänderte Entitäten wirken erst nach einem Neustart."
+            "description": "Storage Manager hat die Recorder-Konfiguration geändert (Ausschlüsse, Einstellungen oder abgeschaltete Statistiken). Änderungen: {count}. Der Recorder liest sie nur beim Start: Sie wirken nach einem Neustart."
           }
+        },
+        "abort": {
+          "failed": "Das hat nicht geklappt: {error}"
         }
       }
     },
@@ -149,6 +167,9 @@
         },
         "error": {
           "not_found": "Die Zeile packages: steht noch nicht in der configuration.yaml."
+        },
+        "abort": {
+          "failed": "Das hat nicht geklappt: {error}"
         }
       }
     },
@@ -162,7 +183,7 @@
     },
     "schema_unknown": {
       "title": "Storage Manager kennt dieses Recorder-Schema nicht",
-      "description": "Der Recorder-Datenbank (Schema {version}) fehlt, was die eigenen Abfragen von Storage Manager brauchen: {missing}.\n\nAnalyse, Aufräumen in der Datenbank und die Grenze für die Langzeitstatistik sind abgeschaltet, bis Storage Manager aktualisiert ist; geändert wurde nichts. Backups, Dateien, Aufbewahrung nach Stufen, die Recorder-Einstellungen und „Rückgängig“ laufen weiter."
+      "description": "Der Recorder-Datenbank (Schema {version}) fehlt, was die eigenen Abfragen von Storage Manager brauchen: {missing}.\n\nAnalyse, Aufräumen in der Datenbank, die Aufbewahrung pro Ereignistyp und die Grenze für die Langzeitstatistik sind abgeschaltet, bis Storage Manager aktualisiert ist; geändert wurde nichts. Backups, Dateien, Aufbewahrung nach Stufen, die Recorder-Einstellungen und „Rückgängig“ laufen weiter."
     },
     "post_disable": {
       "title": "Nach dem Deaktivieren ist etwas ausgefallen",
@@ -170,19 +191,121 @@
         "step": {
           "init": {
             "title": "Wieder aktivieren",
-            "description": "Nachdem Storage Manager {disabled} ({integration}) deaktiviert hat, sind diese Entitäten derselben Integration ausgefallen und liefern seit Stunden keinen Wert: {failed}\n\nDas ist ein Hinweis, kein Beweis: Sie hängen vielleicht am selben Gerät oder an derselben Verbindung. Aktiviere die deaktivierten Entitäten wieder, wenn sie zusammengehören; sonst ignoriere den Hinweis. Er endet 14 Tage nach der Aktion.\n\nMit der Bestätigung werden sie wieder aktiviert. Der Verlauf, der mit ihnen gelöscht wurde, kommt dadurch nicht zurück; dafür gibt es „Rückgängig“ im Storage-Manager-Panel."
+            "description": "Nachdem Storage Manager {disabled} ({integration}) deaktiviert hat, sind diese Entitäten derselben Integration ausgefallen und liefern seit Stunden keinen Wert: {failed}\n\nDas ist ein Hinweis, kein Beweis: Sie hängen vielleicht am selben Gerät oder an derselben Verbindung. Aktiviere die deaktivierten Entitäten wieder, wenn sie zusammengehören; sonst ignoriere den Hinweis. Er verschwindet, sobald sie wieder Werte zeigen, spätestens 60 Tage nach der Aktion.\n\nMit der Bestätigung werden sie wieder aktiviert. Der Verlauf, der mit ihnen gelöscht wurde, kommt dadurch nicht zurück; dafür gibt es „Rückgängig“ im Storage-Manager-Panel."
           }
         },
         "abort": {
           "not_loaded": "Storage Manager ist nicht geladen.",
-          "watch_gone": "Der Hinweis ist überholt: Die Entitäten laufen wieder oder sind schon aktiviert."
+          "watch_gone": "Der Hinweis ist überholt: Die Entitäten laufen wieder oder sind schon aktiviert.",
+          "failed": "Das hat nicht geklappt: {error}"
         }
       }
+    },
+    "nightly_thinning": {
+      "title": "Backups werden jetzt jede Nacht ausgedünnt",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Jede Nacht ausdünnen",
+            "description": "Seit Version 2.0 läuft die Rotation lokaler Backups auch jede Nacht, nicht nur bei einer Bereinigung. Deine Rotation war schon eingeschaltet, darum wartet das nächtliche Ausdünnen auf dein Ja.\n\nEs würde jetzt {count} lokale Kopien löschen: jedes lokale Backup außerhalb des täglichen, wöchentlichen und monatlichen Plans, auch die von Hand erstellten (mit „Nur löschen, wenn extern vorhanden“ nur die, die auch außerhalb dieses Geräts liegen). Sieh dir vorher den Zeitstrahl unter Backups in [Storage Manager]({panel}) an.\n\nBestätige, um jede Nacht auszudünnen. Bis dahin dünnt die Rotation nur beim Aufräumen aus, wie in 1.x; schaltest du die Rotation in den Optionen aus, auch dort nicht mehr."
+          }
+        },
+        "abort": {
+          "failed": "Das hat nicht geklappt: {error}",
+          "not_loaded": "Storage Manager ist nicht geladen."
+        }
+      }
+    },
+    "usage_dropped": {
+      "title": "Regeln warten: Viel weniger Entitäten werden verwendet als zuvor",
+      "description": "Entitäten, die Dashboards, Helfer und das Energie-Dashboard nennen: jetzt {now}, vorher {before}. Oft konnte ein Dashboard noch nicht geladen werden, etwa direkt nach einem Start, oder eine Dashboard-Datei fehlt oder hat einen Fehler.\n\nSolange dieser Hinweis steht, kürzen die Regeln pro Gerät, Integration und Sensorart nichts. Steigt die Zahl wieder, verschwindet der Hinweis von selbst. Ist sie nach einem Tag noch so niedrig, gilt sie als echt: Dieser Hinweis verschwindet, und ein zweiter nennt die Entitäten, deren älteren Verlauf die Regeln frühestens einen Tag später kürzen (mit dem nächsten Lauf danach). Repariere ein fehlendes oder kaputtes Dashboard also innerhalb eines Tages. Hast du Dashboards absichtlich gelöscht, ist nichts zu tun."
+    },
+    "rule_notice": {
+      "title": "Eine Regel kürzt bald Verlauf, den sie bisher nicht erreicht hat",
+      "description": "Regeln für ein Gerät oder eine Integration erreichen jetzt Entitäten, deren älteren Verlauf sie bisher nicht gekürzt haben (Entitäten: {count}): {entities}\n\nDas passiert, wenn eine Entität zu einem Gerät mit Regel umzieht oder ein Dashboard oder Helfer sie nicht mehr länger liest. Damit nichts unbemerkt verschwindet, warten diese Regeln mindestens einen Tag, bevor sie kürzen. Soll der Verlauf einer Entität bleiben, öffne Storage Manager → Regeln, such sie unter *Warum gilt diese Frist?*, wähl darunter *Standard (…), auch gegen Regeln* und tippe auf *Anwenden*. Sonst ist nichts zu tun: Der Hinweis verschwindet, sobald die Regeln gelaufen sind."
     }
   },
   "exceptions": {
     "not_loaded": {
       "message": "Storage Manager ist nicht geladen."
+    },
+    "busy": {
+      "message": "Eine andere Bereinigung läuft. Bitte danach noch einmal versuchen."
+    },
+    "schema_unknown": {
+      "message": "Die Recorder-Datenbank hat ein Schema, das Storage Manager nicht kennt. Die Datenbankfunktionen sind bis zu einem Update abgeschaltet."
+    },
+    "emergency_targets": {
+      "message": "Der Notfallweg löscht aus der Datenbank nur den Verlauf gelöschter Entitäten und Ereignisse ausgeschlossener Typen."
+    },
+    "emergency_server": {
+      "message": "Der Notfallweg gibt hier nichts frei: Die Datenbank liegt auf einem anderen Rechner oder einer anderen Platte."
+    },
+    "emergency_not_needed": {
+      "message": "Es ist genug Platz frei: bitte die normale Bereinigung nutzen."
+    },
+    "cleanup_blocked": {
+      "message": "In der Datenbank wurde nichts gelöscht: Ein Sicherheitsschritt hat das gestoppt ({reason}). Dateien und Backups im selben Aufruf wurden wie gewohnt bereinigt."
+    },
+    "retention_blocked": {
+      "message": "Die Aufbewahrung wurde nicht geändert: Ein Sicherheitsschritt hat das gestoppt ({reason})."
+    },
+    "orphans_not_ready": {
+      "message": "Home Assistant startet noch: Entitäten von Integrationen, die gerade laden, sähen gelöscht aus. Bitte nach dem Start noch einmal versuchen."
+    },
+    "removed_settings_kept": {
+      "message": "Storage Manager wurde entfernt. Seine Recorder-Einstellungen ({settings}) bleiben in {file}: ohne sie fiele der Recorder auf seine Standardwerte zurück, und die nächste nächtliche Bereinigung könnte Verlauf löschen, den du behalten wolltest. Lösche die Datei selbst und starte neu, wenn du die Standardwerte möchtest."
+    },
+    "recorder_stopped": {
+      "message": "Der Recorder von Home Assistant ist angehalten. In der Datenbank wird nichts mehr geändert; starte Home Assistant neu."
+    },
+    "recorder_stuck": {
+      "message": "Der Recorder von Home Assistant kann seine letzten Werte nicht speichern. In der Datenbank wird nichts mehr geändert; starte Home Assistant neu. Den Grund nennt das Log von Home Assistant."
+    },
+    "removed_package_unreadable": {
+      "message": "Storage Manager wurde entfernt. {file} ließ sich nicht lesen (von Hand geändert?) und bleibt deshalb unverändert{settings}. Prüfe die Datei, lösche sie selbst und starte neu, wenn du sie nicht mehr brauchst."
+    },
+    "database_unavailable": {
+      "message": "Die Datenbank ist gerade nicht erreichbar (Home Assistant startet oder der Datenbankserver startet neu). Geändert wurde nichts; versuche es gleich noch einmal."
+    },
+    "notify_no_services": {
+      "message": "In den Optionen von Storage Manager ist kein Benachrichtigungsdienst gewählt."
+    },
+    "notify_low_space_title": {
+      "message": "Storage Manager: Platte fast voll"
+    },
+    "notify_low_space": {
+      "message": "Nur noch {free} frei ({percent} %)."
+    },
+    "notify_can_free": {
+      "message": "Storage Manager kann {reclaimable} freigeben: öffne Storage Manager → Aufräumen."
+    },
+    "notify_open_cleanup": {
+      "message": "Öffne Storage Manager → Aufräumen, um zu sehen, was den Platz belegt."
+    },
+    "notify_disk_forecast_title": {
+      "message": "Storage Manager: Platte bald voll"
+    },
+    "notify_disk_forecast": {
+      "message": "Tage, bis die Platte beim jetzigen Wachstum voll ist: etwa {days}."
+    },
+    "notify_backups_title": {
+      "message": "Storage Manager: Backups brauchen einen Blick"
+    },
+    "notify_backups": {
+      "message": "Das letzte automatische Backup ist fehlgeschlagen, oder es gibt kein Backup mit der Datenbank. Öffne Storage Manager → Backups."
+    },
+    "notify_database_damaged_title": {
+      "message": "Storage Manager: Datenbank beschädigt"
+    },
+    "notify_database_damaged": {
+      "message": "Die Integritätsprüfung hat Schäden in der Datenbank gefunden. Öffne Storage Manager → Datenbank, bevor du etwas löschst."
+    },
+    "notify_test_title": {
+      "message": "Storage Manager: Test"
+    },
+    "notify_test": {
+      "message": "Das ist eine Testbenachrichtigung. Storage Manager meldet sich hier, wenn die Platte fast voll ist, Backups fehlschlagen oder die Datenbank beschädigt ist."
     }
   },
   "selector": {
@@ -192,8 +315,11 @@
         "files": "Caches und alte Logs",
         "orphans": "Verlauf gelöschter Entitäten",
         "statistics": "Statistiken gelöschter Entitäten",
-        "purge": "Alten Verlauf jetzt bereinigen",
-        "repack": "Datenbank neu packen",
+        "purge": "Verlauf älter als die Aufbewahrung jetzt löschen",
+        "unused_statistics": "Statistiken, die niemand braucht",
+        "events": "Ereignisse ausgeschlossener Typen",
+        "unused_attributes": "Übrig gebliebene Attribute",
+        "repack": "Datenbankdatei verkleinern",
         "docker": "Ungenutzte Docker-Images (Supervisor)"
       }
     },
@@ -223,8 +349,8 @@
       }
     },
     "run_nightly": {
-      "name": "Nächtliche Pflege ausführen",
-      "description": "Wendet Aufbewahrungsstufen und Grenzen der Langzeitstatistik jetzt an, wie der nächtliche Lauf. Löst danach storage_manager_nightly_run aus."
+      "name": "Nächtliche Wartung ausführen",
+      "description": "Wendet die Aufbewahrung (pro Entität, Gerät, Integration und Ereignistyp), die Grenzen der Langzeitstatistik und, wenn eingeschaltet, das Ausdünnen lokaler Backups jetzt an, wie der nächtliche Lauf. Löst danach storage_manager_nightly_run aus."
     },
     "analyze_database": {
       "name": "Datenbank analysieren",
@@ -243,10 +369,14 @@
           "description": "Wie lange der Verlauf bleibt."
         },
         "purge_now": {
-          "name": "Sofort bereinigen",
-          "description": "Älteren Verlauf sofort löschen statt beim nächsten geplanten Lauf."
+          "name": "Sofort löschen",
+          "description": "Älteren Verlauf sofort löschen, nach den Sicherheitsschritten und mit „Rückgängig“, statt beim nächsten geplanten Lauf."
         }
       }
+    },
+    "send_test_notification": {
+      "name": "Testbenachrichtigung senden",
+      "description": "Sendet eine Testnachricht an die in den Optionen von Storage Manager gewählten Benachrichtigungsdienste."
     }
   }
 }

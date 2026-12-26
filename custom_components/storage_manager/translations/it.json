@@ -24,21 +24,31 @@
           "keep_monthly": "Mantieni mensili",
           "require_offsite": "Elimina solo se salvato altrove",
           "backup_before_delete": "Esegui un backup prima di eliminare dal database",
-          "targeted_backup": "Backup mirato con annullamento invece di un backup completo",
+          "targeted_backup": "Backup mirato con ripristino invece di un backup completo",
           "nightly_run": "Manutenzione notturna alle 04:37",
           "update_interval": "Intervallo di aggiornamento",
           "analysis_hour": "Analisi giornaliera del database alle",
-          "extra_folders": "Altre cartelle per l'esploratore di cartelle"
+          "extra_folders": "Altre cartelle per l'esploratore di cartelle",
+          "notify_services": "Invia notifiche a",
+          "notify_disk": "Avvisa quando il disco è quasi pieno o presto pieno",
+          "notify_backups": "Avvisa quando la protezione dei backup è rossa",
+          "notify_database": "Avvisa quando il database è danneggiato",
+          "notify_test": "Invia una notifica di prova al salvataggio"
         },
         "data_description": {
           "low_space_percent": "Crea un problema di riparazione quando lo spazio libero scende sotto questa quota.",
           "forecast_warning_days": "Giorni prima che il disco sia pieno secondo l'andamento della crescita.",
-          "backup_rotation": "Durante una pulizia elimina le copie locali dei backup fuori dal piano giornaliero/settimanale/mensile.",
+          "backup_rotation": "Eliminare le copie locali fuori dallo schema giornaliero/settimanale/mensile: ogni notte con la manutenzione notturna (compare nell'attività) e durante una pulizia. L'unica copia di un backup resta finché è richiesta una copia fuori dal dispositivo. Richiede la manutenzione notturna (o l'azione); senza, si sfoltisce solo durante una pulizia.",
           "require_offsite": "Mantiene una copia locale a meno che lo stesso backup esista in un'altra posizione (NAS, cloud).",
-          "backup_before_delete": "Prima di eliminare cronologia o statistiche, viene creato e verificato un backup di Home Assistant con il database. Un backup con il database delle ultime sei ore viene riutilizzato.",
-          "targeted_backup": "Per cronologia orfana, statistiche, entità morte ed eventi vengono salvate solo le righe eliminate, e la cronologia offre Annulla. Se non è possibile (troppe righe, poco spazio), viene creato il backup completo come prima. La pulizia globale usa sempre il backup completo.",
-          "nightly_run": "Applica ogni notte i livelli di conservazione e i limiti delle statistiche a lungo termine. Disattivala per eseguire l'azione storage_manager.run_nightly dalla tua automazione.",
-          "extra_folders": "Percorsi assoluti di cartelle che l'esploratore può analizzare, ad esempio un disco montato. Sola lettura: nulla viene modificato o eliminato. Le cartelle di sistema come /proc non sono ammesse."
+          "backup_before_delete": "Se «Backup mirato con ripristino invece di un backup completo» è disattivato o non riesce a salvare le righe che vanno via (troppe righe, poco spazio), prima viene creato e verificato un backup di Home Assistant con il database. Un backup con il database degli ultimi dieci minuti viene riutilizzato. Se questa opzione è disattivata e quella attiva, un'eliminazione del genere si ferma (una pulizia chiede se continuare senza copia). Con entrambe disattivate, prima di eliminare non viene salvato nulla: l'anteprima lo dice e l'eliminazione avviene dopo la tua conferma.",
+          "targeted_backup": "Prima di un'eliminazione nel database (cronologia delle entità eliminate, statistiche, entità morte, eventi, modifiche della conservazione, regole per dispositivo, integrazione e tipo di evento, statistiche a lungo termine per età (la prima esecuzione), statistiche trasferite) vengono salvate solo le righe che vanno via, e l'attività offre Ripristina fino a 14 giorni. Se non è possibile (troppe righe, poco spazio), viene creato invece il backup completo, oppure l'eliminazione si ferma se «Esegui un backup prima di eliminare dal database» è disattivato. Eliminare in una volta tutta la cronologia più vecchia della conservazione (la pulizia propria di Home Assistant) non ha Ripristina: finché la pulizia notturna di Home Assistant è attiva non salva nulla (quella pulizia elimina comunque quelle righe), altrimenti serve il backup completo. Nemmeno le esecuzioni notturne che applicano le regole hanno Ripristina.",
+          "nightly_run": "Applica ogni notte la conservazione (per entità, dispositivo, integrazione e tipo di evento) e i limiti delle statistiche a lungo termine, e sfoltisce le copie locali se è attivo. Disattivala per avviare l'azione storage_manager.run_nightly da una tua automazione; senza nessuna delle due, agiscono solo quando le modifichi.",
+          "extra_folders": "Percorsi assoluti di cartelle che l'esploratore può analizzare, ad esempio un disco montato. Sola lettura: nulla viene modificato o eliminato. Le cartelle di sistema come /proc non sono ammesse.",
+          "notify_services": "Telefoni (l'app di Home Assistant) o altri servizi di notifica. Vuoto: nessuna notifica; gli avvisi di riparazione e il sensore dei problemi restano. Ogni problema viene segnalato una volta quando inizia, di nuovo solo dopo essere sparito per un giorno, e non di nuovo dopo un riavvio.",
+          "notify_disk": "Spazio libero sotto la soglia di avviso, o pieno entro i giorni impostati sopra.",
+          "notify_backups": "L'ultimo backup automatico non è riuscito, o non c'è nessun backup con il database.",
+          "notify_database": "Il controllo di integrità del database ha trovato danni.",
+          "notify_test": "Al salvataggio invia un messaggio ai servizi scelti sopra; se nessuno lo accetta, le opzioni non vengono salvate."
         }
       }
     },
@@ -46,7 +56,10 @@
       "folder_not_absolute": "Inserisci percorsi assoluti che iniziano con /.",
       "folder_system": "Le cartelle di sistema (/, /proc, /sys, /dev, /run) non possono essere analizzate.",
       "folder_symlink": "Quel percorso è un collegamento simbolico. Inserisci la cartella a cui punta.",
-      "folder_missing": "Quella cartella non esiste o non è visibile a Home Assistant."
+      "folder_missing": "Quella cartella non esiste o non è visibile a Home Assistant.",
+      "notify_no_services": "Scegli almeno un servizio a cui inviare la prova.",
+      "notify_test_failed": "Nessuno dei servizi scelti ha accettato il messaggio di prova. Il motivo è nel registro.",
+      "notify_not_loaded": "Storage Manager non è in esecuzione; la prova non può essere inviata ora."
     }
   },
   "entity": {
@@ -92,7 +105,7 @@
         "name": "Analizza il database"
       },
       "repack_database": {
-        "name": "Ricompatta il database"
+        "name": "Riduci il file del database"
       }
     }
   },
@@ -103,12 +116,13 @@
         "step": {
           "confirm": {
             "title": "Pulizia sicura",
-            "description": "{free} liberi ({percent} % del disco).\n\nVengono rimosse le copie locali dei backup fuori dalla tua rotazione ({backups}) e i file rigenerabili come cache e vecchi log ({files}).\n\nPer pulire il database apri il [pannello di Storage Manager]({panel})."
+            "description": "{free} liberi ({percent} % del disco).\n\nQuesto elimina per sempre, senza annullare:\n- {backup_count} backup vecchi su questo disco che la tua regola di conservazione (giorni, settimane, mesi) non tiene più ({backups}): {backup_names}. Le copie in altre posizioni restano; un backup senza altra copia sparisce.\n- file che Home Assistant ricrea da solo, come cache e vecchi log ({files}).\n\nIl database qui non viene toccato: apri il [pannello di Storage Manager]({panel})."
           }
         },
         "abort": {
           "not_loaded": "Storage Manager non è caricato.",
-          "nothing_to_clean": "Al momento non si può rimuovere nulla in modo sicuro. Apri il [pannello di Storage Manager]({panel}) per accorciare la conservazione delle entità più grandi del database."
+          "nothing_to_clean": "Al momento non si può rimuovere nulla in modo sicuro. Apri il [pannello di Storage Manager]({panel}) per accorciare la conservazione delle entità più grandi del database.",
+          "failed": "Non ha funzionato: {error}"
         }
       }
     },
@@ -118,23 +132,27 @@
         "step": {
           "confirm": {
             "title": "Pulizia sicura",
-            "description": "{free} liberi ({percent} % del disco).\n\nVengono rimosse le copie locali dei backup fuori dalla tua rotazione ({backups}) e i file rigenerabili ({files}).\n\nPer pulire il database apri il [pannello di Storage Manager]({panel})."
+            "description": "{free} liberi ({percent} % del disco).\n\nQuesto elimina per sempre, senza annullare:\n- {backup_count} backup vecchi su questo disco che la tua regola di conservazione (giorni, settimane, mesi) non tiene più ({backups}): {backup_names}. Le copie in altre posizioni restano; un backup senza altra copia sparisce.\n- file che Home Assistant ricrea da solo, come cache e vecchi log ({files}).\n\nIl database qui non viene toccato: apri il [pannello di Storage Manager]({panel})."
           }
         },
         "abort": {
           "not_loaded": "Storage Manager non è caricato.",
-          "nothing_to_clean": "Al momento non si può rimuovere nulla in modo sicuro. Apri il [pannello di Storage Manager]({panel}) per accorciare la conservazione delle entità più grandi del database."
+          "nothing_to_clean": "Al momento non si può rimuovere nulla in modo sicuro. Apri il [pannello di Storage Manager]({panel}) per accorciare la conservazione delle entità più grandi del database.",
+          "failed": "Non ha funzionato: {error}"
         }
       }
     },
     "restart_required": {
-      "title": "Riavvia per applicare le esclusioni del recorder",
+      "title": "Riavvia per applicare le modifiche del recorder",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Riavvia Home Assistant",
-            "description": "Il recorder legge i suoi filtri solo all'avvio. {count} entità modificate hanno effetto dopo un riavvio."
+            "description": "Storage Manager ha modificato la configurazione del recorder (esclusioni, impostazioni o statistiche disattivate). Modifiche: {count}. Il recorder la legge solo all'avvio: valgono dopo un riavvio."
           }
+        },
+        "abort": {
+          "failed": "Non ha funzionato: {error}"
         }
       }
     },
@@ -149,6 +167,9 @@
         },
         "error": {
           "not_found": "La riga packages non è ancora in configuration.yaml."
+        },
+        "abort": {
+          "failed": "Non ha funzionato: {error}"
         }
       }
     },
@@ -162,7 +183,7 @@
     },
     "schema_unknown": {
       "title": "Storage Manager non conosce questo schema del recorder",
-      "description": "Al database del recorder (schema {version}) manca ciò che serve alle query di Storage Manager: {missing}.\n\nL'analisi, le pulizie nel database e il limite delle statistiche a lungo termine sono disattivati finché Storage Manager non viene aggiornato; nulla è stato modificato. Backup, file, conservazione per livelli, impostazioni del recorder e annullamento continuano a funzionare."
+      "description": "Al database del recorder (schema {version}) manca ciò che serve alle query di Storage Manager: {missing}.\n\nL'analisi, le pulizie nel database, la conservazione per tipo di evento e il limite delle statistiche a lungo termine sono disattivati finché Storage Manager non viene aggiornato; nulla è stato modificato. Backup, file, conservazione per livelli, impostazioni del recorder e annullamento continuano a funzionare."
     },
     "post_disable": {
       "title": "Qualcosa ha smesso di funzionare dopo aver disattivato delle entità",
@@ -170,19 +191,121 @@
         "step": {
           "init": {
             "title": "Riattiva",
-            "description": "Dopo che Storage Manager ha disattivato {disabled} ({integration}), queste entità della stessa integrazione sono diventate non disponibili e da ore non hanno un valore: {failed}\n\nÈ un indizio, non una prova: forse condividono il dispositivo o la connessione. Riattiva le entità disattivate se vanno insieme; altrimenti ignora questo avviso. Termina 14 giorni dopo l'azione.\n\nConfermando vengono riattivate. La cronologia eliminata con loro non torna così; per quella c'è «Annulla» nel pannello di Storage Manager."
+            "description": "Dopo che Storage Manager ha disattivato {disabled} ({integration}), queste entità della stessa integrazione sono diventate non disponibili e da ore non hanno un valore: {failed}\n\nÈ un indizio, non una prova: forse condividono il dispositivo o la connessione. Riattiva le entità disattivate se vanno insieme; altrimenti ignora questo avviso. Scompare appena tornano a mostrare valori, al più tardi 60 giorni dopo l'azione.\n\nConfermando vengono riattivate. La cronologia eliminata con loro non torna così; per quella c'è «Ripristina» nel pannello di Storage Manager."
           }
         },
         "abort": {
           "not_loaded": "Storage Manager non è caricato.",
-          "watch_gone": "L'avviso non è più attuale: le entità funzionano di nuovo o sono già state riattivate."
+          "watch_gone": "L'avviso non è più attuale: le entità funzionano di nuovo o sono già state riattivate.",
+          "failed": "Non ha funzionato: {error}"
         }
       }
+    },
+    "nightly_thinning": {
+      "title": "I backup ora vengono sfoltiti ogni notte",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Sfoltisci ogni notte",
+            "description": "Dalla versione 2.0 la rotazione dei backup locali viene eseguita anche ogni notte, non solo durante una pulizia. La tua rotazione era già attiva, quindi lo sfoltimento notturno attende il tuo consenso.\n\nOra eliminerebbe {count} copie locali: ogni backup locale fuori dal piano giornaliero, settimanale e mensile, anche quelli fatti a mano (con «Elimina solo se salvato altrove», solo quelli presenti anche fuori da questo dispositivo). Guarda prima la linea temporale in Backup di [Storage Manager]({panel}).\n\nConferma per sfoltire ogni notte. Fino ad allora la rotazione sfoltisce solo durante una pulizia, come in 1.x; disattivarla nelle opzioni la ferma anche lì."
+          }
+        },
+        "abort": {
+          "failed": "Non ha funzionato: {error}",
+          "not_loaded": "Storage Manager non è caricato."
+        }
+      }
+    },
+    "usage_dropped": {
+      "title": "Le regole attendono: sono in uso molte meno entità di prima",
+      "description": "Entità nominate da dashboard, aiutanti e dashboard energia: ora {now}, prima {before}. Spesso una dashboard non è ancora stata caricata, per esempio subito dopo un avvio, oppure un file di dashboard manca o contiene un errore.\n\nFinché questo avviso è visibile, le regole per dispositivo, integrazione e tipo di sensore non accorciano nulla. Se il numero risale, l'avviso scompare da solo. Se dopo un giorno è ancora così basso, viene considerato reale: questo avviso scompare e un secondo avviso nomina le entità di cui le regole accorceranno la cronologia più vecchia non prima di un giorno dopo (con l'esecuzione successiva). Ripara quindi entro un giorno una dashboard mancante o rotta. Se hai eliminato delle dashboard di proposito, non c'è nulla da fare."
+    },
+    "rule_notice": {
+      "title": "Una regola accorcerà una cronologia che finora non raggiungeva",
+      "description": "Le regole di un dispositivo o di un'integrazione raggiungono ora entità di cui finora non avevano accorciato la cronologia più vecchia (entità: {count}): {entities}\n\nSuccede quando un'entità passa a un dispositivo con una regola, o quando una dashboard o un aiutante non la legge più così a lungo. Perché nulla sparisca senza preavviso, queste regole attendono almeno un giorno prima di accorciare. Per conservare la cronologia di un'entità, apri Storage Manager → Regole, cercala in *Perché vale questa durata?*, scegli sotto *Predefinita (…), anche contro le regole* e premi *Applica*. Altrimenti non c'è nulla da fare: l'avviso scompare quando le regole sono state eseguite."
     }
   },
   "exceptions": {
     "not_loaded": {
       "message": "Storage Manager non è caricato."
+    },
+    "busy": {
+      "message": "È in corso un'altra pulizia. Riprova quando sarà finita."
+    },
+    "schema_unknown": {
+      "message": "Il database del recorder ha uno schema che Storage Manager non conosce. Le sue funzioni di database sono disattivate fino a un aggiornamento."
+    },
+    "emergency_targets": {
+      "message": "La via d'emergenza elimina dal database solo la cronologia delle entità eliminate e gli eventi dei tipi esclusi."
+    },
+    "emergency_server": {
+      "message": "La via d'emergenza qui non libera nulla: il database si trova su un'altra macchina o un altro disco."
+    },
+    "emergency_not_needed": {
+      "message": "C'è abbastanza spazio libero: usa la pulizia normale."
+    },
+    "cleanup_blocked": {
+      "message": "Nel database non è stato eliminato nulla: un passaggio di sicurezza lo ha fermato ({reason}). File e backup della stessa chiamata sono stati puliti come al solito."
+    },
+    "retention_blocked": {
+      "message": "La conservazione non è stata modificata: un passaggio di sicurezza l'ha fermata ({reason})."
+    },
+    "orphans_not_ready": {
+      "message": "Home Assistant si sta ancora avviando: le entità delle integrazioni in caricamento sembrerebbero eliminate. Riprova ad avvio completato."
+    },
+    "removed_settings_kept": {
+      "message": "Storage Manager è stato rimosso. Le sue impostazioni del recorder ({settings}) restano in {file}: senza di esse il recorder tornerebbe ai valori predefiniti e la prossima pulizia notturna potrebbe cancellare la cronologia che volevi tenere. Elimina tu il file e riavvia quando vuoi i valori predefiniti."
+    },
+    "recorder_stopped": {
+      "message": "Il recorder di Home Assistant si è fermato. Nel database non viene più cambiato nulla; riavvia Home Assistant."
+    },
+    "recorder_stuck": {
+      "message": "Il recorder di Home Assistant non riesce a salvare i suoi ultimi valori. Nel database non viene più cambiato nulla; riavvia Home Assistant. Il motivo è nel suo registro."
+    },
+    "removed_package_unreadable": {
+      "message": "Storage Manager è stato rimosso. {file} non si è potuto leggere (modificato a mano?), quindi è rimasto com'è{settings}. Controllalo, poi eliminalo tu e riavvia quando non ti serve più."
+    },
+    "database_unavailable": {
+      "message": "Il database non è raggiungibile al momento (Home Assistant si sta avviando o il server del database si riavvia). Non è stato cambiato nulla; riprova tra poco."
+    },
+    "notify_no_services": {
+      "message": "Nelle opzioni di Storage Manager non è scelto nessun servizio di notifica."
+    },
+    "notify_low_space_title": {
+      "message": "Storage Manager: disco quasi pieno"
+    },
+    "notify_low_space": {
+      "message": "Liberi solo {free} ({percent} %)."
+    },
+    "notify_can_free": {
+      "message": "Storage Manager può liberare {reclaimable}: apri Storage Manager → Pulizia."
+    },
+    "notify_open_cleanup": {
+      "message": "Apri Storage Manager → Pulizia per vedere cosa occupa lo spazio."
+    },
+    "notify_disk_forecast_title": {
+      "message": "Storage Manager: disco presto pieno"
+    },
+    "notify_disk_forecast": {
+      "message": "Giorni prima che il disco sia pieno con la crescita attuale: circa {days}."
+    },
+    "notify_backups_title": {
+      "message": "Storage Manager: controlla i backup"
+    },
+    "notify_backups": {
+      "message": "L'ultimo backup automatico non è riuscito, o non c'è nessun backup con il database. Apri Storage Manager → Backup."
+    },
+    "notify_database_damaged_title": {
+      "message": "Storage Manager: database danneggiato"
+    },
+    "notify_database_damaged": {
+      "message": "Il controllo di integrità ha trovato danni nel database. Apri Storage Manager → Database prima di cancellare qualcosa."
+    },
+    "notify_test_title": {
+      "message": "Storage Manager: prova"
+    },
+    "notify_test": {
+      "message": "Questa è una notifica di prova. Storage Manager ti avviserà qui quando il disco è quasi pieno, i backup non riescono o il database è danneggiato."
     }
   },
   "selector": {
@@ -192,14 +315,17 @@
         "files": "Cache e vecchi log",
         "orphans": "Cronologia delle entità eliminate",
         "statistics": "Statistiche delle entità eliminate",
-        "purge": "Pulisci ora la vecchia cronologia",
-        "repack": "Ricompatta il database",
+        "purge": "Elimina ora la cronologia più vecchia della conservazione",
+        "unused_statistics": "Statistiche che nessuno usa",
+        "events": "Eventi dei tipi esclusi",
+        "unused_attributes": "Attributi orfani",
+        "repack": "Riduci il file del database",
         "docker": "Immagini Docker inutilizzate (Supervisor)"
       }
     },
     "retention_tier": {
       "options": {
-        "default": "Predefinita",
+        "default": "Standard",
         "7": "7 giorni",
         "3": "3 giorni",
         "1": "1 giorno",
@@ -224,7 +350,7 @@
     },
     "run_nightly": {
       "name": "Esegui la manutenzione notturna",
-      "description": "Applica ora i livelli di conservazione e i limiti delle statistiche a lungo termine, come fa l'esecuzione notturna. Al termine genera storage_manager_nightly_run."
+      "description": "Applica ora la conservazione (per entità, dispositivo, integrazione e tipo di evento), i limiti delle statistiche a lungo termine e, se attivo, lo sfoltimento delle copie locali, come l'esecuzione notturna. Al termine genera storage_manager_nightly_run."
     },
     "analyze_database": {
       "name": "Analizza il database",
@@ -243,10 +369,14 @@
           "description": "Per quanto tempo viene conservata la cronologia."
         },
         "purge_now": {
-          "name": "Pulisci ora",
-          "description": "Elimina subito la cronologia più vecchia invece che alla prossima esecuzione pianificata."
+          "name": "Elimina ora",
+          "description": "Elimina subito la cronologia più vecchia, dopo i passi di sicurezza e con Ripristina, invece che alla prossima esecuzione pianificata."
         }
       }
+    },
+    "send_test_notification": {
+      "name": "Invia una notifica di prova",
+      "description": "Invia un messaggio di prova ai servizi di notifica scelti nelle opzioni di Storage Manager."
     }
   }
 }
