@@ -644,8 +644,9 @@ def _slug(text: str | None) -> str:
 
 
 # BOM's warning "type" short codes (Spatial Data User Guide, Table 6,
-# <sub-service>) mapped to the integration's snake_case sensor keys. Codes with
-# no dedicated sensor are omitted and fall through to the title slug.
+# <sub-service>) mapped to the integration's snake_case sensor keys. Every W*
+# warning code in Table 6 has a dedicated sensor; the title-slug fallback in
+# _warning_type remains only for a future or unknown code.
 WARNING_TYPE_CODES: dict[str, str] = {
     "WFT": "flood_watch",
     "WFL": "flood_warning",
@@ -660,6 +661,13 @@ WARNING_TYPE_CODES: dict[str, str] = {
     "WTC": "tropical_cyclone_warning",
     "WRW": "road_weather_alert",
     "WSG": "sheep_graziers_warning",
+    "WCH": "coastal_hazard_warning",
+    "WCW": "coastal_waters_warning",
+    "WOW": "ocean_wind_warning",
+    "WSI": "storm_tide_advice",
+    "WSM": "significant_meteorological_hazard",
+    "WTW": "tsunami_warning",
+    "WAE": "aerodrome_warning",
 }
 
 

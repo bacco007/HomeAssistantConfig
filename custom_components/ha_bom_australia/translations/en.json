@@ -105,7 +105,14 @@
           "bushwalkers_alert": "Bushwalkers Alert",
           "fire_weather_warning": "Fire Weather Warning",
           "tropical_cyclone_warning": "Tropical Cyclone Warning",
-          "road_weather_alert": "Road Weather Alert"
+          "road_weather_alert": "Road Weather Alert",
+          "coastal_hazard_warning": "Coastal Hazard Warning",
+          "coastal_waters_warning": "Coastal Waters Warning",
+          "ocean_wind_warning": "Ocean Wind Warning",
+          "storm_tide_advice": "Storm Tide Advice",
+          "significant_meteorological_hazard": "Significant Meteorological Hazard",
+          "tsunami_warning": "Tsunami Warning",
+          "aerodrome_warning": "Aerodrome Warning"
         }
       },
       "forecasts_monitored": {
@@ -252,7 +259,14 @@
           "bushwalkers_alert": "Bushwalkers Alert",
           "fire_weather_warning": "Fire Weather Warning",
           "tropical_cyclone_warning": "Tropical Cyclone Warning",
-          "road_weather_alert": "Road Weather Alert"
+          "road_weather_alert": "Road Weather Alert",
+          "coastal_hazard_warning": "Coastal Hazard Warning",
+          "coastal_waters_warning": "Coastal Waters Warning",
+          "ocean_wind_warning": "Ocean Wind Warning",
+          "storm_tide_advice": "Storm Tide Advice",
+          "significant_meteorological_hazard": "Significant Meteorological Hazard",
+          "tsunami_warning": "Tsunami Warning",
+          "aerodrome_warning": "Aerodrome Warning"
         }
       },
       "forecasts_monitored": {

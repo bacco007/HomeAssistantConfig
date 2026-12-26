@@ -437,7 +437,10 @@ class ConfigFlow(_LocationSearchMixin, config_entries.ConfigFlow, domain=DOMAIN)
                 return await self.async_step_forecasts_monitored()
             return self.async_create_entry(title=self.location_name, data=self.data)
 
-        schema = {vol.Optional(w, default=True): bool for w in WARNING_TYPES}
+        schema = {
+            vol.Optional(w, default=info.get("default", True)): bool
+            for w, info in WARNING_TYPES.items()
+        }
         return self.async_show_form(
             step_id="warnings_monitored", data_schema=vol.Schema(schema)
         )

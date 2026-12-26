@@ -567,4 +567,11 @@ WARNING_TYPES: Final = {
     "fire_weather_warning": {"name": "Fire Weather Warning", "icon": "mdi:fire-alert"},
     "tropical_cyclone_warning": {"name": "Tropical Cyclone Warning", "icon": "mdi:weather-hurricane"},
     "road_weather_alert": {"name": "Road Weather Alert", "icon": "mdi:road-variant"},
+    "coastal_hazard_warning": {"name": "Coastal Hazard Warning", "icon": "mdi:waves-arrow-up"},
+    "coastal_waters_warning": {"name": "Coastal Waters Warning", "icon": "mdi:sail-boat", "default": False},
+    "ocean_wind_warning": {"name": "Ocean Wind Warning", "icon": "mdi:weather-windy", "default": False},
+    "storm_tide_advice": {"name": "Storm Tide Advice", "icon": "mdi:home-flood", "default": False},
+    "significant_meteorological_hazard": {"name": "Significant Meteorological Hazard", "icon": "mdi:alert", "default": False},
+    "tsunami_warning": {"name": "Tsunami Warning", "icon": "mdi:tsunami"},
+    "aerodrome_warning": {"name": "Aerodrome Warning", "icon": "mdi:airplane-alert", "default": False},
 }
