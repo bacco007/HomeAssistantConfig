@@ -1,82 +1,83 @@
+---
 type: custom:mushroom-chips-card
 chips:
-- type: template
-  content: Football - MLS (US)
-  icon: mdi:calendar-multiple
-  tap_action:
-    action: fire-dom-event
-    browser_mod:
-      service: browser_mod.popup
-      data:
-        title: Football - MLS (US)
-        content:
-          type: vertical-stack
-          cards:
-          - type: custom:bubble-card
-            card_type: separator
-            styles: |-
-              .bubble-line {
-                background: var(--ha-card-background);
-                opacity: 1;
-                }
-            name: Football - MLS (US)
-            icon: mdi:soccer
-          - type: custom:stack-in-card
-            card_mod:
-              style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+  - type: template
+    content: Football - MLS (US)
+    icon: mdi:calendar-multiple
+    tap_action:
+      action: fire-dom-event
+      browser_mod:
+        service: browser_mod.popup
+        data:
+          title: Football - MLS (US)
+          content:
+            type: vertical-stack
             cards:
-            - type: custom:decluttering-card
-              template: sports_card
-              variables:
-              - entity: sensor.upcoming_sport_mls_all_teams
-              - calendar: calendar.ical_mls_all_teams
-            - type: custom:mushroom-chips-card
-              alignment: end
-              card_mod:
-                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
-                  4px; padding: 0 8px; }'
-              chips:
-              - type: template
-                icon: mdi:calendar-alert
-                content: Calendar
-                tap_action: !include '/config/ui/cards/sport/snippets/football/mls_calendar.yaml'
-                hold_action:
-                  action: none
-                double_tap_action:
-                  action: none
-              - type: template
-                hold_action:
-                  action: none
-                double_tap_action:
-                  action: none
-                icon: mdi:ticket
-                content: Recent Results
-                tap_action: !include '/config/ui/cards/sport/snippets/football/mls_recentresults.yaml'
-            - type: custom:mushroom-chips-card
-              alignment: end
-              card_mod:
-                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
-                  4px; padding: 0 8px; }'
-              chips:
-              - type: template
-                hold_action:
-                  action: none
-                double_tap_action:
-                  action: none
-                icon: mdi:list-box-outline
-                content: Eastern Conference Standings
-                tap_action: !include '/config/ui/cards/sport/snippets/football/mls_ec_standings.yaml'
-            - type: custom:mushroom-chips-card
-              alignment: end
-              card_mod:
-                style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
-                  4px; padding: 0 8px; }'
-              chips:
-              - type: template
-                hold_action:
-                  action: none
-                double_tap_action:
-                  action: none
-                icon: mdi:list-box-outline
-                content: Western Conference Standings
-                tap_action: !include '/config/ui/cards/sport/snippets/football/mls_wc_standings.yaml'
+              - type: custom:bubble-card
+                card_type: separator
+                styles: |-
+                  .bubble-line {
+                    background: var(--ha-card-background);
+                    opacity: 1;
+                    }
+                name: Football - MLS (US)
+                icon: mdi:soccer
+              - type: custom:stack-in-card
+                card_mod:
+                  style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
+                cards:
+                  - type: custom:decluttering-card
+                    template: sports_card
+                    variables:
+                      - entity: sensor.upcoming_sport_mls_all_teams
+                      - calendar: calendar.ical_mls_all_teams
+                  - type: custom:mushroom-chips-card
+                    alignment: end
+                    card_mod:
+                      style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                        4px; padding: 0 8px; }'
+                    chips:
+                      - type: template
+                        icon: mdi:calendar-alert
+                        content: Calendar
+                        tap_action: !include '/config/ui/cards/sport/snippets/football/mls_calendar.yaml'
+                        hold_action:
+                          action: none
+                        double_tap_action:
+                          action: none
+                      - type: template
+                        hold_action:
+                          action: none
+                        double_tap_action:
+                          action: none
+                        icon: mdi:ticket
+                        content: Recent Results
+                        tap_action: !include '/config/ui/cards/sport/snippets/football/mls_recentresults.yaml'
+                  - type: custom:mushroom-chips-card
+                    alignment: end
+                    card_mod:
+                      style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                        4px; padding: 0 8px; }'
+                    chips:
+                      - type: template
+                        hold_action:
+                          action: none
+                        double_tap_action:
+                          action: none
+                        icon: mdi:list-box-outline
+                        content: Eastern Conference Standings
+                        tap_action: !include '/config/ui/cards/sport/snippets/football/mls_ec_standings.yaml'
+                  - type: custom:mushroom-chips-card
+                    alignment: end
+                    card_mod:
+                      style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing:
+                        4px; padding: 0 8px; }'
+                    chips:
+                      - type: template
+                        hold_action:
+                          action: none
+                        double_tap_action:
+                          action: none
+                        icon: mdi:list-box-outline
+                        content: Western Conference Standings
+                        tap_action: !include '/config/ui/cards/sport/snippets/football/mls_wc_standings.yaml'

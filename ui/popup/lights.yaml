@@ -1,37 +1,37 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: pop-up
-  hash: '#lights'
-  button_type: state
-  name: Lights
-  icon: mdi:lightbulb
-  show_state: false
-  show_last_updated: false
-  show_attribute: false
-  scrolling_effect: false
-  background_update: false
-- type: tile
-  entity: light.lights
-  name: All lights
-  features:
-  - type: light-brightness
-- type: custom:auto-entities
-  show_empty: true
-  card:
-    type: entities
-    title: Lights
-    show_header_toggle: false
-    state_color: true
-  filter:
-    include:
-    - domain: light
-    exclude:
-    - entity_id: light.lights
-    - entity_id: light.browser*
-    - state: unavailable
-    - state: unknown
-  sort:
-    method: friendly_name
-    ignore_case: true
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: "#lights"
+    button_type: state
+    name: Lights
+    icon: mdi:lightbulb
+    show_state: false
+    show_last_updated: false
+    show_attribute: false
+    scrolling_effect: false
+    background_update: false
+  - type: tile
+    entity: light.lights
+    name: All lights
+    features:
+      - type: light-brightness
+  - type: custom:auto-entities
+    show_empty: true
+    card:
+      type: entities
+      title: Lights
+      show_header_toggle: false
+      state_color: true
+    filter:
+      include:
+        - domain: light
+      exclude:
+        - entity_id: light.lights
+        - entity_id: light.browser*
+        - state: unavailable
+        - state: unknown
+    sort:
+      method: friendly_name
+      ignore_case: true

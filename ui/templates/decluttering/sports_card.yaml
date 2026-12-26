@@ -3,48 +3,48 @@
 
 sports_card:
   default:
-  - entity: sensor.upcoming_sport_afl_all_teams
-  - calendar: calendar.ical_afl_all_teams
-  - days: 365
-  - count: 3
+    - entity: sensor.upcoming_sport_afl_all_teams
+    - calendar: calendar.ical_afl_all_teams
+    - days: 365
+    - count: 3
   card:
     type: custom:stack-in-card
     card_mod:
       style: 'ha-card { box-shadow: none; border: none; }'
     cards:
-    - type: custom:tailwindcss-template-card
-      ignore_line_breaks: true
-      content: |-
-        {% set e = '[[entity]]' %}
-        {% set logo = state_attr(e,'entity_picture') %}
-        {% set rows = state_attr(e,'next_5_events') %}
-        {% set ns = namespace(items=[]) %}
-        {% if rows is iterable and rows is not string and rows is not mapping %}
-        {% for r in rows if r is mapping %}
-        {% set ts = as_timestamp(r.get('start'),none) %}
-        {% set end = as_timestamp(r.get('end'),ts) %}
-        {% if ts is not none and (end or ts) >= as_timestamp(now()) %}{% set ns.items = ns.items + [dict(r,ts=ts)] %}{% endif %}
-        {% endfor %}{% endif %}
-        <div class="p-3">
-        <div class="flex items-center gap-3 mb-2">{% if logo %}<img src="{{ logo | e }}" style="width:44px;height:44px;object-fit:contain">{% endif %}<div class="flex-1"><div class="font-bold text-base">{{ (state_attr(e,'friendly_name') or e) | replace('[Upcoming Sport] ','') | replace(' (All Teams)','') | e }}</div><div class="text-xs opacity-70">{% if not has_value(e) %}Schedule unavailable{% elif ns.items %}{{ ns.items | count }} upcoming fixtures{% else %}No upcoming fixtures{% endif %}</div></div></div>
-        {% for r in (ns.items | sort(attribute='ts'))[:[[count]]] %}
-        {% set title = r.get('summary','') %}{% set fav = title | lower | regex_search('sydney swans|sydney sixers|sydney fc|manchester united|newcastle knights|waratahs|wallabies|matildas|socceroos|new york yankees|new england patriots|anaheim ducks|toronto maple leafs|wrexham|bayern munich|sydney kings|nsw swifts') %}
-        <div style="display:grid;grid-template-columns:48px minmax(0,1fr) 50px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--divider-color)">
-        <div class="text-center"><div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%a',true) }}</div><div class="text-xl font-bold leading-none">{{ r.ts | timestamp_custom('%d',true) }}</div><div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%b',true) }}</div></div>
-        <div><div class="text-sm font-semibold" style="{{ 'color:var(--accent-color)' if fav else '' }}">{{ title | e }}{% if fav %} ★{% endif %}</div>{% if r.get('location') and r.location != 'No Location' %}<div class="text-xs opacity-60 mt-1">{{ r.location | e }}</div>{% endif %}</div>
-        <div class="text-right text-xs font-semibold">{{ 'All day' if 'T' not in r.start else r.ts | timestamp_custom('%H:%M',true) }}</div></div>
-        {% endfor %}</div>
-      card_mod:
-        style: 'ha-card { box-shadow: none; border: none; }'
-    - type: custom:mushroom-chips-card
-      alignment: end
-      chips:
-      - type: template
-        icon: mdi:calendar-month-outline
-        content: Fixtures
-        tap_action:
-          action: more-info
-          entity: '[[calendar]]'
-      card_mod:
-        style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; padding: 0 10px
-          6px; }'
+      - type: custom:tailwindcss-template-card
+        ignore_line_breaks: true
+        content: |-
+          {% set e = '[[entity]]' %}
+          {% set logo = state_attr(e,'entity_picture') %}
+          {% set rows = state_attr(e,'next_5_events') %}
+          {% set ns = namespace(items=[]) %}
+          {% if rows is iterable and rows is not string and rows is not mapping %}
+          {% for r in rows if r is mapping %}
+          {% set ts = as_timestamp(r.get('start'),none) %}
+          {% set end = as_timestamp(r.get('end'),ts) %}
+          {% if ts is not none and (end or ts) >= as_timestamp(now()) %}{% set ns.items = ns.items + [dict(r,ts=ts)] %}{% endif %}
+          {% endfor %}{% endif %}
+          <div class="p-3">
+          <div class="flex items-center gap-3 mb-2">{% if logo %}<img src="{{ logo | e }}" style="width:44px;height:44px;object-fit:contain">{% endif %}<div class="flex-1"><div class="font-bold text-base">{{ (state_attr(e,'friendly_name') or e) | replace('[Upcoming Sport] ','') | replace(' (All Teams)','') | e }}</div><div class="text-xs opacity-70">{% if not has_value(e) %}Schedule unavailable{% elif ns.items %}{{ ns.items | count }} upcoming fixtures{% else %}No upcoming fixtures{% endif %}</div></div></div>
+          {% for r in (ns.items | sort(attribute='ts'))[:[[count]]] %}
+          {% set title = r.get('summary','') %}{% set fav = title | lower | regex_search('sydney swans|sydney sixers|sydney fc|manchester united|newcastle knights|waratahs|wallabies|matildas|socceroos|new york yankees|new england patriots|anaheim ducks|toronto maple leafs|wrexham|bayern munich|sydney kings|nsw swifts') %}
+          <div style="display:grid;grid-template-columns:48px minmax(0,1fr) 50px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--divider-color)">
+          <div class="text-center"><div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%a',true) }}</div><div class="text-xl font-bold leading-none">{{ r.ts | timestamp_custom('%d',true) }}</div><div class="text-xs opacity-70">{{ r.ts | timestamp_custom('%b',true) }}</div></div>
+          <div><div class="text-sm font-semibold" style="{{ 'color:var(--accent-color)' if fav else '' }}">{{ title | e }}{% if fav %} ★{% endif %}</div>{% if r.get('location') and r.location != 'No Location' %}<div class="text-xs opacity-60 mt-1">{{ r.location | e }}</div>{% endif %}</div>
+          <div class="text-right text-xs font-semibold">{{ 'All day' if 'T' not in r.start else r.ts | timestamp_custom('%H:%M',true) }}</div></div>
+          {% endfor %}</div>
+        card_mod:
+          style: 'ha-card { box-shadow: none; border: none; }'
+      - type: custom:mushroom-chips-card
+        alignment: end
+        chips:
+          - type: template
+            icon: mdi:calendar-month-outline
+            content: Fixtures
+            tap_action:
+              action: more-info
+              entity: '[[calendar]]'
+        card_mod:
+          style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; padding: 0 10px
+            6px; }'

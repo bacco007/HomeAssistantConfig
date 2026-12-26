@@ -2,8 +2,9 @@
 type: custom:tailwindcss-template-card
 ignore_line_breaks: true
 card_mod:
-  style: 'ha-card { box-shadow: none !important; border: none !important; }'
-content: "{% set metrics = [['WHOOP skin', 'sensor.whoop_thomas_skin_temperature', '°C', 'WHOOP'], ['Apple wrist', 'sensor.wrist_temperature_thomas',\
+  style: "ha-card { box-shadow: none !important; border: none !important; }"
+content:
+  "{% set metrics = [['WHOOP skin', 'sensor.whoop_thomas_skin_temperature', '°C', 'WHOOP'], ['Apple wrist', 'sensor.wrist_temperature_thomas',\
   \ '°C', 'Apple Health'], ['Apple body', 'sensor.body_temperature_thomas', '°C', 'Apple Health']] %}\n<div class=\"p-3\"\
   >\n  <div class=\"text-sm font-semibold mb-2\">Temperature measurements</div>\n  <div class=\"grid grid-cols-2 gap-2\">\n\
   \  {% for label, entity, unit, source in metrics %}\n    {% set value = states(entity) | float(none) %}\n    {% set raw\

@@ -1,84 +1,84 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Temperature trends
-  icon: mdi:chart-line
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:statistics-graph-chart-card
-  card_header: Temperature · 48 hours
-  hours_to_show: 48
-  group_by: hour
-  height: 180
-  show_grid: false
-  show_y2_axis: false
-  show_now_line: false
-  animate_graph: false
-  state_layout: horizontal
-  entities:
-  - entity: sensor.st_00056115_temperature
-    name: Home
-    aggregate_func: avg
-    color: '#60a5fa'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  - entity: sensor.tamworth_airport_temp
-    name: Airport
-    aggregate_func: avg
-    color: '#fbbf24'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  annotations: []
-- type: custom:statistics-graph-chart-card
-  card_header: Local daily extremes · 30 days
-  hours_to_show: 720
-  group_by: date
-  height: 165
-  show_grid: false
-  show_y2_axis: false
-  show_now_line: false
-  animate_graph: false
-  state_layout: horizontal
-  entities:
-  - entity: sensor.st_00056115_temperature
-    name: Max
-    aggregate_func: max
-    color: '#f87171'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  - entity: sensor.st_00056115_temperature
-    name: Min
-    aggregate_func: min
-    color: '#60a5fa'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  annotations: []
+  - type: custom:bubble-card
+    card_type: separator
+    name: Temperature trends
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:statistics-graph-chart-card
+    card_header: Temperature · 48 hours
+    hours_to_show: 48
+    group_by: hour
+    height: 180
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.st_00056115_temperature
+        name: Home
+        aggregate_func: avg
+        color: '#60a5fa'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.tamworth_airport_temp
+        name: Airport
+        aggregate_func: avg
+        color: '#fbbf24'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Local daily extremes · 30 days
+    hours_to_show: 720
+    group_by: date
+    height: 165
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.st_00056115_temperature
+        name: Max
+        aggregate_func: max
+        color: '#f87171'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.st_00056115_temperature
+        name: Min
+        aggregate_func: min
+        color: '#60a5fa'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []

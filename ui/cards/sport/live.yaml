@@ -1,3 +1,4 @@
+---
 type: custom:auto-entities
 show_empty: false
 card_param: cards
@@ -8,7 +9,8 @@ card:
     max_cols: 4
     width: 280
 filter:
-  template: '{% set pairs = {''sensor.sports_radar_afl_swans'': ''sensor.teamtracker_sydneyswans'', ''sensor.sports_radar_soccer_manunited'':
+  template:
+    '{% set pairs = {''sensor.sports_radar_afl_swans'': ''sensor.teamtracker_sydneyswans'', ''sensor.sports_radar_soccer_manunited'':
     ''sensor.teamtracker_manchesterunited'', ''sensor.sports_radar_nrl_knights'': ''sensor.teamtracker_newcastleknights'',
     ''sensor.sports_radar_nfl_nepatriots'': ''sensor.teamtracker_newenglandpatriots'', ''sensor.sports_radar_mlb_nyyankees'':
     ''sensor.teamtracker_newyorkyankees'', ''sensor.sports_radar_rugby_waratahs'': ''sensor.teamtracker_nswwaratahs'', ''sensor.sports_radar_soccer_australia'':

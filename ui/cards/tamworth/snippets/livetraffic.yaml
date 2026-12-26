@@ -1,4 +1,3 @@
-
 ---
 type: vertical-stack
 cards:
@@ -27,7 +26,6 @@ cards:
         tap_action:
           action: url
           url_path: https://www.livetraffic.com/
-
 
   # ==================================================
   # SUMMARY

@@ -109,7 +109,7 @@ template:
           %}
           {{ selected.get('total', 0) }}
 
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
         attributes:
           partial_day: >
@@ -279,7 +279,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('previous_7d_median_total', 0) }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       - name: "PlaneFence 28 Day Baseline"
         unique_id: planefence_28_day_baseline
@@ -294,7 +294,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('previous_28d_median_total', 0) }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       #######################################################################
       # Categories
@@ -313,8 +313,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('categories', {}).get('military', 0) }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           share: >
             {% set data =
@@ -353,8 +352,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('categories', {}).get('airline', 0) }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           share: >
             {% set data =
@@ -397,8 +395,7 @@ template:
             .get('categories', {})
             .get('general_aviation', 0)
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           share: >
             {% set data =
@@ -445,8 +442,7 @@ template:
             .get('categories', {})
             .get('private_jet', 0)
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           share: >
             {% set data =
@@ -479,7 +475,7 @@ template:
             .get('categories', {})
             .get('government', 0)
           }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       - name: "PlaneFence Other Today"
         unique_id: planefence_other_today
@@ -494,8 +490,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('categories', {}).get('other', 0) }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           share: >
             {% set data =
@@ -529,8 +524,7 @@ template:
             | map('int')
             | sum
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           jet: >
             {% set data =
@@ -616,8 +610,7 @@ template:
 
         state: >
           {{ states('sensor.planefence_military_today') }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           types: >
             {% set data =
@@ -719,7 +712,7 @@ template:
             )
             | int(0)
           }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       #######################################################################
       # New Aircraft
@@ -742,8 +735,7 @@ template:
             .get('new_aircraft', {})
             .get('count', 0)
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           percentage: >
             {% set data =
@@ -790,7 +782,7 @@ template:
             .get('new_aircraft', {})
             .get('selected_unique_icao_count', 0)
           }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       #######################################################################
       # Classification Confidence
@@ -870,8 +862,7 @@ template:
           {% else %}
             0
           {% endif %}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           period: >
             {% set rollups =
@@ -925,8 +916,7 @@ template:
           {% else %}
             0
           {% endif %}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           period: >
             {% set rollups =
@@ -1094,8 +1084,7 @@ template:
             | default({}, true)
           %}
           {{ selected.get('total', 0) }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           partial_day: >
             {% set data =
@@ -1179,8 +1168,7 @@ template:
             | median(default=0)
             | round(1)
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           samples: >
             {% set series =
@@ -1287,7 +1275,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('categories', {}).get('military', 0) }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       - name: "Plane-Alert Airline Today"
         unique_id: plane_alert_airline_today
@@ -1302,7 +1290,7 @@ template:
             | default({}, true)
           %}
           {{ data.get('categories', {}).get('airline', 0) }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       #######################################################################
       # Plane-Alert New Aircraft
@@ -1325,8 +1313,7 @@ template:
             .get('new_aircraft', {})
             .get('count', 0)
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           percentage: >
             {% set data =
@@ -1373,7 +1360,7 @@ template:
             .get('new_aircraft', {})
             .get('selected_unique_icao_count', 0)
           }}
-        unit_of_measurement: 'Aircraft'
+        unit_of_measurement: "Aircraft"
 
       #######################################################################
       # Plane-Alert Peak Hour
@@ -1524,8 +1511,7 @@ template:
             if weeks | count > 0
             else 0
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           period: >
             {% set rollups =
@@ -1568,8 +1554,7 @@ template:
             if months | count > 0
             else 0
           }}
-        unit_of_measurement: 'Aircraft'
-
+        unit_of_measurement: "Aircraft"
         attributes:
           period: >
             {% set rollups =

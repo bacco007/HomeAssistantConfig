@@ -1,77 +1,77 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Seven-day outlook · BOM
-  icon: mdi:calendar-week
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:tailwindcss-template-card
-  ignore_line_breaks: true
-  card_mod:
-    style: |-
-      ha-card {
-        box-shadow: none !important;
-        border: none !important;
-        min-width: 0;
+  - type: custom:bubble-card
+    card_type: separator
+    name: Seven-day outlook · BOM
+    icon: mdi:calendar-week
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
       }
-  content: |-
-    {% macro val(e, places=1, factor=1, unit=none) -%}
-      {% set n=states(e)|float(none) %}
-      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-      {% else %}—{% endif %}
-    {%- endmacro %}
-    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-      </div>
-    {%- endmacro %}
-    {% macro row(label,e,places=1,factor=1,unit=none) -%}
-      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-    {%- endmacro %}
-    {% macro clock(e,fmt='%H:%M') -%}
-      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-    {%- endmacro %}
-    {% macro dt(v,fmt='%H:%M') -%}
-      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-    {%- endmacro %}
-    {% macro num(v,p=0,suffix='') -%}
-      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-    {%- endmacro %}
-    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-    {% macro weather_icon(c) -%}
-      {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
-    {%- endmacro %}
-    <div class="p-2">
-    {% set data=state_attr('sensor.weather_forecasts','east_tamworth_daily') %}
-    {% if data is iterable and data is not string and data is not mapping %}
-      {% set ns=namespace(n=0) %}
-      {% for x in data[:12] if x is mapping %}
-        {% set day=dt(x.get('datetime'),'%Y-%m-%d')|trim %}
-        {% if day and day >= now().strftime('%Y-%m-%d') and ns.n < 7 %}
-          {% set ns.n=ns.n+1 %}
-          <div class="grid gap-1 items-center py-2 text-sm" style="grid-template-columns:minmax(0,1.5fr) 30px minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid rgba(128,128,128,.12)">
-            <div><div class="font-semibold">{{ 'Today' if day==now().strftime('%Y-%m-%d') else dt(x.get('datetime'),'%a %d') }}</div><div class="text-xs opacity-65">{{ x.get('condition','')|replace('-',' ')|title|e }}</div></div>
-            <ha-icon icon="{{ weather_icon(x.get('condition'))|trim }}" style="--mdc-icon-size:25px;color:#60a5fa"></ha-icon>
-            <div class="text-right"><span style="color:#60a5fa">{{ num(x.get('templow'),0,'°') }}</span> <span style="color:#f87171;font-weight:600">{{ num(x.get('temperature'),0,'°') }}</span></div>
-            <div class="text-right" style="color:#60a5fa">{{ num(x.get('precipitation_probability'),0,'%') }}<div class="text-xs opacity-75">{{ num(x.get('precipitation'),1,' mm') }}</div></div>
-          </div>
-        {% endif %}
-      {% endfor %}
-      {% if ns.n==0 %}<div class="text-sm opacity-75">No current daily forecast records</div>{% endif %}
-    {% else %}<div class="text-sm opacity-75">Daily forecast unavailable</div>{% endif %}
-    <div class="text-xs mt-2 opacity-65">BOM East Tamworth · Forecast updated {{ clock('sensor.weather_forecasts','%d %b %H:%M') }}</div>
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% macro val(e, places=1, factor=1, unit=none) -%}
+        {% set n=states(e)|float(none) %}
+        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+        {% else %}—{% endif %}
+      {%- endmacro %}
+      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+        </div>
+      {%- endmacro %}
+      {% macro row(label,e,places=1,factor=1,unit=none) -%}
+        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+      {%- endmacro %}
+      {% macro clock(e,fmt='%H:%M') -%}
+        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+      {%- endmacro %}
+      {% macro dt(v,fmt='%H:%M') -%}
+        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+      {%- endmacro %}
+      {% macro num(v,p=0,suffix='') -%}
+        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+      {%- endmacro %}
+      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+      {% macro weather_icon(c) -%}
+        {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
+      {%- endmacro %}
+      <div class="p-2">
+      {% set data=state_attr('sensor.weather_forecasts','east_tamworth_daily') %}
+      {% if data is iterable and data is not string and data is not mapping %}
+        {% set ns=namespace(n=0) %}
+        {% for x in data[:12] if x is mapping %}
+          {% set day=dt(x.get('datetime'),'%Y-%m-%d')|trim %}
+          {% if day and day >= now().strftime('%Y-%m-%d') and ns.n < 7 %}
+            {% set ns.n=ns.n+1 %}
+            <div class="grid gap-1 items-center py-2 text-sm" style="grid-template-columns:minmax(0,1.5fr) 30px minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid rgba(128,128,128,.12)">
+              <div><div class="font-semibold">{{ 'Today' if day==now().strftime('%Y-%m-%d') else dt(x.get('datetime'),'%a %d') }}</div><div class="text-xs opacity-65">{{ x.get('condition','')|replace('-',' ')|title|e }}</div></div>
+              <ha-icon icon="{{ weather_icon(x.get('condition'))|trim }}" style="--mdc-icon-size:25px;color:#60a5fa"></ha-icon>
+              <div class="text-right"><span style="color:#60a5fa">{{ num(x.get('templow'),0,'°') }}</span> <span style="color:#f87171;font-weight:600">{{ num(x.get('temperature'),0,'°') }}</span></div>
+              <div class="text-right" style="color:#60a5fa">{{ num(x.get('precipitation_probability'),0,'%') }}<div class="text-xs opacity-75">{{ num(x.get('precipitation'),1,' mm') }}</div></div>
+            </div>
+          {% endif %}
+        {% endfor %}
+        {% if ns.n==0 %}<div class="text-sm opacity-75">No current daily forecast records</div>{% endif %}
+      {% else %}<div class="text-sm opacity-75">Daily forecast unavailable</div>{% endif %}
+      <div class="text-xs mt-2 opacity-65">BOM East Tamworth · Forecast updated {{ clock('sensor.weather_forecasts','%d %b %H:%M') }}</div>
 
-    {{ heading('Today · WillyWeather North Tamworth') }}
-    <div class="flex justify-between gap-2 text-xs"><span>{{ val('sensor.north_tamworth_forecast_sensors_short_forecast_0') }}</span><span>{{ val('sensor.north_tamworth_forecast_sensors_min_temperature_0',0) }} / {{ val('sensor.north_tamworth_forecast_sensors_max_temperature_0',0) }}</span></div>
-    <div class="flex justify-between text-xs mt-1"><span class="opacity-75">Rain chance / range</span><span>{{ val('sensor.north_tamworth_forecast_sensors_rain_probability_0',0) }} · {{ val('sensor.north_tamworth_forecast_sensors_rain_amount_range_0') }}</span></div>
-    {{ heading('Pirate Weather outlook') }}
-    <div class="text-xs">{{ val('sensor.pirateweather_daily_summary') }}</div>
-    </div>
+      {{ heading('Today · WillyWeather North Tamworth') }}
+      <div class="flex justify-between gap-2 text-xs"><span>{{ val('sensor.north_tamworth_forecast_sensors_short_forecast_0') }}</span><span>{{ val('sensor.north_tamworth_forecast_sensors_min_temperature_0',0) }} / {{ val('sensor.north_tamworth_forecast_sensors_max_temperature_0',0) }}</span></div>
+      <div class="flex justify-between text-xs mt-1"><span class="opacity-75">Rain chance / range</span><span>{{ val('sensor.north_tamworth_forecast_sensors_rain_probability_0',0) }} · {{ val('sensor.north_tamworth_forecast_sensors_rain_amount_range_0') }}</span></div>
+      {{ heading('Pirate Weather outlook') }}
+      <div class="text-xs">{{ val('sensor.pirateweather_daily_summary') }}</div>
+      </div>

@@ -29,24 +29,24 @@ cards:
     cards:
       - type: vertical-stack
         cards:
-        - !include '/config/ui/cards/health/overview/section.yaml'
-        - !include '/config/ui/cards/health/sleep/section.yaml'
+          - !include '/config/ui/cards/health/overview/section.yaml'
+          - !include '/config/ui/cards/health/sleep/section.yaml'
       - type: vertical-stack
         cards:
-        - !include '/config/ui/cards/health/recovery/section.yaml'
-        - !include '/config/ui/cards/health/cardiovascular/section.yaml'
-        - !include '/config/ui/cards/health/respiratory/section.yaml'
+          - !include '/config/ui/cards/health/recovery/section.yaml'
+          - !include '/config/ui/cards/health/cardiovascular/section.yaml'
+          - !include '/config/ui/cards/health/respiratory/section.yaml'
       - type: vertical-stack
         cards:
-        - !include '/config/ui/cards/health/activity/section.yaml'
-        - !include '/config/ui/cards/health/workouts/section.yaml'
-        - !include '/config/ui/cards/health/mobility/section.yaml'
+          - !include '/config/ui/cards/health/activity/section.yaml'
+          - !include '/config/ui/cards/health/workouts/section.yaml'
+          - !include '/config/ui/cards/health/mobility/section.yaml'
       - type: vertical-stack
         cards:
-        - !include '/config/ui/cards/health/body/section.yaml'
-        - !include '/config/ui/cards/health/nutrition/section.yaml'
-        - !include '/config/ui/cards/health/wellbeing/section.yaml'
-        - !include '/config/ui/cards/health/diagnostics/section.yaml'
+          - !include '/config/ui/cards/health/body/section.yaml'
+          - !include '/config/ui/cards/health/nutrition/section.yaml'
+          - !include '/config/ui/cards/health/wellbeing/section.yaml'
+          - !include '/config/ui/cards/health/diagnostics/section.yaml'
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

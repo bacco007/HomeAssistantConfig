@@ -1,29 +1,29 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Monitoring settings
-  icon: mdi:cog-outline
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: entities
-  show_header_toggle: false
-  entities:
-  - entity: input_boolean.alerts_ha
-    name: HA alerts
-  - entity: input_boolean.ha_startup_pending
-    name: Startup pending
-    type: simple-entity
-  - entity: input_select.log_level
-    name: Log level
-  - type: button
-    name: Home Assistant settings
+  - type: custom:bubble-card
+    card_type: separator
+    name: Monitoring settings
     icon: mdi:cog-outline
-    action_name: OPEN
-    tap_action:
-      action: navigate
-      navigation_path: /config
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - entity: input_boolean.alerts_ha
+        name: HA alerts
+      - entity: input_boolean.ha_startup_pending
+        name: Startup pending
+        type: simple-entity
+      - entity: input_select.log_level
+        name: Log level
+      - type: button
+        name: Home Assistant settings
+        icon: mdi:cog-outline
+        action_name: OPEN
+        tap_action:
+          action: navigate
+          navigation_path: /config

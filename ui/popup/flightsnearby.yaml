@@ -1,58 +1,58 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: pop-up
-  name: FR24 Tracked Flights Nearby
-  icon: mdi:airplane
-  hash: '#flightsnear'
-  entity: sensor.flightradar24_current_in_area
-  scrolling_effect: false
-  show_state: true
-  width_desktop: 75%
-  background_update: false
-- type: custom:flex-table-card
-  entities:
-    include: sensor.flightradar24_current_in_area
-  strict: false
-  columns:
-  - name: Flight
-    data: flights
-    modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-      return s(x?.flight_number || x?.callsign); })()
-  - name: Airline
-    data: flights
-    modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-      return s(x?.airline); })()
-  - name: Rego
-    data: flights
-    modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-      return s(x?.aircraft_registration); })()
-  - name: Type
-    data: flights
-    modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-      return s(x?.aircraft_code || x?.aircraft_model); })()
-  - name: Alt (ft)
-    data: flights
-    modify: 'x?.altitude != null && Number.isFinite(Number(x.altitude)) ? Math.round(Number(x.altitude)).toLocaleString()
-      : "—"'
-    align: right
-  - name: Speed (kt)
-    data: flights
-    modify: 'x?.ground_speed != null && Number.isFinite(Number(x.ground_speed)) ? Math.round(Number(x.ground_speed))
-      : "—"'
-    align: right
-  - name: From
-    data: flights
-    modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-      return s(x?.airport_origin_code_icao || x?.airport_origin_name); })()
-  - name: To
-    data: flights
-    modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-      return s(x?.airport_destination_code_icao || x?.airport_destination_name); })()
-  css:
-    table+: width:100%; border-collapse:collapse;
-    th+: white-space:nowrap;
-    td+: padding:5px; white-space:nowrap;
-  card_mod:
-    style: ha-card { overflow-x:auto; min-width:0; font-size:12px; }
+  - type: custom:bubble-card
+    card_type: pop-up
+    name: FR24 Tracked Flights Nearby
+    icon: mdi:airplane
+    hash: '#flightsnear'
+    entity: sensor.flightradar24_current_in_area
+    scrolling_effect: false
+    show_state: true
+    width_desktop: 75%
+    background_update: false
+  - type: custom:flex-table-card
+    entities:
+      include: sensor.flightradar24_current_in_area
+    strict: false
+    columns:
+      - name: Flight
+        data: flights
+        modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          return s(x?.flight_number || x?.callsign); })()
+      - name: Airline
+        data: flights
+        modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          return s(x?.airline); })()
+      - name: Rego
+        data: flights
+        modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          return s(x?.aircraft_registration); })()
+      - name: Type
+        data: flights
+        modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          return s(x?.aircraft_code || x?.aircraft_model); })()
+      - name: Alt (ft)
+        data: flights
+        modify: 'x?.altitude != null && Number.isFinite(Number(x.altitude)) ? Math.round(Number(x.altitude)).toLocaleString()
+          : "—"'
+        align: right
+      - name: Speed (kt)
+        data: flights
+        modify: 'x?.ground_speed != null && Number.isFinite(Number(x.ground_speed)) ? Math.round(Number(x.ground_speed))
+          : "—"'
+        align: right
+      - name: From
+        data: flights
+        modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          return s(x?.airport_origin_code_icao || x?.airport_origin_name); })()
+      - name: To
+        data: flights
+        modify: (() => { const s = v => String(v ?? '—').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          return s(x?.airport_destination_code_icao || x?.airport_destination_name); })()
+    css:
+      table+: width:100%; border-collapse:collapse;
+      th+: white-space:nowrap;
+      td+: padding:5px; white-space:nowrap;
+    card_mod:
+      style: ha-card { overflow-x:auto; min-width:0; font-size:12px; }

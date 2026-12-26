@@ -1,84 +1,84 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Resource trends · 7 days
-  icon: mdi:chart-line
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:statistics-graph-chart-card
-  card_header: Host CPU & memory (%)
-  hours_to_show: 168
-  group_by: hour
-  height: 155
-  show_grid: false
-  show_y2_axis: false
-  show_now_line: false
-  animate_graph: false
-  state_layout: horizontal
-  entities:
-  - entity: sensor.processor_use
-    name: CPU
-    aggregate_func: avg
-    color: '#60a5fa'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  - entity: sensor.memory_use_percent
-    name: Memory
-    aggregate_func: avg
-    color: '#a78bfa'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  annotations: []
-- type: custom:statistics-graph-chart-card
-  card_header: Core & MariaDB memory (%)
-  hours_to_show: 168
-  group_by: hour
-  height: 155
-  show_grid: false
-  show_y2_axis: false
-  show_now_line: false
-  animate_graph: false
-  state_layout: horizontal
-  entities:
-  - entity: sensor.home_assistant_core_memory_percent
-    name: Core
-    aggregate_func: avg
-    color: '#60a5fa'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  - entity: sensor.mariadb_memory_percent
-    name: MariaDB
-    aggregate_func: avg
-    color: '#fbbf24'
-    decimals: 1
-    show_state: false
-    show_trend_icon: false
-    show_in_legend: true
-    legend_stats:
-    - min
-    - avg
-    - max
-  annotations: []
+  - type: custom:bubble-card
+    card_type: separator
+    name: Resource trends · 7 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:statistics-graph-chart-card
+    card_header: Host CPU & memory (%)
+    hours_to_show: 168
+    group_by: hour
+    height: 155
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.processor_use
+        name: CPU
+        aggregate_func: avg
+        color: '#60a5fa'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.memory_use_percent
+        name: Memory
+        aggregate_func: avg
+        color: '#a78bfa'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Core & MariaDB memory (%)
+    hours_to_show: 168
+    group_by: hour
+    height: 155
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.home_assistant_core_memory_percent
+        name: Core
+        aggregate_func: avg
+        color: '#60a5fa'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.mariadb_memory_percent
+        name: MariaDB
+        aggregate_func: avg
+        color: '#fbbf24'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []

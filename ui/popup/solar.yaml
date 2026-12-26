@@ -1,60 +1,60 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: pop-up
-  hash: '#solar'
-  button_type: name
-  name: Solar · last 7 days
-  icon: mdi:solar-power-variant
-  background_update: false
-- type: grid
-  columns: 2
-  square: false
-  cards:
-  - type: tile
-    entity: sensor.energy_solar_daily
-    name: Solar today
-  - type: tile
-    entity: sensor.energy_house_daily
-    name: Home today
-  - type: tile
-    entity: sensor.energy_grid_import_daily
-    name: Import today
-  - type: tile
-    entity: sensor.energy_grid_export_daily
-    name: Export today
-  - type: tile
-    entity: sensor.energy_battery_charge_daily
-    name: Battery charged
-  - type: tile
-    entity: sensor.energy_battery_discharge_daily
-    name: Battery discharged
-- type: statistics-graph
-  title: Generation and consumption
-  chart_type: bar
-  period: day
-  days_to_show: 7
-  stat_types:
-  - change
-  entities:
-  - entity: sensor.energy_total_solar
-    name: Solar
-  - entity: sensor.energy_total_house
-    name: Home
-- type: statistics-graph
-  title: Grid and battery
-  chart_type: bar
-  period: day
-  days_to_show: 7
-  stat_types:
-  - change
-  entities:
-  - entity: sensor.energy_total_grid_import
-    name: Grid import
-  - entity: sensor.energy_total_grid_export
-    name: Grid export
-  - entity: sensor.energy_total_battery_charge
-    name: Battery charge
-  - entity: sensor.energy_total_battery_discharge
-    name: Battery discharge
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: "#solar"
+    button_type: name
+    name: Solar · last 7 days
+    icon: mdi:solar-power-variant
+    background_update: false
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.energy_solar_daily
+        name: Solar today
+      - type: tile
+        entity: sensor.energy_house_daily
+        name: Home today
+      - type: tile
+        entity: sensor.energy_grid_import_daily
+        name: Import today
+      - type: tile
+        entity: sensor.energy_grid_export_daily
+        name: Export today
+      - type: tile
+        entity: sensor.energy_battery_charge_daily
+        name: Battery charged
+      - type: tile
+        entity: sensor.energy_battery_discharge_daily
+        name: Battery discharged
+  - type: statistics-graph
+    title: Generation and consumption
+    chart_type: bar
+    period: day
+    days_to_show: 7
+    stat_types:
+      - change
+    entities:
+      - entity: sensor.energy_total_solar
+        name: Solar
+      - entity: sensor.energy_total_house
+        name: Home
+  - type: statistics-graph
+    title: Grid and battery
+    chart_type: bar
+    period: day
+    days_to_show: 7
+    stat_types:
+      - change
+    entities:
+      - entity: sensor.energy_total_grid_import
+        name: Grid import
+      - entity: sensor.energy_total_grid_export
+        name: Grid export
+      - entity: sensor.energy_total_battery_charge
+        name: Battery charge
+      - entity: sensor.energy_total_battery_discharge
+        name: Battery discharge

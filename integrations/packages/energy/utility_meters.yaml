@@ -1,3 +1,4 @@
+---
 utility_meter:
   energy_solar_daily:
     source: sensor.energy_total_solar

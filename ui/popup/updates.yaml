@@ -1,59 +1,59 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: pop-up
-  hash: '#updates'
-  button_type: state
-  name: Updates
-  icon: mdi:update
-  sub_button: []
-  entity: sensor.summary_updates
-  show_state: false
-  show_last_updated: false
-  show_attribute: false
-  scrolling_effect: false
-  background_update: false
-- type: markdown
-  content: |-
-    {% set e = 'sensor.summary_update_groups' %}
-    | Category | Available | Current |
-    | :--- | ---: | ---: |
-    {% for k,n in [('homeassistant','Home Assistant'),('hacs','HACS'),('docker','Docker'),('unifi','UniFi'),('zigbee2mqtt','Zigbee2MQTT'),('other','Other')] -%}
-      {% set d = state_attr(e,k) -%}
-      | {{ n }} | {{ d.get('available','—') if d is mapping else '—' }} | {{ d.get('current','—') if d is mapping else '—' }} |
-    {% endfor %}
-- type: custom:auto-entities
-  show_empty: true
-  card:
-    type: entities
-    title: Updates available
-    show_header_toggle: false
-    state_color: true
-  filter:
-    include:
-    - domain: update
-      state: 'on'
-    - group: group.updates_homeassistant
-      state: 'on'
-    - group: group.updates_hacs
-      state: 'on'
-    - group: group.updates_docker
-      state: 'on'
-    - group: group.updates_unifi
-      state: 'on'
-    - group: group.updates_zigbee2mqtt
-      state: 'on'
-    - group: group.updates_other
-      state: 'on'
-  sort:
-    method: friendly_name
-    ignore_case: true
-  unique: true
-- type: button
-  name: Manage updates
-  icon: mdi:update
-  show_state: false
-  tap_action:
-    action: navigate
-    navigation_path: /config/updates
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: '#updates'
+    button_type: state
+    name: Updates
+    icon: mdi:update
+    sub_button: []
+    entity: sensor.summary_updates
+    show_state: false
+    show_last_updated: false
+    show_attribute: false
+    scrolling_effect: false
+    background_update: false
+  - type: markdown
+    content: |-
+      {% set e = 'sensor.summary_update_groups' %}
+      | Category | Available | Current |
+      | :--- | ---: | ---: |
+      {% for k,n in [('homeassistant','Home Assistant'),('hacs','HACS'),('docker','Docker'),('unifi','UniFi'),('zigbee2mqtt','Zigbee2MQTT'),('other','Other')] -%}
+        {% set d = state_attr(e,k) -%}
+        | {{ n }} | {{ d.get('available','—') if d is mapping else '—' }} | {{ d.get('current','—') if d is mapping else '—' }} |
+      {% endfor %}
+  - type: custom:auto-entities
+    show_empty: true
+    card:
+      type: entities
+      title: Updates available
+      show_header_toggle: false
+      state_color: true
+    filter:
+      include:
+        - domain: update
+          state: 'on'
+        - group: group.updates_homeassistant
+          state: 'on'
+        - group: group.updates_hacs
+          state: 'on'
+        - group: group.updates_docker
+          state: 'on'
+        - group: group.updates_unifi
+          state: 'on'
+        - group: group.updates_zigbee2mqtt
+          state: 'on'
+        - group: group.updates_other
+          state: 'on'
+    sort:
+      method: friendly_name
+      ignore_case: true
+    unique: true
+  - type: button
+    name: Manage updates
+    icon: mdi:update
+    show_state: false
+    tap_action:
+      action: navigate
+      navigation_path: /config/updates

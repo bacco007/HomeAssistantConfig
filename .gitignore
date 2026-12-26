@@ -33,6 +33,7 @@ haca_reports
 f1_replay_cache
 .cache
 real_horizon
+.ha-yamlfix-backup/
 
 # Ignore File Extensions
 *.conf

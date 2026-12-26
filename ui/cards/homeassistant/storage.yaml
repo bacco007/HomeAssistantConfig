@@ -1,83 +1,83 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Storage & databases
-  icon: mdi:database
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:tailwindcss-template-card
-  ignore_line_breaks: true
-  card_mod:
-    style: |-
-      ha-card {
-        box-shadow: none !important;
-        border: none !important;
-        min-width: 0;
+  - type: custom:bubble-card
+    card_type: separator
+    name: Storage & databases
+    icon: mdi:database
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
       }
-  content: |-
-    {% macro val(e, places=1, factor=1, unit=none) -%}
-      {% set n=states(e)|float(none) %}
-      {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-      {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-      {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-      {% else %}—{% endif %}
-    {%- endmacro %}
-    {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-        <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-        <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |-
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% macro val(e, places=1, factor=1, unit=none) -%}
+        {% set n=states(e)|float(none) %}
+        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
+        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
+        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
+        {% else %}—{% endif %}
+      {%- endmacro %}
+      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
+          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
+          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+        </div>
+      {%- endmacro %}
+      {% macro row(label,e,places=1,factor=1,unit=none) -%}
+        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+      {%- endmacro %}
+      {% macro clock(e,fmt='%H:%M') -%}
+        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
+      {%- endmacro %}
+      {% macro dt(v,fmt='%H:%M') -%}
+        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
+      {%- endmacro %}
+      {% macro num(v,p=0,suffix='') -%}
+        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
+      {%- endmacro %}
+      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
+
+      {% macro chip(text,color) -%}<span class="rounded-md px-2 py-0.5 text-xs font-medium" style="background:rgba(128,128,128,.09);color:{{ color }}">{{ text|e }}</span>{%- endmacro %}
+      {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
+      {% macro list_strings(e,key,limit=12) -%}
+        {% set items=state_attr(e,key) %}
+        {% if not has_value(e) %}<div class="text-xs opacity-75">Source unavailable</div>
+        {% elif items is sequence and items is not string and items is not mapping %}
+          {% for item in items[:limit] %}
+            <div class="text-xs py-1.5 break-words" style="border-bottom:1px solid rgba(128,128,128,.11)">{{ item|string|e }}</div>
+          {% else %}<div class="text-xs opacity-70">No details reported</div>{% endfor %}
+          {% if items|count>limit %}<div class="text-xs opacity-65 mt-1">Showing {{ limit }} of {{ items|count }}</div>{% endif %}
+        {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
+      {%- endmacro %}
+      <div class="p-2">
+      {% set used=states('sensor.system_monitor_disk_use_percent')|float(none) %}
+      <div class="rounded-lg p-3" style="background:rgba(128,128,128,.07)">
+      <div class="flex justify-between"><span class="text-sm font-semibold">Host disk usage</span><span class="font-semibold" style="color:{{ '#f87171' if used is not none and used>=90 else '#fbbf24' if used is not none and used>=75 else '#60a5fa' }}">{{ val('sensor.system_monitor_disk_use_percent',1) }}</span></div>
+      <div class="mt-2 rounded-lg" style="height:7px;background:rgba(128,128,128,.15);overflow:hidden"><div style="height:100%;width:{{ [100,[0,used]|max]|min if used is not none else 0 }}%;background:{{ '#f87171' if used is not none and used>=90 else '#fbbf24' if used is not none and used>=75 else '#60a5fa' }}"></div></div>
+      <div class="flex justify-between text-xs mt-2"><span>Used {{ val('sensor.disk_use') }}</span><span>Free {{ val('sensor.disk_free') }}</span></div>
       </div>
-    {%- endmacro %}
-    {% macro row(label,e,places=1,factor=1,unit=none) -%}
-      <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-    {%- endmacro %}
-    {% macro clock(e,fmt='%H:%M') -%}
-      {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-    {%- endmacro %}
-    {% macro dt(v,fmt='%H:%M') -%}
-      {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-    {%- endmacro %}
-    {% macro num(v,p=0,suffix='') -%}
-      {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-    {%- endmacro %}
-    {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-
-    {% macro chip(text,color) -%}<span class="rounded-md px-2 py-0.5 text-xs font-medium" style="background:rgba(128,128,128,.09);color:{{ color }}">{{ text|e }}</span>{%- endmacro %}
-    {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
-    {% macro list_strings(e,key,limit=12) -%}
-      {% set items=state_attr(e,key) %}
-      {% if not has_value(e) %}<div class="text-xs opacity-75">Source unavailable</div>
-      {% elif items is sequence and items is not string and items is not mapping %}
-        {% for item in items[:limit] %}
-          <div class="text-xs py-1.5 break-words" style="border-bottom:1px solid rgba(128,128,128,.11)">{{ item|string|e }}</div>
-        {% else %}<div class="text-xs opacity-70">No details reported</div>{% endfor %}
-        {% if items|count>limit %}<div class="text-xs opacity-65 mt-1">Showing {{ limit }} of {{ items|count }}</div>{% endif %}
-      {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
-    {%- endmacro %}
-    <div class="p-2">
-    {% set used=states('sensor.system_monitor_disk_use_percent')|float(none) %}
-    <div class="rounded-lg p-3" style="background:rgba(128,128,128,.07)">
-    <div class="flex justify-between"><span class="text-sm font-semibold">Host disk usage</span><span class="font-semibold" style="color:{{ '#f87171' if used is not none and used>=90 else '#fbbf24' if used is not none and used>=75 else '#60a5fa' }}">{{ val('sensor.system_monitor_disk_use_percent',1) }}</span></div>
-    <div class="mt-2 rounded-lg" style="height:7px;background:rgba(128,128,128,.15);overflow:hidden"><div style="height:100%;width:{{ [100,[0,used]|max]|min if used is not none else 0 }}%;background:{{ '#f87171' if used is not none and used>=90 else '#fbbf24' if used is not none and used>=75 else '#60a5fa' }}"></div></div>
-    <div class="flex justify-between text-xs mt-2"><span>Used {{ val('sensor.disk_use') }}</span><span>Free {{ val('sensor.disk_free') }}</span></div>
-    </div>
-    <div class="grid grid-cols-2 gap-2 mt-2">
-    {{ tile("Recorder database","sensor.ha_db_size","mdi:database","#60a5fa",1,1,none) }}
-    {% set influx_unit=state_attr('sensor.influxdb_size_homeassistant','unit_of_measurement') %}
-    {% if influx_unit=='MiB' %}
-      {{ tile("InfluxDB bucket","sensor.influxdb_size_homeassistant","mdi:database-outline","#2dd4bf",2,1/1024,"GiB") }}
-    {% else %}
-      {{ tile("InfluxDB bucket","sensor.influxdb_size_homeassistant","mdi:database-outline","#2dd4bf",1,1,none) }}
-    {% endif %}
-    </div>
-    {% if not has_value('sensor.influxdb_size_homeassistant') %}<div class="rounded-lg p-2 mt-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">InfluxDB size telemetry unavailable. Not treated as zero.</div>{% endif %}
-    {{ row("Config disk use","sensor.haserver_disk_use_percent_config",1,1,none) }}
+      <div class="grid grid-cols-2 gap-2 mt-2">
+      {{ tile("Recorder database","sensor.ha_db_size","mdi:database","#60a5fa",1,1,none) }}
+      {% set influx_unit=state_attr('sensor.influxdb_size_homeassistant','unit_of_measurement') %}
+      {% if influx_unit=='MiB' %}
+        {{ tile("InfluxDB bucket","sensor.influxdb_size_homeassistant","mdi:database-outline","#2dd4bf",2,1/1024,"GiB") }}
+      {% else %}
+        {{ tile("InfluxDB bucket","sensor.influxdb_size_homeassistant","mdi:database-outline","#2dd4bf",1,1,none) }}
+      {% endif %}
+      </div>
+      {% if not has_value('sensor.influxdb_size_homeassistant') %}<div class="rounded-lg p-2 mt-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">InfluxDB size telemetry unavailable. Not treated as zero.</div>{% endif %}
+      {{ row("Config disk use","sensor.haserver_disk_use_percent_config",1,1,none) }}
 
 
-    <div class="text-xs opacity-65 mt-2">Recorder units are retained as reported by the source. InfluxDB is monitored separately from the HA host disk.</div>
-    </div>
+      <div class="text-xs opacity-65 mt-2">Recorder units are retained as reported by the source. InfluxDB is monitored separately from the HA host disk.</div>
+      </div>

@@ -2,7 +2,7 @@
 type: custom:tailwindcss-template-card
 ignore_line_breaks: true
 card_mod:
-  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+  style: "ha-card { box-shadow: none !important; border: none !important; }"
 content: |-
   {% set metrics = [['Apple recorded weight', 'sensor.body_mass_thomas', 'kg', 'Apple Health'], ['WHOOP profile weight', 'sensor.whoop_thomas_weight', 'kg', 'WHOOP'], ['Apple height', 'sensor.height_thomas', 'm', 'Apple Health'], ['WHOOP profile height', 'sensor.whoop_thomas_height', 'm', 'WHOOP']] %}
   <div class="p-3">

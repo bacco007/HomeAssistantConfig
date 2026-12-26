@@ -2,10 +2,10 @@
 type: custom:statistics-graph-chart-card
 title: Check-ins · 365 days
 entities:
-- entity: sensor.untappd_bacco007_untappd_total_checkins_bacco007
-  name: Check-ins
-  color: '#ffcc00'
-  show_state: false
+  - entity: sensor.untappd_bacco007_untappd_total_checkins_bacco007
+    name: Check-ins
+    color: '#ffcc00'
+    show_state: false
 hours_to_show: 8760
 group_by: week
 aggregate_func: max

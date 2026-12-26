@@ -1,31 +1,32 @@
+---
 type: custom:stack-in-card
 card_mod:
   style: 'ha-card { box-shadow: none; border: none; padding-bottom: 4px; }'
 cards:
-- type: custom:decluttering-card
-  template: sports_card
-  variables:
-  - entity: sensor.upcoming_sport_ligue_1_all_teams
-  - calendar: calendar.ical_ligue_1_all_teams
-- type: custom:mushroom-chips-card
-  alignment: end
-  card_mod:
-    style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing: 4px;
-      padding: 0 8px; }'
-  chips:
-  - type: template
-    icon: mdi:calendar-alert
-    content: Calendar
-    tap_action: !include '/config/ui/cards/sport/snippets/football/ligue1_calendar.yaml'
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-  - type: template
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    icon: mdi:list-box-outline
-    content: Standings
-    tap_action: !include '/config/ui/cards/sport/snippets/football/ligue1_standings.yaml'
+  - type: custom:decluttering-card
+    template: sports_card
+    variables:
+      - entity: sensor.upcoming_sport_ligue_1_all_teams
+      - calendar: calendar.ical_ligue_1_all_teams
+  - type: custom:mushroom-chips-card
+    alignment: end
+    card_mod:
+      style: 'ha-card { --chip-background: transparent; --chip-border-width: 0; --chip-box-shadow: none; --chip-spacing: 4px;
+        padding: 0 8px; }'
+    chips:
+      - type: template
+        icon: mdi:calendar-alert
+        content: Calendar
+        tap_action: !include '/config/ui/cards/sport/snippets/football/ligue1_calendar.yaml'
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+      - type: template
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        icon: mdi:list-box-outline
+        content: Standings
+        tap_action: !include '/config/ui/cards/sport/snippets/football/ligue1_standings.yaml'

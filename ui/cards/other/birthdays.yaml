@@ -34,7 +34,7 @@ cards:
           {%- set current_date = now() -%}
           {%- set start_of_year = current_date.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0) -%}
           {%- set next_dt = as_datetime(state_attr(e,'next_date')) if state_attr(e,'next_date') else (now() + timedelta(days=1)) -%}
-        
+
           {{
             {
               "type": "custom:timeflow-card",

@@ -1,50 +1,50 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: pop-up
-  hash: '#upcomingmedia'
-  button_type: name
-  name: Upcoming / Recently Added
-  icon: mdi:television
-  background_update: false
-- type: markdown
-  content: |-
-    {% set sources = [
-      ('Plex · Unwatched TV','sensor.frontpage_plex_unwatched_tv',none),
-      ('Plex · Unwatched movies','sensor.frontpage_plex_unwatched_movies',none),
-      ('Sonarr · Upcoming TV','sensor.sonarr_upcoming_media','sensor.frontpage_sonarr_upcoming'),
-      ('Radarr · Upcoming movies','sensor.radarr_upcoming_media','sensor.frontpage_radarr_upcoming')
-    ] %}
-    {% for label, primary, fallback in sources %}
-    {% set e = primary %}
-    {% set data = state_attr(e,'data') %}
-    {% if (not has_value(e) or data is not sequence or data is string or data is mapping or not data) and fallback %}
-      {% set e = fallback %}
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: '#upcomingmedia'
+    button_type: name
+    name: Upcoming / Recently Added
+    icon: mdi:television
+    background_update: false
+  - type: markdown
+    content: |-
+      {% set sources = [
+        ('Plex · Unwatched TV','sensor.frontpage_plex_unwatched_tv',none),
+        ('Plex · Unwatched movies','sensor.frontpage_plex_unwatched_movies',none),
+        ('Sonarr · Upcoming TV','sensor.sonarr_upcoming_media','sensor.frontpage_sonarr_upcoming'),
+        ('Radarr · Upcoming movies','sensor.radarr_upcoming_media','sensor.frontpage_radarr_upcoming')
+      ] %}
+      {% for label, primary, fallback in sources %}
+      {% set e = primary %}
       {% set data = state_attr(e,'data') %}
-    {% endif %}
-    ### {{ label }}
-    {% set ns = namespace(rows=[]) %}
-    {% if has_value(e) and data is sequence and data is not string and data is not mapping %}
-      {% for r in data[:60] if r is mapping %}
-        {% set title = r.get('title') %}
-        {% set episode = r.get('episode') %}
-        {% set title_ok = title is string and title | trim and title | lower not in ['unknown','unavailable','none','n/a'] and not title.startswith('$') %}
-        {% set ep_ok = episode is string and episode | trim and episode | lower not in ['unknown','unavailable','none','n/a'] and not episode.startswith('$') %}
-        {% if title_ok or ep_ok %}
-          {% set raw_date = r.get('airdate') %}
-          {% set ts = as_timestamp(raw_date,none) %}
-          {% set ns.rows = ns.rows + [{'title':title if title_ok else episode,'episode':episode if title_ok and ep_ok else '', 'number':r.get('number'), 'ts':ts,'date':raw_date}] %}
-        {% endif %}
+      {% if (not has_value(e) or data is not sequence or data is string or data is mapping or not data) and fallback %}
+        {% set e = fallback %}
+        {% set data = state_attr(e,'data') %}
+      {% endif %}
+      ### {{ label }}
+      {% set ns = namespace(rows=[]) %}
+      {% if has_value(e) and data is sequence and data is not string and data is not mapping %}
+        {% for r in data[:60] if r is mapping %}
+          {% set title = r.get('title') %}
+          {% set episode = r.get('episode') %}
+          {% set title_ok = title is string and title | trim and title | lower not in ['unknown','unavailable','none','n/a'] and not title.startswith('$') %}
+          {% set ep_ok = episode is string and episode | trim and episode | lower not in ['unknown','unavailable','none','n/a'] and not episode.startswith('$') %}
+          {% if title_ok or ep_ok %}
+            {% set raw_date = r.get('airdate') %}
+            {% set ts = as_timestamp(raw_date,none) %}
+            {% set ns.rows = ns.rows + [{'title':title if title_ok else episode,'episode':episode if title_ok and ep_ok else '', 'number':r.get('number'), 'ts':ts,'date':raw_date}] %}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {% if ns.rows %}
+        {% for r in ns.rows[:5] %}
+      - **{{ r.title | e }}**{% if r.number %} · {{ r.number | e }}{% endif %}{% if r.episode %} · {{ r.episode | e }}{% endif %}{% if r.ts is not none %} · {{ r.ts | timestamp_custom('%d %b %H:%M',true) }}{% elif r.date %} · {{ r.date | e }}{% endif %}
+        {% endfor %}
+      {% elif has_value(e) and states(e) | int(none) == 0 %}
+      No items reported.
+      {% else %}
+      Details unavailable.
+      {% endif %}
       {% endfor %}
-    {% endif %}
-    {% if ns.rows %}
-      {% for r in ns.rows[:5] %}
-    - **{{ r.title | e }}**{% if r.number %} · {{ r.number | e }}{% endif %}{% if r.episode %} · {{ r.episode | e }}{% endif %}{% if r.ts is not none %} · {{ r.ts | timestamp_custom('%d %b %H:%M',true) }}{% elif r.date %} · {{ r.date | e }}{% endif %}
-      {% endfor %}
-    {% elif has_value(e) and states(e) | int(none) == 0 %}
-    No items reported.
-    {% else %}
-    Details unavailable.
-    {% endif %}
-    {% endfor %}

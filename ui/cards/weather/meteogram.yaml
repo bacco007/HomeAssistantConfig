@@ -1,83 +1,83 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Meteogram · next 24 hours
-  icon: mdi:chart-line
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:apexcharts-card
-  graph_span: 24h
-  span:
-    start: hour
-  header:
-    show: false
-  update_interval: 5min
-  yaxis:
-  - id: temp
-    decimals: 0
-    apex_config:
-      title:
-        text: °C
-  - id: rain
-    min: 0
-    max: 100
-    opposite: true
-    decimals: 0
-    apex_config:
-      title:
-        text: '%'
-  apex_config:
-    chart:
-      height: 170
-      animations:
-        enabled: false
-      toolbar:
-        show: false
-    legend:
-      show: true
-    grid:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Meteogram · next 24 hours
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:apexcharts-card
+    graph_span: 24h
+    span:
+      start: hour
+    header:
       show: false
-    stroke:
-      curve: straight
-  series:
-  - entity: sensor.weather_forecasts
-    name: Temperature
-    type: line
-    yaxis_id: temp
-    color: '#f87171'
-    stroke_width: 2
-    unit: °C
-    data_generator: |-
-      const rows = entity.attributes.weatherflow_forecast_brisbane_st_hourly;
-      if (!Array.isArray(rows)) return [];
-      const start = Date.now();
-      const end = start + 24 * 3600 * 1000;
-      return rows.slice(0, 48).flatMap(r => {
-        const t = Date.parse(r?.datetime);
-        const v = r?.temperature;
-        if (!Number.isFinite(t) || t < start || t >= end || v == null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) return [];
-        return [[t, Number(v)]];
-      }).sort((a, b) => a[0] - b[0]);
-  - entity: sensor.weather_forecasts
-    name: Rain chance
-    type: column
-    yaxis_id: rain
-    color: '#60a5fa'
-    opacity: 0.55
-    unit: '%'
-    data_generator: |-
-      const rows = entity.attributes.weatherflow_forecast_brisbane_st_hourly;
-      if (!Array.isArray(rows)) return [];
-      const start = Date.now();
-      const end = start + 24 * 3600 * 1000;
-      return rows.slice(0, 48).flatMap(r => {
-        const t = Date.parse(r?.datetime);
-        const v = r?.precipitation_probability;
-        if (!Number.isFinite(t) || t < start || t >= end || v == null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) return [];
-        return [[t, Number(v)]];
-      }).sort((a, b) => a[0] - b[0]);
+    update_interval: 5min
+    yaxis:
+      - id: temp
+        decimals: 0
+        apex_config:
+          title:
+            text: °C
+      - id: rain
+        min: 0
+        max: 100
+        opposite: true
+        decimals: 0
+        apex_config:
+          title:
+            text: '%'
+    apex_config:
+      chart:
+        height: 170
+        animations:
+          enabled: false
+        toolbar:
+          show: false
+      legend:
+        show: true
+      grid:
+        show: false
+      stroke:
+        curve: straight
+    series:
+      - entity: sensor.weather_forecasts
+        name: Temperature
+        type: line
+        yaxis_id: temp
+        color: '#f87171'
+        stroke_width: 2
+        unit: °C
+        data_generator: |-
+          const rows = entity.attributes.weatherflow_forecast_brisbane_st_hourly;
+          if (!Array.isArray(rows)) return [];
+          const start = Date.now();
+          const end = start + 24 * 3600 * 1000;
+          return rows.slice(0, 48).flatMap(r => {
+            const t = Date.parse(r?.datetime);
+            const v = r?.temperature;
+            if (!Number.isFinite(t) || t < start || t >= end || v == null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) return [];
+            return [[t, Number(v)]];
+          }).sort((a, b) => a[0] - b[0]);
+      - entity: sensor.weather_forecasts
+        name: Rain chance
+        type: column
+        yaxis_id: rain
+        color: '#60a5fa'
+        opacity: 0.55
+        unit: '%'
+        data_generator: |-
+          const rows = entity.attributes.weatherflow_forecast_brisbane_st_hourly;
+          if (!Array.isArray(rows)) return [];
+          const start = Date.now();
+          const end = start + 24 * 3600 * 1000;
+          return rows.slice(0, 48).flatMap(r => {
+            const t = Date.parse(r?.datetime);
+            const v = r?.precipitation_probability;
+            if (!Number.isFinite(t) || t < start || t >= end || v == null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) return [];
+            return [[t, Number(v)]];
+          }).sort((a, b) => a[0] - b[0]);

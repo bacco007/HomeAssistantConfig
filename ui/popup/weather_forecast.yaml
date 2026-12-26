@@ -1,22 +1,22 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: pop-up
-  hash: '#weatherforecast'
-  button_type: name
-  name: Weather Forecast
-  icon: mdi:weather-cloudy-clock
-  background_update: false
-- type: weather-forecast
-  entity: weather.weatherflow_forecast_brisbane_st
-  name: Hourly forecast
-  show_current: true
-  show_forecast: true
-  forecast_type: hourly
-- type: weather-forecast
-  entity: weather.weatherflow_forecast_brisbane_st
-  name: Daily outlook
-  show_current: false
-  show_forecast: true
-  forecast_type: daily
+  - type: custom:bubble-card
+    card_type: pop-up
+    hash: '#weatherforecast'
+    button_type: name
+    name: Weather Forecast
+    icon: mdi:weather-cloudy-clock
+    background_update: false
+  - type: weather-forecast
+    entity: weather.weatherflow_forecast_brisbane_st
+    name: Hourly forecast
+    show_current: true
+    show_forecast: true
+    forecast_type: hourly
+  - type: weather-forecast
+    entity: weather.weatherflow_forecast_brisbane_st
+    name: Daily outlook
+    show_current: false
+    show_forecast: true
+    forecast_type: daily

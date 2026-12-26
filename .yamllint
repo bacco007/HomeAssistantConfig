@@ -1,4 +1,12 @@
 ---
+# Home Assistant YAML linting. Use from /config or the repository root.
+extends: default
+
+yaml-files:
+  - '*.yaml'
+  - '*.yml'
+  - '.yamllint'
+
 ignore: |
   custom_components/
   www/
@@ -12,14 +20,30 @@ ignore: |
   google_calendars.yaml
   automations.yaml
   ._*.yaml
+  ._*.yml
   esphome/
   notebooks/
   blueprints/
   zigbee2mqtt/
   storage-lovelace-ui.yaml
   scripts.yaml
+  .git/
+  .storage/
+  .cloud/
+  .venv/
+  venv/
+  deps/
+  node_modules/
+  backups/
+  .ha-yamlfix-backup/
+  bubble_card/
+
 rules:
-  anchors: enable
+  anchors:
+    level: error
+    forbid-undeclared-aliases: true
+    forbid-duplicated-anchors: true
+    forbid-unused-anchors: false
   braces:
     level: error
     min-spaces-inside: 0
@@ -69,18 +93,19 @@ rules:
     check-multi-line-strings: false
   key-duplicates:
     level: error
+    forbid-duplicated-merge-keys: true
   key-ordering: disable
   line-length:
     ignore: |
       themes.yaml
       switch.yaml
-      fake-secrets.yaml
+      fake_secrets.yaml
       integrations/packages/covid19.yaml
       ui/templates/button/icons.yaml
       ui/cards/homeassistant/homeassistant.yaml
       ui/cards/home/sport.yaml
     level: warning
-    max: 600
+    max: 500
     allow-non-breakable-words: true
     allow-non-breakable-inline-mappings: true
   new-line-at-end-of-file:
@@ -88,9 +113,14 @@ rules:
   new-lines:
     level: error
     type: unix
-  octal-values: disable
+  octal-values:
+    level: warning
+    forbid-implicit-octal: true
+    forbid-explicit-octal: false
   quoted-strings: disable
   trailing-spaces:
     level: error
   truthy:
     level: error
+    allowed-values: ['true', 'false']
+    check-keys: true

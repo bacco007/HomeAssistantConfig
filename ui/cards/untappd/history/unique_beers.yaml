@@ -2,10 +2,10 @@
 type: custom:statistics-graph-chart-card
 title: Unique beers · 365 days
 entities:
-- entity: sensor.untappd_bacco007_untappd_total_beers_bacco007
-  name: Unique beers
-  color: '#ffcc00'
-  show_state: false
+  - entity: sensor.untappd_bacco007_untappd_total_beers_bacco007
+    name: Unique beers
+    color: '#ffcc00'
+    show_state: false
 hours_to_show: 8760
 group_by: week
 aggregate_func: max

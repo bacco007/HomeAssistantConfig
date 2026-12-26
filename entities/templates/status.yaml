@@ -8,4 +8,3 @@ binary_sensor:
     attributes:
       category: status
 
-

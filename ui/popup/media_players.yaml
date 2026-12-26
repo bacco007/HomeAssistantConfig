@@ -7,19 +7,19 @@ browser_mod:
     content:
       type: vertical-stack
       cards:
-      - type: custom:auto-entities
-        show_empty: true
-        card:
-          type: entities
-          title: Available players
-          show_header_toggle: false
-          state_color: true
-        filter:
-          include:
-          - domain: media_player
-          exclude:
-          - state: unavailable
-          - state: unknown
-        sort:
-          method: friendly_name
-          ignore_case: true
+        - type: custom:auto-entities
+          show_empty: true
+          card:
+            type: entities
+            title: Available players
+            show_header_toggle: false
+            state_color: true
+          filter:
+            include:
+              - domain: media_player
+            exclude:
+              - state: unavailable
+              - state: unknown
+          sort:
+            method: friendly_name
+            ignore_case: true

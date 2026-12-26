@@ -1,42 +1,42 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Weather settings
-  icon: mdi:cog-outline
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: conditional
-  conditions:
-  - condition: state
-    entity: input_boolean.alerts_weather
-    state:
-    - 'on'
-    - 'off'
-  card:
-    type: entities
+  - type: custom:bubble-card
+    card_type: separator
+    name: Weather settings
+    icon: mdi:cog-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: input_boolean.alerts_weather
+        state:
+          - 'on'
+          - 'off'
+    card:
+      type: entities
+      show_header_toggle: false
+      entities:
+        - entity: input_boolean.alerts_weather
+          name: Alert notifications
+  - type: entities
     show_header_toggle: false
     entities:
-    - entity: input_boolean.alerts_weather
-      name: Alert notifications
-- type: entities
-  show_header_toggle: false
-  entities:
-  - type: button
-    name: Weather integrations
-    icon: mdi:cog-outline
-    action_name: OPEN
-    tap_action:
-      action: navigate
-      navigation_path: /config/integrations
-  - type: button
-    name: Official weather warnings
-    icon: mdi:weather-lightning
-    action_name: OPEN
-    tap_action:
-      action: url
-      url_path: https://www.bom.gov.au/
+      - type: button
+        name: Weather integrations
+        icon: mdi:cog-outline
+        action_name: OPEN
+        tap_action:
+          action: navigate
+          navigation_path: /config/integrations
+      - type: button
+        name: Official weather warnings
+        icon: mdi:weather-lightning
+        action_name: OPEN
+        tap_action:
+          action: url
+          url_path: https://www.bom.gov.au/

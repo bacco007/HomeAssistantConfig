@@ -4,7 +4,8 @@ ignore_line_breaks: true
 card_mod:
   style: |-
     ha-card { box-shadow: none !important; border: none !important; }
-content: "{% set metrics = [['Daylight', 'sensor.time_in_daylight_thomas', 's', 'Apple Health'], ['Swimming distance', 'sensor.swimming_distance_thomas',\
+content:
+  "{% set metrics = [['Daylight', 'sensor.time_in_daylight_thomas', 's', 'Apple Health'], ['Swimming distance', 'sensor.swimming_distance_thomas',\
   \ 'm', 'Apple Health']] %}\n<div class=\"p-3\">\n  <div class=\"text-sm font-semibold mb-2\">Other activity</div>\n  <div\
   \ class=\"grid grid-cols-2 gap-2\">\n  {% for label, entity, unit, source in metrics %}\n    {% set value = states(entity)\
   \ | float(none) %}\n    {% set raw = states(entity) %}\n    {% set stamp = as_timestamp(state_attr(entity,'recorded_at'),\

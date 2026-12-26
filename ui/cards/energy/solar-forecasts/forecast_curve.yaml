@@ -1,12 +1,13 @@
+---
 type: custom:plotly-graph
 entities:
-- entity: sensor.solcast_pv_forecast_forecast_today
-- entity: sensor.solcast_pv_forecast_forecast_tomorrow
-- entity: sensor.solcast_pv_forecast_forecast_day_3
-- entity: sensor.solcast_pv_forecast_forecast_day_4
-- entity: sensor.solcast_pv_forecast_forecast_day_5
-- entity: sensor.solcast_pv_forecast_forecast_day_6
-- entity: sensor.solcast_pv_forecast_forecast_day_7
+  - entity: sensor.solcast_pv_forecast_forecast_today
+  - entity: sensor.solcast_pv_forecast_forecast_tomorrow
+  - entity: sensor.solcast_pv_forecast_forecast_day_3
+  - entity: sensor.solcast_pv_forecast_forecast_day_4
+  - entity: sensor.solcast_pv_forecast_forecast_day_5
+  - entity: sensor.solcast_pv_forecast_forecast_day_6
+  - entity: sensor.solcast_pv_forecast_forecast_day_7
 hours_to_show: 1w
 refresh_interval: auto
 defaults:
@@ -14,7 +15,7 @@ defaults:
     connectgaps: true
     legendgroup: 1
     filters:
-    - fn: '({ meta }) => ({ xs: (meta?.detailedForecast ?? []).map(p => new Date(p.period_start)), ys: (meta?.detailedForecast ?? []).map(p => p.pv_estimate) })'
+      - fn: '({ meta }) => ({ xs: (meta?.detailedForecast ?? []).map(p => new Date(p.period_start)), ys: (meta?.detailedForecast ?? []).map(p => p.pv_estimate) })'
     texttemplate: <b>%{y:,.2f}</b>
     line:
       width: 3
