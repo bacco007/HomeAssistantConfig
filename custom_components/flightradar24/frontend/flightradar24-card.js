@@ -1,8 +1,3 @@
-/**
- * Flightradar24 Lovelace card.
- * Map viewport from sensor `bounds`, with aircraft markers from
- * the `flights` attribute (latitude / longitude).
- */
 const __fr24I18n = await import(
   `./flightradar24-i18n.js${new URL(import.meta.url).search}`
 );
@@ -44,7 +39,6 @@ const MAP_STYLES = {
 };
 const DEFAULT_MAP_STYLE = "osm";
 
-/** Follow HA theme (auto), or force light/dark basemap treatment. */
 const THEME_MODE_KEYS = {
   auto: "theme_auto",
   light: "theme_light",
@@ -298,7 +292,6 @@ class Flightradar24Card extends HTMLElement {
       this._markerById = new Map();
       this._removeAreaCenterMarker();
     } else if (prev && prev.show_tracks !== this._config.show_tracks) {
-      // Force marker/track redraw when the option changes.
       this._lastFlightsKey = null;
     } else if (prev && prev.zoom !== this._config.zoom) {
       this._lastViewportKey = null;
@@ -427,7 +420,7 @@ class Flightradar24Card extends HTMLElement {
       try {
         this._map.remove();
       } catch (_error) {
-        // ignore — container may already be gone on refresh
+        // Refresh can remove the container before Leaflet finishes tearing down.
       }
       this._map = null;
     }
@@ -478,8 +471,6 @@ class Flightradar24Card extends HTMLElement {
       south,
       west,
       east,
-      lat: (north + south) / 2,
-      lon: (west + east) / 2,
     };
   }
 
@@ -500,17 +491,12 @@ class Flightradar24Card extends HTMLElement {
     );
   }
 
-  /**
-   * Backend sets aircraft_category via is_helicopter() (callsign / model / ICAO).
-   */
+  // The backend already classified the airframe; the card does not re-run that detection.
   _isHelicopter(flight) {
     return String(flight?.aircraft_category || "").toLowerCase() === "helicopter";
   }
 
-  /**
-   * List icon: helicopters use mdi:helicopter; airplanes use flight phase.
-   * on_ground: 0 in air, 1 on ground. vertical_speed in ft/min.
-   */
+  // on_ground is 0 in air and 1 on the ground; vertical_speed is ft/min.
   _flightIcon(flight) {
     if (this._isHelicopter(flight)) {
       return "mdi:helicopter";
@@ -638,7 +624,6 @@ class Flightradar24Card extends HTMLElement {
     );
   }
 
-  /** Display snapshot used to patch flight rows without rebuilding the list. */
   _flightRowSnapshot(flight) {
     const originCode = flight.airport_origin_country_code || "";
     const destCode = flight.airport_destination_country_code || "";
@@ -775,10 +760,6 @@ class Flightradar24Card extends HTMLElement {
     return 2 * earthKm * Math.asin(Math.min(1, Math.sqrt(a)));
   }
 
-  /**
-   * FR24-style progress: yellow flown segment + labels
-   * "~3,237 km, 04:10 ago" / "~8,998 km, in 10:34".
-   */
   _flightProgressInfo(flight) {
     if (!flight) {
       return null;
@@ -1435,22 +1416,18 @@ class Flightradar24Card extends HTMLElement {
     }
   }
 
-  /**
-   * Reconcile the flights list in place: patch changed fields, append new
-   * rows, remove rows that left the sensor. Never replaces the whole list
-   * via innerHTML — that destroyed flag <img> nodes and caused #306 flicker.
-   */
   _syncFlightsListScroll(flightsEl) {
     if (!flightsEl?.classList) {
       return;
     }
-    // false = grow with content (no inner scrollbar); default keeps 280px cap.
+    // scroll_flights false lets the list grow instead of clipping at the 280px cap.
     flightsEl.classList.toggle(
       "no-scroll",
       this._config?.scroll_flights === false
     );
   }
 
+  // Patching rows in place keeps flag <img> nodes; replacing the list via innerHTML caused #306 flicker.
   _renderFlightsList(flights, { scrollToSelected = false } = {}) {
     const flightsEl = this.shadowRoot?.getElementById("flights");
     if (!flightsEl || this._config?.show_flights === false) {
@@ -1460,7 +1437,6 @@ class Flightradar24Card extends HTMLElement {
     flightsEl.style.display = "flex";
     this._syncFlightsListScroll(flightsEl);
 
-    // Shell rebuild leaves detached nodes in the maps — drop them.
     if (this._flightRowById.size) {
       const sample = this._flightRowById.values().next().value;
       if (sample && sample.parentElement !== flightsEl) {
@@ -1518,7 +1494,6 @@ class Flightradar24Card extends HTMLElement {
       }
     }
 
-    // Keep DOM order aligned with the sensor without recreating nodes.
     let previous = null;
     for (const row of orderedRows) {
       if (previous === null) {
@@ -1933,11 +1908,9 @@ class Flightradar24Card extends HTMLElement {
     if (!this.shadowRoot || !this._config) {
       return;
     }
-    // Healthy: DOM + Leaflet instance both present.
     if (this.shadowRoot.getElementById("map") && this._map) {
       return;
     }
-    // Rebuild after refresh / partial teardown.
     this._destroyMap();
     this.shadowRoot.innerHTML = `
       <style>${this._styles()}</style>
@@ -2059,8 +2032,7 @@ class Flightradar24Card extends HTMLElement {
     this._markers = L.layerGroup().addTo(this._map);
     this._tracks = L.layerGroup().addTo(this._map);
     this._markerById = new Map();
-    // Observe #map (fills .map-wrap): section layout and aspect-ratio changes
-    // resize the map node itself, so wrap-level observation is unnecessary.
+    // Section layout and the aspect-ratio fit change #map itself, so the observer has to sit on that node.
     this._resizeObserver?.disconnect();
     this._resizeObserver = new ResizeObserver(() => {
       this._map?.invalidateSize({ debounceMoveend: true });
@@ -2083,7 +2055,7 @@ class Flightradar24Card extends HTMLElement {
       try {
         this._map.removeLayer(this._tileLayer);
       } catch (_error) {
-        // ignore — layer may already be detached
+        // The previous tile layer may already be detached.
       }
       this._tileLayer = null;
     }
@@ -2107,11 +2079,7 @@ class Flightradar24Card extends HTMLElement {
     this._applyMapThemeChrome();
   }
 
-  /**
-   * Map marker SVG. Airplanes rotate with heading (art points north at 0°).
-   * Helicopters stay upright — mdi:helicopter is a side elevation, so rotating
-   * it by heading looks upside-down.
-   */
+  // mdi:helicopter is a side elevation, so rotating it by heading looks upside-down.
   _planeIcon(L, flight) {
     const heading = flight?.heading;
     const helicopter = this._isHelicopter(flight);
@@ -2123,7 +2091,6 @@ class Flightradar24Card extends HTMLElement {
     const size = this._configuredIconSize();
     const svgSize = Math.max(8, size - 2);
     const anchor = size / 2;
-    // Airplane: Material airplane. Helicopter: mdi-helicopter (always upright).
     const path = helicopter
       ? "M3,3H17V5H3V3M23,6V10.5L14.75,12.2C14.91,12.6 15,13.04 15,13.5C15,14.9 14.18,16.1 13,16.66V17L13,19H16V21H4A3,3 0 0,1 1,18V17H3V18A1,1 0 0,0 4,19H5V16.74C3.25,16.13 2,14.46 2,12.5C2,10 4,8 6.5,8H9V6H11V8H21V6H23M11,19V17H7V19H11M7.5,10C6.12,10 5,10.9 5,12C5,13.1 6.12,14 7.5,14C8.88,14 10,13.1 10,12C10,10.9 8.88,10 7.5,10Z"
       : "M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z";
@@ -2143,7 +2110,6 @@ class Flightradar24Card extends HTMLElement {
 
   _markerIconKey(flight) {
     if (this._isHelicopter(flight)) {
-      // Upright icon — heading does not affect the glyph.
       return "1";
     }
     return `0:${String(flight?.heading ?? "")}`;
@@ -2180,27 +2146,32 @@ class Flightradar24Card extends HTMLElement {
   }
 
   /**
-   * Marker at the centre of the observed area - the latitude/longitude this
-   * device is configured with. Deliberately not zone.home: with several
-   * Flightradar24 devices watching different points, only the bounds centre
-   * is correct for the device this card is showing.
+   * Marker at the latitude/longitude this device is configured with.
+   * Deliberately not zone.home: with several Flightradar24 devices watching
+   * different points, only this device's configured point is correct.
+   * The bounds midpoint is not used: get_bounds_by_point builds an
+   * asymmetric lat/lon rectangle, so that midpoint drifts off the point (#382).
    */
   _syncAreaCenterMarker(L, map, parsed) {
     if (this._config.show_area_center === false) {
       this._removeAreaCenterMarker(map);
       return;
     }
-    // parsed is non-null and numeric here: _parseBounds rejects both, and
-    // _syncMap is not reached otherwise.
-    const posKey = `${parsed.lat},${parsed.lon}`;
+    const lat = Number(parsed.lat);
+    const lon = Number(parsed.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      this._removeAreaCenterMarker(map);
+      return;
+    }
+    const posKey = `${lat},${lon}`;
     if (this._areaCenterMarker) {
       if (posKey !== this._areaCenterMarkerPos) {
-        this._areaCenterMarker.setLatLng([parsed.lat, parsed.lon]);
+        this._areaCenterMarker.setLatLng([lat, lon]);
         this._areaCenterMarkerPos = posKey;
       }
       return;
     }
-    this._areaCenterMarker = L.marker([parsed.lat, parsed.lon], {
+    this._areaCenterMarker = L.marker([lat, lon], {
       icon: this._areaCenterIcon(L),
       keyboard: false,
       // Above aircraft: a fixed reference point should stay findable inside
@@ -2210,10 +2181,7 @@ class Flightradar24Card extends HTMLElement {
     this._areaCenterMarkerPos = posKey;
   }
 
-  /**
-   * Optional blue outline/tint for the monitored area. Geographic bounds and
-   * the viewport still update when this overlay is hidden.
-   */
+  // Hiding the outline must not freeze the viewport: bounds and fit still run from _syncMap.
   _syncAreaOverlay(L, map, areaBounds, boundsKey) {
     if (this._config.show_area === false) {
       this._removeAreaRect(map);
@@ -2284,7 +2252,6 @@ class Flightradar24Card extends HTMLElement {
       }
     }
 
-    // Keep the highlighted route above the others.
     if (selectedPolyline) {
       selectedPolyline.bringToFront();
     }
@@ -2400,8 +2367,10 @@ class Flightradar24Card extends HTMLElement {
     }
     map.invalidateSize();
     const zoom = this._configuredZoom();
-    if (zoom != null) {
-      map.setView([parsed.lat, parsed.lon], zoom, { animate });
+    const lat = Number(parsed.lat);
+    const lon = Number(parsed.lon);
+    if (zoom != null && Number.isFinite(lat) && Number.isFinite(lon)) {
+      map.setView([lat, lon], zoom, { animate });
       return;
     }
     map.fitBounds(areaBounds, { padding: [0, 0], animate });
@@ -2409,7 +2378,7 @@ class Flightradar24Card extends HTMLElement {
 
   _lockMapToArea(map, { animate = false } = {}) {
     this._syncMapControls();
-    // Interactive navigation survives popup close and flight updates.
+    // Re-locking the area would undo a pan or zoom the user made while interactive_map is on.
     if (!map || this._config?.interactive_map === true) {
       return;
     }
@@ -2433,7 +2402,7 @@ class Flightradar24Card extends HTMLElement {
     if (!map || !popup || !marker) {
       return;
     }
-    // Interactive mode keeps the user's camera; Close details / Reset view recover.
+    // Auto-panning an interactive map would fight the camera the user chose.
     if (this._config?.interactive_map === true) {
       return;
     }
@@ -2445,7 +2414,7 @@ class Flightradar24Card extends HTMLElement {
       this._unlockMapForPopup(map);
       popup.update();
 
-      // Prefer Leaflet's own auto-pan math (correct pixel signs).
+      // Leaflet's private pan math already uses the container pixel signs.
       if (typeof popup._adjustPan === "function") {
         const prev = popup.options.autoPan;
         popup.options.autoPan = true;
@@ -2455,7 +2424,7 @@ class Flightradar24Card extends HTMLElement {
         return;
       }
 
-      // Fallback: same sign convention as Leaflet Popup._adjustPan.
+      // Older Leaflet builds may not expose _adjustPan; keep the same pan signs.
       const el = popup.getElement();
       if (!el) {
         return;
@@ -2528,8 +2497,11 @@ class Flightradar24Card extends HTMLElement {
         if (mapWrap) {
           const latSpan = Math.max(Math.abs(parsed.north - parsed.south), 1e-6);
           const lonSpan = Math.max(Math.abs(parsed.east - parsed.west), 1e-6);
-          const widthFactor = lonSpan * Math.cos((parsed.lat * Math.PI) / 180);
-          mapWrap.style.aspectRatio = `${widthFactor} / ${latSpan}`;
+          const lat = Number(parsed.lat);
+          if (Number.isFinite(lat)) {
+            const widthFactor = lonSpan * Math.cos((lat * Math.PI) / 180);
+            mapWrap.style.aspectRatio = `${widthFactor} / ${latSpan}`;
+          }
         }
 
         this._areaBounds = areaBounds;
@@ -2675,7 +2647,7 @@ class Flightradar24Card extends HTMLElement {
           marker._frIconKey = iconKey;
           marker.setIcon(this._planeIcon(L, flight));
         }
-        // Update content without tearing down an open popup.
+        // Replacing the popup would close it on every sensor tick.
         if (marker._frPopupHtml !== popupHtml) {
           marker._frPopupHtml = popupHtml;
           const popup = marker.getPopup();
@@ -2759,6 +2731,12 @@ class Flightradar24Card extends HTMLElement {
 
     const bounds = state.attributes.bounds;
     const parsed = this._parseBounds(bounds);
+    if (parsed) {
+      // House marker and a fixed zoom sit on the configured point. The bounds
+      // rectangle is not centred on that point, so its midpoint is unused (#382).
+      parsed.lat = Number(state.attributes.latitude);
+      parsed.lon = Number(state.attributes.longitude);
+    }
     const flights = Array.isArray(state.attributes.flights)
       ? state.attributes.flights
       : [];
@@ -3001,7 +2979,6 @@ class Flightradar24CardEditor extends HTMLElement {
     picker.value = this._config.entity || "";
     picker.label = t(this._hass, "editor_sensor");
     picker.allowCustomEntity = true;
-    // Prefer sensors; still allow typing any entity id.
     picker.includeDomains = ["sensor"];
     picker.addEventListener("value-changed", (event) => {
       const value = event.detail?.value || "";

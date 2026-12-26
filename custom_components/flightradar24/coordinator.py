@@ -13,13 +13,16 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
+    DEFAULT_AIRPORT_REFRESH_INTERVAL,
+    MIN_AIRPORT_REFRESH_INTERVAL,
+    MAX_AIRPORT_REFRESH_INTERVAL,
+    airport_refresh_interval_form_default,
     CANARY_BOUNDS,
     SESSION_GUARD_EMPTY_SECONDS,
     SESSION_GUARD_CHECK_THROTTLE,
     SESSION_SETUP_MAX_TRIES,
     SESSION_RENEW_RETRY_DELAY,
     HTTP_TOO_MANY_REQUESTS,
-    AIRPORT_REFRESH_INTERVAL,
 )
 from .api.client import FlightRadarClient, EndpointCooldown, endpoint_in_cooldown
 from .api.helper import http_status
@@ -59,6 +62,7 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
             session_verified: bool = True,
             auto_cleanup: bool = False,
             config_entry: ConfigEntry | None = None,
+            airport_refresh_interval: int = DEFAULT_AIRPORT_REFRESH_INTERVAL,
     ) -> None:
         self.unique_id = unique_id
         self.event_manager = EventManager()
@@ -67,7 +71,7 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
         self.airport = AirportProcessor(client)
         self.enable_tracker: bool = False
         self.scanning: bool = True
-        # Area feed is on until the Area tracking switch is restored or turned off (#376).
+        # On until the Area tracking switch is restored, so a fresh setup still polls bounds (#376).
         self.fetch_area: bool = True
         # Setup no longer fails on an unverified session (that would leave every
         # entity unavailable through HA's retry backoff). Instead, pretend the
@@ -80,7 +84,7 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
         # First poll after setup only fetches area + tracked; most_tracked and
         # airport are prefetched during setup (and on every later poll).
         self._first_poll: bool = True
-        # monotonic time of the last airport details request (None: never asked).
+        # None until the first airport details request.
         self._airport_last_refresh: float | None = None
         # Background airport refresh must not stack while a previous hang runs.
         self._airport_task: asyncio.Task | None = None
@@ -101,6 +105,17 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
                 update_interval, MIN_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL,
             )
             update_interval = DEFAULT_SCAN_INTERVAL
+
+        safe_airport_interval = airport_refresh_interval_form_default(airport_refresh_interval)
+        if safe_airport_interval != airport_refresh_interval:
+            logger.warning(
+                "FlightRadar24: airport refresh interval %s must be between %s and %s; using %s seconds",
+                airport_refresh_interval,
+                MIN_AIRPORT_REFRESH_INTERVAL,
+                MAX_AIRPORT_REFRESH_INTERVAL,
+                DEFAULT_AIRPORT_REFRESH_INTERVAL,
+            )
+        self.airport_refresh_interval = safe_airport_interval
 
         super().__init__(
             hass,
@@ -196,7 +211,7 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
             await self._run(self._check_session)
 
         self._first_poll = False
-        # Drain the event queue once per cycle (events accumulate across steps).
+        # Events stay queued until every poll step finishes, then fire once.
         self.event_manager.fire_events(self.config_entry.title, self._fire)
         # Off the return path: interval + in-flight task prevent stacked hangs.
         self._schedule_airport_refresh()
@@ -221,14 +236,12 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
         return False
 
     def mark_airport_details_fresh(self) -> None:
-        """Record that airport details were just fetched successfully."""
         self._airport_last_refresh = monotonic()
 
     def _airport_due(self) -> bool:
-        """True when the airport interval allows another details request."""
         if self._airport_last_refresh is None:
             return True
-        return monotonic() - self._airport_last_refresh >= AIRPORT_REFRESH_INTERVAL
+        return monotonic() - self._airport_last_refresh >= self.airport_refresh_interval
 
     def _schedule_airport_refresh(self) -> None:
         """Start a background airport refresh when due (#347).
@@ -254,7 +267,6 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
         await self.hass.async_add_executor_job(self.flight.update_most_tracked)
 
     async def _update_airport(self) -> None:
-        """Refresh the airport when due (prefetch / tests)."""
         if not self._airport_due():
             return
         await self._fetch_airport()
@@ -263,8 +275,8 @@ class FlightRadar24Coordinator(DataUpdateCoordinator[int]):
         """Perform one airport details request (#347).
 
         The attempt time is stored before the request, so a slow or failing
-        airport endpoint is asked again after AIRPORT_REFRESH_INTERVAL and not
-        on every poll. The last good stats and schedule stay until then.
+        airport endpoint is asked again after the configured refresh interval
+        and not on every poll. The last good stats and schedule stay until then.
         """
         self._airport_last_refresh = monotonic()
         await self.hass.async_add_executor_job(self.airport.update_airport_info)

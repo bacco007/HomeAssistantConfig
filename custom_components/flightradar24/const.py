@@ -4,14 +4,33 @@ import json
 DEFAULT_NAME = "FlightRadar24"
 DEFAULT_SCAN_INTERVAL = 20
 MIN_SCAN_INTERVAL = 10
+# Airport stats and schedule change slowly, and airport.json is the slowest
+# endpoint, so details are not refetched on every area poll.
+# 90 s is the previous fixed interval (#347). Going below it would only add
+# load; 900 s is enough for a board glanced at a few times a day (#383).
+DEFAULT_AIRPORT_REFRESH_INTERVAL = 90
+MIN_AIRPORT_REFRESH_INTERVAL = 90
+MAX_AIRPORT_REFRESH_INTERVAL = 900
+AIRPORT_REFRESH_INTERVAL = DEFAULT_AIRPORT_REFRESH_INTERVAL
 DOMAIN = "flightradar24"
 
 
 def scan_interval_form_default(value) -> int:
-    """Return a form default that already satisfies MIN_SCAN_INTERVAL."""
+    """Old entries can still hold a scan_interval the options Range would reject."""
     if isinstance(value, int) and not isinstance(value, bool) and value >= MIN_SCAN_INTERVAL:
         return value
     return DEFAULT_SCAN_INTERVAL
+
+
+def airport_refresh_interval_form_default(value) -> int:
+    """Missing or out-of-range values must not be offered back as the form default."""
+    if (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and MIN_AIRPORT_REFRESH_INTERVAL <= value <= MAX_AIRPORT_REFRESH_INTERVAL
+    ):
+        return value
+    return DEFAULT_AIRPORT_REFRESH_INTERVAL
 
 
 URL = 'https://www.flightradar24.com/'
@@ -19,7 +38,6 @@ URL = 'https://www.flightradar24.com/'
 with open(Path(__file__).parent / "manifest.json", encoding="utf-8") as _manifest:
     INTEGRATION_VERSION = json.load(_manifest).get("version", "0.0.0")
 
-# Lovelace card static path and modules
 URL_BASE = f"/{DOMAIN}"
 JSMODULES = [
     {
@@ -39,6 +57,7 @@ JSMODULES = [
     },
 ]
 
+CONF_AIRPORT_REFRESH_INTERVAL = "airport_refresh_interval"
 CONF_MIN_ALTITUDE = "min_altitude"
 CONF_MAX_ALTITUDE = "max_altitude"
 CONF_ENABLE_TRACKER = "enable_tracker"
@@ -58,7 +77,6 @@ TRACKER_NAME_OPTIONS = [
     TRACKER_NAME_REG_ROUTE,
 ]
 
-# Airport weather sensor units (stored on the config entry).
 CONF_TEMPERATURE_UNIT = "temperature_unit"
 CONF_DISTANCE_UNIT = "distance_unit"
 CONF_SPEED_UNIT = "speed_unit"
@@ -138,14 +156,7 @@ RATE_LIMIT_MAX_COOLDOWN = 900
 # FAILURE_COOLDOWN and the next poll after that tries again (#347).
 CURL_TIMEOUT_CODE = 28
 
-# Airport details (stats and schedule) change slowly and the endpoint is the
-# slowest one, so they are refreshed on their own interval instead of on every
-# area poll. Setting a tracked airport refreshes at once; clearing only drops
-# local data (no HTTP).
-AIRPORT_REFRESH_INTERVAL = 90
-
-# Per-flight position history stored on each flight dict as `coordinates`
-# ([[lat, lon], ...]). Capped so sensor attributes stay bounded.
+# Capped so sensor attributes stay bounded.
 COORDINATES_MAX_POINTS = 50
 
 # FR24 search rounds a live position to 0.1°. The exact point therefore lies

@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 from curl_cffi.requests.exceptions import Timeout
@@ -24,12 +25,11 @@ def http_status(error: BaseException) -> int | None:
 
 
 def is_timeout(error: BaseException) -> bool:
-    """True when the request ran into the HTTP timeout (curl error 28)."""
+    """curl reports the HTTP timeout as error 28, including when the exception type is wrapped."""
     return isinstance(error, Timeout) or getattr(error, 'code', None) == CURL_TIMEOUT_CODE
 
 
 def is_login_auth_error(error: BaseException) -> bool:
-    """True when login failed because credentials were rejected."""
     return http_status(error) in (401, 403)
 
 
@@ -52,7 +52,7 @@ def to_float(element: Any) -> None | float:
 
 
 def longitude_delta(lon_a: float, lon_b: float) -> float:
-    """Smallest absolute longitude difference in degrees (handles ±180°)."""
+    """Wrap at ±180° so a point just across the date line stays a short distance."""
     return abs((lon_a - lon_b + 180.0) % 360.0 - 180.0)
 
 
@@ -72,6 +72,17 @@ def within_search_position_rounding(
         abs(lat - search_lat) <= limit
         and longitude_delta(lon, search_lon) <= limit
     )
+
+
+def normalize_url(url: Any) -> str | None:
+    """Return a photo URL with a repeated scheme removed, or None if it is not a string.
+
+    FR24's generic side-view fallback comes back as
+    'https:https://www.flightradar24.com/static/images/sideviews/thumbnails/P28A.jpg'.
+    """
+    if not isinstance(url, str):
+        return None
+    return re.sub(r'^https?:/*(?=https?://)', '', url, flags=re.IGNORECASE)
 
 
 def get_value(dictionary: dict, keys: list) -> Any | None:
