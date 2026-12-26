@@ -25,14 +25,14 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The source is plain ASCII: non-ASCII characters are written as \u escapes.
+ * The source is UTF-8: only invisible characters are written as \u escapes.
  */
 
-const BPC_VERSION = "3.0.0";
+const BPC_VERSION = "3.1.0";
 const BPC_TAG = "blood-pressure-monitor-card";
 const BPC_EDITOR_TAG = BPC_TAG + "-editor";
 const BPC_REPO_URL = "https://github.com/artech-lab/blood-pressure-monitor-card";
-const BPC_DOT = "\u00b7";
+const BPC_DOT = "·";
 const BPC_DAY = 86400000;
 const BPC_HOUR = 3600000;
 /* Monitors and cloud integrations update systolic and diastolic separately:
@@ -314,11 +314,101 @@ const BPC_I18N = {
     ed_hp_desc: "Facoltativi. Crea con un clic un helper data e ora, un'automazione che lo aggiorna a ogni nuova misurazione e due sensori \"di oggi\", e li collega alla card. I sensori hanno un valore solo nei giorni con misurazioni, quindi le loro statistiche a lungo termine conservano uno storico giornaliero esatto e permanente; data e ora sono disponibili anche alle automazioni.",
     ed_hp_button: "Crea helper",
     ed_hp_busy: "Creazione degli helper...",
-    ed_hp_done: "Fatto: {created} creati, {reused} gi\u00e0 presenti. Salva la card per mantenere i collegamenti.",
-    ed_hp_fail: "Non \u00e8 stato possibile creare tutti gli helper: {error}",
-    ed_hp_admin: "Solo un amministratore pu\u00f2 creare gli helper.",
+    ed_hp_done: "Fatto: {created} creati, {reused} già presenti. Salva la card per mantenere i collegamenti.",
+    ed_hp_fail: "Non è stato possibile creare tutti gli helper: {error}",
+    ed_hp_admin: "Solo un amministratore può creare gli helper.",
     ed_hp_linked: "{n} di {total} helper collegati",
     ed_hp_no_sensors: "Scegli prima i sensori di pressione sistolica e diastolica: gli helper si basano su di essi."
+  },
+  de: {
+    card_name: "Blood Pressure Monitor Card",
+    card_description: "Blutdruck auf den Bereichen der ESH-, ESC- oder ACC/AHA-Leitlinie, mit Kategorie, Puls und Verlauf nach Tag und Monat.",
+    default_title: "Blutdruck",
+    systolic: "Systolisch",
+    diastolic: "Diastolisch",
+    measured: "gemessen {when}",
+    measured_on: "gemessen am {date}",
+    now: "gerade eben",
+    no_sensors: "Keine Blutdrucksensoren gefunden",
+    no_sensors_hint: "Wähle im Karteneditor die Sensoren für den systolischen und den diastolischen Blutdruck (mmHg) deines Messgeräts aus.",
+    rel_min: "vor {n} Min.",
+    rel_hour: "vor {n} Std.",
+    rel_day: "vor {n} T.",
+    reference: "{label}: unter {sys}/{dia} mmHg ({source})",
+    average: "7-Tage-Mittel",
+    history: "{n}-Tage-Verlauf",
+    loading: "Wird geladen...",
+    no_history: "Keine Messungen in diesem Zeitraum",
+    history_error: "Verlauf nicht verfügbar",
+    min: "min",
+    mean: "Mittel",
+    max: "max",
+    wave_sys: "systolisch",
+    wave_dia: "diastolisch",
+    wave_sys_label: "Systolisch",
+    wave_dia_label: "Diastolisch",
+    period: "Zeitraum",
+    period_7: "Letzte 7 Tage",
+    period_30: "Letzte 30 Tage",
+    period_365: "Letzte 12 Monate",
+    period_short_7: "7 T",
+    period_short_30: "30 T",
+    period_short_365: "Jahr",
+    period_average: "Mittel {sys}/{dia} mmHg",
+    reading_one: "{n} Messung",
+    reading_many: "{n} Messungen",
+    choose_day: "Tag auswählen",
+    choose_month: "Monat auswählen",
+    day_value: "{date}: {sys} zu {dia}, {category}",
+    g_esh_2023: "ESC/ESH-Leitlinien",
+    g_esc_2024: "ESC-Leitlinie 2024",
+    g_acc_aha_2025: "ACC/AHA-Leitlinie 2025",
+    s_esh_2023: "ESC",
+    s_esc_2024: "ESC 2024",
+    s_acc_aha_2025: "ACC/AHA 2025",
+    c_optimal: "Optimal",
+    c_normal: "Normal",
+    c_high_normal: "Hochnormal",
+    c_grade_1_hypertension: "Hypertonie 1",
+    c_grade_2_hypertension: "Hypertonie 2",
+    c_grade_3_hypertension: "Hypertonie 3",
+    c_non_elevated: "Nicht erhöht",
+    c_elevated: "Erhöht",
+    c_hypertension: "Hypertonie",
+    c_stage_1_hypertension: "Stadium 1",
+    c_stage_2_hypertension: "Stadium 2",
+    ed_systolic_entity: "Sensor für den systolischen Blutdruck (optional, wird automatisch gefunden)",
+    ed_diastolic_entity: "Sensor für den diastolischen Blutdruck (optional, wird automatisch gefunden)",
+    ed_pulse_entity: "Pulssensor (optional, wird automatisch gefunden)",
+    ed_guideline: "Leitlinie für die Einstufung",
+    ed_esh_2023: "ESH 2023 (Europa): optimal ... Hypertonie Grad 3",
+    ed_esc_2024: "ESC 2024 (Europa): nicht erhöht, erhöht, Hypertonie",
+    ed_acc_aha_2025: "ACC/AHA 2025 (USA): normal ... Hypertonie Stadium 2",
+    ed_layout: "Layout",
+    ed_layout_wave: "Wave: Welle im Rhythmus des Pulses, Verlauf nach Tag und Monat",
+    ed_layout_classic: "Classic: die Karte der Version 2",
+    ed_default_period: "Beim Öffnen angezeigter Zeitraum (nur Layout Wave)",
+    ed_animate: "Welle und Herz animieren (nur Layout Wave)",
+    ed_classic: "Optionen nur für das Layout Classic",
+    ed_title: "Titel",
+    ed_icon: "Symbol",
+    ed_history_days: "Tage im Verlauf",
+    ed_show_history: "Verlauf anzeigen",
+    ed_show_average: "7-Tage-Mittel anzeigen",
+    ed_show_reference: "Referenz der Leitlinie anzeigen",
+    ed_helpers: "Helfer für Verlauf und Automatisierungen",
+    ed_last_entity: "Datum und Uhrzeit der letzten Messung (input_datetime)",
+    ed_systolic_today_entity: "Systolisch heute (Sensor mit Tagesstatistik)",
+    ed_diastolic_today_entity: "Diastolisch heute (Sensor mit Tagesstatistik)",
+    ed_hp_title: "Helfer für Verlauf und Automatisierungen",
+    ed_hp_desc: "Optional. Erstellt mit einem Klick einen Helfer für Datum und Uhrzeit, eine Automatisierung, die ihn bei jeder neuen Messung setzt, und zwei Sensoren für den heutigen Tag und verknüpft sie mit der Karte. Die Sensoren haben nur an Tagen mit Messungen einen Wert, daher bewahrt ihre Langzeitstatistik einen genauen und dauerhaften Tagesverlauf; Datum und Uhrzeit stehen auch Automatisierungen zur Verfügung.",
+    ed_hp_button: "Helfer erstellen",
+    ed_hp_busy: "Helfer werden erstellt...",
+    ed_hp_done: "Fertig: {created} erstellt, {reused} bereits vorhanden. Speichere die Karte, um die Verknüpfungen zu behalten.",
+    ed_hp_fail: "Es konnten nicht alle Helfer erstellt werden: {error}",
+    ed_hp_admin: "Nur ein Administrator kann Helfer erstellen.",
+    ed_hp_linked: "{n} von {total} Helfern verknüpft",
+    ed_hp_no_sensors: "Wähle zuerst die Sensoren für den systolischen und den diastolischen Blutdruck aus: Die Helfer bauen darauf auf."
   }
 };
 
@@ -334,7 +424,9 @@ function bpcLang(hass) {
 }
 
 function bpcLocale(hass) {
-  return String((hass && ((hass.locale && hass.locale.language) || hass.language)) || "en").replace("_", "-");
+  const l = (hass && ((hass.locale && hass.locale.language) || hass.language)) ||
+    (typeof navigator !== "undefined" && navigator.language) || "en";
+  return String(l).replace("_", "-");
 }
 
 function bpcT(lang, key, vars) {
@@ -735,8 +827,8 @@ function bpcPickSlot(slots, i, dir) {
 
 /* The waveform is an illustration, not a measured trace: its crest is at the height of
    the systolic value and its foot at the height of the diastolic one. Reference area:
-   398 x 216 px; wider cards get more beats on the left. */
-const BPC_WAVE = { width: 398, height: 216, start: 36, beat: 110, beats: 5, top: 58, span: 104 };
+   398 x 142 px; wider cards get more beats on the left. */
+const BPC_WAVE = { width: 398, height: 142, start: 36, beat: 110, beats: 5, top: 10, span: 48 };
 
 /* One beat: x = start, w = width, a = y of the crest, b = y of the foot. */
 function bpcBeatPath(x, w, a, b) {
@@ -909,18 +1001,18 @@ button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 .hsub{font-size:13px;line-height:1.35;min-height:1.35em;color:var(--secondary-text-color)}
 .chip{display:inline-flex;align-items:center;gap:7px;border-radius:14px;padding:5px 12px 5px 10px;font-size:13px;font-weight:600;line-height:1.35;white-space:nowrap;background:color-mix(in srgb, var(--bpc-c) 20%, transparent)}
 .chip i{width:9px;height:9px;border-radius:50%;background:var(--bpc-c)}
-.stage{position:relative;height:216px;margin-top:4px}
-.nums{position:absolute;left:0;top:0;height:100%;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.stage{position:relative;height:142px;margin-top:12px}
+.nums{position:absolute;left:0;top:0;height:100%;display:flex;flex-direction:column;gap:12px}
 .num{display:block;border-radius:8px}
-.num .v{display:block;font-size:52px;font-weight:700;line-height:1;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.num .v{display:block;font-family:var(--ha-font-family-body, Roboto, sans-serif);font-size:42px;font-weight:400;line-height:48px;letter-spacing:-1px;font-variant-numeric:tabular-nums}
 .num .l{display:block;font-size:12px;line-height:1.4;color:var(--secondary-text-color);white-space:nowrap}
 .clip{position:absolute;left:112px;right:33px;top:0;bottom:0;overflow:hidden;-webkit-mask-image:linear-gradient(to right,transparent,#000 72px);mask-image:linear-gradient(to right,transparent,#000 72px)}
-.line{position:absolute;right:-33px;top:0;width:398px;height:216px;overflow:visible}
+.line{position:absolute;right:-33px;top:0;width:398px;height:142px;overflow:visible}
 .line path{fill:none;stroke:var(--bpc-c);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
 .dotbox{position:absolute;right:32px;width:0}
 .dotmv{position:absolute;left:0;top:0;width:0;height:100%}
 .dotmv i{position:absolute;left:-7px;bottom:-7px;width:14px;height:14px;border-radius:50%;box-sizing:border-box;background:var(--bpc-c);border:2px solid var(--ha-card-background,var(--card-background-color,#1c1c1c))}
-.bpm{position:absolute;right:0;bottom:0;height:44px;padding:0 14px 0 12px;display:flex;align-items:center;gap:8px;border-radius:22px;font-size:15px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, var(--primary-text-color) 8%, transparent)}
+.bpm{position:absolute;right:0;top:71px;height:44px;padding:0 14px 0 12px;display:flex;align-items:center;gap:8px;border-radius:22px;font-size:15px;font-weight:600;white-space:nowrap;background:color-mix(in srgb, var(--primary-text-color) 8%, transparent)}
 .heart{display:flex;color:var(--red-color,#f44336)}
 .heart ha-icon{--mdc-icon-size:20px}
 .run .line{animation:bpc-wave var(--bpc-t) linear infinite}
@@ -932,14 +1024,14 @@ button:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
 @keyframes bpc-heart{0%{transform:scale(1)}17%{transform:scale(1.2)}45%{transform:scale(1)}100%{transform:scale(1)}}
 @keyframes bpc-dot{0%{transform:translateY(0%)}3%{transform:translateY(-8.6%)}5%{transform:translateY(-23.5%)}7%{transform:translateY(-42.5%)}9%{transform:translateY(-61.9%)}11%{transform:translateY(-79.0%)}13%{transform:translateY(-91.0%)}15%{transform:translateY(-97.7%)}17%{transform:translateY(-100.0%)}20%{transform:translateY(-98.4%)}23%{transform:translateY(-93.3%)}26%{transform:translateY(-84.5%)}29%{transform:translateY(-73.6%)}32%{transform:translateY(-62.6%)}35%{transform:translateY(-53.3%)}38%{transform:translateY(-47.4%)}41%{transform:translateY(-45.0%)}44%{transform:translateY(-45.9%)}47%{transform:translateY(-49.6%)}50%{transform:translateY(-52.2%)}54%{transform:translateY(-52.0%)}60%{transform:translateY(-47.1%)}66%{transform:translateY(-38.8%)}72%{transform:translateY(-28.5%)}78%{transform:translateY(-18.3%)}84%{transform:translateY(-10.1%)}90%{transform:translateY(-4.0%)}95%{transform:translateY(-0.9%)}100%{transform:translateY(0%)}}
 .row{margin-top:14px;cursor:pointer}
-.rowhead{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px;line-height:1.35}
+.rowhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px;line-height:1.35}
 .rlab{color:var(--secondary-text-color)}
-.rzone{font-weight:600}
+.rzone{font-size:11.5px;font-weight:700}
 .bandwrap{position:relative;padding-bottom:20px}
 .band{position:relative;display:flex;height:10px}
 .seg{height:100%}
 .seg.first{border-radius:5px 0 0 5px}.seg.last{border-radius:0 5px 5px 0}.seg.first.last{border-radius:5px}
-.marker{position:absolute;top:-4px;width:18px;height:18px;border-radius:50%;box-sizing:border-box;border:3px solid var(--ha-card-background,var(--card-background-color,#1c1c1c));box-shadow:0 0 0 1px color-mix(in srgb, var(--primary-text-color) 30%, transparent);transform:translateX(-9px)}
+.marker{position:absolute;top:-3px;width:16px;height:16px;border-radius:50%;box-sizing:border-box;border:2.5px solid var(--ha-card-background,var(--card-background-color,#1c1c1c));transform:translateX(-8px)}
 .tick{position:absolute;top:0;transform:translateX(-50%);font-size:12px;line-height:14px;color:var(--secondary-text-color)}
 .ticks{position:absolute;left:0;right:0;top:16px}
 .hist{margin-top:16px;padding-top:14px;border-top:1px solid var(--divider-color)}
@@ -1590,6 +1682,7 @@ class BloodPressureCard extends HTMLElement {
       const mk = $(k + "_mk"), zone = v === null ? 0 : bpcLevel(v, bounds);
       $("v_" + k).textContent = v === null ? "--" : v;
       $("rz_" + k).textContent = v === null ? "" : bpcT(lang, "c_" + g.categories[zone]);
+      $("rz_" + k).style.color = v === null ? "" : bpcColor(zone, n);
       mk.hidden = v === null;
       if (v === null) continue;
       mk.style.left = Math.max(0, Math.min(100, (v - sc[k].min) / (sc[k].max - sc[k].min) * 100)) + "%";
@@ -1604,7 +1697,7 @@ class BloodPressureCard extends HTMLElement {
     }
     const avg = data ? bpcPeriodAverage(data.days.filter((d) => d.date >= from)) : null;
     const span = (b) => (!b ? "--" : Math.round(b.min) === Math.round(b.max) ? Math.round(b.min)
-      : Math.round(b.min) + "\u2013" + Math.round(b.max));
+      : Math.round(b.min) + "–" + Math.round(b.max));
     $("pt").textContent = day ? dateText(day) : bpcT(lang, "period_" + period);
     $("ps").textContent = day
       ? span(day.systolic) + " / " + span(day.diastolic) + " mmHg" +
