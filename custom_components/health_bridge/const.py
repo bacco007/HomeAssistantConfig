@@ -44,6 +44,36 @@ METRIC_ATTRIBUTES_MAP = {
         "icon": "mdi:update",
     },
 
+    # -------- Device (Health Assistant Link Device category) --------
+    "iphone_battery_level": {
+        "display_name": "iPhone Battery Level",
+        "device_class": "battery",
+        "native_unit_of_measurement": PERCENTAGE,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+    },
+    "iphone_battery_state": {
+        "display_name": "iPhone Battery State",
+        "device_class": None,
+        "native_unit_of_measurement": None,
+        "state_class": None,
+        "icon": "mdi:battery-charging",
+    },
+    "apple_watch_battery_level": {
+        "display_name": "Apple Watch Battery Level",
+        "device_class": "battery",
+        "native_unit_of_measurement": PERCENTAGE,
+        "state_class": "measurement",
+        "suggested_display_precision": 0,
+    },
+    "apple_watch_battery_state": {
+        "display_name": "Apple Watch Battery State",
+        "device_class": None,
+        "native_unit_of_measurement": None,
+        "state_class": None,
+        "icon": "mdi:battery-charging",
+    },
+
     # -------- Workouts --------
     # Text-state sensor: state is the workout type, details live in attributes.
     "last_apple_workout": {

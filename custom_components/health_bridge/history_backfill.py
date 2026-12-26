@@ -207,8 +207,13 @@ def validate_backfill_series(
     # requirement — the live sensor already holds the latest value).
     normalized_text: dict[str, list[TextBackfillPoint]] = {}
     for entity_id, points in text_series_by_entity.items():
-        if not isinstance(entity_id, str) or not entity_id.startswith("sensor."):
-            raise BackfillValidationError("backfill targets must be sensor entity IDs")
+        # Text rows may also target the iPhone device tracker (location trail).
+        if not isinstance(entity_id, str) or not entity_id.startswith(
+            ("sensor.", "device_tracker.")
+        ):
+            raise BackfillValidationError(
+                "backfill targets must be sensor or device tracker entity IDs"
+            )
         if not isinstance(points, list) or not points:
             raise BackfillValidationError(
                 f"{entity_id} must contain at least one historical point"

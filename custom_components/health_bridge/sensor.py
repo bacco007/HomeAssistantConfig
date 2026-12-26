@@ -258,7 +258,8 @@ class HealthBridgeSensor(RestoreSensor):
 
         # Identity (stable IDs)
         self._attr_unique_id = f"{DOMAIN}_{metric_name}_{user_id}"
-        self._attr_name = f"{metric_name.replace('_', ' ').title()} ({user_id})"
+        display = attributes.get("display_name") or metric_name.replace('_', ' ').title()
+        self._attr_name = f"{display} ({user_id})"
         self._set_state_metadata(recorded_at)
 
         # Device grouping

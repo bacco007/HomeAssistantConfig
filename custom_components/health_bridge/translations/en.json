@@ -44,6 +44,13 @@
           "bed_sensor": "Bed sensor",
           "bed_on_means_in_bed": "Sensor is on when someone is in bed"
         }
+      },
+      "reconfigure": {
+        "title": "Health Bridge Connection",
+        "description": "Update the security token used by Health Bridge",
+        "data": {
+          "token": "Security Token"
+        }
       }
     },
     "error": {
@@ -116,20 +123,6 @@
       }
     }
   },
-  "reconfigure": {
-    "error": {
-      "weak_token": "Use a security token containing at least 32 characters"
-    },
-    "step": {
-      "reconfigure": {
-        "title": "Health Bridge Connection",
-        "description": "Update the security token used by Health Bridge",
-        "data": {
-          "token": "Security Token"
-        }
-      }
-    }
-  },
   "entity": {
     "sensor": {
       "steps": {
@@ -158,6 +151,36 @@
       },
       "body_mass": {
         "name": "Body Mass"
+      }
+    }
+  },
+  "services": {
+    "temporarily_allow_phone_group": {
+      "name": "Temporarily allow Phone Assistant group",
+      "description": "Allow a Phone Assistant Link app group after the phone's next manual sync, with expiry enforced locally.",
+      "fields": {
+        "device_id": {
+          "name": "App group",
+          "description": "The Phone Assistant Link app group to allow."
+        },
+        "duration_minutes": {
+          "name": "Duration",
+          "description": "How long to allow the group, in minutes."
+        }
+      }
+    },
+    "temporarily_block_phone_group": {
+      "name": "Temporarily block Phone Assistant group",
+      "description": "Block a Phone Assistant Link app group after the phone's next manual sync, with expiry enforced locally.",
+      "fields": {
+        "device_id": {
+          "name": "App group",
+          "description": "The Phone Assistant Link app group to block."
+        },
+        "duration_minutes": {
+          "name": "Duration",
+          "description": "How long to block the group, in minutes."
+        }
       }
     }
   }

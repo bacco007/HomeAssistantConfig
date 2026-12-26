@@ -39,3 +39,14 @@ temporarily_block_phone_group:
           max: 1440
           step: 15
           unit_of_measurement: minutes
+
+approve_phone_extension:
+  name: Approve Phone Assistant extension
+  description: Let a phone use one of today's 15-minute extensions for a blocked Phone Assistant Link group.
+  fields:
+    device_id:
+      name: App group
+      required: true
+      selector:
+        device:
+          integration: health_bridge
