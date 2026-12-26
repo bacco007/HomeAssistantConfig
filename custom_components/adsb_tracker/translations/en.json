@@ -1,0 +1,82 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ADS-B receiver",
+        "description": "Connect to readsb or dump1090 aircraft.json. Coordinates are ignored when using Home Assistant home. ADSBdb lookup sends only aircraft hex and callsign to the external provider.",
+        "data": {
+          "url": "Receiver aircraft.json URL",
+          "scan_interval": "Polling interval (seconds)",
+          "nearby_radius": "Nearby radius (km)",
+          "overhead_radius": "Overhead radius (km)",
+          "max_seen": "Maximum aircraft message age (seconds)",
+          "max_seen_pos": "Maximum position age (seconds)",
+          "use_home": "Use Home Assistant home coordinates",
+          "latitude": "Custom latitude (if not using Home Assistant home)",
+          "longitude": "Custom longitude (if not using Home Assistant home)",
+          "enrichment": "Enable ADSBdb aircraft and route lookup",
+          "aircraft_cache_hours": "Aircraft metadata cache (hours)",
+          "route_cache_hours": "In-memory route cache (hours)",
+          "tracker_count": "Number of GPS tracker slots (0 disables)",
+          "list_limit": "Maximum rows in list sensor attributes",
+          "events": "Emit aircraft transition events"
+        }
+      },
+      "reconfigure": {
+        "title": "Change receiver URL",
+        "data": {
+          "url": "Receiver aircraft.json URL"
+        }
+      }
+    },
+    "error": {
+      "radius_order": "Overhead radius must be no larger than nearby radius.",
+      "invalid_url": "Enter a valid HTTP(S) URL without credentials or fragment.",
+      "cannot_connect": "Receiver HTTP request failed. See Home Assistant logs for details.",
+      "duplicate_url": "This receiver is already configured.",
+      "timeout": "Receiver request timed out. Check reachability from Home Assistant Core.",
+      "connection_error": "Home Assistant could not open a connection to the receiver. See logs for the exception and OS error number.",
+      "http_unauthorized": "Receiver returned HTTP 401 (unauthorized).",
+      "http_forbidden": "Receiver returned HTTP 403 (forbidden).",
+      "http_not_found": "Receiver returned HTTP 404. Check the aircraft.json URL.",
+      "http_error": "Receiver returned an HTTP error. See logs for the status code.",
+      "empty_response": "Receiver returned an empty HTTP response.",
+      "invalid_json": "Receiver responded, but the response was not valid JSON. See logs for the parse error.",
+      "invalid_aircraft": "Receiver returned JSON, but its aircraft property is missing or not an array.",
+      "invalid_payload": "Receiver returned an incomplete or invalid HTTP response. See logs for details."
+    },
+    "abort": {
+      "already_configured": "This receiver is already configured.",
+      "reconfigure_successful": "Receiver URL updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ADS-B tracking options",
+        "description": "Changes reload the integration. Tracker slots track nearest ranks, not individual aircraft.",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "nearby_radius": "Nearby radius (km)",
+          "overhead_radius": "Overhead radius (km)",
+          "max_seen": "Maximum aircraft message age (seconds)",
+          "max_seen_pos": "Maximum position age (seconds)",
+          "use_home": "Use Home Assistant home coordinates",
+          "latitude": "Custom latitude (if not using Home Assistant home)",
+          "longitude": "Custom longitude (if not using Home Assistant home)",
+          "enrichment": "Enable ADSBdb aircraft and route lookup",
+          "aircraft_cache_hours": "Aircraft metadata cache (hours)",
+          "route_cache_hours": "In-memory route cache (hours)",
+          "tracker_count": "Number of GPS tracker slots (0 disables)",
+          "list_limit": "Maximum rows in list sensor attributes",
+          "events": "Emit aircraft transition events"
+        }
+      }
+    },
+    "error": {
+      "radius_order": "Overhead radius must be no larger than nearby radius.",
+      "invalid_url": "Enter a valid HTTP(S) URL without credentials or fragment.",
+      "cannot_connect": "Cannot read an aircraft array from receiver. Verify the URL and connectivity."
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "domain": "adsb_tracker",
+  "name": "ADS-B Aircraft Tracker",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/wiedehopf/readsb",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "version": "0.1.1"
+}
