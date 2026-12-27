@@ -46,20 +46,20 @@ jobs:
             -w /repo \
             rhysd/actionlint:1.7.11 -color
 
-  remarklint:
-    name: Markdown lint (advisory)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: docker://pipelinecomponents/remark-lint:latest
-        with:
-          args: >-
-            remark --no-stdout --color --frail
-            --use preset-lint-recommended .
+  # remarklint:
+  #   name: Markdown lint (advisory)
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 10
+  #   continue-on-error: true
+  #   steps:
+  #     - uses: actions/checkout@v6
+  #       with:
+  #         persist-credentials: false
+  #     - uses: docker://pipelinecomponents/remark-lint:latest
+  #       with:
+  #         args: >-
+  #           remark --no-stdout --color --frail
+  #           --use preset-lint-recommended .
 
   home_assistant:
     name: Home Assistant (installed)

@@ -1,20 +1,34 @@
 ---
-name: "Keep workflows alive"
+name: Keep Workflows Alive
+
 # yamllint disable-line rule:truthy
 on:
+  workflow_dispatch:
   schedule:
-    - cron: 0 0 * * 0
+    - cron: "17 0 * * 0"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: workflow-keepalive
+  cancel-in-progress: false
 
 jobs:
   keepalive:
-    name: Keep workflows alive
+    name: Keep Workflows Alive
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+    timeout-minutes: 5
 
-      - name: Keep alive
-        uses: gautamkrishnar/keepalive-workflow@master
+    steps:
+      - name: Keep scheduled workflows active
+        uses: gautamkrishnar/keepalive-workflow@v2
         with:
-          committer_username: bacco007
-          committer_email: bacco007@users.noreply.github.com
+          use_api: true
+          time_elapsed: 0
+          workflow_files: >-
+            keepalive.yaml,
+            compatibility.yaml,
+            configuration-audit.yaml,
+            codeql.yaml

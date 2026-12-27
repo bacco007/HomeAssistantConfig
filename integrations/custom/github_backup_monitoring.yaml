@@ -1,0 +1,97 @@
+---
+# Optional Home Assistant package. Adjust entity references if IDs collide.
+command_line:
+  - sensor:
+      name: GitHub Backup Status
+      unique_id: github_backup_status
+      command: >-
+        cat /config/.git/ha-autopush.json 2>/dev/null ||
+        echo '{"status":"unknown"}'
+      command_timeout: 5
+      scan_interval: 300
+      value_template: "{{ value_json.status | default('unknown') }}"
+      icon: mdi:github
+      json_attributes:
+        - started_at
+        - finished_at
+        - last_success
+        - last_push
+        - last_error
+        - last_error_at
+        - error
+        - duration_seconds
+        - exit_code
+        - uncommitted_files
+        - unpushed_commits
+        - behind_commits
+        - remote_checked
+        - committed
+        - pushed
+        - commit
+
+template:
+  - sensor:
+      - name: GitHub Backup Last Success
+        unique_id: github_backup_last_success
+        device_class: timestamp
+        availability: >-
+          {{ as_datetime(state_attr('sensor.github_backup_status', 'last_success'), none) is not none }}
+        state: >-
+          {{ as_datetime(state_attr('sensor.github_backup_status', 'last_success'), none) }}
+
+      - name: GitHub Backup Last Push
+        unique_id: github_backup_last_push
+        device_class: timestamp
+        availability: >-
+          {{ as_datetime(state_attr('sensor.github_backup_status', 'last_push'), none) is not none }}
+        state: >-
+          {{ as_datetime(state_attr('sensor.github_backup_status', 'last_push'), none) }}
+
+      - name: GitHub Backup Last Error
+        unique_id: github_backup_last_error
+        icon: mdi:alert-circle-outline
+        availability: "{{ has_value('sensor.github_backup_status') }}"
+        state: >-
+          {{ (state_attr('sensor.github_backup_status', 'last_error') or 'No errors recorded') | truncate(240, true, '') }}
+
+      - name: GitHub Backup Duration
+        unique_id: github_backup_duration
+        device_class: duration
+        unit_of_measurement: s
+        availability: >-
+          {{ state_attr('sensor.github_backup_status', 'duration_seconds') | int(none) is not none }}
+        state: >-
+          {{ state_attr('sensor.github_backup_status', 'duration_seconds') | int(none) }}
+
+      - name: GitHub Backup Uncommitted Files
+        unique_id: github_backup_uncommitted_files
+        icon: mdi:file-edit-outline
+        unit_of_measurement: files
+        availability: >-
+          {{ state_attr('sensor.github_backup_status', 'uncommitted_files') | int(none) is not none }}
+        state: >-
+          {{ state_attr('sensor.github_backup_status', 'uncommitted_files') | int(none) }}
+
+      - name: GitHub Backup Unpushed Commits
+        unique_id: github_backup_unpushed_commits
+        icon: mdi:source-commit
+        unit_of_measurement: commits
+        availability: >-
+          {{ state_attr('sensor.github_backup_status', 'remote_checked') == true
+             and state_attr('sensor.github_backup_status', 'unpushed_commits') | int(none) is not none }}
+        state: >-
+          {{ state_attr('sensor.github_backup_status', 'unpushed_commits') | int(none) }}
+
+  - binary_sensor:
+      - name: GitHub Backup Healthy
+        unique_id: github_backup_healthy
+        icon: mdi:shield-check-outline
+        state: >-
+          {% set id = 'sensor.github_backup_status' %}
+          {% set last = as_timestamp(state_attr(id, 'last_success'), none) %}
+          {% set started = as_timestamp(state_attr(id, 'started_at'), none) %}
+          {% set now_ts = as_timestamp(now()) %}
+          {% set status = states(id) %}
+          {% set recent = last is not none and 0 <= now_ts - last <= 26 * 3600 %}
+          {% set running = status == 'running' and started is not none and 0 <= now_ts - started <= 15 * 60 %}
+          {{ recent and (status in ['success', 'up_to_date'] or running) }}

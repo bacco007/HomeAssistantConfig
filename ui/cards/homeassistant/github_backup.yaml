@@ -1,0 +1,49 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: GitHub Configuration Backup
+    icon: mdi:github
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |-
+      {% set entity = 'sensor.github_backup_status' %}
+      {% set status = states(entity) %}
+      {% set health = states('binary_sensor.github_backup_healthy') %}
+      {% set valid = status in ['success', 'up_to_date', 'running', 'failed'] %}
+      {% set last_success = as_datetime(state_attr(entity, 'last_success'), none) if valid else none %}
+      {% set last_push = as_datetime(state_attr(entity, 'last_push'), none) if valid else none %}
+      {% set started = as_datetime(state_attr(entity, 'started_at'), none) if valid else none %}
+      {% set finished = as_datetime(state_attr(entity, 'finished_at'), none) if valid else none %}
+      {% set duration = state_attr(entity, 'duration_seconds') | int(none) if valid else none %}
+      {% set files = state_attr(entity, 'uncommitted_files') | int(none) if valid else none %}
+      {% set ahead = state_attr(entity, 'unpushed_commits') | int(none) if valid and state_attr(entity, 'remote_checked') == true else none %}
+      {% set behind = state_attr(entity, 'behind_commits') | int(none) if valid and state_attr(entity, 'remote_checked') == true else none %}
+      {% set commit = state_attr(entity, 'commit') if valid else none %}
+      {% set current_error = state_attr(entity, 'error') if valid else none %}
+      {% set last_error = state_attr(entity, 'last_error') if valid else none %}
+      {% set error_time = as_datetime(state_attr(entity, 'last_error_at'), none) if valid else none %}
+
+      {% set green = '#4ade80' %}
+      {% set blue = '#60a5fa' %}
+      {% set amber = '#fbbf24' %}
+      {% set red = '#f87171' %}
+      {% set neutral = 'var(--secondary-text-color)' %}
+
+      {% if status == 'failed' %}
+        {% set label = 'Backup failed' %}
+        {% set colour = red %}
+        {% set background = 'rgba(248,113,113,.10)' %}
+        {% set icon = 'mdi:alert-circle-outline' %}
+      {% elif status == 'running' %}
+        {% set label = 'Backup running' %}
+        {% set colour = blue %}
+        {% set background = 'rgba(96,165,250,.10)' %}
+        {% set icon = 'mdi:sync' %}

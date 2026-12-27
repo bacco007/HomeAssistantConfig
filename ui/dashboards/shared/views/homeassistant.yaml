@@ -44,6 +44,7 @@ cards:
       - !include /config/ui/cards/homeassistant/overview.yaml
       - !include /config/ui/cards/homeassistant/connectivity.yaml
       - !include /config/ui/cards/homeassistant/resources.yaml
+      - !include /config/ui/cards/homeassistant/github_backup.yaml
       - !include /config/ui/cards/homeassistant/storage.yaml
       - !include /config/ui/cards/homeassistant/instance_stats.yaml
       - !include /config/ui/cards/homeassistant/integration_counts.yaml
