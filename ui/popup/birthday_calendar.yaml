@@ -1,7 +1,7 @@
 ---
 type: custom:bubble-card
 card_type: pop-up
-hash: '#birthdaycalendar'
+hash: "#birthdaycalendar"
 button_type: name
 name: Birthday Calendar
 icon: mdi:cake-variant-outline
@@ -50,9 +50,9 @@ cards:
     showWeekNumber: false
     disableCalEventLink: false
     dimFinishedEvents: false
-    untilText: ' '
-    hiddenEventText: ' '
-    eventTitle: ' '
+    untilText: " "
+    hiddenEventText: " "
+    eventTitle: " "
     card_mod:
       style: |
         ha-card {

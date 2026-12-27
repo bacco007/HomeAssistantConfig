@@ -1,0 +1,52 @@
+---
+name: Home Assistant configuration audit
+
+# yamllint disable-line rule:truthy
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 12 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  audit:
+    name: Configuration audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/ha-ci/requirements.txt
+      - name: Install audit dependencies
+        run: python -m pip install -r .github/ha-ci/requirements.txt
+      - name: Test audit script
+        run: python -m unittest discover -s .github/ha-ci -p 'test_*.py'
+      - name: Audit configuration
+        run: |
+          python .github/ha-ci/audit_config.py \
+            --root . --out "$RUNNER_TEMP/ha-audit"
+          cat "$RUNNER_TEMP/ha-audit/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload detailed report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ha-configuration-audit
+          path: ${{ runner.temp }}/ha-audit/
+          if-no-files-found: warn
+          retention-days: 14

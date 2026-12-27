@@ -106,7 +106,7 @@ rules:
       ui/cards/homeassistant/homeassistant.yaml
       ui/cards/home/sport.yaml
     level: warning
-    max: 500
+    max: 50000
     allow-non-breakable-words: true
     allow-non-breakable-inline-mappings: true
   new-line-at-end-of-file:

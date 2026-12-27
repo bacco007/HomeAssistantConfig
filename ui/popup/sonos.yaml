@@ -4,15 +4,15 @@ browser_mod:
   service: browser_mod.popup
   data:
     title: Sonos
-    style: '--popup-max-width: 600px;'
+    style: "--popup-max-width: 600px;"
     content:
       type: custom:sonos-card
       sections:
-      - player
-      - media browser
-      - groups
-      - grouping
-      - volumes
+        - player
+        - media browser
+        - groups
+        - grouping
+        - volumes
       mediaBrowserItemsPerRow: 3
       dynamicVolumeSlider: true
-      customThumbnailIfMissing: !include 'sonos_thumbnails.yaml'
+      customThumbnailIfMissing: !include "sonos_thumbnails.yaml"

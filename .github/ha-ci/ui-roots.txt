@@ -1,0 +1,4 @@
+# Optional: list dashboard entry-point YAML files registered outside configuration.yaml.
+# Paths are relative to the HA config directory, or start with /config/.
+# Example (uncomment and change to your actual path):
+# ui/dashboards/browser.yaml

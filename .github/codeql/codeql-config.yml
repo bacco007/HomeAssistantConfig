@@ -1,0 +1,33 @@
+---
+name: Home Assistant Security Configuration
+
+disable-default-queries: false
+
+paths-ignore:
+  # Home Assistant runtime data
+  - ".storage/**"
+  - ".cloud/**"
+  - ".ssh/**"
+  - "deps/**"
+  - "backups/**"
+
+  # Python generated files and environments
+  - "**/__pycache__/**"
+  - "**/.venv/**"
+  - "**/venv/**"
+
+  # JavaScript dependencies
+  - "**/node_modules/**"
+
+  # Generated frontend files
+  - "**/*.min.js"
+  - "**/*.min.css"
+
+  # HACS downloaded Lovelace resources
+  - "www/community/**"
+
+  # Build and cache directories
+  - "**/.cache/**"
+  - "**/.esphome/**"
+  - "**/.pio/**"
+  - "**/build/**"

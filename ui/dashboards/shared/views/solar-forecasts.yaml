@@ -56,7 +56,6 @@ cards:
       - type: markdown
         content: "**Solar & forecasts** · GoodWe / ZeroHero
 
-
           Daily and ledger values are estimates; incomplete collection periods are not full-day totals."
       - type: custom:layout-card
         layout_type: custom:grid-layout

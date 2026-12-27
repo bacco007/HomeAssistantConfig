@@ -1,107 +1,223 @@
-# Ignore Folders
+# ==================================================
+# HOME ASSISTANT RUNTIME
+# ==================================================
+
 .storage
 .cloud
-.google.token
 .backup
-__pycache__
-deps
-www/custom-lovelace/upcoming-media-card
-custom_components/plex_recently_added/images_cache
-www/fonts
-icloud
-notebooks
-tts
-custom_components_dev
-.androidkeys
-temp
-neighbours
-.ssh
-zigbee2mqtt
-image
-multiscrape
-gtfs2
-glances
-www/browserless
-.mypy_cache
-custom_icons
-gtfs_static_cache
-.skyfield
-.haca-backups
-.haca_history
-.haca_battery_history
-haca_reports
-f1_replay_cache
-.cache
-real_horizon
+.uuid
+.pip_progress
+.homekit.state
+.ip_authenticated.yaml
+
+known_devices.yaml
+google_calendars.yaml
+sonos_playlist.yaml
+
+deps/
+tts/
+image/
+backups/
 .ha-yamlfix-backup/
 
-# Ignore File Extensions
-*.conf
-*.pickle
-*.pyc
+
+# ==================================================
+# SECRETS / AUTHENTICATION
+# ==================================================
+
+secrets.yaml
+secrets.yml
+
+.ssh
+.androidkeys
+.google.token
+.spotify-token-cache
+.xbox-token.json
+.google_fit.token
+.Google Fit_google_fit.token
+
+.env
+.env.*
+
+*.key
+*.pem
 *.crt
 *.csr
-*.key
-*.sqlite
+*.p12
+*.pfx
 
-# Temporary files
+id_rsa
+id_ed25519
+
+# CI secrets stubs
+!fake_secrets.yaml
+!esphome/secrets_fake.yaml
+
+
+# ==================================================
+# DATABASES
+# ==================================================
+
+*.db
+*.db-wal
+*.db-shm
 *.db-journal
-*.pid
 
-# Ignore Specific Files
-._*
-.DS_Store
-.spotify-token-cache
-.uuid
-.androidkeys/adbkey
-.androidkeys/adbkey.pub
-secrets.yaml
-known_devices.yaml
-home-assistant_v2.db
-home-assistant_v2.db-wal
-home-assistant_v2.db-shm
-home-assistant.log
-home-assistant.log.old
-home-assistant.log.1
-home-assistant.log.fault
-home-assistant-rollback.log
-google_calendars.yaml
-www/images/radar_moree_256km.gif
-www/images/radar_namoi_128km.gif
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+
+*.pickle
+
+
+# ==================================================
+# LOGS / TEMPORARY FILES
+# ==================================================
+
+*.log
+*.log.*
+*.pid
+*.tmp
+
+file.log
+temp.yml
+
+temp/
+.cache/
+
+yamlint_errors.txt
+check_config.txt
+watchman_report.txt
+
+
+# ==================================================
+# PYTHON
+# ==================================================
+
+__pycache__/
+*.pyc
+*.pyo
+
+.venv/
+venv/
+
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+
+# ==================================================
+# DEVELOPMENT / TOOLING
+# ==================================================
+
+custom_components_dev/
+notebooks/
+node_modules/
+
 README_Dev.md
-zigbee.db
-zigbee.db-shm
-zigbee.db-wal
-airsonos.xml
-.xbox-token.json
-.pip_progress
 isort.cfg
 .prettierrc.js
 .prettierrc.yaml
-.homekit.state
-.Google Fit_google_fit.token
-alexa*.html
-temp.yml
-yamlint_errors.txt
-.ip_authenticated.yaml
-.google_fit.token
-check_config.txt
-watchman_report.txt
-file.log
-solcast*.json
-rtsp*
-sonos_playlist.yaml
-icloud3*.log
-persist_notify.log
-calendar*.txt
-xmltv/*.xml
+
+*.conf
+
+
+# ==================================================
+# ESPHOME
+# ==================================================
+
+.esphome/
+.pio/
+
+/esphome/build/
+
+
+# ==================================================
+# INTEGRATION RUNTIME DATA / CACHES
+# ==================================================
+
+icloud
+neighbours
+zigbee2mqtt
+multiscrape
+gtfs2
+glances
+
+gtfs_static_cache/
+.skyfield/
+f1_replay_cache/
+real_horizon/
+
 solcast_solar
+solcast_solar_enhanced
+solcast*.json
+
+airsonos.xml
+alexa*.html
+rtsp*
+calendar*.txt
+
+xmltv/*.xml
+
+
+# ==================================================
+# HA HOUSEKEEPER
+# ==================================================
+
+.haca-backups/
+.haca_history
+.haca_battery_history
+haca_reports/
+
+
+# ==================================================
+# FRONTEND / WWW
+# ==================================================
+
+www/custom-lovelace/upcoming-media-card/
+www/fonts/
+www/browserless/
+
+custom_icons/
+
+www/images/radar_moree_256km.gif
+www/images/radar_namoi_128km.gif
+
+custom_components/plex_recently_added/images_cache/
+
+
+# ==================================================
+# NODE-RED
+# ==================================================
 
 node-red/*
+
 !node-red/flows.json
 !node-red/settings.js
+
+
+# ==================================================
+# OPERATING SYSTEM FILES
+# ==================================================
+
+._*
+.DS_Store
+Thumbs.db
+
+
+# ==================================================
+# INTEGRATION CONFIGURATION EXCEPTIONS
+# ==================================================
 
 !entities/multiscrape
 !custom_components/multiscrape
 !custom_components/gtfs2
 !automations/zigbee2mqtt
+!custom_components/solcast_solar
+!custom_components/solcast_solar_enhanced

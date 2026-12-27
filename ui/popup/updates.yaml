@@ -1,7 +1,7 @@
 ---
 type: custom:bubble-card
 card_type: pop-up
-hash: '#updates'
+hash: "#updates"
 button_type: state
 name: Updates
 icon: mdi:update
@@ -32,19 +32,19 @@ cards:
     filter:
       include:
         - domain: update
-          state: 'on'
+          state: "on"
         - group: group.updates_homeassistant
-          state: 'on'
+          state: "on"
         - group: group.updates_hacs
-          state: 'on'
+          state: "on"
         - group: group.updates_docker
-          state: 'on'
+          state: "on"
         - group: group.updates_unifi
-          state: 'on'
+          state: "on"
         - group: group.updates_zigbee2mqtt
-          state: 'on'
+          state: "on"
         - group: group.updates_other
-          state: 'on'
+          state: "on"
     sort:
       method: friendly_name
       ignore_case: true

@@ -1,7 +1,7 @@
 ---
 type: custom:bubble-card
 card_type: pop-up
-hash: '#alarmclock'
+hash: "#alarmclock"
 button_type: state
 name: Alarm Clock
 icon: mdi:alarm

@@ -1,7 +1,7 @@
 ---
 type: custom:bubble-card
 card_type: pop-up
-hash: '#upcomingmedia'
+hash: "#upcomingmedia"
 button_type: name
 name: Upcoming / Recently Added
 icon: mdi:television

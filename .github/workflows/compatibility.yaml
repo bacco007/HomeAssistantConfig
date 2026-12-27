@@ -1,0 +1,77 @@
+---
+name: Home Assistant compatibility
+
+# yamllint disable-line rule:truthy
+on:
+  push:
+    paths:
+      - "esphome/**"
+      - ".github/ha-ci/check-esphome.sh"
+      - ".github/ha-ci/esphome-devices.txt"
+      - ".github/workflows/compatibility.yaml"
+  pull_request:
+    paths:
+      - "esphome/**"
+      - ".github/ha-ci/check-esphome.sh"
+      - ".github/ha-ci/esphome-devices.txt"
+      - ".github/workflows/compatibility.yaml"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  home_assistant:
+    name: Home Assistant (${{ matrix.channel }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: ${{ matrix.channel == 'beta' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, beta]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate configuration
+        env:
+          CHANNEL: ${{ matrix.channel }}
+        run: bash .github/ha-ci/check-ha.sh "$CHANNEL"
+
+  esphome:
+    name: ESPHome configuration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install ESPHome
+        env:
+          ESPHOME_VERSION: ${{ vars.ESPHOME_VERSION }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$ESPHOME_VERSION" ]]; then
+            python -m pip install "esphome==$ESPHOME_VERSION"
+          else
+            echo "::warning::ESPHOME_VERSION is not pinned; testing latest compatible release"
+            python -m pip install esphome
+          fi
+          esphome version
+      - name: Validate devices
+        run: bash .github/ha-ci/check-esphome.sh

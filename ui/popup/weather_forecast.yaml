@@ -1,7 +1,7 @@
 ---
 type: custom:bubble-card
 card_type: pop-up
-hash: '#weatherforecast'
+hash: "#weatherforecast"
 button_type: name
 name: Weather Forecast
 icon: mdi:weather-cloudy-clock
