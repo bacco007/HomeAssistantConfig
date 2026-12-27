@@ -35,14 +35,11 @@
           "default_sensors": "Aukeratu zein sentsore lehenetsi sortu nahi dituzun. Zure sentsore propioekin konbina daitezke."
         }
       },
-      "customize_select": {
-        "title": "Bilketa moten pertsonalizazioa: hautapena (aukerakoa)",
-        "description": "Hautatu hurrengo urratsean pertsonalizatu nahi dituzun bilketa motak.",
+      "waste_types": {
+        "title": "Hondakin motak",
+        "description": "Aukeratu modu bat hondakin mota bakoitzerako. Erabili arauen hautaketa aurreratua bereizita hornitzailearen etiketak edo komodinak dituzten ereduak konfiguratzeko.",
         "data": {
-          "type": "Mota (aukerakoa)"
-        },
-        "data_description": {
-          "type": "Hurrengo urratsean, izena eta ikonoa aldatu ahal izango dituzu, bai eta egutegi bereizia erabili edo ezkutatu nahi duzun erabaki ere."
+          "types": "Arauen hautaketa aurreratua (aukerakoa)"
         }
       },
       "customize": {
@@ -56,7 +53,8 @@
           "use_dedicated_calendar": "Erabili egutegi bereizia",
           "day_offset": "Egun-desplazamendua (mota honetarako soilik)",
           "dedicated_calendar_title": "Egutegi bereiziaren izenburua",
-          "color": "Kolorea (#RRGGBB; hutsik = lehenetsia)"
+          "color": "Kolorea",
+          "reset_fields": "Berrezarri banakako ezarpenak (aukerakoa)"
         },
         "data_description": {
           "alias": "Bilketa motaren izen berria (aldatu nahi baduzu soilik).",
@@ -65,7 +63,9 @@
           "picture": "Bilketa motarako irudi baten bide-izena.",
           "use_dedicated_calendar": "Markatu aukera hau bilketa mota honek bere egutegi-entitatea izan behar badu.",
           "day_offset": "Desplazatu bilketa mota honen datak adierazitako egun kopuruan (negatiboa izan daiteke, adibidez, -1 = egun bat lehenago). Mota honetarako, iturriaren egun-desplazamendua ordezten du. Utzi hutsik iturriaren egun-desplazamendua erabiltzeko.",
-          "dedicated_calendar_title": "Egutegi-entitate bereiziaren izenburua."
+          "dedicated_calendar_title": "Egutegi-entitate bereiziaren izenburua.",
+          "reset_fields": "Hautatutako ezarpenak balio lehenetsietara itzultzen dira, goian balio bat sartu bada ere. Gainerako aldaketak ohiko moduan aplikatzen dira.",
+          "color": "Kolore lehenetsia berreskuratzeko, hautatu Kolorea berrezartzeko zerrendan."
         }
       },
       "args": {
@@ -139,13 +139,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "reconfigure_app_my_local_services_au": {
@@ -153,12 +151,10 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "args_frwa_com_au": {
@@ -190,6 +186,29 @@
           "district": "Zure barrutia edo udalerriko eremua.",
           "name_or_number": "Zure etxearen zenbakia.",
           "street": "Zure kalearen izena."
+        }
+      },
+      "args_alpineshire_vic_gov_au": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "address": "Helbidea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "address": "Zure helbide osoa."
+        }
+      },
+      "reconfigure_alpineshire_vic_gov_au": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "address": "Helbidea"
+        },
+        "data_description": {
+          "address": "Zure helbide osoa."
         }
       },
       "args_armadale_wa_gov_au": {
@@ -979,13 +998,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "latitude": "Latitudea",
-          "longitude": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "latitude": "Hautatu zure kokapena mapan.",
-          "longitude": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "reconfigure_bendigo_vic_gov_au": {
@@ -993,12 +1010,10 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "latitude": "Latitudea",
-          "longitude": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
-          "latitude": "Hautatu zure kokapena mapan.",
-          "longitude": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "args_geelongaustralia_com_au": {
@@ -1255,13 +1270,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "reconfigure_melbourne_vic_gov_au": {
@@ -1269,12 +1282,10 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "args_melvillecity_com_au": {
@@ -2589,13 +2600,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "reconfigure_mitchellshire_vic_gov_au": {
@@ -2603,12 +2612,10 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "args_moorabool_vic_gov_au": {
@@ -3239,14 +3246,12 @@
         "data": {
           "calendar_title": "Egutegiaren izenburua",
           "address": "Helbidea",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
           "address": "Zure helbide osoa.",
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "reconfigure_stirling_wa_gov_au": {
@@ -3255,13 +3260,11 @@
         "data": {
           "calendar_title": "Egutegiaren izenburua",
           "address": "Helbidea",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "address": "Zure helbide osoa.",
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "args_stonnington_vic_gov_au": {
@@ -7619,6 +7622,26 @@
         },
         "data_description": {}
       },
+      "args_svozodpadu_eu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "city_id": "Herriaren IDa"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
+        }
+      },
+      "reconfigure_svozodpadu_eu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "city_id": "Herriaren IDa"
+        },
+        "data_description": {}
+      },
       "args_ics_svoz_litovle_cz": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -8758,6 +8781,29 @@
           "address": "Zure helbide osoa."
         }
       },
+      "args_ca_pso_fr": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "city": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "city": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_ca_pso_fr": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "city": "Udalerria"
+        },
+        "data_description": {
+          "city": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
       "args_cc_plainedelain_fr": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -9198,13 +9244,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "reconfigure_rueil_malmaison_fr": {
@@ -9212,12 +9256,10 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "lat": "Latitudea",
-          "lon": "Longitudea"
+          "location": "Bilketako kokapena"
         },
         "data_description": {
-          "lat": "Hautatu zure kokapena mapan.",
-          "lon": "Hautatu zure kokapena mapan."
+          "location": "Hautatu zure kokapena mapan."
         }
       },
       "args_select_om_com": {
@@ -9390,10 +9432,13 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
+          "garden_waste_plan": "Lorategiko hondakinen bilketa",
+          "location": "Bilketako kokapena",
           "street_name": "Kalea"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "location": "Hautatu zure kokapena mapan.",
           "street_name": "Zure kalearen izena."
         }
       },
@@ -9402,9 +9447,12 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
+          "garden_waste_plan": "Lorategiko hondakinen bilketa",
+          "location": "Bilketako kokapena",
           "street_name": "Kalea"
         },
         "data_description": {
+          "location": "Hautatu zure kokapena mapan.",
           "street_name": "Zure kalearen izena."
         }
       },
@@ -11775,6 +11823,35 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_knittel_entsorgung_de": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "gebiet": "Barrutia",
+          "gemeinde": "Udalerria",
+          "tour": "Tour"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "gebiet": "Zure barrutia edo udalerriko eremua.",
+          "gemeinde": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_knittel_entsorgung_de": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "gebiet": "Barrutia",
+          "gemeinde": "Udalerria",
+          "tour": "Tour"
+        },
+        "data_description": {
+          "gebiet": "Zure barrutia edo udalerriko eremua.",
+          "gemeinde": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
       },
       "args_regioentsorgung_de": {
         "title": "Konfiguratu iturria",
@@ -14475,6 +14552,7 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
+          "bin_type": "Bin Type",
           "street": "Kalea",
           "street_nr": "Etxe-zenbakia"
         },
@@ -14489,6 +14567,7 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
+          "bin_type": "Bin Type",
           "street": "Kalea",
           "street_nr": "Etxe-zenbakia"
         },
@@ -15074,50 +15153,6 @@
         },
         "data_description": {}
       },
-      "args_ics_knittel_entsorgung_com": {
-        "title": "Konfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URLa",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {
-          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
-        }
-      },
-      "reconfigure_ics_knittel_entsorgung_com": {
-        "title": "Birkonfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Method",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URLa",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
-        },
-        "data_description": {}
-      },
       "args_ks_boerde_de": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -15503,7 +15538,6 @@
           "altpapier": "Altpapier",
           "bioabfall": "Bioabfall",
           "gelbe_tonne": "Gelbe Tonne",
-          "gelber_sack": "Gelber Sack",
           "municipal": "Municipal",
           "restabfall": "Restabfall"
         },
@@ -15519,7 +15553,6 @@
           "altpapier": "Altpapier",
           "bioabfall": "Bioabfall",
           "gelbe_tonne": "Gelbe Tonne",
-          "gelber_sack": "Gelber Sack",
           "municipal": "Municipal",
           "restabfall": "Restabfall"
         },
@@ -16934,6 +16967,50 @@
         "data_description": {
           "street": "Zure kalearen izena."
         }
+      },
+      "args_ics_p_42_net_de": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "file": "File",
+          "headers": "Headers",
+          "impersonate": "Impersonate",
+          "method": "Method",
+          "offset": "Offset",
+          "params": "Params",
+          "regex": "Regex",
+          "split_at": "Split At",
+          "title_template": "Title Template",
+          "url": "URLa",
+          "verify_ssl": "Verify Ssl",
+          "version": "Version",
+          "year_field": "Year Field"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
+        }
+      },
+      "reconfigure_ics_p_42_net_de": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "file": "File",
+          "headers": "Headers",
+          "impersonate": "Impersonate",
+          "method": "Method",
+          "offset": "Offset",
+          "params": "Params",
+          "regex": "Regex",
+          "split_at": "Split At",
+          "title_template": "Title Template",
+          "url": "URLa",
+          "verify_ssl": "Verify Ssl",
+          "version": "Version",
+          "year_field": "Year Field"
+        },
+        "data_description": {}
       },
       "args_bad_wildungen_de": {
         "title": "Konfiguratu iturria",
@@ -18894,11 +18971,13 @@
         "data": {
           "calendar_title": "Egutegiaren izenburua",
           "city": "Udalerria",
+          "housenumber": "Etxe-zenbakia",
           "street": "Kalea"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
           "city": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "housenumber": "Zure etxearen zenbakia.",
           "street": "Zure kalearen izena."
         }
       },
@@ -18908,10 +18987,12 @@
         "data": {
           "calendar_title": "Egutegiaren izenburua",
           "city": "Udalerria",
+          "housenumber": "Etxe-zenbakia",
           "street": "Kalea"
         },
         "data_description": {
           "city": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "housenumber": "Zure etxearen zenbakia.",
           "street": "Zure kalearen izena."
         }
       },
@@ -19123,6 +19204,122 @@
           "street": "Zure kalearen izena."
         }
       },
+      "args_avarajkakft_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_avarajkakft_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_balkom_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_balkom_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_bfhullkft_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_bfhullkft_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_collectviridis_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_collectviridis_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
       "args_deponia_hu": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19204,6 +19401,37 @@
           "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
         }
       },
+      "args_delkom_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_delkom_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
       "args_fkf_bo_hu": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19226,6 +19454,37 @@
           "street": "Kalea"
         },
         "data_description": {
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_geo_tapolca_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_geo_tapolca_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
           "street": "Zure kalearen izena."
         }
       },
@@ -19260,6 +19519,168 @@
           "street": "Zure kalearen izena."
         }
       },
+      "args_inno_szolnok_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_inno_szolnok_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_khg_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_khg_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_kisalfoldikhk_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_kisalfoldikhk_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_kozszolg_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_kozszolg_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_lentihuke_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_lentihuke_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_mirehu_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_mirehu_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
       "args_mohu_bp_hu": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19289,6 +19710,161 @@
         "data_description": {
           "house_number": "Zure etxearen zenbakia.",
           "street": "Zure kalearen izena."
+        }
+      },
+      "args_mohumiskolc_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_mohumiskolc_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_nhszszolnok_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_nhszszolnok_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_nhsztatabanya_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_nhsztatabanya_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_nhsztisza_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_nhsztisza_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_pelsokom_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_pelsokom_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
         }
       },
       "args_siokom_hu": {
@@ -19331,7 +19907,65 @@
         },
         "data_description": {}
       },
+      "args_szegedihulladek_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "postcode": "Posta-kodea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "postcode": "Zure posta-kodea."
+        }
+      },
+      "reconfigure_szegedihulladek_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "postcode": "Posta-kodea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "postcode": "Zure posta-kodea."
+        }
+      },
       "args_szelektivkft_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_szelektivkft_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_szova_hu": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
@@ -19345,7 +19979,7 @@
           "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
         }
       },
-      "reconfigure_szelektivkft_hu": {
+      "reconfigure_szova_hu": {
         "title": "Birkonfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
@@ -19356,6 +19990,285 @@
         "data_description": {
           "district": "Zure barrutia edo udalerriko eremua.",
           "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_tappe_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "postcode": "Posta-kodea",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "postcode": "Zure posta-kodea.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_tappe_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "postcode": "Posta-kodea",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "postcode": "Zure posta-kodea.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_ugyfelszolgalat_vertikalgroup_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_ugyfelszolgalat_vertikalgroup_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_vertikalgroup_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_vertikalgroup_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_viridis_pannonia_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_viridis_pannonia_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_vknk_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_vknk_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_zkn_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_zkn_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_zalaispa_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_zalaispa_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_zoldvolgy_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_zoldvolgy_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "district": "Barrutia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "district": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_eakhulladek_hu": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_eakhulladek_hu": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
         }
       },
       "args_eth_erd_hu": {
@@ -19499,6 +20412,37 @@
           "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
         }
       },
+      "args_apricaspa_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "address": "Kalea",
+          "city": "Herria",
+          "house_number": "Etxe-zenbakia"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "address": "Zure kalearen izena.",
+          "city": "Zure hiria edo herria.",
+          "house_number": "Zure etxearen zenbakia."
+        }
+      },
+      "reconfigure_apricaspa_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "address": "Kalea",
+          "city": "Herria",
+          "house_number": "Etxe-zenbakia"
+        },
+        "data_description": {
+          "address": "Zure kalearen izena.",
+          "city": "Zure hiria edo herria.",
+          "house_number": "Zure etxearen zenbakia."
+        }
+      },
       "args_siunet_it": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19524,6 +20468,66 @@
           "comune": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
         }
       },
+      "args_irenambiente_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "city": "Herria",
+          "house_number": "Etxe-zenbakia",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "city": "Zure hiria edo herria.",
+          "house_number": "Zure etxearen zenbakia.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_irenambiente_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "city": "Herria",
+          "house_number": "Etxe-zenbakia",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "city": "Zure hiria edo herria.",
+          "house_number": "Zure etxearen zenbakia.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "args_cogesa_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "area": "Barrutia",
+          "municipality": "Udalerria",
+          "user_type": "User Type"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "area": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_cogesa_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "area": "Barrutia",
+          "municipality": "Udalerria",
+          "user_type": "User Type"
+        },
+        "data_description": {
+          "area": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
       "args_cbbo_it": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19545,6 +20549,37 @@
         },
         "data_description": {
           "comune": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_ilrifiutologo_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "street": "Kalea",
+          "town": "Herria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "house_number": "Zure etxearen zenbakia.",
+          "street": "Zure kalearen izena.",
+          "town": "Zure hiria edo herria."
+        }
+      },
+      "reconfigure_ilrifiutologo_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "street": "Kalea",
+          "town": "Herria"
+        },
+        "data_description": {
+          "house_number": "Zure etxearen zenbakia.",
+          "street": "Zure kalearen izena.",
+          "town": "Zure hiria edo herria."
         }
       },
       "args_mantovaambiente_it": {
@@ -19574,6 +20609,35 @@
           "zona": "Zure barrutia edo udalerriko eremua."
         }
       },
+      "args_idealservice_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "area": "Barrutia",
+          "municipality": "Udalerria",
+          "user_type": "User Type"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "area": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "reconfigure_idealservice_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "area": "Barrutia",
+          "municipality": "Udalerria",
+          "user_type": "User Type"
+        },
+        "data_description": {
+          "area": "Zure barrutia edo udalerriko eremua.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
       "args_econetsrl_eu": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19600,6 +20664,26 @@
           "comune": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
           "zona": "Zure barrutia edo udalerriko eremua."
         }
+      },
+      "args_gespaspa_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "calendar": "Calendar"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
+        }
+      },
+      "reconfigure_gespaspa_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "calendar": "Calendar"
+        },
+        "data_description": {}
       },
       "args_aliaserviziambientali_it": {
         "title": "Konfiguratu iturria",
@@ -19676,6 +20760,30 @@
           "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
         }
       },
+      "args_aimag_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "business": "Business",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
+        }
+      },
+      "reconfigure_aimag_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "business": "Business",
+          "district": "Barrutia",
+          "municipality": "Udalerria"
+        },
+        "data_description": {}
+      },
       "args_satservizi_it": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -19701,6 +20809,53 @@
         "data_description": {
           "area": "Zure barrutia edo udalerriko eremua.",
           "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
+        }
+      },
+      "args_contarina_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "zone": "Eremua"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
+        }
+      },
+      "reconfigure_contarina_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "zone": "Eremua"
+        },
+        "data_description": {}
+      },
+      "args_amaroma_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "house_number": "Zure etxearen zenbakia.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_amaroma_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "house_number": "Zure etxearen zenbakia.",
+          "street": "Zure kalearen izena."
         }
       },
       "args_amsa_it": {
@@ -19733,6 +20888,28 @@
           "city": "Zure hiria edo herria.",
           "house_number": "Zure etxearen zenbakia."
         }
+      },
+      "args_gruppoveritas_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "pdf_url": "Pdf Url",
+          "year": "Year"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
+        }
+      },
+      "reconfigure_gruppoveritas_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "pdf_url": "Pdf Url",
+          "year": "Year"
+        },
+        "data_description": {}
       },
       "args_geovest_it": {
         "title": "Konfiguratu iturria",
@@ -19771,37 +20948,6 @@
           "address_name": "Zure kalearen izena.",
           "numbers": "Zure etxearen zenbakia.",
           "town_id": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala."
-        }
-      },
-      "args_apricaspa_it": {
-        "title": "Konfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "address": "Kalea",
-          "city": "Herria",
-          "house_number": "Etxe-zenbakia"
-        },
-        "data_description": {
-          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "address": "Zure kalearen izena.",
-          "city": "Zure hiria edo herria.",
-          "house_number": "Zure etxearen zenbakia."
-        }
-      },
-      "reconfigure_apricaspa_it": {
-        "title": "Birkonfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "address": "Kalea",
-          "city": "Herria",
-          "house_number": "Etxe-zenbakia"
-        },
-        "data_description": {
-          "address": "Zure kalearen izena.",
-          "city": "Zure hiria edo herria.",
-          "house_number": "Zure etxearen zenbakia."
         }
       },
       "args_asm_pv_it": {
@@ -19860,6 +21006,37 @@
         "data_description": {
           "comune": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
           "zona": "Zure barrutia edo udalerriko eremua."
+        }
+      },
+      "args_etraspa_it": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
+        }
+      },
+      "reconfigure_etraspa_it": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "house_number": "Etxe-zenbakia",
+          "municipality": "Udalerria",
+          "street": "Kalea"
+        },
+        "data_description": {
+          "house_number": "Zure etxearen zenbakia.",
+          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
+          "street": "Zure kalearen izena."
         }
       },
       "args_castelnovetto_pv_it": {
@@ -20062,37 +21239,6 @@
         },
         "data_description": {}
       },
-      "args_etraspa_it": {
-        "title": "Konfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "house_number": "Etxe-zenbakia",
-          "municipality": "Udalerria",
-          "street": "Kalea"
-        },
-        "data_description": {
-          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "house_number": "Zure etxearen zenbakia.",
-          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
-          "street": "Zure kalearen izena."
-        }
-      },
-      "reconfigure_etraspa_it": {
-        "title": "Birkonfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "house_number": "Etxe-zenbakia",
-          "municipality": "Udalerria",
-          "street": "Kalea"
-        },
-        "data_description": {
-          "house_number": "Zure etxearen zenbakia.",
-          "municipality": "Zure udalerriaren izena, hornitzailearen webgunean agertzen den bezala.",
-          "street": "Zure kalearen izena."
-        }
-      },
       "args_gelsiambiente_it": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -20112,90 +21258,6 @@
           "zone": "Eremua"
         },
         "data_description": {}
-      },
-      "args_gruppoveritas_it": {
-        "title": "Konfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "pdf_url": "Pdf Url",
-          "year": "Year"
-        },
-        "data_description": {
-          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da."
-        }
-      },
-      "reconfigure_gruppoveritas_it": {
-        "title": "Birkonfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "pdf_url": "Pdf Url",
-          "year": "Year"
-        },
-        "data_description": {}
-      },
-      "args_ilrifiutologo_it": {
-        "title": "Konfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "house_number": "Etxe-zenbakia",
-          "street": "Kalea",
-          "town": "Herria"
-        },
-        "data_description": {
-          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "house_number": "Zure etxearen zenbakia.",
-          "street": "Zure kalearen izena.",
-          "town": "Zure hiria edo herria."
-        }
-      },
-      "reconfigure_ilrifiutologo_it": {
-        "title": "Birkonfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "house_number": "Etxe-zenbakia",
-          "street": "Kalea",
-          "town": "Herria"
-        },
-        "data_description": {
-          "house_number": "Zure etxearen zenbakia.",
-          "street": "Zure kalearen izena.",
-          "town": "Zure hiria edo herria."
-        }
-      },
-      "args_irenambiente_it": {
-        "title": "Konfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "city": "Herria",
-          "house_number": "Etxe-zenbakia",
-          "street": "Kalea"
-        },
-        "data_description": {
-          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "city": "Zure hiria edo herria.",
-          "house_number": "Zure etxearen zenbakia.",
-          "street": "Zure kalearen izena."
-        }
-      },
-      "reconfigure_irenambiente_it": {
-        "title": "Birkonfiguratu iturria",
-        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
-        "data": {
-          "calendar_title": "Egutegiaren izenburua",
-          "city": "Herria",
-          "house_number": "Etxe-zenbakia",
-          "street": "Kalea"
-        },
-        "data_description": {
-          "city": "Zure hiria edo herria.",
-          "house_number": "Zure etxearen zenbakia.",
-          "street": "Zure kalearen izena."
-        }
       },
       "args_isontinambiente_it": {
         "title": "Konfiguratu iturria",
@@ -32751,11 +33813,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "uprn": "UPRN"
+          "address": "Helbidea"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
-          "uprn": "Zure higiezinaren erreferentzia-zenbaki bakarra (UPRN). {url_www_findmyaddress_co_uk} helbidean aurki dezakezu."
+          "address": "Zure helbide osoa."
         }
       },
       "reconfigure_nottingham_city_gov_uk": {
@@ -32763,10 +33825,10 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
-          "uprn": "UPRN"
+          "address": "Helbidea"
         },
         "data_description": {
-          "uprn": "Zure higiezinaren erreferentzia-zenbaki bakarra (UPRN). {url_www_findmyaddress_co_uk} helbidean aurki dezakezu."
+          "address": "Zure helbide osoa."
         }
       },
       "args_nuneatonandbedworth_gov_uk": {
@@ -32999,10 +34061,12 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
+          "postcode": "Posta-kodea",
           "uprn": "UPRN"
         },
         "data_description": {
           "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "postcode": "Zure posta-kodea.",
           "uprn": "Zure higiezinaren erreferentzia-zenbaki bakarra (UPRN). {url_www_findmyaddress_co_uk} helbidean aurki dezakezu."
         }
       },
@@ -33011,9 +34075,11 @@
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
         "data": {
           "calendar_title": "Egutegiaren izenburua",
+          "postcode": "Posta-kodea",
           "uprn": "UPRN"
         },
         "data_description": {
+          "postcode": "Zure posta-kodea.",
           "uprn": "Zure higiezinaren erreferentzia-zenbaki bakarra (UPRN). {url_www_findmyaddress_co_uk} helbidean aurki dezakezu."
         }
       },
@@ -35839,6 +36905,29 @@
           "street_base": "Zure kalearen izena."
         }
       },
+      "args_charlotte_nc_us": {
+        "title": "Konfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "address": "Helbidea"
+        },
+        "data_description": {
+          "calendar_title": "Hondakinen bilketa-egutegiarentzako izen irakurgarriago edo ulerterrazago bat. Ezer adierazten ez bada, iturriak itzultzen duen izena erabiliko da.",
+          "address": "Zure helbide osoa."
+        }
+      },
+      "reconfigure_charlotte_nc_us": {
+        "title": "Birkonfiguratu iturria",
+        "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
+        "data": {
+          "calendar_title": "Egutegiaren izenburua",
+          "address": "Helbidea"
+        },
+        "data_description": {
+          "address": "Zure helbide osoa."
+        }
+      },
       "args_ics_recyclebycity_com": {
         "title": "Konfiguratu iturria",
         "description": "Konfiguratu zure zerbitzu-hornitzailea. {howto}Informazio gehiago: {docs_url}.",
@@ -36905,6 +37994,7 @@
           "calendar_title": "Egutegiaren izenburua",
           "city": "Herria",
           "country": "Country",
+          "customer_id": "Bezero-zenbakia",
           "state": "State",
           "street": "Kalea",
           "zip_code": "Posta-kodea"
@@ -36923,6 +38013,7 @@
           "calendar_title": "Egutegiaren izenburua",
           "city": "Herria",
           "country": "Country",
+          "customer_id": "Bezero-zenbakia",
           "state": "State",
           "street": "Kalea",
           "zip_code": "Posta-kodea"
@@ -36971,11 +38062,20 @@
       "preset_selected": "Ezin duzu aldi berean aurrezarpen bat hautatu eta balio pertsonalizatuak eman.",
       "sensor_name_empty": "Sentsorearen izena ezin da hutsik egon. Adierazi izen bat.",
       "dedicated_calendar_title_without_use_dedicated_calendar": "Ezin duzu egutegi bereiziaren izenbururik eman egutegi bereizia gaitu gabe.",
+      "invalid_waste_type_mode": "Hautatu baliozko hondakin mota modua.",
+      "waste_type_selection_conflict": "Aldatu ikuspegi orokorra edo erabili hautaketa aurreratua, ez biak batera.",
       "invalid_sensor": "Egiaztatu sentsorearen ezarpenak, txantiloiak eta #RRGGBB kolorea."
     }
   },
   "options": {
     "step": {
+      "waste_types": {
+        "title": "Hondakin motak",
+        "description": "Lehenetsitako ezarpenek banakako araua eta haren egutegi bereizia kentzen dituzte, halakorik badago. Desgaitzeak ezarpenak mantentzen ditu. Erabili aukerako hautaketa aurreratua dauden arauak edo komodinak dituzten arauak ikuspegi orokorreko aldaketetatik bereizita editatzeko.",
+        "data": {
+          "types": "Arauen hautaketa aurreratua (aukerakoa)"
+        }
+      },
       "init": {
         "title": "Hondakinen bilketa-egutegia",
         "menu_options": {
@@ -36996,7 +38096,8 @@
           "use_dedicated_calendar": "Erabili egutegi bereizia",
           "day_offset": "Egun-desplazamendua (mota honetarako soilik)",
           "dedicated_calendar_title": "Egutegi bereiziaren izenburua",
-          "color": "Kolorea (#RRGGBB; hutsik = lehenetsia)"
+          "reset_fields": "Berrezarri banakako ezarpenak (aukerakoa)",
+          "color": "Kolorea"
         },
         "data_description": {
           "delete": "Ezabatu pertsonalizazio hau.",
@@ -37006,7 +38107,9 @@
           "picture": "Bilketa motarako irudi baten bide-izena.",
           "use_dedicated_calendar": "Markatu aukera hau bilketa mota honek bere egutegi-entitatea izan behar badu.",
           "day_offset": "Desplazatu bilketa mota honen datak adierazitako egun kopuruan (negatiboa izan daiteke, adibidez, -1 = egun bat lehenago). Mota honetarako, iturriaren egun-desplazamendua ordezten du. Utzi hutsik iturriaren egun-desplazamendua erabiltzeko.",
-          "dedicated_calendar_title": "Egutegi-entitate bereiziaren izenburua."
+          "dedicated_calendar_title": "Egutegi-entitate bereiziaren izenburua.",
+          "reset_fields": "Hautatutako ezarpenak balio lehenetsietara itzultzen dira, goian balio bat sartu bada ere. Gainerako aldaketak ohiko moduan aplikatzen dira.",
+          "color": "Kolore lehenetsia berreskuratzeko, hautatu Kolorea berrezartzeko zerrendan."
         }
       },
       "source_settings": {
@@ -37071,15 +38174,11 @@
           "date_template": "Data-txantiloi pertsonalizatua",
           "color": "Kolorea (#RRGGBB; hutsik = lehenetsia)"
         }
-      },
-      "waste_types": {
-        "title": "Hondakin motak",
-        "data": {
-          "types": "Hondakin motak"
-        }
       }
     },
     "error": {
+      "invalid_waste_type_mode": "Hautatu baliozko hondakin mota modua.",
+      "waste_type_selection_conflict": "Aldatu ikuspegi orokorra edo erabili hautaketa aurreratua, ez biak batera.",
       "time_format": "Orduak HH:MM formatuan adierazi behar dira.",
       "invalid_template": "Txantiloia ez da baliozkoa. Egiaztatu sintaxia eta saiatu berriro.",
       "name_exists": "Badago izen hori duen sentsore bat. Aukeratu beste izen bat.",
@@ -37093,6 +38192,21 @@
     }
   },
   "selector": {
+    "waste_type_mode": {
+      "options": {
+        "disabled": "Desgaituta",
+        "standard": "Gaituta (lehenetsia)",
+        "individual": "Gaituta (pertsonalizatua)",
+        "keep": "Dauden arauak (editatu bereizita)"
+      }
+    },
+    "collection_plan": {
+      "options": {
+        "none": "Bilketarik ez",
+        "free": "Doako bilketa",
+        "paid": "Ordaindutako bilketa"
+      }
+    },
     "default_sensors": {
       "options": {
         "legacy": "Sentsore bat hondakin mota bakoitzeko",
@@ -37110,6 +38224,16 @@
     "sensor_select": {
       "options": {
         "sensor_select_add_new": "Gehitu sentsore berria"
+      }
+    },
+    "customize_reset_fields": {
+      "options": {
+        "alias": "Aliasa",
+        "icon": "Ikonoa",
+        "picture": "Irudia",
+        "color": "Kolorea",
+        "dedicated_calendar_title": "Egutegi bereiziaren izenburua",
+        "day_offset": "Egun-desplazamendua (mota honetarako soilik)"
       }
     },
     "state_format": {
@@ -37150,6 +38274,7 @@
         "pl": "Poloniera",
         "es": "Gaztelania",
         "eu": "Euskara",
+        "hu": "Magyar",
         "add_custom": "Gehitu sentsore pertsonalizatua",
         "save": "Gorde",
         "reset": "Berrezarri balio lehenetsiak",
@@ -37195,6 +38320,7 @@
         "pl": "Poloniera",
         "es": "Gaztelania",
         "eu": "Euskara",
+        "hu": "Magyar",
         "add_custom": "Gehitu sentsore pertsonalizatua",
         "save": "Gorde",
         "reset": "Berrezarri balio lehenetsiak",
@@ -37240,6 +38366,7 @@
         "pl": "Poloniera",
         "es": "Gaztelania",
         "eu": "Euskara",
+        "hu": "Magyar",
         "add_custom": "Gehitu sentsore pertsonalizatua",
         "save": "Gorde",
         "reset": "Berrezarri balio lehenetsiak",
@@ -37285,6 +38412,7 @@
         "pl": "Poloniera",
         "es": "Gaztelania",
         "eu": "Euskara",
+        "hu": "Magyar",
         "add_custom": "Gehitu sentsore pertsonalizatua",
         "save": "Gorde",
         "reset": "Berrezarri balio lehenetsiak",
@@ -37330,6 +38458,7 @@
         "pl": "Poloniera",
         "es": "Gaztelania",
         "eu": "Euskara",
+        "hu": "Magyar",
         "add_custom": "Gehitu sentsore pertsonalizatua",
         "save": "Gorde",
         "reset": "Berrezarri balio lehenetsiak",
@@ -37375,6 +38504,7 @@
         "pl": "Poloniera",
         "es": "Gaztelania",
         "eu": "Euskara",
+        "hu": "Magyar",
         "add_custom": "Gehitu sentsore pertsonalizatua",
         "save": "Gorde",
         "reset": "Berrezarri balio lehenetsiak",
@@ -37441,6 +38571,7 @@
           "pl": "Poloniera",
           "es": "Gaztelania",
           "eu": "Euskara",
+          "hu": "Magyar",
           "add_custom": "Gehitu sentsore pertsonalizatua",
           "save": "Gorde",
           "reset": "Berrezarri balio lehenetsiak",
@@ -37487,6 +38618,7 @@
           "pl": "Poloniera",
           "es": "Gaztelania",
           "eu": "Euskara",
+          "hu": "Magyar",
           "add_custom": "Gehitu sentsore pertsonalizatua",
           "save": "Gorde",
           "reset": "Berrezarri balio lehenetsiak",
@@ -37533,6 +38665,7 @@
           "pl": "Poloniera",
           "es": "Gaztelania",
           "eu": "Euskara",
+          "hu": "Magyar",
           "add_custom": "Gehitu sentsore pertsonalizatua",
           "save": "Gorde",
           "reset": "Berrezarri balio lehenetsiak",
@@ -37579,6 +38712,7 @@
           "pl": "Poloniera",
           "es": "Gaztelania",
           "eu": "Euskara",
+          "hu": "Magyar",
           "add_custom": "Gehitu sentsore pertsonalizatua",
           "save": "Gorde",
           "reset": "Berrezarri balio lehenetsiak",

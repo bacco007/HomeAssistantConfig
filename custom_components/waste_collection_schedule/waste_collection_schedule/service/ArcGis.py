@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -80,6 +80,9 @@ class CountEnvelope(TypedDict):
 #: can read what the geocoder returned alongside the point (see
 #: :func:`geocoded_location`).
 _LOCATION_ATTR = "arcgis_location"
+
+# Esri ``Addr_type`` values that identify one house rather than a street or city.
+HOUSE_ADDRESS_TYPES = frozenset({"PointAddress", "Subaddress", "StreetAddress"})
 
 
 if TYPE_CHECKING:
@@ -209,13 +212,19 @@ def _locate(
     point: Callable[..., dict[str, Any]] | None = None,
     *,
     fields: str | None = None,
+    address_types: Collection[str] | None = None,
 ) -> dict[str, Any]:
     """Resolve the point a spatial query runs at: params lat/lon, or a geocode.
 
     The resolved point is stashed on the source (see :func:`geocoded_location`)
     so a later stage can read whatever the geocoder returned with it, such as
     the ``City`` a provider keys a holiday table by.
+
+    With ``address_types``, a geocoder match of any other ``Addr_type`` is
+    reported as an unknown address.
     """
+    if address_types is not None:
+        fields = f"{fields},Addr_type" if fields else "Addr_type"
     if point is not None:
         location = point(**source.params)
     else:
@@ -224,6 +233,11 @@ def _locate(
             location = geocode(query, out_fields=fields)
         except ArcGisGeocodeError as e:
             raise SourceArgumentNotFound(field, query) from e
+        if (
+            address_types is not None
+            and location["attributes"].get("Addr_type") not in address_types
+        ):
+            raise SourceArgumentNotFound(field, query)
     setattr(source, _LOCATION_ATTR, location)
     return location
 
@@ -612,6 +626,11 @@ class ArcGisFeatureRetriever(RetrieverFunc):
         result_record_count: cap on the features returned, e.g. ``1`` where
             every match of a clause (the units of one building) carries the
             same schedule and only one should be projected.
+        address_types: geocoder ``Addr_type`` values to accept, usually
+            :data:`HOUSE_ADDRESS_TYPES`. The geocoder answers an unknown house
+            number with the middle of the street or city, which still lies in
+            some zone and would return a stranger's schedule. Any other match is
+            reported as an unknown address. Only applies to ``address`` mode.
     """
 
     def __init__(
@@ -626,6 +645,7 @@ class ArcGisFeatureRetriever(RetrieverFunc):
         point: Callable[..., dict[str, Any]] | None = None,
         headers: Mapping[str, str] | None = None,
         result_record_count: int | None = None,
+        address_types: Collection[str] | None = None,
     ):
         self.feature_url = feature_url
         self.address = None if where is not None or point is not None else address
@@ -636,6 +656,7 @@ class ArcGisFeatureRetriever(RetrieverFunc):
         self.point = point
         self.headers = headers
         self.result_record_count = result_record_count
+        self.address_types = address_types
 
     def __call__(self, source: BaseSource) -> Response:
         if self.where is not None:
@@ -649,7 +670,9 @@ class ArcGisFeatureRetriever(RetrieverFunc):
                 headers=self.headers,
             )
 
-        location = _locate(source, self.address, self.point)
+        location = _locate(
+            source, self.address, self.point, address_types=self.address_types
+        )
         return feature_query(
             _layer_url(self.feature_url),
             geometry=location,
@@ -1020,15 +1043,21 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
     lookup response is validated by :class:`ArcGisFeatureParser`, so a no-match
     raises a clear argument error instead of an ``IndexError``.
 
+    Leave ``lookup_where`` unset for the spatial variant: the ``argument``
+    address is geocoded and the lookup is a point query (which zone polygon is
+    this?), after which the schedule is read by that zone's name.
+
     Args:
         feature_url: Full FeatureServer layer URL (e.g. ``.../FeatureServer/0``)
             the schedule is read from.
         lookup_where: SQL where clause for the lookup (string or a callable
-            resolved against ``**source.params``).
+            resolved against ``**source.params``), or ``None`` to geocode the
+            ``argument`` address and look up the feature at that point.
         schedule_where: ``callable(key, **source.params) -> str`` building the
             second where clause from the extracted key.
         argument: ``source.params`` field name reported in the not-found error,
-            and the value shown with it.
+            and the value shown with it. Without ``lookup_where`` it is also
+            the field holding the address to geocode.
         id_field: feature field pulled from the first match (default ``OBJECTID``).
         lookup_fields: ``outFields`` for the lookup query.
         out_fields: ``outFields`` for the final schedule query.
@@ -1044,7 +1073,7 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
         self,
         feature_url: str,
         *,
-        lookup_where: str | Callable[..., str],
+        lookup_where: str | Callable[..., str] | None = None,
         schedule_where: Callable[..., str],
         argument: str = "address",
         id_field: str = "OBJECTID",
@@ -1071,6 +1100,7 @@ class ArcGisTwoStepFeatureRetriever(RetrieverFunc):
         )
         lookup = feature_query(
             self.lookup_url,
+            geometry=_locate(source, self.argument) if where is None else None,
             where=where,
             out_fields=self.lookup_fields,
             timeout=self.timeout,

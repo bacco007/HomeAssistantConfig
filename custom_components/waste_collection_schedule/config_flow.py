@@ -4,6 +4,7 @@ import json
 import logging
 import types
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal, TypedDict, Union, cast, get_origin
@@ -18,7 +19,9 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    ColorRGBSelector,
     IconSelector,
+    LocationSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -43,7 +46,7 @@ from waste_collection_schedule.exceptions import (
     SourceArgumentSuggestionsExceptionBase,
 )
 from waste_collection_schedule.source_shell import (
-    raw_labels_of,
+    _customize_keys,
 )
 
 from .const import (
@@ -59,7 +62,6 @@ from .const import (
     CONF_SOURCE_ARGS,
     CONF_SOURCE_CALENDAR_TITLE,
     CONF_SOURCE_NAME,
-    CONF_TYPE,
     CONF_USE_DEDICATED_CALENDAR,
     CONFIG_MINOR_VERSION,
     CONFIG_VERSION,
@@ -70,6 +72,14 @@ from .default_sensors import (
     default_sensors_selector,
 )
 from .waste_collection_schedule.colors import validate_color
+from .waste_type_overview import (
+    KEEP,
+    MODES,
+    apply_modes,
+    form_rows,
+    matching_rule_key,
+    overview_rows,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -191,8 +201,90 @@ def _cascade_fields(source_cls) -> list[str]:
     return []
 
 
+def _map_field_bindings(
+    params: Sequence[ConfigParam],
+) -> list[tuple[str, str, str]]:
+    """Return ``(form_key, lat_field, lon_field)`` for every ``map`` param.
+
+    Each ``coords()`` param stores two separate fields (``lat``/``lon``, or
+    whatever names the source passes) in YAML and config-entry data, while the
+    UI renders them as one ``LocationSelector``. The selector is keyed by
+    ``"location"`` unless another param already claims that name.
+    """
+    taken: set[str] = set()
+    map_params: list[ConfigParam] = []
+
+    def _collect(items: Sequence[ConfigParam]) -> None:
+        for param in items:
+            if param.widget == "alternatives" and param.members:
+                _collect(param.members)
+            elif param.widget == "map" and len(param.fields) == 2:
+                map_params.append(param)
+            else:
+                taken.update(param.fields)
+
+    _collect(params)
+
+    bindings: list[tuple[str, str, str]] = []
+    for param in map_params:
+        lat_field, lon_field = param.fields
+        form_key = "location" if "location" not in taken else f"{lat_field}_{lon_field}"
+        taken.add(form_key)
+        bindings.append((form_key, lat_field, lon_field))
+    return bindings
+
+
+def _coords_to_location(
+    values: Mapping[str, Any], lat_field: str, lon_field: str
+) -> dict[str, float] | None:
+    """Build a LocationSelector value from separate lat/lon fields, if valid."""
+    lat: Any = values.get(lat_field)
+    lon: Any = values.get(lon_field)
+    if lat in (None, "") or lon in (None, ""):
+        return None
+    try:
+        return {"latitude": float(lat), "longitude": float(lon)}
+    except (TypeError, ValueError):
+        return None
+
+
+def _expand_map_inputs(
+    params: Sequence[ConfigParam], args_input: dict[str, Any]
+) -> dict[str, Any]:
+    """Split LocationSelector values for ``map`` params back into lat/lon fields."""
+    bindings = _map_field_bindings(params)
+    if not bindings:
+        return args_input
+    expanded = dict(args_input)
+    for form_key, lat_field, lon_field in bindings:
+        if form_key not in expanded:
+            continue
+        point = expanded.pop(form_key)
+        if isinstance(point, Mapping) and "latitude" in point and "longitude" in point:
+            expanded[lat_field] = point["latitude"]
+            expanded[lon_field] = point["longitude"]
+    return expanded
+
+
+def _remap_map_errors(
+    params: Sequence[ConfigParam], errors: dict[str, str]
+) -> dict[str, str]:
+    """Map validation errors on a ``map`` param's lat/lon fields to its form key."""
+    bindings = _map_field_bindings(params)
+    if not bindings or not errors:
+        return errors
+    field_to_form: dict[str, str] = {}
+    for form_key, lat_field, lon_field in bindings:
+        field_to_form[lat_field] = form_key
+        field_to_form[lon_field] = form_key
+    remapped: dict[str, str] = {}
+    for field, err in errors.items():
+        remapped[field_to_form.get(field, field)] = err
+    return remapped
+
+
 def _build_schema_from_params(
-    params: list[ConfigParam],
+    params: Sequence[ConfigParam],
     pre_filled: dict[str, Any],
     args_input: dict[str, Any] | None,
     include_title: bool = True,
@@ -225,6 +317,10 @@ def _build_schema_from_params(
     """
     dependent_options = dependent_options or {}
     error_suggestions = error_suggestions or {}
+    map_bindings = {
+        (lat_field, lon_field): form_key
+        for form_key, lat_field, lon_field in _map_field_bindings(params)
+    }
     vol_args: dict = {}
 
     if include_title:
@@ -247,6 +343,28 @@ def _build_schema_from_params(
         # the parent first. Members of an alternatives() group are forced
         # optional (validate() enforces exactly one group is provided).
         param_optional = force_optional or (not param.required) or bool(param.groups)
+        if param.widget == "map" and len(param.fields) == 2:
+            lat_field, lon_field = param.fields
+            if lat_field in omit_fields or lon_field in omit_fields:
+                return
+            form_key = map_bindings[(lat_field, lon_field)]
+            suggested: dict[str, Any] | None = None
+            if args_input is not None:
+                if form_key in args_input and isinstance(args_input[form_key], Mapping):
+                    suggested = dict(args_input[form_key])
+                else:
+                    suggested = _coords_to_location(args_input, lat_field, lon_field)
+            elif form_key in pre_filled and isinstance(pre_filled[form_key], Mapping):
+                suggested = dict(pre_filled[form_key])
+            else:
+                suggested = _coords_to_location(pre_filled, lat_field, lon_field)
+            map_description = (
+                {"suggested_value": suggested} if suggested is not None else None
+            )
+            marker = vol.Optional if param_optional else vol.Required
+            vol_args[marker(form_key, description=map_description)] = LocationSelector()
+            return
+
         for field_name in param.fields:
             if field_name in omit_fields:
                 continue
@@ -263,6 +381,9 @@ def _build_schema_from_params(
                 list(param.options)
                 if param.widget == "select" and param.options
                 else None
+            )
+            translation_key = (
+                param.translation_key if select_options is not None else None
             )
             options = (
                 dependent_options.get(field_name)
@@ -291,18 +412,19 @@ def _build_schema_from_params(
                 # An option is either a plain value (label == stored value) or a
                 # (label, value) pair, so a cascade can show a name but store an id.
                 # The selector only takes strings, but a source may suggest numbers.
-                selector = SelectSelector(
-                    SelectSelectorConfig(
-                        options=[
-                            SelectOptionDict(label=opt[0], value=opt[1])
-                            if isinstance(opt, tuple)
-                            else SelectOptionDict(label=str(opt), value=str(opt))
-                            for opt in options
-                        ],
-                        mode=SelectSelectorMode.DROPDOWN,
-                        custom_value=True,
-                    )
+                selector_config = SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(label=opt[0], value=opt[1])
+                        if isinstance(opt, tuple)
+                        else SelectOptionDict(label=str(opt), value=str(opt))
+                        for opt in options
+                    ],
+                    mode=SelectSelectorMode.DROPDOWN,
+                    custom_value=not translation_key,
                 )
+                if translation_key:
+                    selector_config["translation_key"] = translation_key
+                selector = SelectSelector(selector_config)
                 # An integer field with suggestions still has to submit an int.
                 vol_args[key] = (
                     vol.All(vol.Coerce(str), selector, vol.Coerce(int))
@@ -320,6 +442,8 @@ def _build_schema_from_params(
             elif param.widget == "boolean":
                 # config_params.boolean(): a true/false toggle.
                 vol_args[key] = BooleanSelector()
+            elif param.widget == "location":
+                vol_args[key] = LocationSelector()
             elif param.widget == "object":
                 # config_params.raw_object(): an arbitrary dict/YAML field
                 # (e.g. extra POST params or HTTP headers).
@@ -362,26 +486,37 @@ def _bind_errors_to_form(
     }
 
 
-def _get_waste_types_for_customize(source_cls, language: str | None) -> list[str]:
-    """Get waste type names from WASTE_TYPES for customization.
-
-    Returns each canonical WasteType's name in ``language`` (the HA UI
-    language, which the entry's SourceShell renders its collections in), so
-    the names match the labels ``Collection.type`` produces at fetch time.
-    Returning the English name regardless of the UI language made the config
-    flow offer an English duplicate of every type already fetched under its
-    localised name, which then became an empty extra sensor (v3 beta feedback,
-    #6561).
-    """
-    from waste_collection_schedule.waste_types import display_name
-
-    waste_types = getattr(source_cls, "WASTE_TYPES", None)
-    if not waste_types:
-        return []
-    return [display_name(wt, language) for wt in waste_types]
+RESETTABLE_CUSTOMIZE_FIELDS = (
+    "alias",
+    "icon",
+    "picture",
+    "color",
+    "dedicated_calendar_title",
+    "day_offset",
+)
 
 
-def get_customize_schema(defaults: dict[str, Any] | None = None):
+def _customize_color_to_hex(value):
+    """Convert a picker RGB value to the unchanged stored HEX format."""
+    if isinstance(value, (list, tuple)):
+        if len(value) != 3 or any(
+            type(channel) is not int or not 0 <= channel <= 255 for channel in value
+        ):
+            raise ValueError("Invalid RGB color")
+        return "#" + "".join(f"{channel:02X}" for channel in value)
+    return validate_color(value)
+
+
+def _customize_color_to_rgb(value):
+    """Prefill valid stored or submitted colors, but never invent an override."""
+    try:
+        color = _customize_color_to_hex(value)
+    except ValueError:
+        return None
+    return [int(color[index : index + 2], 16) for index in (1, 3, 5)]
+
+
+def get_customize_schema(defaults: dict[str, Any] | None = None, reset_fields=()):
     if defaults is None:
         defaults = {}
 
@@ -397,7 +532,12 @@ def get_customize_schema(defaults: dict[str, Any] | None = None):
         vol.Optional(CONF_SHOW, default=defaults.get(CONF_SHOW, True)): cv.boolean,
         vol.Optional(CONF_ICON, description=suggested(CONF_ICON)): IconSelector(),
         vol.Optional(CONF_PICTURE, description=suggested(CONF_PICTURE)): str,
-        vol.Optional("color", description=suggested("color")): str,
+        vol.Optional(
+            "color",
+            description={"suggested_value": rgb}
+            if (rgb := _customize_color_to_rgb(defaults.get("color"))) is not None
+            else None,
+        ): ColorRGBSelector(),
         vol.Optional(
             CONF_USE_DEDICATED_CALENDAR,
             default=defaults.get(CONF_USE_DEDICATED_CALENDAR, UNDEFINED),
@@ -410,7 +550,51 @@ def get_customize_schema(defaults: dict[str, Any] | None = None):
         # (including 0) replaces it for this collection type.
         vol.Optional(CONF_DAY_OFFSET, description=suggested(CONF_DAY_OFFSET)): int,
     }
+    schema[
+        vol.Optional(
+            "reset_fields",
+            default=[
+                field for field in reset_fields if field in RESETTABLE_CUSTOMIZE_FIELDS
+            ],
+        )
+    ] = SelectSelector(
+        SelectSelectorConfig(
+            options=list(RESETTABLE_CUSTOMIZE_FIELDS),
+            multiple=True,
+            mode=SelectSelectorMode.LIST,
+            translation_key="customize_reset_fields",
+        )
+    )
     return schema
+
+
+def waste_type_overview_schema(rows, user_input, advanced_options):
+    """Shared overview UI for setup and later options edits."""
+    schema = {}
+    for field, (_, target, default) in rows.items():
+        modes = (KEEP,) if target is None else MODES
+        selected = (user_input or {}).get(field, default)
+        schema[
+            vol.Optional(field, default=selected if selected in modes else default)
+        ] = SelectSelector(
+            SelectSelectorConfig(
+                options=list(modes),
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key="waste_type_mode",
+            )
+        )
+    schema[vol.Optional("types", default=(user_input or {}).get("types", []))] = (
+        SelectSelector(
+            SelectSelectorConfig(
+                options=advanced_options,
+                multiple=True,
+                custom_value=True,
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key="action",
+            )
+        )
+    )
+    return vol.Schema(schema)
 
 
 EXAMPLE_VALUE_TEMPLATES = {
@@ -995,38 +1179,7 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
             # these, seed the sensors auto-created in finish() on the default
             # path (#6937): a type the source could produce but did not fetch
             # here would otherwise become a permanently empty sensor.
-            fetched_types = list({x.type.strip() for x in resp})
-            self._sensor_type_labels = {x.waste_type.id: x.type for x in resp}
-            self._provider_labels = {x.original_label for x in resp if x.original_label}
-            self._customize_key_ids = {x.type: x.waste_type.id for x in resp}
-            # The selection dropdowns (customize/sensor config) offer a fuller
-            # set: the fetched types plus every canonical WASTE_TYPES name, so a
-            # user can pre-make a sensor for a type not seen in this fetch.
-            self._fetched_types = list(fetched_types)
-            source_cls = module.Source
-            waste_type_names = _get_waste_types_for_customize(source_cls, language)
-            if waste_type_names:
-                self._fetched_types = list(
-                    set(self._fetched_types) | set(waste_type_names)
-                )
-            customize_labels = dict(self._sensor_type_labels)
-            from .waste_collection_schedule.waste_types import display_name
-
-            customize_labels.update(
-                {
-                    wt.id: display_name(wt, language)
-                    for wt in getattr(source_cls, "WASTE_TYPES", ())
-                }
-            )
-            self._customize_targets = [
-                {"value": key, "label": f"{label} ({key})"}
-                for key, label in customize_labels.items()
-            ]
-            self._customize_targets.extend(
-                {"value": label, "label": label}
-                for label in raw_labels_of(resp)
-                if label not in customize_labels
-            )
+            self._prepare_waste_type_overview(module.Source, resp, language)
         except SourceArgumentSuggestionsExceptionBase as e:
             if not hasattr(self, "_error_suggestions"):
                 self._error_suggestions = {}
@@ -1057,6 +1210,45 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
             errors["base"] = "fetch_error"
             description_placeholders["fetch_error_message"] = str(e)
         return errors, description_placeholders, options
+
+    def _prepare_waste_type_overview(self, source_cls, collections, language):
+        """Build the setup overview from declared and fetched types, not provider codes."""
+        from .waste_collection_schedule.waste_types import display_name
+
+        labels = {
+            wt.id: display_name(wt, language)
+            for wt in getattr(source_cls, "WASTE_TYPES", None) or ()
+        }
+        candidates = {}
+        sensor_candidates = {}
+        sensor_labels = {}
+        by_label = {}
+        raw = set()
+        for collection in collections:
+            group = tuple(_customize_keys(collection))
+            # SourceShell strips incidental whitespace in legacy display keys.
+            if collection.waste_type.id.startswith("legacy_"):
+                group = (group[0].strip(),)
+            key = group[0]
+            label = collection.type.strip()
+            sensor_id = collection.waste_type.id
+            labels.setdefault(key, label)
+            candidates.setdefault(key, set()).add(group)
+            sensor_candidates.setdefault(sensor_id, set()).add(group)
+            sensor_labels[sensor_id] = label
+            by_label.setdefault(label, set()).add(key)
+            if collection.original_label:
+                raw.add(collection.original_label)
+        self._setup_labels = labels
+        self._setup_candidates = candidates
+        self._sensor_type_labels = sensor_labels
+        self._sensor_candidates = sensor_candidates
+        self._provider_labels = raw
+        self._customize_key_ids = {
+            label: next(iter(keys))
+            for label, keys in by_label.items()
+            if len(keys) == 1
+        }
 
     def _get_source_instance(self, module, args_input: dict[str, Any]):
         kwargs = args_input
@@ -1355,6 +1547,8 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
             description_placeholders = self._get_description_placeholders(self._id)
         # If all args are filled in
         if args_input is not None:
+            if _is_new_style_source(module.Source):
+                args_input = _expand_map_inputs(module.Source.PARAMS, args_input)
             # if contains method:
             (
                 errors,
@@ -1394,6 +1588,8 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
                 )
                 # Update placeholders with validation errors
                 description_placeholders.update(validation_placeholders)
+                if _is_new_style_source(module.Source):
+                    errors = _remap_map_errors(module.Source.PARAMS, errors)
                 errors = _bind_errors_to_form(errors, description_placeholders, schema)
             else:
                 self._args_data = {
@@ -1436,33 +1632,45 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
                 "default_sensors", list(DEFAULT_SENSOR_KINDS)
             )
             if self._show_customize_config:
-                return await self.async_step_customize_select()
+                return await self.async_step_waste_types()
             return await self.finish()
         return self.async_show_form(step_id="flow_type", data_schema=schema)
 
-    async def async_step_customize_select(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_TYPE): SelectSelector(
-                    SelectSelectorConfig(
-                        options=getattr(
-                            self, "_customize_targets", self._fetched_types
-                        ),
-                        mode=SelectSelectorMode.DROPDOWN,
-                        custom_value=True,
-                        multiple=True,
-                    )
-                ),
-            }
+    async def async_step_waste_types(self, user_input=None) -> ConfigFlowResult:
+        current = self._options.get(CONF_CUSTOMIZE, {})
+        labels = getattr(self, "_setup_labels", {})
+        rows = form_rows(
+            overview_rows(labels, getattr(self, "_setup_candidates", {}), current)
         )
-
+        errors = {}
         if user_input is not None:
-            self._customize_types = list(set(user_input.get(CONF_TYPE, [])))
-            self._fetched_types = list({*self._fetched_types, *self._customize_types})
-            return await self.async_step_customize()
-        return self.async_show_form(step_id="customize_select", data_schema=schema)
+            try:
+                draft, changed, edits = apply_modes(rows, current, user_input)
+            except ValueError:
+                errors["base"] = "invalid_waste_type_mode"
+            else:
+                advanced = user_input.get("types", [])
+                if advanced and (changed or edits):
+                    errors["base"] = "waste_type_selection_conflict"
+                else:
+                    self._options[CONF_CUSTOMIZE] = draft
+                    self._customize_types = list(dict.fromkeys(advanced or edits))
+                    self._customize_index = 0
+                    return await self.async_step_customize()
+        return self.async_show_form(
+            step_id="waste_types",
+            data_schema=waste_type_overview_schema(
+                rows,
+                user_input,
+                [{"value": key, "label": label} for key, label in labels.items()]
+                + [
+                    {"value": key, "label": key}
+                    for key in sorted(getattr(self, "_provider_labels", set()))
+                    if key not in labels
+                ],
+            ),
+            errors=errors,
+        )
 
     async def async_step_customize(
         self, user_input: dict[str, Any] | None = None
@@ -1477,36 +1685,45 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
         if self._customize_index >= len(types):
             return await self.finish()
 
+        key = types[self._customize_index]
+        current = self._options[CONF_CUSTOMIZE].get(key, {})
         errors = {}
-
+        reset_fields = (user_input or {}).get("reset_fields", [])
         if user_input is not None:
-            user_input = dict(user_input)
+            values = {k: v for k, v in user_input.items() if k != "reset_fields"}
             try:
-                if user_input.get("color"):
-                    user_input["color"] = validate_color(user_input["color"])
-                else:
-                    user_input.pop("color", None)
+                if not set(reset_fields).issubset(RESETTABLE_CUSTOMIZE_FIELDS):
+                    raise ValueError("Invalid customization reset field")
+                for field in RESETTABLE_CUSTOMIZE_FIELDS:
+                    value = values.get(field)
+                    if (
+                        field in reset_fields
+                        or value is None
+                        or (isinstance(value, str) and not value.strip())
+                    ):
+                        values.pop(field, None)
+                if "color" in values:
+                    values["color"] = _customize_color_to_hex(values["color"])
             except ValueError:
                 errors["base"] = "invalid_sensor"
-            if user_input.get(CONF_DEDICATED_CALENDAR_TITLE, "") and not user_input.get(
+            if values.get(CONF_DEDICATED_CALENDAR_TITLE) and not values.get(
                 CONF_USE_DEDICATED_CALENDAR, False
             ):
                 errors[CONF_DEDICATED_CALENDAR_TITLE] = (
                     "dedicated_calendar_title_without_use_dedicated_calendar"
                 )
             if not errors:
-                self._options[CONF_CUSTOMIZE][types[self._customize_index]] = user_input
+                self._options[CONF_CUSTOMIZE][key] = values
                 self._customize_index += 1
                 return await self.async_step_customize()
 
-        schema = vol.Schema(get_customize_schema())
-        if errors:
-            schema = self.add_suggested_values_to_schema(schema, user_input)
+        suggested = current if user_input is None else user_input
+        schema = vol.Schema(get_customize_schema(suggested, reset_fields))
         return self.async_show_form(
             step_id="customize",
             data_schema=schema,
             description_placeholders={
-                "type": types[self._customize_index],
+                "type": getattr(self, "_setup_labels", {}).get(key, key),
                 "index": str(self._customize_index + 1),
                 "total": str(len(types)),
             },
@@ -1518,24 +1735,32 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
 
         kinds = getattr(self, "_default_sensor_kinds", list(DEFAULT_SENSOR_KINDS))
         labels = getattr(self, "_sensor_type_labels", {})
-        category_customizations = {
-            getattr(self, "_customize_key_ids", {}).get(k, k): v
-            for k, v in self._options.get(CONF_CUSTOMIZE, {}).items()
-            if k not in getattr(self, "_provider_labels", set())
-        }
-        labels = {
-            key: category_customizations.get(key, {}).get("alias") or label
-            for key, label in labels.items()
-        }
-        self._options[CONF_SENSORS] = build_default_sensors(kinds, labels)
-        self._options["auto_add_types"] = KIND_LEGACY in kinds
-        self._options["device_controls"] = False
         raw: set[str] = getattr(self, "_provider_labels", set())
         mapping = getattr(self, "_customize_key_ids", {})
-        self._options[CONF_CUSTOMIZE] = {
-            mapping.get(k, k) if k not in raw else k: v
+        known = getattr(self, "_setup_labels", {})
+        rules = {
+            mapping.get(k, k) if k not in raw and k not in known else k: v
             for k, v in self._options.get(CONF_CUSTOMIZE, {}).items()
         }
+        # Seed default sensors only from fetched types that have visible records.
+        # A provider variant or glob must not disable unrelated bins of the same type.
+        visible = {}
+        for key, label in labels.items():
+            groups = getattr(self, "_sensor_candidates", {}).get(key) or {(key, label)}
+            matched = [
+                rules.get(matching_rule_key(group, rules), {}) for group in groups
+            ]
+            names = {
+                rule.get("alias") or label
+                for rule in matched
+                if rule.get(CONF_SHOW, True)
+            }
+            if names:
+                visible[key] = next(iter(names)) if len(names) == 1 else label
+        self._options[CONF_SENSORS] = build_default_sensors(kinds, visible)
+        self._options["auto_add_types"] = KIND_LEGACY in kinds
+        self._options["device_controls"] = False
+        self._options[CONF_CUSTOMIZE] = rules
 
         return self.async_create_entry(
             title=self._title,
@@ -1569,6 +1794,8 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
         )
         # If all args are filled in
         if args_input is not None:
+            if _is_new_style_source(module.Source):
+                args_input = _expand_map_inputs(module.Source.PARAMS, args_input)
             # if contains method:
             (
                 errors,
@@ -1584,6 +1811,8 @@ class WasteCollectionConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
                 schema, module = await self.__get_arg_schema(
                     source, config_entry.data["args"], args_input, include_title=False
                 )
+                if _is_new_style_source(module.Source):
+                    errors = _remap_map_errors(module.Source.PARAMS, errors)
                 errors = _bind_errors_to_form(errors, description_placeholders, schema)
             else:
                 data = {**config_entry.data}

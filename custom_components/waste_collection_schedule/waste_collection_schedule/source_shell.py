@@ -227,6 +227,7 @@ def customize_function(entry: Collection, customize: dict[str, Customize]):
     )
     if color is not None:
         entry.set_color(color.color)
+        entry._color_customize_key = color.waste_type
     return entry
 
 
@@ -270,6 +271,7 @@ class SourceShell:
         self._ignore_duplicates = ignore_duplicates
         self._show_original_label = show_original_label
         self._raw_labels: list[str] = []
+        self._type_candidates: dict[str, set[tuple[str, ...]]] = {}
         # Language of the canonical waste-type names this shell renders. Held
         # per shell and bound to every collection it fetches, instead of a
         # process-wide setting that a fetch on an executor thread would read
@@ -306,6 +308,11 @@ class SourceShell:
     def raw_labels(self) -> list[str]:
         """Original provider labels seen in the last fetch (#7444)."""
         return self._raw_labels
+
+    @property
+    def type_candidates(self) -> dict[str, set[tuple[str, ...]]]:
+        """Customize lookup candidates before aliases and visibility are applied."""
+        return self._type_candidates
 
     @property
     def refreshtime(self):
@@ -387,6 +394,20 @@ class SourceShell:
         # Remember the raw labels before any of them are hidden below, so the
         # config flow can offer them in the customize selection (#7444).
         self._raw_labels = raw_labels_of(entries)
+        candidates: dict[str, set[tuple[str, ...]]] = {}
+        for entry in entries:
+            keys = tuple(_customize_keys(entry))
+            candidates.setdefault(keys[0], set()).add(keys)
+        self._type_candidates = candidates
+
+        # Checked on the provider's own dates: hidden types count as published,
+        # and a day offset must not move a date into another year.
+        today = self._refreshtime.date()
+        current_year_dropped = (
+            getattr(self._source, "KEEP_CURRENT_YEAR", False)
+            and bool(entries)
+            and min(e.date for e in entries).year > today.year
+        )
 
         # filter hidden entries
         visible = filter(lambda x: filter_function(x, self._customize), entries)
@@ -413,6 +434,21 @@ class SourceShell:
             for e in result:
                 if e.description_is_raw_label_fallback:
                     e.set_description(None)
+
+        if current_year_dropped:
+            # Already customized by the previous fetch. New data wins on overlap,
+            # e.g. a Jan 1 collection that a day offset moves to Dec 31.
+            kept = [
+                e
+                for e in self._sensor_entries
+                if e.date >= today and e.date.year == today.year and e not in result
+            ]
+            if kept:
+                _LOGGER.info(
+                    f"{self._title}: kept {len(kept)} collections of the current "
+                    "year from the previous fetch"
+                )
+            result = kept + result
 
         # Sensor filters need the distinct bins before the calendar's merge.
         # Copy because merging descriptions below mutates the retained event.
