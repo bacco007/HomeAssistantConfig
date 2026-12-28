@@ -1,47 +1,37 @@
 ---
 weather:
-  - name: "[Weather] Home (Daily)"
+  - name: '[Weather] Home (Daily)'
     unique_id: weather_home_daily
-
-    availability: >
+    availability: |
       {{ has_value('sensor.weather_current_condition')
         and is_number(states('sensor.weather_temperature')) }}
-
-    condition: >
+    condition: |
       {{ states('sensor.weather_current_condition') }}
-
-    temperature: >
+    temperature: |
       {{ states('sensor.weather_temperature') | float(none) }}
-
-    apparent_temperature: >
+    apparent_temperature: |
       {{ states('sensor.weather_apparent_temperature') | float(none) }}
-
-    humidity: >
+    humidity: |
       {{ states('sensor.weather_humidity') | float(none) }}
-
-    pressure: >
-      {{ states('sensor.weather_barometric_pressure') | float(none) }}
-
-    wind_speed: >
+    pressure: '{{ states(''sensor.weather_sea_level_pressure'')|float(none) }}'
+    wind_speed: |
       {{ states('sensor.weather_wind_speed') | float(none) }}
-
-    wind_gust_speed: >
+    wind_gust_speed: |
       {{ states('sensor.weather_wind_gust') | float(none) }}
-
-    wind_bearing: >
+    wind_bearing: |
       {{ states('sensor.weather_wind_bearing') | float(none) }}
-
-    visibility: >
+    visibility: |
       {{ states('sensor.weather_visibility') | float(none) }}
-
-    cloud_coverage: >
+    cloud_coverage: |
       {{ states('sensor.weather_cloud_cover') | float(none) }}
-
-    ozone: >
-      {{ states('sensor.tamworth_north_west_slopes_ozone_o3') | float(none) }}
-
-    temperature_unit: "°C"
-    pressure_unit: "hPa"
-    wind_speed_unit: "km/h"
-    visibility_unit: "km"
-    precipitation_unit: "mm"
+    ozone: '{{ states(''sensor.current_ozone_level'')|float(none) }}'
+    temperature_unit: °C
+    pressure_unit: hPa
+    wind_speed_unit: km/h
+    visibility_unit: km
+    precipitation_unit: mm
+    forecast_daily: |-
+      {% from 'weather_foundation.jinja' import forecast_rows %}
+      {% set f=forecast_rows|as_function %}{% set rows=f('daily').rows %}
+      {% set t=as_datetime(states('sensor.weather_forecasts'),none) %}
+      {% set ns=namespace(items=[]) %}{% if t is not none %}{% for row in rows if row is mapping %}{% set dt=as_datetime(row.get('datetime'),none) %}{% if dt is not none and (as_local(dt) if dt.tzinfo is not none else dt).date()>=as_local(t).date() %}{% set ns.items=ns.items+[row] %}{% endif %}{% endfor %}{% endif %}{{ ns.items[:10] }}

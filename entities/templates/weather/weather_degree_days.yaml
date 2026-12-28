@@ -1,0 +1,37 @@
+---
+triggers:
+  - trigger: time
+    at: 00:10:00
+  - trigger: time
+    at: 00:40:00
+actions:
+  - variables:
+      actual: |-
+        {% set day=(now().date()-timedelta(days=1)).isoformat() %}
+        {% set hi=state_attr('sensor.weather_temperature_today_maximum','previous_day') or {} %}
+        {% set lo=state_attr('sensor.weather_temperature_today_minimum','previous_day') or {} %}
+        {% set a=hi.get('value')|float(none) %}{% set b=lo.get('value')|float(none) %}
+        {% set first=as_datetime(hi.get('first_observed'),none) %}
+        {% set ok=hi.get('date')==day and lo.get('date')==day and hi.get('local_only') and lo.get('local_only') and a is not none and b is not none and a>=b and first is not none and as_local(first).hour<1 %}
+        {{ {'date':day,'mean':(a+b)/2 if ok else none} }}
+sensor:
+  - name: "[Weather] Heating Degree Days"
+    unique_id: weather_heating_degree_days
+    state: "{{ ([0,18-actual.mean]|max)|round(2) if actual.mean is not none else none }}"
+    unit_of_measurement: °C·d
+    state_class: measurement
+    attributes:
+      category: weather
+      date: "{{ actual.date }}"
+      base_temperature: 18
+      method: Daily min/max midpoint, local-only observations
+  - name: "[Weather] Cooling Degree Days"
+    unique_id: weather_cooling_degree_days
+    state: "{{ ([0,actual.mean-18]|max)|round(2) if actual.mean is not none else none }}"
+    unit_of_measurement: °C·d
+    state_class: measurement
+    attributes:
+      category: weather
+      date: "{{ actual.date }}"
+      base_temperature: 18
+      method: Daily min/max midpoint, local-only observations

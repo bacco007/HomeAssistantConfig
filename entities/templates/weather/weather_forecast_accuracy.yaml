@@ -1,0 +1,87 @@
+---
+triggers:
+  - trigger: time
+    at: 06:05:00
+    id: capture
+  - trigger: time
+    at: 00:10:00
+    id: score
+  - trigger: time
+    at: 00:40:00
+    id: retry
+actions:
+  - variables:
+      ledger: |-
+        {% from 'weather_foundation.jinja' import daily_row %}
+        {% set get=daily_row|as_function %}
+        {% set today=now().date().isoformat() %}
+        {% set yesterday=(now().date()-timedelta(days=1)).isoformat() %}
+        {% set providers={'BoM':'east_tamworth_daily','WeatherFlow':'weatherflow_forecast_brisbane_st_daily','Pirate Weather':'pirateweather_daily','MET':'forecast_home_daily','OpenWeatherMap':'openweathermap_daily','WillyWeather':'north_tamworth_daily'} %}
+        {% set prev=state_attr('sensor.weather_forecast_accuracy','pending') or [] %}
+        {% set history=state_attr('sensor.weather_forecast_accuracy','records') or [] %}
+        {% set ns=namespace(pending=[],records=[],scored=state_attr('sensor.weather_forecast_accuracy','last_scored'),actual=state_attr('sensor.weather_forecast_accuracy','actual') or {}) %}
+        {% set cutoff=(now().date()-timedelta(days=30)).isoformat() %}
+        {% for r in history if r[0]>=cutoff %}{% set ns.records=ns.records+[r] %}{% endfor %}
+        {% for r in prev if r[0]>=yesterday %}{% set ns.pending=ns.pending+[r] %}{% endfor %}
+        {% if trigger.id=='capture' %}
+          {% set stamp=state_attr('sensor.weather_forecasts','provider_updated') or {} %}
+          {% for lead in range(1,4) %}
+            {% set target=(now().date()+timedelta(days=lead)).isoformat() %}
+            {% for provider,key in providers.items() %}
+              {% set row=get(state_attr('sensor.weather_forecasts',key) or [],target) %}
+              {% set hi=row.get('temperature')|float(none) %}
+              {% set lo=row.get('templow')|float(none) %}
+              {% set age=as_timestamp(now())-as_timestamp(stamp.get(key),0) %}
+              {% if hi is not none and lo is not none and lo<=hi and 0<=age<=7200 %}
+                {% set matches=namespace(found=false) %}
+                {% for r in ns.pending if r[0]==target and r[1]==lead and r[2]==provider %}{% set matches.found=true %}{% endfor %}
+                {% if not matches.found %}{% set ns.pending=ns.pending+[[target,lead,provider,hi,lo]] %}{% endif %}
+              {% endif %}
+            {% endfor %}
+          {% endfor %}
+        {% elif ns.scored!=yesterday %}
+          {% set maxrow=state_attr('sensor.weather_temperature_today_maximum','previous_day') or {} %}
+          {% set minrow=state_attr('sensor.weather_temperature_today_minimum','previous_day') or {} %}
+          {% set hi=maxrow.get('value')|float(none) %}
+          {% set lo=minrow.get('value')|float(none) %}
+          {% set first=as_datetime(maxrow.get('first_observed'),none) %}
+          {% if maxrow.get('date')==yesterday and minrow.get('date')==yesterday and maxrow.get('local_only') and minrow.get('local_only') and first is not none and as_local(first).hour<1 and hi is not none and lo is not none and hi>=lo %}
+            {% for r in ns.pending if r[0]==yesterday %}
+              {% set ns.records=ns.records+[[r[0],r[1],r[2],(r[3]-hi)|round(2),(r[4]-lo)|round(2)]] %}
+            {% endfor %}
+            {% set ns.scored=yesterday %}
+            {% set ns.actual={'date':yesterday,'high':hi,'low':lo,'method':'Observed local-only extremes; incomplete coverage may remain'} %}
+          {% endif %}
+        {% endif %}
+        {% set future=namespace(items=[]) %}
+        {% for r in ns.pending if r[0]>yesterday or ns.scored!=yesterday %}{% set future.items=future.items+[r] %}{% endfor %}
+        {{ {'pending':future.items[-72:],'records':ns.records[-540:],'last_scored':ns.scored,'actual':ns.actual} }}
+  - variables:
+      summary: |-
+        {% set ns=namespace(rows=[]) %}
+        {% for p in ['BoM','WeatherFlow','Pirate Weather','MET','OpenWeatherMap','WillyWeather'] %}
+          {% for lead in range(1,4) %}
+            {% set r=namespace(high=[],low=[],ah=[],al=[]) %}
+            {% for row in ledger.records if row[1]==lead and row[2]==p %}
+              {% set r.high=r.high+[row[3]] %}{% set r.low=r.low+[row[4]] %}
+              {% set r.ah=r.ah+[row[3]|abs] %}{% set r.al=r.al+[row[4]|abs] %}
+            {% endfor %}
+            {% set n=r.high|length %}
+            {% if n %}
+              {% set ns.rows=ns.rows+[{'provider':p,'lead_days':lead,'samples':n,'high_mae':(r.ah|sum/n)|round(2),'low_mae':(r.al|sum/n)|round(2),'high_bias':(r.high|sum/n)|round(2),'low_bias':(r.low|sum/n)|round(2),'high_max_error':r.ah|max,'low_max_error':r.al|max}] %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        {{ ns.rows }}
+sensor:
+  - name: "[Weather] Forecast Accuracy"
+    unique_id: weather_forecast_accuracy
+    state: "{{ ledger.records|length }}"
+    attributes:
+      category: weather
+      pending: "{{ ledger.pending }}"
+      records: "{{ ledger.records }}"
+      last_scored: "{{ ledger.last_scored }}"
+      actual: "{{ ledger.actual }}"
+      results: "{{ summary }}"
+      method: 06:05 local day +1/+2/+3; errors forecast minus observed, last 30 days; local-only temperature scores

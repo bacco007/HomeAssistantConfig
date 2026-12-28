@@ -1,0 +1,33 @@
+---
+triggers:
+  - trigger: time_pattern
+    minutes: /5
+actions:
+  - variables:
+      solar: |-
+        {% set day=now().date().isoformat() %}
+        {% set t=as_timestamp(now()) %}
+        {% set source=states('sensor.st_00056115_irradiance')|float(none) %}
+        {% set o=states['sensor.st_00056115_irradiance'] %}
+        {% set ts=as_timestamp(o.last_reported|default(o.last_updated),none) if o is not none else none %}
+        {% set valid=source is not none and source>=0 and ts is not none and 0<=t-ts<=1200 %}
+        {% set old=state_attr('sensor.weather_solar_irradiation_daily','sample') or {} %}
+        {% set same=old.get('date')==day %}
+        {% set last=old.get('value')|float(none) %}
+        {% set dt=t-(old.get('time')|float(0)) %}
+        {% set integrate=valid and same and last is not none and 0<dt<=420 %}
+        {% set previous=states('sensor.weather_solar_irradiation_daily')|float(0) if same else 0 %}
+        {% set kwh=previous+(source+last)/2*dt/3600000 if integrate else previous %}
+        {% set previous_minutes=state_attr('sensor.weather_solar_irradiation_daily','coverage_minutes')|float(0) if same else 0 %}
+        {{ {'value':kwh|round(5) if valid or (same and is_number(states('sensor.weather_solar_irradiation_daily'))) else none,'sample':{'date':day,'time':t,'value':source if valid else none},'coverage':(previous_minutes+(dt/60 if integrate else 0))|round(2)} }}
+sensor:
+  - name: "[Weather] Solar Irradiation Daily"
+    unique_id: weather_solar_irradiation_daily
+    state: "{{ solar.value }}"
+    unit_of_measurement: kWh/m²
+    state_class: measurement
+    attributes:
+      category: weather
+      sample: "{{ solar.sample }}"
+      coverage_minutes: "{{ solar.coverage }}"
+      method: Approximate trapezoidal integral of 5-minute local irradiance samples; gaps omitted

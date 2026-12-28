@@ -19,6 +19,7 @@ tts/
 image/
 backups/
 .ha-yamlfix-backup/
+temp/
 
 
 # ==================================================

@@ -1,0 +1,23 @@
+---
+trigger:
+  - platform: time_pattern
+    minutes: /15
+  - platform: homeassistant
+    event: start
+sensor:
+  - name: "[Weather] Source Health"
+    unique_id: weather_source_health
+    device_class: timestamp
+    state: "{{ now().isoformat() }}"
+    attributes:
+      category: weather
+      sources: |-
+        {% set ns=namespace(rows=[]) %}
+        {% for label,e in {'Local temperature': 'sensor.st_00056115_temperature', 'Local rain': 'sensor.st_00056115_precipitation_intensity', 'Airport wind': 'sensor.tamworth_airport_wind_speed_kilometre', 'BoM Australia wind': 'sensor.bom_east_tamworth_sensors_bom_east_tamworth_wind_speed_kilometre', 'WillyWeather wind': 'sensor.north_tamworth_sensors_wind_speed', 'WeatherFlow forecast': 'weather.weatherflow_forecast_brisbane_st', 'Pirate Weather': 'weather.pirateweather', 'MET': 'weather.forecast_home', 'OpenWeatherMap': 'weather.openweathermap', 'OpenUV': 'sensor.current_uv_index', 'BoM forecast': 'weather.east_tamworth', 'WeatherFlow Cloud': 'weather.brisbane_st'}.items() %}
+          {% set o=states[e] %}
+          {% set ts=as_timestamp(o.last_reported|default(o.last_updated),none) if o is not none else none %}
+          {% set age=((as_timestamp(now())-ts)/60)|round(1) if ts is not none else none %}
+          {% set ns.rows=ns.rows+[{'name':label,'entity':e,'available':has_value(e),'age_minutes':age}] %}
+        {% endfor %}
+        {{ ns.rows }}
+      age_basis: HA last reported time, not upstream observation time

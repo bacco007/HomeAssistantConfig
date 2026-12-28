@@ -7,6 +7,9 @@ cards:
     icon: mdi:heart-pulse
     styles: |-
       .bubble-line { background: var(--ha-card-background); opacity: 1; }
-  - !include '/config/ui/cards/health/shared/period_selector.yaml'
-  - !include '/config/ui/cards/health/overview/summary.yaml'
-  - !include '/config/ui/cards/health/overview/physiological_metrics.yaml'
+  - !include /config/ui/cards/health/shared/period_selector.yaml
+  - !include /config/ui/cards/health/overview/monitor.yaml
+  - !include /config/ui/cards/health/overview/progress.yaml
+  - !include /config/ui/cards/health/overview/summary.yaml
+  - !include /config/ui/cards/health/overview/hrv_history.yaml
+  - !include /config/ui/cards/health/overview/rhr_history.yaml

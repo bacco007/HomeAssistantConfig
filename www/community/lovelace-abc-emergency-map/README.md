@@ -4,7 +4,7 @@
 
 ### Interactive Emergency Incident Map for Home Assistant
 
-The visual editor uses a native provider selector for broad Home Assistant frontend compatibility. No remote basemap is enabled by default; the card shows a neutral "No basemap · incidents only" label rather than a warning.
+The visual editor uses a native provider selector for broad Home Assistant frontend compatibility. No remote basemap is enabled by default; the card shows a neutral "No basemap" label rather than a warning. Card interface messages follow the Home Assistant language setting; French is supported.
 
 [![GitHub Release](https://img.shields.io/github/release/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](https://github.com/troykelly/lovelace-abc-emergency-map/releases)
 [![GitHub Activity](https://img.shields.io/github/commit-activity/y/troykelly/lovelace-abc-emergency-map.svg?style=for-the-badge)](https://github.com/troykelly/lovelace-abc-emergency-map/commits/main)
@@ -125,7 +125,7 @@ lower and side edges of the boundary stay visible. Large polygons that do not fi
 ### Animations
 - **Pulse Effects** - New incidents glow/pulse to draw attention
 - **Update Animations** - Visual feedback when incident data changes
-- **Badge Notifications** - Incident count with severity indicator
+- **Badge Notifications** - Incident count on the map
 
 ### Home Assistant Integration
 - **Entity Markers** - Display person, device_tracker, and geo_location entities
@@ -189,6 +189,7 @@ Replace `YOUR_INSTANCE` with your ABC Emergency integration instance name (e.g.,
 |--------|------|---------|-------------|
 | `show_zones` | boolean | true | Show Home Assistant zones |
 | `show_warning_levels` | boolean | true | Show ABC Emergency polygons |
+| `show_legend` | boolean | true | Show the expandable **Warning levels** key below the map |
 | `show_history` | boolean | false | Show entity movement trails |
 | `show_badge` | boolean | true | Show incident count badge |
 | `group_markers` | boolean | false | Keep warnings and people at the same place reachable ([details](docs/configuration.md#grouped-markers)) |
@@ -211,14 +212,15 @@ See the [full configuration reference](docs/configuration.md) for all 40+ option
 
 ## Australian Warning System
 
-This card uses the official Australian Warning System color scheme:
+Open **Warning levels** below the map to match incident pins to their meanings. The card uses its own symbols so you can tell levels apart without relying on color. The default colors are:
 
-| Level | Color | Meaning |
-|-------|-------|---------|
-| **Emergency Warning** | Red (#cc0000) | You are in immediate danger and need to take action now |
-| **Watch and Act** | Orange (#ff6600) | Conditions are changing - prepare to take action |
-| **Advice** | Yellow (#ffcc00) | An incident is occurring - stay informed |
-| **Information** | Blue (#3366cc) | General information about an event |
+| Level | Pin symbol | Color | Meaning |
+|-------|------------|-------|---------|
+| **Emergency Warning** | Triangle with `!` | Red (#cc0000) | You are in immediate danger and need to take action now |
+| **Watch and Act** | Diamond with `!` | Orange (#ff6600) | Conditions are changing – start taking action |
+| **Advice** | `!` alone | Yellow (#ffcc00) | An incident is occurring – stay informed |
+| **Information** | Circled `i` | Blue (#3366cc) | General information about an event |
+| **Unknown** | `?` | Grey | The source gives no recognised level |
 
 For more details, see [Australian Warning System reference](docs/australian-warning-system.md).
 

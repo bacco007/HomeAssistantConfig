@@ -1,0 +1,25 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {% set h = 'sensor.personal_health_history' %}
+  {% set metrics = state_attr(h,'metrics') or {} %}
+  {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
+  
+  {% set rows=[('weight','Weight','kg'),('body_fat','Body fat','%'),('lean_mass','Lean mass','kg'),('systolic','Systolic','mmHg'),('diastolic','Diastolic','mmHg'),('rhr','Resting HR','bpm'),('hrv','HRV','ms'),('asleep','Sleep','h'),('walking_speed','Walking speed','m/s'),('vo2','VO₂ max','mL/kg/min')] %}
+  <div class="p-3"><div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">Health progress</div><div class="text-xs opacity-75">{{ p }} days</div></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.15fr) repeat(3,minmax(0,1fr));gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums">
+      <div class="opacity-70">Metric</div><div class="text-right opacity-70">Latest</div><div class="text-right opacity-70">Change</div><div class="text-right opacity-70">Baseline Δ</div>
+      {% for key,label,unit in rows %}
+        {% set m=metrics.get(key,{}) %}{% set a=m.get(p,{}) %}{% set b=m.get('baseline',{}) %}
+        <div style="padding:7px 0;border-top:1px solid rgba(128,128,128,.12)">{{ label }}<div class="text-xs opacity-65">{{ unit }}</div></div>
+        <div class="text-right">{{ m.get('latest')|round(2) if m.get('latest') is number else '—' }}</div>
+        <div class="text-right">{{ '%+.2f'|format(a.get('change')) if a.get('change') is number else '—' }}</div>
+        <div class="text-right">{{ '%+.2f'|format(b.get('change')) if b.get('change') is number else '—' }}</div>
+      {% endfor %}
+    </div>
+    <div class="text-xs opacity-70 mt-2">Baseline = first collected sample on/after {{ state_attr(h,'baseline_date') or 'the earliest collection date' }}. Changes compare observed values, not continuous daily measurements.</div>
+  </div>

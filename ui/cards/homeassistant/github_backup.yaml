@@ -47,3 +47,162 @@ cards:
         {% set colour = blue %}
         {% set background = 'rgba(96,165,250,.10)' %}
         {% set icon = 'mdi:sync' %}
+      {% elif status in ['success', 'up_to_date'] and health == 'off' %}
+        {% set label = 'Backup status needs attention' %}
+        {% set colour = amber %}
+        {% set background = 'rgba(251,191,36,.10)' %}
+        {% set icon = 'mdi:clock-alert-outline' %}
+      {% elif status in ['success', 'up_to_date'] and health == 'on' %}
+        {% set label = 'Repository up to date' if status == 'up_to_date' else 'Backup successful' %}
+        {% set colour = green %}
+        {% set background = 'rgba(74,222,128,.09)' %}
+        {% set icon = 'mdi:check-circle-outline' %}
+      {% elif status in ['success', 'up_to_date'] %}
+        {% set label = 'Last run successful' %}
+        {% set colour = neutral %}
+        {% set background = 'rgba(128,128,128,.10)' %}
+        {% set icon = 'mdi:information-outline' %}
+      {% else %}
+        {% set label = 'Backup data unavailable' %}
+        {% set colour = neutral %}
+        {% set background = 'rgba(128,128,128,.10)' %}
+        {% set icon = 'mdi:cloud-question' %}
+      {% endif %}
+
+      {% macro local_time(value) -%}
+        {{ as_local(value).strftime('%d %b %Y · %H:%M') if value is not none else '—' }}
+      {%- endmacro %}
+
+      <div style="padding:10px;box-sizing:border-box;min-width:0;
+                  font-variant-numeric:tabular-nums;color:var(--primary-text-color)">
+
+        <div style="display:flex;align-items:center;gap:9px;padding:10px;
+                    background:{{ background }};border-radius:10px">
+          <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:25px;flex-shrink:0"></ha-icon>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:14px;font-weight:650;color:{{ colour }}">{{ label }}</div>
+            <div style="font-size:11px;opacity:.75;margin-top:2px">
+              {% if status == 'running' and started is not none %}
+                Started {{ local_time(started) }}
+              {% elif finished is not none %}
+                Last attempt {{ local_time(finished) }}
+              {% elif not valid %}
+                Waiting for backup monitoring data
+              {% else %}
+                Last attempt time unavailable
+              {% endif %}
+            </div>
+          </div>
+          <div style="font-size:10px;font-weight:600;color:{{ colour }};white-space:nowrap">
+            {% if status == 'running' %}
+              {{ 'RUNNING' if health == 'on' else 'CHECK' }}
+            {% elif status == 'failed' %}
+              FAILED
+            {% elif health == 'on' and valid %}
+              HEALTHY
+            {% elif health == 'off' and valid %}
+              CHECK
+            {% else %}
+              UNKNOWN
+            {% endif %}
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+                    gap:6px;margin-top:8px">
+          {% set times = [
+            ('mdi:shield-check-outline', 'Last successful backup', last_success),
+            ('mdi:cloud-upload-outline', 'Last push to GitHub', last_push)
+          ] %}
+          {% for metric_icon, name, value in times %}
+            <div style="padding:9px;background:rgba(128,128,128,.08);border-radius:9px;min-width:0">
+              <div style="display:flex;align-items:center;gap:4px;color:var(--secondary-text-color);font-size:11px">
+                <ha-icon icon="{{ metric_icon }}" style="--mdc-icon-size:14px;color:{{ blue }};flex-shrink:0"></ha-icon>
+                {{ name }}
+              </div>
+              {% if value is not none %}
+                <div style="font-size:18px;font-weight:650;line-height:1.3;margin-top:4px">
+                  {{ as_local(value).strftime('%H:%M') }}
+                </div>
+                <div style="font-size:11px;opacity:.7">{{ as_local(value).strftime('%d %b %Y') }}</div>
+              {% else %}
+                <div style="font-size:18px;color:{{ neutral }};margin-top:4px">—</div>
+                <div style="font-size:11px;opacity:.7">Not recorded</div>
+              {% endif %}
+            </div>
+          {% endfor %}
+          {% set numbers = [
+            ('mdi:file-edit-outline','Uncommitted files',files),
+            ('mdi:source-commit','Unpushed commits',ahead)
+          ] %}
+          {% for metric_icon, name, value in numbers %}
+            {% set c = neutral if value is none else green if value == 0 else amber %}
+            <div style="padding:9px;background:rgba(128,128,128,.08);border-radius:9px;min-width:0">
+              <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">
+                <ha-icon icon="{{ metric_icon }}" style="--mdc-icon-size:14px;color:{{ c }};flex-shrink:0"></ha-icon>
+                {{ name }}
+              </div>
+              <div style="font-size:20px;font-weight:650;margin-top:3px;color:{{ c }}">
+                {{ value if value is not none else '—' }}
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
+                    gap:4px 10px;padding:9px 0 5px">
+          <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">
+            <ha-icon icon="mdi:timer-outline" style="--mdc-icon-size:15px;color:{{ blue }}"></ha-icon>
+            Duration
+            <span style="font-weight:600;color:var(--primary-text-color)">
+              {{ duration ~ ' s' if duration is not none else '—' }}
+            </span>
+          </div>
+          {% if commit %}
+            <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">
+              <ha-icon icon="mdi:source-commit" style="--mdc-icon-size:14px"></ha-icon>
+              <span style="font-family:monospace;color:var(--primary-text-color)">{{ commit | string | e }}</span>
+            </div>
+          {% endif %}
+        </div>
+
+        {% if behind is not none and behind > 0 %}
+          <div style="padding:8px;margin-top:4px;border-radius:8px;background:rgba(251,191,36,.09);
+                      color:{{ amber }};font-size:12px;overflow-wrap:anywhere">
+            {{ behind }} remote commit{{ 's' if behind != 1 else '' }} ahead of local branch.
+            Review before pushing.
+          </div>
+        {% endif %}
+
+        {% if status == 'failed' or last_error %}
+          {% set active_error = status == 'failed' %}
+          <div style="margin-top:7px;padding:8px;border-radius:8px;
+                      background:{{ 'rgba(248,113,113,.10)' if active_error else 'rgba(128,128,128,.07)' }};
+                      overflow-wrap:anywhere">
+            <div style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
+                        color:{{ red if active_error else neutral }}">
+              <ha-icon icon="{{ 'mdi:alert-outline' if active_error else 'mdi:history' }}"
+                       style="--mdc-icon-size:15px;flex-shrink:0"></ha-icon>
+              {{ 'Current error' if active_error else 'Previous error' }}
+            </div>
+            <div style="font-size:12px;margin-top:3px">
+              {{ (current_error or last_error or 'No error detail reported') | string | e if active_error else last_error | string | e }}
+            </div>
+            {% if error_time is not none %}
+              <div style="font-size:10px;opacity:.7;margin-top:3px">{{ local_time(error_time) }}</div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <div style="font-size:10px;opacity:.60;margin-top:7px">
+          Counts are snapshots from the last completed backup attempt.
+        </div>
+      </div>
+
+    card_mod:
+      style: |
+        ha-card {
+          min-width: 0;
+          box-sizing: border-box;
+          overflow: hidden;
+        }

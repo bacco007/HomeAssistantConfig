@@ -3,14 +3,14 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Cardiovascular
+    name: Blood pressure & cardiovascular
     icon: mdi:heart-pulse
-    styles: '.bubble-line { background: var(--ha-card-background); opacity: 1; }'
-  - !include '/config/ui/cards/health/cardiovascular/heart_rate.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/resting_heart_rate.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/heart_rate_variability.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/blood_pressure.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/fitness.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/hr_history.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/hrv_history.yaml'
-  - !include '/config/ui/cards/health/cardiovascular/apple_hrv_history.yaml'
+    styles: |-
+      .bubble-line { background: var(--ha-card-background); opacity: 1; }
+  - !include /config/ui/cards/health/cardiovascular/blood_pressure.yaml
+  - !include /config/ui/cards/health/cardiovascular/bp_history.yaml
+  - !include /config/ui/cards/health/cardiovascular/bp_recent.yaml
+  - !include /config/ui/cards/health/cardiovascular/recorder_history.yaml
+  - !include /config/ui/cards/health/cardiovascular/heart_rate.yaml
+  - !include /config/ui/cards/health/cardiovascular/heart_rate_variability.yaml
+  - !include /config/ui/cards/health/cardiovascular/fitness.yaml

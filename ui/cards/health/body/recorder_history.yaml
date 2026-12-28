@@ -1,0 +1,21 @@
+---
+type: custom:statistics-graph-chart-card
+card_header: Weight · recorder state means (30d)
+hours_to_show: 720
+group_by: date
+height: 160
+show_now_line: false
+show_grid: false
+animate_graph: false
+show_y2_axis: false
+state_layout: horizontal
+entities:
+- entity: sensor.body_mass_thomas
+  name: Weight
+  aggregate_func: avg
+  color: '#60a5fa'
+  decimals: 1
+  show_state: false
+  show_trend_icon: false
+  show_in_legend: true
+annotations: []

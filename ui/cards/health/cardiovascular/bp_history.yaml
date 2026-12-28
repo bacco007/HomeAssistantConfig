@@ -1,0 +1,107 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {%- set series = state_attr('sensor.personal_health_history','series') or {} -%}
+  {%- set days = {'Last 7 days':7,'Last 14 days':14,'Last 30 days':30,'Last 90 days':90,'Last 180 days':180,'Last 365 days':365}.get(states('input_select.health_period'),30) -%}
+  {%- set midnight = today_at('00:00') -%}
+  {%- set start = as_timestamp(midnight - timedelta(days=days-1)) -%}
+  {%- set end = as_timestamp(midnight + timedelta(days=1)) -%}
+  {%- set definitions = [["systolic", "Systolic", "#60a5fa"], ["diastolic", "Diastolic", "#a78bfa"]] -%}
+  {%- set data = namespace(traces=[], values=[], count=0, thinned=false) -%}
+  {%- for key, label, colour in definitions -%}
+  {%- set points = namespace(rows=[]) -%}
+  {%- for row in series.get(key,[]) -%}
+  {%- if row is sequence and row is not string and row|count == 2 -%}
+  {%- set raw = row[0]|string -%}
+  {%- set parsed = as_datetime(raw,none) -%}
+  {%- set t = as_timestamp(parsed.replace(tzinfo=midnight.tzinfo),none) if parsed is not none and raw|length == 10 else as_timestamp(raw,none) -%}
+  {%- set v = row[1]|float(none) -%}
+  {%- if t is not none and v is not none and start <= t < end -%}
+  {%- set points.rows = points.rows + [{'t':t,'v':v}] -%}
+  {%- endif -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {%- set ordered = points.rows|sort(attribute='t') -%}
+  {%- set count = ordered|count -%}
+  {%- set sampled = namespace(rows=[]) -%}
+  {%- if count > 100 -%}
+  {%- set data.thinned = true -%}
+  {%- set step = (count/48)|round(0,'ceil')|int -%}
+  {%- set sampled.rows = [ordered[0],ordered[-1]] -%}
+  {%- for i in range(0,count,step) -%}
+  {%- set bucket = ordered[i:i+step] -%}
+  {%- set sampled.rows = sampled.rows + [bucket|min(attribute='v'),bucket|max(attribute='v')] -%}
+  {%- endfor -%}
+  {%- else -%}
+  {%- set sampled.rows = ordered -%}
+  {%- endif -%}
+  {%- set data.traces = data.traces + [{'label':label,'colour':colour,'rows':sampled.rows,'count':count,'latest':ordered[-1] if count else none,'min':(ordered|min(attribute='v')).v if count else none,'max':(ordered|max(attribute='v')).v if count else none}] -%}
+  {%- set data.count = data.count + count -%}
+  {%- if count -%}
+  {%- set data.values = data.values + [(ordered|min(attribute='v')).v,(ordered|max(attribute='v')).v] -%}
+  {%- endif -%}
+  {%- endfor -%}
+  <div style="padding:12px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+      <div style="font-size:13px;font-weight:600">Paired blood pressure (mmHg)</div>
+      <div style="font-size:11px;color:var(--secondary-text-color);white-space:nowrap">{{ days }}d</div>
+    </div>
+  {%- if data.count == 0 -%}
+      <div style="padding:12px;border-radius:9px;background:rgba(128,128,128,.07);display:flex;align-items:center;gap:8px;color:var(--secondary-text-color);font-size:12px">
+        <ha-icon icon="mdi:chart-scatter-plot" style="--mdc-icon-size:20px"></ha-icon>
+        {{ 'Waiting for collected measurements in this period' if has_value('sensor.personal_health_history') else 'Measurement history sensor unavailable' }}
+      </div>
+  {%- else -%}
+  {%- set actual_min = data.values|min -%}
+  {%- set actual_max = data.values|max -%}
+  {%- set pad = [0.1,(actual_max-actual_min)*0.09,actual_max|abs*0.015]|max -%}
+  {%- set low = actual_min-pad -%}
+  {%- set high = actual_max+pad -%}
+      
+      <div style="display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:5px">
+        <div style="position:relative;height:134px;font-size:10px;color:var(--secondary-text-color);text-align:right">
+  {%- for i in range(5) -%}
+  {%- set value = high-(high-low)*i/4 -%}
+            <div style="position:absolute;right:3px;top:{{ i*25 }}%;transform:translateY(-50%);white-space:nowrap">{{ value|round(2) }}</div>
+  {%- endfor -%}
+        </div>
+        <div style="position:relative;height:134px;margin:0 4px;min-width:0">
+  {%- for i in range(5) -%}
+            <div style="position:absolute;top:{{ i*25 }}%;left:0;right:0;border-top:1px solid rgba(128,128,128,.16)"></div>
+  {%- endfor -%}
+  {%- for i in range(5) -%}
+            <div style="position:absolute;left:{{ i*25 }}%;top:0;bottom:0;border-left:1px solid rgba(128,128,128,.10)"></div>
+  {%- endfor -%}
+  {%- for trace in data.traces -%}
+  {%- for pt in trace.rows -%}
+  {%- set x = (pt.t-start)/(end-start)*100 -%}
+  {%- set y = (pt.v-low)/(high-low)*100 -%}
+              <div title="{{ trace.label|e }} · {{ pt.v|round(2) }} · {{ pt.t|timestamp_custom('%d %b %H:%M',true) }}" style="position:absolute;left:{{ x|round(2) }}%;bottom:{{ y|round(2) }}%;transform:translate(-50%,50%);width:6px;height:6px;border-radius:50%;background:{{ trace.colour }};opacity:.90"></div>
+  {%- endfor -%}
+  {%- endfor -%}
+        </div>
+        <div></div>
+        <div style="display:flex;justify-content:space-between;margin:7px 0 0;font-size:10px;color:var(--secondary-text-color)">
+          <span>{{ start|timestamp_custom('%d %b',true) }}</span>
+          <span>{{ ((start+end)/2)|timestamp_custom('%d %b',true) }}</span>
+          <span>{{ (end-1)|timestamp_custom('%d %b',true) }}</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+  {%- for trace in data.traces -%}
+          <div style="flex:1 1 110px;min-width:0;padding:7px;border-radius:8px;background:rgba(128,128,128,.07)">
+            <div style="display:flex;gap:5px;align-items:center;color:var(--secondary-text-color);font-size:11px">
+              <span style="width:7px;height:7px;border-radius:50%;background:{{ trace.colour }};flex-shrink:0"></span>{{ trace.label|e }}
+            </div>
+            <div style="font-size:15px;font-weight:600;color:{{ trace.colour }}">{{ trace.latest.v|round(2) if trace.count else '—' }}</div>
+            <div style="font-size:10px;color:var(--secondary-text-color)">{{ trace.count }} {{ 'reading' if trace.count == 1 else 'readings' }}{% if trace.count > 100 %} · sampled plot{% endif %}</div>
+          </div>
+  {%- endfor -%}
+      </div>
+      <div style="font-size:10px;color:var(--secondary-text-color);margin-top:7px">Actual recorded measurements; gaps are not filled.{% if data.thinned %} High-density series show interval extremes and endpoints.{% endif %}</div>
+  {%- endif -%}
+  </div>

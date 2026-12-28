@@ -1,213 +1,380 @@
 ---
 triggers:
-  - trigger: homeassistant
-    event: start
-
-  - trigger: event
-    event_type: event_template_reloaded
-
+  - trigger: time_pattern
+    minutes: /15
+    id: scheduled
   - trigger: state
     entity_id: input_boolean.ha_startup_pending
     to: "off"
-
-  - trigger: time_pattern
-    minutes: "/15"
-
-  - trigger: state
-    entity_id:
-      - weather.astroweather_backyard
-      - weather.brisbane_st
-      - weather.east_tamworth
-      - weather.east_tamworth_hourly
-      - weather.forecast_home
-      - weather.openweathermap
-      - weather.pirateweather
-      - weather.weatherflow_forecast_brisbane_st
-    from:
-      - unknown
-      - unavailable
-    not_to:
-      - unknown
-      - unavailable
-
+    id: startup
 actions:
   - variables:
-      hourly_providers:
-        - weather.astroweather_backyard
-        - weather.brisbane_st
-        - weather.east_tamworth_hourly
-        - weather.forecast_home
-        - weather.openweathermap
-        - weather.pirateweather
-        - weather.weatherflow_forecast_brisbane_st
-
-      daily_providers:
-        - weather.brisbane_st
-        - weather.east_tamworth
-        - weather.forecast_home
-        - weather.openweathermap
-        - weather.pirateweather
-        - weather.weatherflow_forecast_brisbane_st
-
-      hourly: {}
-      daily: {}
-
-  - variables:
-      available_hourly: >
-        {% set ns = namespace(entities=[]) %}
-        {% for entity in hourly_providers %}
-          {% set features = state_attr(entity, 'supported_features') | int(0) %}
-          {% if has_value(entity) and (features | bitwise_and(2)) > 0 %}
-            {% set ns.entities = ns.entities + [entity] %}
-          {% endif %}
-        {% endfor %}
-        {{ ns.entities }}
-
-      available_daily: >
-        {% set ns = namespace(entities=[]) %}
-        {% for entity in daily_providers %}
-          {% set features = state_attr(entity, 'supported_features') | int(0) %}
-          {% if has_value(entity) and (features | bitwise_and(1)) > 0 %}
-            {% set ns.entities = ns.entities + [entity] %}
-          {% endif %}
-        {% endfor %}
-        {{ ns.entities }}
-
+      collector_time: "{{ now().isoformat() }}"
+      daily_due:
+        "{{ trigger.id=='startup' or now().minute in [0,30] or not state_attr('sensor.weather_forecasts','daily_successful_count')
+        }}"
+      r0: {}
+      r1: {}
+      r2: {}
+      r3: {}
+      r4: {}
+      r5: {}
+      r6: {}
+      r7: {}
+      r8: {}
+      r9: {}
+      r10: {}
+      r11: {}
+      r12: {}
+      r13: {}
+      r14: {}
   - if:
       - condition: template
-        value_template: "{{ available_hourly | count > 0 }}"
+        value_template:
+          "{{ has_value('weather.astroweather_backyard') and (state_attr('weather.astroweather_backyard','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
     then:
       - action: weather.get_forecasts
         continue_on_error: true
+        target:
+          entity_id: weather.astroweather_backyard
         data:
           type: hourly
-        target:
-          entity_id: "{{ available_hourly }}"
-        response_variable: hourly
-
+        response_variable: r0
   - if:
       - condition: template
-        value_template: "{{ available_daily | count > 0 }}"
+        value_template:
+          "{{ has_value('weather.brisbane_st') and (state_attr('weather.brisbane_st','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
     then:
       - action: weather.get_forecasts
         continue_on_error: true
+        target:
+          entity_id: weather.brisbane_st
+        data:
+          type: hourly
+        response_variable: r1
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.east_tamworth_hourly') and (state_attr('weather.east_tamworth_hourly','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.east_tamworth_hourly
+        data:
+          type: hourly
+        response_variable: r2
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.forecast_home') and (state_attr('weather.forecast_home','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: hourly
+        response_variable: r3
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.openweathermap') and (state_attr('weather.openweathermap','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.openweathermap
+        data:
+          type: hourly
+        response_variable: r4
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.pirateweather') and (state_attr('weather.pirateweather','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.pirateweather
+        data:
+          type: hourly
+        response_variable: r5
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.weatherflow_forecast_brisbane_st') and (state_attr('weather.weatherflow_forecast_brisbane_st','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.weatherflow_forecast_brisbane_st
+        data:
+          type: hourly
+        response_variable: r6
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.north_tamworth') and (state_attr('weather.north_tamworth','supported_features')|int(0)|bitwise_and(2))>0
+          }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.north_tamworth
+        data:
+          type: hourly
+        response_variable: r7
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.brisbane_st') and (state_attr('weather.brisbane_st','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.brisbane_st
         data:
           type: daily
+        response_variable: r8
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.east_tamworth') and (state_attr('weather.east_tamworth','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
         target:
-          entity_id: "{{ available_daily }}"
-        response_variable: daily
-
+          entity_id: weather.east_tamworth
+        data:
+          type: daily
+        response_variable: r9
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.forecast_home') and (state_attr('weather.forecast_home','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.forecast_home
+        data:
+          type: daily
+        response_variable: r10
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.openweathermap') and (state_attr('weather.openweathermap','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.openweathermap
+        data:
+          type: daily
+        response_variable: r11
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.pirateweather') and (state_attr('weather.pirateweather','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.pirateweather
+        data:
+          type: daily
+        response_variable: r12
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.weatherflow_forecast_brisbane_st') and (state_attr('weather.weatherflow_forecast_brisbane_st','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.weatherflow_forecast_brisbane_st
+        data:
+          type: daily
+        response_variable: r13
+  - if:
+      - condition: template
+        value_template:
+          "{{ has_value('weather.north_tamworth') and (state_attr('weather.north_tamworth','supported_features')|int(0)|bitwise_and(1))>0
+          and daily_due }}"
+    then:
+      - action: weather.get_forecasts
+        continue_on_error: true
+        target:
+          entity_id: weather.north_tamworth
+        data:
+          type: daily
+        response_variable: r14
   - variables:
-      hourly_forecasts: >
-        {% set ns = namespace(results={}) %}
-        {% for entity in hourly_providers %}
-          {% set forecast = (hourly | default({}, true))
-            .get(entity, {}).get('forecast', []) %}
-          {% set ns.results = dict(ns.results, **{
-            entity: forecast or []
-          }) %}
+      c0: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('astroweather_backyard_hourly', r0, 'weather.astroweather_backyard', 'hourly', collector_time, daily_due) }}
+      c1: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('brisbane_st_hourly', r1, 'weather.brisbane_st', 'hourly', collector_time, daily_due) }}
+      c2: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('east_tamworth_hourly_hourly', r2, 'weather.east_tamworth_hourly', 'hourly', collector_time, daily_due) }}
+      c3: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('forecast_home_hourly', r3, 'weather.forecast_home', 'hourly', collector_time, daily_due) }}
+      c4: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('openweathermap_hourly', r4, 'weather.openweathermap', 'hourly', collector_time, daily_due) }}
+      c5: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('pirateweather_hourly', r5, 'weather.pirateweather', 'hourly', collector_time, daily_due) }}
+      c6: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('weatherflow_forecast_brisbane_st_hourly', r6, 'weather.weatherflow_forecast_brisbane_st', 'hourly', collector_time, daily_due) }}
+      c7: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('north_tamworth_hourly', r7, 'weather.north_tamworth', 'hourly', collector_time, daily_due) }}
+      c8: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('brisbane_st_daily', r8, 'weather.brisbane_st', 'daily', collector_time, daily_due) }}
+      c9: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('east_tamworth_daily', r9, 'weather.east_tamworth', 'daily', collector_time, daily_due) }}
+      c10: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('forecast_home_daily', r10, 'weather.forecast_home', 'daily', collector_time, daily_due) }}
+      c11: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('openweathermap_daily', r11, 'weather.openweathermap', 'daily', collector_time, daily_due) }}
+      c12: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('pirateweather_daily', r12, 'weather.pirateweather', 'daily', collector_time, daily_due) }}
+      c13: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('weatherflow_forecast_brisbane_st_daily', r13, 'weather.weatherflow_forecast_brisbane_st', 'daily', collector_time, daily_due) }}
+      c14: >-
+        {%- from 'weather_foundation.jinja' import cache_provider -%}
+        {%- set f=cache_provider|as_function -%}
+        {{ f('north_tamworth_daily', r14, 'weather.north_tamworth', 'daily', collector_time, daily_due) }}
+  - variables:
+      cache: |-
+        {% set entries = [
+          ('astroweather_backyard_hourly', c0),
+          ('brisbane_st_hourly', c1),
+          ('east_tamworth_hourly_hourly', c2),
+          ('forecast_home_hourly', c3),
+          ('openweathermap_hourly', c4),
+          ('pirateweather_hourly', c5),
+          ('weatherflow_forecast_brisbane_st_hourly', c6),
+          ('north_tamworth_hourly', c7),
+          ('brisbane_st_daily', c8),
+          ('east_tamworth_daily', c9),
+          ('forecast_home_daily', c10),
+          ('openweathermap_daily', c11),
+          ('pirateweather_daily', c12),
+          ('weatherflow_forecast_brisbane_st_daily', c13),
+          ('north_tamworth_daily', c14),
+        ] %}
+        {% set ns=namespace(rows={},times={},successful=[],attempted=[]) %}
+        {% for key,c in entries %}
+          {% set ns.rows=dict(ns.rows,**{key: (c.rows|length>0)}) %}
+          {% set ns.times=dict(ns.times,**{key:c.time}) %}
+          {% if c.success %}{% set ns.successful=ns.successful+[key] %}{% endif %}
+          {% if c.attempted %}{% set ns.attempted=ns.attempted+[key] %}{% endif %}
         {% endfor %}
-        {{ ns.results }}
-
-      daily_forecasts: >
-        {% set ns = namespace(results={}) %}
-        {% for entity in daily_providers %}
-          {% set forecast = (daily | default({}, true))
-            .get(entity, {}).get('forecast', []) %}
-          {% set ns.results = dict(ns.results, **{
-            entity: forecast or []
-          }) %}
-        {% endfor %}
-        {{ ns.results }}
-
+        {{ {'rows':ns.rows,'times':ns.times,'successful':ns.successful,'attempted':ns.attempted} }}
 sensor:
   - name: "[Weather] Forecasts"
     unique_id: weather_forecasts
-    icon: mdi:weather-pouring
     device_class: timestamp
-
-    state: >
-      {{ now().isoformat() }}
-
+    icon: mdi:weather-pouring
+    state: "{{ collector_time }}"
     attributes:
       category: weatherforecast
-
-      # Daily forecasts
-
-      brisbane_st_daily: >
-        {{ daily_forecasts.get('weather.brisbane_st', []) }}
-
-      east_tamworth_daily: >
-        {{ daily_forecasts.get('weather.east_tamworth', []) }}
-
-      forecast_home_daily: >
-        {{ daily_forecasts.get('weather.forecast_home', []) }}
-
-      openweathermap_daily: >
-        {{ daily_forecasts.get('weather.openweathermap', []) }}
-
-      pirateweather_daily: >
-        {{ daily_forecasts.get('weather.pirateweather', []) }}
-
-      weatherflow_forecast_brisbane_st_daily: >
-        {{ daily_forecasts.get(
-          'weather.weatherflow_forecast_brisbane_st', []
-        ) }}
-
-      # Hourly forecasts
-
-      astroweather_backyard_hourly: >
-        {{ hourly_forecasts.get('weather.astroweather_backyard', []) }}
-
-      brisbane_st_hourly: >
-        {{ hourly_forecasts.get('weather.brisbane_st', []) }}
-
-      east_tamworth_hourly_hourly: >
-        {{ hourly_forecasts.get('weather.east_tamworth_hourly', []) }}
-
-      forecast_home_hourly: >
-        {{ hourly_forecasts.get('weather.forecast_home', []) }}
-
-      openweathermap_hourly: >
-        {{ hourly_forecasts.get('weather.openweathermap', []) }}
-
-      pirateweather_hourly: >
-        {{ hourly_forecasts.get('weather.pirateweather', []) }}
-
-      weatherflow_forecast_brisbane_st_hourly: >
-        {{ hourly_forecasts.get(
-          'weather.weatherflow_forecast_brisbane_st', []
-        ) }}
-
-      # Diagnostics
-
-      hourly_providers: >
-        {{ available_hourly }}
-
-      daily_providers: >
-        {{ available_daily }}
-
-      hourly_provider_count: >
-        {{ available_hourly | count }}
-
-      daily_provider_count: >
-        {{ available_daily | count }}
-
-      hourly_successful_count: >
-        {{ hourly_forecasts.values()
-          | reject('equalto', [])
-          | list | count }}
-
-      daily_successful_count: >
-        {{ daily_forecasts.values()
-          | reject('equalto', [])
-          | list | count }}
-
-      data_complete: >
-        {{ (hourly_forecasts.values()
-            | reject('equalto', [])
-            | list | count == hourly_providers | count)
-          and
-           (daily_forecasts.values()
-            | reject('equalto', [])
-            | list | count == daily_providers | count) }}
+      astroweather_backyard_hourly: "{{ c0.rows }}"
+      brisbane_st_hourly: "{{ c1.rows }}"
+      east_tamworth_hourly_hourly: "{{ c2.rows }}"
+      forecast_home_hourly: "{{ c3.rows }}"
+      openweathermap_hourly: "{{ c4.rows }}"
+      pirateweather_hourly: "{{ c5.rows }}"
+      weatherflow_forecast_brisbane_st_hourly: "{{ c6.rows
+        }}"
+      north_tamworth_hourly: "{{ c7.rows }}"
+      brisbane_st_daily: "{{ c8.rows }}"
+      east_tamworth_daily: "{{ c9.rows }}"
+      forecast_home_daily: "{{ c10.rows }}"
+      openweathermap_daily: "{{ c11.rows }}"
+      pirateweather_daily: "{{ c12.rows }}"
+      weatherflow_forecast_brisbane_st_daily: "{{ c13.rows
+        }}"
+      north_tamworth_daily: "{{ c14.rows }}"
+      bom_hourly: "{{ c2.rows }}"
+      bom_daily: "{{ c9.rows }}"
+      weatherflow_hourly: "{{ c6.rows }}"
+      weatherflow_daily: "{{ c13.rows }}"
+      provider_updated: "{{ cache.times }}"
+      successful_latest: "{{ cache.successful }}"
+      scheduled_latest: "{{ cache.attempted }}"
+      hourly_providers:
+        "{% set ns=namespace(items=[]) %}{% for e in ['weather.astroweather_backyard', 'weather.brisbane_st',
+        'weather.east_tamworth_hourly', 'weather.forecast_home', 'weather.openweathermap', 'weather.pirateweather',
+        'weather.weatherflow_forecast_brisbane_st', 'weather.north_tamworth'] %}{% if has_value(e) and (state_attr(e,'supported_features')|int(0)|bitwise_and(2))>0
+        %}{% set ns.items=ns.items+[e] %}{% endif %}{% endfor %}{{ ns.items }}"
+      hourly_provider_count:
+        "{% set ns=namespace(items=[]) %}{% for e in ['weather.astroweather_backyard', 'weather.brisbane_st',
+        'weather.east_tamworth_hourly', 'weather.forecast_home', 'weather.openweathermap', 'weather.pirateweather',
+        'weather.weatherflow_forecast_brisbane_st', 'weather.north_tamworth'] %}{% if has_value(e) and (state_attr(e,'supported_features')|int(0)|bitwise_and(2))>0
+        %}{% set ns.items=ns.items+[e] %}{% endif %}{% endfor %}{{ ns.items|length }}"
+      hourly_successful_count:
+        "{% set ns=namespace(n=0) %}{% for key in cache.rows %}{% if key.endswith('_hourly')
+        and cache.rows[key] %}{% set ns.n=ns.n+1 %}{% endif %}{% endfor %}{{ ns.n }}"
+      daily_providers:
+        "{% set ns=namespace(items=[]) %}{% for e in ['weather.brisbane_st', 'weather.east_tamworth',
+        'weather.forecast_home', 'weather.openweathermap', 'weather.pirateweather', 'weather.weatherflow_forecast_brisbane_st',
+        'weather.north_tamworth'] %}{% if has_value(e) and (state_attr(e,'supported_features')|int(0)|bitwise_and(1))>0
+        %}{% set ns.items=ns.items+[e] %}{% endif %}{% endfor %}{{ ns.items }}"
+      daily_provider_count:
+        "{% set ns=namespace(items=[]) %}{% for e in ['weather.brisbane_st', 'weather.east_tamworth',
+        'weather.forecast_home', 'weather.openweathermap', 'weather.pirateweather', 'weather.weatherflow_forecast_brisbane_st',
+        'weather.north_tamworth'] %}{% if has_value(e) and (state_attr(e,'supported_features')|int(0)|bitwise_and(1))>0
+        %}{% set ns.items=ns.items+[e] %}{% endif %}{% endfor %}{{ ns.items|length }}"
+      daily_successful_count:
+        "{% set ns=namespace(n=0) %}{% for key in cache.rows %}{% if key.endswith('_daily')
+        and cache.rows[key] %}{% set ns.n=ns.n+1 %}{% endif %}{% endfor %}{{ ns.n }}"
+      data_complete: "{{ cache.rows.values() | select('equalto',true) | list | count == 15 }}"
+      configured_hourly_providers:
+        "{{ ['weather.astroweather_backyard', 'weather.brisbane_st', 'weather.east_tamworth_hourly',
+        'weather.forecast_home', 'weather.openweathermap', 'weather.pirateweather', 'weather.weatherflow_forecast_brisbane_st',
+        'weather.north_tamworth'] }}"
+      configured_daily_providers:
+        "{{ ['weather.brisbane_st', 'weather.east_tamworth', 'weather.forecast_home',
+        'weather.openweathermap', 'weather.pirateweather', 'weather.weatherflow_forecast_brisbane_st', 'weather.north_tamworth']
+        }}"

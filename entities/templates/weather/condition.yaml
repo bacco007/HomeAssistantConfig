@@ -3,58 +3,55 @@ sensor:
   - name: "[Weather] Current Condition"
     unique_id: weather_current_condition
     icon: mdi:weather-partly-snowy-rainy
-    state: >
-      {% if has_value('weather.weatherflow_forecast_brisbane_st') %}
-        {%- set condition = states('weather.weatherflow_forecast_brisbane_st') %}
-      {%- elif has_value('weather.east_tamworth') %}
-        {%- set condition = states('weather.east_tamworth') %}
-      {%- elif has_value('weather.pirateweather') %}
-        {%- set condition = states('weather.pirateweather') %}
-      {%- endif %}
-      {%- if condition|lower == 'clear' and is_state('sun.sun','above_horizon') %} sunny
-      {%- elif condition|lower == 'clear' and is_state('sun.sun','below_horizon') %} clear-night
-      {%- elif condition|lower in ['mainly clear','mainly sunny','clear-day'] %} sunny
-      {%- elif condition|lower == 'mist' %} fog
-      {%- elif condition|lower in ['haze','partly cloudy','partly-cloudy-day','partly-cloudy-night'] %} partlycloudy
-      {%- elif condition|lower == 'mostly cloudy' %} cloudy
-      {%- elif condition|lower in ['light rain','rain'] %} rainy
-      {%- elif condition|lower in ['light snow','snow'] %} snowy
-      {%- elif condition|lower == 'thunderstorm' %} lightning-rainy
-      {%- elif condition|lower == 'heavy rain' %} pouring
-      {%- elif condition|lower == 'precipitation' %} rainy
-      {%- elif condition|lower == 'wind' %} windy
-      {%- else %} {{ condition|lower }}
-      {%- endif %}
+    state: |-
+      {% set ns=namespace(c=none) %}
+      {% for e in ['weather.weatherflow_forecast_brisbane_st','weather.east_tamworth','weather.pirateweather','weather.forecast_home','weather.north_tamworth'] %}
+        {% if has_value(e) %}{% set ns.c=states(e)|lower %}{% break %}{% endif %}
+      {% endfor %}
+      {% set mapping={'mainly clear':'sunny','mainly sunny':'sunny','clear-day':'sunny','mist':'fog','haze':'partlycloudy','partly cloudy':'partlycloudy','partly-cloudy-day':'partlycloudy','partly-cloudy-night':'partlycloudy','mostly cloudy':'cloudy','light rain':'rainy','rain':'rainy','light snow':'snowy','snow':'snowy','thunderstorm':'lightning-rainy','heavy rain':'pouring','precipitation':'rainy','wind':'windy'} %}
+      {% set result=('sunny' if is_state('sun.sun','above_horizon') else 'clear-night') if ns.c=='clear' else mapping.get(ns.c,ns.c) %}
+      {{ result if result in ['clear-night','cloudy','exceptional','fog','hail','lightning','lightning-rainy','partlycloudy','pouring','rainy','snowy','snowy-rainy','sunny','windy','windy-variant'] else none }}
     attributes:
       category: weather
-      provider: >
-        {% if has_value('weather.weatherflow_forecast_brisbane_st') %} Weatherflow (Cloud)
-        {%- elif has_value('weather.east_tamworth') %} Bureau of Meteorology
-        {%- elif has_value('weather.pirateweather') %} Pirate Weather
-        {%- endif %}
-    availability: >
-      {{ has_value('weather.weatherflow_forecast_brisbane_st')
-          or has_value('weather.east_tamworth')
-          or has_value('weather.pirateweather') }}
-
+      provider: |-
+        {% set ns=namespace(p=none) %}
+        {% for e,p in [('weather.weatherflow_forecast_brisbane_st','WeatherFlow (Forecast)'),('weather.east_tamworth','BoM'),('weather.pirateweather','Pirate Weather'),('weather.forecast_home','MET'),('weather.north_tamworth','WillyWeather')] %}
+        {% if has_value(e) %}{% set ns.p=p %}{% break %}{% endif %}{% endfor %}{{ ns.p }}
+    availability:
+      "{{ has_value('weather.weatherflow_forecast_brisbane_st') or has_value('weather.east_tamworth')
+      or has_value('weather.pirateweather') or has_value('weather.forecast_home') or has_value('weather.north_tamworth')
+      }}"
   - name: "[Weather] Condition Today"
     unique_id: weather_condition_today
     icon: mdi:weather-partly-snowy-rainy
-    state: "{{ state_attr('sensor.weather_forecasts', 'east_tamworth_daily')[0].condition }}"
-    availability: >
-      {{ state_attr('sensor.weather_forecasts', 'east_tamworth_daily') != none
-          and state_attr('sensor.weather_forecasts', 'east_tamworth_daily')[0] is defined
-          and state_attr('sensor.weather_forecasts', 'east_tamworth_daily')[0].condition is defined }}
+    state: |-
+      {% from 'weather_foundation.jinja' import daily_row %}
+      {% set row = daily_row | as_function %}
+      {% set run=as_datetime(states('sensor.weather_forecasts'),none) %}
+      {% set value = row(state_attr('sensor.weather_forecasts','east_tamworth_daily') or [], (as_local(run).date()+timedelta(days=0)).isoformat()).get('condition') if run is not none else none %}
+      {{ value }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import daily_row %}
+      {% set row = daily_row | as_function %}
+      {% set run=as_datetime(states('sensor.weather_forecasts'),none) %}
+      {% set value = row(state_attr('sensor.weather_forecasts','east_tamworth_daily') or [], (as_local(run).date()+timedelta(days=0)).isoformat()).get('condition') if run is not none else none %}
+      {{ value is string and value not in ['unknown','unavailable',''] }}
     attributes:
       category: weather
-
   - name: "[Weather] Condition Tomorrow"
     unique_id: weather_condition_tomorrow
     icon: mdi:weather-partly-snowy-rainy
-    state: "{{ state_attr('sensor.weather_forecasts', 'east_tamworth_daily')[1].condition }}"
-    availability: >
-      {{ state_attr('sensor.weather_forecasts', 'east_tamworth_daily') != none
-          and state_attr('sensor.weather_forecasts', 'east_tamworth_daily')[1] is defined
-          and state_attr('sensor.weather_forecasts', 'east_tamworth_daily')[1].condition is defined }}
+    state: |-
+      {% from 'weather_foundation.jinja' import daily_row %}
+      {% set row = daily_row | as_function %}
+      {% set run=as_datetime(states('sensor.weather_forecasts'),none) %}
+      {% set value = row(state_attr('sensor.weather_forecasts','east_tamworth_daily') or [], (as_local(run).date()+timedelta(days=1)).isoformat()).get('condition') if run is not none else none %}
+      {{ value }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import daily_row %}
+      {% set row = daily_row | as_function %}
+      {% set run=as_datetime(states('sensor.weather_forecasts'),none) %}
+      {% set value = row(state_attr('sensor.weather_forecasts','east_tamworth_daily') or [], (as_local(run).date()+timedelta(days=1)).isoformat()).get('condition') if run is not none else none %}
+      {{ value is string and value not in ['unknown','unavailable',''] }}
     attributes:
       category: weather

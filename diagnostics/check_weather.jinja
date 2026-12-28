@@ -1,0 +1,18 @@
+{% set ids=[
+'sensor.weather_temperature','sensor.weather_wind_speed','sensor.weather_wind_gust',
+'sensor.weather_wind_bearing','sensor.weather_apparent_temperature','sensor.weather_barometric_pressure',
+'sensor.weather_sea_level_pressure','sensor.weather_precipitation_rate','sensor.weather_precipitation_type',
+'sensor.weather_fire_danger_today','sensor.weather_temperature_today_maximum',
+'sensor.weather_temperature_today_minimum','sensor.weather_rain_window','sensor.weather_temperature_outlook',
+'sensor.weather_forecast_agreement','sensor.weather_forecast_accuracy','sensor.weather_source_health',
+'sensor.weather_airport_wind_summary','sensor.weather_solar_irradiation_daily','sensor.weather_pressure_change_3h',
+'sensor.weather_heating_degree_days','sensor.weather_cooling_degree_days'] %}
+{% for e in ids %}
+{{ e }} | {{ states(e) }} {{ state_attr(e,'unit_of_measurement') or '' }} | {{ state_attr(e,'provider') or '' }} | {{ state_attr(e,'source_entity') or '' }}
+{% endfor %}
+Forecast collector: {{ states('sensor.weather_forecasts') }}
+{% for key,t in (state_attr('sensor.weather_forecasts','provider_updated') or {}).items() %}
+{{ key }}: {{ t or 'No cache' }} | {{ (state_attr('sensor.weather_forecasts',key) or [])|count }} intervals
+{% endfor %}
+Accuracy samples: {{ states('sensor.weather_forecast_accuracy') }}
+Pending snapshots: {{ (state_attr('sensor.weather_forecast_accuracy','pending') or [])|count }}

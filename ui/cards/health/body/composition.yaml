@@ -1,0 +1,33 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {% set h = 'sensor.personal_health_history' %}
+  {% set metrics = state_attr(h,'metrics') or {} %}
+  {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
+  {% set rows = [('weight', 'Weight', 'kg', 'sensor.body_mass_thomas', '#60a5fa'), ('body_fat', 'Body fat', '%', 'sensor.body_fat_percentage_thomas', '#fbbf24'), ('lean_mass', 'Lean body mass', 'kg', 'sensor.lean_body_mass_thomas', '#a78bfa'), ('fat_mass', 'Matched fat mass', 'kg', '', '#38bdf8')] %}
+  
+   <div class="p-3">
+     <div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">Current composition</div><div class="text-xs opacity-70">{{ p }} days</div></div>
+     <div class="grid grid-cols-2 gap-2">
+     {% for key,label,unit,entity,colour in rows %}
+       {% set m=metrics.get(key,{}) %}
+       {% set a=m.get(p,{}) %}
+       {% set v=states(entity)|float(none) if entity else m.get('latest') %}
+       {% set ts=as_timestamp(m.get('time'),none) %}
+       {% set change=a.get('change') %}
+       <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.08)">
+         <div class="text-xs opacity-75">{{ label }}</div>
+         <div class="text-xl font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ v|round(2) if v is not none else '—' }} <span class="text-xs opacity-75">{{ unit }}</span></div>
+         <div class="text-xs opacity-75">{{ ts|timestamp_custom('%d %b %H:%M',true) if ts is not none else 'Collection pending' }}</div>
+         <div class="text-xs mt-1">{{ ('%+.2f'|format(change)) if change is number else '—' }} · period change</div>
+         <div class="text-xs opacity-65">{{ a.get('count',0) }} recorded · {{ a.get('days',0) }} days</div>
+       </div>
+     {% endfor %}
+     </div>
+     <div class="text-xs opacity-70 mt-2">Average and change use collected samples only. Missing samples are not filled.</div>
+     <div class="text-xs opacity-70 mt-1">Fat mass requires the weight and body-fat recording timestamps to match exactly; lean mass is not skeletal muscle.</div>
+   </div>

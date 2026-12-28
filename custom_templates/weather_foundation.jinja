@@ -1,0 +1,123 @@
+{# Narrow, explicit source lists; no whole-state scans. #}
+{% macro pick(sources, kind, returns) -%}
+  {% set ns = namespace(value=none, provider=none, entity=none) %}
+  {% set clock = as_timestamp(states('sensor.weather_source_health'), none) %}
+  {% for src in sources %}
+    {% set ent, provider = src[0], src[1] %}
+    {% set raw = states(ent) %}
+    {% set unit = state_attr(ent, 'unit_of_measurement') %}
+    {% set value = raw | float(none) %}
+    {% set obj = states[ent] %}
+    {% set updated = as_timestamp(obj.last_reported | default(obj.last_updated), none) if obj is not none else none %}
+    {% set fresh = clock is none or updated is none or clock - updated <= src[2] * 60 %}
+    {% if kind == 'bearing' %}
+      {% set directions = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'] %}
+      {% set value = value % 360 if value is not none and value >= 0 else directions.index(raw|upper)*22.5 if raw|upper in directions else none %}
+    {% elif kind == 'wind' and value is not none %}
+      {% set factor = {'km/h':1,'m/s':3.6,'kn':1.852,'mph':1.609344,'ft/s':1.09728}.get(unit) %}
+      {% set value = value*factor if factor is not none and value >= 0 else none %}
+    {% elif kind == 'temperature' and value is not none %}
+      {% set value = value if unit == '°C' else (value-32)/1.8 if unit == '°F' else value-273.15 if unit == 'K' else none %}
+    {% elif kind == 'pressure' and value is not none %}
+      {% set factor = {'hPa':1,'mbar':1,'Pa':0.01,'kPa':10,'inHg':33.8638867}.get(unit) %}
+      {% set value = value*factor if factor is not none and value > 0 else none %}
+    {% elif kind == 'rainrate' and value is not none %}
+      {% set factor = {'mm/h':1,'cm/h':10,'in/h':25.4}.get(unit) %}
+      {% set value = value*factor if factor is not none and value >= 0 else none %}
+    {% elif kind == 'humidity' and value is not none %}
+      {% set value = value if unit == '%' and 0 <= value <= 100 else none %}
+    {% endif %}
+    {% if fresh and value is not none %}
+      {% set ns.value = value | round(2) %}
+      {% set ns.provider = provider %}
+      {% set ns.entity = ent %}
+      {% break %}
+    {% endif %}
+  {% endfor %}
+  {% do returns({'value':ns.value,'provider':ns.provider,'source_entity':ns.entity}) %}
+{%- endmacro %}
+
+{% macro daily_row(rows, target, returns) -%}
+  {% set ns = namespace(row={}) %}
+  {% for row in rows if row is mapping %}
+    {% set dt = as_datetime(row.get('datetime'), none) %}
+    {% if dt is not none %}
+      {% set day = (as_local(dt) if dt.tzinfo is not none else dt).strftime('%Y-%m-%d') %}
+      {% if day == target %}
+        {% set ns.row = row %}
+        {% break %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% do returns(ns.row) %}
+{%- endmacro %}
+
+{% macro forecast_rows(kind, returns) -%}
+  {% set keys = ['east_tamworth_hourly_hourly','weatherflow_forecast_brisbane_st_hourly','pirateweather_hourly','north_tamworth_hourly','forecast_home_hourly','openweathermap_hourly'] if kind == 'hourly' else ['east_tamworth_daily','weatherflow_forecast_brisbane_st_daily','pirateweather_daily','north_tamworth_daily','forecast_home_daily','openweathermap_daily'] %}
+  {% set ns = namespace(rows=[], key=none) %}
+  {% set clock = as_datetime(states('sensor.weather_forecasts'), none) %}
+  {% for key in keys %}
+    {% set rows = state_attr('sensor.weather_forecasts', key) or [] %}
+    {% if rows and rows is sequence and rows is not string and rows is not mapping %}
+      {% set usable = namespace(items=[]) %}
+      {% for row in rows if row is mapping %}
+        {% set dt = as_datetime(row.get('datetime'), none) %}
+        {% if dt is not none and clock is not none %}
+          {% set local = as_local(clock) %}
+          {% set dt = as_local(dt) if dt.tzinfo is not none else dt.replace(tzinfo=local.tzinfo) %}
+          {% if (kind=='hourly' and dt>=local.replace(minute=0,second=0,microsecond=0)) or (kind=='daily' and dt.date()>=local.date()) %}
+            {% set usable.items = usable.items+[row] %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      {% if usable.items %}
+        {% set ns.rows = usable.items %}
+        {% set ns.key = key %}
+        {% break %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% do returns({'rows':ns.rows,'provider':ns.key}) %}
+{%- endmacro %}
+
+{% macro rain_window(clock, returns) -%}
+  {% set ns = namespace(start=none, end=none, provider=none, coverage=0, found=false) %}
+  {% set get_rows = forecast_rows | as_function %}
+  {% set forecast = get_rows('hourly') %}
+  {% set ns.provider = forecast.provider %}
+  {% for row in forecast.rows if row is mapping %}
+    {% set dt = as_datetime(row.get('datetime'), none) %}
+    {% if dt is not none %}
+      {% set stamp = as_timestamp(as_local(dt) if dt.tzinfo is not none else dt.replace(tzinfo=clock.tzinfo), none) %}
+      {% if stamp is not none and stamp + 3600 > as_timestamp(clock) and stamp <= as_timestamp(clock)+48*3600 %}
+        {% set ns.coverage = ns.coverage + 1 %}
+        {% set condition = row.get('condition','') | lower %}
+        {% set probability = row.get('precipitation_probability') | float(none) %}
+        {% set amount = row.get('precipitation') | float(none) %}
+        {% set wet_condition = condition in ['rainy','pouring','lightning-rainy','snowy','snowy-rainy','hail'] %}
+        {% set wet = (amount is not none and amount > 0 and (probability is none or probability >= 40)) or (wet_condition and (probability is none or probability >= 40)) %}
+        {% if wet and not ns.found %}
+          {% set ns.start = stamp %}
+          {% set ns.found = true %}
+        {% elif not wet and ns.found %}
+          {% set ns.end = stamp %}
+          {% break %}
+        {% endif %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% do returns({'start':ns.start,'end':ns.end,'provider':ns.provider,'coverage':ns.coverage}) %}
+{%- endmacro %}
+
+{% macro cache_provider(key,response,entity,kind,collector_time,daily_due,returns) -%}
+  {% set result=response.get(entity,{}) if response is mapping else {} %}
+  {% set incoming=result.get('forecast',[]) if result is mapping else [] %}
+  {% set clean=incoming|select('mapping')|list if incoming is sequence and incoming is not string and incoming is not mapping else [] %}
+  {% set old=state_attr('sensor.weather_forecasts','provider_updated') or {} %}
+  {% set old_time=old.get(key) if old is mapping else none %}
+  {% set age=as_timestamp(collector_time)-as_timestamp(old_time,0) %}
+  {% set limit=192 if kind=='hourly' else 10 %}
+  {% set previous=state_attr('sensor.weather_forecasts',key) or [] %}
+  {% set rows=clean[:limit] if clean else previous[:limit] if old_time and 0<=age<=(3 if kind=='hourly' else 8)*3600 else [] %}
+  {% do returns({'rows':rows,'time':collector_time if clean else old_time if rows else none,'success':clean|length>0,'attempted':kind=='hourly' or daily_due}) %}
+{%- endmacro %}

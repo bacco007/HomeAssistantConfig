@@ -43,15 +43,15 @@ This is my Home Assistant config - documentation isn't my strongest skill, so if
 
 ## Stats
 
-_Stats as at 10:50, unknown_
+_Stats as at 05:00, unknown_
 
 | Stat | Qty |
 | ---|--- |
 | HA Version | 2026.12.3 |
-| No. Integrations | 213 |
-| No. Custom Integrations | 88 |
-| No. Entities | 6649 |
-| No. Sensors | 4988 |
+| No. Integrations | 209 |
+| No. Custom Integrations | 89 |
+| No. Entities | 6707 |
+| No. Sensors | 4970 |
 | No. Automations | 143 |
 
 <details>
@@ -62,7 +62,7 @@ Type | Qty
 Air quality | 0
 Alarm control panels | 0
 Areas | 9
-Binary sensors | 381
+Binary sensors | 382
 Buttons | 151
 Calendars | 103
 Cameras | 0
@@ -71,13 +71,13 @@ Covers | 0
 Dates | 0
 Date/times | 0
 Device trackers | 85
-Devices | 724
+Devices | 587
 Fans | 4
 Humidifiers | 0
 Images | 5
 Input booleans | 31
 Input buttons | 0
-Input date/times | 1
+Input date/times | 2
 Input numbers | 24
 Input selects | 6
 Input texts | 3
@@ -85,17 +85,17 @@ Lights | 17
 Locks | 0
 Media players | 17
 Numbers | 56
-Persistent notifications | 1
+Persistent notifications | 2
 Persons | 4
 Remotes | 8
 Scenes | 2
 Scripts | 91
 Selects | 43
-Sensors | 4988
+Sensors | 4970
 Sirens | 0
 Speech-to-text | 1
 Suns | 1
-Switches | 147
+Switches | 146
 Texts | 15
 Times | 0
 Text-to-speech | 1
@@ -115,7 +115,7 @@ Zones | 4
 Here is a list of all the integrations I use, including any Custom Components (which are also listed below)
 
 
-<details><summary>707 Integrations</summary>
+<details><summary>671 Integrations</summary>
 
 | Name |
 | --- |
@@ -131,12 +131,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [adguard.switch](https://www.home-assistant.io/components/adguard.switch) |
 | [adguard.update](https://www.home-assistant.io/components/adguard.update) |
 | [adsb_station](https://www.home-assistant.io/components/adsb_station) |
-| [adsb_station.binary_sensor](https://www.home-assistant.io/components/adsb_station.binary_sensor) |
-| [adsb_station.button](https://www.home-assistant.io/components/adsb_station.button) |
-| [adsb_station.event](https://www.home-assistant.io/components/adsb_station.event) |
-| [adsb_station.geo_location](https://www.home-assistant.io/components/adsb_station.geo_location) |
-| [adsb_station.sensor](https://www.home-assistant.io/components/adsb_station.sensor) |
-| [adsb_station.text](https://www.home-assistant.io/components/adsb_station.text) |
 | [adsb_tracker](https://www.home-assistant.io/components/adsb_tracker) |
 | [adsb_tracker.binary_sensor](https://www.home-assistant.io/components/adsb_tracker.binary_sensor) |
 | [adsb_tracker.device_tracker](https://www.home-assistant.io/components/adsb_tracker.device_tracker) |
@@ -162,10 +156,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [apple_tv.remote](https://www.home-assistant.io/components/apple_tv.remote) |
 | [application_credentials](https://www.home-assistant.io/components/application_credentials) |
 | [armadarr](https://www.home-assistant.io/components/armadarr) |
-| [armadarr.binary_sensor](https://www.home-assistant.io/components/armadarr.binary_sensor) |
-| [armadarr.button](https://www.home-assistant.io/components/armadarr.button) |
-| [armadarr.calendar](https://www.home-assistant.io/components/armadarr.calendar) |
-| [armadarr.sensor](https://www.home-assistant.io/components/armadarr.sensor) |
 | [assist_pipeline](https://www.home-assistant.io/components/assist_pipeline) |
 | [assist_satellite](https://www.home-assistant.io/components/assist_satellite) |
 | [astroweather](https://www.home-assistant.io/components/astroweather) |
@@ -254,7 +244,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [dhcp](https://www.home-assistant.io/components/dhcp) |
 | [diagnostics](https://www.home-assistant.io/components/diagnostics) |
 | [doomsday_clock](https://www.home-assistant.io/components/doomsday_clock) |
-| [doomsday_clock.sensor](https://www.home-assistant.io/components/doomsday_clock.sensor) |
 | [door](https://www.home-assistant.io/components/door) |
 | [dyson_local](https://www.home-assistant.io/components/dyson_local) |
 | [dyson_local.binary_sensor](https://www.home-assistant.io/components/dyson_local.binary_sensor) |
@@ -494,15 +483,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [nem_pd7day](https://www.home-assistant.io/components/nem_pd7day) |
 | [nem_pd7day.sensor](https://www.home-assistant.io/components/nem_pd7day.sensor) |
 | [network](https://www.home-assistant.io/components/network) |
-| [nodered](https://www.home-assistant.io/components/nodered) |
-| [nodered.binary_sensor](https://www.home-assistant.io/components/nodered.binary_sensor) |
-| [nodered.button](https://www.home-assistant.io/components/nodered.button) |
-| [nodered.number](https://www.home-assistant.io/components/nodered.number) |
-| [nodered.select](https://www.home-assistant.io/components/nodered.select) |
-| [nodered.sensor](https://www.home-assistant.io/components/nodered.sensor) |
-| [nodered.switch](https://www.home-assistant.io/components/nodered.switch) |
-| [nodered.text](https://www.home-assistant.io/components/nodered.text) |
-| [nodered.time](https://www.home-assistant.io/components/nodered.time) |
 | [notify](https://www.home-assistant.io/components/notify) |
 | [nsw_rural_fire_service_feed.geo_location](https://www.home-assistant.io/components/nsw_rural_fire_service_feed.geo_location) |
 | [nsw_rural_fire_service_fire_danger](https://www.home-assistant.io/components/nsw_rural_fire_service_fire_danger) |
@@ -518,6 +498,8 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [opennem](https://www.home-assistant.io/components/opennem) |
 | [opennem.sensor](https://www.home-assistant.io/components/opennem.sensor) |
 | [openuv](https://www.home-assistant.io/components/openuv) |
+| [openuv.binary_sensor](https://www.home-assistant.io/components/openuv.binary_sensor) |
+| [openuv.sensor](https://www.home-assistant.io/components/openuv.sensor) |
 | [openweathermap](https://www.home-assistant.io/components/openweathermap) |
 | [openweathermap.sensor](https://www.home-assistant.io/components/openweathermap.sensor) |
 | [openweathermap.weather](https://www.home-assistant.io/components/openweathermap.weather) |
@@ -525,6 +507,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [panel_custom](https://www.home-assistant.io/components/panel_custom) |
 | [persistent_notification](https://www.home-assistant.io/components/persistent_notification) |
 | [person](https://www.home-assistant.io/components/person) |
+| [personal_health_history.sensor](https://www.home-assistant.io/components/personal_health_history.sensor) |
 | [ping](https://www.home-assistant.io/components/ping) |
 | [ping.binary_sensor](https://www.home-assistant.io/components/ping.binary_sensor) |
 | [ping.device_tracker](https://www.home-assistant.io/components/ping.device_tracker) |
@@ -549,8 +532,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [pyscript](https://www.home-assistant.io/components/pyscript) |
 | [python_script](https://www.home-assistant.io/components/python_script) |
 | [qbittorrent](https://www.home-assistant.io/components/qbittorrent) |
-| [qbittorrent.sensor](https://www.home-assistant.io/components/qbittorrent.sensor) |
-| [qbittorrent.switch](https://www.home-assistant.io/components/qbittorrent.switch) |
 | [radio_frequency](https://www.home-assistant.io/components/radio_frequency) |
 | [rainfall_ifd](https://www.home-assistant.io/components/rainfall_ifd) |
 | [rainfall_ifd.sensor](https://www.home-assistant.io/components/rainfall_ifd.sensor) |
@@ -563,10 +544,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [rest](https://www.home-assistant.io/components/rest) |
 | [rest.sensor](https://www.home-assistant.io/components/rest.sensor) |
 | [sabnzbd](https://www.home-assistant.io/components/sabnzbd) |
-| [sabnzbd.binary_sensor](https://www.home-assistant.io/components/sabnzbd.binary_sensor) |
-| [sabnzbd.button](https://www.home-assistant.io/components/sabnzbd.button) |
-| [sabnzbd.number](https://www.home-assistant.io/components/sabnzbd.number) |
-| [sabnzbd.sensor](https://www.home-assistant.io/components/sabnzbd.sensor) |
 | [satellitetracker](https://www.home-assistant.io/components/satellitetracker) |
 | [satellitetracker.binary_sensor](https://www.home-assistant.io/components/satellitetracker.binary_sensor) |
 | [satellitetracker.device_tracker](https://www.home-assistant.io/components/satellitetracker.device_tracker) |
@@ -594,17 +571,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [slack.notify](https://www.home-assistant.io/components/slack.notify) |
 | [slack.sensor](https://www.home-assistant.io/components/slack.sensor) |
 | [smartthinq_sensors](https://www.home-assistant.io/components/smartthinq_sensors) |
-| [smartthinq_sensors.binary_sensor](https://www.home-assistant.io/components/smartthinq_sensors.binary_sensor) |
-| [smartthinq_sensors.button](https://www.home-assistant.io/components/smartthinq_sensors.button) |
-| [smartthinq_sensors.climate](https://www.home-assistant.io/components/smartthinq_sensors.climate) |
-| [smartthinq_sensors.fan](https://www.home-assistant.io/components/smartthinq_sensors.fan) |
-| [smartthinq_sensors.humidifier](https://www.home-assistant.io/components/smartthinq_sensors.humidifier) |
-| [smartthinq_sensors.light](https://www.home-assistant.io/components/smartthinq_sensors.light) |
 | [smartthinq_sensors.number](https://www.home-assistant.io/components/smartthinq_sensors.number) |
-| [smartthinq_sensors.select](https://www.home-assistant.io/components/smartthinq_sensors.select) |
-| [smartthinq_sensors.sensor](https://www.home-assistant.io/components/smartthinq_sensors.sensor) |
-| [smartthinq_sensors.switch](https://www.home-assistant.io/components/smartthinq_sensors.switch) |
-| [smartthinq_sensors.water_heater](https://www.home-assistant.io/components/smartthinq_sensors.water_heater) |
 | [solar_illuminance](https://www.home-assistant.io/components/solar_illuminance) |
 | [solar_illuminance.sensor](https://www.home-assistant.io/components/solar_illuminance.sensor) |
 | [solcast_solar](https://www.home-assistant.io/components/solcast_solar) |
@@ -745,8 +712,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [uptime](https://www.home-assistant.io/components/uptime) |
 | [uptime.sensor](https://www.home-assistant.io/components/uptime.sensor) |
 | [uptime_kuma](https://www.home-assistant.io/components/uptime_kuma) |
-| [uptime_kuma.sensor](https://www.home-assistant.io/components/uptime_kuma.sensor) |
-| [uptime_kuma.update](https://www.home-assistant.io/components/uptime_kuma.update) |
 | [usage_prediction](https://www.home-assistant.io/components/usage_prediction) |
 | [usb](https://www.home-assistant.io/components/usb) |
 | [usgs_earthquakes_feed.geo_location](https://www.home-assistant.io/components/usgs_earthquakes_feed.geo_location) |
@@ -769,7 +734,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [waste_collection_schedule.sensor](https://www.home-assistant.io/components/waste_collection_schedule.sensor) |
 | [water_heater](https://www.home-assistant.io/components/water_heater) |
 | [waternsw](https://www.home-assistant.io/components/waternsw) |
-| [waternsw.sensor](https://www.home-assistant.io/components/waternsw.sensor) |
 | [weather](https://www.home-assistant.io/components/weather) |
 | [weatherflow](https://www.home-assistant.io/components/weatherflow) |
 | [weatherflow.event](https://www.home-assistant.io/components/weatherflow.event) |

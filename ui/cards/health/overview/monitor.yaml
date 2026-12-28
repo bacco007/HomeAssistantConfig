@@ -1,0 +1,38 @@
+---
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+card_mod:
+  style: |
+    ha-card { box-shadow: none !important; border: none !important; }
+content: |-
+  {% set h = 'sensor.personal_health_history' %}
+  {% set metrics = state_attr(h,'metrics') or {} %}
+  {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
+  
+  {% set rows = [
+   ('rhr','Resting heart rate', 'bpm','sensor.whoop_thomas_resting_heart_rate','mdi:heart-pulse','#60a5fa'),
+   ('hrv','HRV','ms','sensor.whoop_thomas_hrv','mdi:heart-pulse','#a78bfa'),
+   ('respiratory','Respiratory rate','rpm','sensor.whoop_thomas_sleep_respiratory_rate','mdi:lungs','#38bdf8'),
+   ('spo2','Blood oxygen','%','sensor.whoop_thomas_spo2','mdi:water-percent','#60a5fa'),
+   ('skin','Skin temperature','°C','sensor.whoop_thomas_skin_temperature','mdi:thermometer','#fbbf24')] %}
+  {% set sleep_stamp=as_timestamp(state_attr('sensor.whoop_thomas_sleep_overview','end'),none) %}
+  <div class="p-3">
+    <div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">WHOOP health monitor</div><div class="text-xs opacity-75">{{ sleep_stamp|timestamp_custom('%d %b %H:%M',true) if sleep_stamp is not none else 'Session time unknown' }}</div></div>
+    {% for key,label,unit,e,icon,colour in rows %}
+    {% set v=states(e)|float(none) %}
+    {% set ref=metrics.get(key,{}).get('reference',{}) %}
+    {% set avg=ref.get('avg') %}{% set lo=ref.get('min') %}{% set hi=ref.get('max') %}
+    <div class="rounded-lg p-2 mb-2" style="background:rgba(128,128,128,.07)">
+      <div class="flex items-center gap-2">
+        <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:22px"></ha-icon>
+        <div class="flex-1 min-w-0"><div class="text-sm font-medium">{{ label }}</div><div class="text-xs opacity-70">{% if avg is number and v is number %}Prior 30 days: {{ avg|round(2) }} · {{ '%+.2f'|format(v-avg) }}{% else %}Baseline collecting ({{ ref.get('days',0) }}/7 days minimum){% endif %}</div></div>
+        <div class="text-lg font-semibold" style="color:{{ colour }}">{{ v|round(2) if v is not none else '—' }} <span class="text-xs opacity-70">{{ unit }}</span></div>
+      </div>
+      {% if lo is number and hi is number and hi>lo and v is number %}
+        {% set pos=[0,[100,100*(v-lo)/(hi-lo)]|min]|max %}
+        <div class="relative mt-2 rounded-full" style="height:5px;background:rgba(128,128,128,.20)"><div style="position:absolute;left:{{ pos }}%;top:-2px;width:9px;height:9px;border-radius:50%;background:{{ colour }};transform:translateX(-50%)"></div></div><div class="flex justify-between text-xs opacity-65 mt-1"><span>{{ lo|round(2) }}</span><span>{{ hi|round(2) }}</span></div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div class="text-xs opacity-70">Reference: observed daily range over preceding 30 days, not a clinical range or a WHOOP classification.</div>
+  </div>

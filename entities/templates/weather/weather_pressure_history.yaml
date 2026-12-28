@@ -1,0 +1,82 @@
+---
+triggers:
+  - trigger: time_pattern
+    minutes: /15
+actions:
+  - variables:
+      samples: |-
+        {% set t=as_timestamp(now()) %}
+        {% set v=states('sensor.weather_sea_level_pressure')|float(none) %}
+        {% set old=state_attr('sensor.weather_pressure_history','samples') or [] %}
+        {% set ns=namespace(rows=[]) %}
+        {% for r in old if t-90000<=r[0]<=t %}{% set ns.rows=ns.rows+[r] %}{% endfor %}
+        {% if v is not none %}{% set ns.rows=ns.rows+[[t|int,v]] %}{% endif %}
+        {{ ns.rows[-105:] }}
+sensor:
+  - name: "[Weather] Pressure History"
+    unique_id: weather_pressure_history
+    state: "{{ samples|length }}"
+    attributes:
+      category: weather
+      samples: "{{ samples }}"
+      period_minutes: 15
+  - name: "[Weather] Pressure Change 1h"
+    unique_id: weather_pressure_change_1h
+    state: |-
+      {% set ns=namespace(value=none,gap=1201) %}
+      {% set target=as_timestamp(now())-3600 %}
+      {% set v=states('sensor.weather_sea_level_pressure')|float(none) %}
+      {% for r in samples %}
+        {% set gap=(r[0]-target)|abs %}
+        {% if gap<ns.gap %}{% set ns.gap=gap %}{% set ns.value=r[1] %}{% endif %}
+      {% endfor %}
+      {{ (v-ns.value)|round(2) if v is not none and ns.value is not none else none }}
+    unit_of_measurement: hPa
+    state_class: measurement
+    attributes:
+      category: weather
+  - name: "[Weather] Pressure Change 3h"
+    unique_id: weather_pressure_change_3h
+    state: |-
+      {% set ns=namespace(value=none,gap=1201) %}
+      {% set target=as_timestamp(now())-10800 %}
+      {% set v=states('sensor.weather_sea_level_pressure')|float(none) %}
+      {% for r in samples %}
+        {% set gap=(r[0]-target)|abs %}
+        {% if gap<ns.gap %}{% set ns.gap=gap %}{% set ns.value=r[1] %}{% endif %}
+      {% endfor %}
+      {{ (v-ns.value)|round(2) if v is not none and ns.value is not none else none }}
+    unit_of_measurement: hPa
+    state_class: measurement
+    attributes:
+      category: weather
+  - name: "[Weather] Pressure Change 6h"
+    unique_id: weather_pressure_change_6h
+    state: |-
+      {% set ns=namespace(value=none,gap=1201) %}
+      {% set target=as_timestamp(now())-21600 %}
+      {% set v=states('sensor.weather_sea_level_pressure')|float(none) %}
+      {% for r in samples %}
+        {% set gap=(r[0]-target)|abs %}
+        {% if gap<ns.gap %}{% set ns.gap=gap %}{% set ns.value=r[1] %}{% endif %}
+      {% endfor %}
+      {{ (v-ns.value)|round(2) if v is not none and ns.value is not none else none }}
+    unit_of_measurement: hPa
+    state_class: measurement
+    attributes:
+      category: weather
+  - name: "[Weather] Pressure Change 24h"
+    unique_id: weather_pressure_change_24h
+    state: |-
+      {% set ns=namespace(value=none,gap=1201) %}
+      {% set target=as_timestamp(now())-86400 %}
+      {% set v=states('sensor.weather_sea_level_pressure')|float(none) %}
+      {% for r in samples %}
+        {% set gap=(r[0]-target)|abs %}
+        {% if gap<ns.gap %}{% set ns.gap=gap %}{% set ns.value=r[1] %}{% endif %}
+      {% endfor %}
+      {{ (v-ns.value)|round(2) if v is not none and ns.value is not none else none }}
+    unit_of_measurement: hPa
+    state_class: measurement
+    attributes:
+      category: weather

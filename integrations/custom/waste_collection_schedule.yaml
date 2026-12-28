@@ -51,7 +51,6 @@ waste_collection_schedule:
       date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
       details_format: upcoming
       count: 4
-      add_days_to: true
 
     - name: "[Bin Day] Greenwaste"
       source_index: 1
@@ -61,7 +60,6 @@ waste_collection_schedule:
       date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
       details_format: upcoming
       count: 4
-      add_days_to: true
 
     - name: "[Bin Day] Recycling"
       source_index: 2
@@ -71,7 +69,6 @@ waste_collection_schedule:
       date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
       details_format: upcoming
       count: 4
-      add_days_to: true
 
     - name: "[Bin Day] Next Collection"
       source_index: [0, 1, 2]
@@ -79,4 +76,3 @@ waste_collection_schedule:
       date_template: "{{ value.date.strftime('%a %d %b %Y') }}"
       details_format: upcoming
       count: 8
-      add_days_to: true

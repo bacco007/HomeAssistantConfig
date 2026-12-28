@@ -1,63 +1,96 @@
 ---
 trigger:
   - platform: state
+    entity_id: sensor.weather_temperature
     not_to:
       - unknown
       - unavailable
-    entity_id: sensor.weather_temperature
-  - platform: template
-    value_template: "{{ now().hour == 0 }}" # resets each day
+  - platform: time
+    at: 00:00:00
+  - platform: homeassistant
+    event: start
 action:
   - variables:
-      source: "{{ states('sensor.weather_temperature') | float }}"
-      now: "{{ now() }}"
+      source: "{{ states('sensor.weather_temperature')|float(none) }}"
+      day: "{{ now().date().isoformat() }}"
+      stamp: "{{ now().isoformat() }}"
+      is_local:
+        "{{ state_attr('sensor.weather_temperature','source_entity')=='sensor.st_00056115_temperature'
+        }}"
 sensor:
   - name: "[Weather] Temperature Today Maximum"
     unique_id: weather_today_max_temp
-    unit_of_measurement: "°C"
+    unit_of_measurement: °C
     device_class: temperature
     state_class: measurement
     icon: mdi:thermometer-chevron-up
-    state: |
-      {% set current = (this.state or trigger.to_state.state) | float(source) %}
-      {{ source if trigger.platform == 'template' else [source, current] | max }}
+    state: |-
+      {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+      {% set old=this.state|float(none) %}
+      {{ source if not same or old is none else old if source is none else [source,old]|max }}
     attributes:
       category: weather
-      datetime: |
-        {% set current = (this.state or trigger.to_state.state) | float(source) %}
-        {{ now if (trigger.platform == 'template' or source > current) else this.attributes.datetime|default(now) }}
-
+      datetime: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {% set old=this.state|float(none) %}
+        {{ stamp if source is not none and (not same or old is none or source > old) else this.attributes.get('datetime') if same else none }}
+      date: "{{ day }}"
+      first_observed: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {% set old=this.state|float(none) %}
+        {{ this.attributes.get('first_observed') or (stamp if source is not none else none) if same else stamp if source is not none else none }}
+      previous_day: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {% set old=this.state|float(none) %}
+        {{ {'date':this.attributes.get('date'),'value':old,'first_observed':this.attributes.get('first_observed'),'datetime':this.attributes.get('datetime'),'local_only':this.attributes.get('local_only',false)} if not same and old is not none and this.attributes.get('date') else this.attributes.get('previous_day',{}) }}
+      local_only: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {{ (this.attributes.get('local_only',false) and (is_local or source is none)) if same and this.attributes.get('first_observed') else is_local if source is not none else false }}
   - name: "[Weather] Temperature Today Minimum"
     unique_id: weather_today_min_temp
-    unit_of_measurement: "°C"
+    unit_of_measurement: °C
     device_class: temperature
     state_class: measurement
     icon: mdi:thermometer-chevron-down
-    state: |
-      {% set current = (this.state or trigger.to_state.state) | float(source) %}
-      {{ source if trigger.platform == 'template' else [source, current] | min }}
+    state: |-
+      {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+      {% set old=this.state|float(none) %}
+      {{ source if not same or old is none else old if source is none else [source,old]|min }}
     attributes:
       category: weather
-      datetime: |
-        {% set current = (this.state or trigger.to_state.state) | float(source) %}
-        {{ now if (trigger.platform == 'template' or source < current) else this.attributes.datetime|default(now) }}
-
-  - name: "[Weather] Temperature Today Maximum Display"
-    unique_id: weather_temperature_today_maximum_display
-    icon: mdi:thermometer-chevron-up
-    state: >
-      {{states('sensor.weather_temperature_today_maximum', rounded=True, with_unit=True)}} @ {{as_timestamp(state_attr('sensor.weather_temperature_today_maximum', 'datetime')) | timestamp_custom('%H:%M') }}
-    attributes:
-      category: weather
-    availability: >
-      {{ is_number(states('sensor.weather_temperature_today_maximum')) }}
-
-  - name: "[Weather] Temperature Today Minimum Display"
-    unique_id: weather_temperature_today_minimum_display
-    icon: mdi:thermometer-chevron-down
-    state: >
-      {{states('sensor.weather_temperature_today_minimum', rounded=True, with_unit=True)}} @ {{as_timestamp(state_attr('sensor.weather_temperature_today_minimum', 'datetime')) | timestamp_custom('%H:%M') }}
-    attributes:
-      category: weather
-    availability: >
-      {{ is_number(states('sensor.weather_temperature_today_minimum')) }}
+      datetime: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {% set old=this.state|float(none) %}
+        {{ stamp if source is not none and (not same or old is none or source < old) else this.attributes.get('datetime') if same else none }}
+      date: "{{ day }}"
+      first_observed: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {% set old=this.state|float(none) %}
+        {{ this.attributes.get('first_observed') or (stamp if source is not none else none) if same else stamp if source is not none else none }}
+      previous_day: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {% set old=this.state|float(none) %}
+        {{ {'date':this.attributes.get('date'),'value':old,'first_observed':this.attributes.get('first_observed'),'datetime':this.attributes.get('datetime'),'local_only':this.attributes.get('local_only',false)} if not same and old is not none and this.attributes.get('date') else this.attributes.get('previous_day',{}) }}
+      local_only: |-
+        {% set previous_dt=as_datetime(this.attributes.get('datetime'),none) %}
+        {% set old_day=this.attributes.get('date') or (as_local(previous_dt).date().isoformat() if previous_dt is not none else none) %}
+        {% set same=old_day==day %}
+        {{ (this.attributes.get('local_only',false) and (is_local or source is none)) if same and this.attributes.get('first_observed') else is_local if source is not none else false }}

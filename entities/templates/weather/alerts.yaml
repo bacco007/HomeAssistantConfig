@@ -4,86 +4,81 @@ binary_sensor:
     unique_id: weather_high_temperature_alert
     delay_on: 900
     delay_off: 900
-    state: >
-      {{ states('sensor.weather_temperature')|int
-            > states('input_number.high_temperature_threshold')|int
-          and is_state('input_boolean.alerts_weather','on') }}
-    availability: "{{ is_number(states('sensor.weather_temperature')) }}"
+    state: |-
+      {% set t=states('sensor.weather_temperature')|float(none) %}
+      {% set level=states('input_number.high_temperature_threshold')|float(none) %}
+      {{ t is not none and level is not none and t > level and is_state('input_boolean.alerts_weather','on') }}
+    availability:
+      "{{ is_number(states('sensor.weather_temperature')) and is_number(states('input_number.high_temperature_threshold'))
+      and has_value('input_boolean.alerts_weather') }}"
     attributes:
       category: weather_alert
-
   - name: "[Weather] Low Temperature Alert"
     unique_id: weather_low_temperature_alert
     delay_on: 900
     delay_off: 900
-    state: >
-      {{ states('sensor.weather_temperature')|int
-            < states('input_number.low_temperature_threshold')|int
-          and is_state('input_boolean.alerts_weather','on') }}
-    availability: "{{ is_number(states('sensor.weather_temperature')) }}"
+    state: |-
+      {% set t=states('sensor.weather_temperature')|float(none) %}
+      {% set level=states('input_number.low_temperature_threshold')|float(none) %}
+      {{ t is not none and level is not none and t < level and is_state('input_boolean.alerts_weather','on') }}
+    availability:
+      "{{ is_number(states('sensor.weather_temperature')) and is_number(states('input_number.low_temperature_threshold'))
+      and has_value('input_boolean.alerts_weather') }}"
     attributes:
       category: weather_alert
-
   - name: "[Weather] Rain Alert"
     unique_id: weather_rain_alert
     delay_on: 30
     delay_off: 30
-    state: >
-      {{is_state('binary_sensor.weather_is_raining','on')
-        and states('sensor.weather_precipitation_today') | float > 0.02
-        and is_state('input_boolean.alerts_weather','on') }}
-    availability: "{{ is_number(states('sensor.weather_precipitation_today')) }}"
+    state:
+      "{{ is_state('binary_sensor.weather_is_raining','on') and states('sensor.weather_precipitation_today')|float(-1)>0.02
+      and is_state('input_boolean.alerts_weather','on') }}"
+    availability:
+      "{{ has_value('binary_sensor.weather_is_raining') and is_number(states('sensor.weather_precipitation_today'))
+      and has_value('input_boolean.alerts_weather') }}"
     attributes:
       category: weather_alert
-
   - name: "[Weather] Temperature Alert"
     unique_id: temperature_alert
-    icon: >
-      {%- if is_state('binary_sensor.weather_high_temperature_alert','on') %} mdi:thermometer-alert
-      {%- elif is_state('binary_sensor.weather_low_temperature_alert','on') %} mdi:thermometer-alert
-      {%- else %} mdi:thermometer
-      {%- endif %}
-    state: >
+    icon: |
+      {%- if is_state('binary_sensor.weather_high_temperature_alert','on') %} mdi:thermometer-alert {%- elif is_state('binary_sensor.weather_low_temperature_alert','on') %} mdi:thermometer-alert {%- else %} mdi:thermometer {%- endif %}
+    state: |
       {{ is_state('binary_sensor.weather_high_temperature_alert','on')
           or is_state('binary_sensor.weather_low_temperature_alert','on') }}
     attributes:
       category: weather_alert
-      type: >
-        {%- if is_state('binary_sensor.weather_high_temperature_alert','on') %} Heat
-        {%- elif is_state('binary_sensor.weather_low_temperature_alert','on') %} Cold
-        {%- else %} Off
-        {%- endif %}
-
+      type: |
+        {%- if is_state('binary_sensor.weather_high_temperature_alert','on') %} Heat {%- elif is_state('binary_sensor.weather_low_temperature_alert','on') %} Cold {%- else %} Off {%- endif %}
+    availability:
+      "{{ has_value('binary_sensor.weather_high_temperature_alert') and has_value('binary_sensor.weather_low_temperature_alert')
+      }}"
   - name: "[Weather] Storm Approaching Alert"
     unique_id: weather_storm_approaching_alert
     icon: mdi:weather-lightning-rainy
-    delay_off: "{{ iif(now() - states('sensor.ha_uptime_hours')|as_datetime < timedelta(minutes=5),0,30) }}"
-    state: >
-      {{ states('sensor.weather_nearest_storm_distance')|int < 5
-          and is_state('input_boolean.alerts_weather','on') }}
-    availability: >
+    delay_off: 30
+    state:
+      "{{ 0 <= states('sensor.weather_nearest_storm_distance')|float(-1) < 5 and is_state('input_boolean.alerts_weather','on')
+      }}"
+    availability: |
       {{ is_number(states('sensor.weather_nearest_storm_distance')) }}
-
   - name: "[Weather] Lightning Alert"
     unique_id: weather_lightning_alert
     delay_on: 30
     delay_off: 30
-    state: >
-      {{states('sensor.weather_lightning_count') | int > 0
-        and states('sensor.weatherflow_forecast_distance_last_lightning_strike') | int < 10
-        and is_state('input_boolean.alerts_weather','on') }}
-    availability: "{{ is_number(states('sensor.weather_lightning_count')) }}"
+    state: |-
+      {% set t=as_datetime(states('sensor.st_00056115_lightning_last_strike'),none) %}
+      {% set distance=states('sensor.st_00056115_lightning_last_distance')|float(none) %}
+      {{ t is not none and distance is not none and 0<=distance<10 and timedelta(0)<=now()-t<=timedelta(hours=1) and is_state('input_boolean.alerts_weather','on') }}
+    availability:
+      "{{ as_datetime(states('sensor.st_00056115_lightning_last_strike'),none) is not none and is_number(states('sensor.st_00056115_lightning_last_distance'))
+      and has_value('input_boolean.alerts_weather') }}"
     attributes:
       category: weather_alert
-
   - name: "[Weather] Rain Soon (12Hr Lookahead)"
     unique_id: weather_rain_soon
     icon: mdi:weather-pouring
-    state: >
-      {% set time = states('sensor.weather_precipitation_start_next_12_hours') | as_datetime
-          if has_value('sensor.weather_precipitation_start_next_12_hours') else none %}
-      {{ time != none and now() - time < timedelta(hours=4)
-          or states('sensor.weather_precipitation_probability') | int(0) > 50
-          or is_state('binary_sensor.weather_is_raining', 'on') }}
+    state: |-
+      {% set t=as_datetime(states('sensor.weather_precipitation_start_next_12_hours'),none) %}
+      {{ (t is not none and now()<=t<=now()+timedelta(hours=4)) or is_state('binary_sensor.weather_is_raining','on') }}
     attributes:
       category: weather_alert

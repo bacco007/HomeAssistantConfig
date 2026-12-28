@@ -1,0 +1,11 @@
+---
+# Merge into existing packages; do not duplicate input_select.health_period.
+sensor:
+  - platform: personal_health_history
+
+input_datetime:
+  health_progress_baseline:
+    name: Health progress baseline
+    has_date: true
+    has_time: false
+    icon: mdi:calendar-start

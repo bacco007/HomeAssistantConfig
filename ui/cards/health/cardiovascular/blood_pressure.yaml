@@ -2,36 +2,38 @@
 type: custom:tailwindcss-template-card
 ignore_line_breaks: true
 card_mod:
-  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+  style: |
+    ha-card { box-shadow: none !important; border: none !important; }
 content: |-
-  {% set metrics = [['Systolic', 'sensor.blood_pressure_systolic_thomas', 'mmHg', 'Apple Health'], ['Diastolic', 'sensor.blood_pressure_diastolic_thomas', 'mmHg', 'Apple Health']] %}
+  {% set h = 'sensor.personal_health_history' %}
+  {% set metrics = state_attr(h,'metrics') or {} %}
+  {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
+  
+  {% set syst=metrics.get('systolic',{}) %}{% set dia=metrics.get('diastolic',{}) %}
+  {% set t1=as_timestamp(state_attr('sensor.blood_pressure_systolic_thomas','recorded_at'),none) %}
+  {% set t2=as_timestamp(state_attr('sensor.blood_pressure_diastolic_thomas','recorded_at'),none) %}
+  {% set s=states('sensor.blood_pressure_systolic_thomas')|float(none) %}{% set d=states('sensor.blood_pressure_diastolic_thomas')|float(none) %}
+  {% set valid=t1 is not none and t1==t2 and s is not none and d is not none %}
+  {% set groups=state_attr(h,'bp_groups') or {} %}
   <div class="p-3">
-    <div class="text-sm font-semibold mb-2">Blood pressure</div>
-    <div class="grid grid-cols-2 gap-2">
-    {% for label, entity, unit, source in metrics %}
-      {% set value = states(entity) | float(none) %}
-      {% set raw = states(entity) %}
-      {% set stamp = as_timestamp(state_attr(entity,'recorded_at'), none) %}
-      {% set stale = stamp is not none and as_timestamp(now()) - stamp > 7 * 86400 %}
-      <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.07)">
-        <div class="text-xs opacity-75">{{ label }}</div>
-        <div class="text-xl font-semibold" style="color:#f87171;font-variant-numeric:tabular-nums;overflow-wrap:anywhere">
-          {% if not has_value(entity) %}—
-          {% elif unit in ['s','h','min'] %}
-            {% if value is not none and value >= 0 %}
-              {% set mins = (value * (60 if unit == 'h' else 1/60 if unit == 's' else 1)) | round(0) | int %}
-              {{ (mins // 60) ~ 'h ' if mins >= 60 else '' }}{{ mins % 60 }}m
-            {% else %}—{% endif %}
-          {% elif state_attr(entity,'device_class') == 'timestamp' %}
-            {% set ts = as_timestamp(raw,none) %}{{ ts | timestamp_custom('%d %b %H:%M',true) if ts is not none else '—' }}
-          {% elif value is not none %}{{ value | round(2) }} <span class="text-xs opacity-75">{{ unit }}</span>
-          {% else %}{{ raw | e }}{% endif %}
-        </div>
-        <div class="text-xs opacity-65">{{ source }}</div>
-        {% if stamp is not none %}<div class="text-xs" style="color:{{ '#fbbf24' if stale else 'var(--secondary-text-color)' }}">{{ stamp | timestamp_custom('%d %b %Y %H:%M',true) }}{% if stale %} · older than 7d{% endif %}</div>
-        {% elif source == 'Apple Health' %}<div class="text-xs opacity-65">Recording time unknown</div>{% endif %}
-      </div>
-    {% endfor %}
-    </div>
-    <div class="text-xs opacity-65 mt-2">Readings are shown separately with their recording times.</div>
+   <div class="flex items-center justify-between"><div class="text-sm font-semibold">Blood pressure</div><div class="text-xs opacity-70">Apple Health</div></div>
+   <div class="rounded-lg p-3 mt-2" style="background:rgba(96,165,250,.08)">
+    <div class="text-xs opacity-75">Last paired reading</div>
+    <div class="text-3xl font-semibold" style="font-variant-numeric:tabular-nums"><span style="color:#60a5fa">{{ s|round(0)|int if valid else '—' }}</span><span class="opacity-60"> / </span><span style="color:#a78bfa">{{ d|round(0)|int if valid else '—' }}</span> <span class="text-sm opacity-70">mmHg</span></div>
+    <div class="text-xs opacity-75">{{ t1|timestamp_custom('%d %b %Y %H:%M',true) if valid else 'Paired recording timestamp unavailable' }}</div>
+    {% if valid %}<div class="flex gap-4 mt-2 text-xs"><span>Pulse pressure: {{ (s-d)|round(0)|int }}</span><span>Estimated MAP: {{ ((s+2*d)/3)|round(1) }}</span></div>{% endif %}
+   </div>
+   <div class="grid grid-cols-2 gap-2 mt-2">
+   {% for period in ['7','30','90'] %}
+   {% set x=syst.get(period,{}) %}{% set y=dia.get(period,{}) %}
+   <div class="rounded-lg p-2" style="background:rgba(128,128,128,.07)"><div class="text-xs opacity-70">{{ period }}-day mean</div><div class="text-lg font-semibold">{{ x.get('avg')|round(1) if x.get('avg') is number else '—' }} / {{ y.get('avg')|round(1) if y.get('avg') is number else '—' }}</div><div class="text-xs opacity-65">{{ x.get('count',0) }} paired readings</div></div>
+   {% endfor %}
+   </div>
+   <div class="grid grid-cols-2 gap-2 mt-2">
+   {% for part in ['morning','evening'] %}
+   {% set x=groups.get('30_'~part,{}) %}
+   <div class="rounded-lg p-2" style="background:rgba(128,128,128,.07)"><div class="text-xs opacity-70">{{ part|title }} · 30d</div><div class="text-lg font-semibold">{{ x.get('sys') if x.get('sys') is number else '—' }} / {{ x.get('dia') if x.get('dia') is number else '—' }}</div><div class="text-xs opacity-65">{{ x.get('count',0) }} readings</div></div>
+   {% endfor %}
+   </div>
+   <div class="text-xs opacity-70 mt-2">Morning 05–12h · evening 17–24h. Only paired readings at the original recording time are averaged. No medical classification.</div>
   </div>

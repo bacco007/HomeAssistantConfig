@@ -1,0 +1,55 @@
+---
+triggers:
+  - trigger: state
+    entity_id: sensor.tamworth_airport_gust_speed_kilometre
+    not_to:
+      - unknown
+      - unavailable
+    id: gust
+  - trigger: time_pattern
+    minutes: /15
+    id: sample
+actions:
+  - variables:
+      wind: |-
+        {% set today=now().date().isoformat() %}{% set week=now().strftime('%G-W%V') %}{% set month=now().strftime('%Y-%m') %}{% set year=now().strftime('%Y') %}
+        {% set old=state_attr('sensor.weather_airport_wind_summary','records') or {} %}
+        {% set gust=states('sensor.tamworth_airport_gust_speed_kilometre')|float(none) %}
+        {% set speed=states('sensor.tamworth_airport_wind_speed_kilometre')|float(none) %}
+        {% set raw=states('sensor.tamworth_airport_wind_direction')|upper %}
+        {% set dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'] %}
+        {% set o=states['sensor.tamworth_airport_gust_speed_kilometre'] %}
+        {% set ts=as_timestamp(o.last_reported|default(o.last_updated),none) if o is not none else none %}
+        {% set fresh=ts is not none and 0<=as_timestamp(now())-ts<=5400 %}
+        {% set ns=namespace(records={}) %}
+        {% for period,key in [('day',today),('week',week),('month',month),('year',year),('all_time','all')] %}
+          {% set prev=old.get(period,{}) %}
+          {% set same=prev.get('period')==key %}
+          {% set n=prev.get('max')|float(none) if same else none %}
+          {% set valid=gust is not none and gust>=0 and fresh %}
+          {% set changed=valid and (n is none or gust>n) %}
+          {% set ns.records=dict(ns.records,**{period:{'period':key,'max':gust if changed else n,'datetime':now().isoformat() if changed else prev.get('datetime') if same else none}}) %}
+        {% endfor %}
+        {% set old_month=state_attr('sensor.weather_airport_wind_summary','rose_month') %}
+        {% set bins=state_attr('sensor.weather_airport_wind_summary','rose') or [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] %}
+        {% set bins=bins if old_month==month and bins|length==16 else [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] %}
+        {% set o2=states['sensor.tamworth_airport_wind_speed_kilometre'] %}
+        {% set ts2=as_timestamp(o2.last_reported|default(o2.last_updated),none) if o2 is not none else none %}
+        {% set sample=trigger.id=='sample' and ts2 is not none and 0<=as_timestamp(now())-ts2<=5400 and speed is not none and speed>0 and raw in dirs %}
+        {% set rose=namespace(items=[]) %}
+        {% for i in range(16) %}{% set rose.items=rose.items+[bins[i]+(1 if sample and raw==dirs[i] else 0)] %}{% endfor %}
+        {{ {'records':ns.records,'rose':rose.items,'rose_month':month,'sample_count':rose.items|sum} }}
+sensor:
+  - name: "[Weather] Airport Wind Summary"
+    unique_id: weather_airport_wind_summary
+    state: "{{ wind.records.day.max }}"
+    unit_of_measurement: km/h
+    device_class: wind_speed
+    state_class: measurement
+    attributes:
+      category: weather
+      records: "{{ wind.records }}"
+      rose: "{{ wind.rose }}"
+      rose_month: "{{ wind.rose_month }}"
+      sample_count: "{{ wind.sample_count }}"
+      method: BoM Airport only; max observed gust since installation, 15-min non-calm samples

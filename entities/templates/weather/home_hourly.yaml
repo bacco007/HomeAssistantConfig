@@ -2,46 +2,37 @@
 weather:
   - name: "[Weather] Home (Hourly)"
     unique_id: weather_home_hourly
-
-    availability: >
+    availability: |
       {{ has_value('sensor.weather_current_condition')
         and is_number(states('sensor.weather_temperature')) }}
-
-    condition: >
+    condition: |
       {{ states('sensor.weather_current_condition') }}
-
-    temperature: >
+    temperature: |
       {{ states('sensor.weather_temperature') | float(none) }}
-
-    apparent_temperature: >
+    apparent_temperature: |
       {{ states('sensor.weather_apparent_temperature') | float(none) }}
-
-    humidity: >
+    humidity: |
       {{ states('sensor.weather_humidity') | float(none) }}
-
-    pressure: >
-      {{ states('sensor.weather_barometric_pressure') | float(none) }}
-
-    wind_speed: >
+    pressure: "{{ states('sensor.weather_sea_level_pressure')|float(none) }}"
+    wind_speed: |
       {{ states('sensor.weather_wind_speed') | float(none) }}
-
-    wind_gust_speed: >
+    wind_gust_speed: |
       {{ states('sensor.weather_wind_gust') | float(none) }}
-
-    wind_bearing: >
+    wind_bearing: |
       {{ states('sensor.weather_wind_bearing') | float(none) }}
-
-    visibility: >
+    visibility: |
       {{ states('sensor.weather_visibility') | float(none) }}
-
-    cloud_coverage: >
+    cloud_coverage: |
       {{ states('sensor.weather_cloud_cover') | float(none) }}
-
-    ozone: >
-      {{ states('sensor.tamworth_north_west_slopes_ozone_o3') | float(none) }}
-
-    temperature_unit: "°C"
-    pressure_unit: "hPa"
-    wind_speed_unit: "km/h"
-    visibility_unit: "km"
-    precipitation_unit: "mm"
+    ozone: "{{ states('sensor.current_ozone_level')|float(none) }}"
+    temperature_unit: °C
+    pressure_unit: hPa
+    wind_speed_unit: km/h
+    visibility_unit: km
+    precipitation_unit: mm
+    forecast_hourly: |-
+      {% from 'weather_foundation.jinja' import forecast_rows %}
+      {% set f=forecast_rows|as_function %}{% set rows=f('hourly').rows %}
+      {% set t=as_datetime(states('sensor.weather_forecasts'),none) %}
+      {% set ns=namespace(items=[]) %}
+      {% if t is not none %}{% set local=as_local(t) %}{% for row in rows if row is mapping %}{% set dt=as_datetime(row.get('datetime'),none) %}{% if dt is not none %}{% set dt=as_local(dt) if dt.tzinfo is not none else dt.replace(tzinfo=local.tzinfo) %}{% if local.replace(minute=0,second=0,microsecond=0)<=dt<local.replace(minute=0,second=0,microsecond=0)+timedelta(hours=24) %}{% set ns.items=ns.items+[row] %}{% endif %}{% endif %}{% endfor %}{% endif %}{{ ns.items[:24] }}

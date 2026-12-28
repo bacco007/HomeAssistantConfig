@@ -1,0 +1,233 @@
+---
+sensor:
+  - name: "[Weather] Sea Level Pressure"
+    unique_id: weather_sea_level_pressure
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_sea_level_pressure', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_pressure_sea_level', 'WeatherFlow (Cloud)', 90), ('sensor.pirateweather_pressure', 'Pirate Weather', 180), ('sensor.openweathermap_pressure', 'OpenWeatherMap', 180)], 'pressure') %}
+      {{ result.value }}
+    unit_of_measurement: hPa
+    device_class: pressure
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_sea_level_pressure', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_pressure_sea_level', 'WeatherFlow (Cloud)', 90), ('sensor.pirateweather_pressure', 'Pirate Weather', 180), ('sensor.openweathermap_pressure', 'OpenWeatherMap', 180)], 'pressure') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_sea_level_pressure', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_pressure_sea_level', 'WeatherFlow (Cloud)', 90), ('sensor.pirateweather_pressure', 'Pirate Weather', 180), ('sensor.openweathermap_pressure', 'OpenWeatherMap', 180)], 'pressure') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_sea_level_pressure', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_pressure_sea_level', 'WeatherFlow (Cloud)', 90), ('sensor.pirateweather_pressure', 'Pirate Weather', 180), ('sensor.openweathermap_pressure', 'OpenWeatherMap', 180)], 'pressure') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Wet Bulb Temperature"
+    unique_id: weather_wet_bulb_temperature
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.st_00056115_wet_bulb_temperature', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_wet_bulb_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+      {{ result.value }}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.st_00056115_wet_bulb_temperature', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_wet_bulb_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.st_00056115_wet_bulb_temperature', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_wet_bulb_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.st_00056115_wet_bulb_temperature', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_wet_bulb_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Wet Bulb Globe Temperature"
+    unique_id: weather_wet_bulb_globe_temperature
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_wet_bulb_globe_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_globe_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+      {{ result.value }}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_wet_bulb_globe_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_globe_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_wet_bulb_globe_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_globe_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_wet_bulb_globe_temperature', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wet_bulb_globe_temperature', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Absolute Humidity"
+    unique_id: weather_absolute_humidity
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_absolute_humidity', 'WeatherFlow (Forecast)', 90)], 'number') %}
+      {{ result.value }}
+    unit_of_measurement: g/m³
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_absolute_humidity', 'WeatherFlow (Forecast)', 90)], 'number') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_absolute_humidity', 'WeatherFlow (Forecast)', 90)], 'number') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_absolute_humidity', 'WeatherFlow (Forecast)', 90)], 'number') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Vapour Pressure"
+    unique_id: weather_vapour_pressure
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.st_00056115_vapor_pressure', 'WeatherFlow (Local)', 30)], 'pressure') %}
+      {{ result.value }}
+    unit_of_measurement: hPa
+    device_class: pressure
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.st_00056115_vapor_pressure', 'WeatherFlow (Local)', 30)], 'pressure') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.st_00056115_vapor_pressure', 'WeatherFlow (Local)', 30)], 'pressure') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.st_00056115_vapor_pressure', 'WeatherFlow (Local)', 30)], 'pressure') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Cloud Base Estimate"
+    unique_id: weather_cloud_base
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_cloud_base', 'WeatherFlow (Forecast)', 90), ('sensor.bom_east_tamworth_cloud_base', 'BoM Australia', 90)], 'number') %}
+      {{ result.value }}
+    unit_of_measurement: m
+    device_class: distance
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_cloud_base', 'WeatherFlow (Forecast)', 90), ('sensor.bom_east_tamworth_cloud_base', 'BoM Australia', 90)], 'number') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_cloud_base', 'WeatherFlow (Forecast)', 90), ('sensor.bom_east_tamworth_cloud_base', 'BoM Australia', 90)], 'number') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_cloud_base', 'WeatherFlow (Forecast)', 90), ('sensor.bom_east_tamworth_cloud_base', 'BoM Australia', 90)], 'number') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Solar Irradiance"
+    unique_id: weather_solar_irradiance
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.st_00056115_irradiance', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_solar_radiation', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_solar_radiation', 'WeatherFlow (Cloud)', 90)], 'number') %}
+      {{ result.value }}
+    unit_of_measurement: W/m²
+    device_class: irradiance
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.st_00056115_irradiance', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_solar_radiation', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_solar_radiation', 'WeatherFlow (Cloud)', 90)], 'number') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.st_00056115_irradiance', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_solar_radiation', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_solar_radiation', 'WeatherFlow (Cloud)', 90)], 'number') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.st_00056115_irradiance', 'WeatherFlow (Local)', 30), ('sensor.weatherflow_forecast_solar_radiation', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_solar_radiation', 'WeatherFlow (Cloud)', 90)], 'number') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Provider Wind Chill"
+    unique_id: weather_wind_chill
+    state: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_wind_chill', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wind_chill', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+      {{ result.value }}
+    unit_of_measurement: °C
+    device_class: temperature
+    state_class: measurement
+    attributes:
+      category: weather
+      provider: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_wind_chill', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wind_chill', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+        {{ result.provider }}
+      source_entity: |-
+        {% from 'weather_foundation.jinja' import pick %}
+        {% set select = pick | as_function %}
+        {% set result = select([('sensor.weatherflow_forecast_wind_chill', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wind_chill', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+        {{ result.source_entity }}
+    availability: |-
+      {% from 'weather_foundation.jinja' import pick %}
+      {% set select = pick | as_function %}
+      {% set result = select([('sensor.weatherflow_forecast_wind_chill', 'WeatherFlow (Forecast)', 90), ('sensor.brisbane_st_wind_chill', 'WeatherFlow (Cloud)', 90)], 'temperature') %}
+      {{ result.value is not none }}
+  - name: "[Weather] Dew Point Depression"
+    unique_id: weather_dew_point_depression
+    state:
+      "{% set t=states('sensor.weather_temperature')|float(none) %}{% set d=states('sensor.weather_dew_point')|float(none)
+      %}{{ (t-d)|round(1) if t is not none and d is not none else none }}"
+    unit_of_measurement: °C
+    state_class: measurement
+    attributes:
+      category: weather
+  - name: "[Weather] Pressure Trend"
+    unique_id: weather_pressure_trend
+    state: "{{ states('sensor.weatherflow_forecast_pressure_trend') }}"
+    availability: "{{ has_value('sensor.weatherflow_forecast_pressure_trend') }}"
+    attributes:
+      category: weather
+      provider: WeatherFlow (Forecast)

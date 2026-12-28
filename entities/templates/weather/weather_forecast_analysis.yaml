@@ -1,0 +1,91 @@
+---
+triggers:
+  - trigger: state
+    entity_id: sensor.weather_forecasts
+    not_to:
+      - unknown
+      - unavailable
+  - trigger: homeassistant
+    event: start
+actions:
+  - variables:
+      rain: |-
+        {% from 'weather_foundation.jinja' import rain_window %}
+        {% set fn=rain_window|as_function %}
+        {{ fn(now()) }}
+      outlook: |-
+        {% from 'weather_foundation.jinja' import forecast_rows %}
+        {% set f=forecast_rows|as_function %}
+        {% set source=f('hourly') %}
+        {% set ns=namespace(a=[],b=[],c=[]) %}
+        {% for r in source.rows if r is mapping %}
+          {% set dt=as_datetime(r.get('datetime'),none) %}
+          {% set n=r.get('temperature')|float(none) %}
+          {% if dt is not none and n is not none %}
+            {% set dt=as_local(dt) if dt.tzinfo is not none else dt.replace(tzinfo=now().tzinfo) %}
+            {% if now()<=dt<=now()+timedelta(hours=48) %}
+              {% set row={'date':dt.strftime('%a %b %d'),'time':dt.strftime('%H:%M'),'temperature':n|round(1),'datetime':dt.isoformat()} %}
+              {% if n>25 %}{% set ns.a=ns.a+[row] %}{% endif %}
+              {% if n>30 %}{% set ns.b=ns.b+[row] %}{% endif %}
+              {% if n<10 %}{% set ns.c=ns.c+[row] %}{% endif %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ {'provider':source.provider,'above_25':ns.a,'above_30':ns.b,'below_10':ns.c,'available':source.rows|length>0} }}
+      agreement: |-
+        {% from 'weather_foundation.jinja' import daily_row %}
+        {% set f=daily_row|as_function %}
+        {% set providers={'BoM':'east_tamworth_daily','WeatherFlow':'weatherflow_forecast_brisbane_st_daily','Pirate Weather':'pirateweather_daily','MET':'forecast_home_daily','OpenWeatherMap':'openweathermap_daily','WillyWeather':'north_tamworth_daily'} %}
+        {% set ns=namespace(days=[]) %}
+        {% for offset in range(4) %}
+          {% set day=(now().date()+timedelta(days=offset)).isoformat() %}
+          {% set r=namespace(rows=[], highs=[], lows=[], rain=[], wind=[]) %}
+          {% for label,key in providers.items() %}
+            {% set row=f(state_attr('sensor.weather_forecasts',key) or [],day) %}
+            {% if row %}
+              {% set hi=row.get('temperature')|float(none) %}{% set lo=row.get('templow')|float(none) %}{% set rain=row.get('precipitation_probability')|float(none) %}{% set wind=row.get('wind_speed')|float(none) %}
+              {% set r.rows=r.rows+[{'provider':label,'high':hi,'low':lo,'rain_probability':rain,'wind':wind}] %}
+              {% if hi is not none %}{% set r.highs=r.highs+[hi] %}{% endif %}
+              {% if lo is not none %}{% set r.lows=r.lows+[lo] %}{% endif %}
+              {% if rain is not none %}{% set r.rain=r.rain+[rain] %}{% endif %}
+              {% if wind is not none %}{% set r.wind=r.wind+[wind] %}{% endif %}
+            {% endif %}
+          {% endfor %}
+          {% set h=r.highs|sort %}{% set l=r.lows|sort %}{% set n=h|length %}{% set m=l|length %}
+          {% set medhigh=(h[(n-1)//2]+h[n//2])/2 if n else none %}{% set medlow=(l[(m-1)//2]+l[m//2])/2 if m else none %}
+          {% set ns.days=ns.days+[{'date':day,'providers':r.rows,'high_median':medhigh,'low_median':medlow,'high_spread':(h[-1]-h[0])|round(1) if n>1 else none,'rain_min':r.rain|min if r.rain else none,'rain_max':r.rain|max if r.rain else none,'wind_min':r.wind|min if r.wind else none,'wind_max':r.wind|max if r.wind else none}] %}
+        {% endfor %}
+        {{ ns.days }}
+      clock: "{{ as_timestamp(now()) }}"
+sensor:
+  - name: "[Weather] Rain Window"
+    unique_id: weather_rain_window
+    state:
+      "{{ 'Forecast precipitation' if rain.start is not none else 'No qualifying interval' if rain.coverage
+      else 'No forecast' }}"
+    attributes:
+      category: weather
+      provider: "{{ rain.provider }}"
+      start: "{{ rain.start|timestamp_local if rain.start is not none else none }}"
+      end: "{{ rain.end|timestamp_local if rain.end is not none else none }}"
+      start_12h:
+        "{{ rain.start|timestamp_local if rain.start is not none and rain.start<=clock+43200 else none
+        }}"
+      coverage_intervals: "{{ rain.coverage }}"
+  - name: "[Weather] Temperature Outlook"
+    unique_id: weather_temperature_outlook
+    state: "{{ outlook.above_25|length + outlook.below_10|length if outlook.available else none }}"
+    attributes:
+      category: weather
+      provider: "{{ outlook.provider }}"
+      above_25: "{{ outlook.above_25 }}"
+      above_30: "{{ outlook.above_30 }}"
+      below_10: "{{ outlook.below_10 }}"
+      available: "{{ outlook.available }}"
+  - name: "[Weather] Forecast Agreement"
+    unique_id: weather_forecast_agreement
+    state: "{{ agreement[0].providers|length if agreement else 0 }}"
+    attributes:
+      category: weather
+      days: "{{ agreement }}"
+      interpretation: Provider spread, not statistical confidence

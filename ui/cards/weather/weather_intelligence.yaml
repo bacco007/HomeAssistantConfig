@@ -1,0 +1,114 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Weather intelligence
+    icon: mdi:weather-partly-cloudy
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    content: |-
+      {% macro val(e, digits=1) %}
+        {% set n=states(e)|float(none) %}
+        {{ ('%.*f'|format(digits,n)) if n is not none else '—' }}
+        {{ state_attr(e,'unit_of_measurement') or '' if n is not none else '' }}
+      {% endmacro %}
+      {% macro tile(label,e,color='#60a5fa') %}
+        <div style="background:rgba(128,128,128,.07);padding:8px;border-radius:9px;min-width:0">
+          <div class="text-xs opacity-75">{{ label }}</div>
+          <div class="text-base font-semibold" style="color:{{ color }}">{{ val(e) }}</div>
+        </div>
+      {% endmacro %}
+      <div class="p-2" style="font-variant-numeric:tabular-nums">
+        <div class="grid grid-cols-2 gap-2">
+          {{ tile('Sea-level pressure','sensor.weather_sea_level_pressure') }}
+          {{ tile('Pressure change · 3h','sensor.weather_pressure_change_3h') }}
+          {{ tile('Wet bulb','sensor.weather_wet_bulb_temperature','#22c55e') }}
+          {{ tile('WBGT estimate','sensor.weather_wet_bulb_globe_temperature','#fbbf24') }}
+          {{ tile('Solar irradiation · today','sensor.weather_solar_irradiation_daily','#fbbf24') }}
+          {{ tile('Dew point depression','sensor.weather_dew_point_depression','#60a5fa') }}
+          {{ tile('Heating degree days · prior day','sensor.weather_heating_degree_days','#a78bfa') }}
+          {{ tile('Cooling degree days · prior day','sensor.weather_cooling_degree_days','#f87171') }}
+        </div>
+        <div class="mt-3 text-sm font-semibold">Forecast agreement</div>
+        {% set days=state_attr('sensor.weather_forecast_agreement','days') or [] %}
+        {% if days %}
+          <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;font-size:12px">
+              <thead><tr style="text-align:right;opacity:.75"><th style="text-align:left">Day</th><th>Min</th><th>Max</th><th>Spread</th><th>Rain %</th></tr></thead>
+              <tbody>
+                {% for row in days[:4] %}
+                  <tr style="border-top:1px solid rgba(128,128,128,.15);text-align:right">
+                    <td style="text-align:left;padding:6px 0">{{ row.date[5:] }} <span class="opacity-60">({{ row.providers|count }})</span></td>
+                    <td>{{ row.low_median|round(1) if row.low_median is number else '—' }}</td>
+                    <td>{{ row.high_median|round(1) if row.high_median is number else '—' }}</td>
+                    <td>{{ row.high_spread|round(1) if row.high_spread is number else '—' }}</td>
+                    <td>{{ (row.rain_min|round(0)|string~'–'~row.rain_max|round(0)|string) if row.rain_min is number and row.rain_max is number else '—' }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          <div class="text-xs opacity-70">Median temperatures (°C); provider count in brackets. Agreement is not probability of accuracy.</div>
+        {% else %}
+          <div class="text-xs opacity-70">Waiting for forecast collection.</div>
+        {% endif %}
+        <div class="mt-3 text-sm font-semibold">Forecast verification · last 30 days</div>
+        {% set results=state_attr('sensor.weather_forecast_accuracy','results') or [] %}
+        {% if results %}
+          {% for lead in [1,2,3] %}
+            {% set rows=results|selectattr('lead_days','eq',lead)|list %}
+            {% if rows %}
+              <div class="mt-2 text-xs font-medium">Day +{{ lead }}</div>
+              <div style="overflow-x:auto">
+                <table style="width:100%;border-collapse:collapse;font-size:12px">
+                  <thead><tr style="text-align:right;opacity:.75"><th style="text-align:left">Provider</th><th>Max MAE</th><th>Min MAE</th><th>n</th></tr></thead>
+                  <tbody>{% for r in rows|sort(attribute='high_mae') %}
+                  <tr style="border-top:1px solid rgba(128,128,128,.15);text-align:right"><td style="text-align:left;padding:4px 0">{{ r.provider|e }}</td><td>{{ r.high_mae }}°</td><td>{{ r.low_mae }}°</td><td>{{ r.samples }}</td></tr>
+                  {% endfor %}</tbody>
+                </table>
+              </div>
+            {% endif %}
+          {% endfor %}
+        {% else %}
+          <div class="text-xs opacity-70">Waiting for completed observed days and saved forecast snapshots.</div>
+        {% endif %}
+        <div class="mt-3 text-sm font-semibold">BoM Airport wind</div>
+        {% set records=state_attr('sensor.weather_airport_wind_summary','records') or {} %}
+        <div class="grid grid-cols-2 gap-1 mt-1">
+          {% for key,label in [('day','Today'),('week','Week'),('month','Month'),('year','Year')] %}
+            {% set r=records.get(key,{}) %}
+            <div style="background:rgba(128,128,128,.07);padding:6px;border-radius:8px">
+              <div class="text-xs opacity-75">{{ label }} max gust</div>
+              <div class="font-semibold">{{ r.get('max') if r.get('max') is number else '—' }} km/h</div>
+            </div>
+          {% endfor %}
+        </div>
+        {% set rose=state_attr('sensor.weather_airport_wind_summary','rose') or [] %}
+        {% set dirs=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'] %}
+        {% if rose|count==16 and rose|sum>0 %}
+          <details class="mt-2">
+            <summary class="text-xs">Monthly direction distribution · {{ rose|sum }} samples</summary>
+            {% for n in rose %}
+              <div style="display:grid;grid-template-columns:38px minmax(0,1fr) 50px;gap:6px;align-items:center;font-size:11px;margin-top:3px">
+                <span>{{ dirs[loop.index0] }}</span><div style="height:6px;background:rgba(128,128,128,.15);border-radius:4px"><div style="height:6px;background:#60a5fa;border-radius:4px;width:{{ (100*n/(rose|max))|round(1) }}%"></div></div><span style="text-align:right">{{ (100*n/(rose|sum))|round(1) }}%</span>
+              </div>
+            {% endfor %}
+          </details>
+        {% endif %}
+        <div class="mt-3 text-sm font-semibold">Data sources</div>
+        <details>
+          <summary class="text-xs">Source health and HA receipt age</summary>
+          {% for r in state_attr('sensor.weather_source_health','sources') or [] %}
+            <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-top:1px solid rgba(128,128,128,.12)">
+              <span>{{ r.name|e }}</span>
+              <span style="color:{{ '#4ade80' if r.available else '#f87171' }}">{{ (r.age_minutes|string~' min') if r.available and r.age_minutes is number else 'Unavailable' if not r.available else 'Age unknown' }}</span>
+            </div>
+          {% endfor %}
+        </details>
+      </div>

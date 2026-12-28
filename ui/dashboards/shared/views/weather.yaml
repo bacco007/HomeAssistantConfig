@@ -45,6 +45,7 @@ cards:
       - !include /config/ui/cards/weather/forecast_daily.yaml
       - !include /config/ui/cards/weather/hazards.yaml
       - !include /config/ui/cards/weather/forecast_hourly.yaml
+      - !include /config/ui/cards/weather/weather_intelligence.yaml
       - !include /config/ui/cards/weather/air_quality.yaml
       - !include /config/ui/cards/weather/meteogram.yaml
       - !include /config/ui/cards/weather/forecast_comparison.yaml
