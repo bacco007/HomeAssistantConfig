@@ -1,6 +1,6 @@
 {
   "domain": "spook_time_in_state",
-  "name": "Time in state 👻",
+  "name": "Time in state \ud83d\udc7b",
   "codeowners": [
     "@frenck"
   ],
@@ -10,5 +10,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/frenck/spook/issues",
   "requirements": [],
-  "version": "6.1.0"
+  "version": "6.2.0"
 }

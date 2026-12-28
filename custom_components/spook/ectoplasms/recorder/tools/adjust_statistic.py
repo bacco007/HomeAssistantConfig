@@ -35,11 +35,13 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from ....dashboards.tools import fingerprint
+from ....energy_dashboard.core_format import preferences_of
 from ....energy_dashboard.tools import async_preferences, on_dashboard
 from ....llm_tools.base import AbstractSpookTool, ToolGroup, error
 from ....recorder_database.questions import (
     RecorderDidNotAnswer,
     async_ask_in_time,
+    async_queue_barrier,
     recorder_can_answer,
 )
 from ....recorder_database.statistics_explaining import (
@@ -47,10 +49,7 @@ from ....recorder_database.statistics_explaining import (
     read_alongside,
     window_of,
 )
-from ....recorder_database.statistics_fixing import (
-    async_queue_adjustment,
-    async_queue_barrier,
-)
+from ....recorder_database.statistics_fixing import async_queue_adjustment
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1145,7 +1144,7 @@ class SpookTool(AbstractSpookTool):
         """Preview the adjustment, or make it when that is confirmed."""
         described = planned.as_dict()
         described["on_energy_dashboard"] = sorted(
-            on_dashboard((await async_get_manager(hass)).data or {}).get(
+            on_dashboard(preferences_of(await async_get_manager(hass))).get(
                 planned.statistic_id, ()
             )
         )

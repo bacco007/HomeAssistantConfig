@@ -1,6 +1,6 @@
 {
   "domain": "spook_read_only",
-  "name": "Read-only copy 👻",
+  "name": "Read-only copy \ud83d\udc7b",
   "codeowners": [
     "@frenck"
   ],
@@ -10,5 +10,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/frenck/spook/issues",
   "requirements": [],
-  "version": "6.1.0"
+  "version": "6.2.0"
 }
