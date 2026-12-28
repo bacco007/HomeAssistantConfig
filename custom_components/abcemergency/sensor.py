@@ -652,6 +652,7 @@ class ABCEmergencyPersonSensor(ABCEmergencySensor):
             "hazard_severity",
             "event_type",
             "contains_point",
+            "has_polygon",
             "area_description",
             "summary",
             "source_name",

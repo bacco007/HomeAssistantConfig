@@ -343,6 +343,9 @@ class ABCEmergencyPersonGeolocationEvent(ABCEmergencyGeolocationEvent):
             "direction",
             "latitude",
             "longitude",
+            # Geometry classification can narrow a match to a public report.
+            "has_polygon",
+            "geometry_type",
             "friendly_name",
             # The entry label, free-form card fields and exact source time
             # can identify a public warning even on a renamed marker.

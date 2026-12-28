@@ -292,7 +292,7 @@ def _project_incidents(incidents: list[EmergencyIncident]) -> list[EmergencyInci
     """Keep one whole observation per source ID for legacy entity IDs and counts."""
     selected: dict[str, EmergencyIncident] = {}
 
-    def rank(incident: EmergencyIncident) -> tuple[int, bool, int, bool, float, str, str, str, str]:
+    def rank(incident: EmergencyIncident) -> tuple[int, bool, int, bool, float, str, str, str]:
         priority = ALERT_LEVEL_PRIORITY.get(incident.alert_level, 0)
         official = priority >= ALERT_LEVEL_PRIORITY[AlertLevel.ADVICE]
         # Keep AWS tiers first. Neither a covering nor a nearby extreme should
@@ -306,16 +306,21 @@ def _project_incidents(incidents: list[EmergencyIncident]) -> list[EmergencyInci
             incident.headline,
             incident.source_name or incident.source,
             incident.warning_url or "",
-            repr(incident),
         )
 
     for incident in incidents:
         prior = selected.get(incident.id)
         if prior is incident:
-            # One report can be both nearby and covering. Ranking writes out its
-            # whole boundary, so do not compare it with itself (#477).
+            # One report can be both nearby and covering (#477).
             continue
-        if prior is None or rank(incident) < rank(prior):
+        if prior is None:
+            selected[incident.id] = incident
+            continue
+        candidate_rank, prior_rank = rank(incident), rank(prior)
+        # The final tie-breaker formats the whole report, including its boundary.
+        if candidate_rank < prior_rank or (
+            candidate_rank == prior_rank and repr(incident) < repr(prior)
+        ):
             selected[incident.id] = incident
     return list(selected.values())
 
