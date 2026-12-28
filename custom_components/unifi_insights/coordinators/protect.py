@@ -2035,7 +2035,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             ) from err
 
         try:
-            stream = TalkbackStream(session, media_url, loop=self.hass.loop)
+            stream = TalkbackStream(session, media_url, loop=asyncio.get_running_loop())
             await stream.start()
         except (
             TalkbackSchemeError,

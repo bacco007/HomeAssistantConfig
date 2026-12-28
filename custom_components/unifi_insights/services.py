@@ -8,6 +8,7 @@ import math
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final, NoReturn
 
+import probatio as vol
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
@@ -85,14 +86,6 @@ from .service_targets import (
     resolve_rule_export_call,
     resolve_speedtest_call,
 )
-
-# Schemas are typed against probatio, the library HA 2026.10 annotates its schema
-# arguments with. Runtime still imports voluptuous: HA 2026.10 aliases it to probatio,
-# and the 2026.9 minimum ships real voluptuous, so only the type checker sees probatio.
-if TYPE_CHECKING:
-    import probatio as vol
-else:
-    import voluptuous as vol
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

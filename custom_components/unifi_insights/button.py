@@ -75,6 +75,7 @@ from .entity import (
     door_device_info,
     get_client_type,
     get_field,
+    known_client_uplink_id,
 )
 from .topology import normalize_mac
 
@@ -758,8 +759,9 @@ class UnifiClientReconnectButton(
         self._attr_translation_placeholders = {"client_name": client_name}
 
         # Device info - associate with the connected network device (switch/AP)
-        uplink_device_id = client_data.get("uplinkDeviceId") or client_data.get(
-            "uplink_device_id"
+        # only when that Network device is present in coordinator data (#638).
+        uplink_device_id = known_client_uplink_id(
+            coordinator.data, site_id, client_data
         )
         if uplink_device_id:
             # Use the network device's identifiers to group under it
@@ -767,7 +769,10 @@ class UnifiClientReconnectButton(
                 identifiers={(DOMAIN, f"{site_id}_{uplink_device_id}")},
             )
         else:
-            # Fallback: create a standalone client device if no uplink found
+            # Fallback: create a standalone client device if no uplink found.
+            # Kept on client_{client_id} (separate from UnifiClientTracker's
+            # client_{mac}) so tracker filter cleanup can delete tracker-only
+            # devices cleanly while client_control remains enabled.
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, f"client_{client_id}")},
                 name=client_name,

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final, Literal, assert_never
 
 from custom_components.unifi_insights.const import (
@@ -62,7 +62,10 @@ from custom_components.unifi_insights.const import (
 from custom_components.unifi_insights.data_transforms import (
     any_nvr_has_local_arm_mode,
     any_nvr_uses_external_alarm_manager,
+    bounded_ring_active_until,
     get_field,
+    normalize_epoch_seconds,
+    preserve_active_bounded_rings,
 )
 
 if TYPE_CHECKING:
@@ -150,7 +153,7 @@ MAX_WS_RECENCY_PRESERVE_POLLS: Final = 10
 # two, so the guard does not either.
 SIREN_STOP_GUARD_TTL: Final = 2 * SCAN_INTERVAL_PROTECT.total_seconds()
 
-_MILLISECOND_EPOCH_THRESHOLD: Final = 100_000_000_000.0
+_normalize_epoch_seconds = normalize_epoch_seconds
 
 # The fields that make a sensor frame a door, motion, tamper or leak *state*
 # frame rather than telemetry, per group. A frame stamps WebSocket recency
@@ -417,36 +420,6 @@ def _digital_input_key(channel: str | None, token: str | None) -> str:
         if value is not None and (stripped := value.strip()):
             return stripped
     return "0"
-
-
-def _normalize_epoch_seconds(value: Any) -> float | None:
-    """
-    Normalize a timestamp to epoch seconds, or None when it is not comparable.
-
-    Used on both sides of the door timestamp comparison. The REST side is an
-    epoch-millisecond int once the library's model has validated it; the
-    cached side can be anything a frame carried, since frames bypass the
-    model. Numbers are seconds or milliseconds (split at
-    `_MILLISECOND_EPOCH_THRESHOLD`), datetimes convert directly (naive ones
-    are taken as UTC), and strings parse as ISO 8601. ``bool`` is excluded on
-    purpose so a stray ``True`` never reads as an epoch of 1.
-    """
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        return value / 1000.0 if value > _MILLISECOND_EPOCH_THRESHOLD else float(value)
-    if isinstance(value, datetime):
-        dt = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-        return dt.timestamp()
-    if isinstance(value, str):
-        try:
-            dt = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=UTC)
-        return dt.timestamp()
-    return None
 
 
 def _with[K, V](mapping: Mapping[K, V], key: K, value: V) -> dict[K, V]:
@@ -1125,7 +1098,14 @@ def _apply_event_frame(run: _Run, frame: EventFrame) -> None:
             run, fields, device_id, first_seen=not already_stored
         )
     elif device_id:
-        _apply_event_to_device(run, event_type, fields, device_id)
+        _apply_event_to_device(
+            run,
+            event_type,
+            fields,
+            device_id,
+            event_id=event_id,
+            already_seen_event=already_stored,
+        )
     run.effects.append(PublishUpdate(mark_success=False))
 
 
@@ -1187,7 +1167,13 @@ def _sweep_event_store(run: _Run) -> bool:
 
 
 def _apply_event_to_device(
-    run: _Run, event_type: str, fields: Mapping[str, Any], device_id: Any
+    run: _Run,
+    event_type: str,
+    fields: Mapping[str, Any],
+    device_id: Any,
+    *,
+    event_id: str | None = None,
+    already_seen_event: bool = False,
 ) -> None:
     """Write an event's start and end onto its camera, light or alarm hub."""
     if event_type == "motion" and device_id in run.records("cameras"):
@@ -1227,7 +1213,27 @@ def _apply_event_to_device(
             fields.get("end"),
         )
     elif event_type == "ring" and device_id in run.records("cameras"):
-        _apply_start_end(run, "camera_ring", device_id, fields)
+        prev_camera = run.records("cameras")[device_id]
+        if already_seen_event and prev_camera.get("lastRingStart") != fields.get(
+            "start"
+        ):
+            return
+        active_until = bounded_ring_active_until(
+            prev_camera,
+            fields.get("start"),
+            fields.get("end"),
+            run.now.wall,
+        )
+        _apply_start_end(
+            run,
+            "camera_ring",
+            device_id,
+            fields,
+            extra={
+                "lastRingActiveUntil": active_until,
+                "lastRingEventId": event_id,
+            },
+        )
         run.log(
             logging.INFO,
             "Protect coordinator: Doorbell ring for camera %s: start=%s, end=%s",
@@ -1529,6 +1535,10 @@ def _apply_fetched(run: _Run, request: RequestStamp, outcome: Fetched) -> bool:
     items: Mapping[str, dict[str, Any]] = outcome.items
     if family == "sensors":
         items = _preserve_sensor_states(run, request, items)
+    elif family == "cameras":
+        items = preserve_active_bounded_rings(
+            run.records("cameras"), items, run.now.wall
+        )
     _update_collection(run, family, items, is_partial=not outcome.complete)
     if family == "nvrs":
         if items:

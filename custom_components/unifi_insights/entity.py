@@ -126,6 +126,36 @@ def is_gateway_device(device_data: dict[str, Any]) -> bool:
     return device_kind(device_data) == "gateway"
 
 
+def client_uplink_id(client_data: Mapping[str, Any] | None) -> str | None:
+    """Return a Network client's non-empty uplink device ID, if present."""
+    if not isinstance(client_data, Mapping):
+        return None
+    uplink_id = get_field(client_data, "uplinkDeviceId", "uplink_device_id")
+    return uplink_id if isinstance(uplink_id, str) and uplink_id else None
+
+
+def known_client_uplink_id(
+    data: Mapping[str, Any] | None,
+    site_id: str | None,
+    client_data: Mapping[str, Any] | None,
+) -> str | None:
+    """
+    Return a Network client's uplink device ID only when that device is known.
+
+    A bare ``DeviceInfo(identifiers={(DOMAIN, f"{site_id}_{uplink_id}")})``
+    whose uplink Network device is absent from ``data["devices"][site_id]``
+    causes Home Assistant to create a nameless device titled after the config
+    entry (#638). Checking membership here lets all client platforms fall back
+    to their standalone client device instead.
+    """
+    if not site_id or not isinstance(data, Mapping):
+        return None
+    uplink_id = client_uplink_id(client_data)
+    if uplink_id is None or network_device(data, site_id, uplink_id) is None:
+        return None
+    return uplink_id
+
+
 def build_site_device_info(
     coordinator_data: Mapping[str, Any], site_id: str
 ) -> dict[str, Any]:

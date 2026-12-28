@@ -21,6 +21,7 @@ from collections.abc import Mapping
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
+import probatio as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
@@ -70,16 +71,8 @@ from .topology import (
     wan_node_id,
 )
 
-# Schemas are typed against probatio, the library HA 2026.10 annotates its schema
-# arguments with. Runtime still imports voluptuous: HA 2026.10 aliases it to probatio,
-# and the 2026.9 minimum ships real voluptuous, so only the type checker sees probatio.
 # CarrierFabricData is imported inside functions: __init__.py imports this
 # module while it loads, before the class exists.
-if TYPE_CHECKING:
-    import probatio as vol
-else:
-    import voluptuous as vol
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 

@@ -38,7 +38,9 @@ from .data_transforms import (
 from .entity import (
     UnifiMobilityRouterEntity,
     async_add_mobility_router_entities,
+    client_uplink_id,
     get_field,
+    known_client_uplink_id,
 )
 from .entity import get_client_type as _get_client_type
 
@@ -293,6 +295,22 @@ def _previous_uplink_identifier(
     device = dr.async_get(hass).async_get(reg_entry.device_id)
     if device is None or device.config_entry_id != reg_entry.config_entry_id:
         return None
+    if (
+        isinstance(device, dr.DeviceEntry)
+        and device.manufacturer is None
+        and device.model is None
+    ):
+        config_entry = (
+            hass.config_entries.async_get_entry(device.config_entry_id)
+            if device.config_entry_id is not None
+            else None
+        )
+        if not device.name or (
+            config_entry is not None and device.name == config_entry.title
+        ):
+            # Home Assistant names a bare identifier-only stub after the config
+            # entry title while leaving manufacturer and model unset (#638).
+            return None
     identifiers = sorted(
         identifier
         for domain, identifier in device.identifiers
@@ -565,17 +583,22 @@ class UnifiClientTracker(
 
         # Device info - associate with connected network device (switch/AP)
         # This groups client trackers under their uplink device for cleaner UI.
-        # It is built once, from whatever data exists at construction time. The
-        # live uplink wins. A restored tracker whose client is offline at setup
-        # has none, so it keeps the uplink device it is registered under
-        # (#554). Only a client never seen under an uplink gets the
-        # standalone-client device below.
-        uplink_device_id = get_field(client_data, "uplinkDeviceId", "uplink_device_id")
-        grouped_identifier = (
-            f"{self._site_id}_{uplink_device_id}"
-            if uplink_device_id
-            else previous_device_identifier
-        )
+        # It is built once, from whatever data exists at construction time. A
+        # live uplink wins only when that Network device is known in the
+        # coordinator; an unknown live uplink falls straight back to the
+        # standalone client device instead of reusing a stale previous uplink
+        # or creating a nameless stub (#638). A restored tracker whose client
+        # is offline at setup has no live uplink, so it keeps the populated
+        # uplink device it is registered under (#554).
+        if client_uplink_id(client_data) is not None:
+            known_uplink_id = known_client_uplink_id(
+                coordinator.data, self._site_id, client_data
+            )
+            grouped_identifier = (
+                f"{self._site_id}_{known_uplink_id}" if known_uplink_id else None
+            )
+        else:
+            grouped_identifier = previous_device_identifier
         self._standalone = not grouped_identifier
         if grouped_identifier:
             # Grouped under the uplink AP/switch. That device is not this

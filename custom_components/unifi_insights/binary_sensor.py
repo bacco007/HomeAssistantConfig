@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.binary_sensor import (
@@ -16,8 +17,9 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.const import (
     EntityCategory,
 )
-from homeassistant.core import callback
+from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -106,6 +108,7 @@ from .entity import (
     get_field,
     protect_security_devices,
 )
+from .protect_ring import doorbell_ring_active_until, is_doorbell_ring_active
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -417,10 +420,7 @@ BINARY_SENSOR_TYPES: tuple[UnifiInsightsBinarySensorEntityDescription, ...] = (
         key="camera_doorbell_ring",
         translation_key="camera_doorbell_ring",
         device_class=BinarySensorDeviceClass.OCCUPANCY,
-        value_fn=lambda device: (
-            device.get("lastRingStart") is not None
-            and device.get("lastRingEnd") is None
-        ),
+        value_fn=is_doorbell_ring_active,
         device_type=DEVICE_TYPE_CAMERA,
         entity_type="protect",
     ),
@@ -747,8 +747,13 @@ async def async_setup_entry(
                         if cam_key in known_sensor_keys:
                             continue
                         known_sensor_keys.add(cam_key)
+                        sensor_cls = (
+                            UnifiProtectDoorbellBinarySensor
+                            if description.key == "camera_doorbell_ring"
+                            else UnifiProtectBinarySensor
+                        )
                         entities.append(
-                            UnifiProtectBinarySensor(
+                            sensor_cls(
                                 coordinator=coordinator,
                                 description=description,
                                 device_id=camera_id,
@@ -996,6 +1001,112 @@ class UnifiProtectBinarySensor(UnifiProtectEntity, BinarySensorEntity):
                     "externalLeakDetectedAt", 0
                 ),
             }
+
+
+class UnifiProtectDoorbellBinarySensor(UnifiProtectBinarySensor):
+    """
+    Doorbell ring binary sensor with automatic turn-off for bounded rings.
+
+    Protect 7.4.119+ can send a single ``ring`` frame whose ``end`` timestamp
+    is already populated (~10 s after ``start``) with no follow-up frame when
+    the ring expires. This subclass schedules a one-shot point-in-time
+    callback so the binary sensor turns off automatically once the active
+    deadline passes (#640).
+    """
+
+    def __init__(
+        self,
+        coordinator: UnifiInsightsFacadeCoordinator,
+        description: UnifiInsightsBinarySensorEntityDescription,
+        device_id: str,
+        *,
+        device_type: str | None = None,
+    ) -> None:
+        """Initialize the doorbell ring binary sensor."""
+        self._unsub_ring_timer: CALLBACK_TYPE | None = None
+        self._scheduled_ring_until: float | None = None
+        self._expired_ring_until: float | None = None
+        super().__init__(coordinator, description, device_id, device_type=device_type)
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return True while the doorbell ring is active."""
+        device_data = self.device_data
+        if not device_data:
+            return None
+        active_until = doorbell_ring_active_until(device_data)
+        if (
+            active_until is not None
+            and self._expired_ring_until is not None
+            and active_until == self._expired_ring_until
+        ):
+            return False
+        return super().is_on
+
+    async def async_added_to_hass(self) -> None:
+        """Register cleanup and sync timer if a bounded ring is already active."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self._cancel_ring_timer)
+        self._sync_ring_timer()
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Opt in to HA 2026.11+ in-place entity_id updates."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
+    def _cancel_ring_timer(self) -> None:
+        """Cancel any pending auto-off timer."""
+        if self._unsub_ring_timer is not None:
+            self._unsub_ring_timer()
+            self._unsub_ring_timer = None
+        self._scheduled_ring_until = None
+
+    @callback
+    def _sync_ring_timer(self) -> None:
+        """Schedule or clear the auto-off callback for a bounded ring."""
+        hass: HomeAssistant | None = getattr(self, "hass", None)
+        if hass is None:
+            return
+        device_data = self.device_data
+        active_until = (
+            doorbell_ring_active_until(device_data)
+            if isinstance(device_data, Mapping)
+            else None
+        )
+        if active_until != self._expired_ring_until:
+            self._expired_ring_until = None
+        if (
+            active_until is None
+            or active_until == self._expired_ring_until
+            or active_until <= dt_util.utcnow().timestamp()
+        ):
+            self._cancel_ring_timer()
+            return
+        if self._scheduled_ring_until == active_until:
+            return
+        self._cancel_ring_timer()
+        self._scheduled_ring_until = active_until
+        self._unsub_ring_timer = async_track_point_in_time(
+            hass,
+            self._async_ring_expired,
+            datetime.fromtimestamp(active_until, tz=UTC),
+        )
+
+    @callback
+    def _async_ring_expired(self, _now: datetime) -> None:
+        """Write updated state once a bounded ring window has elapsed."""
+        expired_until = self._scheduled_ring_until
+        self._unsub_ring_timer = None
+        self._scheduled_ring_until = None
+        self._expired_ring_until = expired_until
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Sync the bounded ring timer alongside coordinator state updates."""
+        self._sync_ring_timer()
+        super()._handle_coordinator_update()
 
 
 def _sfp_port_index(port: NetworkPortFacts) -> Any:

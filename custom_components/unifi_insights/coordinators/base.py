@@ -365,16 +365,27 @@ class UnifiInsightsBaseCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         raise UNREACHABLE_UPDATE_ERROR(msg) from err
 
     def _handle_response_error(self, err: UniFiResponseError) -> None:
-        """Handle API response error."""
+        """
+        Handle API response error.
+
+        An HTTP 408 (the console or the cloud connector timed out) or a 5xx
+        (the console's API is restarting or busy, as during its nightly jobs or
+        an update) means the console is briefly unreachable, the same as a
+        timeout: it is raised as UNREACHABLE_UPDATE_ERROR, which Home Assistant
+        logs once at INFO. Any other status is a real failure (UpdateFailed).
+        """
         self._available = False
         self._record_poll_failure(err)
         status_code = getattr(err, "status_code", None)
-        if not (
+        server_error = (
             isinstance(status_code, int)
             and status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
-        ):
+        )
+        if not server_error:
             _LOGGER.debug("API error during update", exc_info=err)
         msg = f"API error ({status_code}): {err}"
+        if server_error or status_code == HTTPStatus.REQUEST_TIMEOUT:
+            raise UNREACHABLE_UPDATE_ERROR(msg) from err
         raise UpdateFailed(msg) from err
 
     def _handle_generic_error(self, err: Exception) -> None:

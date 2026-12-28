@@ -7,8 +7,9 @@ import hashlib
 import inspect
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
+import probatio as vol
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -129,14 +130,6 @@ from .probe import (
 )
 from .topology import UNKNOWN_DEVICE, safe_name
 from .topology import normalize_mac as normalize_hardware_mac
-
-# Schemas are typed against probatio, the library HA 2026.10 annotates its schema
-# arguments with. Runtime still imports voluptuous: HA 2026.10 aliases it to probatio,
-# and the 2026.9 minimum ships real voluptuous, so only the type checker sees probatio.
-if TYPE_CHECKING:
-    import probatio as vol
-else:
-    import voluptuous as vol
 
 _LOGGER = logging.getLogger(__name__)
 

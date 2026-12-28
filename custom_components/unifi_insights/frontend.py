@@ -5,12 +5,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from homeassistant.components.frontend import add_extra_js_url, async_remove_panel
+from homeassistant.components.frontend import (
+    add_extra_js_url,
+    async_remove_panel,
+    remove_extra_js_url,
+)
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.components.lovelace.resources import ResourceStorageCollection
@@ -37,6 +42,7 @@ CARD_FILES: Final = (
 )
 _REGISTERED: HassKey[bool] = HassKey(f"{DOMAIN}_frontend_registered")
 _STATIC_REGISTERED: HassKey[bool] = HassKey(f"{DOMAIN}_frontend_static_registered")
+_EXTRA_JS_URLS: HassKey[set[str]] = HassKey(f"{DOMAIN}_frontend_extra_js_urls")
 
 # The admin-only "UniFi devices" panel (device groups, issue #519). It is not a
 # Lovelace card, so it is not in CARD_FILES; it is served from the same static
@@ -69,8 +75,9 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
     URL can run after card creation on a cold dashboard load, leaving a
     permanent "custom element doesn't exist" error until the page reloads.
     Storage-mode Lovelace gets a managed resource; YAML-mode keeps the extra
-    JS URL as a fallback. Static paths cannot be unregistered, so nothing is
-    undone on unload; the card shows its own "no integration loaded" state.
+    JS URL as a fallback (removed via ``remove_extra_js_url`` when the last
+    config entry unloads). Static paths cannot be unregistered, so the card
+    shows its own "no integration loaded" state if still referenced.
     """
     if hass.data.get(_REGISTERED):
         return
@@ -114,12 +121,25 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
                         existing["id"], {"url": versioned_url, "res_type": "module"}
                     )
         else:
+            registered_urls = hass.data.setdefault(_EXTRA_JS_URLS, set())
             for url in urls.values():
                 add_extra_js_url(hass, url)
+                registered_urls.add(url)
     except Exception:
         _LOGGER.exception("Unable to register optional dashboard card frontend")
     else:
         hass.data[_REGISTERED] = True
+
+
+def async_unregister_frontend(hass: HomeAssistant) -> None:
+    """Remove extra JS module URLs registered for YAML-mode Lovelace."""
+    urls = hass.data.pop(_EXTRA_JS_URLS, None)
+    if not urls:
+        return
+    for url in urls:
+        with contextlib.suppress(KeyError):
+            remove_extra_js_url(hass, url)
+    hass.data.pop(_REGISTERED, None)
 
 
 async def _async_register_panel(hass: HomeAssistant) -> bool:
