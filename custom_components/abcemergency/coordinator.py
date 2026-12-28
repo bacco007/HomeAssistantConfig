@@ -27,6 +27,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.const import (
     ATTR_LATITUDE,
     ATTR_LONGITUDE,
+    EVENT_HOMEASSISTANT_STOP,
     EVENT_STATE_CHANGED,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
@@ -54,6 +55,7 @@ from homeassistant.util.json import json_loads, load_json
 from .activity_anchor import activity_anchor_entity_id
 from .api import ABCEmergencyClient
 from .const import (
+    CHECK_OVERDUE_SECONDS,
     CONF_PERSON_ENTITY_ID,
     CONF_PERSON_NAME,
     CONF_RADIUS_BUSHFIRE,
@@ -199,6 +201,33 @@ def _copy_response(response: EmergencySearchResponse) -> EmergencySearchResponse
     except TypeError:
         # orjson rejects some text the response parser accepts, such as lone surrogates
         return deepcopy(response)
+
+
+def _matches_state_request(response: object, state: str, feed: ValidatedFeed) -> bool | None:
+    """Return False for a contradiction, None for missing evidence (#253, #485)."""
+    if not isinstance(response, dict):
+        return False
+    name = response.get("stateName")
+    scope = state.lower()
+    cards = {card["id"] for card in feed.emergencies}
+    # State searches can also include neighbouring states. The search count
+    # describes all cards; the state count describes only the requested state.
+    outside = {
+        feature["id"]
+        for feature in feed.features
+        if (feature["properties"].get("state") or state).lower() != scope
+    }
+    total = response.get("incidentsNumber")
+    local = response.get("stateCount")
+    if (
+        ("stateName" in response and (not isinstance(name, str) or name.lower() != scope))
+        or ("incidentsNumber" in response and (type(total) is not int or total != len(cards)))
+        or ("stateCount" in response and (type(local) is not int or local != len(cards - outside)))
+    ):
+        return False
+    if name is None or total is None or local is None:
+        return None
+    return True
 
 
 # The documented source IDs are ``AUREMER-`` and 32 hex digits. This grammar is wider
@@ -743,6 +772,10 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self.marker_ids = MarkerEntityIds(hass)
         self._publication_token: object | None = None
         self._checked_at = monotonic()
+        # Start of the check that runs, and of the last one that finished, on
+        # both clocks. A sleeping host stops one and a time change moves the other.
+        self._check_started: tuple[datetime, float] = (datetime.now(UTC), monotonic())
+        self._last_check: tuple[datetime, float] = self._check_started
         self._pending_zone_containment: tuple[CoordinatorData, frozenset[str]] | None = None
         self._unpublished_location: CoordinatorData | None = None
         self._location_inputs_pending: bool = False
@@ -763,6 +796,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._source_conflict: bool = False
         self._split_layers: set[str] = set()
         self._raw_identity_uncertain: bool = False
+        self._state_responses_verified = False
+        # Per-state evidence is session-only. The disk flag does not identify a state.
+        self._states_with_scope_metadata: set[str] = set()
+        self._persisted_scope_required = False
+        self._verified_checkpoint = False
         self._malformed_feed: bool = False
         self._announced_warnings = AnnouncedWarnings()
         self._prepared_geometry_by_id: dict[str, tuple[list[StoredPolygon], list[object]]] = {}
@@ -1010,6 +1048,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         data = await self._store.async_load()
         if data is None:
             return
+        self._persisted_scope_required = "scope_required" in data
         covering = data.get("covering_ids")
         self._covering_ids = (
             set(covering)
@@ -1088,17 +1127,23 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 return
             await self._checkpoint_seen_incidents()
 
-    async def _checkpoint_seen_incidents(self) -> None:
+    async def _checkpoint_seen_incidents(self, *, retiring: bool = False) -> None:
         """Write accepted history while holding the history lock."""
         marker_absence = self.marker_absence.export()
+        # Capability-only writes must not enter the Person publication path.
+        scope_required = self._persisted_scope_required or (retiring and self._verified_checkpoint)
         if (
             not self._history_needs_checkpoint()
             and marker_absence == self._persisted_marker_absence
+            and scope_required == self._persisted_scope_required
         ):
             return
         snapshot = dict(self._seen_incidents)
         covering = self._covering_ids
         history: dict[str, dict[str, str] | list[str]] = {"seen_incidents": snapshot}
+        if scope_required:
+            # Presence alone is the bit; the history format accepts string lists.
+            history["scope_required"] = []
         if covering is not None and self._instance_type != INSTANCE_TYPE_STATE:
             history["covering_ids"] = sorted(covering)
         absent_since, marker_checked = marker_absence
@@ -1111,6 +1156,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             _LOGGER.warning("Incident history not saved, will retry: %s", err)
             return
         self._persisted_seen_incidents = snapshot
+        self._persisted_scope_required = scope_required
         self._persisted_covering_ids = covering
         self._persisted_marker_absence = marker_absence
         self._has_persisted_seen_incidents = True
@@ -1160,6 +1206,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         task.add_done_callback(consume_exception)
         return task
 
+    @callback
+    def async_register_history_stop(self) -> None:
+        """Core stops loaded entries without unloading them; Store flushes at FINAL_WRITE."""
+
+        async def retire_on_stop(_: Event) -> None:
+            await self.async_retire_history()
+
+        # Keep the unsubscribe valid even if unload follows STOP. Retirement
+        # itself is idempotent and shares its task with concurrent callers.
+        self._entry.async_on_unload(
+            self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, retire_on_stop)
+        )
+
     async def async_retire_history(self) -> None:
         """Stop history writes and events, and wait for a write in progress."""
         self._history_removed = True
@@ -1181,9 +1240,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
     async def _finish_history(self) -> None:
         async with self._history_lock:
-            if self._instance_type == INSTANCE_TYPE_PERSON:
+            if self._instance_type == INSTANCE_TYPE_PERSON or self._verified_checkpoint:
                 # An orderly unload/reload can persist the last accepted poll.
-                await self._checkpoint_seen_incidents()
+                await self._checkpoint_seen_incidents(retiring=True)
 
     async def async_remove_storage(self) -> None:
         """Remove storage file when config entry is removed."""
@@ -1241,6 +1300,19 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
     def fixed_publication_age(self) -> float:
         """Elapsed seconds since the Zone check, including publication delays."""
         return monotonic() - self._checked_at
+
+    @property
+    def check_overdue(self) -> bool:
+        """Whether no check, good or failed, has finished for too long (#253)."""
+        started, ticks = self._last_check
+        elapsed = max((datetime.now(UTC) - started).total_seconds(), monotonic() - ticks)
+        return elapsed > CHECK_OVERDUE_SECONDS
+
+    @callback
+    def _async_refresh_finished(self) -> None:
+        """Date the result before listeners read it. A cancelled check has none."""
+        super()._async_refresh_finished()
+        self._last_check = self._check_started
 
     @property
     def _feed_result_pending(self) -> bool:
@@ -1444,6 +1516,17 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 checkpoint = self._queue_person_history_checkpoint()
         if checkpoint is not None:
             await asyncio.shield(checkpoint)
+        # Do not attach a new contract to an unconfirmed history write or to
+        # a Person observation that was rejected during publication.
+        if (
+            self.last_update_success
+            and self.data is not None
+            and self.data.location_available
+            and self.data.state_responses_verified
+            and not self.data.feed_incomplete
+            and not self._history_needs_checkpoint()
+        ):
+            self._verified_checkpoint = True
 
     def _check_person_dispatch(self) -> None:
         """An inline event callback may change the fix before the next event."""
@@ -1491,6 +1574,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
     async def _async_update_data(self) -> CoordinatorData:
         """Serialize each fetch and processing transaction for HA refreshes."""
         async with self._refresh_lock:
+            self._check_started = (datetime.now(UTC), monotonic())
             if not self._is_current_entry():
                 return CoordinatorData(
                     incidents=[],
@@ -1527,6 +1611,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
         self._source_conflict = False
         self._split_layers.clear()
         self._raw_identity_uncertain = False
+        self._state_responses_verified = True
         if self._instance_type == INSTANCE_TYPE_STATE:
             data = await self._update_state_mode()
         elif self._instance_type == INSTANCE_TYPE_ZONE:
@@ -1555,6 +1640,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # Transition guards retain earlier disputes. Diagnostics describe
             # this check only, before merging any retained IDs.
             source_conflict=self._source_conflict,
+            state_responses_verified=self._state_responses_verified,
         )
         if not data.feed_incomplete:
             self._last_successful_feed_check = datetime.now(UTC)
@@ -1977,7 +2063,8 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         self._last_feed_incomplete = False
         self._logged_failure_signature = ()
-        feed = self._validated_observation_feed(response)
+        feed = self._validated_observation_feed(response, self._state)
+        self._block_scope_free_poll()
         observations = self._coalesce_observations(self._state_observations(feed, self._state))
         data = self._state_snapshot(
             self._parse_observations(observations, latitude=None, longitude=None)
@@ -2012,6 +2099,7 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             UpdateFailed: If every requested state fetch fails.
         """
         self._last_feed_incomplete = False
+        self._state_responses_verified = True
         observations: list[_SourceObservation] = []
         failures: list[tuple[str, Exception]] = []
 
@@ -2055,8 +2143,9 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             if err is not None:
                 failures.append((state, err))
                 continue
-            feed = self._validated_observation_feed(response)
+            feed = self._validated_observation_feed(response, state)
             observations.extend(self._state_observations(feed, state))
+        self._block_scope_free_poll()
 
         # Partial failure keeps successful incidents (issue #122), but the snapshot is
         # incomplete: an empty result must not read as No alert (issue #149).
@@ -2107,8 +2196,25 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             raise UpdateFailed("API error: ABC Emergency API request failed") from first_err
         return self._coalesce_observations(observations), not self._last_feed_incomplete
 
-    def _validated_observation_feed(self, response: object) -> ValidatedFeed:
+    def _validated_observation_feed(self, response: object, state: str) -> ValidatedFeed:
         feed = validate_search_feed(response)
+        # Compare the raw scope and counters before border filtering or merging.
+        # Never use a counter to discard an observed warning.
+        matches = _matches_state_request(response, state, feed)
+        self._state_responses_verified &= matches is True
+        # Legacy feeds without scope metadata remain readable (#146). Explicit
+        # metadata establishes the contract even if incomplete or contradictory.
+        # A search-wide total alone says nothing about state scope. Malformed
+        # cards can also make that total differ from the validated card count.
+        scope = state.lower()
+        if isinstance(response, dict) and (
+            "stateName" in response
+            or "stateCount" in response
+            or (matches is False and not feed.malformed)
+        ):
+            self._states_with_scope_metadata.add(scope)
+        if matches is False or (matches is None and scope in self._states_with_scope_metadata):
+            self._last_feed_incomplete = True
         if feed.malformed:
             self._note_malformed_feed()
         self._identity_conflicts.update(feed.conflicting | feed.blocked)
@@ -2119,6 +2225,11 @@ class ABCEmergencyCoordinator(DataUpdateCoordinator[CoordinatorData]):
             response
         )
         return feed
+
+    def _block_scope_free_poll(self) -> None:
+        """After a fully verified baseline, require proof on every restored search."""
+        if self._persisted_scope_required and not self._state_responses_verified:
+            self._last_feed_incomplete = True
 
     def _state_observations(self, feed: ValidatedFeed, state: str) -> list[_SourceObservation]:
         carded = {card["id"] for card in feed.emergencies}

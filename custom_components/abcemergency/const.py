@@ -22,6 +22,8 @@ SOURCE: Final = "abc_emergency"
 # API Configuration
 API_BASE_URL: Final = "https://www.abc.net.au/emergency-web/api"
 DEFAULT_SCAN_INTERVAL: Final = 300  # 5 minutes in seconds
+# Two intervals: one missed check is normal, two are not (#253).
+CHECK_OVERDUE_SECONDS: Final = 2 * DEFAULT_SCAN_INTERVAL
 DEFAULT_RADIUS_KM: Final = 50
 USER_AGENT: Final = "HomeAssistant-ABCEmergency/1.0"
 

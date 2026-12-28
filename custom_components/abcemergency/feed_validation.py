@@ -271,21 +271,11 @@ def _safe_optional_properties(
 
 
 def position_valid(value: object) -> bool:
-    """Validate coordinates before calculations or Shapely."""
+    """Validate coordinates before calculations or Shapely can consume them."""
     if not isinstance(value, list) or len(value) < 2:
         return False
-
-    lon, lat = value[0], value[1]
-    lon_type, lat_type = type(lon), type(lat)
-
-    # Fast path for ordinary JSON numeric values.
-    if (
-        (lon_type is int or lon_type is float)
-        and (lat_type is int or lat_type is float)
-    ):
-        return -180 <= lon <= 180 and -90 <= lat <= 90
-
-    # Preserve the original validation for other numeric types.
+    lon, lat = value[:2]
+    # Range checks exclude NaN, infinity and huge integers without float coercion.
     return (
         isinstance(lon, int | float)
         and not isinstance(lon, bool)
@@ -297,22 +287,18 @@ def position_valid(value: object) -> bool:
 
 
 def polygon_valid(value: object) -> bool:
-    """Validate all polygon rings, including holes."""
-    if not isinstance(value, list) or not value:
-        return False
-
-    for ring in value:
-        if not isinstance(ring, list) or len(ring) < 4:
-            return False
-
-        for point in ring:
-            if not position_valid(point):
-                return False
-
-        if ring[0][:2] != ring[-1][:2]:
-            return False
-
-    return True
+    """All rings, including holes, must be valid; do not discard an unknown hole."""
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(
+            isinstance(ring, list)
+            and len(ring) >= 4
+            and all(position_valid(point) for point in ring)
+            and ring[0][:2] == ring[-1][:2]
+            for ring in value
+        )
+    )
 
 
 def geometry_valid(geometry: object) -> bool:

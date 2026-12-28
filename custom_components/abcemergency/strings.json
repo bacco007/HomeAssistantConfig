@@ -356,6 +356,27 @@
       },
       "warning_state": {
         "name": "Warning State"
+      },
+      "data_check": {
+        "name": "Data Check",
+        "state": {
+          "starting": "First check running",
+          "complete": "All data read",
+          "incomplete": "Feed check incomplete",
+          "failed": "Check failed",
+          "stale": "No recent check",
+          "location_not_checked": "Location not checked"
+        },
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "no_location": "No position",
+              "location_changed": "Position changed, waiting for the next check",
+              "outside_area": "Outside the area that ABC Emergency reports on"
+            }
+          }
+        }
       }
     },
     "binary_sensor": {

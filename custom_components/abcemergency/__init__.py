@@ -53,6 +53,7 @@ from .const import (
 )
 from .coordinator import ABCEmergencyCoordinator
 from .coverage_status import failure_reason
+from .data_check import FAILED, EarlyDataCheck, first_check_failure
 from .marker_retirement import async_stop_marker_retirement
 
 if TYPE_CHECKING:
@@ -150,26 +151,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.error("Unknown ABC Emergency instance type")
         return False
 
-    # Restore incident history before the first refresh so that incidents
-    # already announced before a restart are not announced again.
-    await coordinator.async_load_seen_incidents()
-    # A failed first check leaves no coordinator, so keep its code for diagnostics
+    # Entities exist only after a first good check. Show this one from the start.
+    data_check = EarlyDataCheck(hass, entry)
     try:
+        # Restore incident history before the first refresh so that incidents
+        # already announced before a restart are not announced again.
+        await coordinator.async_load_seen_incidents()
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
+        # A failed first check leaves no coordinator, so keep its code for diagnostics
         failures[entry.entry_id] = failure_reason(coordinator)
+        data_check.async_set(first_check_failure(coordinator))
+        raise
+    except BaseException:
+        # Nothing runs any more, so the status must not say that a check does.
+        data_check.async_set(FAILED)
         raise
 
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
     # Markers first, so the first state of each referencing entity names them (#255)
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.GEO_LOCATION])
+    data_check.async_hand_over()
     await hass.config_entries.async_forward_entry_setups(
         entry, [Platform.SENSOR, Platform.BINARY_SENSOR]
     )
 
     # A refresh still running after unload must not write history or fire events
     entry.async_on_unload(coordinator.async_retire_history)
+
+    coordinator.async_register_history_stop()
     entry.async_on_unload(partial(async_close_entry_journal, hass, entry))
 
     # Register update listener for options

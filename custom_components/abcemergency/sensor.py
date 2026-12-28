@@ -6,6 +6,7 @@ such as counts, distances, and aggregate information.
 Sensors created depend on instance type:
 - State: Total incidents, highest alert level, incidents by type
 - Zone/Person: Above plus nearby count, nearest incident distance
+- All: Data Check, which says if the last check read all the data (data_check.py)
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from .dashboard_state import (
     dashboard_state_unknown_attributes,
     dashboard_state_value,
 )
+from .data_check import data_check_sensor
 from .entity import ABCEmergencyEntity, entity_source_for_entry
 from .models import CoordinatorData, EmergencyIncident, notice_time_attributes
 from .warning_levels import format_warning_age, warning_status_label
@@ -686,5 +688,8 @@ async def async_setup_entry(
         ABCEmergencyPersonSensor if instance_type == INSTANCE_TYPE_PERSON else ABCEmergencySensor
     )
     async_add_entities(
-        entity_class(coordinator, entry, description) for description in descriptions
+        [
+            *(entity_class(coordinator, entry, description) for description in descriptions),
+            data_check_sensor(coordinator, entry),
+        ]
     )

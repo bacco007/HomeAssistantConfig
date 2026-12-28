@@ -270,6 +270,8 @@ class CoordinatorData:
     # Unusable boundary parts in this check, including distant ones ruled out.
     rejected_polygon_count: int = 0
     source_conflict: bool = False
+    # Positive evidence for Data Check, not a guarantee about upstream omissions.
+    state_responses_verified: bool = False
     # Partial polls can hide overlapping hazards behind one displayed ID or
     # carry retained Person polygons from a different fix.
     # Empty means no verified match; None uses the normal containing list.
