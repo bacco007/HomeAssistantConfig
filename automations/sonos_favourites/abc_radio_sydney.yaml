@@ -1,20 +1,16 @@
 ---
-alias: "[Sonos Favourites] Play ABC Radio Sydney"
+alias: '[Sonos Favourites] Play ABC Radio Sydney'
 description: Play ABC Radio Sydney on Sonos
 id: sonos_favourites_play_abc_radio_sydney
-trigger:
-  - platform: webhook
-    webhook_id: sonos_abc_radio_sydney
-    allowed_methods:
-      - POST
-      - PUT
-    local_only: true
-action:
-  - service: script.toggle
-    target:
-      entity_id: script.sonos_favourites_abc_radio_sydney
-  - service: input_text.set_value
-    target:
-      entity_id: input_text.sonos_playlist_playing
-    data:
-      value: "ABC Radio Sydney"
+mode: single
+triggers:
+- trigger: webhook
+  webhook_id: sonos_abc_radio_sydney
+  allowed_methods:
+  - POST
+  - PUT
+  local_only: true
+actions:
+- action: script.sonos_play_favourite
+  data:
+    favourite: ABC Radio Sydney

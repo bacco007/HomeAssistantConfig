@@ -1,0 +1,51 @@
+---
+# Central settings; edit this file rather than the generated YAML.
+favorites_sensor: sensor.sonos_favorites
+default_player: media_player.office_sonos
+allowed_players:
+  - media_player.office_sonos
+  - media_player.bedroom_symfonisk
+
+# Keep the legacy helper for Office requests only. This represents the
+# last successfully submitted request, not independently verified playback.
+last_requested_helper: input_text.sonos_playlist_playing
+last_requested_player: media_player.office_sonos
+
+# Keep existing script IDs and local-only webhooks for backwards compatibility.
+# Turning either off stops generating those files; it does not delete old ones.
+generate_scripts: false
+generate_webhooks: false
+
+# Optional human-maintained IDs for renamed favourites or slug collisions.
+# Keys must match the title exactly. Values must be valid HA object IDs.
+slug_overrides: {}
+
+# Explicit mappings take precedence over existing dashboard logo entries.
+# Set to null to omit a logo and let the dashboard use its fallback.
+logo_overrides:
+  Test: /local/radioicons/playlists.png
+
+# Add a conventional /local/radioicons/<slug>.png mapping for new titles.
+# If the live HA config's www/radioicons directory is present, missing
+# candidate images are reported (and omitted unless already mapped).
+infer_logo_paths: true
+
+# Main dashboard: ui/cards/home/music.yaml
+# Replace only its existing Radio favourites section with a generated include.
+# Subsequent runs update the include, not the rest of the music card.
+generate_home_music: true
+# [] means all current favourites (including playlists), sorted by title.
+# A nonempty list is an exact-title allowlist in your preferred display order.
+home_music_include: []
+home_music_exclude: []
+# null means use the shared script's default speaker.
+home_music_player: null
+# Short labels used only when a logo is missing.
+home_music_fallback_labels:
+  "92.9": "92.9"
+  "BBC World Service News": "BBC WS"
+  "Chris Moyles Platinum Hour Radio X": "CM Hour"
+  "Nova Nation": "Nova N"
+  "Radio Hauraki": "Hauraki"
+  "TMFM 95.5": "TMFM"
+  "Triple M 1000  -  2026 (1000 - 1)": "MMM 1000"

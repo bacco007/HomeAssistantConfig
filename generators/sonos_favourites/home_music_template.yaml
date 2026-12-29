@@ -1,0 +1,121 @@
+---
+card:
+  type: custom:expander-card
+  expanded: false
+  clear: false
+  gap: 0
+  padding: 0
+  title-card-padding: 0
+  title-card-clickable: true
+  overlay-margin: 0
+  card_mod:
+    style: |
+      ha-card {
+        --ha-card-box-shadow: none;
+        --ha-card-border-width: 0px;
+        box-shadow: none !important;
+        border: none !important;
+      }
+  title-card:
+    type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          box-shadow: none !important;
+          border: none !important;
+          border-radius: 0 !important;
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+          padding: 0 !important;
+        }
+    content: |-
+      <div class="flex items-center gap-1.5 p-2"
+           style="padding-right:36px">
+
+        <ha-icon
+          icon="mdi:radio"
+          style="
+            --mdc-icon-size:17px;
+            opacity:0.65;
+            flex-shrink:0;
+          ">
+        </ha-icon>
+
+        <div class="text-sm font-semibold flex-1">
+          Sonos favourites
+        </div>
+
+        <div class="text-xs opacity-50">
+          FAVOURITES_COUNT
+        </div>
+
+      </div>
+  cards:
+  - type: custom:mushroom-chips-card
+    alignment: center
+    card_mod:
+      style: |
+        ha-card {
+          --chip-spacing: 3px;
+          --chip-height: 34px;
+          --chip-border-radius: 8px;
+          --chip-border-width: 0px;
+          --chip-padding: 0 2px;
+          --chip-box-shadow: none;
+          --chip-background: transparent;
+
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
+
+          background: transparent !important;
+          box-shadow: none !important;
+          border: none !important;
+          border-radius: 0 !important;
+
+          padding: 2px 8px 8px !important;
+        }
+
+        .chip-container {
+          display: grid !important;
+          grid-template-columns: repeat(11, minmax(0, 1fr));
+          justify-items: center !important;
+          align-items: center !important;
+          gap: 3px !important;
+        }
+
+        @media (max-width: 600px) {
+          .chip-container {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+          }
+        }
+    chips: []
+chip_style:
+  style:
+    .: |
+      ha-card {
+        box-shadow: none !important;
+        border: none !important;
+        background: transparent !important;
+        opacity: 0.9;
+
+        transition:
+          opacity 150ms ease,
+          transform 150ms ease;
+      }
+
+      ha-card:hover {
+        opacity: 1;
+        transform: scale(1.08);
+        z-index: 1;
+      }
+
+      :host {
+        min-width: 0;
+        max-width: 100%;
+      }
+      ha-card {
+        max-width: 100%;
+        overflow: hidden;
+      }

@@ -1,20 +1,16 @@
 ---
-alias: "[Sonos Favourites] Play GOLD 104.3"
+alias: '[Sonos Favourites] Play GOLD 104.3'
 description: Play GOLD 104.3 on Sonos
 id: sonos_favourites_play_gold_104_3
-trigger:
-  - platform: webhook
-    webhook_id: sonos_gold_104_3
-    allowed_methods:
-      - POST
-      - PUT
-    local_only: true
-action:
-  - service: script.toggle
-    target:
-      entity_id: script.sonos_favourites_gold_104_3
-  - service: input_text.set_value
-    target:
-      entity_id: input_text.sonos_playlist_playing
-    data:
-      value: "GOLD 104.3"
+mode: single
+triggers:
+- trigger: webhook
+  webhook_id: sonos_gold_104_3
+  allowed_methods:
+  - POST
+  - PUT
+  local_only: true
+actions:
+- action: script.sonos_play_favourite
+  data:
+    favourite: GOLD 104.3

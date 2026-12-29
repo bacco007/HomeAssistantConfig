@@ -1,20 +1,16 @@
 ---
-alias: "[Sonos Favourites] Play 92.9"
+alias: '[Sonos Favourites] Play 92.9'
 description: Play 92.9 on Sonos
 id: sonos_favourites_play_92_9
-trigger:
-  - platform: webhook
-    webhook_id: sonos_92_9
-    allowed_methods:
-      - POST
-      - PUT
-    local_only: true
-action:
-  - service: script.toggle
-    target:
-      entity_id: script.sonos_favourites_92_9
-  - service: input_text.set_value
-    target:
-      entity_id: input_text.sonos_playlist_playing
-    data:
-      value: "92.9"
+mode: single
+triggers:
+- trigger: webhook
+  webhook_id: sonos_92_9
+  allowed_methods:
+  - POST
+  - PUT
+  local_only: true
+actions:
+- action: script.sonos_play_favourite
+  data:
+    favourite: '92.9'

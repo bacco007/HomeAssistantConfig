@@ -1,0 +1,39 @@
+{
+  "state": "31",
+  "attributes": {
+    "items": {
+      "FV:2/134": "92.9",
+      "FV:2/13": "ABC New England North West",
+      "FV:2/43": "ABC News",
+      "FV:2/48": "ABC Radio National (Sydney, NSW)",
+      "FV:2/53": "ABC Radio Sydney",
+      "FV:2/49": "ABC Sport",
+      "FV:2/42": "BBC World Service News",
+      "FV:2/138": "Chris Moyles Platinum Hour Radio X",
+      "FV:2/133": "Double J Sydney",
+      "FV:2/11": "GOLD 104.3",
+      "FV:2/50": "Nova 90s",
+      "FV:2/18": "Nova 96.9",
+      "FV:2/107": "Nova Nation",
+      "FV:2/58": "Nova Throwbacks",
+      "FV:2/139": "Radio Hauraki",
+      "FV:2/2": "Radio X",
+      "FV:2/128": "Radio X 00s",
+      "FV:2/127": "Radio X 90s",
+      "FV:2/129": "Radio X Chilled",
+      "FV:2/126": "Radio X Classic Rock",
+      "FV:2/51": "Sky Sports Radio",
+      "FV:2/61": "Tamworth's 88.9FM",
+      "SQ:0": "Test",
+      "FV:2/135": "TMFM 95.5",
+      "FV:2/16": "triple j (New South Wales)",
+      "FV:2/96": "Triple J Hottest",
+      "FV:2/137": "Triple M 1000  -  2026 (1000 - 1)",
+      "FV:2/15": "Triple M 104.9 Sydney",
+      "FV:2/12": "Triple M 105.1 Melbourne",
+      "FV:2/76": "Triple M 80s (Sydney)",
+      "FV:2/52": "Triple M 90s (Sydney)"
+    }
+  },
+  "note": "User supplied snapshot, 29 December 2026. Live IDs are resolved from HA at execution time."
+}

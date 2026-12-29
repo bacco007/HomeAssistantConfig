@@ -2,5 +2,5 @@
 
 ./bin/yamllint.sh
 ./bin/make_fake_secrets.sh
-./bin/sonos_favourites.sh
+python3 generators/sonos_favourites/build_sonos.py --config-root /config --install
 python3 bin/commit_updates.py

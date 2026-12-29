@@ -258,7 +258,9 @@ card:
 
       card:
         type: custom:mushroom-legacy-template-card
-        primary: Now Playing
+        primary: >-
+          Now Playing - {{ state_attr('media_player.currently_playing', 'media_channel')
+             or 'None' }}
         secondary: >-
           {{ state_attr('media_player.currently_playing', 'media_title')
              or 'Playback active' }}
